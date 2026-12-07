@@ -13,7 +13,8 @@ build coverage from recordings (`adapters.py`), Carey's runner
 (the script generate_inventory_examples.py, since removed), and excluded time by reason for every
 comparison. Run: Carey on all 242 analyzed epochs (run `fa6537e48bcf`), and the comparison
 on all 242 (run `afeb897d850f`, every epoch `ok`), with its report and examples. The
-Widloski columns are pending the Phase 2 pilot checks.*
+Widloski columns were marked pending the Phase 2 pilot checks until the lead dropped those
+checks (2026-10-28) and the mark (2026-12-06).*
 *Governing rule and cross-cutting decisions: [overview.md](overview.md).*
 
 Depends on [01](01-yu-swr-detector.md) and [02](02-memoryless-sequence.md). Covers how the
@@ -245,6 +246,14 @@ opportunity to overlap anything. Report native counts alongside comparison-eligi
 counts, missing features, and skipped epochs. Rates use counts qualified for their
 corresponding observation exposure; availability within epochs also defines the paired
 population.
+
+*The report's figures were removed on 2026-12-06 and are in the git history before
+`c8c33c56a`; the report writes its tables and `report.md` only.*
+
+`report.md` opens with an index of the tables by the question each answers, in seven
+groups: agreement between detectors, the timing of overlapping events, time covered,
+counts and what was left out, SWR labels under each SWR definition, what pairwise counts
+miss, and the run. The groups are declared once, in `inventory_report.REPORT_GROUPS`.
 
 ## Testing
 

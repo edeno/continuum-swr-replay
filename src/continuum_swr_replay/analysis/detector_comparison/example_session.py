@@ -15,6 +15,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.detector_comparison.inventory_run import (
     decode_path,
 )
@@ -30,7 +31,6 @@ from continuum_swr_replay.paths import (
     event_features_root,
     processed_data_dir,
 )
-from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.runs.io import read_manifest, rel
 from continuum_swr_replay.runs.staleness import read_output_manifest
 
@@ -130,7 +130,7 @@ def read_example_decode(nwb_file_name: str, epoch_name: str) -> dict:
         If the stored session is not current (:func:`read_example_session`).
     """
     identifier = format_epoch_identifier(nwb_file_name, epoch_name, "HPC")
-    features = read_manifest(event_features_root() / EVENT_FEATURES_RUN)
+    features = read_manifest(event_features_root() / pinned_runs.EVENT_FEATURES_RUN)
     trace, spikes = read_example_session(
         processed_data_dir() / EXAMPLE_SESSION_DIR / identifier,
         identifier,

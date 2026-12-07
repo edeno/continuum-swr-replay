@@ -8,6 +8,7 @@ import json
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_evidence import heldout_runs
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.session_cache import session_cache_record
@@ -134,3 +135,23 @@ def test_the_heldout_restriction_reader_refuses_a_run_not_the_fold_fit(
     )
     with pytest.raises(ValueError, match="fold_design None, not 'trials'"):
         _read_heldout(runs, monkeypatch)
+
+
+def test_the_restriction_note_reads_the_pinned_features_run_when_called(
+    processed_data_root, monkeypatch
+):
+    """The event features run is read from ``pinned_runs`` at the call, so a pin
+    replaced after the import is the one whose decodes are compared and named."""
+    monkeypatch.setattr(pinned_runs, "EVENT_FEATURES_RUN", "patched_features_run")
+    read = []
+    monkeypatch.setattr(
+        heldout_runs,
+        "read_manifest",
+        lambda folder: read.append(folder) or {"epochs": {"e1": {}}},
+    )
+    monkeypatch.setattr(heldout_runs, "read_output_manifest", lambda folder: {})
+
+    note = heldout_runs.restriction_inputs_note(processed_data_root, ["e1"])
+
+    assert [folder.name for folder in read] == ["patched_features_run"]
+    assert "event features run patched_features_run records" in note

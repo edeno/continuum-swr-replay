@@ -1,7 +1,7 @@
-"""What Figures 3 and 6 and the supplement S4 draw from the stored summaries
-of a rate series run (``docs/rate_series.md``); Figure 4 drew them until the
-lead regrouped the figures by subject (2026-12-04; Figure 6 was Figure 5 until
-the lead split the content figure in two, the same day). The panels Figure 4 drew
+"""What Figures 4 and 6 and the supplement S4 draw from the stored summaries
+of a rate series run (``docs/rate_series.md``); Figure 3 drew Figure 4's
+from 2026-12-04 until the lead gave each respect in which the text compares
+the kinds one figure (2026-12-06). The rate panels
 that no main figure draws now (the model's leaving curve, the reward on
 earlier visits, the drift over the session, the held-out gains:
 :func:`draw_leaving`, :func:`draw_reward_history`, :func:`draw_drift`,
@@ -323,8 +323,7 @@ def draw_wells(
 
 
 # ---------------------------------------------------------------------------
-# The rate series' panels of Figures 3 and 6 and of the supplement S4 (Figure
-# 4's until the lead regrouped the figures by subject, 2026-12-04)
+# The rate series' panels of Figures 4 and 6 and of the supplement S4
 # ---------------------------------------------------------------------------
 
 #: The observed rates' tables, of a run's ``rates`` stage (or of the folder a
@@ -462,7 +461,7 @@ def off_axis_key(ax: Axes, above_pt: float) -> None:
 
 
 def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 3e: each kind's observed events per second over every visit
+    """Figure 4a: each kind's observed events per second over every visit
     together, the two kinds overlaid, a thin line per animal and the mean
     thick, in two joined cells (:data:`VISIT_RATE_CELLS`): by the time since
     arrival, then by the time until leaving, on one linear y axis from 0 to
@@ -553,7 +552,7 @@ def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
             ls=DROP_DASH,
             gid=f"{kind}|event rule",
         )
-    # named in the room above the curves, as Figure 4b names its line of even
+    # named in the room above the curves, as Figure 3f names its line of even
     # content in the panel
     ax.text(
         0.98,
@@ -709,7 +708,7 @@ def draw_heldout(
     terms: Sequence[tuple[str, str]] = HELDOUT_TERMS,
 ) -> None:
     """Each term of ``terms`` (by default :data:`HELDOUT_TERMS`, S4p; a
-    figure's subset, ``rate.comparison.FIGURE3_HELDOUT_TERMS``,
+    figure's subset, ``rate.comparison.FIGURE4_HELDOUT_TERMS``,
     ``FIGURE6_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
     gain per held-out event in the kind's color and the mean over the
     animals with its interval in black (:func:`draw_term_gains`), on the

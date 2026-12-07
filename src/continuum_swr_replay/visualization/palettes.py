@@ -9,9 +9,8 @@
   per-time-bin signals' names.
 - :func:`detector_color`, :data:`MEMORYLESS_COLOR` and
   :data:`ANIMAL_POSITION_COLOR` — the detection comparison's colors: a
-  detector's events by its family (Figure 2 and the event features report,
-  ``scripts/detector_comparison/report_event_features.py``) and the animal's
-  position in the evidence drawings.
+  detector's events by its family (Figure 2) and the animal's position in the
+  evidence drawings.
 """
 
 from __future__ import annotations
@@ -72,7 +71,7 @@ ARM_CLASS_COLORS: dict[str, str] = {
     "trunk_other_patches": "#8c5500",
 }
 """The six classes of arm of an event's content (``plain_shares.ARM_CLASSES``),
-in the order Figure 4d stacks them: the current patch's three classes (the arm
+in the order Figure 5a stacks them: the current patch's three classes (the arm
 of the current well, the other well arm and the trunk arm of its patch) in one
 blue-teal family, the far classes apart (a purple, a green, a brown), none near
 the kinds' wine and orange (``COLORS["No SWR"]``, ``COLORS["SWR"]``). Checked

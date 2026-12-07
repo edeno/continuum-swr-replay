@@ -1,126 +1,110 @@
 #!/usr/bin/env python
-"""Generate Figure 4: where the content of SWR and No SWR events lies on the
-track.
+"""Generate Figure 4: when SWR and No SWR events occur in a visit to a well.
 
-The immobile non-local events of the canonical event table that start inside
-a well visit (selected once, where the table is read, by
-``cohort_selection.select_visit_context``), split by whether they overlap an
-SWR. The two kinds are drawn apart in their colors (``palettes.COLORS``),
-named once in the strip above the panels with their numbers of events in the
-event table, as Figure 3 counts them (``series_figure_standards.events_in_table``);
-a thin line per animal and the mean over the animals. Content is on arms, the
-track segments; the wells are their end points. The lead split the content
-figure in two (2026-12-04: a figure is at most 6.5 x 8 in): this figure is
-its first row (Figure 4a to c before); how the content changes over a visit
-and with experience is Figure 5 (``generate_figure05.py``).
+The second of the four respects in which the text compares the two kinds
+(the lead, 2026-12-06: a figure for each respect): the conditions under which
+they occur. Every panel reads the rate series run (``docs/rate_series.md``;
+a draft run, none of its values reported), so the legend above the panels
+names the kinds with their numbers of events in the series' rows (at risk, in
+a well visit; ``series_figure_standards.events_by_kind``), as Figure 6's. The
+two kinds are drawn apart in their colors and none pools them. The panels
+were Figure 3e to h until 2026-12-06; what a single event is, with where its
+content lies, is Figure 3 (``generate_figure03.py``).
 
-    a — Where each kind's content is: its content time per cm along every
-        arm, drawn on the track once per kind, against what content spread
-        evenly over the track would give
-        (``content_along_arms.log2_density_against_even``). The track names
-        its center, a junction and a well, the ends of b's axis.
-    b — Content time per cm from the center out to the junctions (trunk arms)
-        and from the junctions out to the wells (leaf arms), against what
-        content spread evenly over the track would give (the dashed line;
-        ``content_along_arms.even_content``), the animals' mean and each
-        animal's under it (thin lines), the parts of the arms within
-        ``AT_WELL_CM`` (20 cm) of the center, of a patch junction and of a
-        well marked by a gray bar along the axis, named once ("within 20
-        cm"), and each kind's share of content time within ``AT_WELL_CM`` of a
-        well (the summary's ``*_content_at_well_fraction``,
-        ``content_along_arms.content_place_shares``,
-        ``place_share_statistics``).
-    c — Distance of the content from the animal. Each event's distance is the
-        mean over its bins of the absolute distance (cm along the track) of
-        the decoded place from the animal's (``mean_abs_ahead_behind_cm`` of
-        the canonical event table). Its cumulative distribution on a log axis,
-        the percent of a class's events whose content lies within each
-        distance (the bins of ``event_statistics.DISTANCE_BIN_EDGES_CM``
-        summed), a thin line per animal and their mean in bold
-        (``event_statistics.content_distance_distribution``), with dotted
-        lines at 20 cm (near) and 100 cm (remote, ``constants.REMOTE_CM``),
-        each labeled: the heights there are the shares under 20 cm and under
-        100 cm. The events summary reports each class's share under 20 cm, 20
-        to 100 cm and 100 cm or more
-        (``event_statistics.content_distance_band_statistics``; the
-        ``content_distance_*`` values, tagged 4c).
+    The data
+        a — the rate over a visit: each kind's observed events per second over
+            every visit together (``plain_rates.ALL_VISITS``), the two kinds
+            overlaid, a thin line per animal and the mean thick, in two joined
+            cells on one y axis labeled once, without titles (the x labels
+            name the clocks): by the time since arrival (cells of 0.5 s, 0 to
+            8 s) and by the time until leaving (cells of 0.25 s, 3 s to 0)
+            (``rate_series_panels.draw_visit_rates``); the marks of an
+            animal's line above the axis keyed once, above a
+            (``rate_series_panels.off_axis_key``).
+        b — reward, the data: two cells close on one y axis (No SWR, SWR),
+            rewarded (a rewarded visit from its pump onset on) solid and
+            unrewarded (an omission) dashed, a thin line per animal of each
+            state (dashed for the unrewarded visits; the project's standard,
+            the lead, 2026-12-05) and the mean over the animals that have a
+            rate, an animal's line above the axis marked at its edge; the
+            time of a rewarded
+            visit before its pump onset is not drawn. After about 2 s the
+            unrewarded lines rest on the few unrewarded visits that last that
+            long (an unrewarded visit's median length is under about 1 s;
+            under one in ten lasts beyond 2 s; the density images of S4 show
+            it).
+    The model
+        c — reward, the model: the reward effect at the events' times
+            (``rew_at_event_times``, the model with every term, animal fits:
+            the rows of the reported ``rate_reward_at_events_joint_animal_*``
+            values), a dot per animal and the mean with its 95 % interval, for
+            No SWR, SWR and their ratio, SWR over No SWR, as a rate ratio on a
+            log axis, drawn as every value cell
+            (``series_figure_standards.draw_value_cell``).
+        d — prediction of held-out visits, beside c (the two model summaries
+            in one row, the data's a and b in the row above): the
+            gain of the terms a to c test (the lead, 2026-12-04), in the order
+            the text makes its claims, the time course of a visit, before
+            leaving, the reward on this visit
+            (``rate.comparison.FIGURE4_HELDOUT_TERMS``), drawn as the
+            supplement's full panel S4p draws every term
+            (``rate_series_panels.draw_heldout``, on its axis): in nats per
+            held-out event, No SWR then SWR, a dot per animal and the mean
+            over the animals with its interval, from the run's held-out
+            stage.
 
-Panels a and b place every event's content time on the arms: its position
-distribution at each time bin, summed over its time bins
-(``measure_content_mass_along_arms.py``;
-``Processed-Data/content_mass_along_arms``), not each time bin's one most
-probable place; they draw ``content_along_arms.content_density_along_arms``,
-each epoch of an animal weighted the same and each animal the same (the
-drawing: ``visualization/content_along_arms_panels.py``; a's content starts
-:data:`A_LEFT_IN` from the figure's left edge, and b and c take the room this
-frees, :func:`align_track_panel`). The animal is at a well in every one of
-these events, so c answers what a and b leave open: whether the content at
-wells is at the animal's own. Nothing is fitted here.
+The observed rates of a and b are each animal's events of a kind over its
+at-risk seconds in each cell of a visit clock, nothing adjusted, as the run's
+``rates`` stage stores them (``plain_rates.observed_rates``; no threshold, a
+cell with at-risk time and no event a rate of 0; the lead's decision D51); the
+y axis spans the mean lines (``series_figure_standards.observed_axis``), an
+animal's line that leaves it marked at the axis' edge. The model's leaving
+curve, the reward on earlier visits, the drift over the session and the
+held-out gains of every term are the supplement's
+(``generate_supp_figure04.py``); the rate after a past event and the kind of
+the next event are Figure 6's.
+
+The rate run is :data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``; the
+``rates`` stage's tables from ``--rates-dir``, by default the run's; d's
+held-out stage :data:`pinned_runs.RATE_SERIES_HELDOUT`, or the named run's one
+stage, refused when its fits are not the run's). The
+figure refuses a run that was not read whole, or a summary that is not over
+every animal drawn beside it (``series_run_reader.check_complete``,
+``check_drawn_summary``), and saves beside itself the rate run's tables it
+read (``figure04.provenance.json``). It reads no per-epoch event input, so it
+has no ``--draft`` option.
 
 Usage
 -----
     python scripts/figures/generate_figure04.py
-    python scripts/figures/generate_figure04.py --draft
-
-``--draft`` renders a marked draft, as Figure 3's (``generate_figure03.py``):
-the stored ``content_mass_along_arms/`` output holds 242 epochs while the
-epoch register analyzes 238; a draft reads the events of the analyzed epochs
-and those epochs' files only and carries the draft's mark. The figure saves
-beside itself what it read (``figure04.provenance.json``: the event table's
-sha256, the content-mass folder, the track's epoch, and a draft's sentence
-and epochs).
+    python scripts/figures/generate_figure04.py --rate-run-dir <a rate series run>
 """
 
 from __future__ import annotations
 
 import argparse
+import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.transforms as mtransforms
 import pandas as pd
-from matplotlib.axes import Axes
-from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    read_swr_table,
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
+    FIGURE4_HELDOUT_TERMS,
+    read_rate_heldout,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    output_staleness,
-    select_visit_context,
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    figure_record,
+    heldout_record,
+    rates_record,
+    read_summaries,
+    series_run,
 )
-from continuum_swr_replay.analysis.event_properties.content_along_arms import (
-    content_density_along_arms,
-    content_place_shares,
-    even_content,
-    leaf_and_trunk_profiles,
-    log2_density_against_even,
-    place_share_statistics,
-)
-from continuum_swr_replay.analysis.event_properties.content_runs import (
-    content_mass_along_arms,
-)
-from continuum_swr_replay.analysis.event_properties.event_statistics import (
-    AT_WELL_CM,
-    content_distance_distribution,
-)
-from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.paths import default_inputs, processed_data_dir
-from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.runs.io import sha256_file
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.visualization.content_along_arms_panels import (
-    N_SEGMENTS,
-    draw_content_distance,
-    draw_density_tracks,
-    draw_profiles,
-    label_track,
-)
-from continuum_swr_replay.visualization.draft_inputs import (
-    DRAFT_HELP,
-    DraftReading,
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.visualization.content_series_panels import (
+    name_time_once,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
@@ -131,205 +115,141 @@ from continuum_swr_replay.visualization.publication_style import (
     check_placement,
     set_publication_style,
 )
+from continuum_swr_replay.visualization.rate_series_panels import (
+    KEY_ABOVE_PT,
+    OBSERVED_TABLES,
+    draw_heldout,
+    draw_rates,
+    draw_reward_events,
+    draw_visit_rates,
+    off_axis_key,
+)
 from continuum_swr_replay.visualization.series_figure_standards import (
-    BOTTOM,
-    LEFT,
-    RIGHT,
-    WIDTH,
+    JOINT,
+    ROW_WIDTH_IN,
+    VALUE_CELL_WIDTH_IN,
     draw_kind_legend,
-    events_in_table,
-    set_title,
+    events_by_kind,
+    grid_figure,
+    values_over_animals,
 )
 
-# The track drawn in panel a: one epoch's track graph (every epoch's arms run
-# the same way, ``content_along_arms.check_arm_orientation``).
-TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
+RATE_TABLES = ("values", values_over_animals(JOINT), "plain_rates")
+"""The summary tables of the rate run that panel c reads, and ``plain_rates``
+for the legend's numbers of events and the run's animals, which d's held-out
+gains must cover."""
 
 
-def read_event_inputs(reading: DraftReading | None = None) -> dict:
-    """The panels' inputs, over the events that start inside a well visit:
-    the events' content time at each place, their content's distance from the
-    animal and the track drawn in a, each kind's number of events in the event
-    table (the legend's), and what was read (``"record"``); read by
-    ``reading`` (``draft_inputs.DraftReading``; in full by default).
-
-    In full, the event table and the content-mass folder must hold the epoch
-    register's analyzed epochs and the content-mass run must be made from the
-    current event table (``cohort_selection.output_staleness``, as the events
-    summary checks it); a draft reads the events of those epochs and their
-    content-mass files only, and keeps why the run is stale, if it is.
-    """
-    reading = reading or DraftReading()
-    inputs = default_inputs()
-    events = select_visit_context(
-        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
+def read_rate_inputs(
+    run_dir: Path, rates_dir: Path | None, heldout: Path
+) -> dict[str, pd.DataFrame]:
+    """The summary tables :data:`RATE_TABLES` of the rate series run
+    ``run_dir`` (``series_run_reader.series_run``), the observed rates of
+    panels a and b (``rate_series_panels.OBSERVED_TABLES``) from
+    ``rates_dir``'s ``summaries/`` (None: the run's) and panel d's held-out
+    gains (``rate.comparison.FIGURE4_HELDOUT_TERMS``) from the
+    held-out stage ``heldout``, whose run must have the same fits as
+    ``run_dir``."""
+    return (
+        read_summaries(run_dir, RATE_TABLES)
+        | read_summaries(rates_dir or run_dir, OBSERVED_TABLES)
+        | read_rate_heldout(run_dir, heldout, FIGURE4_HELDOUT_TERMS)
     )
-    folder = inputs.content_mass_along_arms
-    mass_paths = reading.files(folder)
-    event_table_sha256 = sha256_file(inputs.event_table)
-    # the content-mass run's manifest, as the events summary checks it
-    reading.stale(
-        output_staleness(folder, event_table_sha256=event_table_sha256, subset=False)
-    )
-    along = content_mass_along_arms(events, mass_paths)
-    # panel c: the selected events, as the events summary reads them
-    distance = content_distance_distribution(events)
-    density = content_density_along_arms(along, N_SEGMENTS)
-    even = even_content(along, AT_WELL_CM)
-    env = pd.read_pickle(decode_paths(TRACK_EPOCH, processed_data_dir()).environment)
-    record = {
-        "event_table": {
-            "path": Path(inputs.event_table).name,
-            "sha256": event_table_sha256,
+
+
+# ---------------------------------------------------------------------------
+# Figure
+# ---------------------------------------------------------------------------
+
+#: The data row: a's two clocks and b's two kinds, left to right, sharing
+#: the figure's width (the lead, 2026-12-04).
+DATA_ROW = ("arrival_rates", "leaving_rates", "no_swr_rates", "swr_rates")
+#: The model row: c, the reward rate ratio at the events' times, then d, the
+#: held-out gains, filling the rest of the row: the two model summaries
+#: together.
+MODEL_ROW = ("reward_events", "heldout")
+#: The cells of one lettered panel, joined (a: the two clocks on one y axis;
+#: b: the two kinds on one y axis, series_figure_standards.JOINED_GAP).
+JOINED = (("arrival_rates", "leaving_rates"), ("no_swr_rates", "swr_rates"))
+#: The data row's cells' widths: a clock since arrival (8 s) wider than
+#: until leaving (3 s), as Figure 5a's pairs; b's two cells. The model row's
+#: widths and its gap are in inches: c the value cells' width
+#: (``series_figure_standards.VALUE_CELL_WIDTH_IN``), the gap room for d's
+#: two-line y label, d the rest of the row.
+DATA_WIDTHS = (1.3, 0.85, 1.15, 1.15)
+C_D_GAP = 0.75
+MODEL_WIDTHS = (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - C_D_GAP)
+#: The gap between a's two cells (a share of a cell's width): room between
+#: one cell's last tick label and the next's first, as Figure 5a's pairs.
+CLOCK_PAIR_GAP = 0.15
+#: The gap between b's two cells: room between the last tick label of one
+#: and the first of the next.
+KIND_PAIR_GAP = 0.18
+#: The room (in) above the data row: b's titles and the keys above a and b,
+#: the letters, and the kinds' legend above them
+#: (``series_figure_standards.draw_kind_legend``).
+TOP_ROOM = 0.75
+#: The height (in) of every axes.
+AXES_HEIGHT = 1.08
+#: The gap above the model row (in: a's two-line clock labels and c's
+#: two-line title).
+MODEL_GAP = 0.75
+
+# The panel letters as they sit in the figure: the letters of a row share a
+# height, the letters of a column a left edge.
+LETTER_ROWS = ("ab", "cd")
+LETTER_COLUMNS = ("ac",)
+
+
+def generate_figure(rates: Mapping[str, pd.DataFrame]):
+    """Build Figure 4 from :func:`read_rate_inputs`: the data and the model
+    rows laid out by ``series_figure_standards.grid_figure``, its saved width
+    fitted to the journal's full width (``panel_layout.fit_full_width``), its
+    letters placed, its placement checked and the kinds named above the
+    panels with their numbers of events in the series' rows."""
+    fig, axes = grid_figure(
+        (DATA_ROW, MODEL_ROW),
+        axes_height=AXES_HEIGHT, row_gaps={0: MODEL_GAP},
+        joined=JOINED, cell_widths={0: DATA_WIDTHS, 1: MODEL_WIDTHS},
+        pair_gaps={
+            JOINED[0]: CLOCK_PAIR_GAP, JOINED[1]: KIND_PAIR_GAP,
+            MODEL_ROW: C_D_GAP,
         },
-        "content_mass_along_arms": Path(folder).name,
-        "track_epoch": TRACK_EPOCH,
-    }
-    return {
-        "record": record,
-        "events_by_kind": events_in_table(events),
-        "distance": distance,
-        "place_shares": place_share_statistics(content_place_shares(along))["means"],
-        "profiles": leaf_and_trunk_profiles(density),
-        "animal_profiles": leaf_and_trunk_profiles(
-            content_density_along_arms(along, N_SEGMENTS, by_animal=True)
-        ),
-        "even": even,
-        "against_even": log2_density_against_even(density, even["density_per_cm"]),
-        "track_graph": env.track_graph,
-        "edge_order": [tuple(edge) for edge in env.edge_order],
-    }
-
-
-#: The figure's one row (in): the room above it (the kinds' legend, the
-#: titles, the letters), its axes' height (b and c as tall as a's tracks are
-#: wide: the row has the page's width to itself) and the room under it (b's
-#: names of the arms, c's two-line x label).
-TOP_ROOM, ROW_HEIGHT = 0.75, 1.5
-#: The row: a (two tracks) :data:`TRACK_COLUMN_IN` wide (in; the width it had
-#: at the former 6.5 in page, as wide as b and c together there: the tracks
-#: keep their size, and the full width's added room goes to b and c), b the
-#: wider of b and c; the gaps (shares of a panel's width).
-TRACK_COLUMN_IN, TRACK_WSPACE = 2.705, 0.15
-B_C_WIDTHS, B_C_WSPACE = (1.5, 1.0), 0.6
-#: Where a's drawn content starts (in from the figure's left edge): room for
-#: its letter at the letters' distance (``panel_layout.LETTER_LEFT_PT``).
-A_LEFT_IN = 0.2
-
-# The panel letters as they sit in the figure: one row.
-LETTER_ROWS = ("abc",)
-LETTER_COLUMNS = ()
-
-
-def draw_track_row(
-    fig: Figure, events: Mapping, top: float, bottom: float
-) -> dict[str, list[Axes]]:
-    """Panels a to c between the figure fractions ``top`` and ``bottom``: a, the track once per kind under one title, as
-    wide as b and c together; b, the arms; c, the distance. Returns each
-    letter's axes."""
-    # the columns' widths with the gap between them (a share of their mean)
-    columns_in = (RIGHT - LEFT) * fig.get_figwidth() / (1 + TRACK_WSPACE / 2)
-    grid = fig.add_gridspec(
-        1, 2, left=LEFT, right=RIGHT, top=top, bottom=bottom,
-        width_ratios=(TRACK_COLUMN_IN, columns_in - TRACK_COLUMN_IN),
-        wspace=TRACK_WSPACE,
+        top=TOP_ROOM,
     )  # fmt: skip
-    ax_frame = fig.add_subplot(grid[0])
-    ax_frame.axis("off")
-    set_title(ax_frame, "Content time per cm, against even")
-    tracks_grid = grid[0].subgridspec(1, 2, wspace=0.1)
-    ax_tracks = [fig.add_subplot(tracks_grid[0]), fig.add_subplot(tracks_grid[1])]
-    draw_density_tracks(
-        ax_tracks, events["track_graph"], events["edge_order"], events["against_even"]
-    )
-    label_track(ax_tracks[0], events["track_graph"])
-    b_c_grid = grid[1].subgridspec(1, 2, width_ratios=B_C_WIDTHS, wspace=B_C_WSPACE)
-    ax_b = fig.add_subplot(b_c_grid[0])
-    draw_profiles(
-        ax_b, events["profiles"], events["place_shares"], events["even"],
-        events["animal_profiles"],
-        percent_text=lambda share: format_number(share, "pctnum"),
-    )  # fmt: skip
-    ax_c = fig.add_subplot(b_c_grid[1])
-    draw_content_distance(ax_c, events["distance"])
-    return {"a": [ax_frame, *ax_tracks], "b": [ax_b], "c": [ax_c]}
+    visit = [axes[name] for name in JOINED[0]]
+    draw_visit_rates(visit, rates)
+    # the off-axis marks' key once, above a, at the height of b's key
+    off_axis_key(visit[0], KEY_ABOVE_PT)
+    draw_rates(axes, rates)
+    name_time_once(*(axes[name] for name in JOINED[1]))
+    draw_reward_events(axes["reward_events"], rates)
+    draw_heldout(axes["heldout"], rates, FIGURE4_HELDOUT_TERMS)
 
-
-#: The gap (in) kept between panel a's drawn content and b's y label.
-A_B_GAP_IN = 0.25
-
-
-def _extent(fig: Figure, artists) -> mtransforms.Bbox:
-    """The union, in figure fractions, of the drawn extents of ``artists``."""
-    renderer = fig.canvas.get_renderer()
-    boxes = [a.get_tightbbox(renderer) for a in artists]
-    return mtransforms.Bbox.union([b for b in boxes if b is not None]).transformed(
-        fig.transFigure.inverted()
-    )
-
-
-def align_track_panel(
-    fig: Figure, track: Mapping[str, list[Axes]], left: float
-) -> None:
-    """Panel a's drawn content (the two tracks with equal axes, their kinds'
-    names, color bars and the title over them) moved so that it starts at
-    ``left`` (figure fraction), under its letter, and b and c widened into the room this frees, b's y
-    label :data:`A_B_GAP_IN` from a's content and c's right edge where it
-    was; nothing drawn changes, the tracks keep their aspect."""
-    frame, *tracks = track["a"]
-    (ax_b,), (ax_c,) = track["b"], track["c"]
-    bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
-    fig.draw_without_rendering()
-    content = _extent(fig, [*tracks, *bars])
-    dx = left - content.x0
-    for ax in (*tracks, *bars):
-        box = ax.get_position(original=False)
-        ax.set_position(box.translated(dx, 0), which="both")
-    moved = mtransforms.Bbox.from_extents(
-        content.x0 + dx, frame.get_position().y0, content.x1 + dx,
-        frame.get_position().y1,
-    )  # fmt: skip
-    frame.set_position(moved)
-    fig.draw_without_rendering()
-    a_right = _extent(fig, [frame, *tracks, *bars]).x1
-    box_b, box_c = ax_b.get_position(), ax_c.get_position()
-    b_label = _extent(fig, [ax_b.yaxis]).x0
-    b_x0 = a_right + A_B_GAP_IN / fig.get_figwidth() + (box_b.x0 - b_label)
-    inner = box_c.x0 - box_b.x1
-    room = box_c.x1 - b_x0 - inner
-    width_b = room * box_b.width / (box_b.width + box_c.width)
-    ax_b.set_position([b_x0, box_b.y0, width_b, box_b.height])
-    ax_c.set_position([b_x0 + width_b + inner, box_c.y0, room - width_b, box_c.height])
-
-
-def generate_figure(events: Mapping) -> Figure:
-    """Draw the figure from :func:`read_event_inputs`: the one row, a's
-    content from :data:`A_LEFT_IN`, its saved width fitted to the journal's
-    full width (``panel_layout.fit_full_width``, a's content placed again
-    at each width), its letters placed, its placement checked and the kinds
-    named above it.
-
-    Raises
-    ------
-    ValueError
-        If a text runs into another or a panel into another
-        (``check_placement``).
-    """
-    height = TOP_ROOM + ROW_HEIGHT + BOTTOM
-    fig = plt.figure(figsize=(WIDTH, height), layout="none")
-    top = 1 - TOP_ROOM / height
-    track = draw_track_row(fig, events, top, BOTTOM / height)
-    fit_full_width(
-        fig,
-        relayout=lambda: align_track_panel(fig, track, A_LEFT_IN / fig.get_figwidth()),
-    )
-    place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
-    check_placement(fig, track)
-    draw_kind_legend(fig, events["events_by_kind"])
+    fit_full_width(fig)
+    panels_by_letter = {
+        "a": visit, "b": [axes[name] for name in JOINED[1]],
+        "c": [axes["reward_events"]], "d": [axes["heldout"]],
+    }  # fmt: skip
+    place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
+    check_placement(fig, panels_by_letter)
+    draw_kind_legend(fig, events_by_kind(rates["plain_rates"]))
     return fig
 
 
+def panel_axes(fig, panel: str):
+    """A cell's axes of a figure :func:`generate_figure` made, by its name in
+    :data:`DATA_ROW` or :data:`MODEL_ROW` (``grid_figure`` adds them
+    first)."""
+    return fig.axes[(*DATA_ROW, *MODEL_ROW).index(panel)]
+
+
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
     figure_utilities.set_figure_defaults(context="paper")
     set_publication_style()
     parser = argparse.ArgumentParser(
@@ -339,21 +259,33 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure04")
     )
-    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
+    parser.add_argument(
+        "--rate-run-dir",
+        type=Path,
+        default=None,
+        help="The rate series run of the panels, with its one held-out stage (default: pinned_runs.RATE_SERIES_RUN).",
+    )
+    parser.add_argument(
+        "--rates-dir",
+        type=Path,
+        default=None,
+        help="A folder whose summaries/ hold panels a and b's observed rates "
+        "(default: the rate run's own).",
+    )
+    parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    reading = DraftReading(args.draft)
-    inputs = read_event_inputs(reading)
-    # the commit is read before the figure's own files are overwritten
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
-        **inputs["record"],
-    }
-    fig = generate_figure(inputs)
-    reading.finish(fig, record)
+    run_dir, heldout = series_run("rate", args.rate_run_dir)
+    rates_dir = args.rates_dir or run_dir
+    fig = generate_figure(read_rate_inputs(run_dir, rates_dir, heldout))
+    record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))
+    record["rates"] = rates_record(args.rates_dir, run_dir, OBSERVED_TABLES)
+    record["heldout"] = heldout_record(heldout)
     save_checked(fig, "figure04", args.output_dir, record)
-    plt.close(fig)
+    if args.show:
+        plt.show()
+    else:
+        plt.close("all")
 
 
 if __name__ == "__main__":

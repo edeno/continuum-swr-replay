@@ -204,7 +204,7 @@ def summarize_plain_rates(
 
 
 #: The state of every visit together (each animal's events over its
-#: at-risk seconds of every state, each visit counted once): Figure 3e.
+#: at-risk seconds of every state, each visit counted once): Figure 4a.
 ALL_VISITS = "all"
 
 

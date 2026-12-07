@@ -6,8 +6,7 @@ where the comparison was unavailable is not summed; it is listed instead
 (:func:`pool_sessions`).
 
 Every per-animal table of the inventory comparison's report
-(``scripts/detector_comparison/report_inventory_comparison.py``) and of the event
-features report (``scripts/detector_comparison/report_event_features.py``) is pooled by
+(``scripts/detector_comparison/report_inventory_comparison.py``) is pooled by
 :func:`pool_sessions`. Three of them are built here whole: from the run's
 tables (:func:`session_tables`), each detector's counts
 (:func:`counts_by_animal`) and the cells (:func:`cells_by_animal`); and the

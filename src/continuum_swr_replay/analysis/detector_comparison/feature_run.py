@@ -1,12 +1,8 @@
-"""The event features run's tables, and what it reads beside them.
+"""The event features run's tables.
 
 What ``scripts/detector_comparison/run_event_features.py`` writes for each epoch
 (:data:`TABLE_DTYPES`: ``features``, :data:`FEATURE_DTYPES`; ``pair_membership``;
-``rejection``) and where (:func:`output_paths`), which the event features report
-and its example figures read; and the inventory comparison's and the memoryless
-run's tables those two read beside a run, for the epochs its manifest marks
-``ok`` (:func:`read_inputs`). The run's manifest and its ``ok`` epochs are read
-by ``runs.io`` (``read_manifest``, ``ok_epochs``, ``ok_table_paths``). The run
+``rejection``) and where (:func:`output_paths`). The run
 the events summary reads is ``pinned_runs.EVENT_FEATURES_RUN``; the run the derived
 measures read is ``pinned_runs.STATE_SPACE_FEATURES_RUN``.
 Design: ``docs/design/replay_detection_comparison/04-event-features.md``.
@@ -17,33 +13,24 @@ from pathlib import Path
 from types import MappingProxyType
 
 import numpy as np
-import pandas as pd
 
-from continuum_swr_replay.analysis.detection.detection_inputs import (
-    memoryless_output_paths as memoryless_outputs,
-)
-from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.detector_comparison.features import (
     STOP_CONTEXT_DTYPES,
 )
 from continuum_swr_replay.analysis.detector_comparison.overlap import MATCH_DTYPES
 from continuum_swr_replay.analysis.detector_comparison.schema import (
     INVENTORY_DTYPES,
-    typed_table,
 )
 from continuum_swr_replay.analysis.detector_comparison.selection import (
     REJECTION_DTYPES,
 )
-from continuum_swr_replay.runs.io import ok_epochs, output_path
-from continuum_swr_replay.tables.io import read_table
+from continuum_swr_replay.runs.io import output_path
 
 __all__ = [
-    "CANDIDATE_COLUMNS",
     "FEATURE_DTYPES",
     "MS_DTYPES",
     "TABLE_DTYPES",
     "output_paths",
-    "read_inputs",
 ]
 
 MS_DTYPES: Mapping[str, object] = MappingProxyType(
@@ -119,58 +106,3 @@ TABLE_DTYPES: Mapping[str, Mapping[str, object]] = MappingProxyType(
 def output_paths(identifier: str, output_dir: Path) -> dict[str, Path]:
     """Every table an epoch can write, by name."""
     return {name: output_path(identifier, output_dir, name) for name in TABLE_DTYPES}
-
-
-CANDIDATE_COLUMNS: Mapping[str, object] = MappingProxyType(
-    {
-        "animal": object,
-        "day": np.int64,
-        "epoch": object,
-        "ms_event_id": np.int64,
-        "is_replay": np.bool_,
-        "shuffle_pass": np.bool_,
-        "shuffle_testable": np.bool_,
-        "n_shuffles": np.int64,
-        "artifact_drop_reason": object,
-        "whole_event_speed_eligible": np.bool_,
-    }
-)
-"""The columns of the memoryless run's candidate tables the report reads."""
-
-
-def read_inputs(
-    manifest: Mapping, inventory_root: Path, memoryless_root: Path
-) -> dict[str, pd.DataFrame]:
-    """The comparison's ``cells`` and ``directional`` tables and the memoryless
-    run's candidates, for the run's ``ok`` epochs (:func:`ok_epochs`),
-    concatenated.
-
-    The runs are the ones the manifest's ``input_runs`` name. Candidates are
-    read for the epochs the memoryless run observed.
-    """
-    runs = manifest["settings"]["input_runs"]
-    inventory_dir = inventory_root / runs["inventory"]
-    memoryless_dir = memoryless_root / runs["memoryless"]
-    ok = ok_epochs(manifest)
-    tables = {
-        name: typed_table(
-            (
-                read_table(output_path(identifier, inventory_dir, name))
-                for identifier in ok
-            ),
-            inventory_run.TABLE_DTYPES[name],
-        )
-        for name in ("cells", "directional")
-    }
-    tables["memoryless_events"] = typed_table(
-        (
-            read_table(
-                memoryless_outputs(identifier, memoryless_dir)["events"],
-                columns=list(CANDIDATE_COLUMNS),
-            )
-            for identifier in ok
-            if manifest["epochs"][identifier].get("memoryless_available")
-        ),
-        CANDIDATE_COLUMNS,
-    )
-    return tables

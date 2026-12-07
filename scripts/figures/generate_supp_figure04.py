@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S4, the supplement to Figure 4: the other
 effects on the rate of SWR and No SWR events at the wells, from the stored
-summaries of the rate series run Figures 3 and 6 read.
+summaries of the rate series run Figures 4 and 6 read.
 
-Drawn as the rate panels of Figures 3 and 6 are: rate ratios on log axes, No
+Drawn as the rate panels of Figures 4 and 6 are: rate ratios on log axes, No
 SWR and SWR events overlaid, a thin line for each animal, the mean over the
 animals and its simultaneous 95 % band over the animals (simultaneous over the
 curve's points, not pointwise); for a coefficient, a dot per animal (No SWR,
@@ -131,7 +131,7 @@ Figure 4d's model cell and 4h to j before), drawn by
 
 The figure saves beside itself what it read
 (``supp_figure04.provenance.json``; the third page's under ``page3``). With ``--run-dir`` it is drawn from that
-run and its one held-out stage, as Figures 3 and 6 are.
+run and its one held-out stage, as Figures 4 and 6 are.
 
 Usage
 -----

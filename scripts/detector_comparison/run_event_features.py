@@ -66,7 +66,8 @@ worker (dask's nanny sets them; this process sets them too when unset); JAX's
 CPU threads follow the process's CPU affinity, so pin the run with
 ``taskset``.
 
-All memoryless results are pending the Phase 2 pilot checks.
+The memoryless detector is a documented adaptation whose clusterless null was
+not separately validated; the lead dropped the Phase 2 pilot checks (2026-10-28).
 
 Usage:
     JAX_PLATFORMS=cpu taskset -c 56-71 python scripts/detector_comparison/run_event_features.py \\

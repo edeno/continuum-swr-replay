@@ -43,6 +43,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.detection.memoryless_sequence import (
     controls_statistics,
     sweep_statistics,
@@ -66,7 +67,6 @@ from continuum_swr_replay.paths import (
     processed_data_dir,
     repository_root,
 )
-from continuum_swr_replay.pinned_runs import MEMORYLESS_PILOT_RUN, STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.formatting import format_number, milliseconds
 from continuum_swr_replay.reported.values import Summary, Tags, Value, value_factory
 from continuum_swr_replay.runs.io import file_record, read_manifest, rel
@@ -101,11 +101,11 @@ class DetectionInputs:
 
 
 def default_inputs() -> DetectionInputs:
-    pilot = memoryless_root() / MEMORYLESS_PILOT_RUN
+    pilot = memoryless_root() / pinned_runs.MEMORYLESS_PILOT_RUN
     sweeps = repository_root() / SWEEP_DIR
     return DetectionInputs(
         state_evidence_dir=processed_data_dir()
-        / STATE_EVIDENCE_RUN
+        / pinned_runs.STATE_EVIDENCE_RUN
         / STATE_EVIDENCE_DIR,
         sweep_summary=sweeps / "detection_sweep_summary.csv",
         controls_summary=sweeps / "detection_controls_summary.csv",

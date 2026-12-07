@@ -87,7 +87,7 @@ coefficient), a thin line or a dot per animal.
         Figure 5e of the second draft): the time since arrival (left) and
         until leaving (right), at the stored curves' points joined, on the
         linear clocks (0 to 10 s; 5 s to 0: the stored leaving curve ends at
-        2.8 s), as Figure 4 draws its curves; a band that leaves the axis is
+        2.8 s), as Figure 5 draws its curves; a band that leaves the axis is
         cut by it, a mean curve that leaves it is marked at its edge.
     h — the observed share on the current arm by the event's length
         (``observed_shares`` on the length axis; Figure 5f of the second

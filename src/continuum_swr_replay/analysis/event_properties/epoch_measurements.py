@@ -16,6 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     time_mask_staleness,
 )
@@ -24,7 +25,6 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     require_analyzed_epochs,
 )
 from continuum_swr_replay.paths import event_features_root
-from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.runs.io import read_manifest
 from continuum_swr_replay.runs.staleness import read_output_manifest
 
@@ -83,7 +83,7 @@ def checked_reference(
     if draft:
         reference = reference[reference["epoch_id"].isin(analyzed)]
     require_analyzed_epochs(reference["epoch_id"], what, one_each=one_each)
-    manifest = read_manifest(event_features_root() / EVENT_FEATURES_RUN)
+    manifest = read_manifest(event_features_root() / pinned_runs.EVENT_FEATURES_RUN)
     expected = {
         epoch_id: manifest["epochs"][epoch_id]["decode"]["sha256"]
         for epoch_id in analyzed
@@ -97,7 +97,7 @@ def checked_reference(
         )
         raise ValueError(
             f"the {name} was not made from the decodes of event "
-            f"features run {EVENT_FEATURES_RUN}: {len(differ)} epochs differ, "
+            f"features run {pinned_runs.EVENT_FEATURES_RUN}: {len(differ)} epochs differ, "
             f"e.g. {differ[:3]}"
         )
     return reference

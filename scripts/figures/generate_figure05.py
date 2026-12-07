@@ -4,7 +4,7 @@ changes over a visit and with experience.
 
 The lead split the content figure in two (2026-12-04: a figure is at most
 6.5 x 8 in, and no row was to be removed): where the content lies on the
-track is Figure 4 (``generate_figure04.py``); this figure holds the content
+track is in Figure 3 (``generate_figure03.py``, its panels e to g); this figure holds the content
 series' panels (Figure 4d to i before, lettered a to f), each row given the
 height it lacked. The two kinds are drawn apart in their colors
 (``palettes.COLORS``), named once in the strip above the panels with their
@@ -218,13 +218,13 @@ LAYOUT = (
 empty cell at the row's end holds the classes' legend); b, a pair of clocks
 per class; c, the current well's arm (two cells), then d, the arms visited
 recently (two cells); e, reward (one cell), then f, the held-out gains of
-the terms the text tests, filling the row (as Figure 3's model row)."""
+the terms the text tests, filling the row (as Figure 4's model row)."""
 
 CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS)
 """The cells that sit close on one y axis (``series_figure_standards.JOINED_GAP``):
 c's two; d's two have their own y axes (:data:`D_INNER_GAP`)."""
 
-#: The axes height (in) of every row, as Figures 3 and 6 have them, and the
+#: The axes height (in) of every row, as Figures 4 and 6 have them, and the
 #: gaps after the rows (after a, its two-line clock labels and b's class
 #: titles; after b, its labels and c's and d's two-line titles; after c and
 #: d, their two-line x labels and e's two-line title).

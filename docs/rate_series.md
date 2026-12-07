@@ -1095,7 +1095,7 @@ and the session's port experiences.
 `pinned_runs.RATE_SERIES_RUN` names it: `real-draft6__response-real`, the folder
 `<data root>/replay_content/models_rate_series/real-draft6__response-real/` (`paths.rate_series_run_dir()`), and its
 held-out stage is `heldout/folds5_block5_reml_models103c7e0c/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
-`paths.series_heldout_dir("rate")`). These read it: Figures 3 and 6 (`generate_figure03.py`,
+`paths.series_heldout_dir("rate")`). These read it: Figures 4 and 6 (`generate_figure04.py`,
 `generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
 and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the
 real event starts, made before the planned rebuild of the tables, so every value read from it is marked pending and
@@ -1362,8 +1362,8 @@ on this visit is given as `rew_at_event_times` (D51). A curve is read at a few d
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
 those of the simultaneous band. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate.comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
-`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 3h and Figure 6e
-(Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE3_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`). Two numbers the text will need are
+`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4d and Figure 6e
+(Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE4_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`). Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
 written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
 stored one predates that comparison; `rate_heldout_terms_not_stored` names it).

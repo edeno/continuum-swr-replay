@@ -2197,3 +2197,75 @@ per-epoch records:
 |---|---|
 | `scripts/event_evidence/run_event_spike_evidence.sh NJOBS` (removed) | `scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs NJOBS` |
 | `tests/scripts/event_evidence/test_run_event_spike_evidence_launcher.py` (removed) | the batch's tests in `tests/scripts/event_evidence/test_analyze_event_spike_evidence.py` |
+
+## The event features report removed, 2026-12-06
+
+The event features report wrote tables and a `report.md` into `<event features run>/report/` and
+diagnostic figures into `paper/figures/event_features/<run id>/`. Nothing in the paper reads any of
+it: no module imported the report's code, and no summary, figure or script read a file it wrote. The
+lead removed it on 2026-12-06 ("nothing in the paper reads it"). The run stays:
+`run_event_features.py` and its per-epoch tables, which the events summary and the figures read, are
+unchanged. The removed code is in the git history before `c8c33c56a`.
+
+| Old | New |
+|---|---|
+| `scripts/detector_comparison/report_event_features.py` (removed) | |
+| `analysis/detector_comparison/feature_report.py` (removed) | |
+| `visualization/feature_report_figures.py` (removed) | |
+| `tests/analysis/detector_comparison/test_feature_report.py`, `tests/scripts/detector_comparison/test_report_event_features.py` (removed) | |
+| `feature_run.read_inputs`, `feature_run.CANDIDATE_COLUMNS` (removed: only the report read them) | |
+| `populations.event_populations`, `populations.without_baseline_rows`, `populations.BASELINE` (removed: only the report used them) | |
+
+## The inventory comparison report writes tables only, 2026-12-06
+
+The inventory comparison report drew five diagnostic figures into
+`paper/figures/inventory_comparison/<run id>/` with a `captions.md`, and listed them in a "Figures"
+section of `report.md`. No paper figure or summary read them. The lead removed the reports' figures on
+2026-12-06. The report writes the same tables and the same `report.md`, less that section; the events
+summary and Figure S2 still read its `directional_by_animal.csv`. The removed code is in the git history
+before `c8c33c56a`.
+
+| Old | New |
+|---|---|
+| `visualization/inventory_report_figures.py` (removed) | |
+| `inventory_report.FIGURE_CAPTIONS` (removed) | |
+| `report_inventory_comparison.report_figure_root` (removed); `write_report(run_dir, figure_root)` | `write_report(run_dir)`, which returns the tables written |
+| `report_inputs.label` (removed: only the figures used it) | |
+
+## The pilot-checks mark leaves the inventory comparison report, 2026-12-06
+
+The report marked every row with a memoryless or memoryless_criteria inventory "pending the Phase 2
+pilot checks" in a `pending` column, and closed every caption and `report.md` with a sentence saying
+so. The lead dropped those checks on 2026-10-28 and the mark on 2026-12-06. No other reason filled the
+column, so it leaves every table; every other column is unchanged. No reader of the report's tables
+read the column (`nonlocal_comparison.read_comparison` and `agreement_matrix.read_directional` read
+`n_eligible` and `n_matched`), so a report stored before today, which still holds it, reads the same.
+
+| Old | New |
+|---|---|
+| `report_inputs.PENDING`, `PENDING_DETECTORS`, `PENDING_SENTENCE`, `with_pending` (removed) | |
+| `report_inputs.caption_with_pending` (removed) | the captions in `inventory_report.TABLE_CAPTIONS`, joined as written |
+| the `pending` column of every report table (removed) | |
+
+## The inventory comparison report's tables by question, 2026-12-06
+
+The lead asked to keep all 18 tables and organize them better. No file is renamed or moved and no
+table's content changes. `report.md` opens with an index of the tables in seven groups, by the question
+each answers, with who reads each, and lists the tables' sections in that order (they were in build
+order). The groups are one structure, `inventory_report.REPORT_GROUPS`, from which the index and
+`TABLE_CAPTIONS`' order are made. `epoch_status` moved below the other table functions, body unchanged.
+
+## Figures 3 and 4: a figure for each respect (2026-12-06)
+
+The lead gave each of the four respects in which the text compares SWR and no-SWR
+events one figure: what a single event is (Figure 3), when the events occur in a
+visit (Figure 4), the rules of content (Figure 5), from one event to the next
+(Figure 6). No panel's drawing changed; the panels were moved and relettered.
+
+| Old | New |
+|---|---|
+| Figure 3e to h (`scripts/figures/generate_figure03.py`: `read_rate_inputs`, `RATE_TABLES`, `DATA_ROW`, `MODEL_ROW`, `JOINED`, `panel_axes`, `--rate-run-dir`, `--rates-dir`) | Figure 4a to d (`scripts/figures/generate_figure04.py`, the same names; `G_H_GAP` is `C_D_GAP`); its legend counts the rate series' rows (`events_by_kind`), and it has no `--draft` |
+| Figure 4a to c (`scripts/figures/generate_figure04.py`: `read_event_inputs`, `draw_track_row`, `align_track_panel`, `TRACK_EPOCH`, `A_LEFT_IN`, `A_B_GAP_IN`, `B_C_WIDTHS`, `B_C_WSPACE`) | Figure 3e to g (`scripts/figures/generate_figure03.py`: `read_content_inputs`, `draw_track_row`, `align_track_panel`, `TRACK_EPOCH`, `TRACK_LEFT_IN`, `E_F_GAP_IN`, `F_G_WIDTHS`, `F_G_WSPACE`) |
+| `rate.comparison.FIGURE3_HELDOUT_TERMS` | `rate.comparison.FIGURE4_HELDOUT_TERMS` |
+| figure ids `3e`, `3f`, `3g`, `3h` (`reported/questions.py`, `reported/behavior/common.py`) | `4a`, `4b`, `4c`, `4d` |
+| figure ids `4a`, `4b`, `4c` (`reported/questions.py`, `reported/events/common.py`) | `3e`, `3f`, `3g` |

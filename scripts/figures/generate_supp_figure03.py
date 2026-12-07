@@ -34,7 +34,7 @@ b — How fast the position distribution moves, no-SWR against SWR events: each
 
 c — The share of each kind's content time at a well, apart for the wells far
     from the animal (remote) and the animal's own: every one of these events
-    happens with the animal at a well, so content at "a well" (Figure 4b) could
+    happens with the animal at a well, so content at "a well" (Figure 3f) could
     be content at the animal's. Each animal's share for no-SWR and for SWR
     events, joined by a line, and the animals' mean (a bar)
     (``content_along_arms.content_place_shares`` of the content-mass run, the
