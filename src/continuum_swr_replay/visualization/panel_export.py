@@ -67,7 +67,8 @@ from matplotlib.axes._base import _TransformedBoundsLocator
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from matplotlib.transforms import Bbox
+from matplotlib.text import Text
+from matplotlib.transforms import Bbox, offset_copy
 from PIL import Image
 
 from continuum_swr_replay import pinned_runs
@@ -932,6 +933,7 @@ class PanelExport:
                 file = file_name(page.label, f"{letter}-{k + 1}of{len(columns)}", slug)
                 with (
                     shared_labels(columns, k),
+                    group_headings(columns, k),
                     _example_labels(
                         column, self.groups.get(letter, []), page.panels[letter]
                     ),
@@ -1028,6 +1030,23 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
         if shown and ax.yaxis.get_tick_params().get("labelleft") is False:
             ax.tick_params(labelleft=True)
             undo.append(lambda ax=ax: ax.tick_params(labelleft=False))
+        words = [t for t in ref.get_yticklabels() if t.get_text()]
+        if k and words and not len(ax.get_yticks()) and ax.get_ylim() == ref.get_ylim():
+            # rows named once, on the first example (Supplementary Figure
+            # S1a's event rows): their names on this example too
+            ax.set_yticks(
+                ref.get_yticks(), [t.get_text() for t in ref.get_yticklabels()]
+            )
+            for new, old in zip(
+                ax.get_yticklabels(), ref.get_yticklabels(), strict=True
+            ):
+                new.set_fontproperties(old.get_fontproperties())
+                new.set_color(old.get_color())
+            tick = ref.yaxis.get_major_ticks()[0]
+            ax.tick_params(
+                axis="y", length=tick.tick1line.get_markersize(), pad=tick.get_pad()
+            )
+            undo.append(lambda ax=ax: ax.set_yticks([]))
     # a legend drawn under one example names the lines of all: on a file of
     # one example it would set the file's width; the lines are named on the
     # example itself (direct labels)
@@ -1053,6 +1072,86 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
             step()
 
 
+@contextmanager
+def group_headings(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
+    """Show on example ``k`` of a row of examples the heading the paper draws
+    once over a run of examples (a text and its rule above the top axes,
+    wider than one example: Supplementary Figure S1a's "Both detectors
+    report"), over this example alone, the rule as wide as its axes, at the
+    heights the paper gives them; restored on leaving."""
+    top = columns[k][0]
+    fig = top.figure
+    renderer = fig.canvas.get_renderer()  # type: ignore[union-attr]
+    points = 72 / fig.dpi  # type: ignore[union-attr]
+    middle = 0.5 * (top.bbox.x0 + top.bbox.x1)
+    added: list[Artist] = []
+    hidden: list[Artist] = []
+    for column in columns:
+        ref = column[0]
+        boxes = {
+            id(a): a.get_window_extent(renderer)
+            for a in [*ref.texts, *ref.lines]
+            if a.get_visible() and a.get_transform() != ref.transData
+        }
+        # a rule over several examples, above the axes, over this example
+        rules = [
+            line
+            for line in ref.lines
+            if id(line) in boxes
+            and boxes[id(line)].width > 1.5 * ref.bbox.width
+            and boxes[id(line)].y0 >= ref.bbox.y1
+            and boxes[id(line)].x0 <= middle <= boxes[id(line)].x1
+        ]
+        for rule in rules:
+            box = boxes[id(rule)]
+            # the heading above the rule, centered over it
+            headings = [
+                t
+                for t in ref.texts
+                if id(t) in boxes
+                and boxes[id(t)].y0 >= box.y0
+                and box.x0 <= 0.5 * (boxes[id(t)].x0 + boxes[id(t)].x1) <= box.x1
+                and abs(0.5 * (boxes[id(t)].x0 + boxes[id(t)].x1) - 0.5 * (box.x0 + box.x1))
+                < 0.1 * box.width
+            ]  # fmt: skip
+            for artist in [rule, *headings]:
+                b = boxes[id(artist)]
+                above = (0.5 * (b.y0 + b.y1) - top.bbox.y1) * points
+                place = offset_copy(top.transAxes, fig=fig, y=above, units="points")
+                if isinstance(artist, Text):
+                    added.append(
+                        top.text(
+                            0.5,
+                            1.0,
+                            artist.get_text(),
+                            transform=place,
+                            fontproperties=artist.get_fontproperties(),
+                            color=artist.get_color(),
+                            ha="center",
+                            va="center",
+                        )
+                    )
+                else:
+                    added += top.plot(
+                        [0, 1],
+                        [1.0, 1.0],
+                        transform=place,
+                        color=artist.get_color(),
+                        linewidth=artist.get_linewidth(),
+                        clip_on=False,
+                    )
+                if ref is top:
+                    artist.set_visible(False)
+                    hidden.append(artist)
+    try:
+        yield
+    finally:
+        for artist in added:
+            artist.remove()
+        for artist in hidden:
+            artist.set_visible(True)
+
+
 def _label_panels(fig: Figure, page: CatalogPage) -> dict[str, list[Group]]:
     """Name each panel's groups on the panel (``direct_labels``), in place of
     the legends that tell them apart: the kinds' legend a panel needs and
@@ -1070,6 +1169,9 @@ def _label_panels(fig: Figure, page: CatalogPage) -> dict[str, list[Group]]:
             if letter in part.needed_by and gid in shared
             for group in groups_of(shared[gid])
         ]
+        for ax in LETTERED_PANELS[fig].get(entry.legend_of or "", []):
+            if ax.get_legend() is not None:
+                groups += groups_of(ax.get_legend())
         for ax in axes:
             legend = ax.get_legend()
             if legend is not None and legend.get_visible():

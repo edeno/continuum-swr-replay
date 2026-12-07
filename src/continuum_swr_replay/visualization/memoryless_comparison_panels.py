@@ -37,6 +37,7 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.sweep import (
     overlaps,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
+from continuum_swr_replay.visualization.presentation_style import presentation_scale
 from continuum_swr_replay.visualization.publication_style import (
     LABEL_SIZE,
     SMALL_SIZE,
@@ -130,6 +131,9 @@ def plot_examples(
         wspace=0.14,
     )
     time, midpoint_s = decoded["time"], decoded["midpoint_s"]
+    # the headings' heights above the rasters grow with a talk's text (1 in
+    # the paper)
+    grow = presentation_scale() or 1.0
     animal_at_midpoint = np.interp(midpoint_s, time, decoded["position"])
     rasters: list[Axes] = []
     for k, example in enumerate(EXAMPLES):
@@ -176,7 +180,7 @@ def plot_examples(
                 1.0,
                 text,
                 transform=offset_copy(
-                    ax_raster.transAxes, fig=fig, y=above_pt, units="points"
+                    ax_raster.transAxes, fig=fig, y=above_pt * grow, units="points"
                 ),
                 fontsize=LABEL_SIZE if bold else SMALL_SIZE,
                 fontweight="bold" if bold else "normal",
@@ -271,14 +275,18 @@ def plot_examples(
             [1.0, 1.0],
             color=SIMULATED_COLOR,
             linewidth=0.6,
-            transform=offset_copy(first.transAxes, fig=fig, y=27, units="points"),
+            transform=offset_copy(
+                first.transAxes, fig=fig, y=27 * grow, units="points"
+            ),
             clip_on=False,
         )
         first.text(
             span / 2,
             1.0,
             heading,
-            transform=offset_copy(first.transAxes, fig=fig, y=34, units="points"),
+            transform=offset_copy(
+                first.transAxes, fig=fig, y=34 * grow, units="points"
+            ),
             fontsize=LABEL_SIZE,
             color=SIMULATED_COLOR,
             ha="center",

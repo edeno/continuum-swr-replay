@@ -60,7 +60,22 @@ SEARCH: dict[str, tuple[Factor, ...]] = {
     ),
     # above 1.3 the fit of Figure 2's bottom row diverges (panel_layout.fit_panel)
     "2": tuple((s, None) for s in SCALES[:4]),
-    "S1": tuple((s, None) for s in SCALES),
+    # S1a's examples are tall columns of four rows: text larger than the
+    # figure's height needs a height factor under the scale
+    "S1": (
+        *((s, None) for s in SCALES),
+        (1.2, 1.0),
+        (1.4, 1.2),
+        (1.5, 1.3),
+        (1.6, 1.4),
+        (1.8, 1.5),
+        (2.0, 1.7),
+        (2.0, 1.5),
+        (2.0, 1.4),
+        (2.0, 1.3),
+        (1.8, 1.3),
+        (1.8, 1.2),
+    ),
 }
 """Each figure's renders in a full search: (scale, height factor or None)."""
 

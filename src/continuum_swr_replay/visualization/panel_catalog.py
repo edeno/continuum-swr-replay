@@ -44,6 +44,10 @@ class PanelEntry:
     from its line's end."""
     breaks: tuple[str, ...] = ()
     """Direct labels' names shown on two lines (``direct_labels.broken``)."""
+    legend_of: str | None = None
+    """The letter of the panel whose axes legend names this panel's groups
+    too (the paper draws it once: Supplementary Figure S1c's names S1d's
+    lines); the groups are labeled on this panel as well."""
 
 
 @dataclass(frozen=True)
@@ -437,11 +441,22 @@ PAGES: dict[str, CatalogPage] = {
                 "simulated-events-two-detectors",
                 "Seven simulated events and what the sliding-window detector "
                 "and the state-space model reported for each.",
+                placement="full",  # seven examples in a row; each also has its own file
+                examples=(
+                    "example-distant",
+                    "example-at-animal",
+                    "example-brief",
+                    "example-short-path",
+                    "example-stationary",
+                    "example-fast",
+                    "example-random-order",
+                ),
             ),
             "b": _P(
                 "detection-by-path-length-and-duration",
                 "The share of simulated replays each detector reports by path "
                 "length and duration.",
+                placement="full",  # two grids and a color bar: in the half box under 16 pt
             ),
             "c": _P(
                 "onset-and-offset-errors",
@@ -452,6 +467,7 @@ PAGES: dict[str, CatalogPage] = {
                 "position-error-by-replay-speed",
                 "The median error of the decoded position by the replay's "
                 "speed, for both detectors.",
+                legend_of="c",  # the paper names both detectors once, above c
             ),
         },
     ),

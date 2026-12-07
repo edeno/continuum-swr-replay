@@ -100,6 +100,7 @@ from continuum_swr_replay.visualization.panel_export import (
     add_panel_options,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    add_panel_examples,
     fit_full_width,
     place_letters,
 )
@@ -205,6 +206,12 @@ def make_figure(summary: pd.DataFrame, decoded: dict) -> Figure:
     }
     place_letters(fig, panels, rows=["bcd"], columns=["ab"])
     check_placement(fig, panels)
+    # a is a row of examples, each its four axes (top to bottom)
+    add_panel_examples(
+        fig,
+        "a",
+        [axes_examples[k : k + n_axes] for k in range(0, len(axes_examples), n_axes)],
+    )
     return fig
 
 

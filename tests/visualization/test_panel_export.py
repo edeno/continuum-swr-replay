@@ -446,3 +446,29 @@ def test_a_panel_off_its_recorded_factor_fails_by_name(tmp_path, choice, reason)
         collect_slide_panels(
             renders, tmp_path / "slides", None, {"fig09": {"fig09_a_x.png": choice}}
         )
+
+
+def test_a_heading_over_several_examples_is_shown_over_each_alone():
+    from matplotlib.transforms import offset_copy
+
+    from continuum_swr_replay.visualization.panel_export import group_headings
+
+    fig, (left, right) = plt.subplots(1, 2, figsize=(4, 2))
+    span = (right.get_position().x1 - left.get_position().x0) / (
+        left.get_position().width
+    )
+    up = offset_copy(left.transAxes, fig=fig, y=10, units="points")
+    rule = left.plot([0, span], [1, 1], transform=up, clip_on=False)[0]
+    heading = left.text(span / 2, 1.0, "Both", transform=offset_copy(
+        left.transAxes, fig=fig, y=18, units="points"), ha="center")  # fmt: skip
+    fig.draw_without_rendering()
+    for k, ax in enumerate((left, right)):
+        with group_headings([[left], [right]], k):
+            copies = [t for t in ax.texts if t.get_text() == "Both" and t.get_visible()]
+            assert len(copies) == 1 and copies[0] is not heading
+            assert rule.get_visible() is (k == 1)
+            fig.draw_without_rendering()
+            box = copies[0].get_window_extent()
+            assert ax.bbox.x0 < 0.5 * (box.x0 + box.x1) < ax.bbox.x1
+    assert [t.get_text() for t in right.texts] == [] and heading.get_visible()
+    plt.close(fig)
