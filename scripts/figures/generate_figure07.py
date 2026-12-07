@@ -18,8 +18,8 @@ figure out (the grid, sizes, letters, legend and checks). The mPFC run reader
 (``analysis/replay_models/mpfc/run_reader``, which the mpfc summary reads
 through too) reads the run's summaries and the held-out summary
 (``read_run``), each day's cohort file (rows, 2 ms spike counts and events)
-and checks (goodness of fit; ``read_days``) and the days of the units drawn
-(``read_examples``, each unit's example made by ``event_rasters.make_example``);
+and checks (goodness of fit; ``day_reader.read_days``) and the days of the units drawn
+(``day_reader.read_examples``, each unit's example made by ``event_rasters.make_example``);
 ``example_cells.select_examples`` chooses the units drawn (the figure's
 columns, the gallery's candidates) and writes its part of the record. Every
 panel is drawn by a function of ``visualization/mpfc_series_panels``. The two kinds in their
@@ -154,6 +154,9 @@ from matplotlib.figure import Figure
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as msc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    day_reader as mdr,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
@@ -313,12 +316,12 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
         for name, table in reading.tables.items()
     }
     calls = msio.responding_cells_of(summaries)
-    days = mrr.read_days(run_dir, summaries["cells"])
+    days = mdr.read_days(run_dir, summaries["cells"])
     logging.info(
         f"days with Q-kinds checks: {len(days.with_checks)} of {len(days.days)}"
     )
     selection = ex.select_examples(summaries, calls, days.event_counts, days.rates)
-    examples, example_files = mrr.read_examples(run_dir, selection.wanted(), summaries)
+    examples, example_files = mdr.read_examples(run_dir, selection.wanted(), summaries)
     return Inputs(
         summaries=summaries,
         calls=calls,

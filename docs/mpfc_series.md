@@ -896,8 +896,9 @@ compared with the run's fits, where the summary requires both; what was read is 
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted, and the script is a driver: it names
 the summary tables it reads (`SUMMARY_TABLES`), calls the package (`read_inputs`) and lays the figure out
-(`generate_figure`: the grid, sizes, letters, legend and checks). The reading is the run reader's: `read_run` (the
-summaries and the held-out summary), `read_days` (each day's cohort file, one day at a time, and the checks'
+(`generate_figure`: the grid, sizes, letters, legend and checks). The reading is `run_reader.read_run` (the
+summaries and the held-out summary) and, in `day_reader` (apart, so that the summary builder's reading imports no fit),
+`read_days` (each day's cohort file, one day at a time, and the checks'
 `cells` of `Q-kinds` and `joint`, in the checks folder `family.checks_dir` names: each kind's events, each unit's
 events and rate, `DaysReading`) and `read_examples` (the days of the units drawn and their checks' `residuals`, each
 unit's example made by `event_rasters.make_example`); each returns the files it read, which are the provenance's

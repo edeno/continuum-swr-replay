@@ -1436,6 +1436,12 @@ The held-out comparison of the mPFC series' models: per cell, on blocks of visit
 
 `model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/day_reader.py`
+
+What Figure 7 reads of each day of an mPFC series run, beside the run's summary tables (``run_reader.read_run``): each day's cohort file, one day at a time, and the checks' ``cells`` tables, with each kind's events and each unit's events and rate (:func:`read_days`); and the days of the units it draws, with the checks' ``residuals`` and each unit's example made by ``event_rasters.make_example`` (:func:`read_examples`).
+
+`DaysReading`, `load_day`, `read_days`, `read_examples`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/design.py`
 
 The mPFC series' design of a recording day and model.
@@ -1500,7 +1506,7 @@ The rows, the cells and the event sets of the mPFC series, for one recording day
 
 The one reader of an mPFC series run and the held-out stage of its cross-validation: Figure 7 (``scripts/figures/generate_figure07.py``) and the mpfc summary (``reported/mpfc/series.py``) read through it, so that the figure and the numbers it shows read a run the same way.
 
-`Table`, `pinned_folders`, `RunReading`, `read_heldout`, `read_run`, `DaysReading`, `load_day`, `read_days`, `read_examples`
+`Table`, `pinned_folders`, `RunReading`, `read_heldout`, `read_run`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/simulation.py`
 

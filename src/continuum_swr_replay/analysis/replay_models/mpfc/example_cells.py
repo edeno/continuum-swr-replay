@@ -74,7 +74,7 @@ that show strong effect, not too low of firing on average";
    (:func:`strong_examples`).
 
 Figure 7's script calls :func:`select_examples` on the tables it reads
-(``run_reader.read_days``): the units' tables of the three rules
+(``day_reader.read_days``): the units' tables of the three rules
 (:func:`example_table`, :func:`ripple_table`, :func:`strong_table`), the
 candidates of each and the figure's seven columns, in an
 :class:`ExampleSelection` that says which units to read
@@ -781,7 +781,7 @@ class ExampleSelection:
     ripple_figure : pd.DataFrame
         The seventh column: the top "non-local only" unit.
     rates : pd.DataFrame
-        The units' rates per model (``run_reader.DaysReading.rates``).
+        The units' rates per model (``day_reader.DaysReading.rates``).
     """
 
     table: pd.DataFrame
@@ -827,7 +827,7 @@ class ExampleSelection:
 
     def gallery(self, examples: Mapping[tuple, er.Example]) -> list[er.Example]:
         """The gallery's examples in its order (:data:`ALL_PATTERNS`, then
-        rank), from ``examples`` (``run_reader.read_examples``)."""
+        rank), from ``examples`` (``day_reader.read_examples``)."""
         order = self.chosen.sort_values(["pattern", "rank"], key=pattern_order)
         ripple_order = self.ripple_chosen.sort_values(
             ["pattern", "rank"], key=pattern_order
@@ -942,7 +942,7 @@ def select_examples(
     calls : pd.DataFrame
         The ``Q-kinds`` response calls (``io.responding_cells_of``).
     event_counts, rates : pd.DataFrame
-        ``run_reader.DaysReading``'s.
+        ``day_reader.DaysReading``'s.
 
     Returns
     -------
