@@ -630,6 +630,30 @@ def pooled_constraints(
     }
 
 
+def _check_stored_basis(
+    stored_basis: Mapping[str, Mapping], built: Sequence[_Built]
+) -> None:
+    """Refuse a stored basis with an entry for no curve of the design, or a
+    constraint for a curve that has none (a lag functional), naming it: with
+    a stored basis given, nothing is recomputed and nothing is ignored."""
+    curves = {b.name: b for b in built if b.basis is not None}
+    unknown = sorted(set(stored_basis) - set(curves))
+    if unknown:
+        raise ValueError(
+            f"the stored basis has entries for no curve of the design: {unknown} "
+            f"(its curves: {sorted(curves)})"
+        )
+    extra = sorted(
+        name
+        for name, entry in stored_basis.items()
+        if curves[name].constraint is None and entry.get("constraint") is not None
+    )
+    if extra:
+        raise ValueError(
+            f"the stored basis gives a constraint to curves without one: {extra}"
+        )
+
+
 def _build_term(
     term: Term,
     pooled: pd.DataFrame,
@@ -1842,7 +1866,9 @@ def build_design(
         missing (a units problem), naming it; if a baseline is not the
         intercept or a category term of the design; if ``per_day`` is not
         what :meth:`Design.with_per_day` takes; if ``stored_basis`` has no
-        entry, or an entry of another shape, for a curve with a constraint.
+        entry, or an entry of another shape, for a curve with a constraint, an
+        entry for no curve of the design, or a constraint for a curve without
+        one (each named).
     """
     offsets = [term for term in terms if isinstance(term, Offset)]
     if len(offsets) > 1:
@@ -1858,6 +1884,8 @@ def build_design(
     names = [b.name for b in built]
     if len(set(names)) != len(names):
         raise ValueError(f"terms repeat: {names}")
+    if stored_basis is not None:
+        _check_stored_basis(stored_basis, built)
     design_terms = []
     if intercept:
         design_terms.append(

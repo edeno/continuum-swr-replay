@@ -560,8 +560,10 @@ the record's `basis`; a design built so is the design that computed them, to the
 (`test_stored_design.py::test_a_design_built_with_its_stored_basis_is_the_design`), and
 with a constraint rotated inside its space a curve read through it is unchanged
 (`::test_a_rotated_recomputed_constraint_does_not_change_a_reading`). Without it the
-builder computes each one, as before. A `DesignCache` is not read for a constraint
-given.
+builder computes each one, as before. A stored basis given is used whole: a curve
+without an entry, an entry of another shape, an entry for no curve of the design and a
+constraint for a curve without one are each refused by name, and nothing is computed
+again. A `DesignCache` is not read for a constraint given.
 
 `sessions.replay_unit` finds again, on the rebuilt design and the unit's rows, what the
 fit had before it fitted: the rows kept, the columns left out and the support counts.

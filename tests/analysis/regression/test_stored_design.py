@@ -196,6 +196,23 @@ def test_a_stored_basis_without_the_curve_or_of_another_shape_is_refused(
         build_design(terms, pooled, intercept=True, stored_basis=short)
 
 
+def test_a_stored_basis_with_an_unknown_entry_or_an_extra_constraint_is_refused(
+    rate_sessions,
+):
+    """A given stored basis is used whole: an entry for no curve of the
+    design, or a constraint for a curve that has none, is refused, named."""
+    pooled = pd.concat(rate_sessions.values(), ignore_index=True)
+    terms = _rate_terms()
+    basis = build_design(terms, pooled, intercept=True).basis_record()
+    unknown = {**basis, "s(nothing)": basis["s(time_since_s)"]}
+    with pytest.raises(ValueError, match=r"entries for no curve .*'s\(nothing\)'"):
+        build_design(terms, pooled, intercept=True, stored_basis=unknown)
+    lag = f"lf(lag_1..lag_{N_LAGS})"
+    extra = {**basis, lag: {**basis[lag], "constraint": [[1.0]]}}
+    with pytest.raises(ValueError, match=re.escape(f"curves without one: ['{lag}']")):
+        build_design(terms, pooled, intercept=True, stored_basis=extra)
+
+
 def _rotation(n: int, seed: int = 3) -> np.ndarray:
     """An orthogonal ``n`` by ``n`` matrix, not the identity."""
     Q, _ = np.linalg.qr(np.random.default_rng(seed).normal(size=(n, n)))
@@ -390,7 +407,9 @@ def test_the_check_refuses_other_coefficient_names(day_unit):
         pooled,
         intercept=True,
         baseline=("(Intercept)",),
-        stored_basis=unit.record.basis,
+        stored_basis={
+            k: v for k, v in unit.record.basis.items() if not k.startswith("lf(")
+        },
     )
     with _mismatch(r"coefficient \d+: stored 'lf\(lag_1\.\.lag_\d+\)\.0', rebuilt"):
         _check(other, unit.record, unit.sessions, sums)
