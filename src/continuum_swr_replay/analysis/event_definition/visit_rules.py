@@ -35,8 +35,9 @@ The rules make no decode gap: the decoder is not trained or run again. A
 masked interval leaves analyzed time; the visit table keeps every visit, so the
 reward history built from the visits does not change.
 
-Rule 1 is not applied yet (it changes the visits; it belongs in a new
-session-cache version). Rules 2 to 4, on the present visits, are stored as the
+Rule 1 is applied when the session cache is built
+(``event_tables.visit_end_rule``): each visit keeps both ends, and the setting
+``session_cache.VISIT_END`` picks one. Rules 2 to 4, on the setting's visits, are stored as the
 run of analysis-only intervals
 (``detection.artifacts.analysis_only_run``), which analyzed time reads
 (``analyzed_time.excluded_intervals``) once it is pinned. The thresholds come from the studies on the branch
@@ -73,8 +74,10 @@ __all__ = [
     "TURNED_AROUND_DISTANCE_CM",
     "VisitRules",
     "apply_visit_rules",
+    "POKE_BOUT_COLUMNS",
     "bout_geometry",
     "camera_gaps",
+    "classify_poke_bouts",
     "dlc_lost_frames",
     "excursion_intervals",
     "head_distance_at_pokes",
@@ -85,6 +88,7 @@ __all__ = [
     "track_distance_from_wells",
     "tracking_intervals",
     "turned_around_bouts",
+    "visit_ends",
     "visits_from_bouts",
 ]
 
@@ -461,6 +465,139 @@ def turned_around_bouts(
         },
         index=bouts.index,
     )
+
+
+POKE_BOUT_COLUMNS: tuple[str, ...] = (
+    "visit",
+    "port",
+    "start_time",
+    "end_time",
+    "head_x_median",
+    "head_y_median",
+    "port_x_cm",
+    "port_y_cm",
+    "distance_from_port_cm",
+    "angle_from_port_deg",
+    "filled_in",
+    "n_samples",
+    "is_real",
+    "is_ignored",
+)
+"""The columns of :func:`classify_poke_bouts`: each bout's visit, port and
+times, the head's median position and the port point (cm), the two statistics
+of rule 1, whether its position is filled in, how many samples it holds, and
+the rule's two calls (a real poke; ignored, turned around)."""
+
+
+def classify_poke_bouts(
+    bouts: pd.DataFrame,
+    visit_is_reward: NDArray[np.bool_],
+    time: NDArray[np.float64],
+    head_x: NDArray[np.float64],
+    head_y: NDArray[np.float64],
+    head_direction: NDArray[np.float64],
+    stretches: pd.DataFrame,
+    well_xy: NDArray[np.float64],
+    into_port: NDArray[np.float64],
+) -> pd.DataFrame:
+    """Rule 1 on every poke bout of an epoch, with the evidence for each call.
+
+    :func:`bout_geometry` on the position, filled in where a lost stretch holds
+    a sample, :func:`port_points`, then :func:`turned_around_bouts`.
+
+    Parameters
+    ----------
+    bouts : pd.DataFrame
+        ``start_time``, ``end_time`` (s), ``port``: every physical poke bout,
+        in time order and disjoint.
+    visit_is_reward : NDArray of bool, shape (n_visits,)
+        Whether each visit of :func:`visits_from_bouts` was rewarded.
+    time, head_x, head_y, head_direction : NDArray, shape (n_time,)
+        The position's time grid (s), head position (cm) and direction
+        (radians).
+    stretches : pd.DataFrame
+        :func:`lost_stretches` (``start_s``, ``end_s``).
+    well_xy : NDArray, shape (6, 2)
+        The well nodes (cm).
+    into_port : NDArray, shape (6,)
+        :func:`into_port_angles`.
+
+    Returns
+    -------
+    pd.DataFrame
+        Indexed as ``bouts``, the columns :data:`POKE_BOUT_COLUMNS`;
+        ``is_ignored`` is rule 1's ``is_turned_around``.
+    """
+    filled = _in_any(
+        time, stretches["start_s"].to_numpy(), stretches["end_s"].to_numpy()
+    )
+    geometry = bout_geometry(
+        bouts, time, head_x, head_y, head_direction, filled, into_port
+    )
+    port_xy = port_points(bouts, geometry, visit_is_reward, well_xy)
+    rule1 = turned_around_bouts(bouts, geometry, port_xy)
+    ports = bouts["port"].to_numpy(dtype=np.int64)
+    return pd.DataFrame(
+        {
+            "visit": rule1["visit"].to_numpy(dtype=np.int64),
+            "port": ports,
+            "start_time": bouts["start_time"].to_numpy(dtype=float),
+            "end_time": bouts["end_time"].to_numpy(dtype=float),
+            "head_x_median": geometry["head_x_median"].to_numpy(dtype=float),
+            "head_y_median": geometry["head_y_median"].to_numpy(dtype=float),
+            "port_x_cm": port_xy[ports, 0],
+            "port_y_cm": port_xy[ports, 1],
+            "distance_from_port_cm": rule1["distance_from_port_cm"].to_numpy(
+                dtype=float
+            ),
+            "angle_from_port_deg": rule1["angle_from_port_deg"].to_numpy(dtype=float),
+            "filled_in": rule1["filled_in"].to_numpy(dtype=bool),
+            "n_samples": geometry["n_samples"].to_numpy(dtype=np.int64),
+            "is_real": rule1["is_real"].to_numpy(dtype=bool),
+            "is_ignored": rule1["is_turned_around"].to_numpy(dtype=bool),
+        },
+        index=bouts.index,
+        columns=list(POKE_BOUT_COLUMNS),
+    )
+
+
+def visit_ends(classified: pd.DataFrame) -> pd.DataFrame:
+    """Each visit's two ends: its final beam break and its last nose poke.
+
+    A visit ends at the end of its last bout that rule 1 keeps (the lead's
+    decision of 2026-12-07); its final beam break is the end of its last bout.
+    The first bout of a visit is never ignored (no earlier bout of the visit
+    was real), so every visit has a last kept bout.
+
+    Parameters
+    ----------
+    classified : pd.DataFrame
+        :func:`classify_poke_bouts` (``visit``, ``end_time``, ``is_ignored``),
+        in time order.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per visit, in visit order: ``final_poke_out_time``,
+        ``last_nose_poke_out_time`` (s) and ``n_ignored_bouts``.
+    """
+    visit = classified["visit"].to_numpy(dtype=np.int64)
+    ends = classified["end_time"].to_numpy(dtype=float)
+    ignored = classified["is_ignored"].to_numpy(dtype=bool)
+    frame = pd.DataFrame(
+        {"visit": visit, "end": ends, "kept_end": np.where(ignored, np.nan, ends)}
+    ).assign(ignored=ignored.astype(np.int64))
+    grouped = frame.groupby("visit", sort=True)
+    out = pd.DataFrame(
+        {
+            "final_poke_out_time": grouped["end"].max(),
+            "last_nose_poke_out_time": grouped["kept_end"].max(),
+            "n_ignored_bouts": grouped["ignored"].sum().astype(np.int64),
+        }
+    ).reset_index(drop=True)
+    if out["last_nose_poke_out_time"].isna().any():
+        raise ValueError("a visit has no bout that rule 1 keeps")
+    return out
 
 
 # ---------------------------------------------------------------- rule 2
@@ -966,29 +1103,34 @@ def apply_visit_rules(
     -------
     VisitRules
     """
-    filled = _in_any(
-        time, stretches["start_s"].to_numpy(), stretches["end_s"].to_numpy()
+    classified = classify_poke_bouts(
+        bouts,
+        visit_is_reward,
+        time,
+        head_x,
+        head_y,
+        head_direction,
+        stretches,
+        well_xy,
+        into_port,
     )
-    geometry = bout_geometry(
-        bouts, time, head_x, head_y, head_direction, filled, into_port
-    )
-    port_xy = port_points(bouts, geometry, visit_is_reward, well_xy)
-    rule1 = turned_around_bouts(bouts, geometry, port_xy)
-    is_poke = ~rule1["is_turned_around"].to_numpy()
+    is_poke = ~classified["is_ignored"].to_numpy()
+    ends = visit_ends(classified)
+    rule1 = classified[
+        [
+            "visit",
+            "distance_from_port_cm",
+            "angle_from_port_deg",
+            "filled_in",
+            "is_real",
+        ]
+    ].assign(is_turned_around=~is_poke)
 
     visits = visits_from_bouts(bouts)
-    ends = bouts["end_time"].to_numpy(dtype=float)
-    departures = []
-    for first, last in zip(visits["first_bout"], visits["last_bout"], strict=True):
-        kept = np.flatnonzero(is_poke[first : last + 1])
-        departures.append(ends[first + kept[-1]])
     visits = visits.assign(
         departure_before_rules=visits["departure_time"],
-        departure_time=np.asarray(departures, dtype=float),
-        n_ignored_bouts=[
-            int((~is_poke[a : b + 1]).sum())
-            for a, b in zip(visits["first_bout"], visits["last_bout"], strict=True)
-        ],
+        departure_time=ends["last_nose_poke_out_time"].to_numpy(dtype=float),
+        n_ignored_bouts=ends["n_ignored_bouts"].to_numpy(dtype=np.int64),
     )[
         [
             "port",
