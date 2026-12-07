@@ -100,6 +100,20 @@ def test_the_present_visits_are_the_caches_and_its_bouts_make_them():
         run.present_visits(experiences, bouts.iloc[[1, 3]])
 
 
+def test_visits_on_the_recording_clock_one_second_apart_are_refused():
+    # Absolute times near 1.6e9 s: a relative tolerance would pass these.
+    t0 = 1.6e9
+    experiences = _experiences([(0, t0 + 10.0, t0 + 21.0)])
+    bouts = _bouts([(t0 + 10.0, t0 + 11.0, 0), (t0 + 20.0, t0 + 21.0, 0)])
+    run.present_visits(experiences, bouts)
+    for shifted in (
+        _experiences([(0, t0 + 11.0, t0 + 21.0)]),
+        _experiences([(0, t0 + 10.0, t0 + 22.0)]),
+    ):
+        with pytest.raises(ValueError, match="not the session cache's"):
+            run.present_visits(shifted, bouts)
+
+
 def _position(time, head_x, distance_from_well_0):
     distance = np.full((time.size, 6), 500.0)
     distance[:, 0] = distance_from_well_0

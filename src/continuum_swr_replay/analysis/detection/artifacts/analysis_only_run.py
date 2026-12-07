@@ -278,14 +278,19 @@ def present_visits(
     else:
         bouts = bouts.iloc[:0]
     made = visit_rules.visits_from_bouts(bouts)
+    # Exactly: the cache's visits are made from these same beam-break times by
+    # the same merge (``trials.get_poke_in_poke_out_times``), and a relative
+    # tolerance on absolute times near 1.6e9 s would allow hours.
     same = (
         len(made) == len(visits)
         and np.array_equal(made["port"].to_numpy(dtype=np.int64), visits["port"])
-        and np.allclose(
-            made["arrival_time"].to_numpy(dtype=float), visits["arrival_time"]
+        and np.array_equal(
+            made["arrival_time"].to_numpy(dtype=float),
+            visits["arrival_time"].to_numpy(dtype=float),
         )
-        and np.allclose(
-            made["departure_time"].to_numpy(dtype=float), visits["departure_time"]
+        and np.array_equal(
+            made["departure_time"].to_numpy(dtype=float),
+            visits["departure_time"].to_numpy(dtype=float),
         )
     )
     if not same:
