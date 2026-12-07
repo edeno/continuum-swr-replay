@@ -268,11 +268,16 @@ def contrast(color: Any) -> float:
 
 def darkened(color: Any, target: float) -> tuple[float, float, float, float]:
     """``color`` made darker along its hue (its channels scaled down together)
-    until its contrast against white is at least ``target``; unchanged when
-    it already is."""
+    until its contrast against white is at least ``target`` (or nearly black,
+    when its alpha keeps it lighter); unchanged when it already is."""
     r, g, b, a = to_rgba(color)
     rgb = np.array([r, g, b])
-    while contrast((*rgb, a)) < target and rgb.max() > 0:
+    # at most 200 steps (0.97 ** 200 is 0.002, black): a translucent color
+    # blended over white may never reach the target, and scaling a tiny
+    # channel by 0.97 rounds back to itself, so an open loop never ends
+    for _ in range(200):
+        if contrast((*rgb, a)) >= target:
+            break
         rgb = rgb * 0.97
     return (*(float(v) for v in rgb), a)
 
@@ -317,9 +322,9 @@ def enforce_contrast(fig: Figure) -> None:
                             darkened(get(), DATA_CONTRAST)
                         )
             else:
-                r, g, b, _ = to_rgba(line.get_color())
-                while contrast((r, g, b, alpha)) < THIN_CONTRAST and max(r, g, b) > 0:
-                    r, g, b = r * 0.97, g * 0.97, b * 0.97
+                r, g, b, _ = darkened(
+                    (*to_rgba(line.get_color())[:3], alpha), THIN_CONTRAST
+                )
                 line.set_color((r, g, b))
         for collection in ax.collections:
             if isinstance(collection, PathCollection):

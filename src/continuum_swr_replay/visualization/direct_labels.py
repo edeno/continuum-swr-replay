@@ -32,6 +32,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 
 import numpy as np
 from matplotlib import rcParams
@@ -105,7 +106,14 @@ def _same(a: Sequence[float], b: Sequence[float] | None) -> bool:
     labels are placed after the figure's colors were darkened)."""
     if b is None:
         return True
-    return _close(a, b) or _close(a, darkened(b, DATA_CONTRAST))
+    return _close(a, b) or _close(a, _darker(tuple(float(v) for v in b[:3])))
+
+
+@lru_cache(maxsize=256)
+def _darker(color: tuple[float, ...]) -> tuple[float, ...]:
+    """``color`` darkened at the data floor, computed once per color: a
+    panel of thousands of lines (Figure 1d's raster) compares each with it."""
+    return darkened((*color, 1.0), DATA_CONTRAST)
 
 
 def _close(a: Sequence[float], b: Sequence[float]) -> bool:
@@ -166,9 +174,8 @@ def _anchor(ax: Axes, group: Group) -> float | str | None:
     for collection in ax.collections:
         if not collection.get_visible() or not len(collection.get_facecolors()):
             continue
-        if group.color is None or not any(
-            _same(face, group.color) for face in collection.get_facecolors()
-        ):
+        faces = np.unique(np.round(collection.get_facecolors(), 4), axis=0)
+        if group.color is None or not any(_same(face, group.color) for face in faces):
             continue
         if isinstance(collection, PolyCollection) and collection.get_paths():
             points = np.concatenate([p.vertices for p in collection.get_paths()])
