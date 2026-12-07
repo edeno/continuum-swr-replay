@@ -36,6 +36,7 @@ are in ``fit``):
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
@@ -83,6 +84,10 @@ from .models import (
     KernelTerm,
     MpfcModel,
     OwnHistoryTerm,
+    check_orthonormal,
+    check_zero_at,
+    checked_eigenbasis,
+    checked_transform,
     default_settings,
     kernel_basis,
     kernel_key,
@@ -94,6 +99,7 @@ from .models import (
 __all__ = [
     "COLLINEARITY_RULE",
     "DayDesign",
+    "DayTransforms",
     "KernelColumns",
     "OwnHistory",
     "PreparedDay",
@@ -102,6 +108,7 @@ __all__ = [
     "centered_weights",
     "design_at",
     "design_collinearity",
+    "design_transforms",
     "epoch_slices",
     "kernel_columns",
     "kernel_pairs",
@@ -309,6 +316,7 @@ def kernel_columns(
     weight_mean: float | None = None,
     *,
     slices: Mapping[tuple, slice] | None = None,
+    constraint: np.ndarray | None = None,
 ) -> KernelColumns:
     """A kernel's columns on the rows, built from the (row, event) pairs
     within the half-width: no array of rows by events by basis functions.
@@ -331,6 +339,9 @@ def kernel_columns(
         for an unweighted kernel.
     slices : mapping of tuple to slice, optional
         Each epoch's rows, when the caller has them (:func:`kernel_pairs`).
+    constraint : np.ndarray, optional
+        A stored kernel constraint (``models.kernel_basis``), taken in place
+        of the one computed.
 
     Returns
     -------
@@ -341,7 +352,7 @@ def kernel_columns(
     if term.weight is not None:
         needed.append(term.weight)
     require_columns(events, needed, f"the events of {term.event_set}")
-    basis, Z, _ = kernel_basis()
+    basis, Z, _ = kernel_basis(constraint)
     n = len(rows)
     start = events[term.start_column].to_numpy(dtype=float)
     has_start = np.isfinite(start)
@@ -466,8 +477,7 @@ class OwnHistory:
         self.step = step
         self.n_lags = int(np.floor(OWN_MAX_LAG_S / step + 1e-9))
         basis, Z, _ = own_basis()
-        lags = np.arange(1, self.n_lags + 1) * step
-        self.G = basis.design(np.log(lags + OWN_AXIS_CONSTANT_S)) @ Z
+        self.G = _own_filter(basis, Z, self.n_lags, step)
         self.q = Z.shape[1]
         # the support in time order: by epoch (in the order of the rows) and bin
         keys = pd.concat(
@@ -515,6 +525,26 @@ class OwnHistory:
         )
         self.piece = np.cumsum(new) - 1
         self._zero: np.ndarray | None = None
+
+    def with_constraint(self, constraint: np.ndarray) -> OwnHistory:
+        """The same history with a stored own constraint (``models.own_basis``'s
+        ``Z``, ``DayTransforms.own``) taken in place of the one computed: a
+        copy whose ``G`` is the own basis times it.
+
+        Raises
+        ------
+        ValueError
+            If ``constraint`` is not of the constraint's shape, is not
+            orthonormal, or is not zero at the largest lag.
+        """
+        basis, Z, _ = own_basis()
+        what = OwnHistoryTerm().name
+        Z = checked_transform(constraint, Z.shape, what)
+        check_orthonormal(Z, what)
+        check_zero_at(basis.design(np.array([basis.hi])) @ Z, what, "the largest lag")
+        out = copy.copy(self)
+        out.G = _own_filter(basis, Z, self.n_lags, self.step)
+        return out
 
     def _read(self) -> np.ndarray:
         """True at a support position that some row's history reads, shape
@@ -578,6 +608,13 @@ class OwnHistory:
             position.astype(np.int32),
             self.G,
         )
+
+
+def _own_filter(basis, Z: np.ndarray, n_lags: int, step: float) -> np.ndarray:
+    """The own basis at lags 1 to ``n_lags`` rows of ``step`` times its
+    constraint ``Z``, shape ``(n_lags, q)``."""
+    lags = np.arange(1, n_lags + 1) * step
+    return basis.design(np.log(lags + OWN_AXIS_CONSTANT_S)) @ Z
 
 
 @float64_kernel
@@ -717,23 +754,44 @@ class PreparedDay:
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
 
-    def kernel(self, term: KernelTerm) -> KernelColumns:
+    def kernel(
+        self, term: KernelTerm, constraint: np.ndarray | None = None
+    ) -> KernelColumns:
         """A kernel's columns on the kept rows, built once (a weighted
-        kernel centered over the events that reach a kept row)."""
+        kernel centered over the events that reach a kept row); with a stored
+        kernel constraint, built with it (:func:`kernel_columns`); one equal
+        to the one computed shares the columns built without it."""
+        if constraint is not None and not np.array_equal(constraint, kernel_basis()[1]):
+            key = (term, np.asarray(constraint, dtype=float).tobytes())
+            if key not in self.kernels:
+                self.kernels[key] = kernel_columns(
+                    self.rows,
+                    self.events[term.event_set],
+                    term,
+                    slices=self.slices,
+                    constraint=constraint,
+                )
+            return self.kernels[key]
         if term not in self.kernels:
             self.kernels[term] = kernel_columns(
                 self.rows, self.events[term.event_set], term, slices=self.slices
             )
         return self.kernels[term]
 
-    def own_history(self) -> OwnHistory:
+    def own_history(self, constraint: np.ndarray | None = None) -> OwnHistory:
         """The cells' own history on the kept rows, read from their counts on
-        the rows and the lead-in bins, made once."""
+        the rows and the lead-in bins, made once; with a stored own
+        constraint (``DayDesign.own_constraint``), that history with it
+        (:meth:`OwnHistory.with_constraint`); one equal to the computed
+        constraint, or None (a design made before the constraint was
+        recorded), gives the day's own history itself."""
         if self.own is None:
             self.own = OwnHistory(
                 self.rows, self.counts, self.lead_in, self.lead_in_counts
             )
-        return self.own
+        if constraint is None or np.array_equal(constraint, own_basis()[1]):
+            return self.own
+        return self.own.with_constraint(constraint)
 
 
 def _base_design(
@@ -741,11 +799,20 @@ def _base_design(
     rows: pd.DataFrame,
     sessions: Sequence[tuple],
     cache: DesignCache,
+    stored_basis: Mapping[str, Mapping] | None = None,
 ) -> tuple[Design, Design]:
     """The shared regression terms' design on the rows (each epoch's
-    baseline copied) and the design of the pooled rows it copies."""
+    baseline copied) and the design of the pooled rows it copies. With
+    ``stored_basis`` (a stored design's ``pooled.basis_record()``) the curves'
+    constraints are taken from it, not computed
+    (``regression.design.build_design``)."""
     pooled = build_design(
-        list(terms), rows, intercept=True, baseline=(INTERCEPT,), cache=cache
+        list(terms),
+        rows,
+        intercept=True,
+        baseline=(INTERCEPT,),
+        cache=cache,
+        stored_basis=stored_basis,
     )
     return pooled.for_sessions(list(sessions)), pooled
 
@@ -835,6 +902,52 @@ def prepare_day(
 
 
 @dataclass(frozen=True)
+class DayTransforms:
+    """The transforms that fix the basis of a day design's coefficients, as a
+    fit stores them and a reader gives them back to :func:`build_day_design`
+    (:func:`design_transforms`).
+
+    Each is computed by a complete QR or an eigen-decomposition, which give
+    one basis of a space among many (another LAPACK build or thread count can
+    give another); coefficients are in the basis of the fit, so a design
+    built again takes these rather than computing them. The three are of
+    different kinds, so each has its own field: the kernel constraint is one
+    for every kernel of the day, the curves' rotations are one per curve, the
+    own history's constraint is each cell's own columns'.
+
+    The fourth is the shared fitter's: the sum-to-zero constraint of each
+    clock curve (``regression.pspline.sum_to_zero_constraint``, from the
+    day's rows). A curve's rotation fixes the basis only together with it
+    (the columns are ``B Z V``), so it is carried here in the shared
+    fitter's own form and given back to ``regression.design.build_design``.
+
+    Attributes
+    ----------
+    kernel : np.ndarray or None, shape (n_basis, n_basis - 2)
+        ``models.kernel_basis``'s ``Z``; None for a design with no kernel.
+    curves : mapping of str to (np.ndarray, np.ndarray)
+        Each curve of :attr:`DayDesign.rotations` (design name) -> ``V``,
+        shape ``(q, q)``, and its penalty's eigenvalues, shape ``(q,)``, the
+        null space's zero (``models.penalty_eigenbasis``): the penalty in the
+        curve's columns is their diagonal.
+    own : tuple of np.ndarray or None
+        ``models.own_basis``'s ``Z`` and its penalty's eigenvalues, shapes
+        ``(OWN_N_BASIS, OWN_N_BASIS - 1)`` and ``(OWN_N_BASIS - 1,)``; None
+        for a design without the own history.
+    base : mapping of str to mapping
+        ``DayDesign.pooled.basis_record()``: each curve of the shared terms
+        (design name) -> its basis, whose ``"constraint"`` the shared fitter
+        reads (``build_design``'s ``stored_basis``). Empty for a design with
+        no curve.
+    """
+
+    base: Mapping[str, Mapping] = field(default_factory=dict)
+    kernel: np.ndarray | None = None
+    curves: Mapping[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
+    own: tuple[np.ndarray, np.ndarray] | None = None
+
+
+@dataclass(frozen=True)
 class DayDesign:
     """One model's design on one day (:func:`build_day_design`).
 
@@ -894,6 +1007,15 @@ class DayDesign:
         (:func:`penalty_eigenbasis`, shape ``(q, q)``): its columns are the
         base design's times ``V``. The own history's rotation is in its
         constraint (:func:`own_basis`).
+    kernel_constraint : np.ndarray or None
+        The kernels' constraint the design was built with
+        (``models.kernel_basis``'s ``Z``); None without a kernel, and in a
+        design stored before it was recorded.
+    own_constraint : np.ndarray or None
+        The own history's constraint the design was built with
+        (``models.own_basis``'s ``Z``; each cell's own columns are
+        ``PreparedDay.own_history(own_constraint)``'s); None without the own
+        history, and in a design stored before it was recorded.
     """
 
     model: MpfcModel
@@ -913,6 +1035,8 @@ class DayDesign:
     pooled: Design
     terms_left_out: dict[str, str] = field(default_factory=dict)
     rotations: dict[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
+    kernel_constraint: np.ndarray | None = None
+    own_constraint: np.ndarray | None = None
 
     @property
     def n_shared(self) -> int:
@@ -937,7 +1061,11 @@ def _kernel_support(reach: np.ndarray, unit: np.ndarray, weighted: bool) -> Supp
     return Support(n_low, n_high, "" if passes else Removed.SUPPORT)
 
 
-def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign:
+def build_day_design(
+    model: str | MpfcModel,
+    prepared: PreparedDay,
+    transforms: DayTransforms | None = None,
+) -> DayDesign:
     """A model's design on a day made ready (:func:`prepare_day`).
 
     The shared regression terms are built on the day's rows with each
@@ -947,9 +1075,28 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
     design: a simple term, a curve or a kernel that fails is left out of the
     day's design and recorded (:attr:`DayDesign.left_out`).
 
+    Parameters
+    ----------
+    model : str or MpfcModel
+    prepared : PreparedDay
+    transforms : DayTransforms, optional
+        Stored transforms (:func:`design_transforms` of the design a fit was
+        made with): the kernel constraint, each curve's rotation and the own
+        constraint are taken from it, not computed, so the design's columns
+        are in the basis of the stored coefficients. It must hold exactly the
+        transforms the design needs. None: each is computed.
+
     Returns
     -------
     DayDesign
+
+    Raises
+    ------
+    ValueError
+        If a transform given is of the wrong shape, does not belong to its
+        piece (``models.checked_eigenbasis``, ``check_orthonormal``,
+        ``check_zero_at``), is of a piece the design does not have, or one the
+        design needs is not given; the message names the piece.
     """
     spec = model_of(model)
     settings = prepared.settings
@@ -961,7 +1108,11 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         if not isinstance(p, KernelTerm | OwnHistoryTerm)
     ]
     base, pooled = _base_design(
-        regression_terms, prepared.rows, prepared.sessions, prepared.cache
+        regression_terms,
+        prepared.rows,
+        prepared.sessions,
+        prepared.cache,
+        None if transforms is None else transforms.base,
     )
     built = base.build(
         prepared.rows, session=prepared.session_index, cache=prepared.cache
@@ -1030,13 +1181,26 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         rho.append(start)
         held.append(False)
 
+    curves_used: set[str] = set()
     for term in base.terms:
         if term.block is None or term.name in left_out:
             continue
         block = base.blocks[term.block]
         cols = np.array([new_of_old[j] for j in term.columns])
         if term.kind in ("smooth", "lag"):
-            V, eigenvalues, n_null = penalty_eigenbasis(block.S)
+            if transforms is not None and term.name in transforms.curves:
+                q = block.S.shape[0]
+                V_given, eigenvalues_given = transforms.curves[term.name]
+                V = checked_transform(V_given, (q, q), term.name)
+                eigenvalues = checked_transform(eigenvalues_given, (q,), term.name)
+                n_null = checked_eigenbasis(V, eigenvalues, block.S, term.name)
+                curves_used.add(term.name)
+            else:
+                V, eigenvalues, n_null = penalty_eigenbasis(block.S)
+                if transforms is not None and n_null:
+                    raise ValueError(
+                        f"the stored transforms have no rotation of {term.name}"
+                    )
             S = block.S
             if n_null:
                 rotations[term.name] = (cols, V)
@@ -1048,9 +1212,17 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         block_keys.append(key_of_name[term.name])
         rho.append(float(base.log_penalties[term.block]))
         held.append(True)
+    if transforms is not None:
+        unknown = sorted(set(transforms.curves) - curves_used)
+        if unknown:
+            raise ValueError(
+                f"stored rotations of curves the design does not have: {unknown}"
+            )
     start = len(keep)
     kernel_counts: dict[str, dict] = {}
-    _, _, S_kernel = kernel_basis()
+    kernel_given = None if transforms is None else transforms.kernel
+    _, Z_kernel, S_kernel = kernel_basis(kernel_given)
+    kernel_used = False
     own = False
     for key in spec.terms:
         for p in pieces_by_key[key]:
@@ -1058,7 +1230,7 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
                 own = True
             if not isinstance(p, KernelTerm):
                 continue
-            kc = prepared.kernel(p)
+            kc = prepared.kernel(p, kernel_given)
             entry = _kernel_support(kc.reach, prepared.unit, p.weight is not None)
             support_record[p.name] = entry.record()
             kernel_counts[p.name] = {
@@ -1068,6 +1240,12 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
             if not entry.passes:
                 left_out[p.name] = f"{entry.reason}"
                 continue
+            if transforms is not None and kernel_given is None:
+                raise ValueError(
+                    f"the stored transforms have no kernel constraint, which {p.name} "
+                    "needs"
+                )
+            kernel_used = True
             q = kc.values.shape[1]
             cols = np.arange(start, start + q)
             columns.append(kc.values)
@@ -1079,9 +1257,23 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
             rho.append(START_LOG_PENALTY)
             held.append(False)
             start += q
+    if kernel_given is not None and not kernel_used:
+        raise ValueError(
+            "a stored kernel constraint is given, but the design has no kernel"
+        )
+    own_name = OwnHistoryTerm().name
+    own_given = None if transforms is None else transforms.own
+    if own_given is not None and not own:
+        raise ValueError(
+            f"a stored constraint of {own_name} is given, but the model has no "
+            "own history"
+        )
+    if own and transforms is not None and own_given is None:
+        raise ValueError(f"the stored transforms have no constraint of {own_name}")
     n_own = 0
+    Z_own = None
     if own:
-        _, _, S_own = own_basis()
+        _, Z_own, S_own = own_basis(own_given)
         n_own = S_own.shape[0]
         cols = np.arange(start, start + n_own)
         coef_names += [f"{OwnHistoryTerm().name}.{b}" for b in range(n_own)]
@@ -1111,6 +1303,59 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         pooled=pooled,
         terms_left_out={k: by_key[k] for k in spec.terms if k in by_key},
         rotations=rotations,
+        kernel_constraint=Z_kernel if kernel_used else None,
+        own_constraint=Z_own,
+    )
+
+
+def design_transforms(design: DayDesign) -> DayTransforms:
+    """The transforms a day design was built with, in the form
+    :func:`build_day_design` takes them (what a fit stores): its kernel
+    constraint, each curve's rotation of :attr:`DayDesign.rotations` with its
+    penalty's eigenvalues (read from the curve's blocks: zero on its null
+    space's block, the diagonal of its penalized block), its own constraint
+    with its penalty's eigenvalues.
+
+    Raises
+    ------
+    ValueError
+        If the design has a kernel or the own history and no constraint of it
+        recorded (a design stored before it was recorded).
+    """
+    by_name = dict(zip(design.block_names, design.blocks, strict=True))
+
+    def eigenvalues(name: str, q: int) -> np.ndarray:
+        null = by_name.get(name + NULL_SPACE_SUFFIX)
+        n_null = 0 if null is None else null.columns.size
+        out = np.concatenate([np.zeros(n_null), np.diag(by_name[name].S)])
+        if out.shape != (q,):
+            raise ValueError(f"the blocks of {name} do not cover its {q} columns")
+        return out
+
+    curves = {
+        name: (V, eigenvalues(name, V.shape[0]))
+        for name, (_, V) in design.rotations.items()
+    }
+    has_kernel = any(name not in design.left_out for name in design.kernel_counts)
+    if has_kernel and design.kernel_constraint is None:
+        raise ValueError(
+            "the design has kernels and no kernel constraint recorded (a design "
+            "stored before it was recorded)"
+        )
+    own = None
+    if design.n_own:
+        name = OwnHistoryTerm().name
+        if design.own_constraint is None:
+            raise ValueError(
+                f"the design has {name} and no constraint of it recorded (a design "
+                "stored before it was recorded)"
+            )
+        own = (design.own_constraint, eigenvalues(name, design.n_own))
+    return DayTransforms(
+        base=design.pooled.basis_record(),
+        kernel=design.kernel_constraint if has_kernel else None,
+        curves=curves,
+        own=own,
     )
 
 
@@ -1255,12 +1500,18 @@ class RowsAt:
         self._slices: dict[tuple, slice] | None = None
 
     def kernel(
-        self, prepared: PreparedDay, term: KernelTerm, weight_mean: float | None
+        self,
+        prepared: PreparedDay,
+        term: KernelTerm,
+        weight_mean: float | None,
+        constraint: np.ndarray | None = None,
     ) -> np.ndarray:
         """A kernel's columns at the rows on ``prepared.events``, at the
-        centering constant ``weight_mean`` (:func:`kernel_columns`), built
-        once."""
-        key = (term, weight_mean)
+        centering constant ``weight_mean`` (:func:`kernel_columns`), with the
+        kernel constraint ``constraint`` (computed when None), built once."""
+        key: tuple = (term, weight_mean)
+        if constraint is not None:
+            key += (np.asarray(constraint, dtype=float).tobytes(),)
         if key not in self.kernels:
             if self._slices is None:
                 self._slices = epoch_slices(self.rows)
@@ -1270,6 +1521,7 @@ class RowsAt:
                 term,
                 weight_mean,
                 slices=self._slices,
+                constraint=constraint,
             ).values
         return self.kernels[key]
 
@@ -1288,7 +1540,8 @@ def design_at(
     is built on ``prepared.events`` at its centering constant of the design
     (``kernel_counts[...]["weight_mean"]``, :func:`kernel_columns`). The own
     history is each cell's and is not among them (:class:`OwnHistory` on
-    the rows).
+    the rows). The kernels are built with the design's kernel constraint
+    (:attr:`DayDesign.kernel_constraint`; computed when None).
 
     Parameters
     ----------
@@ -1327,7 +1580,12 @@ def design_at(
             if not isinstance(piece, KernelTerm) or key not in design.term_columns:
                 continue
             mean = design.kernel_counts[piece.name].get("weight_mean")
-            values = at.kernel(prepared, piece, None if piece.weight is None else mean)
+            values = at.kernel(
+                prepared,
+                piece,
+                None if piece.weight is None else mean,
+                design.kernel_constraint,
+            )
             for k, j in enumerate(design.term_columns[key].tolist()):
                 columns[j] = values[:, k]
     if any(c is None for c in columns):

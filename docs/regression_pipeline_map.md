@@ -1506,7 +1506,7 @@ What Figure 7 reads of each day of an mPFC series run, beside the run's summary 
 
 The mPFC series' design of a recording day and model.
 
-`KernelColumns`, `epoch_slices`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`
+`KernelColumns`, `epoch_slices`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayTransforms`, `DayDesign`, `build_day_design`, `design_transforms`, `design_collinearity`, `RowsAt`, `design_at`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
 
@@ -1542,7 +1542,7 @@ What the mPFC series' runner stores and reads: the cells a run fits, the stored 
 
 The mPFC series' table of models: the axes and bases, the terms, the models.
 
-`lag_cells`, `start_column_of`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`
+`lag_cells`, `start_column_of`, `checked_transform`, `check_orthonormal`, `check_zero_at`, `checked_eigenbasis`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
 
