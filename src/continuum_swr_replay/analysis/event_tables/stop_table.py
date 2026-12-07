@@ -295,6 +295,9 @@ def build_stop_table(
     stop_visit = stop_visit_columns(bout_starts, bout_ends, port_experiences, excluded)
     for column in STOP_VISIT_COLUMNS:
         per_bout[column] = stop_visit[column].array
+    # The stop starts at the decode frame's first sample, where analyzed time
+    # begins: the animal may have stopped earlier, before the position samples.
+    per_bout["starts_at_first_sample"] = bout_starts == float(dot.index[0])
 
     per_bout.insert(0, "animal", animal)
     per_bout.insert(1, "session_date", day)

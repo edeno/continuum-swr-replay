@@ -202,6 +202,11 @@ def get_position_info(
             Spacing along each edge.
         - 'track_graph' : nx.Graph
             NetworkX graph of the track with node and edge attributes.
+        - 'no_pre_post_trial_interval' : tuple of (float, float) or None
+            The start and end (s) of the lab's interval
+            ``"<epoch_name> noPrePostTrialTimes"``, or None when the database
+            has no such interval. ``load_data`` reads the hardware events over
+            it. An interval of more than one piece raises ``ValueError``.
 
     Notes
     -----
@@ -310,12 +315,23 @@ def get_position_info(
         "nwb_file_name": nwb_file_name,
         "interval_list_name": epoch_name + " noPrePostTrialTimes",
     }
+    no_pre_post_trial_interval: tuple[float, float] | None = None
     if len(IntervalList & valid_interval_key) == 0:
         logger.debug(
             "No noPrePostTrialTimes interval for %s %s", nwb_file_name, epoch_name
         )
     else:
         valid_interval_times = (IntervalList & valid_interval_key).fetch1("valid_times")
+        # The position cut and the hardware-event read take one start and one
+        # end. An interval of several pieces would put its gaps inside both, so
+        # it is refused rather than spanned.
+        if len(valid_interval_times) != 1:
+            raise ValueError(
+                f"{nwb_file_name} {epoch_name}: the interval "
+                f"{valid_interval_key['interval_list_name']!r} has "
+                f"{len(valid_interval_times)} pieces; the loaders take an interval "
+                "of one piece"
+            )
         # Slice both axes to the valid interval — position_info is the
         # raw DLC frame, ``time`` is the interpolation grid. They come
         # from independent Spyglass tables, so each must be trimmed
@@ -323,6 +339,7 @@ def get_position_info(
         # extrapolates across the pre/post-trial gap, leaving NaN rows
         # that downstream callers then have to ``dropna`` away.
         t_start, t_end = valid_interval_times[0][0], valid_interval_times[-1][1]
+        no_pre_post_trial_interval = (float(t_start), float(t_end))
         position_info = position_info.loc[t_start:t_end]
         time = time[(time >= t_start) & (time <= t_end)]
 
@@ -342,6 +359,7 @@ def get_position_info(
         "linear_edge_order": linear_edge_order,
         "linear_edge_spacing": linear_edge_spacing,
         "track_graph": track_graph,
+        "no_pre_post_trial_interval": no_pre_post_trial_interval,
     }
 
 

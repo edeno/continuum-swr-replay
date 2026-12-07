@@ -196,3 +196,42 @@ def test_the_cap_is_a_number_of_rows_at_the_median_spacing() -> None:
     assert sizes.max() <= 30
     spans = [np.ptp(time[group == g]) for g in np.unique(group)]
     assert max(spans) > 30.0
+
+
+def test_departures_before_the_axis_leave_the_segmentation_unchanged() -> None:
+    """Trials that began before the axis's first row (visits read before the
+    first position sample) are left out: the segments, the classes, the bin
+    share and the folds are those of the trials inside the axis."""
+    time = 1000.0 + np.arange(0.0, 600.0, 0.1)
+    inside = 1000.0 + 10.0 * np.arange(1, 50)
+    wells = np.tile([2, 3], 25)[:49]
+    before = np.array([960.0, 985.0])
+    with_before = np.r_[before, inside]
+    wells_before = np.r_[[4, 5], wells]
+    expected = fo.task_segment_starts(time, inside, wells, 1595.0)
+    got = fo.task_segment_starts(time, with_before, wells_before, 1595.0)
+    np.testing.assert_array_equal(got[0], expected[0])
+    np.testing.assert_array_equal(got[1], expected[1])
+    assert got[1][0] == fo.BEFORE_FIRST_TRIAL
+    assert fo.trial_bin_share(time, with_before, 1595.0) == fo.trial_bin_share(
+        time, inside, 1595.0
+    )
+    np.testing.assert_array_equal(
+        fo.trial_folds(time, *got), fo.trial_folds(time, *expected)
+    )
+    with pytest.raises(ValueError, match="no trial departs inside"):
+        fo.task_segment_starts(time, before, np.array([4, 5]), 990.0 + 700.0)
+
+
+def test_a_departure_far_before_the_axis_raises() -> None:
+    """A departure at most MAX_DEPARTURE_LEAD_S before the first row is left
+    out; one further before it cannot come from the lab's interval (a clock
+    mismatch) and raises."""
+    time = 1000.0 + np.arange(0.0, 600.0, 0.1)
+    inside = 1000.0 + 10.0 * np.arange(1, 50)
+    wells = np.tile([2, 3], 25)[:49]
+    near = 1000.0 - fo.MAX_DEPARTURE_LEAD_S + 1.0
+    fo.task_segment_starts(time, np.r_[near, inside], np.r_[4, wells], 1595.0)
+    far = 1000.0 - fo.MAX_DEPARTURE_LEAD_S - 1.0
+    with pytest.raises(ValueError, match="before the time axis"):
+        fo.task_segment_starts(time, np.r_[far, inside], np.r_[4, wells], 1595.0)

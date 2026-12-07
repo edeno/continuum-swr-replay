@@ -28,9 +28,14 @@ and are not the test that an effect exists.
 gives each epoch's decode bins their folds (:func:`trial_folds_and_groups`) and
 records the counts of segments and groups, for the held-out tetrode score and
 the non-local restriction run. ``scripts/checks/check_stored_folds_reproduce.py``
-checks the stored runs against this rule: on 2026-11-21, against the
-restriction run of commit 3953304c and the held-out tetrode run of commit
-be732dee, the folds and their records agreed in 242 of 242 epochs.
+checks the stored runs against this rule. The stored runs (the restriction run
+of commit 3953304c and the held-out tetrode run of commit be732dee) were made
+from trials read over the span of the position samples; since the hardware
+events are read over the lab's whole interval, the trials of some epochs begin
+before the time axis, and the departures before it are left out
+(:func:`task_segment_starts`) so that the segments of the axis stay those the
+stored runs used. Run the check after a rebuild of the session cache before
+citing the stored folds.
 """
 
 from __future__ import annotations
@@ -45,6 +50,7 @@ from .padding import group_sizes
 __all__ = [
     "AFTER_LAST_TRIAL",
     "BEFORE_FIRST_TRIAL",
+    "MAX_DEPARTURE_LEAD_S",
     "MAX_SEGMENT_S",
     "MIN_TRIAL_BIN_SHARE",
     "N_FOLDS",
@@ -69,13 +75,25 @@ BEFORE_FIRST_TRIAL = -1
 AFTER_LAST_TRIAL = -2
 """The class of the segment after an epoch's last trial."""
 
+MAX_DEPARTURE_LEAD_S = 120.0
+"""How far before the first row a departure may lie and be left out, s
+(:func:`task_segment_starts`). The trials are read over the lab's interval
+``"<epoch> noPrePostTrialTimes"``, so no departure precedes the interval's
+start, and the interval starts at most 72.85 s before the decode's first sample
+(design count over the 242 analyzed epochs, 2026-11-30: chimi up to 72.85 s, the
+other animals at most 0.04 s; read-only check of ``IntervalList`` against the
+stored restriction run's time axis). 120 s is that lead with a margin of about
+47 s. A departure further before the axis is not from the lab's interval: the
+trials and the rows are then on different clocks, and the fold rule refuses
+them."""
+
 MIN_TRIAL_BIN_SHARE = 0.8
 """The smallest share of an epoch's rows that its trials must cover
-(:func:`task_segment_starts`). Over the 242 analyzed epochs the trials cover
-93 % to 99.97 % of the decode's bins (median 98.7 %; the time before the first
-trial is at most 65 s and after the last at most 120 s), so a smaller share
-means the trials are not on the rows' clock, where every row would fall outside
-them and the cap would cut the epoch into pieces of one class."""
+(:func:`task_segment_starts`). In the analyzed epochs the trials cover nearly
+all of the decode's bins, and the time before the first departure inside the
+axis and after the last trial's end is short (seconds to a minute or two), so a
+smaller share means the trials are not on the rows' clock, where every row would
+fall outside them and the cap would cut the epoch into pieces of one class."""
 
 
 def trial_segments(time: NDArray, segment_starts: NDArray) -> NDArray[np.int64]:
@@ -113,6 +131,10 @@ def trial_segments(time: NDArray, segment_starts: NDArray) -> NDArray[np.int64]:
 def trial_bin_share(time: NDArray, departures: NDArray, last_trial_end: float) -> float:
     """The share of the rows from the first departure to the last trial's end.
 
+    The first departure is the first one at or after the first row: a trial
+    that departed before the axis is left out, as in
+    :func:`task_segment_starts`.
+
     Parameters
     ----------
     time : ndarray, shape (n_rows,)
@@ -127,7 +149,8 @@ def trial_bin_share(time: NDArray, departures: NDArray, last_trial_end: float) -
     float
     """
     time = np.asarray(time, dtype=float)
-    first = float(np.asarray(departures, dtype=float)[0])
+    departures = np.asarray(departures, dtype=float)
+    first = float(departures[departures >= time[0]][0])
     return float(np.mean((time >= first) & (time < last_trial_end)))
 
 
@@ -146,6 +169,20 @@ def task_segment_starts(
     and the time from the last trial's end (its final poke-out at its
     destination) a segment of class :data:`AFTER_LAST_TRIAL`, when the epoch
     has rows there.
+
+    Departures before the first row are left out of the segmentation: the
+    hardware events, and so the trials, are read over the lab's whole interval,
+    which can start before the first position sample, but the rows exist only
+    on the position samples. The :data:`BEFORE_FIRST_TRIAL` segment is then the
+    part of the axis before the first departure inside it: the time before the
+    first trial, or the rest of a trial (and the stay at its destination) that
+    began before the axis, whatever happened before the axis. So the segments
+    of the axis are those of the trials inside it.
+    A departure more than :data:`MAX_DEPARTURE_LEAD_S` before the first row
+    raises. This rule (departures before the axis left out, the stretch before
+    the first departure inside it of class :data:`BEFORE_FIRST_TRIAL`, and the
+    bound) was decided by the lead on 2026-11-30, as reported by the lead's
+    Figure 2 session.
 
     Parameters
     ----------
@@ -169,7 +206,9 @@ def task_segment_starts(
     ValueError
         When there is no trial, a destination is missing, the departures and
         destinations differ in length, the last trial ends before it departs, a
-        departure lies outside the rows' times, or the trials cover less than
+        departure lies more than :data:`MAX_DEPARTURE_LEAD_S` before the first
+        row, no trial departs inside the rows' times, a departure lies after the last
+        row, or the trials cover less than
         :data:`MIN_TRIAL_BIN_SHARE` of the rows (:func:`trial_bin_share`): the
         trials are then not on the rows' clock.
     """
@@ -186,7 +225,20 @@ def task_segment_starts(
         raise ValueError("every trial needs a destination well")
     if not last_trial_end > departures[-1]:
         raise ValueError("the last trial ends before its departure")
-    if departures[0] < time[0] or departures[-1] > time[-1]:
+    if departures[0] < time[0] - MAX_DEPARTURE_LEAD_S:
+        raise ValueError(
+            f"a departure lies {time[0] - departures[0]:.1f} s before the time axis, "
+            f"more than MAX_DEPARTURE_LEAD_S={MAX_DEPARTURE_LEAD_S} s: are the "
+            "trials on the rows' clock?"
+        )
+    inside = departures >= time[0]
+    if not inside.any():
+        raise ValueError(
+            f"no trial departs inside the time axis ({time[0]} to {time[-1]} s): "
+            "are the trials on the rows' clock?"
+        )
+    departures, destinations = departures[inside], destinations[inside]
+    if departures[-1] > time[-1]:
         raise ValueError(
             f"departures from {departures[0]} to {departures[-1]} s lie outside "
             f"the time axis ({time[0]} to {time[-1]} s): are the trials on the "

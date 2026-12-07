@@ -33,7 +33,10 @@ Spatial variables:
 
 Temporal variables:
     - trial_number: Current trial index
-    - time_to_goal: Time elapsed since trial start (seconds)
+    - time_to_goal: Time elapsed since trial start (seconds), counted in samples
+      from the trial's first position sample. For a trial that began before the
+      first position sample it counts from that sample, so it is less than the
+      time since the trial's start. Nothing in the tables reads it.
 
 Behavioral variables:
     - turn_direction: Sequence of turns (e.g., "left-right-left")
@@ -421,7 +424,9 @@ def make_task_variables(
     pd.DataFrame
         Task variables including:
         - trial_number
-        - time_to_goal
+        - time_to_goal (s since the trial's first position sample; for a trial
+          that began before the first position sample, less than the time
+          since its start)
         - start_node_id, goal_node_id
         - dist_to_goal
         - path_progress

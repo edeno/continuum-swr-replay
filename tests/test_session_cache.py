@@ -327,8 +327,8 @@ def test_previous_versioned_cache_is_not_overwritten(
     assert sc.behavioral_context_cache_path(fake_session).exists()
 
 
-def test_v4_cache_is_preserved_when_v5_is_written(patched, fake_session, fake_payload):
-    """The visit ends make a sibling cache, not a rewrite of v4."""
+def test_v4_cache_is_preserved_when_v6_is_written(patched, fake_session, fake_payload):
+    """A newer cache version makes a sibling cache, not a rewrite of v4."""
     calls, cache_dir = patched
     trials, experiences, graph = fake_payload
     previous_path = (
@@ -349,7 +349,8 @@ def test_v4_cache_is_preserved_when_v5_is_written(patched, fake_session, fake_pa
     sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
 
     assert (
-        sc.BEHAVIORAL_CONTEXT_CACHE_VERSION == "comrie_photogate_trials_v5_visit_ends"
+        sc.BEHAVIORAL_CONTEXT_CACHE_VERSION
+        == "comrie_photogate_trials_v6_whole_interval"
     )
     assert calls["n"] == 1
     assert previous_path.exists()

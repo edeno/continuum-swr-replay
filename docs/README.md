@@ -103,6 +103,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
   - [calibration_stops_at_a_failed_fit.md](known_issues/calibration_stops_at_a_failed_fit.md) — *open*: a declared-penalty calibration stops when one unit's first fit fails at a trial penalty.
   - [block_count_repeated_contingency.md](known_issues/block_count_repeated_contingency.md) — *open*: `trials_since_block_change` continues an old count when a contingency label repeats.
+  - [pump_before_poke_chimi20200218_06_r3.md](known_issues/pump_before_poke_chimi20200218_06_r3.md) — *open*: a 0.8 ms pump pulse 3.5 s before a poke; the visit stays an omission.
 - [history/2026-module-moves.md](history/2026-module-moves.md) — *history*: where moved code and data went in 2026, and the dated audits the docs once cited.
 - [history/reference_comparison_2026-09-17.md](history/reference_comparison_2026-09-17.md) — *dated audit*: the project's findings compared with eight published papers; the PDFs it cites are not in the repository.
 - [history/reference_audit_2026-09-17.md](history/reference_audit_2026-09-17.md) — *dated audit*: the check of those eight references; it cites the same PDFs, which are not in the repository.

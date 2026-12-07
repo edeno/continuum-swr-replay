@@ -176,7 +176,7 @@ load_data(nwb_file_name: str, epoch_name: str, ripple_detector_name: str = "Kay"
 1. **Position data** - Loads DLC-tracked position, linearizes to track graph, adds task-relevant spatial variables
 2. **Spike data** - Loads clusterless marks for HPC and sorted units for mPFC/OFC, filters coincident spikes
 3. **LFP data** - Loads ripple-band filtered LFP, theta phase/power, computes ripple consensus trace
-4. **Task events** - Loads DIO events (beam breaks, pump/reward, lights), constructs trials and well visits
+4. **Task events** - Loads DIO events (beam breaks, pump/reward, lights), constructs trials and well visits. The DIO events are read over the lab's interval `"<epoch> noPrePostTrialTimes"`, not over the span of the position samples. In some epochs (most of chimi's) the head position is missing for the first seconds of that interval, so a well visit can start, or lie wholly, before the first position sample. That visit keeps its first poke-in, its reward and its place in the visit order and in the reward history. Where the database has no such interval, the DIO events are read over the span of the position samples (`data_loaders/bandit_task.py`)
 5. **Task variables** - Computes derived variables (time/distance to goal, path progress, reward omissions, patch changes)
 
 Returns a dictionary containing all data types as pandas DataFrames or lists, indexed by time.
@@ -283,6 +283,31 @@ are used only when they lie wholly outside excluded time. An event must also
 be immobile as a whole: every sampled speed finite and below 4 cm/s
 (`analysis/event_definition/immobility.py`). A kept event that overlaps a dropped SWR or MUA
 event is dropped too, because its overlap class is unknown.
+
+Analyzed time is also only where there is position: a time bin, an exposure second, a stop and an event
+exist only from the first to the last position sample. The well visits are not cut there (see the data
+flow above): a visit that started before the first position sample labels the analyzed seconds inside it
+(`visit_context`, its clocks from the true first poke-in), and the visits before it count in the visit
+numbering and the reward history.
+
+The initial experience is the same for every animal: the first visit (first poke-in) inside the lab's
+interval. It is the origin of the first movement trial, so no trial arrives at it: its stops and events have
+no outcome (`is_rewarded_outcome` missing) and no arrival clock, but its reward, when it has one, enters the
+reward history of the later visits. The other animals' first poke is 5 s after the start of the interval and
+inside the position samples; in most of chimi's epochs the first visits lie before the first position sample.
+
+A stop or an event can begin at the first sample of the decode frame (the first position sample), where
+analyzed time begins. Its start is then the start of the samples, not a real onset: the animal may have
+stopped, or the event begun, earlier. Such a row is kept and is marked `starts_at_first_sample` (stop and
+event tables; [covariate_dictionary.md](covariate_dictionary.md)), so a statistic of a stop's start or
+duration can leave it out at the final summary.
+
+The trial folds of the held-out scores (`analysis/regression/folds.py:task_segment_starts`) leave out the
+trial departures before the decode's first sample; the stretch before the first departure inside the axis
+keeps the class `BEFORE_FIRST_TRIAL`, so the segments of the axis are those of the trials inside it. A
+departure more than `MAX_DEPARTURE_LEAD_S` (120 s) before the axis raises: the lab's interval starts at most
+72.85 s before the first sample (all 242 epochs, 2026-11-30). Decided by the lead on 2026-11-30, as reported
+by the lead's Figure 2 session.
 
 The rule is applied once, where a decode frame is read
 (`analysis/event_definition/analyzed_time.py:with_swr_source`), so every table
