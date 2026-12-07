@@ -84,3 +84,25 @@ def test_equals_the_per_sample_state_of_the_table_builders():
         state["occupancy_well_id"].to_numpy(dtype=float, na_value=np.nan)[inside],
         experiences["port"].to_numpy()[index[inside]],
     )
+
+
+def test_the_analyzed_visit_time_stops_at_the_cap():
+    from continuum_swr_replay.analysis.event_definition.well_visits import (
+        analyzed_visit_index,
+        in_analyzed_visit_time,
+    )
+
+    arrivals, departures = np.array([0.0, 200.0]), np.array([100.0, 230.0])
+    times = np.array([-1.0, 0.0, 59.9, 60.0, 60.1, 99.0, 150.0, 210.0, 230.0])
+    np.testing.assert_array_equal(
+        in_analyzed_visit_time(times, arrivals, departures, 60.0),
+        [False, True, True, True, False, False, False, True, False],
+    )
+    np.testing.assert_array_equal(
+        analyzed_visit_index(times, arrivals, departures, 60.0),
+        [-1, 0, 0, 0, -1, -1, -1, 1, -1],
+    )
+    np.testing.assert_array_equal(
+        in_analyzed_visit_time(times, arrivals, departures, None),
+        in_well_visit(times, arrivals, departures),
+    )

@@ -378,3 +378,17 @@ def test_the_settings_default_to_the_cap_and_refuse_a_bad_one():
 def test_a_plan_reads_no_cap_from_the_command_line():
     assert sf.SETTING_TYPES["visit_time_cap_s"]("none") is None
     assert sf.SETTING_TYPES["visit_time_cap_s"]("20") == 20.0
+
+
+def test_the_reference_length_is_over_the_analyzed_events():
+    """``L0`` (``content_cohort.reference_log_duration``) is the median log
+    duration over the analyzed events: an event after the cap is not in it."""
+    table = pd.DataFrame(
+        {
+            cc.UNIT: ["a", "b", "c", "late"],
+            "visit_context": "in_visit",
+            "time_since_visit_start_s": [1.0, 5.0, 20.0, 70.0],
+            "event_duration_s": [0.02, 0.04, 0.08, 10.0],
+        }
+    )
+    assert cc.reference_log_duration(table) == pytest.approx(np.log(0.04))

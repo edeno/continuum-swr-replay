@@ -1,7 +1,7 @@
 """Measure each event's start distance and the theta-like share of duration-matched quiet rest.
 
 For every immobile non-local event of the canonical event table that starts
-inside a well visit (``cohort_selection.select_visit_context``), from its
+inside a well visit (``cohort_selection.select_analyzed_events``), from its
 epoch's decode frame (read through the SWR source; the decode's sha256 must be
 the one the event features run recorded) and environment: the start distance
 (track-graph distance from the animal to the event's first decoded position)
@@ -42,10 +42,12 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import read_sw
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_properties.start_and_rest_theta import (
     start_and_rest_theta,
 )
@@ -90,7 +92,9 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame, int]) -> pd.DataFrame:
         paths.data_over_time, expected_sha256
     )
     env = pd.read_pickle(paths.environment)
-    in_visit = in_well_visit(dot.index.to_numpy(), *well_visit_times(identifier))
+    in_visit = in_analyzed_visit_time(
+        dot.index.to_numpy(), *well_visit_times(identifier)
+    )
     rng = np.random.default_rng([SEED, zlib.crc32(identifier.encode())])
     try:
         table = start_and_rest_theta(dot, env, events, in_visit, n_windows, rng)
@@ -117,9 +121,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             "epoch",
             "non_local_event",
             "visit_context",
+            "time_since_visit_start_s",
         ],
     )
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     events["epoch_id"] = event_epoch_ids(events)
     by_epoch = dict(tuple(events.groupby("epoch_id")))
     jobs = [

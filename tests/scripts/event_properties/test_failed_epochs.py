@@ -44,6 +44,7 @@ EVENTS = pd.DataFrame(
         "event_start_s": [0.2, 0.4],
         "event_end_s": [0.25, 0.45],
         "visit_context": "in_visit",
+        "time_since_visit_start_s": 1.0,
     }
 )
 

@@ -1,9 +1,13 @@
 """Which events and stops an analysis is about.
 
-:func:`select_visit_context` selects rows by their well-visit label
-(``visit_context``): by default the events and stops that start inside a well
-visit (``analysis.constants.STARTS_IN_WELL_VISIT``: ``in_visit`` and
-``spans_visit_end``), the one subset the analyses of Figures 2 to 5 read.
+:func:`select_analyzed_events` selects the analyzed rows: by their well-visit
+label (``visit_context``; by default the rows that start inside a well visit,
+``analysis.constants.STARTS_IN_WELL_VISIT``: ``in_visit`` and
+``spans_visit_end``) and no later than the cap on the time since the visit's
+first poke-in (``analysis.constants.VISIT_TIME_CAP_S``): the one subset every
+analysis reads. :func:`select_visit_context_uncapped` is the label alone, for
+the code that needs every event that happened (the event history); a
+repository test refuses its other callers.
 :func:`count_visit_context`
 counts the rows per label, kept and dropped, for a summary to record.
 :func:`subset_staleness` says why an output's manifest does not record the
@@ -36,9 +40,13 @@ import pandas as pd
 from continuum_swr_replay.analysis.constants import (
     STARTS_IN_WELL_VISIT,
     VISIT_CONTEXTS,
+    VISIT_TIME_CAP_S,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_well_visit,
+    within_visit_time_cap,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.runs.staleness import (
@@ -127,12 +135,15 @@ def events_in_stops(event_starts: np.ndarray, stops: pd.DataFrame) -> np.ndarray
 
 
 _VISIT_CONTEXT_COLUMN = "visit_context"
+_SINCE_ARRIVAL = "time_since_visit_start_s"
 
 ANALYZED_SUBSET = (
     "the events that start inside a well visit (visit_context in_visit or "
-    "spans_visit_end); seconds, time bins and SWRs inside a well visit (from the "
-    "first poke-in at a well to the final poke-out; an SWR counts when its first "
-    "sample is inside)"
+    "spans_visit_end) and no later than "
+    f"{VISIT_TIME_CAP_S:g} s after its first poke-in; seconds, time bins and SWRs "
+    "inside a well visit (from the first poke-in at a well to the final poke-out) "
+    f"and no later than {VISIT_TIME_CAP_S:g} s after the first poke-in (an SWR "
+    "counts when its first sample is inside)"
 )
 """What an output made over the analyses' one subset records as its ``subset``
 (in its manifest), so a reader can refuse or mark pending one made otherwise."""
@@ -155,8 +166,9 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
     """
     if manifest.get("subset") != ANALYZED_SUBSET:
         return (
-            f"{what} was not made over the events that start inside a well visit "
-            "and the time inside one; rerun it before citing"
+            f"{what} was not made over the analyzed events and time (those that "
+            "start inside a well visit, no later than the cap after its first "
+            "poke-in); rerun it before citing"
         )
     return None
 
@@ -244,10 +256,18 @@ def _visit_contexts(contexts: str | Sequence[str]) -> tuple[str, ...]:
     return requested
 
 
-def select_visit_context(
+def select_visit_context_uncapped(
     table: pd.DataFrame, contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT
 ) -> pd.DataFrame:
-    """Keep the rows of a table whose ``visit_context`` is one of ``contexts``.
+    """Keep the rows of a table whose ``visit_context`` is one of ``contexts``,
+    with NO cap on the time since arrival: the label only.
+
+    Not the analyzed events (:func:`select_analyzed_events`). Only the code
+    that needs every event that happened reads it: the event history of the
+    rate bins, the bins before the cohort step's cap, the content rows before
+    the previous event's columns are made (``replay_models.visit_design``,
+    ``visit_cohort``, ``content_cohort``); a repository test refuses every
+    other caller.
 
     Every event and stop carries a well-visit label (``visit_context``, made by
     ``event_tables.visit_context``); the tables keep the rows outside a visit,
@@ -285,6 +305,66 @@ def select_visit_context(
     return table.loc[table[_VISIT_CONTEXT_COLUMN].isin(keep)].reset_index(drop=True)
 
 
+def select_analyzed_events(
+    table: pd.DataFrame,
+    contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
+    *,
+    cap_s: float | None = VISIT_TIME_CAP_S,
+) -> pd.DataFrame:
+    """The analyzed rows of a table: those whose ``visit_context`` is one of
+    ``contexts`` and that start no later than the cap after their visit's
+    first poke-in (``well_visits.within_visit_time_cap`` of
+    ``time_since_visit_start_s``; ``analysis.constants.VISIT_TIME_CAP_S``,
+    the lead's decision of 2026-12-06). The one selection of the events (and
+    of the event-arm rows and the rate bins) that every analysis reads: the
+    events summary, the event figures, the measure scripts and the models.
+
+    Parameters
+    ----------
+    table : pandas.DataFrame
+        A table with ``visit_context`` and ``time_since_visit_start_s`` (the
+        event, event-arm or event-patch table, the rate bins).
+    contexts : str or sequence of str
+        As :func:`select_visit_context_uncapped`; default
+        ``STARTS_IN_WELL_VISIT``. The cap reads the rows of the labels that
+        start inside a visit; a row of another label is not capped.
+    cap_s : float or None
+        The cap (s); None: no cap (a sensitivity check only).
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy of the kept rows with a fresh integer index.
+
+    Raises
+    ------
+    ValueError
+        As :func:`select_visit_context_uncapped`, if the table has no
+        ``time_since_visit_start_s``, or a row that starts inside a visit has
+        none.
+    """
+    labeled = select_visit_context_uncapped(table, contexts)
+    if cap_s is None:
+        return labeled
+    require_columns(labeled, [_SINCE_ARRIVAL], "the table to select from")
+    inside = labeled[_VISIT_CONTEXT_COLUMN].isin(STARTS_IN_WELL_VISIT).to_numpy()
+    keep = np.ones(len(labeled), dtype=bool)
+    keep[inside] = within_visit_time_cap(
+        labeled.loc[inside, _SINCE_ARRIVAL].to_numpy(dtype=float), cap_s
+    )
+    return labeled.loc[keep].reset_index(drop=True)
+
+
+def select_visit_context(
+    table: pd.DataFrame, contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT
+) -> pd.DataFrame:
+    """:func:`select_analyzed_events` under its earlier name, kept only for
+    the mPFC series' rows (``replay_models/mpfc/rows.py``, owned by another
+    session) until they move; the repository test refuses every other
+    caller."""
+    return select_analyzed_events(table, contexts)
+
+
 def count_visit_context(
     table: pd.DataFrame,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
@@ -293,7 +373,7 @@ def count_visit_context(
 ) -> pd.DataFrame:
     """Count a table's rows (or units) per ``visit_context``, kept or dropped.
 
-    The record a summary keeps of what :func:`select_visit_context` with the
+    The record a summary keeps of what :func:`select_analyzed_events` with the
     same ``contexts`` keeps and drops.
 
     Parameters
@@ -301,7 +381,7 @@ def count_visit_context(
     table : pandas.DataFrame
         A table carrying ``visit_context``.
     contexts : str or sequence of str
-        The labels :func:`select_visit_context` would keep; default
+        The labels :func:`select_analyzed_events` would keep; default
         ``STARTS_IN_WELL_VISIT``.
     unit_col : str, optional
         Count distinct values of this column (``event_id`` on a candidate-row
@@ -317,7 +397,7 @@ def count_visit_context(
     Raises
     ------
     ValueError
-        As :func:`select_visit_context`, or if ``unit_col`` is absent.
+        As :func:`select_analyzed_events`, or if ``unit_col`` is absent.
     """
     keep = _visit_contexts(contexts)
     require_columns(
@@ -345,7 +425,7 @@ def select_events_in(table: pd.DataFrame, event_ids: Sequence[Any]) -> pd.DataFr
 
     A stored table made over every event (a per-event measure, its time bins,
     an event with its matched control row under the same id) is read over the
-    events :func:`select_visit_context` keeps by passing their ``event_id``.
+    events :func:`select_analyzed_events` keeps by passing their ``event_id``.
     Every row of a kept id is kept, however many it has.
 
     Parameters
@@ -353,7 +433,7 @@ def select_events_in(table: pd.DataFrame, event_ids: Sequence[Any]) -> pd.DataFr
     table : pandas.DataFrame
         A table carrying ``event_id``.
     event_ids : sequence
-        The ids to keep, for example ``select_visit_context(events)["event_id"]``.
+        The ids to keep, for example ``select_analyzed_events(events)["event_id"]``.
 
     Returns
     -------

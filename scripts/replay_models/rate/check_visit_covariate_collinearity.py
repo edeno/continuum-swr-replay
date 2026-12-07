@@ -3,7 +3,7 @@
 
 For every session of the canonical stop table, lays the in-visit bins
 (``replay_models.visit_design.visit_timebins`` with no events: the behavior
-only), keeps them by ``select_visit_context`` (the analyzed visits: those
+only), keeps them by ``select_analyzed_events`` (the analyzed visits: those
 with a bin), and gives each visit its covariates
 (``replay_models.visit_covariates.visit_covariates``, from
 ``qvals_table`` and the session's port experiences, read from the
@@ -183,7 +183,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "subset": ANALYZED_SUBSET,
             "analyzed_visits": (
                 "the well visits with an in-visit bin of visit_timebins (no events "
-                "read) kept by select_visit_context, in the analyzed epochs of "
+                "read) kept by select_analyzed_events, in the analyzed epochs of "
                 "the canonical stop table"
             ),
             "session_cache": session_cache.session_cache_record(

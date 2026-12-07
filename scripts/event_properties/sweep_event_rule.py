@@ -47,7 +47,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties.rule_sweep import (
     RULE,
@@ -109,7 +109,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         event_features_root() / args.event_features_run, args.epochs
     )
     event_table = table_path("event_table", replay_content_dir())
-    events = select_visit_context(read_swr_table(event_table))
+    events = select_analyzed_events(read_swr_table(event_table))
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         attempts = list(pool.map(partial(attempt, _epoch), jobs))
     measured, failed = sort_attempts([identifier for identifier, _ in jobs], attempts)

@@ -1,7 +1,7 @@
 """Measure how fast each event's content moves along the track, two ways.
 
 For every immobile non-local event of the canonical event table that starts
-inside a well visit (``cohort_selection.select_visit_context``), from its
+inside a well visit (``cohort_selection.select_analyzed_events``), from its
 epoch's decode frame (read through the SWR source; the decode's sha256 must be
 the one the event features run recorded), its ``results.nc`` and its
 environment: the MAP line-fit speed and the transport-slope speed
@@ -34,7 +34,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import read_sw
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     NON_LOCAL_STATES,
@@ -152,9 +152,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             "epoch",
             "non_local_event",
             "visit_context",
+            "time_since_visit_start_s",
         ],
     )
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     events["epoch_id"] = event_epoch_ids(events)
     by_epoch = dict(tuple(events.groupby("epoch_id")))
     jobs = [

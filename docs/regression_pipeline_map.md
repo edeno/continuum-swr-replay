@@ -134,7 +134,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -182,7 +182,7 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 Which times lie inside a well visit.
 
-`well_visit_index`, `in_well_visit`, `within_visit_time_cap`, `check_visit_time_cap`
+`well_visit_index`, `in_well_visit`, `in_analyzed_visit_time`, `analyzed_visit_index`, `within_visit_time_cap`, `check_visit_time_cap`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/bin_facts.py`
 

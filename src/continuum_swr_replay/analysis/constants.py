@@ -62,7 +62,7 @@ STARTS_IN_WELL_VISIT: tuple[str, ...] = (IN_WELL_VISIT, "spans_visit_end")
 """The ``visit_context`` values of an event or stop that starts inside a well
 visit: wholly inside it (``in_visit``), or starting inside it and ending after
 its final poke-out (``spans_visit_end``). The one data subset of the analyses
-and the default of ``event_definition.cohort_selection.select_visit_context``.
+and the default of ``event_definition.cohort_selection.select_analyzed_events``.
 
 An event belongs to the time when it starts. Keeping only ``in_visit`` would
 drop the events that start just before the final poke-out and run past it, so

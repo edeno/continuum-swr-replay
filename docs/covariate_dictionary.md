@@ -187,7 +187,7 @@ which inverts the reading; corrected 2026-08-19.
 modeled cohort is speed-gated immobility throughout, and off-well events have
 a median speed of 1.35 cm/s — they are animals standing still partway through a
 trip. The series leave them out because they do not start inside a well visit
-(`cohort_selection.select_visit_context`), not because of motion; the well-visit
+(`cohort_selection.select_analyzed_events`), not because of motion; the well-visit
 construct is undefined there (so `is_current_arm` and everything derived from it
 is NaN).
 
@@ -533,7 +533,7 @@ excluded time. Columns:
 
 - `visit_context` — `in_visit` inside a visit; outside, the stop's label, except
   `after_visit_at_well` for the time after the final poke-out of a stop that
-  starts inside a visit. `select_visit_context(bins)` keeps exactly the in-visit
+  starts inside a visit. `select_visit_context_uncapped(bins)` keeps exactly the in-visit
   bins, and their counts are exactly the events of the default set.
 - `well_visit_id` — the visit the bin lies in (also for the in-visit part of a
   `spans_visit_start` stop); missing outside. `visit_stretch_index` — the stop's
@@ -593,7 +593,7 @@ mean/variance, RPE, relative value, entropy, and choice probability) are in
   location. An event is `at_well` only if every bin is at the same well;
   `in_transit`, `mixed`, and `unknown` events remain in the canonical tables so
   analyses can filter them explicitly. The analyses select by `visit_context`
-  (`cohort_selection.select_visit_context`), not by this column; a `mixed`
+  (`cohort_selection.select_analyzed_events`), not by this column; a `mixed`
   stop is usually one that starts inside a visit and runs past its final
   poke-out (`spans_visit_end`). `modal_observed_track_segment_id` is
   the modal observed track segment, including trunks.
@@ -628,7 +628,7 @@ mean/variance, RPE, relative value, entropy, and choice probability) are in
   end) are defined only for windows wholly outside a visit and missing for
   `in_visit`, `spans_*` and `no_analyzed_samples` rows. The tables keep every
   row; an analysis selects with
-  `event_definition.cohort_selection.select_visit_context`, whose default keeps
+  `event_definition.cohort_selection.select_analyzed_events`, whose default keeps
   the rows that start inside a well visit (`in_visit` and `spans_visit_end`,
   `STARTS_IN_WELL_VISIT`), and records the kept and dropped counts with
   `count_visit_context`.

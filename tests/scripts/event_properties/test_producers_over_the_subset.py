@@ -58,6 +58,7 @@ def _table() -> pd.DataFrame:
             "event_duration_s": [0.05, 0.15, 0.05],
             "is_swr": [True, False, False],
             "visit_context": ["in_visit", "spans_visit_end", "track_center"],
+            "time_since_visit_start_s": [1.0, 1.0, float("nan")],
         }
     )
 

@@ -30,7 +30,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     with_swr_source,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     NON_LOCAL_STATES,
@@ -89,10 +89,11 @@ EVENT_COLUMNS = [
     "non_local_event",
     "is_swr",
     "visit_context",
+    "time_since_visit_start_s",
 ]
 """The event table's columns the epoch reads: its epoch
 (``swr_source.event_epoch_ids``), the events' ids, labels and SWR class, and
-their well-visit label (``cohort_selection.select_visit_context``)."""
+their well-visit label (``cohort_selection.select_analyzed_events``)."""
 
 
 def read_raw_frame(epoch_id: str, data_dir: Path) -> pd.DataFrame:
@@ -123,7 +124,7 @@ def run_epoch(
         its canonical labels, those labels are not the event table's events
         of the epoch, or the rule gives one of them another SWR group than the
         table's ``is_swr`` or another start inside a well visit than
-        ``cohort_selection.select_visit_context``.
+        ``cohort_selection.select_analyzed_events``.
     """
     started = clock.time()
     restriction_dir = restriction_dir or data_dir / EVENT_NONLOCAL_RESTRICTION_DIR
@@ -168,7 +169,7 @@ def run_epoch(
         .loc[table["non_local_event"].to_numpy()]
     )
     del again_frame  # the rule's rows are all the checks below need of it
-    selected = table["event_id"].isin(select_visit_context(table)["event_id"])
+    selected = table["event_id"].isin(select_analyzed_events(table)["event_id"])
     for name, theirs, ours in (
         (
             "SWR group than the event table's is_swr",
@@ -176,7 +177,7 @@ def run_epoch(
             rule["group"].to_numpy() == SWR_LABELS[True],
         ),
         (
-            "start inside a well visit than select_visit_context",
+            "start inside a well visit than select_analyzed_events",
             selected.to_numpy(),
             rule["starts_in_well_visit"].to_numpy(dtype=bool),
         ),

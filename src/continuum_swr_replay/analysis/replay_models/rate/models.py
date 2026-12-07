@@ -76,7 +76,7 @@ curves are centered on its own rows and, with its penalties given, its fit
 does not depend on the other units in the run.
 
 The cohort step (``visit_cohort.cohort_rows``): ``visit_timebins`` of a session and
-kind -> ``select_visit_context`` (the only filter of the bins) -> the outcome
+kind -> ``select_analyzed_events`` (the only filter of the bins) -> the outcome
 columns -> with ``qvals``, each bin's visit covariates
 (``visit_covariates``: value, uncertainty, the trials since the rule change,
 the visits since the patch entry and their flags, one to one). At the fit, a

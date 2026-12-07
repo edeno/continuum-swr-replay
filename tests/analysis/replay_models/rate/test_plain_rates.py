@@ -195,7 +195,7 @@ def test_the_plain_rate_on_the_decode_grid_is_unbiased_with_one_sample_of_dead_t
     loses those starts (9.70 and 9.56, with 273 and 282 starts not
     counted)."""
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        select_visit_context,
+        select_analyzed_events,
     )
     from continuum_swr_replay.analysis.replay_models.visit_design import (
         visit_timebins,
@@ -222,7 +222,7 @@ def test_the_plain_rate_on_the_decode_grid_is_unbiased_with_one_sample_of_dead_t
             excluded_intervals=s.excluded_intervals,
             dead_time_s=dead,
         )
-        rows = select_visit_context(bins)
+        rows = select_analyzed_events(bins)
         n, at_risk = rows["count"].sum(), rows["exposure"].sum()
         return n / at_risk, np.sqrt(n) / at_risk, bins.attrs["n_starts_not_at_risk"]
 

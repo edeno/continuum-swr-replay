@@ -974,7 +974,7 @@ def test_every_events_label_is_checked_against_the_visits(
     ("manifest", "message"),
     [
         ({"event_table": {"sha256": "0" * 64}}, "another event table"),
-        ({"settings": {}}, "not made over the events that start inside"),
+        ({"settings": {}}, "not made over the analyzed events"),
     ],
     ids=["another event table", "no subset"],
 )
@@ -1095,7 +1095,7 @@ def _speed_inputs(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: speeds)
     # every event starts in a visit
-    monkeypatch.setattr(inputs_module, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(inputs_module, "select_analyzed_events", lambda table: table)
     _analyze(monkeypatch, analyzed)
     return events, analyzed
 
@@ -1187,7 +1187,7 @@ def test_without_draft_other_epochs_content_files_are_refused(monkeypatch, tmp_p
     )
     from continuum_swr_replay.data_loaders import epoch_register
 
-    monkeypatch.setattr(inputs_module, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(inputs_module, "select_analyzed_events", lambda table: table)
     for module in (epoch_register, draft_inputs):
         monkeypatch.setattr(
             module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]

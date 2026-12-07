@@ -107,13 +107,15 @@ def test_the_rooms_end_at_the_stop_or_at_excluded_time() -> None:
 
 def test_the_durations_are_of_the_kinds_analyzed_events() -> None:
     """The durations are end less start of the events of the kind that
-    start inside a visit (``in_visit`` or ``spans_visit_end``)."""
+    start inside a visit (``in_visit`` or ``spans_visit_end``) no later than
+    the cap after its first poke-in."""
     events = pd.DataFrame(
         {
             "is_swr": [True, True, False, True],
             "visit_context": ["in_visit", "spans_visit_end", "in_visit", "on_track"],
             "event_start_s": [1.0, 2.0, 3.0, 4.0],
             "event_end_s": [1.1, 2.3, 3.05, 4.2],
+            "time_since_visit_start_s": [1.0, 2.0, 3.0, float("nan")],
         }
     )
     assert event_durations(events, "SWR") == pytest.approx([0.1, 0.3])

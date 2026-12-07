@@ -45,7 +45,9 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_decode_files
 from continuum_swr_replay.decoding.files import (
     data_over_time_suffix,
@@ -72,7 +74,9 @@ def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     sha256 = sha256_file(path)
     dot = analyzed_time.read_verified_dot_with_swr_source(path, sha256)
     identifier = epoch_identifier_of(path, data_over_time_suffix())
-    in_visit = in_well_visit(dot.index.to_numpy(), *well_visit_times(identifier))
+    in_visit = in_analyzed_visit_time(
+        dot.index.to_numpy(), *well_visit_times(identifier)
+    )
     epoch = {"epoch_id": identifier, "decode_sha256": sha256}
     return (
         session_decoder_quality(dot, in_visit=in_visit).assign(**epoch),

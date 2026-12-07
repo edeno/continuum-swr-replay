@@ -38,7 +38,9 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_properties.brain_state_reference import (
     brain_state_reference,
 )
@@ -66,7 +68,9 @@ def _epoch(job: tuple[str, str]) -> dict[str, Any]:
         inventory_run.decode_path(identifier), expected_sha256
     )
     animal, day, epoch = (dot[c].iloc[0] for c in ("animal", "day", "epoch"))
-    in_visit = in_well_visit(dot.index.to_numpy(), *well_visit_times(identifier))
+    in_visit = in_analyzed_visit_time(
+        dot.index.to_numpy(), *well_visit_times(identifier)
+    )
     return {
         "epoch_id": identifier,
         "animal": str(animal),

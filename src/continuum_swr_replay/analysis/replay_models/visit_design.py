@@ -21,7 +21,7 @@ inside or wholly outside a visit, and wholly outside excluded time.
 ``visit_context``, except that the bins after the final poke-out of a stop that
 starts inside a visit (``spans_visit_end``) are ``after_visit_at_well``: the
 stop's own label names the time where the stop starts, and these bins are not
-in the time the analyses read. So ``select_visit_context(bins)`` keeps exactly
+in the time the analyses read. So ``select_visit_context_uncapped(bins)`` keeps exactly
 the bins inside the visits (no bin is ``spans_visit_end``), and with them
 exactly the events of the default event set
 (``analysis.constants.STARTS_IN_WELL_VISIT``): an event belongs to the time
@@ -58,7 +58,7 @@ in its bin's history ends after it.
 **Event history.** :func:`past_events_in_visit` gives, for each in-visit
 bin, the past events of the bin's visit: the analyzed events of either kind
 that start inside the same visit (the events the models analyze,
-``cohort_selection.select_visit_context``) and ended at or before the bin's
+``cohort_selection.select_visit_context_uncapped``) and ended at or before the bin's
 first at-risk instant (``risk_start_s``: the left edge, or the end of the
 dead time after the chain of events ongoing there), within a longest lag, with
 the lag from each event's end to that instant. A lag is therefore at least the
@@ -93,7 +93,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_visit_context_uncapped,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     check_visit_time_cap,
@@ -649,7 +649,7 @@ def past_events_in_visit(
     at-risk instant every past event has ended, and its kind is known at its
     end. An event of the visit is one of
     the events the models analyze that starts inside the visit
-    (``cohort_selection.select_visit_context`` with its default,
+    (``cohort_selection.select_visit_context_uncapped`` with its default,
     ``analysis.constants.STARTS_IN_WELL_VISIT``) and carries the visit's
     ``well_visit_id``. So an event that starts before the visit's first
     poke-in (also in the same stop), or in another visit, is not a past event
@@ -733,7 +733,7 @@ def past_events_in_visit(
         raise ValueError(f"bins (past events) of one session; got {len(sessions)}")
     if len(sessions):
         events = _of_session(events, sessions, "events (past events)")
-    of_visits = select_visit_context(events)
+    of_visits = select_visit_context_uncapped(events)
     twice = of_visits.duplicated(["event_start_s", "event_end_s", "is_swr"])
     if twice.any():
         raise ValueError(

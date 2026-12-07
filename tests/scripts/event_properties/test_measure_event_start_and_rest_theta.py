@@ -145,6 +145,7 @@ def test_main_writes_every_epoch_and_the_manifest(
             "epoch": "02_r1",
             "non_local_event": [1, 2, 3],
             "visit_context": ["in_visit", "spans_visit_end", "track_center"],
+            "time_since_visit_start_s": [1.0, 1.0, float("nan")],
         }
     )
     event_table = table_path("event_table", replay_content_dir())

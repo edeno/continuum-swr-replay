@@ -16,7 +16,7 @@ record.
 Every builder is a stand-in recording what it is given and returning one value
 named after it; the readers of the stored outputs are stand-ins too, or tiny
 files where the summary reads a file itself. The selections themselves
-(``select_visit_context``, ``select_events_in``, ``in_analyzed_subset``) and the
+(``select_analyzed_events``, ``select_events_in``, ``in_analyzed_subset``) and the
 staleness checks are the real ones."""
 
 from __future__ import annotations
@@ -189,11 +189,14 @@ OTHER_BUILDERS = (
 def _table() -> pd.DataFrame:
     """The builders' thirteen events, inside a visit, and the planted one."""
     inside = _events().assign(
-        event_id=pd.Series(range(13), dtype="uint64"), visit_context="in_visit"
+        event_id=pd.Series(range(13), dtype="uint64"),
+        visit_context="in_visit",
+        time_since_visit_start_s=1.0,
     )
     planted = inside.iloc[[12]].assign(
         event_id=np.uint64(PLANTED),
         visit_context="track_center",
+        time_since_visit_start_s=np.nan,
         event_start_s=50.0,
         event_end_s=51.0,
     )

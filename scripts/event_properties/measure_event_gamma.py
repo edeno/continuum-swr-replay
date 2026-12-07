@@ -9,7 +9,7 @@ Is a non-local event at rest accompanied by a rise in slow or fast gamma
 2. each band's power, averaged over those tetrodes, z-scored over the decode
    span outside excluded time, and read onto the decode grid;
 3. each immobile non-local event's mean (the canonical event table's events
-   that start inside a well visit, ``cohort_selection.select_visit_context``),
+   that start inside a well visit, ``cohort_selection.select_analyzed_events``),
    and the epoch's running and quiet-rest levels (``brain_state_reference``;
    quiet rest is the rest inside a well visit, the epoch's port experiences
    read from the session cache: ``behavior.covariates.visit_intervals.well_visit_times``);
@@ -64,9 +64,11 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import read_sw
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_properties.gamma_power import (
     FILTER_ORDER,
     GAMMA_BANDS,
@@ -125,7 +127,7 @@ def epoch_gamma(
         pd.read_pickle(inventory_run.decode_path(identifier))
     )
     grid_time, _ = inventory_run.speed_trace(dot)
-    in_visit = in_well_visit(grid_time, *well_visit_times(identifier))
+    in_visit = in_analyzed_visit_time(grid_time, *well_visit_times(identifier))
     columns, reference, on_grid = epoch_gamma_measures(
         lfp,
         lfp_time,
@@ -274,9 +276,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             "event_end_s",
             "is_swr",
             "visit_context",
+            "time_since_visit_start_s",
         ],
     )
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     jobs = [
         (
             identifier,

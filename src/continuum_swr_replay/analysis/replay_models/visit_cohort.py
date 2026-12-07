@@ -2,7 +2,7 @@
 in-visit bins of the visit time-bin design, from the session's tables.
 
 :func:`cohort_rows`: ``visit_design.visit_timebins`` of a session and kind ->
-``select_visit_context`` (the only filter of the bins) -> each visit's outcome
+``select_visit_context_uncapped`` (the only filter of the bins) -> each visit's outcome
 columns (``series_form.outcome_columns``) and each bin's past events
 (:func:`history_columns`) -> with ``qvals``, each bin's visit covariates
 (``visit_covariates``) -> the bins after the cap on the time since arrival
@@ -32,7 +32,7 @@ import pyarrow as pa
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
-    select_visit_context,
+    select_visit_context_uncapped,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     within_visit_time_cap,
@@ -313,7 +313,7 @@ def cohort_rows(
         ``events_not_at_risk_in_default_set`` (the kind's events of the
         default set among those starts, so that the default set's events are
         ``events_selected`` plus these); ``bins_selected`` and
-        ``events_selected`` (by ``select_visit_context``);
+        ``events_selected`` (by ``select_visit_context_uncapped``);
         ``bins_selected_split_at_risk`` (the selected bins whose at-risk
         time is in two pieces, ``visit_timebins``' ``split_at_risk``);
         ``bins_after_visit_time_cap`` and ``events_after_visit_time_cap``
@@ -334,7 +334,7 @@ def cohort_rows(
         visit_time_cap_s=visit_time_cap_s,
     )
     kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
-    selected = select_visit_context(bins).reset_index(drop=True)
+    selected = select_visit_context_uncapped(bins).reset_index(drop=True)
     selected = pd.concat(
         [
             selected,
@@ -354,7 +354,7 @@ def cohort_rows(
             bins.attrs["n_starts_not_at_risk_by_reason"]["stop_start"]
         ),
         "events_not_at_risk_in_default_set": int(
-            select_visit_context(kind_events)["event_start_s"]
+            select_visit_context_uncapped(kind_events)["event_start_s"]
             .isin(bins.attrs["starts_not_at_risk_s"])
             .sum()
         ),
@@ -402,7 +402,7 @@ def not_at_risk_starts(
         ``excluded_end``, ``after_event``, or :data:`AFTER_VISIT_TIME_CAP`)
         and ``in_default_set``: whether
         the start is that of an event of the kind in the default set
-        (``select_visit_context``), within the design's tolerance
+        (``select_visit_context_uncapped``), within the design's tolerance
         (``visit_design.TIME_TOLERANCE_S``); their number is
         :func:`cohort_rows`' ``events_not_at_risk_in_default_set``.
     """
@@ -417,7 +417,9 @@ def not_at_risk_starts(
     )
     start = np.asarray(bins.attrs["starts_not_at_risk_s"], dtype=float)
     reason = np.asarray(bins.attrs["starts_not_at_risk_reason"], object)
-    default = select_visit_context(events[events["is_swr"] == EVENT_KINDS[kind]])
+    default = select_visit_context_uncapped(
+        events[events["is_swr"] == EVENT_KINDS[kind]]
+    )
     capped = ~within_visit_time_cap(
         default["time_since_visit_start_s"].to_numpy(dtype=float), visit_time_cap_s
     )
