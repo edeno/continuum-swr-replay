@@ -9,7 +9,7 @@ decoded place. Each panel's question, and the analysis function it draws:
     a — the decode over a run and the rest after it, with the 2D track
         (the example session's decode).
     b — six examples: an event inside, starting before and ending after its
-        SWR, two with no SWR, and an SWR with Local content (:func:`example_windows`).
+        SWR, two with no SWR, and an SWR with Local content (``events_figure_inputs.overlap_example_windows``).
     c — what the SWRs contain (``nonlocal_comparison.other_detector_statistics``).
     d — how the non-local events overlap SWRs
         (``event_statistics.overlap_class_statistics``).
@@ -42,7 +42,7 @@ are named once, above the panels, with their numbers of selected events
 panel names them again; ``figure02.provenance.json``
 (``figure_utilities.figure_record``) records the commit, each input read with
 the sha256 of its file or of its folder's manifest and, in its details, the
-example session (:func:`figure_inputs`).
+example session (``events_figure_inputs.figure02_inputs``).
 
 Usage
 -----
@@ -70,7 +70,6 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import xarray as xr
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec, SubplotSpec
@@ -79,40 +78,11 @@ from matplotlib.ticker import NullLocator
 from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import pinned_runs
-from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
-)
 from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
 )
-from continuum_swr_replay.analysis.detector_comparison.example_session import (
-    EXAMPLE_SESSION_RERUN,
-    ExampleSessionNotCurrent,
-    read_example_decode,
-)
 from continuum_swr_replay.analysis.detector_comparison.inventory_run import (
     SWR_DEFINITIONS,
-)
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    read_swr_table,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    check_visit_context_starts,
-    select_events_in,
-    select_visit_context,
-)
-from continuum_swr_replay.analysis.event_definition.swr_source import (
-    event_epoch_ids,
-    event_table_epochs,
-)
-from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
-    read_figure_restriction,
-    read_tetrode_holdout,
-)
-from continuum_swr_replay.analysis.event_evidence.participation import (
-    participation_staleness,
-    participation_statistics,
 )
 from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
     RESTRICTION_FIGURE_EVENT_GROUP,
@@ -121,74 +91,35 @@ from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
     RESTRICTION_FIGURE_OUTSIDE_EVENTS,
     RESTRICTION_FIGURE_OUTSIDE_SWR,
     RestrictionFigureStatistics,
-    restriction_figure_statistics,
-)
-from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
-    holdout_statistics,
-    window_scores,
 )
 from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
     KAY_ZSCORE_THRESHOLD,
 )
-from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
-    read_checked,
-    read_trigger_windows,
-)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
-    boundary_offset_distribution,
-    boundary_offsets,
     nonlocal_below_threshold_statistics,
-    overlap_class_animal_shares,
-    overlap_class_statistics,
-    reference_medians,
 )
 from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
     DETECTION_LEVELS,
-    animal_nonlocal_shares,
-)
-from continuum_swr_replay.analysis.event_properties.state_by_signal import (
-    state_distribution,
 )
 from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     TRIGGERED_SIGNALS,
     WINDOW_KINDS,
-    stored_triggered_curves,
-    stored_windows_of,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
-from continuum_swr_replay.decoding.identifiers import (
-    parse_nwb_filename,
-)
-from continuum_swr_replay.intervals import contiguous_true_runs, strict_overlap_matrix
+from continuum_swr_replay.intervals import contiguous_true_runs
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
     EXAMPLE_EPOCH,
     EXAMPLE_NWB_FILE,
 )
-from continuum_swr_replay.paths import (
-    PARTICIPATION_NAME,
-    EventsInputs,
-    default_inputs,
-    event_features_root,
-)
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.runs.io import (
-    ok_epochs,
-    read_complete_run,
-    read_manifest,
-    rel,
-    sha256_file,
-)
-from continuum_swr_replay.runs.staleness import (
-    event_table_staleness,
-    read_output_manifest,
-)
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
-    panel_refusal,
+)
+from continuum_swr_replay.visualization.events_figure_inputs import (
+    read_figure02_inputs,
 )
 from continuum_swr_replay.visualization.evidence_drawings import (
     draw_left_out_test,
@@ -245,15 +176,11 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
-    events_in_table,
 )
 from continuum_swr_replay.visualization.signal_share_panels import (
     draw_share_by_signal,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
-
-FIGURE = "Figure 2"
-"""The figure's name in its refusals (``draft_inputs.panel_refusal``)."""
 
 # ---------------------------------------------------------------------------
 # Data choices
@@ -263,24 +190,6 @@ OVERVIEW_START_S = 1617036555.9
 OVERVIEW_DURATION_S = 12.6
 """Panel a: a run and the rest after it in the example session (start and
 duration, s)."""
-EXAMPLES = {
-    "Inside SWR": (2185516843327500879, "swr_contains_event"),
-    "Starts before SWR": (63427667006281341, "single_swr_partial"),
-    "Ends after SWR": (3628740333881355820, "single_swr_partial"),
-    "No SWR, trajectory": (5216998177801911428, "no_overlap"),
-    "No SWR, stationary": (8826983562067101773, "no_overlap"),
-}
-"""Panel b's examples, chosen by eye from contact sheets of the example
-session's events with peak non-local probability >= 0.95, no other event and no
-other SWR within the window, and a sharp posterior (small HPD coverage): each
-title's event_id and the overlap subclass it is drawn as, which
-:func:`example_windows` checks."""
-PARTIAL_SIDE = {"Starts before SWR": "start", "Ends after SWR": "end"}
-"""Panel b's partial examples: the one side on which the event runs past its
-SWR."""
-LOCAL_SWR_START_S = 1617036373.982971
-"""Panel b's SWR with Local content: its start in the SWR source (s). No
-non-local event overlaps it and the decode is Local through it."""
 EXAMPLE_TITLE_SHIFT_PT = {"No SWR, trajectory": -3.0, "No SWR, stationary": -1.0}
 """Panel b's titles wider than their columns, moved sideways (pt) so that no
 two touch."""
@@ -454,409 +363,6 @@ fraction), apart from the end of the bottom axis' label."""
 # ---------------------------------------------------------------------------
 # Inputs
 # ---------------------------------------------------------------------------
-
-
-def read_inputs(
-    nwb_file_name: str = EXAMPLE_NWB_FILE,
-    epoch_name: str = EXAMPLE_EPOCH,
-    reading: DraftReading | None = None,
-) -> dict:
-    """The figure's inputs: the example session and each panel's statistics,
-    read and checked as the events summary reads them.
-
-    Parameters
-    ----------
-    nwb_file_name, epoch_name : str
-        The example session (panels a and b).
-    reading : DraftReading, optional
-        How the inputs are read (``draft_inputs.DraftReading``; in full by
-        default). A draft (``--draft``) reads the event table's events of the
-        epoch register's analyzed epochs and those epochs' part of each
-        per-epoch input (the ``draft`` readers of ``epoch_measurements``, of
-        ``heldout_runs`` and ``runs.io.read_complete_run``), an epoch outside the cohort left out
-        instead of refused, and a stale run read with its reason kept for the
-        draft's record. In full, an input that does not hold the analyzed
-        epochs, or is stale, is refused.
-
-    Returns
-    -------
-    dict
-        ``session``: the example session's ``data``, ``results``, ``detector``
-        and ``env`` (a, b); then by panel (:data:`PANELS`): ``overview``, the
-        session's selected events; ``examples``, :func:`example_windows`;
-        ``swr_content``, Kay's row of ``other_detector_statistics`` and each
-        animal's shares (:func:`detector_comparison`); ``event_overlap``,
-        ``overlap_class_statistics`` and ``overlap_class_animal_shares`` of the
-        selected events; ``detector_overlap``, the share of non-local events each
-        detector overlaps and the share of its events that overlap one;
-        ``boundary_offsets``, ``boundary_offset_distribution``;
-        ``event_traces``, ``triggered_analysis.stored_triggered_curves`` of the
-        stored windows of the selected events and ``reference_medians``;
-        ``participation``, :func:`read_participation`;
-        ``nonlocal_ripple_power``, the shares by ripple power and the states by
-        ripple power; ``left_out``, ``holdout_statistics`` of the two
-        comparisons; ``decoder_comparison``, ``restriction_figure_statistics``;
-        and ``events_by_kind``, each kind's number of selected events (the
-        kinds' legend, ``series_figure_standards.events_in_table``), and
-        ``record``, what was read (:func:`figure_inputs`).
-
-    Raises
-    ------
-    ValueError
-        If the canonical event table's event counts are not the decode frames'
-        (the stored windows' records) or a stored output is not current (each
-        refusal names its panel and what to rerun).
-    """
-    reading = reading or DraftReading()
-    draft = reading.draft
-    inputs = default_inputs()
-    # a draft reads the analyzed epochs' events; in full the table must hold
-    # those epochs (``event_table_epochs`` below)
-    table = reading.rows(read_swr_table(inputs.event_table))
-    # the one selection: the events that start inside a well visit
-    events = select_visit_context(table)
-    windows, frames = read_windows(inputs.trigger_windows, draft)
-    # the frames hold every event: the whole table is checked against them
-    check_table_against_frames(
-        overlap_class_statistics(table),
-        {
-            "swr": int(frames["n_swr"].sum()),
-            "non_swr": int(frames["n_non_swr"].sum()),
-            "total": int(frames["n_events"].sum()),
-        },
-    )
-    session = read_session(nwb_file_name, epoch_name)
-    comparison = detector_comparison(events, draft)
-    animal, day = parse_nwb_filename(nwb_file_name)
-    session_events = events[
-        (events["animal"] == animal)
-        & (events["session_date"] == day)
-        & (events["epoch"] == epoch_name)
-    ]
-    # the event table's epochs, the analyzed ones: every per-event run holds them
-    epochs = event_table_epochs(table, rel(inputs.event_table))
-    # the time masks read the visits themselves: they and the labels must agree
-    check_visit_context_starts(
-        table, {identifier: well_visit_times(identifier) for identifier in epochs}
-    )
-    # the held-out tetrode run, as the events summary reads it: held out in
-    # folds of whole trials, over the selected events
-    holdout = window_scores(
-        read_tetrode_holdout(
-            inputs.tetrode_holdout,
-            epochs,
-            events["event_id"],
-            rel(inputs.tetrode_holdout),
-            draft=draft,
-        )
-    )
-    # the held-out event run as the events summary reads it, refused when it or
-    # what it was made from is not current (a draft records why)
-    heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
-    if refusal is not None and not draft:
-        raise ValueError(panel_refusal(FIGURE, LETTERS["decoder_comparison"], *refusal))
-    if refusal is not None:
-        reading.stale(refusal[0])
-    participation, participation_stale = read_participation(
-        inputs, epochs, events["event_id"], draft
-    )
-    reading.stale(*participation_stale)
-    return {
-        "record": figure_inputs(nwb_file_name, epoch_name),
-        "events_by_kind": events_in_table(events),
-        "session": session,
-        "overview": session_events,
-        "examples": example_windows(
-            session_events, session["data"]["ripple_times"], session["results"]
-        ),
-        "swr_content": (comparison["kay"], comparison["kay_content_animals"]),
-        "event_overlap": (
-            overlap_class_statistics(events),
-            overlap_class_animal_shares(events),
-        ),
-        "detector_overlap": (comparison["overlap"], comparison["with_nonlocal"]),
-        "boundary_offsets": boundary_offset_distribution(
-            boundary_offsets(events), events
-        ),
-        "event_traces": (
-            stored_triggered_curves(stored_windows_of(windows, events)),
-            reference_medians(
-                read_checked(
-                    inputs.brain_state_reference.parent,
-                    "brain-state reference",
-                    inputs.brain_state_reference.name,
-                    one_each=True,
-                    draft=draft,
-                ),
-                ["ripple", "mua", "theta"],
-            ),
-        ),
-        "participation": participation,
-        "nonlocal_ripple_power": (
-            animal_nonlocal_shares(
-                read_checked(
-                    inputs.nonlocal_by_signal, "counts by signal", draft=draft
-                ),
-                "ripple_power",
-            ),
-            # the Local and non-local time by ripple power, for the top strip
-            state_distribution(
-                read_checked(
-                    inputs.state_by_signal, "counts by signal and state", draft=draft
-                ),
-                "ripple_power",
-            ),
-        ),
-        "left_out": {
-            "animal": holdout_statistics(holdout, "event", "gain_per_spike"),
-            "other": holdout_statistics(
-                holdout, "event", "agreement_minus_null_per_spike"
-            ),
-        },
-        "decoder_comparison": restriction_figure_statistics(
-            heldout.events, heldout.time_sums, heldout.bin_s
-        ),
-    }
-
-
-FIGURE_INPUTS = (
-    "event_table",
-    "trigger_windows",
-    "event_features_run",
-    "brain_state_reference",
-    "event_participation",
-    "nonlocal_by_signal",
-    "state_by_signal",
-    "tetrode_holdout",
-    "nonlocal_restriction_heldout_events",
-    "nonlocal_restriction",
-    "bin_facts",
-)
-"""The inputs of ``paths.EventsInputs`` the figure reads, beside
-the example session."""
-
-
-def figure_inputs(nwb_file_name: str, epoch_name: str) -> dict:
-    """What the figure read, for its record (``figure02.provenance.json``,
-    ``figure_utilities.figure_record``): each of :data:`FIGURE_INPUTS`
-    (``"inputs"``, recorded with the sha256 of its file or of its folder's
-    manifest) and the example session (``"details"``)."""
-    inputs = default_inputs()
-    return {
-        "inputs": [getattr(inputs, name) for name in FIGURE_INPUTS],
-        "details": {
-            "example_session": {
-                "nwb_file_name": nwb_file_name,
-                "epoch_name": epoch_name,
-            }
-        },
-    }
-
-
-def read_participation(
-    inputs: EventsInputs,
-    epochs: Sequence[str],
-    event_ids: pd.Series,
-    draft: bool = False,
-) -> tuple[pd.DataFrame, list[str]]:
-    """The participation panel's statistics: ``participation_statistics`` of the
-    participation run over ``epochs``, read over the selected events
-    (``event_ids``), as the events summary reads it; and why the run is stale,
-    with ``draft`` (its other epochs left out; empty when it is current).
-
-    Raises
-    ------
-    ValueError
-        If, unless ``draft``, the run was not made from the current event
-        table, its settings do not record the analyses' subset, or it did not
-        read the current session cache
-        (``participation.participation_staleness``): the events summary
-        marks its values pending then.
-    """
-    folder = inputs.event_participation
-    manifest = read_output_manifest(folder)
-    reason = event_table_staleness(
-        manifest, sha256_file(inputs.event_table), rel(folder)
-    ) or participation_staleness(manifest, epochs, rel(folder))
-    if reason is not None and not draft:
-        raise ValueError(
-            panel_refusal(
-                FIGURE,
-                LETTERS["participation"],
-                reason,
-                "scripts/event_evidence/measure_event_participation.py",
-            )
-        )
-    statistics = participation_statistics(
-        select_events_in(
-            read_complete_run(folder, PARTICIPATION_NAME, epochs, draft=draft),
-            event_ids,
-        )
-    )
-    return statistics, [] if reason is None else [reason]
-
-
-def check_table_against_frames(classes: dict, frame_counts: dict[str, int]) -> None:
-    """Refuse a canonical event table whose counts by SWR overlap are not the frames'.
-
-    Equal counts do not prove the two hold the same events.
-    """
-    table_counts = {
-        "swr": classes["n_events"] - classes["n_non_swr"],
-        "non_swr": classes["n_non_swr"],
-        "total": classes["n_events"],
-    }
-    if table_counts != frame_counts:
-        raise ValueError(
-            "the canonical event table's event counts by SWR overlap are not "
-            f"the decode frames' (table {table_counts}, frames {frame_counts}); "
-            "rebuild the canonical tables from these decode frames"
-        )
-
-
-def example_windows(
-    events: pd.DataFrame, ripple_times: pd.DataFrame, results: xr.Dataset
-) -> dict[str, tuple[float, float]]:
-    """Panel b's examples as (start, end) seconds, each checked.
-
-    Raises
-    ------
-    AssertionError
-        If an example's ``event_id`` is not one row of the table, its overlap
-        subclass is not the one it is drawn as, or a partial example does not
-        run past its SWR on its title's side alone; or if the Local SWR is not
-        one of the source's SWRs, a non-local event overlaps it, or the decode is
-        not mostly Local through it.
-    """
-    windows = {}
-    for title, (event_id, subclass) in EXAMPLES.items():
-        rows = events[events["event_id"] == event_id]
-        if len(rows) != 1:
-            raise AssertionError(f"event_id {event_id} matches {len(rows)} rows")
-        row = rows.iloc[0]
-        if row["overlap_subclass"] != subclass:
-            raise AssertionError(
-                f"{title}: event {event_id} is {row['overlap_subclass']}"
-            )
-        side = PARTIAL_SIDE.get(title)
-        sides = (
-            row["event_start_s"] < row["matched_swr_start"],
-            row["event_end_s"] > row["matched_swr_end"],
-        )
-        if side is not None and sides != (side == "start", side == "end"):
-            raise AssertionError(
-                f"{title}: event {event_id} does not run past its SWR at the "
-                f"{side} alone"
-            )
-        windows[title] = (float(row["event_start_s"]), float(row["event_end_s"]))
-    starts = ripple_times["start_time"].to_numpy()
-    k = int(np.argmin(np.abs(starts - LOCAL_SWR_START_S)))
-    if abs(starts[k] - LOCAL_SWR_START_S) > 1e-3:
-        raise AssertionError("the Local SWR is not one of the source's SWRs")
-    start, end = float(starts[k]), float(ripple_times["end_time"].iloc[k])
-    if strict_overlap_matrix(
-        events["event_start_s"].to_numpy(),
-        events["event_end_s"].to_numpy(),
-        np.array([start]),
-        np.array([end]),
-    ).any():
-        raise AssertionError("a non-local event overlaps the Local SWR")
-    local = float(
-        results.acausal_state_probabilities.sel(
-            time=slice(start, end), states="Local"
-        ).mean()
-    )
-    if (
-        not local > DEFAULT_NON_LOCAL_THRESHOLD
-    ):  # NaN (no decode bin in the SWR) fails too
-        raise AssertionError(
-            f"the decode is not mostly Local in the Local SWR ({local})"
-        )
-    windows["SWR, mostly Local"] = (start, end)
-    return windows
-
-
-def read_windows(
-    folder: Path, draft: bool = False
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The stored windows around event starts and the frames' event counts
-    (``epoch_measurements.read_trigger_windows``; with ``draft``, the analyzed
-    epochs' only), refused as the events summary refuses a per-epoch
-    measurement that is not current."""
-    try:
-        return read_trigger_windows(folder, draft=draft)
-    except ValueError as error:
-        raise ValueError(
-            panel_refusal(
-                FIGURE,
-                LETTERS["event_traces"],
-                str(error),
-                "scripts/event_properties/measure_trigger_windows.py",
-            )
-        ) from error
-
-
-def read_session(nwb_file_name: str, epoch_name: str) -> dict:
-    """The example session of panels a and b, from stored outputs alone
-    (``example_session.read_example_decode``): its ``ripple_times`` are the SWR
-    source's SWRs, the ones the event table's classes are computed against.
-
-    Raises
-    ------
-    ValueError
-        If the stored session is not current: refused as panel a.
-    """
-    try:
-        return read_example_decode(nwb_file_name, epoch_name)
-    except ExampleSessionNotCurrent as error:
-        raise ValueError(
-            panel_refusal(
-                FIGURE, LETTERS["overview"], str(error), EXAMPLE_SESSION_RERUN
-            )
-        ) from error
-
-
-def detector_comparison(events: pd.DataFrame, draft: bool = False) -> dict:
-    """Panels c and e: the event features run's comparison, as the summary reads it.
-
-    Over the other detectors' events whose first sample is inside a well visit
-    (each ok epoch's visits from the session cache; with ``draft``, those of
-    the analyzed epochs only) and the non-local events of ``events``, the
-    selected events.
-
-    Returns
-    -------
-    dict
-        ``kay``: :func:`nonlocal_comparison.other_detector_statistics`'s row of
-        Kay's SWRs (c); ``overlap``: the share of non-local events each of
-        ``nonlocal_comparison.FIGURE_DETECTORS`` overlaps (the events
-        summary's ``nonlocal_events_found_by_*`` values) and ``with_nonlocal``, the share of
-        each one's events that overlap a non-local event (e); and
-        ``kay_content_animals``, each animal's share of Kay's SWRs in each
-        content class (c).
-    """
-    run = event_features_root() / pinned_runs.EVENT_FEATURES_RUN
-    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
-    comparison = nonlocal_comparison.read_comparison(run, visits)
-    others, directional = comparison.others, comparison.directional
-    if draft:
-        in_cohort = event_epoch_ids(others.rename(columns={"day": "session_date"}))
-        others = others[in_cohort.isin(analyzed_epoch_ids()).to_numpy()]
-    return {
-        "kay": nonlocal_comparison.other_detector_statistics(others).loc["kay"],
-        "kay_content_animals": nonlocal_comparison.content_class_animal_shares(
-            others, "kay"
-        ),
-        "overlap": nonlocal_comparison.nonlocal_events_overlapped(
-            nonlocal_comparison.nonlocal_event_memberships(
-                run, directional, events["event_id"]
-            ),
-            nonlocal_comparison.FIGURE_DETECTORS,
-        ),
-        "with_nonlocal": nonlocal_comparison.events_overlapping_nonlocal(
-            others, nonlocal_comparison.FIGURE_DETECTORS
-        ),
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -1277,7 +783,7 @@ def draw_participation(ax: Axes, statistics: pd.DataFrame) -> None:
     """Panel h, the participation panel: tetrode participation, Local rest against
     events, one line per animal from its length-matched Local-rest controls to
     its events, for no-SWR and SWR events (``statistics``:
-    :func:`read_participation`)."""
+    ``events_figure_inputs.read_participation``)."""
     for group, color in GROUP_COLORS.items():
         x = REST_EVENT_X[group]
         rest, event = (
@@ -1493,7 +999,7 @@ def draw_decoder_need(
 
 
 def generate_figure(inputs: dict) -> Figure:
-    """Build the figure from :func:`read_inputs`: the panels drawn in their
+    """Build the figure from ``events_figure_inputs.read_figure02_inputs``: the panels drawn in their
     grids, the bottom rows placed by :data:`LAYOUT`, the saved width fitted to
     the journal's full width (``panel_layout.fit_full_width``, the panels
     placed again at each width), the letters placed by its rows and columns,
@@ -1690,7 +1196,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     reading = DraftReading(args.draft)
-    inputs = read_inputs(args.nwb_file_name, args.epoch_name, reading)
+    inputs = read_figure02_inputs(LETTERS, args.nwb_file_name, args.epoch_name, reading)
     # the commit is read before the figure's own files are overwritten
     record = figure_record(
         "figure02",

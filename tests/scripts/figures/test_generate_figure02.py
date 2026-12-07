@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import matplotlib
@@ -20,14 +18,9 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
 )
-from continuum_swr_replay.analysis.event_definition import (
-    analyzed_time,
-)
-from continuum_swr_replay.analysis.event_evidence import heldout_runs
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     animal_signal_shares,
     boundary_offset_distribution,
@@ -46,9 +39,9 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_animals,
 )
 from continuum_swr_replay.reported.questions import FIGURES
-from continuum_swr_replay.tables.io import write_table
 from continuum_swr_replay.visualization import (
     draft_inputs,
+    events_figure_inputs,
     figure_utilities,
     heldout_gain_panels,
 )
@@ -56,6 +49,7 @@ from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     draft_note,
 )
+from continuum_swr_replay.visualization.series_figure_standards import events_in_table
 from tests.support._figure02_tables import (
     GAIN_SPLIT,
     IN_EVENTS,
@@ -71,11 +65,6 @@ from tests.support._figure02_tables import (
     restriction_statistics,
     texts,
 )
-from tests.support._tetrode_holdout_tables import run_table
-
-FRAME_COUNTS = {"swr": 3, "non_swr": 5, "total": 8}
-"""The decode frames' event counts by SWR overlap that agree with
-``figure02_events``'s overlap classes."""
 
 
 @pytest.fixture
@@ -177,7 +166,7 @@ def _session(figure02) -> dict:
 def _examples(figure02) -> dict[str, tuple[float, float]]:
     """Panel b's windows: one event a second in the rest."""
     start = figure02.OVERVIEW_START_S - 1.0
-    titles = [*figure02.EXAMPLES, "SWR, mostly Local"]
+    titles = [*events_figure_inputs.FIGURE02_EXAMPLES, "SWR, mostly Local"]
     return {
         title: (start + 8.0 + 0.6 * k, start + 8.1 + 0.6 * k)
         for k, title in enumerate(titles)
@@ -291,7 +280,7 @@ GAIN_OVER_OTHER = ([0.2, 0.1, 0.35, 0.15, 0.18], [0.22, 0.3, 0.14, 0.25, 0.2])
 
 
 def _inputs(figure02) -> dict:
-    """What :func:`read_inputs` gives, each panel's from a small table."""
+    """What ``events_figure_inputs.read_figure02_inputs`` gives, each panel's from a small table."""
     events = figure02_events()
     counts, states = _ripple_power_counts()
     kay = pd.Series(
@@ -310,7 +299,7 @@ def _inputs(figure02) -> dict:
     )
     session = _session(figure02)
     return {
-        "events_by_kind": figure02.events_in_table(events),
+        "events_by_kind": events_in_table(events),
         "record": {"inputs": [], "details": {}},
         "session": session,
         "overview": pd.DataFrame(
@@ -360,7 +349,8 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
         "boundary_offsets", "event_traces", "participation", "nonlocal_ripple_power",
         "left_out", "decoder_comparison",
     )  # fmt: skip
-    assert list(figure02.read_inputs.__annotations__) == [
+    assert list(events_figure_inputs.read_figure02_inputs.__annotations__) == [
+        "letters",
         "nwb_file_name",
         "epoch_name",
         "reading",
@@ -398,7 +388,7 @@ def test_the_kinds_are_named_once_above_the_panels_with_their_counts(figure02, d
     selected events; no panel names the two kinds (panel g keeps the name of
     its dashed line, panel j none)."""
     (legend,) = drawn.legends
-    counts = figure02.events_in_table(figure02_events())
+    counts = events_in_table(figure02_events())
     assert [t.get_text() for t in legend.get_texts()] == [
         f"{kind} (n = {n:,} events)" for kind, n in counts.items()
     ]
@@ -425,7 +415,8 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
     for, and the figure carries the mark under its panels and records it."""
     asked = []
 
-    def read(nwb_file_name, epoch_name, reading):
+    def read(letters, nwb_file_name, epoch_name, reading):
+        assert letters == figure02.LETTERS
         asked.append(reading.draft)
         if not reading.draft:
             raise ValueError("holds 242 epochs, not the 238 analyzed ones")
@@ -442,7 +433,7 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
         assert mark.get_window_extent(renderer).y1 < lowest
         saved.append(mark.get_text())
 
-    monkeypatch.setattr(figure02, "read_inputs", read)
+    monkeypatch.setattr(figure02, "read_figure02_inputs", read)
     monkeypatch.setattr(figure_utilities, "save_figure", save)
     monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     with pytest.raises(ValueError, match="not the 238 analyzed"):
@@ -455,36 +446,6 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
     assert "git_commit" in record and record["inputs"] == []
     assert record["draft"] is True and record["stale"] == ["a reason"]
     assert record["details"] == {"draft_note": sentence, "epochs_read": ["e_HPC"]}
-
-
-def test_the_record_names_each_input_with_its_digest(figure02, processed_data_root):
-    """The record holds the example session and every input the figure reads,
-    a file with its sha256 and a folder with its manifest's."""
-    from continuum_swr_replay.runs.io import sha256_file
-
-    inputs = paths.default_inputs()
-    inputs.event_table.parent.mkdir(parents=True, exist_ok=True)
-    inputs.event_table.write_bytes(b"a table")
-    inputs.trigger_windows.mkdir(parents=True)
-    (inputs.trigger_windows / "manifest.json").write_text("{}")
-    from continuum_swr_replay.visualization.figure_utilities import figure_record
-
-    read = figure02.figure_inputs("x_.nwb", "02_r1")
-    assert read["details"]["example_session"] == {
-        "nwb_file_name": "x_.nwb",
-        "epoch_name": "02_r1",
-    }
-    assert read["inputs"] == [getattr(inputs, n) for n in figure02.FIGURE_INPUTS]
-    record = figure_record("figure02", figure02.__file__, read["inputs"])
-    by_path = {entry["path"]: entry for entry in record["inputs"]}
-    assert by_path["$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet"] == {
-        "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
-        "sha256": sha256_file(inputs.event_table),
-    }
-    (windows,) = [p for p in by_path if p.endswith(inputs.trigger_windows.name)]
-    assert by_path[windows]["manifest_sha256"] == sha256_file(
-        inputs.trigger_windows / "manifest.json"
-    )
 
 
 def test_each_panels_values_carry_its_letter(figure02):
@@ -515,7 +476,7 @@ def test_each_panels_values_carry_its_letter(figure02):
     # one definition of the drawn statistic and its choices, in the analysis
     # layer, used by both
     assert (
-        figure02.restriction_figure_statistics
+        events_figure_inputs.restriction_figure_statistics
         is restriction_totals.restriction_figure_statistics
     )
     for name in (
@@ -533,71 +494,6 @@ def test_each_panels_values_carry_its_letter(figure02):
 # ---------------------------------------------------------------------------
 # The panels
 # ---------------------------------------------------------------------------
-
-
-def test_the_examples_are_checked_rows_of_the_event_table(figure02):
-    """Panel b: each example is the one row of its event_id, of the subclass it
-    is drawn as, a partial one running past its SWR on its title's side alone;
-    the Local SWR is the source's, empty of events, and mostly Local."""
-    ids = [event_id for event_id, _ in figure02.EXAMPLES.values()]
-    subclasses = [subclass for _, subclass in figure02.EXAMPLES.values()]
-    nan = np.nan
-    events = pd.DataFrame(
-        {
-            "event_id": [*ids, 1],
-            "overlap_subclass": [*subclasses, "no_overlap"],
-            "event_start_s": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
-            "event_end_s": [10.1, 20.1, 30.1, 40.1, 50.1, 60.1],
-            "matched_swr_start": [9.9, 20.05, 29.9, nan, nan, nan],
-            "matched_swr_end": [10.2, 20.2, 30.05, nan, nan, nan],
-        }
-    )
-    start = figure02.LOCAL_SWR_START_S
-    ripples = pd.DataFrame({"start_time": [start], "end_time": [start + 0.1]})
-
-    def results(local: float) -> xr.Dataset:
-        time = start + np.arange(-0.05, 0.15, 0.002)
-        states = ["Local", "No-Spike", "Non-Local Continuous", "Non-Local Fragmented"]
-        probabilities = np.tile([local, 1 - local, 0.0, 0.0], (time.size, 1))
-        return xr.Dataset(
-            {"acausal_state_probabilities": (("time", "states"), probabilities)},
-            coords={"time": time, "states": states},
-        )
-
-    windows = figure02.example_windows(events, ripples, results(0.95))
-    assert list(windows) == [*figure02.EXAMPLES, "SWR, mostly Local"]
-    assert windows["Inside SWR"] == (10.0, 10.1)
-    assert windows["SWR, mostly Local"] == (start, start + 0.1)
-
-    wrong = events.assign(
-        overlap_subclass=["no_overlap", *events["overlap_subclass"][1:]]
-    )
-    with pytest.raises(AssertionError, match="Inside SWR"):
-        figure02.example_windows(wrong, ripples, results(0.95))
-    both = events.assign(matched_swr_end=[10.2, 20.08, 30.05, *[np.nan] * 3])
-    with pytest.raises(AssertionError, match="Starts before SWR.*start alone"):
-        figure02.example_windows(both, ripples, results(0.95))
-    with pytest.raises(AssertionError, match="not one of the source's"):
-        figure02.example_windows(
-            events, ripples.assign(start_time=start + 1.0), results(0.95)
-        )
-    overlapping = pd.concat(
-        [
-            events,
-            pd.DataFrame(
-                {
-                    "event_id": [2],
-                    "overlap_subclass": ["swr_contains_event"],
-                    "event_start_s": [start + 0.01],
-                    "event_end_s": [start + 0.05],
-                }
-            ),
-        ]
-    )
-    with pytest.raises(AssertionError, match="overlaps the Local SWR"):
-        figure02.example_windows(overlapping, ripples, results(0.95))
-    with pytest.raises(AssertionError, match="not mostly Local"):
-        figure02.example_windows(events, ripples, results(0.5))
 
 
 def test_the_event_overlap_panel_prints_the_digits_of_the_events_summary(figure02):
@@ -794,506 +690,3 @@ def test_the_decoder_comparison_draws_its_test_and_two_axes(figure02):
     assert figure02.DECODER_HEADING in drawn
     assert set(evidence_drawings.RESTRICTION_TEXTS.values()) <= set(drawn)
     plt.close(fig)
-
-
-# ---------------------------------------------------------------------------
-# The inputs: the frames' counts
-# ---------------------------------------------------------------------------
-
-
-def test_an_event_table_that_is_not_the_frames_is_refused(figure02):
-    """Panel d's counts come from the event table the summary cites, and the
-    figure is refused when that table's event counts by SWR overlap are not the
-    decode frames', or the table holds an event that is not immobile."""
-    events = figure02_events()
-    classes = overlap_class_statistics(events)
-    figure02.check_table_against_frames(classes, FRAME_COUNTS)
-    with pytest.raises(ValueError, match="counts by SWR overlap are not"):
-        figure02.check_table_against_frames(
-            classes, {**FRAME_COUNTS, "non_swr": 6, "total": 9}
-        )
-    moving = events.assign(whole_event_speed_eligible=[True] * 7 + [False])
-    with pytest.raises(ValueError, match="not whole-event immobile"):
-        overlap_class_statistics(moving)
-
-
-def _write_event_table(events: pd.DataFrame) -> None:
-    """``events`` as the canonical event table of the data root."""
-    path = paths.default_inputs().event_table
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_table(analyzed_time.stamp_swr_source(events), path)
-
-
-def _stored_inputs(figure02, monkeypatch, frames: dict) -> None:
-    """The stored windows with ``frames`` as the frames' event counts (one
-    epoch), the example session and the detector comparison stubbed."""
-    epochs = pd.DataFrame(
-        {
-            "epoch_id": ["e"],
-            "animal": ["a"],
-            "no_spike_level": [0.0],
-            "n_swr": [frames["swr"]],
-            "n_non_swr": [frames["non_swr"]],
-            "n_events": [frames["total"]],
-        }
-    )
-    monkeypatch.setattr(
-        figure02, "read_windows", lambda folder, draft=False: (None, epochs)
-    )
-    data = {"ripple_times": pd.DataFrame(columns=["start_time", "end_time"])}
-    monkeypatch.setattr(
-        figure02, "read_session", lambda *args: {"data": data, "results": None}
-    )
-    monkeypatch.setattr(
-        figure02,
-        "detector_comparison",
-        lambda events, draft=False: dict.fromkeys(
-            ("kay", "kay_content_animals", "overlap", "with_nonlocal")
-        ),
-    )
-    monkeypatch.setattr(figure02, "stored_windows_of", lambda windows, events: None)
-    monkeypatch.setattr(figure02, "stored_triggered_curves", lambda windows: None)
-
-
-def test_the_event_table_is_checked_against_the_frames_counts(
-    figure02, processed_data_root, monkeypatch
-):
-    """The event table is checked against the frames' event counts the stored
-    windows record."""
-    _write_event_table(figure02_events())
-    # the frames give one more non-SWR event than the table holds
-    _stored_inputs(figure02, monkeypatch, {**FRAME_COUNTS, "non_swr": 6, "total": 9})
-    with pytest.raises(ValueError, match="counts by SWR overlap are not"):
-        figure02.read_inputs(epoch_name="e1")
-
-
-def test_the_whole_table_is_checked_and_the_selected_events_drawn(
-    figure02, processed_data_root, monkeypatch
-):
-    """Two non-SWR events on the track, between two visits: the frames hold
-    them, so the check against the frames counts them; every panel is read
-    from the other eight, the events that start inside a well visit."""
-    outside = figure02_events().iloc[[3, 4]].assign(visit_context="track_leaf_arm")
-    _write_event_table(pd.concat([figure02_events(), outside], ignore_index=True))
-    _stored_inputs(figure02, monkeypatch, {**FRAME_COUNTS, "non_swr": 7, "total": 10})
-    seen = []
-    counted = figure02.overlap_class_statistics
-
-    def count(table):
-        seen.append(len(table))
-        return counted(table)
-
-    class Read(Exception):
-        pass
-
-    def stop(table, analyzed):
-        seen.append(table)
-        raise Read
-
-    monkeypatch.setattr(figure02, "overlap_class_statistics", count)
-    monkeypatch.setattr(figure02, "event_table_epochs", stop)
-    monkeypatch.setattr(figure02, "parse_nwb_filename", lambda name: ("a", "d1"))
-    with pytest.raises(Read):
-        figure02.read_inputs(epoch_name="e1")
-    # the check saw all ten
-    assert seen[0] == 10
-    assert len(seen[1]) == 10
-
-
-# ---------------------------------------------------------------------------
-# The inputs: what is refused
-# ---------------------------------------------------------------------------
-
-
-class _Read(Exception):
-    """Stops the inputs at the read under test."""
-
-
-def _one_event_outside(figure02, root: Path, monkeypatch):
-    """The figure with its eight events in a visit and a ninth on the track,
-    every reader before the held-out tetrode run's stubbed, a held-out tetrode
-    run held out in folds of whole trials, and a per-bin facts run made from
-    the current session cache, all under the data root ``root``."""
-    from continuum_swr_replay import session_cache
-    from continuum_swr_replay.paths import (
-        EVENT_BIN_FACTS_DIR,
-        EVENT_TETRODE_HOLDOUT_DIR,
-        HELDOUT_EVENTS_NAME,
-        HELDOUT_TIME_SUMS_NAME,
-    )
-
-    inside = figure02_events().assign(event_id=range(8))
-    outside = inside.iloc[[3]].assign(event_id=99, visit_context="track_leaf_arm")
-    _write_event_table(pd.concat([inside, outside]))
-    _stored_inputs(figure02, monkeypatch, {**FRAME_COUNTS, "non_swr": 6, "total": 9})
-    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
-    entry.parent.mkdir(parents=True)
-    entry.write_bytes(b"the visits")
-    (root / EVENT_TETRODE_HOLDOUT_DIR).mkdir(parents=True)
-    (root / EVENT_TETRODE_HOLDOUT_DIR / "manifest.json").write_text(
-        json.dumps({"settings": {"n_folds": 5, "fold_design": "trials"}})
-    )
-    (root / EVENT_BIN_FACTS_DIR).mkdir()
-    (root / EVENT_BIN_FACTS_DIR / "manifest.json").write_text(
-        json.dumps(
-            {
-                "inputs": {"session_cache": session_cache.session_cache_record(["e"])},
-                "epochs": {"e": {"status": "ok"}},
-            }
-        )
-    )
-    # each stored per-event table holds a row of every event, the ninth too;
-    # the held-out event run is read by the shared reader, the held-out
-    # tetrode run (with every column the runner writes) by its own
-    rows = pd.DataFrame({"event_id": [*range(8), 99]})
-
-    def read_complete_run(folder, name, *args, **kwargs):
-        if name in (HELDOUT_EVENTS_NAME, HELDOUT_TIME_SUMS_NAME):
-            return rows.assign(starts_in_well_visit=1)
-        return run_table(event_id=[*range(8), 99])
-
-    monkeypatch.setattr(heldout_runs, "read_complete_run", read_complete_run)
-    for name, value in {
-        "parse_nwb_filename": lambda name: ("a", "d1"),
-        "example_windows": lambda *args: {},
-        "read_checked": lambda folder, name, file="counts.parquet", **kwargs: None,
-        "reference_medians": lambda *args: None,
-        "animal_nonlocal_shares": lambda *args: None,
-        "state_distribution": lambda *args: None,
-        "event_table_epochs": lambda *args: ["e"],
-        "window_scores": lambda table: table.assign(kind="event"),
-        "holdout_statistics": lambda windows, kind, column: None,
-        "read_participation": lambda inputs, epochs, event_ids, draft: (None, []),
-        "well_visit_times": lambda identifier: None,
-        "check_visit_context_starts": lambda table, visits: None,
-    }.items():
-        monkeypatch.setattr(figure02, name, value)
-    monkeypatch.setattr(heldout_runs, "restriction_inputs_note", lambda *args: None)
-
-
-def _heldout_events_run(
-    root: Path, facts_sha256=None, restriction_sha256=None, restriction_settings=None
-) -> None:
-    """A restriction run's manifest (the fold fit on whole trials, or
-    ``restriction_settings``) and a held-out event run's manifest that records
-    the current per-bin facts and restriction runs' digests (or
-    ``facts_sha256``, ``restriction_sha256``)."""
-    from continuum_swr_replay.paths import (
-        EVENT_BIN_FACTS_DIR,
-        EVENT_NONLOCAL_RESTRICTION_DIR,
-        EVENT_NONLOCAL_RESTRICTION_HELDOUT_EVENTS_DIR,
-    )
-    from continuum_swr_replay.runs.io import sha256_file
-
-    restriction = root / EVENT_NONLOCAL_RESTRICTION_DIR
-    restriction.mkdir()
-    settings = restriction_settings or {"fit": "folds", "fold_design": "trials"}
-    (restriction / "manifest.json").write_text(json.dumps({"settings": settings}))
-    folder = root / EVENT_NONLOCAL_RESTRICTION_HELDOUT_EVENTS_DIR
-    folder.mkdir()
-    facts = facts_sha256 or sha256_file(root / EVENT_BIN_FACTS_DIR / "manifest.json")
-    restriction_digest = restriction_sha256 or sha256_file(
-        restriction / "manifest.json"
-    )
-    (folder / "manifest.json").write_text(
-        json.dumps(
-            {
-                "inputs": {
-                    "bin_facts": {"sha256": facts},
-                    "nonlocal_restriction": {"sha256": restriction_digest},
-                },
-                "epochs": {"e": {"status": "ok", "bin_s": 0.002}},
-            }
-        )
-    )
-
-
-def test_the_held_out_tetrode_run_is_read_over_the_selected_events(
-    figure02, processed_data_root, monkeypatch
-):
-    """Panel j is over the events that start inside a visit: the held-out
-    tetrode run's rows of the ninth event (on the track) are not read."""
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    seen = []
-
-    def stop(windows):
-        seen.append(windows)
-        raise _Read
-
-    monkeypatch.setattr(figure02, "window_scores", stop)
-    with pytest.raises(_Read):
-        figure02.read_inputs(epoch_name="e1")
-    assert sorted(seen[0]["event_id"]) == list(range(8))
-
-
-def test_a_held_out_tetrode_run_not_on_trial_folds_is_refused(
-    figure02, processed_data_root, monkeypatch
-):
-    """Panel j, as the events summary: a held-out tetrode run whose folds are
-    not whole trials is refused before it is read."""
-    from continuum_swr_replay.paths import EVENT_TETRODE_HOLDOUT_DIR
-
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    (processed_data_root / EVENT_TETRODE_HOLDOUT_DIR / "manifest.json").write_text(
-        json.dumps({"settings": {"n_folds": 5, "fold_design": "blocks"}})
-    )
-
-    def refuse(*args):
-        raise AssertionError("the held-out tetrode run was read without its check")
-
-    monkeypatch.setattr(figure02, "window_scores", refuse)
-    with pytest.raises(ValueError, match="whole trials"):
-        figure02.read_inputs(epoch_name="e1")
-
-
-@pytest.mark.parametrize(
-    ("change", "message"),
-    [
-        (
-            {"restriction_sha256": "0" * 64},
-            "made from another nonlocal_restriction run than the current one",
-        ),
-        ({"restriction_settings": {"n_folds": 5}}, "is not the fold fit"),
-        (
-            {"restriction_settings": {"fit": "folds", "fold_design": "contiguous"}},
-            "not 'trials'",
-        ),
-    ],
-    ids=["another restriction run", "not the fold fit", "contiguous blocks"],
-)
-def test_a_heldout_event_run_not_from_the_current_fold_fit_is_refused(
-    figure02, processed_data_root, monkeypatch, change, message
-):
-    """Panel k draws only the fold fit on whole trials, from a held-out event
-    run made from the restriction run as it is now."""
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    _heldout_events_run(processed_data_root, **change)
-
-    def refuse(*args):
-        raise AssertionError("panel k was drawn from another restriction run")
-
-    monkeypatch.setattr(figure02, "restriction_figure_statistics", refuse)
-    with pytest.raises(ValueError, match=message) as refused:
-        figure02.read_inputs(epoch_name="e1")
-    assert "detect_heldout_events.py" in str(refused.value)
-
-
-def test_a_restriction_run_off_the_current_decodes_or_swr_source_is_refused(
-    figure02, processed_data_root, monkeypatch
-):
-    """Panel k is not drawn from a restriction run made from other decode
-    frames or another SWR source than the current ones: the summary's reason,
-    and the runner to make again."""
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    _heldout_events_run(processed_data_root)
-    seen = []
-
-    def note(folder, epochs):
-        seen.append((folder.name, list(epochs)))
-        return "the restriction run records another SWR source; rerun x before citing"
-
-    def refuse(*args):
-        raise AssertionError("panel k was drawn from other decodes")
-
-    monkeypatch.setattr(heldout_runs, "restriction_inputs_note", note)
-    monkeypatch.setattr(figure02, "restriction_figure_statistics", refuse)
-    with pytest.raises(ValueError) as refused:
-        figure02.read_inputs(epoch_name="e1")
-    assert str(refused.value) == (
-        f"Figure 2: panel {figure02.LETTERS['decoder_comparison']} is not drawn: "
-        "the restriction run records another SWR source. "
-        "Rerun scripts/event_evidence/score_nonlocal_restriction.py and the runs "
-        "made from it."
-    )
-    assert seen == [("event_nonlocal_restriction", ["e"])]
-
-
-def test_the_heldout_events_that_start_inside_a_visit_are_read(
-    figure02, processed_data_root, monkeypatch
-):
-    """Panel k reads the held-out event run: its events that start inside a
-    well visit (not the two planted outside one) and its time sums whole."""
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    _heldout_events_run(processed_data_root)
-    heldout = pd.DataFrame(
-        {"heldout_event_id": range(5), "starts_in_well_visit": [1, 0, 1, 1, 0]}
-    ).astype({"starts_in_well_visit": bool})
-    read = {"heldout_events": heldout, "heldout_time_sums": pd.DataFrame(range(9))}
-    read_other = heldout_runs.read_complete_run
-    monkeypatch.setattr(
-        heldout_runs,
-        "read_complete_run",
-        lambda folder, name, epochs, draft=False: (
-            read[name] if name in read else read_other(folder, name, epochs)
-        ),
-    )
-    seen = []
-
-    def stop(windows, time_sums, bin_s):
-        seen.append((windows, time_sums, bin_s))
-        raise _Read
-
-    monkeypatch.setattr(figure02, "restriction_figure_statistics", stop)
-    with pytest.raises(_Read):
-        figure02.read_inputs(epoch_name="e1")
-    windows, time_sums, bin_s = seen[0]
-    assert windows["heldout_event_id"].tolist() == [0, 2, 3]
-    assert len(time_sums) == 9  # the time sums are read whole
-    assert bin_s.to_dict() == {"e": 0.002}
-
-
-@pytest.mark.parametrize("problem", ["no session cache", "another session cache"])
-def test_bin_facts_made_from_other_visits_are_refused(
-    figure02, processed_data_root, monkeypatch, problem
-):
-    """Panel k's time inside a well visit is the per-bin facts' flag: a facts
-    run that records no session cache (made before it did) or another than the
-    current one is refused, naming the runs to make again."""
-    from continuum_swr_replay.paths import EVENT_BIN_FACTS_DIR
-
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    path = processed_data_root / EVENT_BIN_FACTS_DIR / "manifest.json"
-    manifest = json.loads(path.read_text())
-    if problem == "no session cache":
-        manifest["inputs"].pop("session_cache")
-    else:
-        manifest["inputs"]["session_cache"] = {"sha256": "0" * 64}
-    path.write_text(json.dumps(manifest))
-    _heldout_events_run(processed_data_root)
-    note = {
-        "no session cache": "records no session-cache SHA-256",
-        "another session cache": "other well visits than the current",
-    }[problem]
-
-    def refuse(*args):
-        raise AssertionError("panel k was drawn from the facts without their check")
-
-    monkeypatch.setattr(figure02, "restriction_figure_statistics", refuse)
-    with pytest.raises(ValueError, match=f"{EVENT_BIN_FACTS_DIR}.*{note}") as refused:
-        figure02.read_inputs(epoch_name="e1")
-    message = str(refused.value)
-    # what is not current, then the runners to make again, in that order
-    assert "before citing" not in message
-    assert message.endswith(
-        ". Rerun scripts/event_evidence/measure_bin_facts.py, then "
-        "scripts/event_evidence/detect_heldout_events.py."
-    )
-
-
-def test_a_heldout_event_run_not_made_from_the_current_bin_facts_is_refused(
-    figure02, processed_data_root, monkeypatch
-):
-    """Panel k draws the held-out event run, whose events' start and time sums
-    take their well visits from the per-bin facts: a run that recorded another
-    facts run than the current one is refused, naming the run to make again."""
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    _heldout_events_run(processed_data_root, facts_sha256="0" * 64)
-
-    def refuse(*args):
-        raise AssertionError("panel k was drawn from another facts run's events")
-
-    monkeypatch.setattr(figure02, "restriction_figure_statistics", refuse)
-    with pytest.raises(
-        ValueError, match="made from another bin_facts run than the current one"
-    ) as refused:
-        figure02.read_inputs(epoch_name="e1")
-    assert "detect_heldout_events.py" in str(refused.value)
-
-
-def test_every_events_label_is_checked_against_the_visits(
-    figure02, processed_data_root, monkeypatch
-):
-    """The ninth event (on the track, starting at 3 s) is labeled outside every
-    visit; visits that hold it make the figure refuse the table."""
-    from continuum_swr_replay.analysis.event_definition import cohort_selection
-
-    _one_event_outside(figure02, processed_data_root, monkeypatch)
-    monkeypatch.setattr(
-        figure02,
-        "check_visit_context_starts",
-        cohort_selection.check_visit_context_starts,
-    )
-    monkeypatch.setattr(
-        figure02, "event_table_epochs", lambda table, source: ["ad1_e1_HPC"]
-    )
-    visits = (np.array([-1.0]), np.array([10.0]))
-    monkeypatch.setattr(figure02, "well_visit_times", lambda identifier: visits)
-    monkeypatch.setattr(
-        cohort_selection, "event_epoch_ids", lambda t: pd.Series("ad1_e1_HPC", t.index)
-    )
-    with pytest.raises(ValueError, match="1 of 9 events' visit_context disagrees"):
-        figure02.read_inputs(epoch_name="e1")
-
-
-@pytest.mark.parametrize(
-    ("manifest", "message"),
-    [
-        ({"event_table": {"sha256": "0" * 64}}, "another event table"),
-        ({"settings": {}}, "not made over the events that start inside"),
-    ],
-    ids=["another event table", "no subset"],
-)
-def test_a_participation_run_the_summary_marks_pending_is_refused(
-    figure02, processed_data_root, monkeypatch, manifest, message
-):
-    """Panel h is refused when the events summary marks its values pending:
-    the participation run was made from another event table, or not over the
-    analyses' subset."""
-    from continuum_swr_replay.paths import EVENT_PARTICIPATION_DIR
-    from continuum_swr_replay.runs.io import sha256_file
-
-    _write_event_table(figure02_events())
-    inputs = paths.default_inputs()
-    current = {"event_table": {"sha256": sha256_file(inputs.event_table)}}
-    folder = processed_data_root / EVENT_PARTICIPATION_DIR
-    folder.mkdir()
-    (folder / "manifest.json").write_text(json.dumps({**current, **manifest}))
-
-    def refuse(*args):
-        raise AssertionError("panel h was read from a run the summary pends")
-
-    monkeypatch.setattr(figure02, "read_complete_run", refuse)
-    with pytest.raises(ValueError, match=message) as refused:
-        figure02.read_participation(inputs, ["e"], pd.Series([0]))
-    assert str(refused.value).startswith(
-        f"Figure 2: panel {figure02.LETTERS['participation']} is not drawn: "
-    )
-    assert str(refused.value).endswith(
-        "Rerun scripts/event_evidence/measure_event_participation.py."
-    )
-
-
-def test_a_stored_session_that_is_not_current_refuses_panel_a(figure02, monkeypatch):
-    """Panels a and b read the stored example session; one that is not current
-    is refused as panel a, naming the runner."""
-    inputs = sys.modules[figure02.read_example_decode.__module__]
-    epoch = "wilbur20210329_02_r1_HPC"
-    monkeypatch.setattr(
-        inputs,
-        "read_manifest",
-        lambda run: {"epochs": {epoch: {"decode": {"sha256": "d" * 64}}}},
-    )
-
-    def stale(folder, epoch_id, decode_sha256):
-        assert (folder.name, epoch_id, decode_sha256) == (epoch, epoch, "d" * 64)
-        raise inputs.ExampleSessionNotCurrent("it was made from another decode frame")
-
-    monkeypatch.setattr(inputs, "read_example_session", stale)
-    with pytest.raises(ValueError) as refused:
-        figure02.read_session("wilbur20210329_.nwb", "02_r1")
-    assert str(refused.value) == (
-        f"Figure 2: panel {figure02.LETTERS['overview']} is not drawn: it was made "
-        "from another decode frame. Rerun scripts/decoding/store_example_session.py."
-    )
-
-
-def test_an_error_of_the_decode_read_is_not_refused_as_panel_a(figure02, monkeypatch):
-    """Only the stored-session check is refused as panel a; another ValueError
-    of the reader keeps its own message."""
-
-    def bad_decode(nwb_file_name, epoch_name):
-        raise ValueError("the decode frame is off contract")
-
-    monkeypatch.setattr(figure02, "read_example_decode", bad_decode)
-    with pytest.raises(ValueError, match="^the decode frame is off contract$"):
-        figure02.read_session("wilbur20210329_.nwb", "02_r1")

@@ -58,7 +58,7 @@ epochs it holds as a reason.
 import argparse
 import logging
 import string
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -71,38 +71,15 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator, NullLocator
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
-)
 from continuum_swr_replay.analysis.decode_quality.nonlocal_probability import (
     HIGH_CUT,
-    animal_probability_distribution,
 )
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     MOVEMENT_STATES,
     STATE_PROBABILITY_COLUMNS,
-    animal_distance_by_local_probability,
-    animal_state_fractions,
 )
 from continuum_swr_replay.analysis.detector_comparison.agreement_matrix import (
     MATRIX_DETECTORS,
-    agreement_matrix,
-    read_directional,
-    read_memberships,
-)
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    read_swr_table,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    output_staleness,
-    select_visit_context,
-)
-from continuum_swr_replay.analysis.event_definition.swr_source import (
-    event_table_epochs,
-)
-from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
-    read_figure_restriction,
-    read_tetrode_holdout,
 )
 from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
     OUTSIDE_SWR_MARGINS_S,
@@ -112,71 +89,37 @@ from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
     SWR_ALLOWED_FIGURE_DECODERS,
     SWR_ALLOWED_FIGURE_DIFFERENCES,
     SwrAllowedStatistics,
-    outside_swr_statistics,
-    outside_swr_subset_statistics,
-    swr_allowed_statistics,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.summary import (
     probability_bin_center,
-)
-from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
-    holdout_statistics,
-    window_scores,
-)
-from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
-    read_checked,
-    read_trigger_windows,
 )
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     HPD_BIN_EDGES_CM,
     HPD_TIGHT_CM,
     OFFSET_TAILS_S,
     TIMING_TOLERANCE,
-    boundary_offsets,
-    boundary_timing_statistics,
-    hpd_distribution,
     nonlocal_below_threshold_statistics,
 )
 from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
     DETECTION_LEVELS,
     MUA_LEVEL_Z,
-    animal_nonlocal_shares,
 )
 from continuum_swr_replay.analysis.event_properties.rule_sweep import (
     RULE,
-    sweep_statistics,
-)
-from continuum_swr_replay.analysis.event_properties.state_by_signal import (
-    state_distribution,
 )
 from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     TRIGGERED_SIGNALS,
     WINDOW_KINDS,
-    stored_animal_window_medians,
-    stored_no_spike_trace,
-    stored_windows_of,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.data_loaders.epoch_register import (
-    analyzed_epoch_ids,
-    coverage_refusal,
-    require_analyzed_epochs,
-)
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
-from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.runs.io import (
-    ok_epochs,
-    read_manifest,
-    rel,
-    sha256_file,
-)
-from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
-    events_in_epochs,
-    panel_refusal,
+)
+from continuum_swr_replay.visualization.events_figure_inputs import (
+    read_supp_figure02_inputs,
 )
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -189,7 +132,6 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     MEAN_OFFSET,
     NEUTRAL_DOTS,
     REFERENCE_COLOR,
-    SPLIT_LABELS,
     animal_values,
     draw_decoder_gain_axis,
     draw_full_minus_swr_axis,
@@ -222,7 +164,6 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
-    events_in_table,
 )
 from continuum_swr_replay.visualization.signal_share_panels import draw_share_by_signal
 from continuum_swr_replay.visualization.simulated_run_panels import STATE_COLORS
@@ -231,8 +172,6 @@ from continuum_swr_replay.visualization.simulated_run_panels import STATE_COLORS
 # Data choices
 # ---------------------------------------------------------------------------
 
-FIGURE = "Figure 2's supplement"
-"""The figure's name in its refusals (``draft_inputs.panel_refusal``)."""
 TIMING_CASES = (
     ("Same start and end", "together", "together"),
     ("Starts later", "later", "together"),
@@ -270,22 +209,6 @@ HEIGHT = 7.7
 #: bottom axis' label (panels f and h).
 STACKED_YLABEL_Y = 0.62
 
-#: The input folders and runs named in the figure's provenance file, beside the
-#: event table, by their field of ``paths.EventsInputs``
-#: (``figure_utilities.figure_record`` records each with its manifest's sha256).
-RECORDED_INPUTS = (
-    "state_calibration_in_visits",
-    "nonlocal_probability",
-    "decoder_quality",
-    "event_rule_sweep",
-    "nonlocal_by_signal",
-    "state_by_signal",
-    "tetrode_holdout",
-    "nonlocal_restriction",
-    "nonlocal_restriction_heldout_events",
-    "trigger_windows",
-    "event_features_run",
-)
 COLUMNS = {
     "a": -0.0036, "b": 0.322, "c": 0.570, "d": 0.774,
     "a2": 0.252, "a3": 0.446, "a4": 0.622, "a5": 0.828,
@@ -486,378 +409,6 @@ AGREEMENT_LIGHT_TEXT_FROM = 55.0
 # ---------------------------------------------------------------------------
 
 
-def read_inputs(reading: DraftReading | None = None) -> dict:
-    """The figure's statistics, as the events summary reads them.
-
-    Parameters
-    ----------
-    reading : DraftReading, optional
-        How the inputs are read (``draft_inputs.DraftReading``; in full by
-        default). A draft (``--draft``) reads the event table's events of the
-        analyzed epochs and those epochs' part of each per-epoch input, and
-        keeps why a stored input is stale for the draft's record instead of
-        refusing it.
-
-    Returns
-    -------
-    dict
-        By panel, in :data:`PANELS`' order: ``state_calibration``,
-        :func:`read_state_calibration`; ``no_spike_mua`` and ``event_traces``,
-        :func:`read_traces`; ``nonlocal_probability``,
-        ``nonlocal_probability.animal_probability_distribution`` of the stored
-        counts; ``decoded_distance``,
-        ``quality_metrics.animal_distance_by_local_probability`` of the
-        decoder-quality run's table (each animal's values and the statistics);
-        ``state_fractions``, :func:`read_state_fractions`;
-        ``rule_sweep``, :func:`read_rule_sweep`; ``boundary_timing``, the
-        selected events' ``boundary_timing_statistics``; ``nonlocal_mua``,
-        :func:`read_mua_shares` and :func:`read_mua_states`; ``left_out_split``,
-        by column of ``heldout_gain_panels.SPLIT_LABELS``, ``holdout_statistics``
-        of the events of the held-out tetrode run that start inside a well
-        visit, indexed by group (a run not held out in folds of whole trials is
-        refused, ``heldout_runs.read_tetrode_holdout``); ``outside_distance``,
-        ``outside_swr_statistics`` over the held-out event run, indexed by
-        family and measure, and ``outside_swr_subset_statistics`` of the
-        margins over its time sums, indexed by subset, threshold, family and
-        measure; ``hpd``, the selected events' ``hpd_distribution``;
-        ``four_decoders``, ``swr_allowed_statistics`` over the same held-out
-        event run; ``detector_agreement``, :func:`read_detector_agreement`.
-
-    Raises
-    ------
-    ValueError
-        If, unless a draft, a held-out event run, or what it was made from, is
-        not current (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to
-        make again).
-    """
-    reading = reading or DraftReading()
-    draft = reading.draft
-    inputs = default_inputs()
-    table = reading.rows(read_swr_table(inputs.event_table))
-    epochs = event_table_epochs(table, rel(inputs.event_table))
-    events = select_visit_context(table)
-    # the left-out split: the held-out tetrode run over the selected events, as
-    # the events summary reads it (refused when not held out in folds of whole trials)
-    holdout = window_scores(
-        read_tetrode_holdout(
-            inputs.tetrode_holdout,
-            epochs,
-            events["event_id"],
-            rel(inputs.tetrode_holdout),
-            draft=draft,
-        )
-    )
-    heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
-    if refusal is not None and not draft:
-        raise ValueError(panel_refusal(FIGURE, LETTERS["outside_distance"], *refusal))
-    if refusal is not None:
-        reading.stale(refusal[0])
-    read = {
-        "state_calibration": read_state_calibration(
-            inputs.state_calibration_in_visits, reading
-        ),
-        "nonlocal_probability": read_nonlocal_probability(
-            inputs.nonlocal_probability, reading
-        ),
-        "decoded_distance": read_decoded_distance(inputs.decoder_quality, reading),
-        "state_fractions": read_state_fractions(inputs.decoder_quality, reading),
-        "rule_sweep": read_rule_sweep(
-            inputs.event_rule_sweep, inputs.event_table, reading
-        ),
-        "boundary_timing": boundary_timing_statistics(boundary_offsets(events), events),
-        "nonlocal_mua": (
-            read_mua_shares(inputs.nonlocal_by_signal, draft),
-            read_mua_states(inputs.state_by_signal, draft),
-        ),
-        "left_out_split": {
-            column: holdout_statistics(holdout, "event", column)
-            for column in SPLIT_LABELS
-        },
-        "outside_distance": (
-            outside_swr_statistics(heldout.time_sums, heldout.bin_s, heldout.events),
-            outside_swr_subset_statistics(
-                heldout.time_sums, heldout.bin_s, subsets=("beyond_swr_margin",)
-            ).set_index(["subset", "threshold_s", "family", "measure"]),
-        ),
-        "hpd": hpd_distribution(events),
-        "four_decoders": swr_allowed_statistics(
-            heldout.events, heldout.time_sums, heldout.bin_s
-        ),
-    }
-    read.update(read_traces(inputs.trigger_windows, events, draft))
-    read["detector_agreement"] = read_detector_agreement(
-        inputs.event_features_run, events, draft
-    )
-    # the kinds' legend counts the events the panels read; the record is
-    # saved beside the figure
-    record = [
-        inputs.event_table,
-        *(getattr(inputs, name) for name in RECORDED_INPUTS),
-    ]
-    return {panel: read[panel] for panel in PANELS} | {
-        "events_by_kind": events_in_table(events),
-        "record": record,
-    }
-
-
-def _analyzed_rows(table: pd.DataFrame, reading: DraftReading) -> pd.DataFrame:
-    """The rows of a per-epoch table (``epoch_id``) the figure reads: with the
-    draft reading, those of the analyzed epochs; in full, every row."""
-    if not reading.draft:
-        return table
-    return table[table["epoch_id"].isin(analyzed_epoch_ids())]
-
-
-def _refuse_stale(
-    reading: DraftReading,
-    folder: Path,
-    panel: str,
-    rerun: str,
-    *,
-    event_table: Path | None = None,
-    epoch_ids: Iterable[str] | None = None,
-) -> None:
-    """Refuse an output the events summary marks pending
-    (``cohort_selection.output_staleness``): not made from the current event
-    table (when ``event_table`` is given), not over the analyses' subset, or,
-    for a time-masked output (``epoch_ids`` given), not from the current well
-    visits. A draft keeps the reason for its record instead
-    (``DraftReading.stale``)."""
-    reason = output_staleness(
-        folder,
-        event_table_sha256=None if event_table is None else sha256_file(event_table),
-        epoch_ids=epoch_ids,
-    )
-    if reason is None:
-        return
-    if not reading.draft:
-        raise ValueError(panel_refusal(FIGURE, LETTERS[panel], reason, rerun))
-    reading.stale(reason)
-
-
-def read_state_calibration(folder: Path, reading: DraftReading) -> pd.DataFrame:
-    """The calibration panel's bins: the held-out state calibration over the
-    immobile windows inside the well visits, as the events summary reads it
-    (``state_evidence.calibration_statistics``' bins, written by
-    ``scripts/event_evidence/summarize_state_calibration_in_visits.py``).
-
-    The bins are a summary over the epochs the folder's manifest lists, so a
-    draft cannot read the analyzed epochs' part: it reads the bins as stored
-    and keeps the epochs outside the cohort as a reason for its record.
-
-    Raises
-    ------
-    ValueError
-        If the summary lacks an analyzed epoch, or, unless a draft, was not
-        made over the analyses' subset from the current well visits or holds
-        an epoch outside the cohort.
-    """
-    epochs = list(read_output_manifest(folder)["epochs"])
-    _refuse_stale(
-        reading, folder, "state_calibration",
-        "scripts/event_evidence/summarize_state_calibration_in_visits.py",
-        epoch_ids=epochs,
-    )  # fmt: skip
-    source = f"Figure 2's supplement: {rel(folder)}"
-    if reading.draft:
-        missing = coverage_refusal(epochs, source, ignore_outside=True)
-        if missing is not None:
-            raise ValueError(missing)
-        reading.stale(coverage_refusal(epochs, source))
-    else:
-        require_analyzed_epochs(epochs, source)
-    return pd.read_csv(folder / "calibration_bins.csv")
-
-
-def read_traces(folder: Path, events: pd.DataFrame, draft: bool = False) -> dict:
-    """The No-Spike panel's trace and the traces panel's, from the stored
-    windows around event starts and No-Spike starts
-    (``epoch_measurements.read_trigger_windows``; with ``draft``, the analyzed
-    epochs' windows only).
-
-    Returns
-    -------
-    dict
-        ``no_spike_mua``: ``triggered_analysis.stored_no_spike_trace``,
-        ``time`` (s from the start), ``q25``, ``median`` and ``q75``
-        animal-balanced over the periods, and ``level``, the mean over animals
-        of each animal's median over its epochs of each epoch's MUA level
-        outside its periods; ``event_traces``:
-        ``triggered_analysis.stored_animal_window_medians`` of the selected
-        events' windows, by SWR class, each signal's per-animal median windows,
-        with ``time``.
-
-    Raises
-    ------
-    ValueError
-        If the stored windows are not current, as the events summary refuses a
-        per-epoch measurement.
-    """
-    try:
-        windows, epochs = read_trigger_windows(folder, draft=draft)
-    except ValueError as error:
-        raise ValueError(
-            panel_refusal(
-                FIGURE,
-                LETTERS["no_spike_mua"],
-                str(error),
-                "scripts/event_properties/measure_trigger_windows.py",
-            )
-        ) from error
-    return {
-        "no_spike_mua": stored_no_spike_trace(windows, epochs),
-        "event_traces": stored_animal_window_medians(
-            stored_windows_of(windows, events)
-        ),
-    }
-
-
-def read_nonlocal_probability(folder: Path, reading: DraftReading) -> pd.DataFrame:
-    """The non-local probability panel's distribution: ``nonlocal_probability.animal_probability_distribution``
-    of the stored counts (``scripts/decoding/measure_nonlocal_probability.py``),
-    refused when they were not made over the analyses' subset from the current
-    well visits, as the events summary marks their values pending (a draft
-    reads the analyzed epochs' counts and keeps the reason)."""
-    counts = _analyzed_rows(pd.read_parquet(folder / "counts.parquet"), reading)
-    _refuse_stale(
-        reading,
-        folder,
-        "nonlocal_probability",
-        "scripts/decoding/measure_nonlocal_probability.py",
-        epoch_ids=counts["epoch_id"].unique(),
-    )
-    return animal_probability_distribution(counts)
-
-
-def read_decoded_distance(
-    folder: Path, reading: DraftReading
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The decoded-place panel's lines: ``quality_metrics.animal_distance_by_local_probability``
-    of the decoder-quality run's table (``calibration.parquet``), as the events
-    summary reads it (a draft reads the analyzed epochs' rows)."""
-    return animal_distance_by_local_probability(
-        _analyzed_rows(pd.read_parquet(folder / "calibration.parquet"), reading)
-    )
-
-
-def read_state_fractions(folder: Path, reading: DraftReading) -> pd.DataFrame:
-    """The state-fractions panel's values:
-    ``quality_metrics.animal_state_fractions`` of the decoder-quality run's
-    sessions (``sessions.parquet``), as the events summary reads them: the
-    moving fractions over all analyzed time, the immobile ones inside the well
-    visits.
-
-    Raises
-    ------
-    ValueError
-        If the sessions do not hold the analyzed epochs, or, unless a draft
-        (which reads the analyzed epochs' sessions and keeps the reason), the
-        run was not made over the analyses' subset from the current well
-        visits (the events summary marks the immobile fractions pending then).
-    """
-    sessions = _analyzed_rows(pd.read_parquet(folder / "sessions.parquet"), reading)
-    _refuse_stale(
-        reading,
-        folder,
-        "state_fractions",
-        "scripts/decoding/measure_decoder_quality.py",
-        epoch_ids=sessions["epoch_id"].unique(),
-    )
-    require_analyzed_epochs(
-        sessions["epoch_id"], f"Figure 2's supplement: {rel(folder)}/sessions.parquet"
-    )
-    return animal_state_fractions(sessions)
-
-
-def read_rule_sweep(
-    folder: Path, event_table: Path, reading: DraftReading
-) -> pd.DataFrame:
-    """The sweep panel's statistics (``rule_sweep.sweep_statistics`` of the
-    stored per-epoch counts), as the events summary reads them.
-
-    Raises
-    ------
-    ValueError
-        If the counts do not hold the analyzed epochs, or, unless a draft
-        (which reads the analyzed epochs' counts and keeps the reason), were
-        not made from the current event table over the analyses' subset and
-        the current well visits.
-    """
-    counts = _analyzed_rows(pd.read_parquet(folder / "counts.parquet"), reading)
-    _refuse_stale(
-        reading, folder, "rule_sweep", "scripts/event_properties/sweep_event_rule.py",
-        event_table=event_table, epoch_ids=counts["epoch_id"].unique(),
-    )  # fmt: skip
-    require_analyzed_epochs(
-        counts["epoch_id"], f"Figure 2's supplement: {rel(folder)}/counts.parquet"
-    )
-    return sweep_statistics(counts)
-
-
-def read_mua_shares(folder: Path, draft: bool = False) -> pd.DataFrame:
-    """The MUA panel's shares: each animal's non-local share of its immobile
-    time bins inside the well visits, by MUA
-    (``nonlocal_by_signal.animal_nonlocal_shares`` of the stored counts), as the
-    events summary reads them.
-
-    Raises
-    ------
-    ValueError
-        If the counts were not made over the analyses' subset from the current
-        well visits and the decodes the event features run records, for the
-        analyzed epochs (``epoch_measurements.checked_reference``, as Figure 2i).
-    """
-    try:
-        counts = read_checked(folder, "counts by signal", draft=draft)
-    except ValueError as error:
-        raise ValueError(
-            panel_refusal(
-                FIGURE,
-                LETTERS["nonlocal_mua"],
-                str(error),
-                "scripts/event_properties/measure_nonlocal_by_signal.py",
-            )
-        ) from error
-    return animal_nonlocal_shares(counts, "mua")
-
-
-def read_detector_agreement(
-    run: Path, events: pd.DataFrame, draft: bool = False
-) -> pd.DataFrame:
-    """Panel n: ``agreement_matrix.agreement_matrix`` of the event features run
-    ``run``, over the non-local events of ``events`` (the selected events) and
-    the other detectors' events whose first sample is inside a well visit
-    (each ok epoch's visits from the session cache), as Figure 2e reads them;
-    with ``draft``, the events of the analyzed epochs only."""
-    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
-    memberships = read_memberships(
-        run, read_directional(run), visits, events["event_id"]
-    )
-    if draft:
-        memberships = events_in_epochs(
-            memberships.rename(columns={"day": "session_date"}), analyzed_epoch_ids()
-        ).rename(columns={"session_date": "day"})
-    return agreement_matrix(memberships)
-
-
-def read_mua_states(folder: Path, draft: bool = False) -> pd.DataFrame:
-    """The MUA panel's top strip: ``state_by_signal.state_distribution`` of the
-    stored counts by MUA and decoder state, refused as :func:`read_mua_shares`
-    refuses its counts."""
-    try:
-        counts = read_checked(folder, "counts by signal and state", draft=draft)
-    except ValueError as error:
-        raise ValueError(
-            panel_refusal(
-                FIGURE,
-                LETTERS["nonlocal_mua"],
-                str(error),
-                "scripts/event_properties/measure_state_by_signal.py",
-            )
-        ) from error
-    return state_distribution(counts, "mua")
-
-
 # ---------------------------------------------------------------------------
 # Drawing, in panel order
 # ---------------------------------------------------------------------------
@@ -869,7 +420,7 @@ def draw_state_calibration(ax: Axes, bins: pd.DataFrame) -> None:
     mismatched place against the state's probability, the animals' mean with
     its 95 % interval at each probability bin's center (the states a little
     apart so that the intervals show), each state named at its line's end in
-    its color, and a dashed line at zero (``bins``: :func:`read_inputs`'
+    its color, and a dashed line at zero (``bins``: ``events_figure_inputs.read_supp_figure02_inputs``'
     ``state_calibration``). Random 10-bin immobile windows that start inside a
     well visit, grouped by the state's probability: for Local, the held-out
     tetrodes' spikes at the animal's place over mismatched places; for
@@ -919,7 +470,7 @@ def draw_state_calibration(ax: Axes, bins: pd.DataFrame) -> None:
 
 def draw_no_spike_mua(ax: Axes, trace: dict) -> None:
     """The No-Spike panel: MUA around No-Spike starts (``trace``:
-    :func:`read_traces`' ``no_spike_mua``), the animal-balanced median
+    ``events_figure_inputs.read_traces``' ``no_spike_mua``), the animal-balanced median
     with its band as Figure 2g draws its rows, a dotted line at the start and a
     dashed line at the MUA level of immobile time outside the periods. A period
     is the non-local events' rule applied to the No-Spike state
@@ -950,7 +501,7 @@ def draw_nonlocal_probability(ax: Axes, distribution: pd.DataFrame) -> None:
     visits is spread over the decoder's non-local probability, the percent of
     the time per bin of 0.02 on a log axis, a thin line per animal and their
     mean in bold (``shared_statistics.animal_mean``), with the event rule's cut (0.8) dotted and named "used"
-    (``distribution``: :func:`read_inputs`' ``nonlocal_probability``,
+    (``distribution``: ``events_figure_inputs.read_supp_figure02_inputs``' ``nonlocal_probability``,
     ``nonlocal_probability.animal_probability_distribution``)."""
     by_animal = distribution.pivot(index="bin_low", columns="animal", values="percent")
     high = distribution.groupby("bin_low")["bin_high"].first()
@@ -982,7 +533,7 @@ def draw_decoded_distance(
     position estimate conditional on the non-local states) is from the animal
     against the Local probability, over all analyzed time, a thin line per
     animal (the median over its sessions of each session's median) and the mean
-    over animals in bold (``by_animal``, ``statistics``: :func:`read_inputs`'
+    over animals in bold (``by_animal``, ``statistics``: ``events_figure_inputs.read_supp_figure02_inputs``'
     ``decoded_distance``, ``quality_metrics.animal_distance_by_local_probability``)."""
     centers = by_animal.index.to_numpy()
     ax.plot(centers, by_animal.to_numpy(), color=ANIMAL_LINE_COLOR, lw=0.5)
@@ -1005,7 +556,7 @@ def draw_state_fractions(ax: Axes, animals: pd.DataFrame) -> None:
     in it while the animal moves (faster than 4 cm/s, all analyzed time; filled
     dots) and while it is still inside a well visit (open dots), a dot per
     animal and the mean over animals as a bar, each state named under the axis
-    in its color and the two kinds of dot named above it, where a title would be (``animals``: :func:`read_inputs`' ``state_fractions``,
+    in its color and the two kinds of dot named above it, where a title would be (``animals``: ``events_figure_inputs.read_supp_figure02_inputs``' ``state_fractions``,
     ``quality_metrics.animal_state_fractions``)."""
     for k, (column, color) in enumerate(
         zip(STATE_PROBABILITY_COLUMNS, STATE_FRACTION_STATES.values(), strict=True)
@@ -1055,7 +606,7 @@ def draw_rule_sweep(axes: Sequence[Axes], sweep: pd.DataFrame) -> None:
     epochs; flat on the SWR threshold's axis, which relabels the rule's
     events). The first two columns are settings of the event rule, under one
     heading; the third is the SWR detector's threshold (``sweep``:
-    :func:`read_inputs`' ``rule_sweep``)."""
+    ``events_figure_inputs.read_supp_figure02_inputs``' ``rule_sweep``)."""
     n = len(SWEEP_XLABELS)
     shares, counts = axes[:n], axes[n:]
     for ax, ax_count, (setting, xlabel) in zip(
@@ -1159,11 +710,11 @@ def draw_nonlocal_mua(
 ) -> None:
     """The MUA panel, drawn as Figure 2i draws ripple power
     (``signal_share_panels.draw_share_by_signal``): where confident Local and
-    confident non-local time sit in MUA (top; ``states``: :func:`read_inputs`'
+    confident non-local time sit in MUA (top; ``states``: ``events_figure_inputs.read_supp_figure02_inputs``'
     ``nonlocal_mua``) and the share of immobile bins decoded non-local at each
     MUA level (bottom), with the MUA level of the reported values and the
     share of non-local time below it (``nonlocal_below_threshold_statistics``,
-    the events summary's value; ``shares``: :func:`read_inputs`' ``nonlocal_mua``)."""
+    the events summary's value; ``shares``: ``events_figure_inputs.read_supp_figure02_inputs``' ``nonlocal_mua``)."""
     level = DETECTION_LEVELS["mua"]
     below = nonlocal_below_threshold_statistics(shares, level)
     draw_share_by_signal(
@@ -1181,7 +732,7 @@ def draw_left_out_split(ax: Axes, statistics: dict) -> None:
     """The left-out split: Figure 2j's first comparison, the left-out tetrode's better
     fit to the decoded place than to the animal's place (the gain over local
     coding per spike), for no-SWR and SWR events, over all bins, the bins with
-    a spike and the silent bins (``statistics``: :func:`read_inputs`'
+    a spike and the silent bins (``statistics``: ``events_figure_inputs.read_supp_figure02_inputs``'
     ``left_out_split``), drawn by ``heldout_gain_panels.draw_split_gain``; the dashed
     zero line named :data:`EQUAL_FIT`."""
     draw_split_gain(ax, statistics, SPLIT_TITLE)
@@ -1228,7 +779,7 @@ def draw_event_traces(axes: Sequence[Axes], traces: dict) -> None:
     """The traces panel: Figure 2g's signals around event starts, one axis per
     signal, a thin line per animal and class (each animal's median over its
     epochs of each epoch's median over its events, ``traces``:
-    :func:`read_traces`' ``event_traces``), the
+    ``events_figure_inputs.read_traces``' ``event_traces``), the
     classes in Figure 2g's colors and named past the last axis, a dotted line
     at the start."""
     t_ms = 1000 * np.asarray(traces["time"])
@@ -1261,7 +812,7 @@ def draw_hpd(ax: Axes, distribution: pd.DataFrame) -> None:
     the class's events in each HPD coverage bin on a log axis, a thin line per
     animal and their mean in bold (``shared_statistics.animal_mean``) in the class's color, the classes named in
     their colors, and a dotted line at the tight cut
-    (``distribution``: :func:`read_inputs`' ``hpd``)."""
+    (``distribution``: ``events_figure_inputs.read_supp_figure02_inputs``' ``hpd``)."""
     for group, color in GROUP_COLORS.items():
         mine = distribution[distribution["group"] == group]
         by_animal = mine.pivot(index="bin_low", columns="animal", values="percent")
@@ -1293,7 +844,7 @@ def draw_hpd(ax: Axes, distribution: pd.DataFrame) -> None:
 
 def draw_four_decoders(axes: Sequence[Axes], statistics: SwrAllowedStatistics) -> None:
     """The fourth-decoder panel: three axes with the fourth decoder (``statistics``:
-    :func:`read_inputs`' ``four_decoders``), in
+    ``events_figure_inputs.read_supp_figure02_inputs``' ``four_decoders``), in
     ``restriction_totals.RESTRICTION_FIGURE_FAMILY`` per spike. First axis: the
     SWR-only, SWR-allowed and full decoders over the local-only decoder over
     all the immobile time (``SWR_ALLOWED_FIGURE_DECODERS``). Second axis: at
@@ -1399,7 +950,7 @@ def panel_axes(fig: Figure, panel: str) -> list[Axes]:
 
 
 def generate_figure(inputs: dict) -> Figure:
-    """Build the figure from :func:`read_inputs`, the panels in :data:`PANELS`'
+    """Build the figure from ``events_figure_inputs.read_supp_figure02_inputs``, the panels in :data:`PANELS`'
     order and laid out by :data:`LAYOUT`."""
     heights = {panel: span for span, row in LAYOUT for panel, _, _ in row}
     spans = panel_spans([row for _, row in LAYOUT], COLUMNS)
@@ -1503,7 +1054,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     figure_utilities.set_figure_defaults(context="paper")
     set_publication_style()
     reading = DraftReading(args.draft)
-    inputs = read_inputs(reading)
+    inputs = read_supp_figure02_inputs(LETTERS, reading)
     # the commit is read before the figure's own files are overwritten
     record = figure_utilities.figure_record(
         "supp_figure02", __file__, inputs["record"], reading=reading
