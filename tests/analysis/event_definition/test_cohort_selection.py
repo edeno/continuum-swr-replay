@@ -122,11 +122,11 @@ def _manifest_folder(tmp_path, manifest: dict):
 def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
     """The event table first, then the subset (or, given epochs, the time mask)."""
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
+        analyzed_subset,
     )
 
     current = {"event_table": {"path": "x", "sha256": CURRENT}}
-    fresh = _manifest_folder(tmp_path, {**current, "subset": ANALYZED_SUBSET})
+    fresh = _manifest_folder(tmp_path, {**current, "subset": analyzed_subset()})
     assert output_staleness(fresh, event_table_sha256=CURRENT) is None
 
     (tmp_path / "other").mkdir()

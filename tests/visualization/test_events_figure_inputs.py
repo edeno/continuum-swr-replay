@@ -97,7 +97,9 @@ def test_the_agreement_panel_reads_the_features_run_as_figure_2e_does(monkeypatc
     monkeypatch.setattr(
         inputs_module, "ok_epochs", lambda manifest: list(manifest["epochs"])
     )
-    monkeypatch.setattr(inputs_module, "well_visit_times", lambda epoch: ("in", "out"))
+    monkeypatch.setattr(
+        inputs_module, "well_visit_times", lambda epoch, **_: ("in", "out")
+    )
     monkeypatch.setattr(inputs_module, "read_directional", lambda run: "directional")
     monkeypatch.setattr(
         inputs_module,
@@ -709,7 +711,7 @@ def _one_event_outside(root: Path, monkeypatch):
             None,
             [],
         ),
-        "well_visit_times": lambda identifier: None,
+        "well_visit_times": lambda identifier, **_: None,
         "check_visit_context_starts": lambda table, visits: None,
     }.items():
         monkeypatch.setattr(inputs_module, name, value)
@@ -962,7 +964,9 @@ def test_every_events_label_is_checked_against_the_visits(
         inputs_module, "event_table_epochs", lambda table, source: ["ad1_e1_HPC"]
     )
     visits = (np.array([-1.0]), np.array([10.0]))
-    monkeypatch.setattr(inputs_module, "well_visit_times", lambda identifier: visits)
+    monkeypatch.setattr(
+        inputs_module, "well_visit_times", lambda identifier, **_: visits
+    )
     monkeypatch.setattr(
         cohort_selection, "event_epoch_ids", lambda t: pd.Series("ad1_e1_HPC", t.index)
     )
@@ -1073,7 +1077,7 @@ def _speed_inputs(monkeypatch, tmp_path):
     speeds = events.drop(columns="map_line_fit_speed_cm_s")
     # the speed run was made from the current event table, over the subset
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
+        analyzed_subset,
     )
     from continuum_swr_replay.runs.io import sha256_file
 
@@ -1082,7 +1086,7 @@ def _speed_inputs(monkeypatch, tmp_path):
         json.dumps(
             {
                 "event_table": {"sha256": sha256_file(tmp_path / "events.parquet")},
-                "subset": ANALYZED_SUBSET,
+                "subset": analyzed_subset(),
             }
         )
     )
@@ -1282,7 +1286,7 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
 
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
+        analyzed_subset,
     )
     from tests.support._analyzed_epochs import analyze
 
@@ -1302,7 +1306,7 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     def record(**manifest):
         (folder / "manifest.json").write_text(json.dumps(manifest))
 
-    manifest = {"subset": ANALYZED_SUBSET, "session_cache": current}
+    manifest = {"subset": analyzed_subset(), "session_cache": current}
     record(**{k: v for k, v in manifest.items() if k != problem})
     note = "was not made over" if problem == "subset" else "records no session-cache"
     with pytest.raises(ValueError, match=f"event_gamma.* {note}"):

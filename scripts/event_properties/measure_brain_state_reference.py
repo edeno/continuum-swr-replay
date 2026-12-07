@@ -30,6 +30,7 @@ from typing import Any
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -73,7 +74,7 @@ def _epoch(job: tuple[str, str]) -> dict[str, Any]:
     animal, day, epoch = (dot[c].iloc[0] for c in ("animal", "day", "epoch"))
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
-        *well_visit_times(identifier),
+        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(identifier),
     )
     return {

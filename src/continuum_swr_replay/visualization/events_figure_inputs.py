@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -344,7 +344,11 @@ def read_figure02_inputs(
     epochs = event_table_epochs(table, rel(inputs.event_table))
     # the time masks read the visits themselves: they and the labels must agree
     check_visit_context_starts(
-        table, {identifier: well_visit_times(identifier) for identifier in epochs}
+        table,
+        {
+            identifier: well_visit_times(identifier, visit_end=session_cache.VISIT_END)
+            for identifier in epochs
+        },
     )
     holdout, heldout = read_heldout_runs(
         inputs, epochs, events, reading, FIGURE02, letters["decoder_comparison"]
@@ -627,7 +631,10 @@ def detector_comparison(events: pd.DataFrame, draft: bool = False) -> dict:
         content class (c).
     """
     run = event_features_root() / pinned_runs.EVENT_FEATURES_RUN
-    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
+    visits = {
+        i: well_visit_times(i, visit_end=session_cache.VISIT_END)
+        for i in ok_epochs(read_manifest(run))
+    }
     comparison = nonlocal_comparison.read_comparison(run, visits)
     others, directional = comparison.others, comparison.directional
     if draft:
@@ -997,7 +1004,10 @@ def read_detector_agreement(
     the other detectors' events whose first sample is inside a well visit
     (each ok epoch's visits from the session cache), as Figure 2e reads them;
     with ``draft``, the events of the analyzed epochs only."""
-    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
+    visits = {
+        i: well_visit_times(i, visit_end=session_cache.VISIT_END)
+        for i in ok_epochs(read_manifest(run))
+    }
     memberships = read_memberships(
         run, read_directional(run), visits, events["event_id"]
     )

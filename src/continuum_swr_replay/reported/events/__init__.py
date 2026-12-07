@@ -142,6 +142,7 @@ the event table and the visits and calls each part.
 
 from __future__ import annotations
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -180,7 +181,10 @@ def summarize(inputs: EventsInputs, produced_by: str) -> Summary:
     run = inputs.event_features_run
     features_manifest = read_manifest(run)
     run_epochs = ok_epochs(features_manifest)
-    visits = {identifier: well_visit_times(identifier) for identifier in run_epochs}
+    visits = {
+        identifier: well_visit_times(identifier, visit_end=session_cache.VISIT_END)
+        for identifier in run_epochs
+    }
     check_visit_context_starts(table, visits)
     event_table_record = file_record(inputs.event_table, repository_root())
     reads = SummaryReads(

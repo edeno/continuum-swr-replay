@@ -33,7 +33,7 @@ from functools import partial
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -97,7 +97,7 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame, int]) -> pd.DataFrame:
     env = pd.read_pickle(paths.environment)
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
-        *well_visit_times(identifier),
+        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(identifier),
     )
     rng = np.random.default_rng([SEED, zlib.crc32(identifier.encode())])

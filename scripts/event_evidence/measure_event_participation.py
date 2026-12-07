@@ -47,6 +47,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -153,7 +154,7 @@ def epoch_table(
     )
     visit_index = analyzed_visit_index(
         time,
-        *well_visit_times(epoch_id),
+        *well_visit_times(epoch_id, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(epoch_id),
     )
     seed = (SEED, epoch_id)

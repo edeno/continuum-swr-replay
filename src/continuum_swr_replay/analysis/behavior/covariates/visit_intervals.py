@@ -2,7 +2,7 @@
 
 :func:`well_visit_times` reads an epoch's port experiences from the session cache
 (``continuum_swr_replay.session_cache``) and gives each well visit's first
-poke-in and final poke-out; ``event_definition.well_visits.in_well_visit`` takes
+poke-in and its end (the setting ``session_cache.VISIT_END``); ``event_definition.well_visits.in_well_visit`` takes
 the two arrays. Whether an output whose content depends on the visits was made
 from the present cache entries is ``cohort_selection.time_mask_staleness``.
 """
@@ -12,6 +12,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 
 from continuum_swr_replay.session_cache import (
     cached_port_experiences,
@@ -19,24 +20,57 @@ from continuum_swr_replay.session_cache import (
 
 from .history import prepare_port_experiences
 
-__all__ = ["well_visit_times"]
+__all__ = ["prepared_port_experiences", "well_visit_times"]
+
+
+def prepared_port_experiences(
+    epoch_id: str, *, visit_end: str, cache_dir: Path | None = None
+) -> pd.DataFrame:
+    """An epoch's port experiences from the session cache only, prepared
+    (``prepare_port_experiences``): each visit ends at `visit_end`.
+
+    Parameters
+    ----------
+    epoch_id : str
+        The cache's key, such as ``"chimi20200212_02_r1_HPC"``.
+    visit_end : str
+        Which end defines a visit (``session_cache.VISIT_ENDS``); the callers
+        pass the setting, ``session_cache.VISIT_END``.
+    cache_dir : Path, optional
+        The cache folder (default ``session_cache.session_cache_dir``).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch has no cache entry.
+    ValueError
+        If its entry is off the current behavioral-context contract.
+    """
+    return prepare_port_experiences(
+        cached_port_experiences(epoch_id, cache_dir=cache_dir), visit_end=visit_end
+    )
 
 
 def well_visit_times(
-    epoch_id: str, *, cache_dir: Path | None = None
+    epoch_id: str, *, visit_end: str, cache_dir: Path | None = None
 ) -> tuple[np.ndarray, np.ndarray]:
-    """An epoch's well visits: each one's first poke-in and final poke-out.
+    """An epoch's well visits: each one's first poke-in and its end.
 
     A well visit is one port experience, from ``arrival_time`` (the first
-    nose-poke in at a well) to ``departure_time`` (the final poke-out there),
-    read from the session cache only (``session_cache.cached_port_experiences``).
-    ``event_definition.well_visits.in_well_visit`` takes the two arrays.
+    nose-poke in at a well) to its end (``visit_end``: its last nose poke or
+    its final beam break), read from the session cache only
+    (``session_cache.cached_port_experiences``) and prepared by
+    ``prepare_port_experiences``. ``event_definition.well_visits.in_well_visit``
+    takes the two arrays.
 
     Parameters
     ----------
     epoch_id : str
         The epoch identifier, such as ``"chimi20200212_02_r1_HPC"``: the
         cache's key.
+    visit_end : str
+        Which end defines a visit (``session_cache.VISIT_ENDS``); the callers
+        pass the setting, ``session_cache.VISIT_END``.
     cache_dir : Path, optional
         The cache folder (default ``session_cache.session_cache_dir``).
 
@@ -52,8 +86,8 @@ def well_visit_times(
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    experiences = prepare_port_experiences(
-        cached_port_experiences(epoch_id, cache_dir=cache_dir)
+    experiences = prepared_port_experiences(
+        epoch_id, visit_end=visit_end, cache_dir=cache_dir
     )
     return (
         experiences["arrival_time"].to_numpy(dtype=float),

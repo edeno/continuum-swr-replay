@@ -150,10 +150,16 @@ def cached_experiences(
     key: Sequence[str], *, cache_dir: Path | None = None
 ) -> pd.DataFrame:
     """One session's port experiences, from the session cache only (``cache_dir``,
-    default ``session_cache.session_cache_dir``)."""
+    default ``session_cache.session_cache_dir``), each visit ending at the
+    setting ``session_cache.VISIT_END`` (``prepared_port_experiences``)."""
     from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+        prepared_port_experiences,
+    )
 
-    return session_cache.cached_port_experiences(epoch_id(key), cache_dir=cache_dir)
+    return prepared_port_experiences(
+        epoch_id(key), visit_end=session_cache.VISIT_END, cache_dir=cache_dir
+    )
 
 
 @functools.cache

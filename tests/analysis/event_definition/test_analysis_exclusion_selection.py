@@ -67,8 +67,11 @@ def test_with_no_run_pinned_no_label_is_written_and_the_selection_is_unchanged()
     assert attach_exclusion_labels(events, "event_start_s", "event_end_s") is events
     kept = cs.select_analyzed_events(events)
     assert kept["event_id"].tolist() == [1, 2, 3, 4]  # the cap only
-    assert cs.analyzed_subset() == cs.ANALYZED_SUBSET
-    assert cs.analyzed_subset(["time_away"]) == cs.ANALYZED_SUBSET
+    assert cs.analyzed_subset() == (
+        f"{cs.ANALYZED_SUBSET}; a visit ends at its last nose poke (a beam break "
+        "by a turned-around animal is not a poke)"
+    )
+    assert cs.analyzed_subset(["time_away"]) == cs.analyzed_subset()
 
 
 def test_with_a_run_pinned_the_labels_are_written_and_the_active_reasons_leave(pinned):

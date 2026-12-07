@@ -37,6 +37,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -89,7 +90,7 @@ def _epoch(job: tuple[str, str]) -> pd.DataFrame:
     animal, day, epoch = (raw[c].iloc[0] for c in ("animal", "day", "epoch"))
     counts = epoch_sweep_counts(
         raw,
-        *well_visit_times(identifier),
+        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(identifier),
     )
     counts.insert(0, "epoch", str(epoch))

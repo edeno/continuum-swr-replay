@@ -47,7 +47,7 @@ def test_an_epoch_s_rows_carry_its_id_and_its_decode_s_hash(tmp_path, monkeypatc
     monkeypatch.setattr(
         script,
         "well_visit_times",
-        lambda epoch_id: (np.array([0.0]), np.array([0.008])),
+        lambda epoch_id, **_: (np.array([0.0]), np.array([0.008])),
     )
 
     sessions, calibration = script.measure_epoch(path)

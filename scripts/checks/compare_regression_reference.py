@@ -52,6 +52,9 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    prepared_port_experiences,
+)
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
@@ -116,8 +119,9 @@ def rate_sessions() -> dict[tuple, pd.DataFrame]:
     out = {}
     for key in SESSIONS:
         session_stops = stops[(stops[KEYS] == key).all(axis=1)]
-        experiences = session_cache.cached_port_experiences(
-            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
+        experiences = prepared_port_experiences(
+            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC"),
+            visit_end=session_cache.VISIT_END,
         )
         bins = select_analyzed_events(
             visit_timebins(

@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM
 from continuum_swr_replay.runs.io import files_sha256
@@ -86,7 +86,7 @@ def test_the_run_writes_its_statistics_over_the_bouts_in_visits_and_its_provenan
     monkeypatch.setattr(
         splitter,
         "well_visit_times",
-        lambda epoch_id: (np.array([VISIT[0]]), np.array([VISIT[1]])),
+        lambda epoch_id, **_: (np.array([VISIT[0]]), np.array([VISIT[1]])),
     )
     entry = behavioral_context_cache_path({"session_id": EPOCH})
     entry.parent.mkdir(parents=True)
@@ -122,7 +122,7 @@ def test_the_run_writes_its_statistics_over_the_bouts_in_visits_and_its_provenan
     provenance = json.loads(
         (run_dir / f"{NL_BOUTS_BY_SWR_STEM}.provenance.json").read_text()
     )
-    assert provenance["subset"] == ANALYZED_SUBSET
+    assert provenance["subset"] == analyzed_subset()
     assert provenance["epochs"] == [EPOCH]
     assert provenance["session_cache"]["sha256"] == files_sha256([entry])
     counts = {

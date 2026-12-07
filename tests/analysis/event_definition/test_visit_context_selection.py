@@ -130,11 +130,11 @@ def test_select_events_in_refuses_a_table_without_event_id():
 
 def test_an_output_not_made_over_the_subset_is_named():
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
+        analyzed_subset,
         subset_staleness,
     )
 
-    assert subset_staleness({"subset": ANALYZED_SUBSET}, "out") is None
+    assert subset_staleness({"subset": analyzed_subset()}, "out") is None
     for manifest in ({}, {"subset": "every event"}):
         note = subset_staleness(manifest, "out")
         assert note.startswith("out was not made over")
@@ -205,6 +205,7 @@ def test_an_output_made_without_the_cap_is_stale():
     from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         ANALYZED_SUBSET,
+        analyzed_subset,
         subset_staleness,
     )
 
@@ -212,7 +213,25 @@ def test_an_output_made_without_the_cap_is_stale():
     assert f"{VISIT_TIME_CAP_S:g} s after" in ANALYZED_SUBSET
     note = subset_staleness({"subset": SUBSET_BEFORE_THE_CAP}, "an old output")
     assert note is not None and "no later than the cap" in note
-    assert subset_staleness({"subset": ANALYZED_SUBSET}, "a new output") is None
+    assert subset_staleness({"subset": analyzed_subset()}, "a new output") is None
+
+
+def test_an_output_made_with_the_other_visit_end_is_stale(monkeypatch):
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+        analyzed_subset,
+        subset_staleness,
+    )
+
+    made_with_the_nose_end = {"subset": analyzed_subset()}
+    assert subset_staleness({"subset": ANALYZED_SUBSET}, "a capped output") is not None
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    assert analyzed_subset().endswith("a visit ends at its final beam break")
+    note = subset_staleness(made_with_the_nose_end, "out")
+    assert note is not None and "the visit ending at the setting's end" in note
 
 
 def test_the_analyzed_events_are_the_labeled_ones_up_to_the_cap():

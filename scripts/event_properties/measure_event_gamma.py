@@ -54,7 +54,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -132,7 +132,7 @@ def epoch_gamma(
     grid_time, _ = inventory_run.speed_trace(dot)
     in_visit = in_analyzed_visit_time(
         grid_time,
-        *well_visit_times(identifier),
+        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(identifier),
     )
     columns, reference, on_grid = epoch_gamma_measures(

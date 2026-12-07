@@ -37,7 +37,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.constants import (
     STARTS_IN_WELL_VISIT,
     VISIT_CONTEXTS,
@@ -147,27 +147,30 @@ ANALYZED_SUBSET = (
     f"and no later than {VISIT_TIME_CAP_S:g} s after the first poke-in (an SWR "
     "counts when its first sample is inside)"
 )
-"""What an output made over the analyses' one subset records as its ``subset``
-(in its manifest) while no analysis-exclusion run is pinned, so a reader can
-refuse or mark pending one made otherwise; :func:`analyzed_subset` is the text
-for the active analysis exclusions of a pinned run."""
+"""The analyses' one subset, the start of what an output made over it records as
+its ``subset`` (in its manifest; :func:`analyzed_subset`), so a reader can
+refuse or mark pending one made otherwise."""
 
 
 def analyzed_subset(active_exclusions: Sequence[str] | None = None) -> str:
     """What an output made over the analyses' subset records as its ``subset``.
 
-    :data:`ANALYZED_SUBSET`, and, while an analysis-exclusion run is pinned
-    (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the active reasons it leaves
-    out (``analysis_exclusions.active_reasons`` of ``active_exclusions``; None:
-    the default set), so an output records what it excluded.
+    :data:`ANALYZED_SUBSET`; which end defines a visit (the setting
+    ``session_cache.VISIT_END``, read now); and, while an analysis-exclusion
+    run is pinned (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the active
+    reasons it leaves out (``analysis_exclusions.active_reasons`` of
+    ``active_exclusions``; None: the default set), so an output records what
+    it excluded.
     """
+    visit_end = session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]
+    subset = f"{ANALYZED_SUBSET}; {visit_end}"
     run = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
     if run is None:
-        return ANALYZED_SUBSET
+        return subset
     active = analysis_exclusions.active_reasons(active_exclusions)
     named = ", ".join(active) if active else "none"
     return (
-        f"{ANALYZED_SUBSET}; leaving out the rows and time that carry an active "
+        f"{subset}; leaving out the rows and time that carry an active "
         f"analysis exclusion of run {run} ({named})"
     )
 
@@ -175,9 +178,9 @@ def analyzed_subset(active_exclusions: Sequence[str] | None = None) -> str:
 def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
     """Why an output is not over the analyses' subset, or None.
 
-    An output made over the subset records :data:`ANALYZED_SUBSET` as its
-    ``subset``; one recording another or none was made over other events or
-    other time. The events summary marks the values read from such an output
+    An output made over the subset records :func:`analyzed_subset` as its
+    ``subset``; one recording another or none was made over other events,
+    other time or visits with the other end. The events summary marks the values read from such an output
     pending; a figure refuses it.
 
     Parameters
@@ -191,7 +194,8 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
         return (
             f"{what} was not made over the analyzed events and time (those that "
             "start inside a well visit, no later than the cap after its first "
-            "poke-in); rerun it before citing"
+            "poke-in, the visit ending at the setting's end); rerun it before "
+            "citing"
         )
     return None
 

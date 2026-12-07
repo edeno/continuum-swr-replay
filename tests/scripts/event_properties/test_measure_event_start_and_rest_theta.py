@@ -18,7 +18,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_properties import start_and_rest_theta
 from continuum_swr_replay.decoding.files import decode_paths
@@ -66,7 +66,7 @@ def stored(processed_data_root, monkeypatch) -> str:
     monkeypatch.setattr(
         script,
         "well_visit_times",
-        lambda identifier: (np.array([-1.0]), np.array([1.0])),
+        lambda identifier, **_: (np.array([-1.0]), np.array([1.0])),
     )
     monkeypatch.setattr(
         start_and_rest_theta,
@@ -122,7 +122,7 @@ def test_the_rest_windows_are_drawn_inside_the_epochs_well_visits(stored, monkey
     monkeypatch.setattr(
         script,
         "well_visit_times",
-        lambda identifier: (np.array([-1.0]), np.array([-0.5])),
+        lambda identifier, **_: (np.array([-1.0]), np.array([-0.5])),
     )
     table = script.measure_epoch((IDENTIFIER, stored, EVENTS, 4))
     assert table.rest_windows.eq(0).all()
@@ -176,7 +176,7 @@ def test_main_writes_every_epoch_and_the_manifest(
     measured = pd.read_parquet(folder / f"{IDENTIFIER}.parquet")
     assert measured.event_id.tolist() == ["e1", "e2"]
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == ANALYZED_SUBSET
+    assert manifest["subset"] == analyzed_subset()
     assert manifest["n_epochs"] == 1
     assert manifest["epochs"] == [IDENTIFIER]
     assert manifest["n_windows"] == 4

@@ -35,7 +35,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -91,7 +91,7 @@ def epoch_windows(run_dir: Path, epoch_id: str) -> tuple[pd.DataFrame, dict[str,
     )
     kept = calibration_windows_in_well_visits(
         windows,
-        *well_visit_times(epoch_id),
+        *well_visit_times(epoch_id, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(epoch_id),
     )
     n_immobile = int(

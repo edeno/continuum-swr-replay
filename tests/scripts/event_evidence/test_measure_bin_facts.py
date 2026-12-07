@@ -39,7 +39,7 @@ def folders(tmp_path, monkeypatch):
     restriction.mkdir()
     output = tmp_path / "out"
     output.mkdir()
-    monkeypatch.setattr(runner, "well_visit_times", lambda epoch_id: VISITS)
+    monkeypatch.setattr(runner, "well_visit_times", lambda epoch_id, **_: VISITS)
     (tmp_path / "cache.pkl").write_bytes(b"x")
 
     def epoch_inputs(epoch_id, data_dir, *, detector):

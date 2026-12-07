@@ -33,7 +33,7 @@ import pytest
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
 from continuum_swr_replay.analysis.event_definition import cohort_selection, swr_source
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_evidence import (
     heldout_runs,
@@ -321,11 +321,11 @@ class _Run:
         entries = write_session_cache_entries(EPOCHS)
         assert entries
         fresh = {
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "session_cache": session_cache_record(EPOCHS),
             "event_table": {"sha256": "current"},
             "event_participation": {"sha256": "participation"},
-            "settings": {"subset": ANALYZED_SUBSET},
+            "settings": {"subset": analyzed_subset()},
             "tetrode_holdout": {"sha256": "current"},
             "nonlocal_restriction": {"sha256": "current"},
             "bin_facts": {"sha256": "current"},
@@ -558,7 +558,7 @@ class _Run:
                     EPOCHS, {"status": "ok", "decode": {"sha256": DECODE}}
                 )
             },
-            "well_visit_times": lambda identifier: VISITS[identifier],
+            "well_visit_times": lambda identifier, **_: VISITS[identifier],
             "file_record": lambda path, root, *args: {"sha256": "current"},
             "files_record": lambda *args: {"sha256": "files"},
             "files_sha256": lambda paths: "participation",
@@ -976,7 +976,7 @@ def test_a_table_whose_labels_disagree_with_the_visits_is_refused(
     visits_by = dict(VISITS)
     visits_by["cd1_e1_HPC"] = (np.array([0.0]), np.array([60.0]))
     monkeypatch.setattr(
-        builder, "well_visit_times", lambda identifier: visits_by[identifier]
+        builder, "well_visit_times", lambda identifier, **_: visits_by[identifier]
     )
     with pytest.raises(ValueError, match="1 of 14 events' visit_context disagrees"):
         run.summarize()

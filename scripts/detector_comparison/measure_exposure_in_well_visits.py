@@ -35,6 +35,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -93,7 +94,11 @@ def _epoch(job: tuple[str, str, Path]) -> dict[str, Any]:
         for name in ("observations", "set_aside", "counts")
     )
     exposure_s, in_visit_s = exposure_in_well_visits(
-        observations, set_aside, time, speed, *well_visit_times(identifier)
+        observations,
+        set_aside,
+        time,
+        speed,
+        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
     )
     (stored_s,) = counts.loc[counts["detector"] == STATE_SPACE, "exposure_s"]
     if not np.isclose(exposure_s, stored_s, rtol=0.0, atol=EXPOSURE_ATOL_S):

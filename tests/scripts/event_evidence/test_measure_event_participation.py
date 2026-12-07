@@ -15,7 +15,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_evidence import per_event_run
 from continuum_swr_replay.analysis.event_evidence.participation import CONTROL_RULE
@@ -83,7 +83,7 @@ def epoch_inputs(processed_data_root, monkeypatch):
     monkeypatch.setattr(
         script, "immobile_analyzed_bins", lambda frame: np.ones(len(frame), bool)
     )
-    monkeypatch.setattr(script, "well_visit_times", lambda identifier: VISITS)
+    monkeypatch.setattr(script, "well_visit_times", lambda identifier, **_: VISITS)
     monkeypatch.setattr(
         script, "load_spike_times", lambda identifier: [TIME[::3], TIME[1::7]]
     )
@@ -116,7 +116,7 @@ def test_the_controls_lie_inside_a_visit_and_the_events_without_one_are_counted(
     # the 51-bin event has no window inside the visit; Local rest anywhere had one
     assert record["n_without_control"] == {"SWR": 0, "no SWR": 1}
     assert record["n_without_control_any_local_rest"] == {"SWR": 0, "no SWR": 0}
-    assert manifest["settings"]["subset"] == ANALYZED_SUBSET
+    assert manifest["settings"]["subset"] == analyzed_subset()
     assert manifest["settings"]["control_rule"] == CONTROL_RULE
     assert manifest["inputs"]["event_table"]["sha256"] == event_table_sha256
     assert manifest["inputs"]["session_cache"]["sha256"] == files_sha256(entries)

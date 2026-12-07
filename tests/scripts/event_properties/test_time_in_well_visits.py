@@ -58,7 +58,7 @@ def one_visit(monkeypatch):
         monkeypatch.setattr(
             script,
             "well_visit_times",
-            lambda identifier: (np.array([0.0]), np.array([0.012])),
+            lambda identifier, **_: (np.array([0.0]), np.array([0.012])),
         )
 
 

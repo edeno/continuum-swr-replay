@@ -48,6 +48,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -105,7 +106,7 @@ def label_epoch(run_dir: Path, epoch_id: str, decode_dir: Path) -> pd.DataFrame:
         return mark_bouts_in_well_visits(
             labeled,
             frame.index.to_numpy(dtype=float),
-            *well_visit_times(epoch_id),
+            *well_visit_times(epoch_id, visit_end=session_cache.VISIT_END),
             exclusions=active_epoch_exclusions(epoch_id),
         )
     except ValueError as exc:

@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
@@ -183,9 +184,12 @@ def _validate_trial_experience_alignment(
             "trial patch-switch labels disagree with the physical-poke sequence"
         )
 
+    # The trials are made on each visit's final beam break, whichever end
+    # defines the visits.
+    final_beam_breaks = session_cache.final_beam_break_times(experiences)
     departure_times = prepared["movement_start_time"].to_numpy(dtype=float)
     if not np.isclose(
-        float(initial["departure_time"]),
+        float(final_beam_breaks[0]),
         departure_times[0],
         rtol=0.0,
         atol=0.0,
@@ -194,7 +198,7 @@ def _validate_trial_experience_alignment(
             "initial port departure does not match first movement departure"
         )
     if not np.allclose(
-        destinations["departure_time"].to_numpy(dtype=float),
+        final_beam_breaks[1:],
         prepared["end_time"].to_numpy(dtype=float),
         rtol=0.0,
         atol=0.0,

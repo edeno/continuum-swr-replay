@@ -25,6 +25,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -75,7 +76,7 @@ def _epoch(
         inventory_run.decode_path(identifier), expected_sha256
     )
     animal, day, epoch = (dot[c].iloc[0] for c in ("animal", "day", "epoch"))
-    visits = well_visit_times(identifier)
+    visits = well_visit_times(identifier, visit_end=session_cache.VISIT_END)
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
         *visits,

@@ -46,6 +46,7 @@ import argparse
 import time as clock
 from pathlib import Path
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -103,7 +104,7 @@ def run_epoch(
     """
     started = clock.time()
     epoch = epoch_inputs(epoch_id, data_dir, detector=False)
-    visits = well_visit_times(epoch_id)
+    visits = well_visit_times(epoch_id, visit_end=session_cache.VISIT_END)
     table = bin_facts(
         epoch.time,
         epoch.loaded["spike_times"],

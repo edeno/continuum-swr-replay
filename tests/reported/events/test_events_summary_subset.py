@@ -9,7 +9,7 @@ import pytest
 
 from continuum_swr_replay.analysis.constants import VISIT_CONTEXTS
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
     subset_staleness,
@@ -111,7 +111,7 @@ def test_summary_reads_the_selected_events(monkeypatch):
 
 
 def test_an_output_not_made_over_the_subset_is_pending():
-    assert subset_staleness({"subset": ANALYZED_SUBSET}, "out") is None
+    assert subset_staleness({"subset": analyzed_subset()}, "out") is None
     assert "rerun it" in subset_staleness({}, "out")
     assert "rerun it" in subset_staleness({"subset": "every event"}, "out")
 

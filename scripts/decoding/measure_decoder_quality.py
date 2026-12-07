@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -79,7 +80,7 @@ def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     identifier = epoch_identifier_of(path, data_over_time_suffix())
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
-        *well_visit_times(identifier),
+        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
         exclusions=active_epoch_exclusions(identifier),
     )
     epoch = {"epoch_id": identifier, "decode_sha256": sha256}

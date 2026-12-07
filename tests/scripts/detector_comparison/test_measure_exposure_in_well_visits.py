@@ -16,7 +16,7 @@ from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison impor
     exposure_in_well_visits,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.paths import (
     EXPOSURE_IN_VISITS_DIR,
@@ -94,7 +94,7 @@ def stubbed(processed_data_root, monkeypatch):
     monkeypatch.setattr(
         script,
         "well_visit_times",
-        lambda identifier: (np.array([20.0]), np.array([70.0])),
+        lambda identifier, **_: (np.array([20.0]), np.array([70.0])),
     )
     monkeypatch.setattr(script, "ProcessPoolExecutor", ThreadPoolExecutor)
     analyze(monkeypatch, [EPOCH])
@@ -114,7 +114,7 @@ def test_main_writes_the_exposure_inside_the_visits_and_the_manifest(stubbed):
     # still 20 to 30 s and 60 to 70 s inside the visit
     assert row.exposure_in_visit_s == pytest.approx(20.0, abs=0.01)
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == ANALYZED_SUBSET
+    assert manifest["subset"] == analyzed_subset()
     assert manifest["session_cache"]["sha256"] == files_sha256(entries)
     assert manifest["inventory_run"] == "inv1"
     assert manifest["n_epochs"] == 1
