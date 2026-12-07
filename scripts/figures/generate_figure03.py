@@ -137,70 +137,41 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import matplotlib.transforms as mtransforms
-import numpy as np
-import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    read_swr_table,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    output_staleness,
-    select_visit_context,
-)
-from continuum_swr_replay.analysis.event_properties.content_along_arms import (
-    content_density_along_arms,
-    content_place_shares,
-    even_content,
-    leaf_and_trunk_profiles,
-    log2_density_against_even,
-    place_share_statistics,
-)
-from continuum_swr_replay.analysis.event_properties.content_runs import (
-    content_mass_along_arms,
-)
-from continuum_swr_replay.analysis.event_properties.event_speed import (
-    with_event_speed,
-)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
-    AT_WELL_CM,
-    animal_class_medians,
-    class_medians,
-    content_distance_distribution,
-    property_distribution,
     state_composition_statistics,
 )
-from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.paths import default_inputs, processed_data_dir
+from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.content_along_arms_panels import (
-    N_SEGMENTS,
-    draw_content_distance,
-    draw_density_tracks,
-    draw_profiles,
-    label_track,
+    draw_track_row,
 )
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
 )
+from continuum_swr_replay.visualization.event_property_panels import (
+    draw_cumulative,
+    draw_histogram,
+    draw_state_composition,
+    median_key,
+)
+from continuum_swr_replay.visualization.events_figure_inputs import (
+    read_figure03_content_inputs,
+    read_figure03_inputs,
+)
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_checked,
 )
-from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
-from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
-    SMALL_SIZE,
     check_placement,
     set_publication_style,
 )
@@ -211,302 +182,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     WIDTH,
     draw_kind_legend,
     events_in_table,
-    set_title,
 )
-
-# Panels a, b, c: (column, x label, scale, bin edges, x ticks). A tick at an
-# end of the axis that starts with ≤ or ≥ says its bin also holds the events
-# beyond the axis; an end without one holds none (``draw_histogram`` checks).
-HISTOGRAMS = {
-    "duration": (
-        "event_duration_s", "Duration (ms)", 1e3,
-        np.arange(0, 401, 8), {0: "0", 200: "200", 400: "≥400"},
-    ),
-    "extent": (
-        "spatial_extent_cm", "Spatial extent (cm)", 1.0,
-        np.linspace(0, 240, 41), {0: "0", 100: "100", 200: "200"},
-    ),
-    "speed": (
-        "map_line_fit_speed_cm_s", "Replay speed (cm/s)", 1.0,
-        np.arange(0, 1501, 50),
-        {0: "0", 500: "500", 1000: "1000", 1500: "≥1500"},
-    ),
-}  # fmt: skip
-
-
-# ---------------------------------------------------------------------------
-# Inputs
-# ---------------------------------------------------------------------------
-
-
-def read_inputs(reading: DraftReading | None = None) -> dict:
-    """The events that start inside a well visit and their speeds (panels a
-    to d), read by ``reading`` (``draft_inputs.DraftReading``; in full by
-    default).
-
-    In full, the event table and the speed folder must hold the epoch
-    register's analyzed epochs and the speed run must be current
-    (``cohort_selection.output_staleness``, as the events summary checks it);
-    a draft reads the events of those epochs and their speed files only, and
-    keeps why the run is stale, if it is.
-    """
-    reading = reading or DraftReading()
-    inputs = default_inputs()
-    events = select_visit_context(
-        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
-    )
-    speed_paths = reading.files(inputs.event_speed)
-    # the speed run's manifest, as the events summary checks it
-    reading.stale(
-        output_staleness(
-            inputs.event_speed, event_table_sha256=sha256_file(inputs.event_table)
-        )
-    )
-    return {"events": with_event_speed(events, speed_paths)}
-
-
-# The track drawn in panel e: one epoch's track graph (every epoch's arms run
-# the same way, ``content_along_arms.check_arm_orientation``).
-TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
-
-
-def read_content_inputs(reading: DraftReading | None = None) -> dict:
-    """Panels e to g's inputs, over the events that start inside a well visit:
-    the events' content time at each place, their content's distance from the
-    animal and the track drawn in e, each kind's number of events in the event
-    table (the legend's), and what was read (``"record"``); read by
-    ``reading`` (``draft_inputs.DraftReading``; in full by default).
-
-    In full, the event table and the content-mass folder must hold the epoch
-    register's analyzed epochs and the content-mass run must be made from the
-    current event table (``cohort_selection.output_staleness``, as the events
-    summary checks it); a draft reads the events of those epochs and their
-    content-mass files only, and keeps why the run is stale, if it is.
-    """
-    reading = reading or DraftReading()
-    inputs = default_inputs()
-    events = select_visit_context(
-        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
-    )
-    folder = inputs.content_mass_along_arms
-    mass_paths = reading.files(folder)
-    event_table_sha256 = sha256_file(inputs.event_table)
-    # the content-mass run's manifest, as the events summary checks it
-    reading.stale(
-        output_staleness(folder, event_table_sha256=event_table_sha256, subset=False)
-    )
-    along = content_mass_along_arms(events, mass_paths)
-    # panel g: the selected events, as the events summary reads them
-    distance = content_distance_distribution(events)
-    density = content_density_along_arms(along, N_SEGMENTS)
-    even = even_content(along, AT_WELL_CM)
-    track = decode_paths(TRACK_EPOCH, processed_data_dir()).environment
-    env = pd.read_pickle(track)
-    record = {
-        "inputs": [inputs.event_table, folder, track],
-        "details": {"track_epoch": TRACK_EPOCH},
-    }
-    return {
-        "record": record,
-        "events_by_kind": events_in_table(events),
-        "distance": distance,
-        "place_shares": place_share_statistics(content_place_shares(along))["means"],
-        "profiles": leaf_and_trunk_profiles(density),
-        "animal_profiles": leaf_and_trunk_profiles(
-            content_density_along_arms(along, N_SEGMENTS, by_animal=True)
-        ),
-        "even": even,
-        "against_even": log2_density_against_even(density, even["density_per_cm"]),
-        "track_graph": env.track_graph,
-        "edge_order": [tuple(edge) for edge in env.edge_order],
-    }
-
-
-# ---------------------------------------------------------------------------
-# Panels
-# ---------------------------------------------------------------------------
-
-
-def draw_histogram(ax, events: pd.DataFrame, key: str) -> None:
-    """A property's distribution for each kind, % of the kind's events per bin
-    (the mean over animals of each animal's percent, itself the mean over its
-    epochs: ``event_statistics.property_distribution``), with each kind's
-    median (triangle: the mean of the animals' medians) and, under it, each
-    animal's (ticks).
-
-    The events beyond an end of the axis are counted in its end bin, whose tick
-    then says so (≤ or ≥). An event beyond an end that is not marked raises, and
-    so does an event without a value: the caption's n is every event.
-    """
-    column, label, scale, edges, ticks = HISTOGRAMS[key]
-    if events[column].isna().any():
-        raise ValueError(f"{label}: an event has no value")
-    medians = class_medians(events, column)
-    animals = animal_class_medians(events, column)
-    marked_below = ticks.get(edges[0], "").startswith("≤")
-    marked_above = ticks.get(edges[-1], "").startswith("≥")
-    top = 0.0
-    values = scale * events[column]
-    below, above = (values < edges[0]).any(), (values > edges[-1]).any()
-    if (below and not marked_below) or (above and not marked_above):
-        raise ValueError(f"{label}: an event lies beyond the axis, unmarked")
-    percent = _mean_percent(
-        events.assign(**{column: values.clip(edges[0], edges[-1])}), column, edges
-    )
-    for name, color in EVENT_KINDS.values():
-        share = percent[name].to_numpy()
-        ax.stairs(share, edges, color=color, fill=True, alpha=0.25, lw=0)
-        ax.stairs(share, edges, color=color, lw=0.8)
-        top = max(top, share.max())
-    for (_, color), word in zip(EVENT_KINDS.values(), ("non_swr", "swr"), strict=True):
-        ax.plot(
-            scale * medians[f"median_{word}"], top * 1.19, marker="v", ms=3.5,
-            color=color, lw=0,
-        )  # fmt: skip
-        ax.vlines(scale * animals[word], top * 1.04, top * 1.12, color=color, lw=0.6)
-    ax.set_xlim(edges[0], edges[-1])
-    ax.set_ylim(0, top * 1.26)
-    ax.set_xlabel(label)
-    ax.set_xticks(list(ticks), list(ticks.values()))
-
-
-#: The key of the marks above a, b and c's histograms (``draw_histogram``:
-#: the triangle is the mean over the animals of each animal's median, the
-#: ticks each animal's median), written once, in the strip of the kinds'
-#: legend at the figure's right, where it covers no data.
-MEDIAN_KEY = (("v", "mean of the animals' medians"), ("|", "each animal's median"))
-
-
-#: The least gap (pt) between the kinds' legend and :data:`MEDIAN_KEY`.
-MEDIAN_KEY_GAP_PT = 8.0
-
-
-def median_key(fig, kinds) -> None:
-    """:data:`MEDIAN_KEY` in the reference gray, right aligned at the
-    panels' right edge, centered on the height of the kinds' legend
-    ``kinds``; the kinds' legend, its numbers of events making it long, moved
-    left along its row as far as it must be to stay
-    :data:`MEDIAN_KEY_GAP_PT` from the key (its height and its gap to the
-    panels kept)."""
-    handles = [
-        Line2D([], [], ls="none", marker=marker, ms=3.5, mew=0.8 if marker == "|" else 0,
-               color=REFERENCE_COLOR)
-        for marker, _ in MEDIAN_KEY
-    ]  # fmt: skip
-    to_figure = fig.transFigure.inverted()
-    box = kinds.get_window_extent().transformed(to_figure)
-    key = fig.legend(
-        handles, [label for _, label in MEDIAN_KEY], loc="center right",
-        bbox_to_anchor=(RIGHT, (box.y0 + box.y1) / 2), ncol=2, frameon=False,
-        fontsize=SMALL_SIZE, handlelength=0.8, handletextpad=0.4,
-        columnspacing=1.0, borderaxespad=0.0, borderpad=0.0,
-    )  # fmt: skip
-    fig.draw_without_rendering()
-    key_left = key.get_window_extent().transformed(to_figure).x0
-    over = box.x1 + MEDIAN_KEY_GAP_PT / 72 / fig.get_figwidth() - key_left
-    if over > 0:
-        anchor = kinds.get_bbox_to_anchor().transformed(to_figure)
-        kinds.set_bbox_to_anchor((anchor.x0 - over, anchor.y0), fig.transFigure)
-
-
-def _mean_percent(events: pd.DataFrame, column: str, edges) -> pd.DataFrame:
-    """Each kind's percent of its events in each bin, the mean over animals of
-    each animal's (``event_statistics.property_distribution``): one column per
-    kind's name, one row per bin in the order of ``edges``."""
-    distribution = property_distribution(events, column, np.asarray(edges))
-    return pd.DataFrame(
-        {
-            name: animal_mean(
-                distribution[distribution["group"] == group], "bin_low", "percent"
-            ).to_numpy()
-            for group, name in GROUP_NAMES.items()
-        }
-    )
-
-
-def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
-    """The share of each kind's events at or below each value, on the
-    histogram's axis: the mean over animals of each animal's share (the mean
-    over its epochs), from bins a 300th of the axis wide. What a curve lacks
-    of 100 % at the end of the axis is the share of events beyond it (the
-    histogram's end bin)."""
-    column, label, scale, edges, ticks = HISTOGRAMS[key]
-    if events[column].isna().any():
-        raise ValueError(f"{label}: an event has no value")
-    grid = np.linspace(edges[0], edges[-1], 301)
-    # an event below the axis counts from its start; one above it in no bin
-    percent = _mean_percent(
-        events.assign(**{column: (scale * events[column]).clip(lower=edges[0])}),
-        column,
-        grid,
-    )
-    for name, color in EVENT_KINDS.values():
-        ax.plot(grid[1:], percent[name].cumsum(), color=color, lw=0.8)
-    ax.set_xlim(edges[0], edges[-1])
-    ax.set_ylim(0, 100)
-    ax.set_yticks([0, 50, 100])
-    ax.set_xlabel(label)
-    ax.set_xticks(list(ticks), list(ticks.values()))
-
-
-def draw_state_composition(ax, statistics: pd.DataFrame) -> None:
-    """Panel d: the mean probability of the Continuous and of the Fragmented
-    state over an event's time bins (not time classified into a state; the two
-    do not sum to 100, the rest being the Local and No-Spike states).
-
-    Bars are the animals' mean, dots the animals
-    (``event_statistics.state_composition_statistics``).
-    """
-    for g, (is_swr, (_, color)) in enumerate(EVENT_KINDS.items()):
-        row = statistics.loc["SWR" if is_swr else "no SWR"]  # the statistic's names
-        for x, state in enumerate(("continuous", "fragmented")):
-            position = x + (g - 0.5) * 0.36
-            ax.bar(position, 100 * row[f"{state}_animal_mean"], width=0.34, color=color)
-            animals = 100 * row[f"{state}_animals"]
-            ax.scatter(
-                position + np.linspace(-0.08, 0.08, len(animals)), animals, s=3,
-                color="k", lw=0, zorder=3,
-            )  # fmt: skip
-    ax.set_xticks([0, 1], ["Continuous", "Fragmented"], rotation=30, ha="right")
-    ax.set_xlim(-0.55, 1.55)
-    ax.set_ylim(0, 100)
-    ax.set_yticks([0, 50, 100])
-    ax.set_ylabel("Mean state\nprobability (%)")
-
-
-def draw_track_row(
-    fig: Figure, events: Mapping, top: float, bottom: float
-) -> dict[str, list[Axes]]:
-    """Panels e to g between the figure fractions ``top`` and ``bottom``: e, the track once per kind under one title, as
-    wide as f and g together; f, the arms; g, the distance. Returns each
-    letter's axes."""
-    # the columns' widths with the gap between them (a share of their mean)
-    columns_in = (RIGHT - LEFT) * fig.get_figwidth() / (1 + TRACK_WSPACE / 2)
-    grid = fig.add_gridspec(
-        1, 2, left=LEFT, right=RIGHT, top=top, bottom=bottom,
-        width_ratios=(TRACK_COLUMN_IN, columns_in - TRACK_COLUMN_IN),
-        wspace=TRACK_WSPACE,
-    )  # fmt: skip
-    ax_frame = fig.add_subplot(grid[0])
-    ax_frame.axis("off")
-    set_title(ax_frame, "Content time per cm, against even")
-    tracks_grid = grid[0].subgridspec(1, 2, wspace=0.1)
-    ax_tracks = [fig.add_subplot(tracks_grid[0]), fig.add_subplot(tracks_grid[1])]
-    draw_density_tracks(
-        ax_tracks, events["track_graph"], events["edge_order"], events["against_even"]
-    )
-    label_track(ax_tracks[0], events["track_graph"])
-    f_g_grid = grid[1].subgridspec(1, 2, width_ratios=F_G_WIDTHS, wspace=F_G_WSPACE)
-    ax_f = fig.add_subplot(f_g_grid[0])
-    draw_profiles(
-        ax_f, events["profiles"], events["place_shares"], events["even"],
-        events["animal_profiles"],
-        percent_text=lambda share: format_number(share, "pctnum"),
-    )  # fmt: skip
-    ax_g = fig.add_subplot(f_g_grid[1])
-    draw_content_distance(ax_g, events["distance"])
-    return {"e": [ax_frame, *ax_tracks], "f": [ax_f], "g": [ax_g]}
-
 
 #: The gap (in) kept between panel e's drawn content and f's y label.
 E_F_GAP_IN = 0.25
@@ -570,12 +246,6 @@ UPPER_HEIGHT, ROW_GAP, TRACK_HEIGHT = 1.2, 0.8, 1.5
 #: The first row's panels' widths (two stacked axes in c, four bars in d) and
 #: their gap (a share of a panel's width).
 UPPER_WIDTHS, UPPER_GAP = (1.1, 1.0, 1.3, 0.72), 0.72
-#: The second row: e (two tracks) :data:`TRACK_COLUMN_IN` wide (in; the width
-#: it had at the former 6.5 in page, as wide as f and g together there: the
-#: tracks keep their size, and the full width's added room goes to f and g),
-#: f the wider of f and g; the gaps (shares of a panel's width).
-TRACK_COLUMN_IN, TRACK_WSPACE = 2.705, 0.15
-F_G_WIDTHS, F_G_WSPACE = (1.5, 1.0), 0.6
 #: Where e's drawn content starts (in from the figure's left edge): room for
 #: its letter at the letters' distance (``panel_layout.LETTER_LEFT_PT``).
 TRACK_LEFT_IN = 0.2
@@ -587,8 +257,8 @@ LETTER_COLUMNS = ("ae",)
 
 
 def generate_figure(inputs: Mapping, content: Mapping) -> Figure:
-    """Build Figure 3 from :func:`read_inputs` (panels a to d) and
-    :func:`read_content_inputs` (e to g): the first row, the track row under
+    """Build Figure 3 from ``events_figure_inputs.read_figure03_inputs`` (panels a to d) and
+    ``events_figure_inputs.read_figure03_content_inputs`` (e to g): the first row, the track row under
     it (e's content from :data:`TRACK_LEFT_IN`), its saved width fitted to
     the journal's full width (``panel_layout.fit_full_width``, e's content
     placed again at each width), its letters placed, its placement checked
@@ -631,7 +301,11 @@ def generate_figure(inputs: Mapping, content: Mapping) -> Figure:
     ax_c_cumulative.set_ylabel("% events\nat or below")
 
     track = draw_track_row(
-        fig, content, (BOTTOM + TRACK_HEIGHT) / height, BOTTOM / height
+        fig,
+        content,
+        (BOTTOM + TRACK_HEIGHT) / height,
+        BOTTOM / height,
+        percent_text=lambda share: format_number(share, "pctnum"),
     )
     fit_full_width(
         fig,
@@ -669,8 +343,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     reading = DraftReading(args.draft)
-    inputs = read_inputs(reading)
-    content = read_content_inputs(reading)
+    inputs = read_figure03_inputs(reading)
+    content = read_figure03_content_inputs(reading)
     # the commit is read before the figure's own files are overwritten
     record = figure_record(
         "figure03",

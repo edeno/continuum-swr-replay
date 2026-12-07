@@ -6,7 +6,9 @@ from __future__ import annotations
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import pytest
@@ -26,11 +28,13 @@ from continuum_swr_replay.tables.io import write_table
 from continuum_swr_replay.visualization import draft_inputs
 from continuum_swr_replay.visualization import events_figure_inputs as inputs_module
 from continuum_swr_replay.visualization.draft_inputs import (
+    DraftReading,
     analyzed_rows,
     refuse_stale_panel,
 )
 from continuum_swr_replay.visualization.events_figure_inputs import SUPP_FIGURE02
 from tests.support._figure02_tables import figure02_events
+from tests.support._figure03_tables import figure03_state_events
 from tests.support._tetrode_holdout_tables import run_table
 
 SUPP_FIGURE02_LETTERS = dict(
@@ -1038,3 +1042,311 @@ def test_an_error_of_the_decode_read_is_not_refused_as_panel_a(monkeypatch):
     monkeypatch.setattr(inputs_module, "read_example_decode", bad_decode)
     with pytest.raises(ValueError, match="^the decode frame is off contract$"):
         inputs_module.read_session("wilbur20210329_.nwb", "02_r1", "a")
+
+
+# ---------------------------------------------------------------------------
+# Figure 3
+# ---------------------------------------------------------------------------
+
+
+def _speed_inputs(monkeypatch, tmp_path):
+    """Events of eight epochs (two animals, two days, two epochs), a speed
+    file for each in one folder, and a register that analyzes seven of them:
+    the folder holds an epoch more."""
+    events = figure03_state_events().assign(
+        epoch=lambda e: np.where(e.index % 4 < 2, "e1", "e2")
+    )
+    events["event_id"] = [f"ev{k}" for k in range(len(events))]
+    events["session_date"] = np.where(events.index % 3 == 0, "d2", "d1")
+    folder = tmp_path / "event_speed"
+    folder.mkdir()
+    ids = []
+    for (animal, date, epoch), rows in events.groupby(
+        ["animal", "session_date", "epoch"]
+    ):
+        epoch_id = f"{animal}{date}_{epoch}_HPC"
+        ids.append(epoch_id)
+        rows[["event_id", "map_line_fit_speed_cm_s"]].assign(
+            transport_slope_speed_cm_s=1.0
+        ).to_parquet(folder / f"{epoch_id}.parquet")
+    analyzed = sorted(ids)[:-1]
+    speeds = events.drop(columns="map_line_fit_speed_cm_s")
+    # the speed run was made from the current event table, over the subset
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+    )
+    from continuum_swr_replay.runs.io import sha256_file
+
+    (tmp_path / "events.parquet").write_bytes(b"the event table")
+    (folder / "manifest.json").write_text(
+        json.dumps(
+            {
+                "event_table": {"sha256": sha256_file(tmp_path / "events.parquet")},
+                "subset": ANALYZED_SUBSET,
+            }
+        )
+    )
+    monkeypatch.setattr(
+        inputs_module,
+        "default_inputs",
+        lambda: SimpleNamespace(
+            event_table=tmp_path / "events.parquet", event_speed=folder
+        ),
+    )
+    monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: speeds)
+    # every event starts in a visit
+    monkeypatch.setattr(inputs_module, "select_visit_context", lambda table: table)
+    _analyze(monkeypatch, analyzed)
+    return events, analyzed
+
+
+def _analyze(monkeypatch, analyzed):
+    """The register analyzes ``analyzed``."""
+    from continuum_swr_replay.data_loaders import epoch_register
+    from continuum_swr_replay.visualization import draft_inputs
+
+    for module in (epoch_register, draft_inputs):
+        monkeypatch.setattr(module, "analyzed_epoch_ids", lambda: analyzed)
+
+
+def test_without_draft_inputs_of_other_epochs_are_refused(monkeypatch, tmp_path):
+    _speed_inputs(monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match="holds 8 epochs, not the 7 analyzed ones"):
+        inputs_module.read_figure03_inputs()
+
+
+def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(monkeypatch, tmp_path):
+    """With --draft the events and the speed files of the register's epochs
+    only are read; the record names the mark's sentence and the epochs."""
+    from continuum_swr_replay.analysis.event_definition.swr_source import (
+        event_epoch_ids,
+    )
+
+    events, analyzed = _speed_inputs(monkeypatch, tmp_path)
+    reading = DraftReading(True)
+    inputs = inputs_module.read_figure03_inputs(reading)
+    kept = events[event_epoch_ids(events).isin(analyzed).to_numpy()]
+    assert sorted(inputs["events"]["event_id"]) == sorted(kept["event_id"])
+    assert len(kept) < len(events)
+    assert reading.stale_reasons == []
+    assert reading.details() == {
+        "draft_note": "Draft: event inputs made before the table rebuild "
+        "(the 7 analyzed epochs)",
+        "epochs_read": analyzed,
+    }
+    plt.close("all")
+
+
+def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
+    monkeypatch, tmp_path
+):
+    """The speed run's manifest is checked as the events summary checks it
+    (``cohort_selection.output_staleness``): made from another event table, it
+    is refused without --draft; a draft reads it and records why it is stale."""
+    events, analyzed = _speed_inputs(monkeypatch, tmp_path)
+    (tmp_path / "events.parquet").write_bytes(b"another event table")
+    # every epoch analyzed: the folder holds the cohort, only the run is stale
+    _analyze(
+        monkeypatch,
+        sorted(p.stem for p in (tmp_path / "event_speed").glob("*.parquet")),
+    )
+    with pytest.raises(ValueError, match="made from another event table.*--draft"):
+        inputs_module.read_figure03_inputs()
+    reading = DraftReading(True)
+    inputs_module.read_figure03_inputs(reading)
+    stale = reading.stale_reasons
+    assert len(stale) == 1 and "made from another event table" in stale[0]
+
+
+def test_without_draft_other_epochs_content_files_are_refused(monkeypatch, tmp_path):
+    """The content-mass folder holds an epoch the register does not analyze:
+    refused without --draft; with it, only the analyzed epochs' files are
+    handed to the reader."""
+    folder = tmp_path / "content_mass_along_arms"
+    folder.mkdir()
+    for epoch_id in ("ad1_e1_HPC", "ad1_e2_HPC", "bd1_e1_HPC"):
+        pd.DataFrame({"event_id": ["x"]}).to_parquet(folder / f"{epoch_id}.parquet")
+    events = pd.DataFrame(
+        {"animal": ["a", "a", "b"], "session_date": ["d1"] * 3,
+         "epoch": ["e1", "e2", "e1"], "is_swr": [True, False, True]}
+    )  # fmt: skip
+    monkeypatch.setattr(
+        inputs_module,
+        "default_inputs",
+        lambda: SimpleNamespace(
+            event_table=tmp_path / "e.parquet", content_mass_along_arms=folder
+        ),
+    )
+    monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: events)
+    # the content-mass run was made from the current event table
+    from continuum_swr_replay.runs.io import sha256_file
+
+    (tmp_path / "e.parquet").write_bytes(b"the event table")
+    (folder / "manifest.json").write_text(
+        json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
+    )
+    from continuum_swr_replay.data_loaders import epoch_register
+
+    monkeypatch.setattr(inputs_module, "select_visit_context", lambda table: table)
+    for module in (epoch_register, draft_inputs):
+        monkeypatch.setattr(
+            module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
+        )
+    with pytest.raises(ValueError, match="holds 3 epochs, not the 2 analyzed ones"):
+        inputs_module.read_figure03_content_inputs()
+    # the event table of the analyzed epochs: the folder's extra file is refused
+    monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: events.iloc[:2])
+    with pytest.raises(
+        ValueError, match=r"content_mass_along_arms/\*\.parquet holds 3 epochs"
+    ):
+        inputs_module.read_figure03_content_inputs()
+    monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: events)
+
+    class Read(Exception):
+        pass
+
+    def reader(selected, paths):
+        raise Read(sorted(p.name for p in paths), sorted(selected["animal"]))
+
+    monkeypatch.setattr(inputs_module, "content_mass_along_arms", reader)
+    with pytest.raises(Read) as read:
+        inputs_module.read_figure03_content_inputs(DraftReading(True))
+    assert read.value.args == (
+        ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
+        ["a", "a"],
+    )
+
+
+# ---------------------------------------------------------------------------
+# Figure 3 and Supplementary Figure S3: the events that start in a visit
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("read", "reader"),
+    [
+        ("read_figure03_inputs", "with_event_speed"),
+        ("read_figure03_content_inputs", "content_mass_along_arms"),
+        ("read_supp_figure03_inputs", "with_event_speed"),
+    ],
+)
+def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
+    monkeypatch, read, reader
+):
+    """An event between two visits is in the table and in no panel: the first
+    function given the events sees only those that start inside a visit."""
+    outside = figure02_events().iloc[[3]].assign(visit_context="after_visit_at_well")
+    table = pd.concat([figure02_events(), outside], ignore_index=True)
+    seen = []
+
+    class Read(Exception):
+        pass
+
+    def stop(events, *args):
+        seen.append(events)
+        raise Read
+
+    monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: table)
+    monkeypatch.setattr(inputs_module, reader, stop)
+    # the register analyzes the table's epochs, and each holds a file
+    from continuum_swr_replay.analysis.event_definition.swr_source import (
+        event_epoch_ids,
+    )
+    from continuum_swr_replay.data_loaders import epoch_register
+    from continuum_swr_replay.visualization import draft_inputs
+
+    epochs = sorted(set(event_epoch_ids(table)))
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
+    monkeypatch.setattr(
+        draft_inputs,
+        "analyzed_epoch_files",
+        lambda folder, pattern="*.parquet", draft=False: [folder] * len(epochs),
+    )
+    # (the stored runs' staleness is tested with each figure)
+    monkeypatch.setattr(inputs_module, "output_staleness", lambda *args, **kwargs: None)
+    monkeypatch.setattr(inputs_module, "sha256_file", lambda path: "0" * 64)
+    with pytest.raises(Read):
+        getattr(inputs_module, read)()
+    assert len(seen[0]) == len(table) - 1
+    assert set(seen[0]["visit_context"]) == {"in_visit"}
+
+
+@pytest.mark.parametrize("problem", ["subset", "session_cache"])
+def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
+    monkeypatch, tmp_path, processed_data_root, problem
+):
+    """Quiet rest is the rest inside a well visit: a gamma reference whose
+    manifest records another subset, or none, or another session cache's
+    visits than the current one, is refused."""
+    import dataclasses
+
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+    )
+    from tests.support._analyzed_epochs import analyze
+
+    analyze(monkeypatch, ["e"])
+    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
+    entry.parent.mkdir(parents=True)
+    entry.write_bytes(b"the visits")
+    current = session_cache.session_cache_record(["e"])
+    folder = tmp_path / "event_gamma"
+    folder.mkdir()
+    inputs = dataclasses.replace(inputs_module.default_inputs(), event_gamma=folder)
+    pd.DataFrame({"epoch_id": ["e"]}).to_parquet(folder / "reference.parquet")
+    monkeypatch.setattr(
+        inputs_module, "reference_medians", lambda table, signals: table
+    )
+
+    def record(**manifest):
+        (folder / "manifest.json").write_text(json.dumps(manifest))
+
+    manifest = {"subset": ANALYZED_SUBSET, "session_cache": current}
+    record(**{k: v for k, v in manifest.items() if k != problem})
+    note = "was not made over" if problem == "subset" else "records no session-cache"
+    with pytest.raises(ValueError, match=f"event_gamma.* {note}"):
+        inputs_module.read_gamma_levels(inputs)
+    # a draft accepts it and says why it is stale
+    reading = DraftReading(True)
+    levels = inputs_module.read_gamma_levels(inputs, reading)
+    assert levels["epoch_id"].tolist() == ["e"]
+    stale = reading.stale_reasons
+    assert len(stale) == 1 and note in stale[0]
+    record(**manifest)
+    reading = DraftReading()
+    levels = inputs_module.read_gamma_levels(inputs, reading)
+    assert levels["epoch_id"].tolist() == ["e"] and reading.stale_reasons == []
+    # a cache refreshed since the reference was made is refused too
+    entry.write_bytes(b"other visits")
+    with pytest.raises(ValueError, match="other well visits than the current"):
+        inputs_module.read_gamma_levels(inputs)
+
+
+def test_supp_figure03_examples_are_checked_against_the_event_table():
+    """Panel a's examples: three events with no SWR, then three with one, each
+    titled with its kind and duration and drawn over its own start and end; an
+    example missing from the table, or of the other kind, is refused."""
+    ids = [
+        *inputs_module.SUPP_FIGURE03_EXAMPLES[False],
+        *inputs_module.SUPP_FIGURE03_EXAMPLES[True],
+    ]
+    events = pd.DataFrame(
+        {
+            "event_id": ids,
+            "is_swr": [False] * 3 + [True] * 3,
+            "event_start_s": np.arange(6, dtype=float),
+            "event_duration_s": 0.05 + 0.01 * np.arange(6),
+        }
+    )
+    events["event_end_s"] = events["event_start_s"] + events["event_duration_s"]
+    windows = inputs_module.kind_example_windows(events)
+    assert list(windows) == [
+        "No SWR, 50 ms", "No SWR, 60 ms", "No SWR, 70 ms",
+        "SWR, 80 ms", "SWR, 90 ms", "SWR, 100 ms",
+    ]  # fmt: skip
+    assert windows["SWR, 80 ms"] == (3.0, 3.08)
+    with pytest.raises(AssertionError, match="matches 0 rows"):
+        inputs_module.kind_example_windows(events.iloc[1:])
+    with pytest.raises(AssertionError, match="not of its kind"):
+        inputs_module.kind_example_windows(events.assign(is_swr=True))

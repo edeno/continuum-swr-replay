@@ -47,6 +47,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
+    output_staleness,
     select_events_in,
     select_visit_context,
 )
@@ -73,19 +74,48 @@ from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
     holdout_statistics,
     window_scores,
 )
+from continuum_swr_replay.analysis.event_properties.content_along_arms import (
+    content_density_along_arms,
+    content_place_shares,
+    even_content,
+    leaf_and_trunk_profiles,
+    log2_density_against_even,
+    patch_content_shares,
+    patch_count_shares,
+    place_share_intervals,
+    place_share_statistics,
+    remote_well_share_by_extent,
+    start_end_shares,
+    well_count_shares,
+)
+from continuum_swr_replay.analysis.event_properties.content_runs import (
+    content_mass_along_arms,
+    content_mass_tables,
+    with_event_start_end,
+)
 from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
     read_checked,
+    read_gamma_trigger_windows,
     read_trigger_windows,
 )
+from continuum_swr_replay.analysis.event_properties.event_speed import (
+    with_event_speed,
+)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
+    AT_WELL_CM,
+    TRANSPORT_SPEED_BIN_EDGES_CM_S,
+    TRANSPORT_SPEED_COLUMN,
     boundary_offset_distribution,
     boundary_offsets,
     boundary_timing_statistics,
+    content_distance_distribution,
     hpd_distribution,
     overlap_class_animal_shares,
     overlap_class_statistics,
+    property_distribution,
     reference_medians,
 )
+from continuum_swr_replay.analysis.event_properties.gamma_power import GAMMA_BANDS
 from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
     animal_nonlocal_shares,
 )
@@ -106,6 +136,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     coverage_refusal,
     require_analyzed_epochs,
 )
+from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
@@ -120,6 +151,7 @@ from continuum_swr_replay.paths import (
     EventsInputs,
     default_inputs,
     event_features_root,
+    processed_data_dir,
 )
 from continuum_swr_replay.runs.io import (
     ok_epochs,
@@ -132,6 +164,9 @@ from continuum_swr_replay.runs.staleness import (
     event_table_staleness,
     read_output_manifest,
 )
+from continuum_swr_replay.visualization.content_along_arms_panels import (
+    N_SEGMENTS,
+)
 from continuum_swr_replay.visualization.draft_inputs import (
     DraftReading,
     analyzed_rows,
@@ -141,6 +176,9 @@ from continuum_swr_replay.visualization.draft_inputs import (
 )
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     SPLIT_LABELS,
+)
+from continuum_swr_replay.visualization.palettes import (
+    EVENT_KINDS,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
     events_in_table,
@@ -986,3 +1024,248 @@ def read_mua_states(folder: Path, letter: str, draft: bool = False) -> pd.DataFr
             )
         ) from error
     return state_distribution(counts, "mua")
+
+
+# ---------------------------------------------------------------------------
+# Figure 3
+# ---------------------------------------------------------------------------
+
+
+def read_figure03_inputs(reading: DraftReading | None = None) -> dict:
+    """The events that start inside a well visit and their speeds (panels a
+    to d), read by ``reading`` (``draft_inputs.DraftReading``; in full by
+    default).
+
+    In full, the event table and the speed folder must hold the epoch
+    register's analyzed epochs and the speed run must be current
+    (``cohort_selection.output_staleness``, as the events summary checks it);
+    a draft reads the events of those epochs and their speed files only, and
+    keeps why the run is stale, if it is.
+    """
+    reading = reading or DraftReading()
+    inputs = default_inputs()
+    events = select_visit_context(
+        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
+    )
+    speed_paths = reading.files(inputs.event_speed)
+    # the speed run's manifest, as the events summary checks it
+    reading.stale(
+        output_staleness(
+            inputs.event_speed, event_table_sha256=sha256_file(inputs.event_table)
+        )
+    )
+    return {"events": with_event_speed(events, speed_paths)}
+
+
+# The track drawn in panel e: one epoch's track graph (every epoch's arms run
+# the same way, ``content_along_arms.check_arm_orientation``).
+TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
+
+
+def read_figure03_content_inputs(reading: DraftReading | None = None) -> dict:
+    """Panels e to g's inputs, over the events that start inside a well visit:
+    the events' content time at each place, their content's distance from the
+    animal and the track drawn in e, each kind's number of events in the event
+    table (the legend's), and what was read (``"record"``); read by
+    ``reading`` (``draft_inputs.DraftReading``; in full by default).
+
+    In full, the event table and the content-mass folder must hold the epoch
+    register's analyzed epochs and the content-mass run must be made from the
+    current event table (``cohort_selection.output_staleness``, as the events
+    summary checks it); a draft reads the events of those epochs and their
+    content-mass files only, and keeps why the run is stale, if it is.
+    """
+    reading = reading or DraftReading()
+    inputs = default_inputs()
+    events = select_visit_context(
+        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
+    )
+    folder = inputs.content_mass_along_arms
+    mass_paths = reading.files(folder)
+    event_table_sha256 = sha256_file(inputs.event_table)
+    # the content-mass run's manifest, as the events summary checks it
+    reading.stale(
+        output_staleness(folder, event_table_sha256=event_table_sha256, subset=False)
+    )
+    along = content_mass_along_arms(events, mass_paths)
+    # panel g: the selected events, as the events summary reads them
+    distance = content_distance_distribution(events)
+    density = content_density_along_arms(along, N_SEGMENTS)
+    even = even_content(along, AT_WELL_CM)
+    track = decode_paths(TRACK_EPOCH, processed_data_dir()).environment
+    env = pd.read_pickle(track)
+    record = {
+        "inputs": [inputs.event_table, folder, track],
+        "details": {"track_epoch": TRACK_EPOCH},
+    }
+    return {
+        "record": record,
+        "events_by_kind": events_in_table(events),
+        "distance": distance,
+        "place_shares": place_share_statistics(content_place_shares(along))["means"],
+        "profiles": leaf_and_trunk_profiles(density),
+        "animal_profiles": leaf_and_trunk_profiles(
+            content_density_along_arms(along, N_SEGMENTS, by_animal=True)
+        ),
+        "even": even,
+        "against_even": log2_density_against_even(density, even["density_per_cm"]),
+        "track_graph": env.track_graph,
+        "edge_order": [tuple(edge) for edge in env.edge_order],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Supplementary Figure S3
+# ---------------------------------------------------------------------------
+
+
+SUPP_FIGURE03_INPUTS = (
+    "event_table",
+    "event_speed",
+    "content_mass_along_arms",
+    "content_along_arms",
+    "event_gamma",
+    "gamma_trigger_windows",
+)
+"""The inputs of ``paths.EventsInputs`` the figure reads, beside
+the example session (``parameters.EXAMPLE_NWB_FILE``, ``EXAMPLE_EPOCH``)."""
+
+
+def read_gamma_levels(
+    inputs: EventsInputs, reading: DraftReading | None = None
+) -> pd.DataFrame:
+    """Each gamma band's quiet-rest and running level
+    (``event_statistics.reference_medians`` of the gamma run's reference),
+    over the analyzed epochs, read by ``reading`` (in full by default; a
+    draft keeps why the reference is stale, ``DraftReading.stale``).
+
+    Raises
+    ------
+    ValueError
+        If, unless a draft, the gamma reference was not made over the
+        analyses' subset or from the current session cache's well visits
+        (``cohort_selection.output_staleness`` over the epochs it holds); or it
+        does not hold one row of each analyzed epoch, or, unless a draft,
+        holds another epoch (``epoch_register.require_analyzed_epochs``).
+    """
+    reading = reading or DraftReading()
+    path = inputs.event_gamma / "reference.parquet"
+    reference = pd.read_parquet(path)
+    reading.stale(output_staleness(inputs.event_gamma, epoch_ids=reference["epoch_id"]))
+    reference = analyzed_rows(reference, reading)
+    require_analyzed_epochs(reference["epoch_id"], str(path), one_each=True)
+    return reference_medians(reference, list(GAMMA_BANDS))
+
+
+def read_supp_figure03_inputs(reading: DraftReading | None = None) -> dict:
+    """What each panel draws, over the events that start inside a well visit:
+    the example session and events (a), the transport-speed distribution (b),
+    the shares of content time by place with their intervals (c), the shares
+    of events by wells, patches and where content starts and ends and of
+    content time by patch (d to g), the remote-well share by extent (h), and
+    gamma around event starts with each band's levels (i, j).
+
+    Read by ``reading`` (``draft_inputs.DraftReading``; in full by
+    default): in full, every per-epoch input must hold the epoch register's
+    analyzed epochs; a draft reads the analyzed epochs' part of each and
+    keeps why an input is stale."""
+    reading = reading or DraftReading()
+    inputs = default_inputs()
+    events = select_visit_context(
+        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
+    )
+    event_table_sha256 = sha256_file(inputs.event_table)
+    # the per-epoch runs' manifests, as the events summary checks them (the
+    # content-along-arms run, which it does not read, as its content-mass twin)
+    reading.stale(
+        output_staleness(inputs.event_speed, event_table_sha256=event_table_sha256),
+        *(
+            output_staleness(
+                folder, event_table_sha256=event_table_sha256, subset=False
+            )
+            for folder in (inputs.content_mass_along_arms, inputs.content_along_arms)
+        ),
+    )
+    with_speed = with_event_speed(events, reading.files(inputs.event_speed))
+    # c to f and h: the content-mass run, read once
+    mass = content_mass_tables(events, reading.files(inputs.content_mass_along_arms))
+    along, with_places = mass["along"], mass["events"]
+    # g: the decode's most probable place at each event's first and last bin
+    with_ends = with_event_start_end(
+        with_places, reading.files(inputs.content_along_arms)
+    )
+    gamma_levels = read_gamma_levels(inputs, reading)
+    return {
+        "record": {
+            "inputs": [getattr(inputs, name) for name in SUPP_FIGURE03_INPUTS],
+            "details": {
+                "example_session": {
+                    "nwb_file_name": EXAMPLE_NWB_FILE,
+                    "epoch_name": EXAMPLE_EPOCH,
+                },
+            },
+        },
+        "events_by_kind": events_in_table(events),
+        "gamma": stored_triggered_curves(
+            stored_windows_of(
+                read_gamma_trigger_windows(
+                    inputs.gamma_trigger_windows, draft=reading.draft
+                ),
+                events,
+            ),
+            [f"{band}_z" for band in GAMMA_BANDS],
+        ),
+        "gamma_levels": gamma_levels,
+        "speed": property_distribution(
+            with_speed, TRANSPORT_SPEED_COLUMN, TRANSPORT_SPEED_BIN_EDGES_CM_S
+        ),
+        "places": content_place_shares(along),
+        "place_intervals": place_share_intervals(along),
+        "well_counts": well_count_shares(with_places, column="content_n_wells"),
+        "patch_counts": patch_count_shares(with_places, column="content_n_patches"),
+        "patch_content": patch_content_shares(mass["by_patch"]),
+        "start_end": start_end_shares(with_ends),
+        "session": read_example_decode(EXAMPLE_NWB_FILE, EXAMPLE_EPOCH),
+        "examples": kind_example_windows(events),
+        "by_extent": remote_well_share_by_extent(
+            with_places, column="content_remote_well"
+        ),
+    }
+
+
+SUPP_FIGURE03_EXAMPLES = {
+    False: (7156386530554463803, 5354495646056365027, 611840950996746651),
+    True: (3352114973072553739, 225761306712118988, 7036534662482105035),
+}
+"""Panel a's example events of the example session (``parameters.EXAMPLE_EPOCH``)
+by kind, chosen by eye from a sheet of its candidates: events with no SWR whose
+content stays at one remote place (extent at most 10 cm, at least nine tenths
+of the content time at a remote well, HPD coverage under 30 cm, 40 ms or
+longer), and events with an SWR whose content extends (extent at least 60 cm,
+Fragmented under a tenth, 80 ms or longer). :func:`kind_example_windows` checks each
+one's kind."""
+
+
+def kind_example_windows(events: pd.DataFrame) -> dict[str, tuple[float, float]]:
+    """Panel a's examples as (start, end) seconds by title, no-SWR ones first;
+    a title is the kind's name and the event's duration.
+
+    Raises
+    ------
+    AssertionError
+        If an example is not one row of ``events``, or is not of its kind.
+    """
+    windows = {}
+    for is_swr, event_ids in SUPP_FIGURE03_EXAMPLES.items():
+        for event_id in event_ids:
+            rows = events[events["event_id"] == event_id]
+            if len(rows) != 1:
+                raise AssertionError(f"event_id {event_id} matches {len(rows)} rows")
+            row = rows.iloc[0]
+            if bool(row["is_swr"]) != is_swr:
+                raise AssertionError(f"event {event_id} is not of its kind")
+            title = f"{EVENT_KINDS[is_swr][0]}, {1e3 * row['event_duration_s']:.0f} ms"
+            if title in windows:
+                raise AssertionError(f"two examples are titled {title!r}")
+            windows[title] = (float(row["event_start_s"]), float(row["event_end_s"]))
+    return windows
