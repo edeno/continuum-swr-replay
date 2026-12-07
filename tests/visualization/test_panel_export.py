@@ -25,11 +25,14 @@ from continuum_swr_replay.visualization.panel_export import (
     PanelExport,
     add_panel_options,
     clipped_by_crop,
+    collect_slide_panels,
     figure_parts,
     file_name,
     hidden_texts,
     neighbors_in_crop,
     pins_in_record,
+    read_slide_choices,
+    record_slide_choices,
 )
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
@@ -382,3 +385,64 @@ def test_word_tick_labels_of_one_axes_that_read_as_one_phrase_are_found():
     fig.draw_without_rendering()
     assert not any("phrase" in t for t in hidden_texts(fig, fig.bbox))
     plt.close(fig)
+
+
+def _slide_row(folder, file, scale, meets=True, height=""):
+    """A presentation render's manifest row of ``file`` at ``scale``, and its PNG."""
+    from PIL import Image
+
+    folder.mkdir(parents=True, exist_ok=True)
+    Image.new("RGB", (40, 20), "white").save(folder / file)
+    return {
+        "file": file,
+        "presentation_scale": scale,
+        "presentation_height": height,
+        "enlargement": 2.9,
+        "dpi": 300,
+        "meets_slide_spec": meets,
+        "fails": "" if meets else "text 15 pt",
+    }
+
+
+def _renders(tmp_path, rows_by_scale):
+    for scale, rows in rows_by_scale.items():
+        folder = tmp_path / "renders" / f"x{scale}" / "fig09"
+        made = [_slide_row(folder, *row) for row in rows]
+        (folder / "manifest.json").write_text(json.dumps(made))
+    return tmp_path / "renders"
+
+
+def test_a_rerun_takes_each_panel_from_its_recorded_factor(tmp_path):
+    renders = _renders(
+        tmp_path,
+        {1.0: [("fig09_a_x.png", 1.0)], 1.5: [("fig09_a_x.png", 1.5)]},
+    )
+    choices = {"fig09": {"fig09_a_x.png": {"scale": 1.5, "height": None}}}
+    rows = collect_slide_panels(renders, tmp_path / "slides", None, choices)
+    assert rows[0]["presentation_scale"] == 1.5
+    searched = collect_slide_panels(renders, tmp_path / "s2", None, None)
+    assert searched[0]["presentation_scale"] == 1.0  # nearest the target
+    changes = record_slide_choices(searched, ["fig09"], tmp_path / "c.json")
+    assert changes == [
+        "fig09_a_x.png: None -> "
+        "{'scale': 1.0, 'height': None, 'meets_slide_spec': True}"
+    ]
+    assert (
+        read_slide_choices(tmp_path / "c.json")["fig09"]["fig09_a_x.png"]["scale"]
+        == 1.0
+    )
+
+
+@pytest.mark.parametrize(
+    ("choice", "reason"),
+    [
+        ({"scale": 1.2, "height": None}, "fig09_a_x.png: not exported at"),
+        ({"scale": 1.0, "height": None, "meets_slide_spec": True}, "misses the spec"),
+    ],
+)
+def test_a_panel_off_its_recorded_factor_fails_by_name(tmp_path, choice, reason):
+    renders = _renders(tmp_path, {1.0: [("fig09_a_x.png", 1.0, False)]})
+    with pytest.raises(ValueError, match=reason):
+        collect_slide_panels(
+            renders, tmp_path / "slides", None, {"fig09": {"fig09_a_x.png": choice}}
+        )

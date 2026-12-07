@@ -123,6 +123,7 @@ __all__ = [
     "PanelRefused",
     "add_panel_options",
     "clipped_by_crop",
+    "chosen_factors",
     "collect_slide_panels",
     "drawn_box",
     "figure_parts",
@@ -131,6 +132,8 @@ __all__ = [
     "ink_at_edge",
     "neighbors_in_crop",
     "pins_in_record",
+    "read_slide_choices",
+    "record_slide_choices",
 ]
 
 PANEL_DPI = 1600
@@ -1186,16 +1189,66 @@ def _write_manifest(
         writer.writerows(every)
 
 
+SLIDE_CHOICES = Path(__file__).with_name("slide_choices.json")
+"""The catalog's record of each slide panel's chosen render: by figure label
+(``fig04``) and file, its ``scale`` (``--presentation``), ``height``
+(``--presentation-height``, None for the scale) and whether it met the slide
+spec there. Written by a full search (:func:`record_slide_choices`); a rerun
+draws only the factors it names (:func:`chosen_factors`)."""
+
+Choices = dict[str, dict[str, dict[str, Any]]]
+
+
+def read_slide_choices(path: Path = SLIDE_CHOICES) -> Choices:
+    """The recorded choices (:data:`SLIDE_CHOICES`), empty if none."""
+    return json.loads(Path(path).read_text()) if Path(path).is_file() else {}
+
+
+def _factor(row: Mapping[str, Any]) -> tuple[float, float | None]:
+    """A manifest row's or a choice's (scale, height factor)."""
+    scale = row.get("presentation_scale", row.get("scale"))
+    height = row.get("presentation_height", row.get("height"))
+    return float(scale), None if height in (None, "") else float(height)
+
+
+def chosen_factors(choices: Choices, label: str) -> list[tuple[float, float | None]]:
+    """The (scale, height factor) renders of figure ``label`` (``fig04``)
+    that its recorded choices use, each once."""
+    factors = {_factor(choice) for choice in choices.get(label, {}).values()}
+    return sorted(factors, key=lambda f: (f[0], f[1] or 0.0))
+
+
+def _label(file: str) -> str:
+    return file.split("_")[0]
+
+
 def collect_slide_panels(
-    source: Path, output: Path, builds: Path | None = None
+    source: Path,
+    output: Path,
+    builds: Path | None = None,
+    choices: Choices | None = None,
+    search: Sequence[str] = (),
 ) -> list[dict[str, Any]]:
     """Gather into ``output`` each panel's PNG from the presentation render
-    that suits it best (``slide_spec.choose_render``), from the renders of
-    ``source`` (each a panels folder with its ``manifest.json``, at any depth),
-    with the PNG's dpi set to its placed size, and write the manifests there;
-    and into ``builds`` (by default ``output/builds``) the build steps of the
-    chosen render of each panel, with the same dpi, and their manifests.
-    Returns the rows."""
+    that suits it best, from the renders of ``source`` (each a panels folder
+    with its ``manifest.json``, at any depth), with the PNG's dpi set to its
+    placed size, and write the manifests there; and into ``builds`` (by
+    default ``output/builds``) the build steps of the chosen render of each
+    panel, with the same dpi, and their manifests. Returns the rows.
+
+    Without ``choices``, or for a figure label in ``search``, the best render
+    is searched among every render of the panel (``slide_spec.choose_render``).
+    Otherwise it is the render ``choices`` records for the panel
+    (:data:`SLIDE_CHOICES`), placed as the search places it.
+
+    Raises
+    ------
+    ValueError
+        Naming every panel of a figure not searched that has no recorded
+        choice, was not exported at its recorded factor (its render refused
+        it or did not run), or met the slide spec there when recorded and no
+        longer does.
+    """
     builds = Path(output) / "builds" if builds is None else Path(builds)
     candidates: dict[str, list[dict[str, Any]]] = {}
     for manifest in sorted(Path(source).rglob("manifest.json")):
@@ -1205,11 +1258,16 @@ def collect_slide_panels(
             if row.get("presentation_scale") not in (None, ""):
                 row["source"] = str(manifest.parent / row["file"])
                 candidates.setdefault(row["file"], []).append(row)
+    picked, errors = _pick_renders(candidates, choices, set(search))
+    if errors:
+        raise ValueError(
+            "slide panels not at their recorded factor (rerun the full "
+            "search when a layout changed):\n  " + "\n  ".join(errors)
+        )
     output.mkdir(parents=True, exist_ok=True)
     rows = []
     steps: list[dict[str, Any]] = []
-    for file, group in sorted(candidates.items()):
-        row = choose_render(group)
+    for file, row in sorted(picked.items()):
         chosen = Path(row.pop("source"))
         with Image.open(chosen) as image:
             image.save(output / file, dpi=(row["dpi"], row["dpi"]))
@@ -1233,3 +1291,74 @@ def collect_slide_panels(
         writer.writeheader()
         writer.writerows(rows)
     return rows
+
+
+def _pick_renders(
+    candidates: Mapping[str, list[dict[str, Any]]],
+    choices: Choices | None,
+    search: set[str],
+) -> tuple[dict[str, dict[str, Any]], list[str]]:
+    """Each panel's chosen row (:func:`collect_slide_panels`) and the
+    reasons a recorded choice failed."""
+    picked: dict[str, dict[str, Any]] = {}
+    errors: list[str] = []
+    for file, group in sorted(candidates.items()):
+        label = _label(file)
+        if choices is None or label in search:
+            picked[file] = choose_render(group)
+            continue
+        choice = choices.get(label, {}).get(file)
+        if choice is None:
+            errors.append(f"{file}: no recorded factor")
+            continue
+        factor = _factor(choice)
+        at = f"x{factor[0]}" + ("" if factor[1] is None else f" height {factor[1]}")
+        same = [row for row in group if _factor(row) == factor]
+        if not same:
+            errors.append(f"{file}: not exported at its recorded {at}")
+            continue
+        row = choose_render(same[:1])
+        if choice.get("meets_slide_spec") and not row["meets_slide_spec"]:
+            errors.append(
+                f"{file}: at its recorded {at} misses the spec: {row['fails']}"
+            )
+            continue
+        picked[file] = row
+    labels = {_label(file) for file in candidates} - search
+    for label in sorted(labels) if choices is not None else []:
+        for file in sorted(set(choices.get(label, {})) - set(candidates)):
+            errors.append(f"{file}: exported at no render (recorded in the choices)")
+    return picked, errors
+
+
+def record_slide_choices(
+    rows: Sequence[Mapping[str, Any]],
+    labels: Sequence[str],
+    path: Path = SLIDE_CHOICES,
+) -> list[str]:
+    """Write into ``path`` the chosen render of each of ``rows`` (a full
+    search's collected rows) of the figures ``labels``, replacing those
+    figures' records and keeping the others'. Returns what changed, a line
+    per panel."""
+    old = read_slide_choices(path)
+    new = {label: value for label, value in old.items() if label not in labels}
+    for row in rows:
+        label = _label(row["file"])
+        if label in labels:
+            scale, height = _factor(row)
+            new.setdefault(label, {})[row["file"]] = {
+                "scale": scale,
+                "height": height,
+                "meets_slide_spec": bool(row["meets_slide_spec"]),
+            }
+    changes = []
+    for label in labels:
+        before, after = old.get(label, {}), new.get(label, {})
+        for file in sorted(set(before) | set(after)):
+            if before.get(file) != after.get(file):
+                changes.append(f"{file}: {before.get(file)} -> {after.get(file)}")
+    ordered = {
+        label: dict(sorted(value.items())) for label, value in sorted(new.items())
+    }
+    Path(path).write_text(json.dumps(ordered, indent=1) + "\n")
+    return changes
