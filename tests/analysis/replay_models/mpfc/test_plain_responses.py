@@ -315,6 +315,89 @@ def test_the_rates_around_events_by_hand():
     assert got["n_rows"].sum() > len(center)
 
 
+def _slow_side(day, events, starts, chosen):
+    """The counts of one side at each lag cell, the plain way: every chosen
+    event of every epoch in turn, every row of its epoch whose center lies
+    strictly within the half-width of its start, one at a time."""
+    points, edges = mpfc_models.lag_cells()
+    rows = day.rows
+    center = (rows["bin_start_s"] + rows["bin_end_s"]).to_numpy() / 2
+    seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy()
+    counts = np.asarray(day.counts, dtype=float)
+    n_lags = points.size
+    out = {
+        "n_events": np.zeros(n_lags, dtype=np.int64),
+        "n_rows": np.zeros(n_lags, dtype=np.int64),
+        "seconds": np.zeros(n_lags),
+        "spikes": np.zeros((n_lags, counts.shape[1])),
+    }
+    row_epoch = rows["epoch"].to_numpy()
+    event_epoch = events["epoch"].to_numpy()
+    for epoch in dict.fromkeys(row_epoch):
+        mine = np.flatnonzero(row_epoch == epoch)
+        for e in range(len(events)):
+            s = starts[e]
+            if event_epoch[e] != epoch or not chosen[e] or not np.isfinite(s):
+                continue
+            seen = np.zeros(n_lags, dtype=bool)
+            for j in mine:
+                if not (s - H < center[j] < s + H):
+                    continue
+                k = min(
+                    np.searchsorted(edges, center[j] - s, side="right") - 1, n_lags - 1
+                )
+                out["n_rows"][k] += 1
+                out["seconds"][k] += seconds[j]
+                out["spikes"][k] += counts[j]
+                seen[k] = True
+            out["n_events"] += seen
+    return out
+
+
+def test_the_rates_around_events_equal_a_plain_reference():
+    """Every table of the rates (set, state, events, side) equals, to the last
+    bit, a plain loop over events and rows, on a day of crowded events (rows
+    near several events) with spikes in every cell."""
+    crowded = md.day_rows(2, n_visits=10, visit_s=1.2, events_per_visit=4)
+    day = md.with_counts(crowded, lambda b: np.log(0.05 * (b + 1)), 3, seed=11)
+    windows = pr.matched_windows(day, seed=0)
+    rates = pr.peri_event_rates(day, windows)
+    n_lags = mpfc_models.KERNEL_GRID_S.size
+    cell_ids = day.cells[mr.CELL].to_numpy()
+    n_tables = 0
+    for event_set, events in day.events.items():
+        column = mpfc_models.start_column_of(event_set)
+        starts = events[column].to_numpy(dtype=float)
+        mine = windows.windows[windows.windows["event_set"] == event_set]
+        matchable = (mine["why_no_window"] == "").to_numpy()
+        controls = mine["window_start_s"].to_numpy(dtype=float)
+        state = pr.event_states(day, events, column)
+        for which in ("all", *sf.STATES):
+            in_state = np.ones(len(events), bool) if which == "all" else state == which
+            for events_label, side, s, chosen in (
+                ("all", "event", starts, in_state),
+                ("matchable", "event", starts, in_state & matchable),
+                ("matchable", "control", controls, in_state & matchable),
+            ):
+                got = rates[
+                    (rates["event_set"] == event_set)
+                    & (rates["state"] == which)
+                    & (rates["events"] == events_label)
+                    & (rates["side"] == side)
+                ]
+                want = _slow_side(day, events, s, chosen)
+                assert len(got) == n_lags * cell_ids.size
+                for c, cell in enumerate(cell_ids):
+                    one = got[got[mr.CELL] == cell]
+                    np.testing.assert_array_equal(one["n_events"], want["n_events"])
+                    np.testing.assert_array_equal(one["n_rows"], want["n_rows"])
+                    np.testing.assert_array_equal(one["seconds"], want["seconds"])
+                    np.testing.assert_array_equal(one["spikes"], want["spikes"][:, c])
+                n_tables += 1
+    assert n_tables * n_lags * cell_ids.size == len(rates)
+    assert rates["spikes"].sum() > 0
+
+
 def test_with_nothing_planted_the_difference_is_within_its_band(capsys):
     nuisance = sim.Nuisance(own_history=None, visit_sd=FLAT, median_rate_hz=10.0)
     raw = _sparse_day(3, n_cells=12)
