@@ -41,16 +41,15 @@ from continuum_swr_replay.analysis.decode_quality.posterior_analysis import (
     map_estimate_to_map_nodes,
 )
 from continuum_swr_replay.analysis.event_definition import analyzed_time
-from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     NON_LOCAL_STATES,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     arm_positions,
     check_arm_orientation,
     distance_to_nearest_well,
     event_place_mass,
+    sequence_bins_by_epoch,
 )
 from continuum_swr_replay.analysis.event_properties.event_statistics import FAR_CM
 from continuum_swr_replay.decoding.files import decode_paths
@@ -68,7 +67,6 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.per_epoch_run import (
     attempt,
-    epochs_to_measure,
     exit_if_failed,
     write_measured,
 )
@@ -164,23 +162,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     event_table = table_path("event_table", replay_content_dir())
     sequence_table = table_path("event_sequence_table", replay_content_dir())
-    events = read_swr_table(event_table, columns=["event_id"])
-    bins = pd.read_parquet(
-        sequence_table, columns=["animal", "session_date", "epoch", "event_id", "time"]
-    )
-    if set(bins["event_id"].unique()) != set(events["event_id"]):
-        raise ValueError("the sequence table's events are not the event table's")
-    sessions = bins[["animal", "session_date", "epoch"]].drop_duplicates()
-    sessions["epoch_id"] = event_epoch_ids(sessions)
-    bins = bins.merge(sessions, on=["animal", "session_date", "epoch"], validate="m:1")
-    by_epoch = dict(tuple(bins.groupby("epoch_id")))
-    jobs = []
-    for identifier, decode_sha256 in epochs_to_measure(
-        sessions["epoch_id"], str(sequence_table), args.epochs
-    ):
-        jobs.append(
-            (identifier, decode_sha256, by_epoch[identifier][["event_id", "time"]])
-        )
+    bins, epochs = sequence_bins_by_epoch(event_table, sequence_table, args.epochs)
+    jobs = [
+        (identifier, decode_sha256, frame[["event_id", "time"]])
+        for identifier, decode_sha256, frame in epochs
+    ]
     folder = args.output_dir or processed_data_dir() / CONTENT_MASS_ALONG_ARMS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(

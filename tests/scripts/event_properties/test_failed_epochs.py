@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.analysis.event_properties import content_along_arms
 from continuum_swr_replay.paths import (
     CONTENT_ALONG_ARMS_DIR,
     CONTENT_MASS_ALONG_ARMS_DIR,
@@ -75,6 +76,12 @@ RUNNERS = {
 }
 
 
+def _reader(module):
+    """Where a runner reads its events and epochs: the content-along-arms
+    runners through ``content_along_arms.sequence_bins_by_epoch``."""
+    return content_along_arms if module in (along, mass) else module
+
+
 @pytest.fixture(params=sorted(RUNNERS))
 def runner(request, processed_data_root, monkeypatch):
     module, argv, folder, has_manifest = RUNNERS[request.param]
@@ -87,13 +94,14 @@ def runner(request, processed_data_root, monkeypatch):
             EVENTS[["animal", "session_date", "epoch", "event_id"]].assign(
                 time=0.2
             ).to_parquet(path)
+    reader = _reader(module)
     monkeypatch.setattr(
-        module,
+        reader,
         "read_swr_table",
         lambda path, columns=None: pd.read_parquet(path, columns=columns),
     )
     monkeypatch.setattr(
-        module, "epochs_to_measure", lambda *args: [(GOOD, "d"), (BAD, "d")]
+        reader, "epochs_to_measure", lambda *args: [(GOOD, "d"), (BAD, "d")]
     )
     monkeypatch.setattr(module, "measure_epoch", _measure)
     monkeypatch.setattr(module, "ProcessPoolExecutor", _pool)
@@ -128,7 +136,9 @@ def test_a_complete_run_removes_the_files_of_epochs_outside_the_cohort(
     runner, monkeypatch
 ):
     module, argv, output, has_manifest = runner
-    monkeypatch.setattr(module, "epochs_to_measure", lambda *args: [(GOOD, "d")])
+    monkeypatch.setattr(
+        _reader(module), "epochs_to_measure", lambda *args: [(GOOD, "d")]
+    )
 
     module.main(argv)
 
@@ -145,7 +155,9 @@ def test_the_manifest_records_the_pinned_features_run_when_called(runner, monkey
     module, argv, output, has_manifest = runner
     if not has_manifest:
         pytest.skip("this step writes no manifest")
-    monkeypatch.setattr(module, "epochs_to_measure", lambda *args: [(GOOD, "d")])
+    monkeypatch.setattr(
+        _reader(module), "epochs_to_measure", lambda *args: [(GOOD, "d")]
+    )
     monkeypatch.setattr(pinned_runs, "STATE_SPACE_FEATURES_RUN", "patched_run")
 
     module.main(argv)
