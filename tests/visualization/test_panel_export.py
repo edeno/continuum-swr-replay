@@ -302,3 +302,25 @@ def test_a_panel_running_into_another_stops_the_export(figure, tmp_path, catalog
     export = PanelExport(_options(["--panels-dir", str(tmp_path)]), SCRIPT)
     with pytest.raises(ValueError, match="runs into the drawing of b"):
         export.export(figure, "figure09")
+
+
+def test_an_axis_label_longer_than_its_axis_is_inside_the_drawn_box():
+    """matplotlib's axes extent collapses a long axis label; the export's does
+    not, so the crop holds the whole label."""
+    fig = plt.figure(figsize=(4, 3))
+    ax = fig.add_axes((0.4, 0.3, 0.2, 0.4))
+    label = ax.set_xlabel("a very long x label that overhangs the axes")
+    fig.draw_without_rendering()
+    box, text = panel_export.drawn_box([ax]), label.get_window_extent()
+    assert box.x0 <= text.x0 and box.x1 >= text.x1
+    plt.close(fig)
+
+
+def test_ink_at_a_panels_edge_is_found():
+    blank = Image.new("RGB", (20, 20), "white")
+    assert not panel_export.ink_at_edge(blank)
+    cut = blank.copy()
+    cut.putpixel((19, 10), (0, 0, 0))
+    assert panel_export.ink_at_edge(cut)
+    clear = Image.new("RGBA", (20, 20), (0, 0, 0, 0))
+    assert not panel_export.ink_at_edge(clear)

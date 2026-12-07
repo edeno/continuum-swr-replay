@@ -48,6 +48,7 @@ from typing import Any
 
 import numpy as np
 from matplotlib.artist import Artist
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.transforms import Bbox
 from PIL import Image
@@ -77,6 +78,7 @@ __all__ = [
     "drawn_box",
     "figure_parts",
     "file_name",
+    "ink_at_edge",
     "neighbors_in_crop",
     "pins_in_record",
 ]
@@ -177,8 +179,16 @@ def add_panel_options(parser: argparse.ArgumentParser) -> None:
 
 def drawn_box(artists: Sequence[Artist]) -> Bbox:
     """What ``artists`` draw together, labels included, in display pixels
-    (each one's ``get_tightbbox``). The figure is drawn."""
+    (each one's ``get_tightbbox``). An axes' ``get_tightbbox`` leaves out
+    the part of an axis label longer than the axis (matplotlib collapses it
+    for layout), so each axis' whole extent is added. The figure is drawn."""
     boxes = [artist.get_tightbbox() for artist in artists]
+    boxes += [
+        axis.get_tightbbox(for_layout_only=False)
+        for artist in artists
+        if isinstance(artist, Axes) and artist.axison
+        for axis in (artist.xaxis, artist.yaxis)
+    ]
     return Bbox.union([box for box in boxes if box is not None and box.width > 0])
 
 
@@ -300,6 +310,22 @@ def clipped_by_crop(fig: Figure, crop: Bbox, tolerance_px: float = 0.5) -> bool:
         or ink.x1 > crop.x1 + tolerance_px
         or ink.y1 > crop.y1 + tolerance_px
     )
+
+
+def ink_at_edge(image: Image.Image, edge_px: int = 2) -> bool:
+    """Whether a saved panel has a not fully transparent, not white pixel in
+    its outer ``edge_px`` rows and columns: its margin
+    (:data:`PANEL_PAD_PT`) is blank unless the crop cut the drawing."""
+    pixels = np.asarray(image.convert("RGBA")).astype(int)
+    edge = np.concatenate(
+        [
+            pixels[:edge_px].reshape(-1, 4),
+            pixels[-edge_px:].reshape(-1, 4),
+            pixels[:, :edge_px].reshape(-1, 4),
+            pixels[:, -edge_px:].reshape(-1, 4),
+        ]
+    )
+    return bool(np.any((edge[:, 3] > 0) & (edge[:, :3].min(axis=1) < 250)))
 
 
 @contextmanager
@@ -483,6 +509,8 @@ class PanelExport:
                 )
             with Image.open(path) as image:
                 width, height = image.size
+                if ink_at_edge(image):
+                    raise ValueError(f"{name}: {file} has ink at its edge: cut")
             written.append(path)
             rows.append(
                 {

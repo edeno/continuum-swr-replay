@@ -273,6 +273,28 @@ line. Figure 7 and Supplementary Figure S2 call it with `strict=False`, the
 check before 2026-12-05 (texts of one line, held only to not overlapping),
 until their labels are apart.
 
+### Panels for a talk
+
+Every figure script, and `generate_all_figures.py`, takes `--panels-dir DIR`:
+after the figure is saved as usual, each lettered panel is also saved as its
+own PNG in `DIR`, without its letter or the draft mark, cropped to what the
+panel draws (`visualization/panel_export.py`). Which axes make a panel is what
+the figure gave `panel_layout.place_letters` (`LETTERED_PANELS`, with
+`add_panel_axes` for a panel lettered by part of it). A legend several panels
+share (the kinds' legend, Figure 3's median key) is its own PNG, named in the
+manifest beside the panels that need it. Files are named
+`fig05_c_<slug>.png`, `figS4-p2_j_<slug>.png`, `fig05_legend_event-kinds.png`;
+the slugs and one-sentence descriptions are in
+`visualization/panel_catalog.py`, and `manifest.csv` and `manifest.json`
+list every file with its figure, page, panel, description, script, commit,
+date, pinned runs, draft and pixel size. A panel is saved at up to 1,600 dpi,
+its long side at most 4,000 px (`--panels-dpi`); `--panels-transparent` saves
+without a background. `--presentation SCALE` draws the figure with every text
+and line SCALE times larger (`visualization/presentation_style.py`); the
+journal's limits are not checked then, the placement check still is, and the
+figure must be saved outside `paper/` (`generate_all_figures.py
+--output-root`). Without these options nothing a figure saves changes.
+
 ## Supplementary figures
 
 `paper/main.tex` includes Supplementary Figures S1 to S5 after the main
