@@ -1,6 +1,6 @@
-# Stored fits without pickles (proposed, not implemented)
+# Stored fits without pickles (design, not implemented)
 
-Status: proposal (not implemented)
+Status: design (approved by the lead on 2026-12-06; not yet implemented)
 
 The rate, content and mPFC series store their cohorts and fits as pickles. The
 lead wants no pickles at the next refit, and asked whether parquet is a good
@@ -138,7 +138,7 @@ models_rate_series/<run>/
 │   ├── chimi__swr.rows.parquet         # every session's rows; animal/session_date/epoch columns
 │   ├── chimi__swr.rooms.parquet
 │   ├── chimi__swr.arrays.nc            # durations(session, event)
-│   ├── chimi__kind.design_rows.parquet # or a reference to the swr/no_swr rows (open question)
+│   ├── chimi__kind.design_rows.parquet # the rate rows again (the simple form)
 │   └── chimi__swr.provenance.json
 └── fits/
     ├── chimi__swr__B1__animal.fit.json      # format, family and digest, model entry, kind,
@@ -413,15 +413,18 @@ Not in scope: the decodes' `data_over_time` pickles, which
   mPFC bytes; float32 would halve it. Whether any band or reading changes is
   not measured. This is not part of the proposal.
 
-## Open questions for the lead
+## The lead's decisions (2026-12-06)
 
-1. Store the design as data (A), or rebuild it with the stored transforms
-   and check it (B, recommended)?
-2. Arrays in netCDF (recommended), in `.npz`, or in parquet list columns?
-3. The check's tolerance: exact for names, knots, degree, range, support,
-   left-out decisions and integer sums, and relative 1e-9 for float column
-   sums (recommended), or exact for every value?
-4. The rate `kind` cohort: store its `design_rows` again (simple), or refer to
-   the `swr` and `no_swr` cohort rows (smaller)?
-5. Convert the pinned draft runs for use, or only in a trial folder for the
-   check and then replace them at the refit (recommended)?
+The lead answered the five questions this proposal asked.
+
+1. The design is rebuilt with the stored transforms and checked (Option B),
+   not stored as data.
+2. Arrays are stored in netCDF.
+3. The check is exact for names, knots, degree, range, support, left-out
+   decisions and integer sums, and within a relative 1e-9 for float column
+   sums.
+4. The rate `kind` cohort stores its `design_rows` again (the simple form).
+5. The pinned draft runs are converted only in a trial folder, for the check,
+   and are replaced at the refit.
+
+Still open, and not decided: whether the mPFC covariance is stored in float32.
