@@ -2515,3 +2515,20 @@ Figure 2's panel tests that called a drawing directly moved to `tests/visualizat
 draw the whole figure stay with the scripts. The event tables the event tests shared through other
 test files are in `tests/support/_event_property_tables.py` and `_figure03_tables.py`, and the figure
 tests' `conftest.py` imports the one `paper_style` fixture (`tests/support/_paper_style.py`).
+
+## Supplementary Figure S1's checks and drawings out of its script (2026-12-06)
+
+`generate_supp_figure01.py` keeps its docstring, `SUMMARY_PATH`, `RECORDING_NUMBERS_PATH`, its layout
+constants, `make_figure`, `figure_details` and `main`. The checks and the drawings moved with their
+bodies unchanged, but for one seam: `write_recording_numbers` takes the script's `produced_by` as an
+argument (`produced_by(__file__)` names the script, and a package module is not under `scripts/`), so
+the file it writes is byte for byte the same. Branch `thin-s1`.
+
+| Old | New |
+|---|---|
+| `generate_supp_figure01.CAPTION_SETTINGS`, `check_caption_settings`, `Example`, `EXAMPLES`, `EXAMPLE_GROUPS`, `sliding_events`, `simulated_events`, `check_recording_claims`, `write_recording_numbers` | `analysis/detection/memoryless_sequence/comparison_claims.py` (new), the same names |
+| `generate_supp_figure01.SLIDING`, `STATE_SPACE`, `SIMULATED_COLOR`, `SLIDING_COLOR`, `STATE_SPACE_COLOR`, `EVENT_ROWS`, `plot_event_rows`, `plot_examples`, `plot_detection`, `plot_edge_error`, `plot_position_error`, `plot_sweep` | `visualization/memoryless_comparison_panels.py` (new), the same names |
+
+The two tests of the settings and the examples moved to
+`tests/analysis/detection/memoryless_sequence/test_comparison_claims.py`.
+

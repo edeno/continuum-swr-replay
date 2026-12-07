@@ -329,7 +329,7 @@ def detection_grid(summary: pd.DataFrame, measure: str) -> pd.DataFrame:
 def check_summary_claims(summary: pd.DataFrame) -> None:
     """The figure's framing of the sweep, checked against the summary.
 
-    Companion to the figure's ``check_recording_claims``
+    Companion to the figure's ``comparison_claims.check_recording_claims``
     (``scripts/figures/generate_supp_figure01.py``). The figure says the
     sliding-window detector reports no replay that is held still, that the
     state-space model reports most of them, and that the sliding window starts

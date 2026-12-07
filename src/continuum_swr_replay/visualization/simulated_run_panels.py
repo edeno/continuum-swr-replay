@@ -11,8 +11,8 @@ Figure 1's own panels of the run are here too: :func:`plot_simulated_run` (panel
 d, the run), :func:`plot_state_examples` (panel e, one column per kind of
 simulated spiking) and :func:`choose_state_examples`, which picks those columns
 (:class:`StateExample`). The memoryless comparison's columns are its own
-(``generate_supp_figure01.Example``): they show detectors against simulated
-events, not states.
+(``comparison_claims.Example``, drawn by ``memoryless_comparison_panels``): they
+show detectors against simulated events, not states.
 """
 
 from __future__ import annotations
