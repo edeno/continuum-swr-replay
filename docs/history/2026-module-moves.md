@@ -2379,3 +2379,36 @@ since each draws a whole page. Left in the scripts: S4's `read_inputs`, `read_pa
 `draw_diagram` and `generate_raster_figure` (page 2's layout, whose drawings are
 `raster_panels`'), and S5's `read_summary_inputs`.
 
+## Two runners thinner: the memoryless detector's settings and the state evidence, 2026-12-06
+
+The memoryless runner's run settings, and the state-evidence runner's epoch and report,
+moved into the package with their bodies unchanged. Each runner's command line, outputs,
+manifest and printed lines are unchanged. Paths are under `src/continuum_swr_replay/analysis/`
+unless they start with `src/`, `scripts/` or `tests/`. Branch `thin-runners`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detection/run_memoryless_detection.py`: `KNOWN_LIMITS`, `run_settings` | `detection/memoryless_sequence/run_settings.py` (not `config.py`, which holds the detector's thresholds and leaves the encoding rule out on purpose) |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: the six `test_settings_*` tests that call `run_settings` alone | `tests/analysis/detection/memoryless_sequence/test_run_settings.py` |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: `DETERMINISTIC`, `TRITON_OFF`, `DUMP`, `XLA_FLAGS_CASES`, `set_xla_flags` | `tests/support/_xla_flags.py` |
+| `scripts/event_evidence/run_state_evidence.py`: `require_cpu`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `output_paths`, `run_settings`, `run_epoch` | `event_evidence/state_evidence/epoch.py` (not `io.py`: two of them read `epoch.decode_files`, and the package imports `io`) |
+| `scripts/event_evidence/run_state_evidence.py`: `CAVEATS`, `caveats`, `write_csv`, `readme` (now given the runner's name, `produced_by=`) | `event_evidence/state_evidence/report.py` (new; `summary.py` is past 1,500 lines) |
+| `scripts/event_evidence/run_state_evidence.py`: `summarize` (split) | `state_evidence/report.py`: `read_epoch_windows`, `write_summary_tables`; `src/continuum_swr_replay/visualization/state_evidence_panels.py`: `draw_summary_figures`; the script's `summarize` keeps the order, the timing and the printed table |
+| `tests/scripts/event_evidence/test_run_state_evidence.py`: the tests of one epoch, `reuse_reason`, `canonical_epochs` and the marks loader, with `ZONE_SIZE`, `give_exact_zero_occupancy`, `underflowing_copy` | `tests/analysis/event_evidence/state_evidence/test_run_epoch.py` |
+| `tests/scripts/event_evidence/test_run_state_evidence.py`: the synthetic decode (`EPOCH` ... `run`, the fixtures `source`, `short_blocks`, `simulated`) | `tests/support/_state_evidence_decode.py` |
+
+Left in the scripts: the memoryless runner's loop (`write_manifest`, `_counts`,
+`_failure_record`, `_run_one_logged`, `_describe`, `run_epochs`, `_logger`, and `main`'s
+serial and cluster paths) and its epoch's record in `run_one` (`recorded_epoch.py` says the
+runner writes the tables and records the epoch). The loop does not fit `runs/batch.py`'s
+`record_epochs` and `run_epochs_on_cluster` without changing what it prints, what `run.log`
+holds and what a failed record holds; that is left to the lead. The state-evidence runner's
+`_run_epoch_logged`, `run_epochs`, `resummarize` (the `--summary-only` mode) and `main`, and
+the two CPU environment lines before any JAX import.
+
+Not merged, because they are not the same rule: `state_evidence.epoch.require_cpu` beside
+`runs.device.cpu_is_pinned` (the first raises unless `JAX_PLATFORMS` is exactly `cpu`,
+`CUDA_VISIBLE_DEVICES` is empty and JAX's backend is the CPU; the second tells whether
+`JAX_PLATFORMS` names no CUDA platform); `run_epoch`'s timing and memory block beside
+`runs.batch.epoch_record` (it adds `cpu_s` and stamps a failed record with the code and the
+decode files).

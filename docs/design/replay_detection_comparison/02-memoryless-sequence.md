@@ -1316,7 +1316,7 @@ with neither flag and the deterministic run with Triton GEMM on (below). R12 is 
 whole under a new run id, so that every epoch runs under one setting.
 
 Every run manifest records this in its settings (`known_limits.bit_reproducible`,
-`run_memoryless_detection.KNOWN_LIMITS`): the measurement above, the earlier ones as
+`memoryless_sequence.run_settings.KNOWN_LIMITS`): the measurement above, the earlier ones as
 history with the flags each used, and a note that R12 used Triton GEMM and lost 3
 epochs.
 
