@@ -119,7 +119,7 @@ def _session_frame() -> pd.DataFrame:
     probability = np.where(label > 0, 0.9, 0.0)
     probability[49] = 0.2
     speed = np.ones(n)
-    speed[35] = 4.0
+    speed[35] = 4.5  # moving: above 4 cm/s
     return pd.DataFrame(
         {
             "animal": "a",

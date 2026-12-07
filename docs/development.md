@@ -313,8 +313,16 @@ timing, per-event speed summaries, peak non-local probability, the 3-way
 An event of any kind (non-local, SWR, MUA, Widloski), an
 exposure second, a time bin with its history window, and a peri-event window
 are used only when they lie wholly outside excluded time. An event must also
-be immobile as a whole: every sampled speed finite and below 4 cm/s
-(`analysis/event_definition/immobility.py`). A kept event that overlaps a dropped SWR or MUA
+be immobile as a whole: every sampled speed finite and at or below 4 cm/s
+(`analysis/event_definition/immobility.py`). **One speed rule** (the lead's rule
+"A", 2026-12-06): the animal is still when its speed is at or below 4 cm/s and
+running when it is strictly above 4 cm/s; a sample without a finite speed is
+neither (`immobility.is_still`, `immobility.is_running`). Every analysis of ours
+reads it: an event's immobility, the stops, the speed regimes of the state
+evidence and the brain-state reference, the moving and immobile state fractions,
+the running-only encodings and the detector comparison's still time. The SWR and
+Carey detectors keep the speed rule of the papers they come from (speed at most
+4 cm/s at an event's first and last sample, `analysis/detection/swr_detectors.py`). A kept event that overlaps a dropped SWR or MUA
 event is dropped too, because its overlap class is unknown.
 
 Analyzed time is also only where there is position: a time bin, an exposure second, a stop and an event

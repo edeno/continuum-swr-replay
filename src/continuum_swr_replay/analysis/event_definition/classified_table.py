@@ -72,6 +72,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 from .immobility import (
     event_speeds_are_immobile,
     intervals_from_labels,
+    is_still,
     validate_nonlocal_event_probability_contract,
 )
 from .nonlocal_event_rule import (
@@ -281,8 +282,10 @@ def build_classified_nonlocal_event_table(
                         speed_threshold=DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
                     ),
                     "endpoints_speed_below_thresh": bool(
-                        (start_speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)
-                        & (end_speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)
+                        is_still(
+                            [start_speed, end_speed],
+                            DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+                        ).all()
                     ),
                     "peak_nonlocal_prob": float(nonlocal_prob.max()),
                 }

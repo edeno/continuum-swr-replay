@@ -88,6 +88,7 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     EventDefinitionError,
     build_speed_eligible_event_cohort,
     intervals_from_labels,
+    is_still,
     require_time_index,
     validate_nonlocal_event_probability_contract,
     validate_whole_event_immobility_contract,
@@ -819,7 +820,7 @@ def with_swr_source(
         decode's.
 
         Every event label it hands out holds whole events the speed rule
-        admits (every sampled speed finite and below 4 cm/s), and every
+        admits (every sampled speed finite and at or below 4 cm/s), and every
         non-local label's bins are above `non_local_threshold`, so a consumer
         neither re-filters nor re-validates them.
 
@@ -1061,9 +1062,9 @@ def immobile_analyzed_bins(
 ) -> NDArray[np.bool_]:
     """The rows of a read frame that are immobile and outside excluded time.
 
-    Immobile is ``head_speed`` strictly below the threshold, the project's
-    immobility rule for a bin: a bin at the threshold, or without a speed, is
-    not immobile.
+    Immobile is ``head_speed`` at or below the threshold, the project's
+    rule for a still bin (``immobility.is_still``): a bin without a finite
+    speed is not immobile.
 
     Parameters
     ----------
@@ -1071,7 +1072,7 @@ def immobile_analyzed_bins(
         A frame read through this source, with ``head_speed`` and
         :data:`IN_EXCLUDED_TIME_COLUMN`.
     speed_threshold : float, optional
-        Speed (cm/s) below which a bin is immobile.
+        Speed (cm/s) at or below which a bin is immobile.
 
     Returns
     -------
@@ -1083,7 +1084,9 @@ def immobile_analyzed_bins(
     ValueError, TypeError
         As :func:`analyzed_bins`.
     """
-    return (frame["head_speed"].to_numpy() < speed_threshold) & analyzed_bins(frame)
+    return is_still(frame["head_speed"].to_numpy(), speed_threshold) & analyzed_bins(
+        frame
+    )
 
 
 def rest_bins(frame: pd.DataFrame, in_visit: NDArray[np.bool_]) -> NDArray[np.bool_]:

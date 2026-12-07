@@ -573,7 +573,7 @@ def run_settings() -> dict:
         # frozen: recorded in run manifests and compared on resume; do not
         # rename (``swr_source.excluded_intervals`` is now
         # ``analyzed_time.excluded_intervals``).
-        "regimes": "immobile head_speed < 4 cm/s, running > 10 cm/s; none in "
+        "regimes": "immobile head_speed <= 4 cm/s, running > 4 cm/s; none in "
         "excluded time (swr_source.excluded_intervals)",
         "bouts": "P(state) > 0.8, >= 5 bins, <= 1500 per state x regime, "
         "scored on a seeded <= 50-bin sub-window",
@@ -584,7 +584,7 @@ def run_settings() -> dict:
         "flushes them): no stored-likelihood or library comparison, and no MAP_S "
         "or remote-bin choice, of any encoding",
         "encodings": {
-            "runcv": f"running-only (head_speed >= {DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC} "
+            "runcv": f"running-only (head_speed > {DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC} "
             f"cm/s) refit on each fold of alternating {CV_BLOCK_S:g} s blocks; a "
             "window is scored by the fold without its center bin",
             "run": "running-only refit on every running bin",

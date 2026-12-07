@@ -15,6 +15,7 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.intervals import (
     covered_seconds,
     interval_mask,
@@ -128,7 +129,7 @@ def immobility_bout_intervals(
     starts : np.ndarray, shape (n_bouts,)
     ends : np.ndarray, shape (n_bouts,)
     """
-    imm = (dot[speed_col] < speed_threshold).to_numpy()
+    imm = is_still(dot[speed_col].to_numpy(), speed_threshold)
     times = dot.index.to_numpy()
     if imm.size == 0 or not imm.any():
         return np.array([]), np.array([])

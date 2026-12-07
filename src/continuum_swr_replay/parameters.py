@@ -20,9 +20,9 @@ NON_LOCAL_MIN_GAP_SAMPLES, NON_LOCAL_MIN_GAP_S : int, float
     (0.004 s).
 DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC : float
     Whole-event speed threshold (4.0 cm/s) shared by Non-Local, SWR, and MUA
-    analysis cohorts. Every event sample must be finite and strictly below it.
-    Running is speed at or above it, the complement of immobile; a missing
-    speed is neither.
+    analysis cohorts. Every event sample must be finite and at or below it.
+    Running is speed strictly above it; a missing speed is neither
+    (``analysis/event_definition/immobility.is_still`` and ``is_running``).
 PROCESSED_DATA_DIR : Path
     The processed-data root, kept for notebooks and exploratory scripts:
     ``paths.processed_data_dir()``, resolved at each attribute access (``from
@@ -122,10 +122,14 @@ EXAMPLE_EPOCH: Final[str] = "02_r1"
 DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC = 4.0
 """The speed (cm/s) that divides immobile from running.
 
-Immobile is a finite speed strictly below it: the whole-event threshold of the
-Non-Local, SWR, and MUA analysis events, every event-bin speed below it.
-Running is a speed at or above it, the complement of immobile; a missing
-speed is neither (the lead's definition, 2026-12-06)."""
+Still (immobile) is a finite speed at or below it: the whole-event threshold of
+the Non-Local, SWR, and MUA analysis events, every event-bin speed at or below
+it. Running is a speed strictly above it; a missing speed is neither (the
+lead's rule "A", 2026-12-06 evening, which superseded "running at or above").
+The one definition is ``analysis/event_definition/immobility.is_still`` and
+``is_running``. The SWR and Carey detectors keep the speed rule of their papers
+(``analysis/detection/swr_detectors.py``: speed at most 4 cm/s at an event's
+first and last sample)."""
 
 # Multiunit High Synchrony Event (HSE) detection parameters
 HSE_MINIMUM_DURATION_SEC: Final[float] = 0.015  # 15 ms minimum event duration

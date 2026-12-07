@@ -426,11 +426,13 @@ def test_each_window_is_scored_by_the_fold_without_its_center_bin():
         held_out_evidence([first, second], np.array([0, 1, 2, 0]))
 
 
-def test_regimes_split_speed_at_four_and_ten_cm_per_s():
-    speed = np.array([np.nan, 0.0, 3.99, 4.0, 7.0, 10.0, 10.01, 30.0])
+def test_regimes_split_speed_at_four_cm_per_s():
+    """Rule A: immobile at or below 4 cm/s, running above; no speed, neither."""
+    speed = np.array([np.nan, 0.0, 3.99, 4.0, 4.01, 7.0, 10.0, 30.0])
     np.testing.assert_array_equal(
         regimes(speed),
-        ["", "immobile", "immobile", "", "", "", "running", "running"],
+        ["", "immobile", "immobile", "immobile", "running", "running", "running"]
+        + ["running"],
     )
 
 

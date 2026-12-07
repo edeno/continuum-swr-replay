@@ -345,8 +345,8 @@ def _frame(speed, excluded):
 
 def test_each_bin_gets_its_category():
     # bins: excluded (slow, in SWR), excluded (fast), immobile in SWR,
-    # immobile outside SWR, at the threshold (moving), fast (moving),
-    # no speed (moving), immobile outside SWR
+    # immobile outside SWR, at the threshold (immobile in SWR, rule A), fast
+    # (moving), no speed (moving), immobile outside SWR
     frame = _frame(
         [1.0, 10.0, 0.5, 3.9, 4.0, 20.0, np.nan, 0.0],
         [True, True, False, False, False, False, False, False],
@@ -358,7 +358,7 @@ def test_each_bin_gets_its_category():
         "excluded",
         "immobile_in_swr",
         "immobile_outside_swr",
-        "moving",
+        "immobile_in_swr",
         "moving",
         "moving",
         "immobile_outside_swr",

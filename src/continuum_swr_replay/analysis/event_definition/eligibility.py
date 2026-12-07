@@ -34,6 +34,7 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.event_definition.immobility import (
     intervals_from_labels,
+    is_running,
 )
 from continuum_swr_replay.intervals import (
     overlaps_intervals,
@@ -208,7 +209,8 @@ def event_drop_reasons(
 
     The speed part is the canonical whole-event immobility rule (as
     ``immobility.filter_event_intervals_by_speed``): the samples in the closed
-    interval, every one finite and strictly below `speed_threshold`, counted
+    interval, every one finite and at or below `speed_threshold`
+    (``immobility.is_still``), counted
     here for every event at once. An event that fails it is named by why.
     Excluded time's reasons come first. The pass for ``overlaps_dropped_event``
     needs the other cohorts and is not made here.
@@ -225,7 +227,7 @@ def event_drop_reasons(
     artifacts : pd.DataFrame
         The epoch's mask, closed intervals.
     speed_threshold : float
-        cm/s, strict.
+        cm/s; a speed above it is moving (``immobility.is_running``).
 
     Returns
     -------
@@ -266,7 +268,7 @@ def event_drop_reasons(
     first = np.searchsorted(time, starts, side="left")
     stop = np.searchsorted(time, ends, side="right")
     finite = np.isfinite(values)
-    fast = finite & (values >= threshold)
+    fast = is_running(values, threshold)
 
     def _in_event(flags: NDArray[np.bool_]) -> NDArray[np.int64]:
         cumulative = np.concatenate([[0], np.cumsum(flags, dtype=np.int64)])

@@ -1,8 +1,13 @@
 """Canonical whole-event immobility rules for neural event cohorts.
 
 An event is eligible only when it contains at least one sampled speed and
-every sampled speed is finite and strictly below the configured threshold.
-The strict comparison matches the repository's immobility-bout definition.
+every sampled speed is still (:func:`is_still`): finite and at or below the
+configured threshold. :func:`is_still` and :func:`is_running` are the project's
+one speed rule (the lead's rule "A", 2026-12-06): an animal is still when its
+speed is at or below 4 cm/s and running when it is strictly above, and a
+sample without a finite speed is neither. Every analysis of ours reads them,
+except the SWR and Carey detectors, which keep the speed rule of the papers
+they come from (``swr_detectors``).
 
 *Atomic* throughout this module means an event is accepted or rejected as a
 whole — never clipped bin by bin.
@@ -22,6 +27,7 @@ from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike, NDArray
 
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.utils import get_labels
@@ -43,6 +49,52 @@ class EventDefinitionError(ValueError):
     event artifacts from ordinary per-session data gaps. Batch table builders
     must propagate it instead of silently skipping the affected session.
     """
+
+
+def is_still(
+    speed: ArrayLike,
+    speed_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+) -> NDArray[np.bool_]:
+    """Whether each speed sample is still: finite and at or below the threshold.
+
+    Parameters
+    ----------
+    speed : array_like, shape (n_samples,)
+        Head speed, cm/s.
+    speed_threshold : float, optional
+        cm/s; by default ``DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`` (4).
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_samples,)
+        False where the speed is not finite.
+    """
+    values = np.asarray(speed, dtype=float)
+    return np.isfinite(values) & (values <= speed_threshold)
+
+
+def is_running(
+    speed: ArrayLike,
+    speed_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+) -> NDArray[np.bool_]:
+    """Whether each speed sample is running: finite and strictly above the
+    threshold. A sample is still (:func:`is_still`), running, or, without a
+    finite speed, neither.
+
+    Parameters
+    ----------
+    speed : array_like, shape (n_samples,)
+        Head speed, cm/s.
+    speed_threshold : float, optional
+        cm/s; by default ``DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`` (4).
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_samples,)
+        False where the speed is not finite.
+    """
+    values = np.asarray(speed, dtype=float)
+    return np.isfinite(values) & (values > speed_threshold)
 
 
 def _validate_speed_threshold(speed_threshold: float) -> float:
@@ -153,9 +205,7 @@ def event_speeds_are_immobile(
     values = np.asarray(speed, dtype=float)
     if values.ndim != 1:
         raise ValueError("speed must be one-dimensional")
-    return bool(
-        values.size > 0 and np.isfinite(values).all() and (values < threshold).all()
-    )
+    return bool(values.size > 0 and is_still(values, threshold).all())
 
 
 def whole_event_immobility_mask(
@@ -184,9 +234,7 @@ def whole_event_immobility_mask(
         return pd.Series(mask, index=data.index, name=f"{event_col}_is_immobile")
 
     active_groups = data.loc[active, key_cols].reset_index(drop=True)
-    active_groups["_sample_is_immobile"] = np.isfinite(speed[active]) & (
-        speed[active] < threshold
-    )
+    active_groups["_sample_is_immobile"] = is_still(speed[active], threshold)
     event_is_immobile = (
         active_groups.groupby(key_cols, sort=False, dropna=False)["_sample_is_immobile"]
         .transform("all")
@@ -269,7 +317,7 @@ def validate_whole_event_immobility_contract(
         invalid_ids = sorted(pd.unique(labels[invalid]).tolist())
         raise EventDefinitionError(
             f"{event_col} labels violate the whole-event immobility "
-            f"contract (all speeds finite and < {speed_threshold:g} cm/s); "
+            f"contract (all speeds finite and <= {speed_threshold:g} cm/s); "
             f"invalid event labels: {invalid_ids[:10]}. Regenerate the "
             "data-over-time file with the unified event definition."
         )
@@ -535,6 +583,8 @@ __all__ = [
     "filter_event_labels_by_speed",
     "filter_event_intervals_by_speed",
     "intervals_from_labels",
+    "is_running",
+    "is_still",
     "require_canonical_speed_threshold",
     "require_time_index",
     "validate_nonlocal_event_probability_contract",

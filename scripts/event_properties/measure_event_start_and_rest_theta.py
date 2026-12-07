@@ -176,12 +176,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "start_distance": "track-graph distance (env.distance_between_nodes_) "
                 "from the animal's linear position to the MAP at the event's first "
                 "bin with a finite MAP, both on their nearest real place bins",
-                "rest": "head_speed below 4 cm/s, in no non-local, SWR or MUA event, "
+                "rest": "head_speed at or below 4 cm/s, in no non-local, SWR or MUA event, "
                 "inside a well visit (first poke-in to final poke-out), outside "
                 "excluded time; windows of the event's number of bins, "
                 "uniform over every such window of the epoch",
                 "theta_like": "window mean of theta_power_zscore at or above the "
-                "epoch's median running theta (above 10 cm/s)",
+                "epoch's median running theta (above 4 cm/s)",
             },
             indent=1,
             final_newline=True,

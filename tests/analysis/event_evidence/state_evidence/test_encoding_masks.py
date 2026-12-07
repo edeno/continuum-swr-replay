@@ -97,7 +97,16 @@ def test_analyzed_regimes_leave_out_excluded_time_and_unknown_positions():
 
     regime, in_excluded = analyzed_regimes(time, speed, linear, excluded)
 
-    assert regime.tolist() == ["immobile", "", "running", "running", "", "", "", ""]
+    assert regime.tolist() == [
+        "immobile",
+        "",
+        "running",
+        "running",
+        "running",
+        "",
+        "",
+        "",
+    ]
     assert in_excluded.tolist() == [False] * 5 + [True, True, False]
 
 

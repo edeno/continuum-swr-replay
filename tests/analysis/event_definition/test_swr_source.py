@@ -1180,9 +1180,10 @@ class TestTheAnalyzedBins:
             analyzed_time.analyzed_bins(frame)
 
 
-def test_immobile_analyzed_bins_are_strictly_below_the_threshold_outside_excluded_time():
-    """A bin at 4 cm/s, a bin with no speed and an excluded bin are not
-    immobile analyzed bins; the bins below 4 cm/s outside excluded time are."""
+def test_immobile_analyzed_bins_are_at_or_below_the_threshold_outside_excluded_time():
+    """A bin with no speed, a bin above 4 cm/s and an excluded bin are not
+    immobile analyzed bins; the bins at or below 4 cm/s outside excluded time
+    are (rule A: a bin at exactly 4 cm/s is still)."""
     frame = pd.DataFrame(
         {
             "head_speed": [0.0, 3.9, 4.0, np.nan, 1.0, 10.0],
@@ -1192,7 +1193,7 @@ def test_immobile_analyzed_bins_are_strictly_below_the_threshold_outside_exclude
 
     np.testing.assert_array_equal(
         analyzed_time.immobile_analyzed_bins(frame),
-        [True, True, False, False, False, False],
+        [True, True, True, False, False, False],
     )
     np.testing.assert_array_equal(
         analyzed_time.immobile_analyzed_bins(frame, speed_threshold=10.5),

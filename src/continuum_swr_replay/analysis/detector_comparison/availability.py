@@ -39,6 +39,7 @@ from continuum_swr_replay.analysis.detector_comparison.overlap import (
 )
 from continuum_swr_replay.analysis.detector_comparison.schema import SessionIdentity
 from continuum_swr_replay.analysis.event_definition import analyzed_time
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.intervals import (
     intersect,
     max_step_s,
@@ -198,13 +199,13 @@ def _still_samples(
 ) -> tuple[NDArray, NDArray, NDArray]:
     """The trace as arrays, with which samples are known and which still.
 
-    Known is a finite timestamp and a finite speed; still is known and below
-    the threshold.
+    Known is a finite timestamp and a finite speed; still is known and at or
+    below the threshold (``immobility.is_still``).
     """
     time = np.asarray(time, dtype=np.float64)
     speed = np.asarray(speed_cm_per_s, dtype=np.float64)
     known = np.isfinite(time) & np.isfinite(speed)
-    return time, known, known & (speed < threshold_cm_per_s)
+    return time, known, known & is_still(speed, threshold_cm_per_s)
 
 
 def not_still_times(

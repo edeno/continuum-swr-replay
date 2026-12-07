@@ -6,7 +6,7 @@ From one epoch's decode frame (read through the SWR source) and environment:
   event's first decoded position (the MAP at the event's first bin with a finite
   MAP), both on real place bins, never a junction placeholder
   (``posterior_analysis.track_distance_cm``);
-- **duration-matched quiet rest**: windows of quiet rest (below 4 cm/s, in no
+- **duration-matched quiet rest**: windows of quiet rest (at or below 4 cm/s, in no
   non-local, SWR or MUA event, inside a well visit, outside excluded time:
   ``brain_state_reference.regime_masks``) with as many bins as the event, drawn
   uniformly over every such window of the epoch

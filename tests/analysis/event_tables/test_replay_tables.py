@@ -751,7 +751,7 @@ class TestEventTableInvariants:
                 conditional_posterior=posterior,
             )
 
-    @pytest.mark.parametrize("bad_speed", [4.0, np.nan, np.inf, -np.inf, 10.0])
+    @pytest.mark.parametrize("bad_speed", [4.01, np.nan, np.inf, -np.inf, 10.0])
     def test_nonlocal_event_speed_contract_fails_atomically(
         self, tiny_session_with_posterior, bad_speed
     ):

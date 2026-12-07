@@ -29,6 +29,7 @@ from matplotlib.gridspec import SubplotSpec
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea
 from matplotlib.transforms import Bbox
 
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
@@ -322,7 +323,9 @@ def choose_state_examples(sim: DecodedSimulation) -> list[StateExample]:
         sweep[0] - LOCAL_EXAMPLE_LEAD_S[1],
     )
     in_window = (sim.time >= local_window[0]) & (sim.time <= local_window[1])
-    if not (sim.speed[in_window] < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC).all():
+    if not is_still(
+        sim.speed[in_window], DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+    ).all():
         raise ValueError(
             f"the Local example window {local_window} s is not within a pause: "
             "the simulated behavior has changed"

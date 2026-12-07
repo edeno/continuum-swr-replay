@@ -65,7 +65,7 @@ Every window is scored under three encodings, the column prefixes:
 - ``runcv_`` (primary): the running-only encoding, 2-fold time-held-out. The
   decode axis is cut into alternating 30 s blocks (:func:`time_folds`); fold
   f's model is the decode's detector refit on the running bins (head speed
-  >= 4 cm/s) of fold f's blocks, and a window is scored by the model of the
+  above 4 cm/s) of fold f's blocks, and a window is scored by the model of the
   fold that does not hold its center bin (:func:`window_folds`,
   :func:`held_out_evidence`). A window's own spikes are not in the model that
   scores it, but for a window straddling a block edge (``cv_insample_share``

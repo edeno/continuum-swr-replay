@@ -58,10 +58,11 @@ def _three_sessions() -> pd.DataFrame:
         [
             # a: moving local 1, 1; immobile local 1, 1, 0 (mean 2/3).
             _session("a", [10, 10, 1, 1, 1], [1, 1, 1, 1, 0]),
-            # b: moving local 0; immobile local 1, 0 (mean 1/2). A bin at the
-            # threshold (4 cm/s) is in neither bar, nor is a bin without a
-            # speed: counted as immobile, either would lower b's mean.
-            _session("b", [10, 2, 2, 4, np.nan], [0, 1, 0, 0, 0]),
+            # b: moving local 0, 0; immobile local 1, 0 (mean 1/2). A bin
+            # just above the threshold (4.5 cm/s) is moving and a bin without
+            # a speed is in neither bar: counted as immobile, either would
+            # lower b's mean.
+            _session("b", [10, 2, 2, 4.5, np.nan], [0, 1, 0, 0, 0]),
             # c: moving local 1, 0 (mean 0.5); immobile local 0, and one more
             # immobile bin (local 1) that lies in excluded time.
             _session("c", [10, 10, 1, 1], [1, 0, 0, 1]),
@@ -85,6 +86,15 @@ def test_session_state_fractions_are_each_session_s_mean_probabilities():
     np.testing.assert_allclose(
         fractions["immobile_Non-Local_Continuous_prob"], [1 / 3, 0.5, 1.0]
     )
+
+
+def test_a_bin_at_exactly_four_cm_per_s_is_immobile_and_not_moving():
+    """Rule A (the lead, 2026-12-06): still is at or below 4 cm/s, moving
+    strictly above."""
+    fractions = session_state_fractions(_session("a", [4.0, 10.0], [1, 0]))
+
+    np.testing.assert_allclose(fractions["immobile_Local_prob"], [1.0])
+    np.testing.assert_allclose(fractions["moving_Local_prob"], [0.0])
 
 
 def test_the_immobile_fractions_take_only_the_bins_inside_a_well_visit():
