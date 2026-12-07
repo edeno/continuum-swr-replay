@@ -260,7 +260,7 @@ The non-local restriction contrasts over all immobile time, and outside SWRs.
 
 The non-local restriction models summed over event windows.
 
-`bin_fact_columns`, `outside_swr_bins`, `not_observed_outside_swr_bins`, `restriction_window_sums`, `window_bin_fact_sums`, `window_table`, `window_bounds`, `check_facts_time`, `outside_swr_window_counts`, `window_spike_counts`, `contrast_column`, `window_contrasts`, `restriction_window_statistics`
+`bin_fact_columns`, `outside_swr_bins`, `not_observed_outside_swr_bins`, `restriction_window_sums`, `window_bin_fact_sums`, `window_table`, `window_bounds`, `check_facts_time`, `outside_swr_window_counts`, `window_spike_counts`, `contrast_column`, `window_contrasts`, `restriction_window_statistics`, `run_epoch`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/shared_content.py`
 
@@ -1058,7 +1058,7 @@ Held-out spike evidence of Non-Local bouts, split by SWR coupling.
 
 The non-local restriction scores summed over the canonical events and their controls.
 
-`run_epoch`, `check_holdout_inputs`, `event_table_note`, `main`
+`check_holdout_inputs`, `event_table_note`, `main`
 
 ### `scripts/event_evidence/summarize_state_calibration_in_visits.py`
 

@@ -2293,3 +2293,10 @@ they start with `scripts/` or `tests/`. Branch `epoch-computations`.
 | `tests/scripts/event_evidence/test_detect_heldout_events.py`: every test but `test_main_runs_the_analyzed_epochs_and_records_its_inputs`, with their fixtures | `tests/analysis/event_evidence/test_heldout_events_epoch.py` |
 | `scripts/event_evidence/score_nonlocal_restriction.py`: `SPARSE_SAMPLING_S`, `STORED_BIN_COLUMNS`, `current_epoch_inputs`, `stored_record`, `run_epoch` (moved) | `event_evidence/nonlocal_restriction_epoch.py` (a module of its own: the epoch calls `nonlocal_restriction`, and so loads JAX, and `restriction_contrasts`, which needs none, stays free of it; `nonlocal_restriction.py` is long already) |
 | `tests/scripts/event_evidence/test_score_nonlocal_restriction.py`: every test but `test_the_header_names_the_fit`, `test_the_run_writes_to_the_canonical_folder` and `test_a_run_from_a_stored_fit_writes_only_into_a_folder_of_its_own`, with their fixtures | `tests/analysis/event_evidence/test_nonlocal_restriction_epoch.py` |
+| `scripts/event_evidence/sum_nonlocal_restriction_windows.py`: `HOLDOUT_COLUMNS`, `run_epoch` (moved; inside their new module the names they read from it lose their `rw.` prefix) | `event_evidence/restriction_windows.py` |
+| `tests/scripts/event_evidence/test_sum_nonlocal_restriction_windows.py`: every test before `_main_header`, with their fixtures | `tests/analysis/event_evidence/test_restriction_windows_epoch.py` (apart from `test_restriction_windows.py`, whose helpers `N`, `_bins`, `_holdout` and `_facts` have the same names) |
+
+Left in the scripts, because they make the run's record or check the run before any epoch: the
+memoryless runner's `run_settings`, `KNOWN_LIMITS`, `write_manifest`, `_counts`, `_failure_record`,
+`_run_one_logged`, `_describe`, `run_epochs` and `_logger`; the restriction runner's `fit_settings`;
+the window runner's `check_holdout_inputs` and `event_table_note`.
