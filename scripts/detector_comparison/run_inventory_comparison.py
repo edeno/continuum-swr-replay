@@ -10,7 +10,9 @@ The roster (:data:`ROSTER`):
 
 - the SWR detectors ``kay``, ``karlsson``, ``yu`` and ``zugaro`` (the SWR
   source run, ``pinned_runs.SWR_INVENTORY_RUN``) and ``carey``
-  (``--carey-run-id``), the five SWR definitions;
+  (``--carey-run-id``, refused unless made by the current rule against the
+  SWR run and the artifact run read here, ``swr_detectors.carey_run_problem``;
+  the rule is recorded in the settings), the five SWR definitions;
 - ``mua`` and ``state_space``, from the canonical decode frame;
 - ``memoryless`` (cohort ``published``) and ``memoryless_criteria`` (cohort
   ``replay_criteria``), from the memoryless run (``--memoryless-run-id``).
@@ -78,6 +80,7 @@ Usage:
 """
 
 import argparse
+import json
 import resource
 import sys
 import time as clock
@@ -90,6 +93,10 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.analysis.detection.swr_detectors import (
+    carey_rule,
+    carey_run_problem,
+)
 from continuum_swr_replay.analysis.detector_comparison.adapters import (
     NATIVE_IS_ELIGIBLE,
 )
@@ -298,6 +305,9 @@ def run_settings(carey_run_id: str, memoryless_run_id: str) -> dict:
                 "artifacts": pinned_runs.ARTIFACT_INTERVALS_RUN,
             },
             "swr_source": swr_source.swr_source_name(),
+            # the rule the Carey run was made by, checked when the run starts;
+            # the event features refuse a comparison made by another one
+            "carey_rule": carey_rule(),
             "roster": ROSTER,
             "swr_definitions": SWR_DEFINITIONS,
             "swr_cohorts": SEQUENCE_COHORTS,
@@ -380,6 +390,17 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         # a misspelt run would read unavailable in every epoch
         if not (run_dir / "manifest.json").exists():
             sys.exit(f"{option}: no run manifest at {run_dir}.")
+    # a Carey run made by another rule (before the theta gate and the one
+    # ripple channel, say), or against another SWR or artifact run than the
+    # ones read here, is refused, not compared as the current one
+    carey_manifest = json.loads((carey_dir / "manifest.json").read_text())
+    problem = carey_run_problem(
+        carey_manifest.get("settings", {}),
+        pinned_runs.SWR_INVENTORY_RUN,
+        pinned_runs.ARTIFACT_INTERVALS_RUN,
+    )
+    if problem is not None:
+        sys.exit(f"--carey-run-id {args.carey_run_id}: {problem}")
     settings = run_settings(args.carey_run_id, args.memoryless_run_id)
     epochs = select_analyzed_epochs(args)
     if not epochs:

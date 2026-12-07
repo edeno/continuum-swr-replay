@@ -31,6 +31,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
 from continuum_swr_replay.analysis.event_definition import cohort_selection, swr_source
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
@@ -564,9 +565,10 @@ class _Run:
             "read_swr_table": lambda path: _table(),
             # the event features run, with the decode frames it read
             "read_manifest": lambda run: {
+                "settings": {"carey_rule": carey_rule()},
                 "epochs": dict.fromkeys(
                     EPOCHS, {"status": "ok", "decode": {"sha256": DECODE}}
-                )
+                ),
             },
             "well_visit_times": lambda identifier, **_: VISITS[identifier],
             "file_record": lambda path, root, *args: {"sha256": "current"},

@@ -3,11 +3,14 @@
 ``detect_carey_epoch`` is the Carey runner's epoch
 (``scripts/detection/run_carey_detection.py``, whose docstring lists the steps)
 up to its outputs: the band cut to the position span and checked against the
-SWR source run (its electrodes and its input hashes), the artifact mask, the
-decode's marks checked against its encoding model, the samples outside the
-decode span made unobserved, ``run_carey_detector``, the epoch's record, and the
-observed stretches (``observed_stretches.stretch_table``). The runner stamps
-and writes the tables.
+SWR source run (its electrodes and its input hashes), the one ripple channel
+the Zugaro rule chooses (``choose_carey_channel``, required to equal the SWR
+run's Zugaro channel) filtered from its raw LFP (``carey_ripple_signal``), the
+raw theta channel (``fetch_theta``), the artifact mask, the decode's marks
+checked against its encoding model, the samples outside the decode span made
+unobserved, ``run_carey_detector`` with its theta gate, the epoch's record, and
+the observed stretches (``observed_stretches.stretch_table``). The runner
+stamps and writes the tables.
 """
 
 from __future__ import annotations
@@ -28,7 +31,10 @@ from continuum_swr_replay.analysis.detection.detection_inputs import (
 )
 from continuum_swr_replay.analysis.detection.observed_stretches import stretch_table
 from continuum_swr_replay.analysis.detection.swr_detectors import (
+    carey_channel_column,
     carey_observed_stretches,
+    carey_ripple_signal,
+    choose_carey_channel,
     run_carey_detector,
     tetrode_spike_counts,
 )
@@ -57,6 +63,7 @@ def detect_carey_epoch(
     fetch_position: Callable,
     fetch_swr_inputs: Callable,
     fetch_marks: Callable,
+    fetch_theta: Callable,
 ) -> tuple[dict, dict[str, pd.DataFrame]]:
     """One epoch's record, and its tables (none for a failed epoch).
 
@@ -97,9 +104,12 @@ def detect_carey_epoch(
         return {"status": "failed", "reason": reason}, {}
     if not kept.all():  # a copy, made only when a tetrode is left out
         ripple_band = ripple_band[:, kept]
+    # the kept electrodes' referenced raw LFP, in the band's column order
+    raw_kept = inputs["raw_referenced"][samples][:, kept]
     input_sha256 = {
         "time": array_sha256(time),
         "ripple_band": array_sha256(ripple_band),
+        "raw_referenced": array_sha256(raw_kept),
     }
     for name, sha in input_sha256.items():
         recorded = swr_run["input_sha256"][name]
@@ -115,6 +125,21 @@ def detect_carey_epoch(
                 "input_sha256": input_sha256,
                 "swr_input_sha256": dict(swr_run["input_sha256"]),
             }, {}
+    sampling_frequency = float(inputs["sampling_frequency"])
+    kept_in_order = electrode_ids[kept]
+    channel_id = choose_carey_channel(raw_kept, time, sampling_frequency, kept_in_order)
+    swr_choice = swr_run["zugaro_channel_id"]
+    if swr_choice is None or channel_id != int(swr_choice):
+        reason = (
+            f"The Zugaro rule chooses electrode {channel_id} on these inputs, but SWR "
+            f"run {swr_run_id} recorded {swr_choice} for Zugaro: the run and the "
+            "rule disagree."
+        )
+        return {"status": "failed", "reason": reason}, {}
+    raw_channel = carey_channel_column(raw_kept, kept_in_order, channel_id)
+    ripple_channel = carey_ripple_signal(raw_channel, time, sampling_frequency)
+    theta = fetch_theta(nwb_file_name, epoch_name, time)
+    theta_lfp = np.asarray(theta["theta_lfp"], dtype=np.float64)
 
     artifact_mask = epoch_artifact_intervals(artifact_dir, identifier)
     unobserved = interval_mask(time, artifact_mask)
@@ -125,7 +150,6 @@ def detect_carey_epoch(
     check_marks_match_encoding(
         marks["encoding_model"], spike_times, spike_waveform_features
     )
-    sampling_frequency = float(inputs["sampling_frequency"])
     # The marks were loaded over the decode span only: outside it a zero count
     # means no spike was loaded, not that none fired. Those samples join the
     # mask; half a step at each edge keeps float rounding off an edge sample.
@@ -136,11 +160,12 @@ def detect_carey_epoch(
     spike_counts = tetrode_spike_counts(spike_times, time)
     events = run_carey_detector(
         time,
-        ripple_band,
+        ripple_channel,
         spike_counts,
         speed,
         sampling_frequency,
         unobserved=unobserved,
+        theta_lfp=theta_lfp,
     )
 
     record: dict[str, Any] = {
@@ -159,6 +184,23 @@ def detect_carey_epoch(
         "seconds_outside_decode_span": int(np.count_nonzero(outside_decode))
         / sampling_frequency,
         "input_sha256": input_sha256,
+        "ripple_channel": {
+            "electrode_id": int(channel_id),
+            "swr_run_zugaro_channel": int(swr_choice),
+            "raw_sha256": array_sha256(raw_channel),
+            "n_unobserved_after_filter": int(
+                np.count_nonzero(~np.isfinite(ripple_channel))
+            ),
+        },
+        "theta": {
+            name: theta[name]
+            for name in ("electrode_id", "reference_id", "lfp_merge_id")
+        }
+        | {
+            "band_filter_name": theta["band_filter_name"],
+            "sha256": array_sha256(theta_lfp),
+            "n_nonfinite": int(np.count_nonzero(~np.isfinite(theta_lfp))),
+        },
         "marks": marks["record"]
         | {"sha256": marks_sha256(spike_times, spike_waveform_features)},
         "artifacts": {
@@ -181,7 +223,7 @@ def detect_carey_epoch(
         time,
         {
             "carey": carey_observed_stretches(
-                time, ripple_band, spike_counts, unobserved
+                time, ripple_channel, spike_counts, theta_lfp, unobserved
             )
         },
     )
