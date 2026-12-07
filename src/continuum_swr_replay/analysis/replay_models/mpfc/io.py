@@ -1034,21 +1034,6 @@ def load_checked_day_fit(
     return _load(path, prepared, full=True)
 
 
-def load_pickled_day_fit(path: Path) -> mpfc_fit.DayFit:
-    """A fit of the store of pickles (format ``mpfc_day_fit_4``), for the
-    conversion proof only; removed with the pickle path."""
-    from continuum_swr_replay.runs import stored_objects
-
-    with open(path, "rb") as handle:
-        header = stored_objects.load(handle)
-        if not (isinstance(header, dict) and header.get("format") == "mpfc_day_fit_4"):
-            raise ValueError(f"{path} is not a stored day fit of format mpfc_day_fit_4")
-        fit = stored_objects.load(handle)
-    if not isinstance(fit, mpfc_fit.DayFit):
-        raise ValueError(f"{path} is not a stored day fit")
-    return fit
-
-
 # --- The reading tables of one fit ----------------------------------------------------
 
 

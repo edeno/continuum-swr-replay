@@ -386,17 +386,6 @@ def cohort_file(path: Path) -> dict:
     return {"format": COHORT_FORMAT, "day": day, **header["fields"]}
 
 
-def load_pickled_cohort(path: Path) -> dict:
-    """A cohort of the store of pickles (format ``mpfc_cohort_2``), for the
-    conversion proof only; removed with the pickle path."""
-    from continuum_swr_replay.runs import stored_objects
-
-    stored = stored_objects.load(path)
-    if not (isinstance(stored, dict) and stored.get("format") == "mpfc_cohort_2"):
-        raise ValueError(f"{path} is not a cohort file of format mpfc_cohort_2")
-    return stored
-
-
 #: The truth tables of a simulated day, by name: the file's suffix.
 TRUTH_PARTS: dict[str, str] = {
     "readings": "",
