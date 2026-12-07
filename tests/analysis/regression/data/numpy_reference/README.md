@@ -34,6 +34,14 @@ OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 \
   (`--out-dir`) whose every other output matched the stored file; the header still names
   the commit that wrote the rest.
 
+- `sessions` (every case): each record's `column_sums` (`FitRecord.column_sums`, each
+  design column's sum and sum of absolute values over the rows kept), added on
+  2026-12-07 when the fit began to store them. Only that field was added, from a build
+  of the `sessions` group at that commit. Its other outputs differ from the stored ones in
+  the last bits only, within the rule; a build at the commit before the field
+  (`20f2a15cb`, the same machine) gives them bit for bit, so the field changes none of
+  them. They were left as stored, and the header still names the commit that wrote them.
+
 ## Where they were verified
 
 Only on x86-64 Linux (an Intel Xeon Gold 6342, with AVX-512) with OpenBLAS: NumPy 2.3.4 built
