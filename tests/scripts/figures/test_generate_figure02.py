@@ -16,7 +16,6 @@ import numpy as np
 import pandas as pd
 import pytest
 import xarray as xr
-from matplotlib.colors import to_rgba
 
 from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
@@ -29,19 +28,17 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
     overlap_class_statistics,
 )
 from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
-    RIPPLE_POWER_EDGES,
     nonlocal_counts,
 )
 from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     TRIGGERED_SIGNALS,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (
-    analyzed_animals,
-)
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import (
+    detector_overlap_panels,
     draft_inputs,
     events_figure_inputs,
+    example_event_panels,
     figure_utilities,
     heldout_gain_panels,
 )
@@ -51,19 +48,13 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.series_figure_standards import events_in_table
 from tests.support._figure02_tables import (
-    GAIN_SPLIT,
-    IN_EVENTS,
-    INSIDE,
-    OUTSIDE,
-    OUTSIDE_EVENTS,
-    assert_spread_about,
-    dots_at,
+    GAIN_OVER_ANIMAL,
+    GAIN_OVER_OTHER,
     figure02_events,
+    figure02_participation,
+    figure02_ripple_power_counts,
     gain_statistics,
-    has_zero_line,
-    means_at,
     restriction_statistics,
-    texts,
 )
 
 
@@ -96,8 +87,8 @@ def _session(figure02) -> dict:
     """An example session over panel a's run and rest: the animal runs and
     rests on a three-arm track, five tetrodes spike, the decode is Local but
     for one non-local stretch, and two SWRs."""
-    start = figure02.OVERVIEW_START_S - 1.0
-    time = start + np.arange(0, figure02.OVERVIEW_DURATION_S + 2.0, 0.002)
+    start = example_event_panels.OVERVIEW_START_S - 1.0
+    time = start + np.arange(0, example_event_panels.OVERVIEW_DURATION_S + 2.0, 0.002)
     graph, order = _track()
     centers = np.arange(5.0, 330.0, 10.0)
     states = ["Local", "No-Spike", "Non-Local Continuous", "Non-Local Fragmented"]
@@ -165,7 +156,7 @@ def _session(figure02) -> dict:
 
 def _examples(figure02) -> dict[str, tuple[float, float]]:
     """Panel b's windows: one event a second in the rest."""
-    start = figure02.OVERVIEW_START_S - 1.0
+    start = example_event_panels.OVERVIEW_START_S - 1.0
     titles = [*events_figure_inputs.FIGURE02_EXAMPLES, "SWR, mostly Local"]
     return {
         title: (start + 8.0 + 0.6 * k, start + 8.1 + 0.6 * k)
@@ -184,48 +175,6 @@ def _detector_shares(scale: float) -> pd.DataFrame:
         },
         index=pd.Index(detectors, name="detector"),
     )
-
-
-def _ripple_power_counts() -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The stored counts by ripple power of every analyzed animal, and the
-    states by ripple power: 8 non-local bins below the lowest finite edge, 4
-    above the highest, and 4 just above the threshold for every animal after
-    the first; Local time at -1 z, non-local time at 3 z."""
-    low, high = RIPPLE_POWER_EDGES[:-1], RIPPLE_POWER_EDGES[1:]
-    animals = list(analyzed_animals())
-    epochs = []
-    for i, animal in enumerate(animals):
-        n_nonlocal = np.zeros(len(low), dtype=int)
-        n_nonlocal[0], n_nonlocal[-1] = 8, 4
-        n_nonlocal[np.flatnonzero(low == 2.0)[0]] = 4 * i
-        # each signal bin's non-local bins in the last probability bin, the rest
-        # in the first
-        for probability_low, n in ((0.0, 20 - n_nonlocal), (0.8, n_nonlocal)):
-            epochs.append(
-                pd.DataFrame(
-                    {
-                        "epoch_id": f"{animal}_e",
-                        "animal": animal,
-                        "signal": "ripple_power",
-                        "signal_low": low,
-                        "signal_high": high,
-                        "probability_low": probability_low,
-                        "probability_high": probability_low + 0.2,
-                        "n_bins": n,
-                    }
-                )
-            )
-    counts = pd.concat(epochs, ignore_index=True)
-    states = pd.DataFrame(
-        [
-            {"state": state, "animal": animal, "signal_low": lo, "signal_high": hi,
-             "percent": 100.0 * (lo == peak)}
-            for state, peak in (("local", -1.0), ("non_local", 3.0))
-            for animal in animals
-            for lo, hi in zip(low, high, strict=True)
-        ]
-    )  # fmt: skip
-    return counts, states
 
 
 def _triggered() -> tuple[dict, pd.DataFrame]:
@@ -251,38 +200,10 @@ def _triggered() -> tuple[dict, pd.DataFrame]:
     return curves, reference
 
 
-PARTICIPATION = {
-    ("no SWR", "control"): [0.3, 0.35, 0.4, 0.27, 0.33],
-    ("no SWR", "event"): [0.5, 0.55, 0.6, 0.45, 0.48],
-    ("SWR", "control"): [0.45, 0.5, 0.36, 0.48, 0.42],
-    ("SWR", "event"): [0.7, 0.8, 0.66, 0.72, 0.68],
-}
-"""The participation panel's animals: each group's controls and events."""
-
-
-def _participation() -> pd.DataFrame:
-    """``participation_statistics``' rows indexed by group and kind."""
-    rows = {
-        key: {
-            "participation_animals": np.asarray(values),
-            "animal_names": np.array(list("abcde")),
-        }
-        for key, values in PARTICIPATION.items()
-    }
-    table = pd.DataFrame.from_dict(rows, orient="index")
-    table.index.names = ["group", "kind"]
-    return table
-
-
-GAIN_OVER_ANIMAL = GAIN_SPLIT["gain_per_spike"]
-GAIN_OVER_OTHER = ([0.2, 0.1, 0.35, 0.15, 0.18], [0.22, 0.3, 0.14, 0.25, 0.2])
-"""The left-out panel: each comparison's animals, no SWR then SWR."""
-
-
 def _inputs(figure02) -> dict:
     """What ``events_figure_inputs.read_figure02_inputs`` gives, each panel's from a small table."""
     events = figure02_events()
-    counts, states = _ripple_power_counts()
+    counts, states = figure02_ripple_power_counts()
     kay = pd.Series(
         {
             "no_nonlocal_fraction_animal_mean": 0.6,
@@ -304,8 +225,8 @@ def _inputs(figure02) -> dict:
         "session": session,
         "overview": pd.DataFrame(
             {
-                "event_start_s": [figure02.OVERVIEW_START_S + 8.0],
-                "event_end_s": [figure02.OVERVIEW_START_S + 8.2],
+                "event_start_s": [example_event_panels.OVERVIEW_START_S + 8.0],
+                "event_end_s": [example_event_panels.OVERVIEW_START_S + 8.2],
             }
         ),
         "examples": _examples(figure02),
@@ -319,7 +240,7 @@ def _inputs(figure02) -> dict:
             boundary_offsets(events), events
         ),
         "event_traces": _triggered(),
-        "participation": _participation(),
+        "participation": figure02_participation(),
         "nonlocal_ripple_power": (
             animal_signal_shares(nonlocal_counts(counts, "ripple_power")),
             states,
@@ -486,207 +407,15 @@ def test_each_panels_values_carry_its_letter(figure02):
         "RESTRICTION_FIGURE_OUTSIDE_EVENTS",
         "RESTRICTION_FIGURE_OUTSIDE_SWR",
     ):
-        assert getattr(figure02, name) is getattr(restriction_totals, name), name
+        assert getattr(heldout_gain_panels, name) is getattr(
+            restriction_totals, name
+        ), name
     # panel e's detectors are the analysis layer's
-    assert list(figure02.DETECTOR_LABELS) == list(nonlocal_comparison.FIGURE_DETECTORS)
+    assert list(detector_overlap_panels.DETECTOR_LABELS) == list(
+        nonlocal_comparison.FIGURE_DETECTORS
+    )
 
 
 # ---------------------------------------------------------------------------
 # The panels
 # ---------------------------------------------------------------------------
-
-
-def test_the_event_overlap_panel_prints_the_digits_of_the_events_summary(figure02):
-    """Panel d: the bars are the mean over animals of the animals' dots, their
-    percents rounded by the summary's rule (a half rounds away from zero: 12.5
-    % is 13), the title gives the count of every event, and each animal is one
-    dot per bar."""
-    from continuum_swr_replay.reported.events.cohort import event_cohort_values
-    from continuum_swr_replay.reported.formatting import formatted
-
-    events = figure02_events()
-    animals = overlap_class_animal_shares(events)
-    fig, ax = plt.subplots()
-    figure02.draw_events_bars(ax, overlap_class_statistics(events), animals)
-    assert [t.get_text() for t in ax.texts] == ["13%", "25%", "63%"]
-    labels = [t.get_text() for t in ax.get_yticklabels()]
-    assert labels == ["No SWR", "Partly in SWR", "Inside SWR"]  # bottom to top
-    assert ax.get_title(loc="right") == "Non-local events (n = 8)"
-    assert all(len(dots.get_offsets()) == len(animals) for dots in ax.collections)
-    widths = [bar.get_width() for bar in ax.patches]  # top to bottom
-    np.testing.assert_allclose(
-        widths, 100 * animals[list(figure02.OVERLAP_CLASSES)].mean().to_numpy()
-    )
-    cohort = {v.key: v for v in event_cohort_values(events, "s")}
-    assert formatted(cohort["non_swr_fraction_animal_mean"]) == "63 %"
-    plt.close(fig)
-
-
-def test_the_participation_panel_joins_each_animals_rest_to_its_events(figure02):
-    """Panel h: for no-SWR then SWR events, one line per animal from its
-    Local-rest controls to its events, the controls in the Local state's color
-    and the events in their class's, in percent."""
-    fig, ax = plt.subplots()
-    figure02.draw_participation(ax, _participation())
-    for group, color in heldout_gain_panels.GROUP_COLORS.items():
-        rest_x, event_x = figure02.REST_EVENT_X[group]
-        for x, kind, dot_color in (
-            (rest_x, "control", figure02.COLORS["Local"]),
-            (event_x, "event", color),
-        ):
-            (dots,) = [
-                c for c in ax.collections
-                if isinstance(c, matplotlib.collections.PathCollection)
-                and np.allclose(c.get_offsets()[:, 0], x)
-            ]  # fmt: skip
-            np.testing.assert_allclose(
-                dots.get_offsets()[:, 1], 100 * np.asarray(PARTICIPATION[(group, kind)])
-            )
-            np.testing.assert_allclose(dots.get_facecolor()[0], to_rgba(dot_color))
-        pairs = [
-            line for line in ax.lines
-            if np.allclose(line.get_xdata(), (rest_x, event_x))
-        ]  # fmt: skip
-        assert len(pairs) == 5
-    assert ax.get_ylabel() == "Tetrodes active (%)"
-    assert [t.get_text() for t in ax.get_xticklabels()] == [
-        "Matched\nlocal\nrest", "No\nSWR", "Matched\nlocal\nrest", "SWR",
-    ]  # fmt: skip
-    plt.close(fig)
-
-
-def test_the_ripple_power_panel_writes_the_share_the_events_summary_gives(figure02):
-    """Panel i: the share of non-local time below the SWR threshold is the
-    events summary's value (the animals' mean, the bins beyond the axis
-    counted), rounded by the summary's rule; each animal is one line on the
-    bottom axis, with the animals' mean."""
-    from matplotlib.offsetbox import AnchoredOffsetbox
-
-    from continuum_swr_replay.reported.events.class_structure import (
-        nonlocal_power_values,
-    )
-    from continuum_swr_replay.reported.formatting import formatted
-    from continuum_swr_replay.visualization import signal_share_panels
-
-    counts, states = _ripple_power_counts()
-    n_animals = len(analyzed_animals())
-    fig, (ax_spread, ax_share) = plt.subplots(2, 1, sharex=True)
-    figure02.draw_share_by_power(
-        ax_spread,
-        ax_share,
-        animal_signal_shares(nonlocal_counts(counts, "ripple_power")),
-        states,
-    )
-    value = {v.key: v for v in nonlocal_power_values(counts, "s")}[
-        "nonlocal_time_below_swr_threshold_fraction"
-    ]
-    # 8 / (12 + 4 i) over i = 0..4: mean 0.4371, although no bin on the axis
-    # below the threshold holds a non-local bin
-    assert formatted(value) == "44 %"
-    assert "44% below\nthreshold" in texts(ax_spread)
-    # the top strip: the two classes' means and the threshold; the bottom: the
-    # animals, their mean and the threshold
-    assert len(ax_spread.lines) == 3
-    assert len(ax_share.lines) == n_animals + 2
-    local, nonlocal_ = ax_spread.lines[:2]
-    assert local.get_xdata()[np.argmax(local.get_ydata())] == pytest.approx(-0.875)
-    assert nonlocal_.get_xdata()[np.argmax(nonlocal_.get_ydata())] == pytest.approx(
-        3.125
-    )
-    (title,) = [a for a in ax_spread.artists if isinstance(a, AnchoredOffsetbox)]
-    words = title.get_child().get_children()
-    assert [w.get_text() for w in words] == ["Local", "and", "non-local", "time"]
-    for word, (_, state) in zip(words, signal_share_panels.STRIP_TITLE, strict=True):
-        if state is not None:  # a class's name takes its curve's color
-            assert word._text.get_color() == signal_share_panels.readable_text_color(
-                signal_share_panels.STATE_STYLES[state][1]
-            )
-    for ax in (ax_spread, ax_share):
-        assert ax.get_xlim() == (-2.0, 10.0)
-    plt.close(fig)
-
-
-def test_the_left_out_panel_draws_both_comparisons_on_one_axis(figure02):
-    """Panel j: the drawing of the test under the heading; then one axis with
-    the fit to the decoded place over 1, the animal's place and 2, another
-    event's place, each for no-SWR then SWR events (a dot per animal in the
-    group's color, the mean with its interval beside them), the comparisons
-    named under the axis, a dashed zero line named "equal fit" and the y
-    label; the groups are named above the figure, not in the panel."""
-    from continuum_swr_replay.visualization import evidence_drawings
-
-    fig, (ax_drawing, ax) = plt.subplots(1, 2)
-    statistics = {
-        "animal": gain_statistics(*GAIN_OVER_ANIMAL),
-        "other": gain_statistics(*GAIN_OVER_OTHER),
-    }
-    figure02.draw_left_out_fit(ax_drawing, ax, statistics)
-    fig.canvas.draw()
-    animals = {"animal": GAIN_OVER_ANIMAL, "other": GAIN_OVER_OTHER}
-    colors = heldout_gain_panels.GROUP_COLORS
-    for (comparison, group), x in figure02.FIT_X.items():
-        values = animals[comparison][list(colors).index(group)]
-        dots = dots_at(ax, x)
-        np.testing.assert_allclose(sorted(dots.get_offsets()[:, 1]), sorted(values))
-        np.testing.assert_allclose(dots.get_facecolors()[0], to_rgba(colors[group]))
-        assert np.allclose(means_at(ax, x), np.mean(values))
-    assert has_zero_line(ax)
-    assert [t.get_text() for t in ax.get_xticklabels()] == list(
-        figure02.FIT_GROUPS.values()
-    )
-    assert "equal fit" in texts(ax)
-    assert not {"No SWR", "SWR"} & set(texts(ax))
-    assert ax.get_ylabel() == figure02.FIT_YLABEL
-    drawn = texts(ax_drawing)
-    assert figure02.LEFT_OUT_HEADING in drawn
-    assert set(evidence_drawings.LEFT_OUT_TEXTS.values()) <= set(drawn)
-    plt.close(fig)
-
-
-def test_the_decoder_comparison_draws_its_test_and_two_axes(figure02):
-    """Panel k: the drawing of the two decoders under the heading; then the
-    full minus the SWR-only decoder on two axes, "All immobility time" (inside
-    SWRs, outside SWRs) and, on its own scale, "Outside SWRs" (the no-SWR
-    held-out events, the other time): dark gray dots spread about each column,
-    the mean with its interval beside them, a dashed zero line named "equal
-    fit", one y label."""
-    from continuum_swr_replay.visualization import evidence_drawings
-
-    fig, (ax_drawing, ax_time, ax_outside) = plt.subplots(1, 3)
-    figure02.draw_decoder_need(
-        ax_drawing, ax_time, ax_outside, restriction_statistics()
-    )
-    fig.canvas.draw()
-    for ax, columns in (
-        (ax_time, ((0.0, INSIDE), (1.0, OUTSIDE))),
-        (ax_outside, ((0.0, IN_EVENTS), (1.0, OUTSIDE_EVENTS))),
-    ):
-        for x, values in columns:
-            dots = dots_at(ax, x)
-            np.testing.assert_allclose(sorted(dots.get_offsets()[:, 1]), sorted(values))
-            assert_spread_about(dots, x)
-            np.testing.assert_allclose(
-                dots.get_facecolors()[0], to_rgba(heldout_gain_panels.NEUTRAL_DOTS)
-            )
-            assert np.allclose(means_at(ax, x), np.mean(values))
-        assert has_zero_line(ax)
-        assert texts(ax) == ["equal fit"]
-    assert ax_time.get_ylim()[0] < min(INSIDE)
-    assert [t.get_text() for t in ax_time.get_xticklabels()] == [
-        "Inside\nSWRs",
-        "Outside\nSWRs",
-    ]
-    assert [t.get_text() for t in ax_outside.get_xticklabels()] == [
-        "No-SWR\nevents",
-        "Other\ntime",
-    ]
-    assert (ax_time.get_title(), ax_outside.get_title()) == (
-        "All immobility time",
-        "Outside SWRs",
-    )
-    assert ax_time.get_ylabel() == figure02.DECODER_YLABEL
-    assert ax_outside.get_ylabel() == ""
-    drawn = texts(ax_drawing)
-    assert figure02.DECODER_HEADING in drawn
-    assert set(evidence_drawings.RESTRICTION_TEXTS.values()) <= set(drawn)
-    plt.close(fig)

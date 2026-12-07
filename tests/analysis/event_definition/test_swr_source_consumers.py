@@ -473,9 +473,11 @@ STORED_RIPPLE_READERS = {
     "src/continuum_swr_replay/visualization/__init__.py": "docstring example",
     "scripts/detection/run_swr_detection.py": "the Kay version check against it",
     "scripts/checks/check_data_availability.py": "which decode inputs load",
-    # The figures set ``data["ripple_times"]`` from the source before drawing
-    # (test_the_figures_draw_the_sources_intervals pins that).
-    "scripts/figures/generate_figure02.py": "replaced by swr_intervals",
+    # Figure 2a's overview draws ``data["ripple_times"]``, set from the source
+    # before drawing (test_the_figures_draw_the_sources_intervals pins that).
+    "src/continuum_swr_replay/visualization/example_event_panels.py": (
+        "replaced by swr_intervals"
+    ),
     # Figure 2's reading: panel b's Local SWR is one of the example session's
     # ``ripple_times``, ``swr_intervals`` of the source-read frame
     "src/continuum_swr_replay/visualization/events_figure_inputs.py": (

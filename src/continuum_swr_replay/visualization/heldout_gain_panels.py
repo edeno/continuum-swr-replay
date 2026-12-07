@@ -9,7 +9,9 @@ gain outside SWRs by distance from the SWRs; the four restriction decoders,
 with the SWR-allowed one) draw each value the
 same way: a dot per animal and, beside them, the animals' mean with its 95 %
 interval in black, with a dashed line at zero, where neither side predicts the
-spikes better.
+spikes better. The panels' functions: :func:`draw_left_out_fit` (Figure 2j),
+:func:`draw_decoder_need` (2k), :func:`draw_left_out_split`,
+:func:`draw_outside_swr_series` and :func:`draw_four_decoders` (S2i, j and m).
 """
 
 from __future__ import annotations
@@ -19,16 +21,39 @@ from collections.abc import Iterable, Mapping, Sequence
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.lines import Line2D
+from matplotlib.text import Annotation
 from matplotlib.transforms import blended_transform_factory
 
+from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
+    OUTSIDE_SWR_MARGINS_S,
+    RESTRICTION_FIGURE_EVENT_GROUP,
+    RESTRICTION_FIGURE_FAMILY,
+    RESTRICTION_FIGURE_INSIDE_SWR,
+    RESTRICTION_FIGURE_OUTSIDE_EVENTS,
+    RESTRICTION_FIGURE_OUTSIDE_SWR,
+    SWR_ALLOWED_FIGURE_DECODERS,
+    SWR_ALLOWED_FIGURE_DIFFERENCES,
+    RestrictionFigureStatistics,
+    SwrAllowedStatistics,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
+)
+from continuum_swr_replay.visualization.evidence_drawings import (
+    draw_left_out_test,
+    draw_restriction_test,
 )
 from continuum_swr_replay.visualization.palettes import (
     COLORS,
     EVENT_KINDS,
     REFERENCE_COLOR,
     readable_text_color,
+)
+from continuum_swr_replay.visualization.panel_layout import (
+    TICK_LABEL_SHIFT_PT,
+    draw_heading,
+    shift_text,
 )
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 
@@ -336,3 +361,304 @@ def draw_full_minus_swr_axis(
     ax.set_ylabel(ylabel)
     if cue:
         full_better_cue(ax)
+
+
+LEFT_OUT_HEADING = "Do the spikes of a left-out tetrode point to the decoded place?"
+
+
+DECODER_HEADING = "Does the decoder need non-local states outside SWRs?"
+"""Panels j and k's headings, centered over each panel."""
+
+
+FIT_YLABEL = "Better fit to the\ndecoded place\n(nats/spike)"
+
+
+FIT_GROUPS = {
+    "animal": "1  animal's\nplace",
+    "other": "2  another\nevent's place",
+}
+"""Panel j's x groups: what the decoded place's fit is compared with."""
+
+
+FIT_X = {
+    ("animal", "no SWR"): 0.0,
+    ("animal", "SWR"): 0.7,
+    ("other", "no SWR"): 2.2,
+    ("other", "SWR"): 2.9,
+}
+"""Panel j: each comparison and group's x position."""
+
+
+DECODER_YLABEL = "Better fit with\nnon-local at any time\n(nats/spike)"
+"""Panel k's y label, on three lines to stay under the panel's heading."""
+
+
+DECODER_YLABEL_Y = 0.46
+"""Where panel k's y label is centered on its axis (axes fraction): low enough
+to clear the heading, high enough to stay above the figure's lowest text."""
+
+
+def draw_left_out_fit(
+    ax_drawing: Axes, ax: Axes, statistics: dict[str, pd.DataFrame]
+) -> Annotation:
+    """Panel j: do the spikes of a left-out tetrode point to the decoded place?
+
+    Left, the test as a drawing (``evidence_drawings.draw_left_out_test``).
+    Right, one axis: how much better the left-out tetrode's spikes fit the
+    place decoded from the other tetrodes than (1) the animal's place (the
+    gain over local coding over all bins, ``statistics["animal"]``) and (2) the
+    place decoded in another event of the same group and fold (the agreement
+    minus the shuffled-event reference, all widths, ``statistics["other"]``),
+    each ``tetrode_holdout.holdout_statistics`` indexed by group: for no-SWR
+    and SWR events a dot per animal and the animals' mean with its 95 %
+    interval in the group's color (named above the figure), a dashed zero line named
+    :data:`EQUAL_FIT`. The heading (:data:`LEFT_OUT_HEADING`) sits over the
+    drawing."""
+    draw_left_out_test(ax_drawing)
+    heading = draw_heading(ax_drawing, LEFT_OUT_HEADING)
+    for (comparison, group), x in FIT_X.items():
+        draw_animal_gain(
+            ax, x, statistics[comparison].loc[group], GROUP_COLORS[group], spread=True
+        )
+    draw_zero_line(ax)
+    name_zero_line(ax, EQUAL_FIT, 0.02, offset_pt=1)
+    centers = [
+        np.mean([x for (c, _), x in FIT_X.items() if c == comparison]) + 0.12
+        for comparison in FIT_GROUPS
+    ]
+    ax.set_xticks(centers, list(FIT_GROUPS.values()))
+    ax.set_xlim(-0.4, max(FIT_X.values()) + 0.6)
+    low, high = ax.get_ylim()
+    ax.set_ylim(min(low, -0.12 * high), high * 1.15)
+    ax.set_ylabel(FIT_YLABEL)
+    return heading
+
+
+def draw_decoder_need(
+    ax_drawing: Axes,
+    ax_time: Axes,
+    ax_outside: Axes,
+    statistics: RestrictionFigureStatistics,
+) -> Annotation:
+    """Panel k: does the decoder need non-local states outside SWRs?
+
+    Left, the two decoders as a drawing
+    (``evidence_drawings.draw_restriction_test``). Then two axes of how much
+    better the decoder with the non-local states at any time predicts the
+    spikes than the one with them only in SWRs (the full minus the SWR-only
+    decoder per spike, held-out score): "All immobility time", over the immobile bins
+    inside SWRs and outside SWRs inside a well visit
+    (``restriction_totals.inside_swr_gain_statistics``,
+    ``outside_swr_gain_statistics``); "Outside SWRs", over the bins outside
+    SWRs of the no-SWR events detected from the held-out decode and over the
+    rest of that time (``RestrictionFigureStatistics.events``,
+    :data:`~continuum_swr_replay.analysis.event_evidence.restriction_totals.RESTRICTION_FIGURE_OUTSIDE_EVENTS`).
+    Each a dot per animal (the median over its epochs) and the animals' mean
+    with its 95 % interval, a dashed zero line named :data:`EQUAL_FIT`; the
+    second axis on its own scale (about ten times the first's). The heading
+    (:data:`DECODER_HEADING`) sits over the drawing."""
+    draw_restriction_test(ax_drawing)
+    heading = draw_heading(ax_drawing, DECODER_HEADING)
+    family = RESTRICTION_FIGURE_FAMILY
+    for ax, rows, title in (
+        (
+            ax_time,
+            {
+                "inside_swr": statistics.inside.loc[
+                    (family, RESTRICTION_FIGURE_INSIDE_SWR)
+                ],
+                "outside_swr": statistics.outside.loc[
+                    (family, RESTRICTION_FIGURE_OUTSIDE_SWR)
+                ],
+            },
+            "All immobility time",
+        ),
+        (
+            ax_outside,
+            {
+                "in_events": statistics.events.loc[RESTRICTION_FIGURE_EVENT_GROUP],
+                "outside_events": statistics.outside.loc[
+                    (family, RESTRICTION_FIGURE_OUTSIDE_EVENTS)
+                ],
+            },
+            "Outside SWRs",
+        ),
+    ):
+        labels = DIFFERENCE_LABELS if ax is ax_time else EVENTS_LABELS
+        xs = [float(k) for k in range(len(rows))]
+        draw_full_minus_swr_axis(
+            ax, xs, list(rows.values()), 1.08, ylabel="", cue=False
+        )
+        name_zero_line(ax, EQUAL_FIT, 0.02, offset_pt=1)
+        ax.set_xlim(-0.45, xs[-1] + 0.6)
+        ax.set_xticks(xs, [labels[name] for name in rows])
+        ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
+    # off the top tick label of its axis, which the title overhangs
+    shift_text(ax_time.title, 2.5)
+    ax_time.set_ylabel(DECODER_YLABEL, y=DECODER_YLABEL_Y)
+    for ax in (ax_time, ax_outside):
+        first, second = ax.get_xticklabels()
+        shift_text(first, -TICK_LABEL_SHIFT_PT)
+        shift_text(second, TICK_LABEL_SHIFT_PT)
+    return heading
+
+
+LEFT_OUT_YLABEL = "Left-out tetrode:\nbetter fit (nats/spike)"
+"""The y label of the left-out tetrode's split."""
+
+
+SPLIT_TITLE = "Decoded place over\nanimal's place"
+
+
+DISTANCE_LABEL = "at least this far from\nany SWR (ms)"
+
+
+SERIES_START = 1.3
+"""The x position of a series' first part, after the "Outside SWRs" column at 0;
+the parts are 1 apart."""
+
+
+PARTS_LABEL_DROP = 13
+"""How far below the axis a series' parts label starts (points): just under
+the parts' one-line tick labels, beside the two lines of "Outside SWRs" (it
+is centered under the parts, clear of that column), so that it sits well above
+the next row's letters."""
+
+
+FOUR_DECODER_STEP = 0.75
+"""Panel m, second axis: the x distance between the two differences at one time."""
+
+
+FOUR_DECODER_GROUP = 2.0
+"""Panel m, second axis: the x distance between one time and the next."""
+
+
+FOUR_DECODER_TIMES = {
+    "immobile": "all",
+    "inside_swr": "inside_swr",
+    "outside_swr": "outside_swr",
+}
+"""Panel m, second axis: each time of ``restriction_totals.CONTRAST_TIMES``, in
+drawing order, by its label's key in ``DIFFERENCE_LABELS``."""
+
+
+FOUR_DECODER_DIFFERENCES = {
+    "full_minus_swr_allowed_per_spike": ("Full \u2212 SWR-allowed", False),
+    "swr_allowed_minus_swr_per_spike": ("SWR-allowed \u2212 SWR-only", True),
+}
+"""Panel m, second axis: each difference of
+``restriction_totals.SWR_ALLOWED_FIGURE_DIFFERENCES``, its name in the legend
+and whether its dots are open (the one against the SWR-only decoder, of which
+the SWR-allowed decoder is a variant)."""
+
+
+FOUR_DECODER_YLABEL = "Held-out log score\ndifference\n(nats/spike)"
+
+
+FOUR_DECODER_EVENTS_YLABEL = (
+    "Held-out log score,\nfull \u2212 SWR-allowed\n(nats/spike)"
+)
+
+
+def draw_left_out_split(ax: Axes, statistics: dict) -> None:
+    """The left-out split: Figure 2j's first comparison, the left-out tetrode's better
+    fit to the decoded place than to the animal's place (the gain over local
+    coding per spike), for no-SWR and SWR events, over all bins, the bins with
+    a spike and the silent bins (``statistics``: ``events_figure_inputs.read_supp_figure02_inputs``'
+    ``left_out_split``), drawn by ``heldout_gain_panels.draw_split_gain``; the dashed
+    zero line named :data:`EQUAL_FIT`."""
+    draw_split_gain(ax, statistics, SPLIT_TITLE)
+    low, high = gain_range(
+        table.loc[group] for table in statistics.values() for group in table.index
+    )
+    label_gain_axis(ax, LEFT_OUT_YLABEL, min(-0.12, low - 0.08 * (high - low)))
+    name_zero_line(ax, EQUAL_FIT, 0.02, offset_pt=-2, va="top")
+    ax.set_ylim(None, high + 0.15 * (high - low))  # room for the groups' names
+
+
+def draw_outside_swr_series(
+    ax: Axes, outside: pd.DataFrame, parts: pd.DataFrame
+) -> None:
+    """The gain outside SWRs: the full decoder minus the SWR-only decoder per spike
+    over every immobile bin outside SWRs, then over the bins farther than each
+    of :data:`OUTSIDE_SWR_MARGINS_S` from every SWR (``parts``' ``beyond_swr_margin``
+    rows), a dot per animal and the mean with its interval, a thin line through
+    the means, the margins' label under their tick labels
+    (:data:`DISTANCE_LABEL`), a dashed zero line and which way the full decoder
+    is better."""
+    rows = [outside.loc[(RESTRICTION_FIGURE_FAMILY, RESTRICTION_FIGURE_OUTSIDE_SWR)]]
+    rows += [
+        parts.loc[
+            ("beyond_swr_margin", margin, RESTRICTION_FIGURE_FAMILY, "gain_per_spike")
+        ]
+        for margin in OUTSIDE_SWR_MARGINS_S
+    ]
+    names = [f"{margin * 1000:g}" for margin in OUTSIDE_SWR_MARGINS_S]
+    xs = [0.0, *(SERIES_START + k for k in range(len(OUTSIDE_SWR_MARGINS_S)))]
+    draw_full_minus_swr_axis(ax, xs, rows, 1.05, through_means=True)
+    ax.set_xlim(-0.45, xs[-1] + 0.6)
+    ax.set_xticks(xs, [DIFFERENCE_LABELS["outside_swr"], *names])
+    # the parts' label, centered under their tick labels
+    ax.annotate(
+        DISTANCE_LABEL, (float(np.mean(xs[1:])), 0), xycoords=("data", "axes fraction"),
+        xytext=(0, -PARTS_LABEL_DROP), textcoords="offset points", ha="center",
+        va="top",
+        fontsize=SMALL_SIZE, annotation_clip=False,
+    )  # fmt: skip
+
+
+def draw_four_decoders(axes: Sequence[Axes], statistics: SwrAllowedStatistics) -> None:
+    """The fourth-decoder panel: three axes with the fourth decoder (``statistics``:
+    ``events_figure_inputs.read_supp_figure02_inputs``' ``four_decoders``), in
+    ``restriction_totals.RESTRICTION_FIGURE_FAMILY`` per spike. First axis: the
+    SWR-only, SWR-allowed and full decoders over the local-only decoder over
+    all the immobile time (``SWR_ALLOWED_FIGURE_DECODERS``). Second axis: at
+    each time (:data:`FOUR_DECODER_TIMES`) the two differences of
+    :data:`FOUR_DECODER_DIFFERENCES`, named in a legend above the axis. Third
+    axis: the full minus the SWR-allowed decoder outside SWRs in the no-SWR
+    held-out events."""
+    ax_decoders, ax_difference, ax_events = axes
+    family = RESTRICTION_FIGURE_FAMILY
+    times = statistics.times
+    draw_decoder_gain_axis(
+        ax_decoders,
+        {m: times.loc[("immobile", family, m)] for m in SWR_ALLOWED_FIGURE_DECODERS},
+    )
+    xs, rows, hollow = [], [], []
+    for k, time in enumerate(FOUR_DECODER_TIMES):
+        for j, measure in enumerate(SWR_ALLOWED_FIGURE_DIFFERENCES):
+            xs.append(k * FOUR_DECODER_GROUP + j * FOUR_DECODER_STEP)
+            rows.append(times.loc[(time, family, measure)])
+            hollow.append(FOUR_DECODER_DIFFERENCES[measure][1])
+    draw_full_minus_swr_axis(
+        ax_difference, xs, rows, 1.08, hollow=hollow, ylabel=FOUR_DECODER_YLABEL,
+        cue=False,
+    )  # fmt: skip
+    centers = [
+        k * FOUR_DECODER_GROUP + (FOUR_DECODER_STEP + MEAN_OFFSET) / 2
+        for k in range(len(FOUR_DECODER_TIMES))
+    ]
+    ax_difference.set_xlim(-0.45, xs[-1] + MEAN_OFFSET + 0.45)
+    ax_difference.set_xticks(
+        centers, [DIFFERENCE_LABELS[name] for name in FOUR_DECODER_TIMES.values()]
+    )
+    handles = [
+        Line2D(
+            [], [], ls="", marker="o", ms=2.5, color=NEUTRAL_DOTS, mew=0.5,
+            mfc="none" if open_dots else NEUTRAL_DOTS,
+        )
+        for _, open_dots in FOUR_DECODER_DIFFERENCES.values()
+    ]  # fmt: skip
+    ax_difference.legend(
+        handles, [name for name, _ in FOUR_DECODER_DIFFERENCES.values()],
+        loc="lower center", bbox_to_anchor=(0.5, 1.0), ncol=2, frameon=False,
+        fontsize=SMALL_SIZE, handletextpad=0.1, columnspacing=1.0,
+        borderaxespad=0.2,
+    )  # fmt: skip
+    draw_full_minus_swr_axis(
+        ax_events, [0.0], [statistics.events.loc[RESTRICTION_FIGURE_EVENT_GROUP]],
+        1.08, ylabel=FOUR_DECODER_EVENTS_YLABEL,
+    )  # fmt: skip
+    ax_events.set_xlim(-0.45, MEAN_OFFSET + 0.45)
+    ax_events.set_xticks([0.0], [EVENTS_LABELS["in_events"]])
+    ax_events.set_title(EVENTS_TITLE, fontsize=SMALL_SIZE, pad=3)
