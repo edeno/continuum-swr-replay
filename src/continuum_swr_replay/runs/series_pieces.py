@@ -235,16 +235,6 @@ class Piece:
 FIT_HEADER = ".fit.json"
 #: The end of a stored cohort's header file (``series_io.save_cohort``).
 COHORT_HEADER = ".cohort.json"
-#: The parts a fit's or a cohort's header names, each ``<stem>.<part>`` beside
-#: it (:func:`part_path`); :func:`remove_outputs` removes them with it.
-STORED_PARTS = (
-    "units.parquet",
-    "records.jsonl",
-    "arrays.nc",
-    "rows.parquet",
-    "design_rows.parquet",
-    "rooms.parquet",
-)
 
 
 def _stored_stem(header: Path) -> str | None:
@@ -258,16 +248,15 @@ def _stored_stem(header: Path) -> str | None:
 
 def part_path(header: Path, part: str) -> Path:
     """A part of the fit or cohort whose header is ``header``:
-    ``<stem>.<part>`` beside it (``part`` one of :data:`STORED_PARTS`).
+    ``<stem>.<part>`` beside it.
 
     Raises
     ------
     ValueError
-        If ``header`` is not a fit's or a cohort's header, or ``part`` is not
-        a stored part.
+        If ``header`` is not a fit's or a cohort's header, or ``part`` is empty.
     """
     stem = _stored_stem(header)
-    if stem is None or part not in STORED_PARTS:
+    if stem is None or not part:
         raise ValueError(f"{header}: no stored part {part!r}")
     return Path(header).with_name(f"{stem}.{part}")
 
@@ -501,12 +490,18 @@ def records_path(path: Path) -> Path:
 
 
 def _owned_files(output: str) -> list[Path]:
-    """An output and the files written beside it under names made from it:
-    its provenance sidecar, and for a fit's or a cohort's header its parts
-    (:data:`STORED_PARTS`); for an mPFC pickle, its records."""
+    """An output and the files owned with it: its provenance sidecar, and for
+    a fit's or a cohort's header (read as JSON) every file named in its
+    ``parts`` (``{name: {"file": <name beside the header>, ...}}``); for an
+    mPFC pickle, its records. A file the header does not name is not owned."""
     path = Path(output)
     if _stored_stem(path) is not None:
-        parts = [part_path(path, part) for part in STORED_PARTS]
+        try:
+            header = json.loads(path.read_text())
+            entries = header["parts"].values() if isinstance(header, dict) else []
+            parts = [path.with_name(entry["file"]) for entry in entries]
+        except (OSError, ValueError, KeyError, TypeError):
+            parts = []  # no header to read: only the sidecar goes with it
     else:
         parts = [records_path(path)]
     return [path, fit_provenance_path(path), *parts]
