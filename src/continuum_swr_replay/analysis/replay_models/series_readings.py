@@ -82,6 +82,7 @@ from .series_form import (
 from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
 
 __all__ = [
+    "count_effect_table",
     "COUNT_COLUMNS",
     "CURVE_IDENTITY_COLUMNS",
     "CURVE_LABEL_COLUMNS",
@@ -248,6 +249,15 @@ REWARD_AT_EVENT_TIMES = "rew_at_event_times"
 
 #: The detail of a unit with no event to average over.
 NO_EVENT_OF_THE_KIND = "the unit has no event of the kind"
+
+
+def count_effect_table(count: str) -> str:
+    """The name of the curve table by the count column ``count`` (such as
+    ``trials_since_block_change``): ``count_effect_curves_<count>``, as both
+    series' runs write it (``rate.family.CURVE_TABLES``,
+    ``content.readings.CURVE_TABLES``, the rate simulation's truth) and the
+    figures, the summaries and the validation read it."""
+    return f"count_effect_curves_{count}"
 
 
 def event_averaged_value(

@@ -48,7 +48,6 @@ from pathlib import Path
 from typing import Any
 
 import matplotlib
-import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
@@ -105,9 +104,7 @@ from continuum_swr_replay.runs.provenance import (
     produced_by,
 )
 from continuum_swr_replay.tables.io import write_parquet_atomically
-from continuum_swr_replay.visualization.palettes import COLORS
-
-SEED = 20261027
+from continuum_swr_replay.visualization import class_structure_panels as panels
 
 
 def out_dir() -> Path:
@@ -289,327 +286,28 @@ def load_events() -> tuple[pd.DataFrame, dict[str, Any]]:
     return events, {"checks": checks, "inputs": inputs}
 
 
-# --- test 1 -------------------------------------------------------------------------
-
-
-SEPARATION_FACTORS = (1.0, 2.0, 3.0, 4.0)
-"""Two-class mixtures with the labels' separation times these factors."""
-
-
-def distribution_simulation(distribution: pd.DataFrame, n_reps: int) -> pd.DataFrame:
-    """Dip and Sarle on samples whose answer is known, matched to each row of
-    ``distribution``: unimodal (gamma, lognormal) at its mean, SD and skew, and
-    two Gaussian classes at the labels' medians (the SWR class moved out to
-    :data:`SEPARATION_FACTORS` times the observed separation), robust SDs and
-    shares."""
-    rng = np.random.default_rng(SEED)
-    scenarios = [("unimodal_gamma", np.nan), ("unimodal_lognormal", np.nan)]
-    scenarios += [("two_classes", k) for k in SEPARATION_FACTORS]
-    rows = []
-    for row in distribution.itertuples():
-        for scenario, factor in scenarios:
-            for rep in range(n_reps):
-                x = _matched_sample(rng, scenario, row, factor)
-                dip, p_value = cc.dip_test(x)
-                rows.append(
-                    {
-                        "animal": row.animal,
-                        "power": row.power,
-                        "scenario": scenario,
-                        "separation_factor": factor,
-                        "rep": rep,
-                        "dip": dip,
-                        "dip_p": p_value,
-                        "sarle": cc.sarle_bimodality(x),
-                    }
-                )
-    return pd.DataFrame(rows)
-
-
-def _matched_sample(
-    rng: np.random.Generator, scenario: str, row: Any, factor: float
-) -> np.ndarray:
-    n = int(row.n_events)
-    if scenario == "unimodal_gamma":
-        return cc.matched_unimodal_sample(rng, n, row.mean, row.sd, row.skew)
-    if scenario == "unimodal_lognormal":
-        return cc.matched_lognormal_sample(rng, n, row.mean, row.sd, row.skew)
-    separation = row.median_swr - row.median_non_swr
-    return cc.two_class_mixture_sample(
-        rng,
-        n,
-        (row.median_non_swr, row.median_non_swr + factor * separation),
-        (row.robust_sd_non_swr, row.robust_sd_swr),
-        row.swr_share,
-    )
-
-
-def plot_distributions(
-    events: pd.DataFrame, distribution: pd.DataFrame, path: Path
-) -> None:
-    animals = sorted(events.animal.unique())
-    fig, axes = plt.subplots(
-        len(cc.RIPPLE_POWERS),
-        len(animals),
-        figsize=(3.0 * len(animals), 2.4 * len(cc.RIPPLE_POWERS)),
-    )
-    for i, (word, column) in enumerate(cc.RIPPLE_POWERS.items()):
-        for j, animal in enumerate(animals):
-            ax = axes[i, j]
-            frame = events[(events.animal == animal) & np.isfinite(events[column])]
-            x = frame[column]
-            hi = np.quantile(x, 0.99)
-            lo = min(np.quantile(x, 0.001), -1.0)
-            bins = np.linspace(lo, hi, 80)
-            ax.hist(
-                [x[~frame.is_swr], x[frame.is_swr]],
-                bins=bins,
-                stacked=True,
-                color=[COLORS["No SWR"], COLORS["SWR"]],
-                label=["non-SWR", "SWR"],
-            )
-            ax.axvline(cc.KAY_ZSCORE_THRESHOLD, color="k", lw=1, ls="--")
-            row = distribution[
-                (distribution.animal == animal) & (distribution.power == word)
-            ].iloc[0]
-            ax.set_title(
-                f"{animal}: dip p={row.dip_p:.2g}, modes={row.n_modes}", fontsize=8
-            )
-            ax.set_xlabel(f"ripple {word} (z)", fontsize=8)
-            ax.tick_params(labelsize=7)
-            if j == 0:
-                ax.set_ylabel("events", fontsize=8)
-    axes[0, 0].legend(fontsize=7, frameon=False)
-    fig.suptitle("Event ripple power; dashed: Kay threshold (2 z)", fontsize=9)
-    fig.tight_layout()
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
-# --- test 2 -------------------------------------------------------------------------
-
-
-def step_simulation(n_reps: int, window: float, n_knots: int) -> pd.DataFrame:
-    """The step test on data whose answer is known."""
-    rng = np.random.default_rng(SEED + 1)
-    rows = []
-    for planted in (0.0, 0.3):
-        for rep in range(n_reps):
-            d = cc.simulate_step_data(rng, step=planted)
-            low, high = cc.common_support(d.power, d.is_swr)
-            s = d[(d.power >= low) & (d.power <= high)]
-            fit = cc.fit_step(s.y, s.power, s.is_swr, s.group, n_knots=n_knots)
-            rows.append(_sim_row("smooth_label", planted, rep, "power", "none", fit))
-    for planted in (0.0, 0.3):
-        for rep in range(n_reps):
-            d = pd.concat(
-                [
-                    cc.simulate_ripple_events(
-                        rng, duration_s=300.0, step=planted
-                    ).assign(group=g)
-                    for g in range(12)
-                ],
-                ignore_index=True,
-            )
-            for power, column in (
-                ("peak", "power_peak"),
-                ("mean", "power_mean"),
-                ("criterion", "power_criterion"),
-            ):
-                x = d[column].to_numpy()
-                if power == "criterion":
-                    keep = np.abs(x - cc.KAY_ZSCORE_THRESHOLD) <= window
-                    label = x[keep] >= cc.KAY_ZSCORE_THRESHOLD
-                else:
-                    low, high = cc.common_support(x, d.is_swr.to_numpy())
-                    keep = (x >= low) & (x <= high)
-                    label = d.is_swr.to_numpy()[keep]
-                s = d[keep]
-                for covariate in ("none", "log_duration"):
-                    fit = cc.fit_step(
-                        s.y,
-                        s[column],
-                        label,
-                        s.group,
-                        covariate=None if covariate == "none" else s.log_duration,
-                        n_knots=n_knots,
-                    )
-                    rows.append(
-                        _sim_row("ripple_trace", planted, rep, power, covariate, fit)
-                    )
-    return pd.DataFrame(rows)
-
-
-def _sim_row(scenario, planted, rep, power, covariate, fit) -> dict[str, Any]:
-    return {
-        "scenario": scenario,
-        "planted_step": planted,
-        "rep": rep,
-        "power": power,
-        "covariate": covariate,
-        **fit.__dict__,
-        "has_step": fit.has_step,
-        "covers_planted": fit.step_ci_low <= planted <= fit.step_ci_high,
-    }
-
-
-def plot_property(events: pd.DataFrame, word: str, window: float, path: Path) -> None:
-    """Binned means of the property against ripple power, by label, per animal."""
-    animals = sorted(events.animal.unique())
-    fig, axes = plt.subplots(3, len(animals), figsize=(3.0 * len(animals), 7.2))
-    for i, power in enumerate(cc.RIPPLE_POWERS):
-        for j, animal in enumerate(animals):
-            ax = axes[i, j]
-            frame = cc.property_frame(events[events.animal == animal], word)
-            keep, label, low, high = cc.design_rows(frame, power, window)
-            x = frame[cc.RIPPLE_POWERS[power]]
-            span = (
-                (low - 1.0, high + 1.0)
-                if power != "criterion"
-                else (low - 0.5, high + 0.5)
-            )
-            in_view = (x >= span[0]) & (x <= span[1])
-            edges = np.quantile(x[in_view], np.linspace(0, 1, 21))
-            for is_swr, name in ((False, "Non-Local"), (True, "SWR")):
-                rows = frame[in_view & (frame.is_swr == is_swr)]
-                bins = pd.cut(
-                    rows[cc.RIPPLE_POWERS[power]], np.unique(edges), include_lowest=True
-                )
-                stats = rows.groupby(bins, observed=True).y.agg(["mean", "sem", "size"])
-                stats = stats[stats["size"] >= 20]
-                centers = [b.mid for b in stats.index]
-                ax.errorbar(
-                    centers,
-                    stats["mean"],
-                    yerr=stats["sem"],
-                    color=COLORS[name],
-                    marker="o",
-                    ms=3,
-                    lw=1,
-                    label="SWR" if is_swr else "non-SWR",
-                )
-            ax.axvline(cc.KAY_ZSCORE_THRESHOLD, color="k", lw=1, ls="--")
-            ax.axvspan(low, high, color="0.9", zorder=-1)
-            ax.set_title(animal, fontsize=8)
-            ax.set_xlabel(f"ripple {power} (z)", fontsize=8)
-            ax.tick_params(labelsize=7)
-            if j == 0:
-                ax.set_ylabel(cc.STEP_PROPERTIES[word][0], fontsize=8)
-    axes[0, 0].legend(fontsize=7, frameon=False)
-    fig.suptitle(
-        f"{cc.STEP_PROPERTIES[word][0]} by ripple power and label; gray: rows compared; "
-        "dashed: Kay threshold",
-        fontsize=9,
-    )
-    fig.tight_layout()
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
-# --- spot checks ----------------------------------------------------------------------
-
-
-def spot_check_events(events: pd.DataFrame) -> pd.DataFrame:
-    """Per animal, typical and extreme events: the label's two odd corners
-    (non-SWR at or above threshold in the event, SWR below it), events just
-    either side of the threshold on the criterion, and the longest and fastest."""
-    rng = np.random.default_rng(SEED + 2)
-    picks = []
-    t = cc.KAY_ZSCORE_THRESHOLD
-    for _, frame in events.groupby("animal"):
-        crit = frame.ripple_z_criterion
-        cases = {
-            "non_swr_peak_above_threshold": frame[
-                ~frame.is_swr & (frame.ripple_z_max >= t)
-            ],
-            "swr_peak_below_threshold": frame[frame.is_swr & (frame.ripple_z_max < t)],
-            "criterion_just_below": frame[(crit >= t - 0.1) & (crit < t)],
-            "criterion_just_above": frame[(crit >= t) & (crit < t + 0.1)],
-        }
-        for case, rows in cases.items():
-            if len(rows):
-                picks.append(
-                    rows.sample(
-                        min(3, len(rows)), random_state=rng.integers(1 << 31)
-                    ).assign(case=case)
-                )
-        picks.append(frame.nlargest(2, "event_duration_s").assign(case="longest"))
-        picks.append(
-            frame.nlargest(2, "replay_speed_median_cm_s").assign(case="fastest")
-        )
-    columns = [
-        "case",
-        "animal",
-        "epoch_id",
-        "event_id",
-        "event_start_s",
-        "event_end_s",
-        "event_duration_s",
-        "is_swr",
-        "overlap_class",
-        "matched_swr_start",
-        "matched_swr_end",
-        "ripple_z_max",
-        "ripple_z_mean",
-        "ripple_z_criterion",
-        "spatial_extent_cm",
-        "replay_speed_median_cm_s",
-        "posterior_peak_mean",
-        "n_spikes",
-        "n_unique_arms",
-    ]
-    return pd.concat(picks, ignore_index=True)[columns]
-
-
-def plot_spot_checks(spots: pd.DataFrame, path: Path) -> None:
-    """The ripple trace around one spot-check event of each case, in one epoch
-    per animal (the epoch holding most picks)."""
-    cases = [
-        "non_swr_peak_above_threshold",
-        "swr_peak_below_threshold",
-        "criterion_just_below",
-        "criterion_just_above",
-    ]
+def read_spot_check_windows(
+    spots: pd.DataFrame,
+) -> dict[tuple[str, str], tuple[pd.Series, pd.DataFrame]]:
+    """For each animal and case of ``cc.SPOT_CHECK_TRACE_CASES``, the first
+    spot-check event and its decode frame from 0.15 s before it to 0.15 s
+    after, which ``class_structure_panels.plot_spot_checks`` draws."""
+    cases = cc.SPOT_CHECK_TRACE_CASES
     animals = sorted(spots.animal.unique())
-    fig, axes = plt.subplots(len(animals), len(cases), figsize=(12, 2.0 * len(animals)))
-    for i, animal in enumerate(animals):
+    windows = {}
+    for animal in animals:
         mine = spots[(spots.animal == animal) & spots.case.isin(cases)]
-        for j, case in enumerate(cases):
-            ax = axes[i, j]
+        for case in cases:
             rows = mine[mine.case == case]
             if rows.empty:
-                ax.axis("off")
                 continue
             event = rows.iloc[0]
             dot = analyzed_time.read_dot_with_swr_source(
                 inventory_run.decode_path(event.epoch_id)
             )
             window = dot.loc[event.event_start_s - 0.15 : event.event_end_s + 0.15]
-            t0 = event.event_start_s
-            ax.plot(window.index - t0, window.SWR_zscore, color="k", lw=0.8)
-            ax.axhline(cc.KAY_ZSCORE_THRESHOLD, color="k", ls="--", lw=0.6)
-            ax.axhline(0, color="0.6", lw=0.5)
-            ax.axvspan(0, event.event_end_s - t0, color=COLORS["Non-Local"], alpha=0.3)
-            labels = window.SWR_event.to_numpy() > 0
-            if labels.any():
-                tt = window.index.to_numpy() - t0
-                ax.fill_between(
-                    tt, -1, 0, where=labels, color=COLORS["SWR"], alpha=0.6, step="mid"
-                )
-            ax.set_title(
-                f"{animal} {case}\npeak {event.ripple_z_max:.1f}, criterion "
-                f"{event.ripple_z_criterion:.1f}, is_swr {bool(event.is_swr)}",
-                fontsize=7,
-            )
-            ax.tick_params(labelsize=6)
-    fig.suptitle(
-        "Ripple z around spot-check events (green: event; orange bar: SWR rows; "
-        "dashed: 2 z); time from event start (s)",
-        fontsize=8,
-    )
-    fig.tight_layout()
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
+            windows[animal, case] = (event, window.copy())
+    return windows
 
 
 # --- stage analyze --------------------------------------------------------------------
@@ -622,54 +320,17 @@ def run_analyze(args: argparse.Namespace) -> None:
     events, record = load_events()
     print(json.dumps(record["checks"], indent=1), flush=True)
 
-    t = cc.KAY_ZSCORE_THRESHOLD
-    above = events.ripple_z_criterion >= t
-    labels = (
-        events.assign(criterion_above=above, peak_above=events.ripple_z_max >= t)
-        .groupby("animal")
-        .apply(
-            lambda g: pd.Series(
-                {
-                    "n_events": len(g),
-                    "n_swr": int(g.is_swr.sum()),
-                    "criterion_agrees": float((g.criterion_above == g.is_swr).mean()),
-                    "swr_below_criterion": int((g.is_swr & ~g.criterion_above).sum()),
-                    "non_swr_above_criterion": int(
-                        (~g.is_swr & g.criterion_above).sum()
-                    ),
-                    "non_swr_peak_above_fraction": float(
-                        g.peak_above[~g.is_swr].mean()
-                    ),
-                    "swr_peak_below_fraction": float((~g.peak_above[g.is_swr]).mean()),
-                }
-            ),
-            include_groups=False,
-        )
-        .reset_index()
-    )
-    pooled = {
-        "animal": "pooled",
-        "n_events": len(events),
-        "n_swr": int(events.is_swr.sum()),
-        "criterion_agrees": float((above == events.is_swr).mean()),
-        "swr_below_criterion": int((events.is_swr & ~above).sum()),
-        "non_swr_above_criterion": int((~events.is_swr & above).sum()),
-        "non_swr_peak_above_fraction": float(
-            (events.ripple_z_max >= t)[~events.is_swr].mean()
-        ),
-        "swr_peak_below_fraction": float(
-            (events.ripple_z_max < t)[events.is_swr].mean()
-        ),
-    }
-    labels = pd.concat([labels, pd.DataFrame([pooled])], ignore_index=True)
+    labels = cc.label_agreement(events)
     labels.to_csv(folder / "labels.csv", index=False)
     print(labels.to_string(), flush=True)
 
     distribution = cc.distribution_table(events)
     distribution.to_csv(folder / "distribution.csv", index=False)
     print(distribution.to_string(), flush=True)
-    plot_distributions(events, distribution, figures / "ripple_power_distributions.png")
-    dist_sim = distribution_simulation(distribution, args.n_dip_reps)
+    panels.plot_distributions(
+        events, distribution, figures / "ripple_power_distributions.png"
+    )
+    dist_sim = cc.distribution_simulation(distribution, args.n_dip_reps)
     dist_sim.to_csv(folder / "distribution_simulation.csv", index=False)
     print(
         dist_sim.assign(rejects=dist_sim.dip_p < 0.05)
@@ -699,9 +360,9 @@ def run_analyze(args: argparse.Namespace) -> None:
         flush=True,
     )
     for word in cc.STEP_PROPERTIES:
-        plot_property(events, word, args.window, figures / f"step_{word}.png")
+        panels.plot_property(events, word, args.window, figures / f"step_{word}.png")
 
-    step_sim = step_simulation(args.n_step_reps, args.window, args.n_knots)
+    step_sim = cc.step_simulation(args.n_step_reps, args.window, args.n_knots)
     step_sim.to_csv(folder / "step_simulation.csv", index=False)
     print(
         step_sim.groupby(["scenario", "planted_step", "power", "covariate"])
@@ -715,9 +376,11 @@ def run_analyze(args: argparse.Namespace) -> None:
         flush=True,
     )
 
-    spots = spot_check_events(events)
+    spots = cc.spot_check_events(events)
     spots.to_csv(folder / "spot_checks.csv", index=False)
-    plot_spot_checks(spots, figures / "spot_checks.png")
+    panels.plot_spot_checks(
+        spots, read_spot_check_windows(spots), figures / "spot_checks.png"
+    )
 
     manifest = {
         "produced_by": produced_by(__file__),
@@ -726,7 +389,7 @@ def run_analyze(args: argparse.Namespace) -> None:
         "inputs": record["inputs"],
         "checks": record["checks"],
         "settings": {
-            "kay_threshold_z": t,
+            "kay_threshold_z": cc.KAY_ZSCORE_THRESHOLD,
             "grid_minimum_samples": cc.GRID_MINIMUM_SAMPLES,
             "common_support_tail": 0.025,
             "criterion_window_z": args.window,
@@ -742,7 +405,7 @@ def run_analyze(args: argparse.Namespace) -> None:
             "remote_cm": REMOTE_CM,
             "n_dip_reps": args.n_dip_reps,
             "n_step_reps": args.n_step_reps,
-            "seed": SEED,
+            "seed": cc.SEED,
             "properties": {
                 w: p[0] + f" ({p[2]} events)" for w, p in cc.STEP_PROPERTIES.items()
             },

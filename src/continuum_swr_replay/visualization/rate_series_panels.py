@@ -49,12 +49,17 @@ from continuum_swr_replay.analysis.replay_models.rate.summaries import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
+    count_effect_table,
     ratio_from_log,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.visualization.palettes import (
@@ -749,13 +754,8 @@ VALUE_ONLY = "Q-value"
 """The value-only model, whose value panel d draws."""
 
 
-UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``rate.models.VARIANTS``),
-whose uncertainty panel e draws."""
-
-
-RULE_CHANGE = "count_effect_curves_trials_since_block_change"
-PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
+RULE_CHANGE = count_effect_table(SINCE_RULE_CHANGE)
+PATCH_STAY = count_effect_table(SINCE_PATCH_SWITCH)
 
 
 #: The lowest ratio of the reward and arrival panels' axes: the arrival
@@ -804,16 +804,20 @@ def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel e: the uncertainty slope of :data:`UNCERTAINTY_MODEL`; without
+    """Panel e: the uncertainty slope of ``rate.models.UNCERTAINTY_MODEL``; without
     its values (a run made before 2026-12-03), the axes, the groups and the
     title with a note in place of the dots."""
-    if values_over_animals(UNCERTAINTY_MODEL) in tables:
+    if values_over_animals(rate_models.UNCERTAINTY_MODEL) in tables:
         draw_values(
-            ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL
+            ax,
+            tables,
+            rate_models.UNCERTAINTY,
+            "per_visit_sd",
+            rate_models.UNCERTAINTY_MODEL,
         )
     else:
         value_group_ticks(ax)
-        not_in_run(ax, f"no {UNCERTAINTY_MODEL} fit")
+        not_in_run(ax, f"no {rate_models.UNCERTAINTY_MODEL} fit")
     two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
     set_title(ax, "Uncertainty\n(joint model with it)")

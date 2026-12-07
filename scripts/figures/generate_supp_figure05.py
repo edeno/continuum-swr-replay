@@ -452,8 +452,8 @@ FITTED_BY_SECOND_TABLES = (FITTED_BY_SECOND, over_animals(FITTED_BY_SECOND))
 #: The first row's cells' relative widths: b's two cells, the block of its
 #: class names, c's two cells.
 FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
-#: The room (in) h's slanted labels take below its axis: added to the gap
-#: after h's row (their slant: ``content_supplement_panels.SPLIT_LABEL_ROTATION``).
+#: The room (in) i's slanted labels take below its axis: added to the gap
+#: after i's row (their slant: ``content_supplement_panels.SPLIT_LABEL_ROTATION``).
 SPLIT_LABELS_IN = 0.5
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.72

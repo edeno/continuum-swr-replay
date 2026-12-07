@@ -68,7 +68,10 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
-from continuum_swr_replay.analysis.replay_models.rate.models import VARIANTS
+from continuum_swr_replay.analysis.replay_models.rate.models import (
+    UNCERTAINTY_MODEL,
+    VARIANTS,
+)
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
@@ -81,6 +84,7 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
+    count_effect_table,
     curve_contrast_units,
     curve_peak,
     nearest_points,
@@ -93,6 +97,10 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     check_same_fits,
     read_summaries,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import (
@@ -127,8 +135,6 @@ DRAFT_NOTE = (
 fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
-UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``rate.models.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 
@@ -515,7 +521,7 @@ CURVES: tuple[Curve, ...] = (
     ),
     Curve(
         "rule_change",
-        "count_effect_curves_trials_since_block_change",
+        count_effect_table(SINCE_RULE_CHANGE),
         "trials_since_block_change",
         _RATE_LINES,
         None,
@@ -527,7 +533,7 @@ CURVES: tuple[Curve, ...] = (
     ),
     Curve(
         "patch_stay",
-        "count_effect_curves_visits_since_patch_entry",
+        count_effect_table(SINCE_PATCH_SWITCH),
         "visits_since_patch_entry",
         _RATE_LINES,
         None,

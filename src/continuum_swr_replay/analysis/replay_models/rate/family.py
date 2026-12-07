@@ -236,7 +236,7 @@ CURVE_TABLES = {
     "drift_curves": ((rate_models.DRIFT_KEY,), vst.drift_curves),
     "value_curves": ((rate_models.VALUE_SMOOTH_KEY,), vst.value_curves),
     **{
-        f"count_effect_curves_{count}": (
+        series_readings.count_effect_table(count): (
             (key,),
             lambda fit, seed, count=count: vst.count_effect_curves(
                 fit, count, seed=seed

@@ -383,3 +383,29 @@ def test_the_step_table_fits_every_setting_of_each_animal():
     duration = steps[(steps.property == "duration") & (steps.animal == "a")]
     assert (duration.n_property_events == n_animal).all()
     assert steps.rows_fraction.between(0, 1).all()
+
+
+def test_label_agreement_counts_each_animal_and_the_pooled_events():
+    """Three events of one animal, one of another: the criterion and the peak
+    against the label at the 2 z threshold, by hand."""
+    events = pd.DataFrame(
+        {
+            "animal": ["a", "a", "a", "b"],
+            "is_swr": [True, False, False, True],
+            "ripple_z_criterion": [2.5, 2.1, 1.0, 1.5],
+            "ripple_z_max": [3.0, 2.5, 1.0, 1.8],
+        }
+    )
+
+    labels = cc.label_agreement(events).set_index("animal")
+
+    assert labels.index.tolist() == ["a", "b", "pooled"]
+    assert labels.loc["a", "n_events"] == 3
+    assert labels.loc["a", "criterion_agrees"] == pytest.approx(2 / 3)
+    assert labels.loc["a", "non_swr_above_criterion"] == 1
+    assert labels.loc["a", "non_swr_peak_above_fraction"] == pytest.approx(0.5)
+    assert labels.loc["b", "swr_below_criterion"] == 1
+    assert labels.loc["b", "swr_peak_below_fraction"] == 1.0
+    assert labels.loc["pooled", "n_swr"] == 2
+    assert labels.loc["pooled", "criterion_agrees"] == pytest.approx(0.5)
+    assert labels.loc["pooled", "swr_peak_below_fraction"] == pytest.approx(0.5)
