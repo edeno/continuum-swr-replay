@@ -8,6 +8,7 @@ and examples) is built and reviewed. Baseline windows are dropped from this stag
 (lead, 2026-10-18), matched on spike count; the evidence is reported beside its spike counts. Default-setting diagnostics follow
 [03](03-inventory-comparison.md). Threshold robustness is planned for a later stage, is
 not implemented, and does not block the initial report.*
+*The report script, `scripts/detector_comparison/report_event_features.py` (removed on 2026-12-06), is in the git history before `c8c33c56a`; the run's per-epoch tables stay.*
 *Governing rule and cross-cutting decisions: [overview.md](overview.md).*
 
 The initial comparison asks which events each method finds, how the overlapping and

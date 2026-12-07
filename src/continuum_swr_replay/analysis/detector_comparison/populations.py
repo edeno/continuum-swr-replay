@@ -24,11 +24,6 @@ The populations, by label (:func:`population_rows`):
   ``sequence_matched_by_no_trigger`` (or any cell's name): the events of the
   stored cell with membership ``unmatched``. ``<cell>:matched`` is the
   reference beside it, and ``<cell>:unknown`` is counted apart.
-- ``baseline`` (:data:`BASELINE`): the matched baseline windows. Only runs
-  written before the baselines were dropped (2026-10-18) hold such rows, as
-  detector ``baseline`` in the features table; the report drops them, and
-  :data:`BASELINE` names them for that. They are not compared events and
-  never enter a detector's populations; :func:`population_rows` makes none.
 
 Each method's unmatched events are ``unmatched_by:<B>`` and the exactly-one
 cell; sequences matched by no SWR or MUA event are
@@ -61,20 +56,15 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
 __all__ = [
     "ALL",
-    "BASELINE",
     "NO_SHARED_EXPOSURE",
     "OUTSIDE_SHARED_EXPOSURE",
     "POPULATION_DTYPES",
-    "event_populations",
     "population_rows",
     "rebuild_matches",
-    "without_baseline_rows",
 ]
 
 ALL = "all"
 """Every compared event of a detector."""
-BASELINE = "baseline"
-"""The matched baseline windows' population and detector name."""
 NO_SHARED_EXPOSURE = "no_shared_exposure"
 """Unknown against B: the pair shares no exposure in the epoch."""
 OUTSIDE_SHARED_EXPOSURE = "outside_shared_exposure"
@@ -294,28 +284,4 @@ def population_rows(
         unknown_reason="",
     )
     rows = pd.concat([everyone, pairwise, in_cells], ignore_index=True)
-    return rows[list(POPULATION_DTYPES)].astype(dict(POPULATION_DTYPES))
-
-
-def without_baseline_rows(features: pd.DataFrame) -> pd.DataFrame:
-    """``features`` less the baseline windows (detector ``baseline``) that a
-    run written before the baselines were dropped holds."""
-    kept: pd.DataFrame = features[(features.detector != BASELINE).to_numpy()]
-    return kept.reset_index(drop=True)
-
-
-def event_populations(
-    features: pd.DataFrame,
-    pair_membership: pd.DataFrame,
-    cells: pd.DataFrame,
-    directional: pd.DataFrame,
-) -> pd.DataFrame:
-    """Each compared event once per population it belongs to.
-
-    Returns
-    -------
-    DataFrame
-        Columns and dtypes as :data:`POPULATION_DTYPES`.
-    """
-    rows = population_rows(features, pair_membership, cells, directional)
     return rows[list(POPULATION_DTYPES)].astype(dict(POPULATION_DTYPES))

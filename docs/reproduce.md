@@ -129,7 +129,7 @@ do not depend on each other.
 - 5c. `detector_comparison/run_inventory_comparison.py --carey-run-id <carey run id> --memoryless-run-id <memoryless run id>`:
   the nine inventories compared epoch by epoch, `replay_detection_comparison/inventory/<run id>/`.
   `detector_comparison/report_inventory_comparison.py --run-id <inventory run id>`
-  writes its report tables and figures (not a paper figure).
+  writes its report tables (`directional_by_animal.csv` is read by the events summary).
 - 5d. `detector_comparison/run_event_features.py --inventory-run-id <inventory run id>`
   (needs the stop table of step 4): each compared event's features,
   `replay_detection_comparison/event_features/<run id>/`. Then set
@@ -139,8 +139,6 @@ do not depend on each other.
   `measure_content_along_arms.py`, `measure_content_mass_along_arms.py`,
   `measure_event_start_and_rest_theta.py` and `measure_ripple_class_structure.py`
   read `STATE_SPACE_FEATURES_RUN`, and Figure 2 reads `EVENT_FEATURES_RUN`).
-  `detector_comparison/report_event_features.py --run-id <event-features run id>`
-  writes its report.
 - 5e. `detector_comparison/add_state_shares.py --event-features-run <event-features run id>`:
   each event's state shares, beside the run (the events summary reads them).
 - 5f. `detector_comparison/measure_exposure_in_well_visits.py --event-features-run <event-features run id>`

@@ -9,9 +9,8 @@
   per-time-bin signals' names.
 - :func:`detector_color`, :data:`MEMORYLESS_COLOR` and
   :data:`ANIMAL_POSITION_COLOR` — the detection comparison's colors: a
-  detector's events by its family (Figure 2 and the event features report,
-  ``scripts/detector_comparison/report_event_features.py``) and the animal's
-  position in the evidence drawings.
+  detector's events by its family (Figure 2) and the animal's position in the
+  evidence drawings.
 """
 
 from __future__ import annotations
