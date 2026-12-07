@@ -167,12 +167,14 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     family as msf,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    io as msio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     run_reader as mrr,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
-from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_figure,
@@ -302,13 +304,6 @@ def read_run(run_dir: Path, heldout_dir: Path | None) -> mrr.RunReading:
     held-out stage that is read must have been made on the run's fits (the
     reader's same-fits check, as the summary builder's reading)."""
     return mrr.read_run(run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional")
-
-
-def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
-    """A day's checks piece of ``model``, named as the runner names it
-    (``assess_mpfc_series.py``)."""
-    piece = sp.Piece("checks", animal, model=model, fit_by=date)
-    return Path(run_dir) / "checks" / piece.name
 
 
 # --- The example cells ---------------------------------------------------------------
@@ -544,18 +539,14 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
         name: table.drop(columns=["response", "run_id"], errors="ignore")
         for name, table in reading.tables.items()
     }
-    calls = pd.concat(
-        [
-            mss.responding_cells(summaries["kernel_curves"]),
-            mss.responding_cells(summaries["kernel_difference_curves"]),
-        ],
-        ignore_index=True,
-    )
+    calls = msio.responding_cells_of(summaries)
     similarity_days = mss.kind_similarity_by_day(summaries["peak_times"], calls)
     days = summaries["cells"][["animal", "session_date"]].drop_duplicates()
     days = sorted(map(tuple, days.to_numpy()))
     with_checks = [
-        d for d in days if (checks_dir(run_dir, *d) / "residuals.parquet").exists()
+        d
+        for d in days
+        if (msf.checks_dir(run_dir, *d, KINDS_MODEL) / "residuals.parquet").exists()
     ]
     logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days)}")
     events_by_kind = dict.fromkeys(RIPPLE_SETS, 0)
@@ -574,7 +565,9 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
             )
             for model in (KINDS_MODEL, JOINT):
                 checked = pd.read_parquet(
-                    noted(checks_dir(run_dir, animal, date, model) / "cells.parquet"),
+                    noted(
+                        msf.checks_dir(run_dir, animal, date, model) / "cells.parquet"
+                    ),
                     columns=["cell_id", "n_spikes", "seconds"],
                 )
                 rates.append(
@@ -618,7 +611,9 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
             model = JOINT if ripple else KINDS_MODEL
             sets = RIPPLE_SETS if ripple else EVENT_SETS
             residuals = pd.read_parquet(
-                noted(checks_dir(run_dir, animal, date, model) / "residuals.parquet"),
+                noted(
+                    msf.checks_dir(run_dir, animal, date, model) / "residuals.parquet"
+                ),
                 filters=[("axis", "in", [f"lag_{s}" for s in sets.values()])],
             )
             for _, row in rows.iterrows():

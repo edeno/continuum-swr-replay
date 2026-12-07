@@ -212,6 +212,13 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
     return Path(run_dir) / "cohorts" / f"{sp.safe(animal)}__{date}.pkl"
 
 
+def checks_dir(run_dir: Path, animal: str, date: str, model: str) -> Path:
+    """A day's and model's folder of checks, the ``checks`` stage's piece
+    (``stages.checks_piece`` writes it, Figure 7 reads it)."""
+    piece = sp.Piece("checks", animal, model=model, fit_by=date)
+    return Path(run_dir) / "checks" / piece.name
+
+
 #: The format of a cohort file (``fit_mpfc_series.py``'s cohort stage): 2
 #: since the day holds each cell's spikes on the lead-in bins (the bins within
 #: 150 ms before each stretch of rows the own history reads, M22). A file of
