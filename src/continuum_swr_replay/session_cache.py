@@ -260,6 +260,25 @@ def cached_port_experiences(
     ValueError
         If its entry is off the current behavioral-context contract.
     """
+    return _checked_cache_entry(epoch_id, cache_dir)["port_experiences"]
+
+
+def cached_track_graph(epoch_id: str, *, cache_dir: Path | None = None) -> Any:
+    """An epoch's track graph (a ``networkx.Graph``), read from the session
+    cache only, as :func:`cached_port_experiences` reads its visits.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch has no cache entry.
+    ValueError
+        If its entry is off the current behavioral-context contract.
+    """
+    return _checked_cache_entry(epoch_id, cache_dir)["track_graph"]
+
+
+def _checked_cache_entry(epoch_id: str, cache_dir: Path | None) -> dict:
+    """The epoch's cache entry, checked; never fetched or written."""
     cache_path = behavioral_context_cache_path(
         {"session_id": epoch_id}, cache_dir=cache_dir
     )
@@ -272,7 +291,7 @@ def cached_port_experiences(
     problem = _cache_entry_problem(cached)
     if problem is not None:
         raise ValueError(f"session cache entry {cache_path} {problem}")
-    return cached["port_experiences"]
+    return cached
 
 
 def session_cache_record(
