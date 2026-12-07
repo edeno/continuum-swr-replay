@@ -2515,3 +2515,15 @@ Figure 2's panel tests that called a drawing directly moved to `tests/visualizat
 draw the whole figure stay with the scripts. The event tables the event tests shared through other
 test files are in `tests/support/_event_property_tables.py` and `_figure03_tables.py`, and the figure
 tests' `conftest.py` imports the one `paper_style` fixture (`tests/support/_paper_style.py`).
+
+## Figure 6's drawings and S4's panel a out of their scripts (2026-12-06)
+
+`generate_figure06.py` keeps its docstring, its layout (`LAYOUT`, `JOINED`, the widths, `panel_axes`,
+`generate_figure`), its `read_inputs` (it names the two runs' tables and calls `series_run_reader`) and
+`main`. `generate_supp_figure04.py` keeps its layouts, `read_inputs` and `read_page3_inputs` (each names
+tables and calls the readers) and `main`. The bodies are unchanged. Branch `thin-f6-s4`.
+
+| Old | New |
+|---|---|
+| `generate_figure06.draw_previous_event`, `draw_successive`, `draw_heldout_pair`, `PREVIOUS_EVENT`, `SUCCESSIVE`, `PREVIOUS_ODDS`, `SUCCESSIVE_LABEL`, `SUCCESSIVE_AXIS`, `FAMILY_TITLES` | `visualization/event_to_event_panels.py` (new; `content_series_panels.py` is past 1,500 lines), the same names (the script imports `PREVIOUS_EVENT` and `SUCCESSIVE` to name the tables it reads) |
+| `generate_supp_figure04.draw_diagram(fig, stretch, behavior)` | `visualization/rate_covariate_diagram.draw_diagram(fig, stretch, behavior, top_in, left_in, width_in)`; the script passes its `DIAGRAM_TOP`, `DIAGRAM_LEFT`, `DIAGRAM_WIDTH` |
