@@ -2557,3 +2557,21 @@ table moved with their bodies unchanged. `save` follows the other thin scripts: 
 | `generate_figure07._stack_height`, `_example_axes`, `draw_legend`, `ROW_HEIGHTS`, `STACK_GAP`, `EXAMPLE_GAP`, `LEFT`, `RIGHT`, `TOP_IN`, `BOTTOM_IN` | `visualization/mpfc_series_panels.py` (`stack_height`, `example_axes` lose their underscore; the gallery uses them too) |
 | `generate_figure07.gallery_pages`, `_example_title`, `WIDTH`, `TITLE_IN`; the drawing part of `save_gallery` | `visualization/mpfc_example_gallery.py` (new: `gallery_pages`, `example_title`, `save_gallery_pages`) |
 | the table part of `generate_figure07.save_gallery` | `analysis/replay_models/mpfc/example_cells.mark_in_figure` |
+
+## S4's second page and third-page title out of the script (2026-12-06)
+
+`generate_supp_figure04.py` now holds only layout in `generate_raster_figure` (the figure, the grids,
+the axes, the letters, the checks); the drawings are calls into `raster_panels`. `generate_figure` and
+`generate_page3_figure` already only laid out and called the panels. The bodies are unchanged; the
+statements keep their order, except that `panels[letter] = axes` now comes before the column's labels.
+Branch `thin-s4`.
+
+| Old | New |
+|---|---|
+| `generate_raster_figure`: the density image, its hidden labels and its color bar | `raster_panels.draw_density_cell(fig, ax, densities, clock, kind, k, page_height_in, bar_height_in)` |
+| `generate_raster_figure`: the observed rate under an image | `raster_panels.draw_rate_cell(under, summary, kind, clock, k)` |
+| `generate_raster_figure`: the y labels and the common top of the rates | `raster_panels.label_density_column(axes)` |
+| `generate_raster_figure`: choosing and cutting the example session | `raster_panels.example_session_rows(visits, events)` |
+| `generate_raster_figure`: a kind's session raster and title; the session's y label | `raster_panels.draw_session_cell(ax, one, one_events, kind, k)`; `raster_panels.label_session(ax, key)` |
+| `generate_page3_figure`: `draw_leaving` then `set_title(..., "Before leaving, model")` | `rate_series_panels.draw_leaving_before(ax, tables)` |
+

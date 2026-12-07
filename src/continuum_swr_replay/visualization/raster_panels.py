@@ -2,6 +2,10 @@
 density images of every visit and one session's raster. Pure drawing: the
 pooling, the cells and the choice of the session are the analysis
 module's, and the rates under the rasters are the stored observed rates.
+The supplement S4's second page (``generate_supp_figure04.py``) lays out
+its axes and calls the cell drawings here (:func:`draw_density_cell`,
+:func:`draw_rate_cell`, :func:`label_density_column`,
+:func:`draw_session_cell`, :func:`label_session`).
 """
 
 from __future__ import annotations
@@ -13,8 +17,12 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.collections import LineCollection
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.figure import Figure
 
-from continuum_swr_replay.analysis.replay_models.rate.event_rasters import CLOCKS
+from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
+    CLOCKS,
+    choose_example_session,
+)
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.series_figure_standards import (
     KINDS,
@@ -26,9 +34,15 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 __all__ = [
     "OUTSIDE_COLOR",
     "draw_density",
+    "draw_density_cell",
     "draw_observed_rate",
+    "draw_rate_cell",
+    "draw_session_cell",
     "draw_session_raster",
+    "example_session_rows",
     "kind_cmap",
+    "label_density_column",
+    "label_session",
 ]
 
 #: The color of the time outside the visits (no visit at risk).
@@ -197,3 +211,87 @@ def density_vmax(densities: Mapping[str, pd.DataFrame], kind: str) -> float:
         ]
     )
     return float(np.nanpercentile(values, 99))
+
+
+def draw_density_cell(
+    fig: Figure,
+    ax: Axes,
+    densities: Mapping[str, pd.DataFrame],
+    clock: str,
+    kind: str,
+    k: int,
+    page_height_in: float,
+    bar_height_in: float,
+) -> Axes:
+    """One kind's density image on ``ax`` (the ``k``-th column of the clock
+    ``clock``'s pair; the blocks are named on the first column of the arrival
+    clock), its x label and ticks hidden, and the kind's color bar directly
+    above it, its unit the label (``bar_height_in`` high on a page
+    ``page_height_in`` high). Returns the color bar's axes."""
+    image = draw_density(
+        ax, densities[clock], kind, density_vmax(densities, kind),
+        label_blocks=(k == 0 and clock == "arrival"),
+    )  # fmt: skip
+    ax.set_xlabel("")
+    ax.tick_params(labelbottom=False)
+    # the kind's color bar directly above its image, its unit the label
+    height = bar_height_in / ax.get_position().height / page_height_in
+    cax = ax.inset_axes([0.0, 1.06, 1.0, height])
+    bar = fig.colorbar(image, cax=cax, orientation="horizontal")
+    cax.xaxis.set_ticks_position("top")
+    cax.xaxis.set_label_position("top")
+    bar.set_label(f"{kind}: events per s\nper visit at risk", fontsize=SMALL_SIZE)
+    bar.ax.tick_params(labelsize=SMALL_SIZE, pad=1)
+    return cax
+
+
+def draw_rate_cell(
+    under: Axes, summary: pd.DataFrame, kind: str, clock: str, k: int
+) -> None:
+    """The observed rate of ``kind`` under its density image; the ``k``-th
+    column (not the first) has no y labels or x label."""
+    draw_observed_rate(under, summary, kind, clock)
+    if k:
+        under.tick_params(labelleft=False)
+        under.set_xlabel("")
+
+
+def label_density_column(axes: list[Axes]) -> None:
+    """The y labels of a clock's column and one top for the two rates under
+    its images. ``axes`` holds, for each kind, the image, the rate and the
+    color bar, in that order."""
+    axes[0].set_ylabel("Visits, by length")
+    axes[1].set_ylabel("Events\nper second")
+    lows = axes[1::3]
+    top_rate = max(max(line.get_ydata()) for a in lows for line in a.lines)
+    for a in lows:
+        a.set_ylim(0, 1.05 * top_rate)
+
+
+def example_session_rows(
+    visits: pd.DataFrame, events: pd.DataFrame
+) -> tuple[tuple, pd.DataFrame, pd.DataFrame]:
+    """The example session of the stored rasters, by the analysis module's
+    rule (``choose_example_session``): its key (animal, session date, epoch),
+    its visits (one row for each) and its events."""
+    visits = visits.drop_duplicates(["animal", "session_date", "epoch", "visit"])
+    key = choose_example_session(visits, events)
+    keys = ["animal", "session_date", "epoch"]
+    one = visits[(visits[keys] == pd.Series(key, index=keys)).all(axis=1)]
+    one_events = events[(events[keys] == pd.Series(key, index=keys)).all(axis=1)]
+    return key, one, one_events
+
+
+def draw_session_cell(
+    ax: Axes, one: pd.DataFrame, one_events: pd.DataFrame, kind: str, k: int
+) -> None:
+    """One kind's raster of the example session on ``ax``, titled by the kind
+    (the blocks are named on the second column)."""
+    draw_session_raster(ax, one, one_events, kind, label_blocks=k == 1)
+    ax.set_title(kind, fontsize=SMALL_SIZE)
+
+
+def label_session(ax: Axes, key: tuple) -> None:
+    """The y label of the session raster: the session's animal, date and
+    epoch."""
+    ax.set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
