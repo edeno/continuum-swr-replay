@@ -5,8 +5,9 @@ The models are ``models``; the rows, the unit step and the design ``design``.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from typing import NamedTuple
 
 import pandas as pd
@@ -36,6 +37,7 @@ from ..content_cohort import (
     ROLE,
     UNIT,
 )
+from ..stored_designs import RebuiltUnit, rebuild_units
 from .design import (
     AXIS_COUNTS,
     axis_counts,
@@ -54,7 +56,9 @@ from .models import (
 
 __all__ = [
     "ContentSeriesFit",
+    "build_unit_design",
     "fit_content_series",
+    "rebuild_designs",
 ]
 
 # --- The fit -------------------------------------------------------------------
@@ -113,6 +117,60 @@ class ContentSeriesFit(NamedTuple):
 
 def _curve_names(spec: ContentModel, settings: sf.VisitRateSettings) -> tuple:
     return sf.curve_terms(model_terms(spec, settings))
+
+
+def build_unit_design(
+    own: Mapping[SessionKey, pd.DataFrame],
+    *,
+    spec: ContentModel,
+    settings: sf.VisitRateSettings,
+    built: dict[tuple, tuple[dict, dict]],
+    count_axes: bool = True,
+    cache: DesignCache | None = None,
+    stored_basis: Mapping[str, Mapping] | None = None,
+) -> UnitDesign:
+    """One unit's rows prepared (:func:`unit_rows`) and its design built on
+    them (:func:`build_content_design`), the builder
+    :func:`fit_content_series` gives ``sessions.fit_units``; the unit step's
+    record and the terms left out kept in ``built``.
+
+    Parameters
+    ----------
+    own : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The unit's rows of each session, of one kind.
+    spec : ContentModel
+    settings : VisitRateSettings
+    built : dict
+        Unit key -> ``(the unit step's record, the terms left out)``,
+        written here.
+    count_axes : bool
+        Whether the unit step's record carries :func:`axis_counts`.
+    cache : DesignCache, optional
+    stored_basis : mapping, optional
+        The unit's stored basis record (``FitRecord.basis``): its curves'
+        constraints are read from it, not computed (``design.build_design``).
+
+    Returns
+    -------
+    UnitDesign
+        The design (at the design's penalties) and the rows fitted.
+    """
+    plain = settings.plain()
+    unit = unit_key(next(iter(own)), settings.fit_by)
+    built[unit] = ({}, {})
+    own, prepared = unit_rows(own, spec, settings)
+    keys, left = sf.unit_keys(spec, list(own.values()), _UNIT_KEY_RULES)
+    if count_axes:
+        prepared[AXIS_COUNTS] = axis_counts(list(own.values()), spec, settings)
+    built[unit] = (prepared, left)
+    reduced = replace(spec, terms=keys)
+    reads = [*term_reads(model_terms(reduced, plain)), UNIT]
+    on = pd.concat([rows[reads] for rows in own.values()], ignore_index=True)
+    references = reference_arms(own)
+    return UnitDesign(
+        build_content_design(reduced, on, plain, references, cache, stored_basis),
+        own,
+    )
 
 
 def fit_content_series(
@@ -196,21 +254,14 @@ def fit_content_series(
     cache = DesignCache()
     built: dict[tuple, tuple[dict, dict]] = {}
 
-    def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:
-        unit = unit_key(next(iter(own)), settings.fit_by)
-        built[unit] = ({}, {})
-        own, prepared = unit_rows(own, spec, settings)
-        keys, left = sf.unit_keys(spec, list(own.values()), _UNIT_KEY_RULES)
-        if count_axes:
-            prepared[AXIS_COUNTS] = axis_counts(list(own.values()), spec, settings)
-        built[unit] = (prepared, left)
-        reduced = replace(spec, terms=keys)
-        reads = [*term_reads(model_terms(reduced, plain)), UNIT]
-        on = pd.concat([rows[reads] for rows in own.values()], ignore_index=True)
-        references = reference_arms(own)
-        return UnitDesign(
-            build_content_design(reduced, on, plain, references, cache), own
-        )
+    unit_design = partial(
+        build_unit_design,
+        spec=spec,
+        settings=settings,
+        built=built,
+        count_axes=count_axes,
+        cache=cache,
+    )
 
     fits = fit_units(
         unit_design,
@@ -255,3 +306,58 @@ def fit_content_series(
         designs[record.unit_key] = fit.design
         records.append(record)
     return ContentSeriesFit(spec, kind, settings, designs, records, animal_fit)
+
+
+def rebuild_designs(
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    *,
+    spec: ContentModel,
+    settings: sf.VisitRateSettings,
+    records: Sequence[FitRecord],
+    fit: str = "the stored fit",
+) -> dict[tuple, RebuiltUnit | None]:
+    """Every unit's design of a stored fit, built again: from the model's
+    entry, the settings, the cohort rows and each record's stored
+    constraints (``stored_designs.rebuild_units``, with
+    :func:`build_unit_design`), at the penalties each unit was fitted with.
+    ``stored_designs.check_unit`` checks each against its record.
+
+    Parameters
+    ----------
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The stored cohort rows of the fit's kind, as the fit was given them.
+    spec : ContentModel
+        The model fitted (``ContentSeriesFit.spec``).
+    settings : VisitRateSettings
+        The fit's settings.
+    records : sequence of FitRecord
+        The stored fit's records.
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    dict of tuple to RebuiltUnit or None
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        If the units, or a unit's refusal, are not the stored fit's.
+    """
+    built: dict[tuple, tuple[dict, dict]] = {}
+
+    def build(
+        own: Mapping[SessionKey, pd.DataFrame], stored_basis: Mapping[str, Mapping]
+    ) -> tuple[UnitDesign, dict, dict]:
+        given = build_unit_design(
+            own,
+            spec=spec,
+            settings=settings,
+            built=built,
+            count_axes=False,
+            stored_basis=stored_basis,
+        )
+        prepared, left = built[unit_key(next(iter(own)), settings.fit_by)]
+        return given, left, prepared.get("covariate_scale", {})
+
+    return rebuild_units(sessions, records, build, fit_by=settings.fit_by, fit=fit)
