@@ -129,8 +129,10 @@ the records apply to every one of them, the model panels' standards to those
 that draw a model). Each one
 has one owner in `visualization/series_figure_standards.py` (the width's are in
 `publication_style` and `panel_layout`). Do not set them in a figure script.
-The rate panels are in `visualization/rate_series_panels.py`, the content
-panels in `visualization/content_series_panels.py`. The figures and the
+The rate panels are in `visualization/rate_series_panels.py` (S4's too), the content
+panels in `visualization/content_series_panels.py`, and S5's own panels (b to n and
+q) in `visualization/content_supplement_panels.py`. What S4a and S5a draw over
+their stretch of visits is read by `visualization/covariate_stretch.py`. The figures and the
 summary builders read a series run through one reader,
 `analysis/replay_models/series_run_reader.py`, which refuses a run not read
 whole (`check_complete`) or a held-out stage of other fits (`check_same_fits`).

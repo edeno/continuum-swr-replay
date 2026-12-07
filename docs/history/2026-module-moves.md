@@ -2341,3 +2341,25 @@ moved into the package unchanged. Each script's verdict and output on the same i
 | the try/except, wall clock and peak-memory block of `run_epoch` in `scripts/detection/run_artifact_detection.py`, `run_carey_detection.py` and `run_swr_detection.py` | `runs/batch.epoch_record(run, clean_up)`: `run` makes the epoch's record and writes its outputs; on an exception `clean_up` removes them and the record is the failure. `run_epoch_task` stays the logging wrapper around the epoch; `run_event_features.py`, `run_inventory_comparison.py` and `run_state_evidence.py` keep their own blocks (they add the provenance, a refusal reason, the CPU time or another memory key) |
 
 Not merged, because they are not the same job: `run_state_evidence.py`'s `reuse_reason` and `canonical_epochs` beside `runs/epoch_records.same_run` and `epochs_to_run` (the state-evidence runner reuses an epoch only under the same code commit, clean trees and decode files by path, size and `mtime_ns`, and gives the reason; `epoch_records` compares the settings and the inputs' SHA-256 and ignores the code; `canonical_epochs` lists the analyzed epochs with a decode file, which neither function does); `measure_event_gamma.py`'s `epochs_to_measure` beside `runs/per_epoch_run.epochs_to_measure` (the first gives each epoch its SWR-inventory record and its events, the second each epoch's decode digest from the event features run); `compare_regression_to_neurospatial.py`'s `make_data` beside `mgcv_data_sets.make_data` (other data: place fields; the script runs under neurospatial's interpreter, which does not install this package).
+
+## Thin drivers for Supplementary Figures S4 and S5 (2026-12-06)
+
+The two supplement scripts keep their docstrings, their layouts, the functions that lay out
+each page, their small readers of a page's tables and `main`. Their panel drawings and the
+readers of panel a's inputs moved into the package, each body unchanged. Branch `thin-supp05`.
+
+| Old place | New place |
+|---|---|
+| `scripts/figures/generate_supp_figure05.py`: `START_TOLERANCE_S`, `_session_key`, `ContentRows` | `visualization/covariate_stretch.py`, the same names |
+| `generate_supp_figure05.py`: `read_decode` | `covariate_stretch.read_behavior_with_posterior` |
+| `scripts/figures/generate_supp_figure04.py`: `read_behavior` | `covariate_stretch.read_behavior_with_dio` (not merged with the S5 reader: S4's reads the session's DIO events from the lab's database and the decode's states, S5's no DIO event and the decode's posterior) |
+| `generate_supp_figure05.py` `main`: the lines that read panel a's inputs and made the record's inputs and details of them (split) | `covariate_stretch.read_content_diagram` |
+| `generate_supp_figure05.py`: `PATCH_SWITCH`, `RULE_CHANGE`, `CURRENT_CELLS`, `LEAVING_CELLS`, `REWARD_CELLS`, `RECENCY_CELLS`, `VALUE_ALONE`, `VALUE_CELLS`, `VALUE_TITLES`, `VALUE_PANEL_TITLE`, `VALUE_ODDS`, `VALUE_TITLE_PT`, `RECENCY_AXIS`, `PREVIOUS_RATIO`, `RATIO_HEADROOM`, `RATIO_FLOOR`, `RATIO_AXIS`, `LENGTH_AXIS`, `LENGTH_HEADROOM`, `CLOCK_RATIO`, `STACKED_CLASSES`, `CALIBRATION`, `CALIBRATION_AXIS`, `SPLIT_LABEL_ROTATION`, `RATE_STATES`, `RATE_FLOOR`, `RATE_HEADROOM`, `UNCERTAINTY`, `UNCERTAINTY_VISITED`, `SPLIT_TERMS`, `split_terms`, `draw_stacked`, `draw_history`, `draw_slow`, `draw_calibration`, `draw_clocks`, `draw_length`, `draw_weighted_rates`, `draw_moved`, `draw_split`, `draw_previous_ratio`, `draw_curves`, `draw_recency_panel`, `draw_value` | `visualization/content_supplement_panels.py` (new: `content_series_panels.py` is about 1,500 lines), the same names |
+| `generate_supp_figure04.py`: `VALUE_ONLY`, `UNCERTAINTY_MODEL`, `RULE_CHANGE`, `PATCH_STAY`, `ARRIVAL_FLOOR`, `REWARD_TITLE_RAISE_PT`, `TERM_ROTATION`, `draw_reward`, `draw_arrival`, `draw_value`, `draw_uncertainty`, `draw_rule_change`, `draw_patch_stay`, `draw_well_levels` | `visualization/rate_series_panels.py`, the same names |
+| `generate_supp_figure04.py`: `draw_heldout` | `rate_series_panels.draw_variants_heldout` (the module's `draw_heldout` draws the terms of S4p) |
+
+The S5 tests read the moved names from `content_supplement_panels`; they stay with the script,
+since each draws a whole page. Left in the scripts: S4's `read_inputs`, `read_page3_inputs`,
+`draw_diagram` and `generate_raster_figure` (page 2's layout, whose drawings are
+`raster_panels`'), and S5's `read_summary_inputs`.
+
