@@ -848,7 +848,7 @@ Check that the held-out runs' stored folds are the fold rule's folds.
 
 Compare the interleaved search of the responses fitter with mgcv's ``bam``.
 
-`fixture_path`, `fit_interleaved`, `agreement`, `run_bam`, `main`
+`fixture_path`, `run_bam`, `main`
 
 ### `scripts/checks/compare_memoryless_to_reference.py`
 
@@ -872,7 +872,7 @@ Fit a real slice with the shared regression fitter, and compare it with a stored
 
 Compare the shared regression fitter with mgcv on small synthetic data sets.
 
-`fit_ours`, `agreement`, `run_mgcv`, `main`
+`run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_to_neurospatial.py`
 
@@ -1298,11 +1298,23 @@ Where an event or a stop lies relative to the well visits.
 
 `window_visit_context`, `visit_context_of_samples`, `visit_intervals`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
 
+### `src/continuum_swr_replay/analysis/regression/validation/bam_comparison.py`
+
+The interleaved iteration's fit of the mgcv comparison's Poisson data sets, and its agreement with ``bam`` (``scripts/checks/compare_interleaved_to_bam.py`` runs mgcv and prints the agreement; ``tests/analysis/regression/test_interleaved.py`` and ``test_per_response.py`` compare with the stored fits).
+
+`fit_interleaved`, `agreement`
+
+### `src/continuum_swr_replay/analysis/regression/validation/gam_comparison.py`
+
+The shared fitter's fit of the mgcv comparison's data sets, and its agreement with ``gam`` (``scripts/checks/compare_regression_to_mgcv.py`` runs mgcv and prints the agreement; ``tests/analysis/regression/test_reml.py`` compares with the stored fits).
+
+`fit_ours`, `agreement`
+
 ### `src/continuum_swr_replay/analysis/regression/validation/mgcv_data_sets.py`
 
-The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
+The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`), and the shared fitter fits it on one design (:func:`smooth_design`).
 
-`find_rscript`, `stop_bins`, `bins_of`, `make_data`
+`find_rscript`, `stop_bins`, `bins_of`, `make_data`, `smooth_design`
 
 ### `src/continuum_swr_replay/analysis/regression/validation/reference_cases.py`
 

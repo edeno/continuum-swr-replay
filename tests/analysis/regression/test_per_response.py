@@ -28,13 +28,12 @@ from continuum_swr_replay.analysis.regression.response_search import (
 from continuum_swr_replay.analysis.regression.response_start import (
     PER_RESPONSE_CHOICE,
 )
-from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
-from scripts.checks.compare_interleaved_to_bam import (
-    VARIANTS,
+from continuum_swr_replay.analysis.regression.validation.bam_comparison import (
     agreement,
     fit_interleaved,
-    fixture_path,
 )
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
+from scripts.checks.compare_interleaved_to_bam import VARIANTS, fixture_path
 from tests.analysis.regression.test_interleaved import BAM_TOLERANCE
 from tests.analysis.regression.test_responses import (
     N_OWN,
@@ -296,14 +295,16 @@ def test_one_responses_interleaved_answer_alone_is_bams(variant, monkeypatch):
     """The per-response interleaved answer alone for one response equals
     ``bam``'s on the committed fixtures (the response refitted at its log
     penalties)."""
-    from scripts.checks import compare_interleaved_to_bam as script
+    from continuum_swr_replay.analysis.regression.validation import (
+        bam_comparison,
+    )
 
-    original = script.select_response_penalties
+    original = bam_comparison.select_response_penalties
 
     def per_response(*args, **kwargs):
         return original(*args, **kwargs, choice=PER_RESPONSE_CHOICE)
 
-    monkeypatch.setattr(script, "select_response_penalties", per_response)
+    monkeypatch.setattr(bam_comparison, "select_response_penalties", per_response)
     name, epsilon, discrete = VARIANTS[variant]
     bam = json.loads(fixture_path(variant).read_text())
     ours = fit_interleaved(name, make_data(name), epsilon)

@@ -26,8 +26,12 @@ from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
 )
-from scripts.checks.compare_regression_to_mgcv import HI as CLOCK_MAX_S
-from scripts.checks.compare_regression_to_mgcv import stop_bins
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    HI as CLOCK_MAX_S,
+)
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    stop_bins,
+)
 
 N_EVENTS = 300
 N_DATA_SETS = 1000

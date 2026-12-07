@@ -33,13 +33,12 @@ from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG, in_float64
-from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
-from scripts.checks.compare_interleaved_to_bam import (
-    VARIANTS,
+from continuum_swr_replay.analysis.regression.validation.bam_comparison import (
     agreement,
     fit_interleaved,
-    fixture_path,
 )
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
+from scripts.checks.compare_interleaved_to_bam import VARIANTS, fixture_path
 from tests.analysis.regression.test_responses import (
     N_OWN,
     _day,
