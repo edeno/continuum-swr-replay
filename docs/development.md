@@ -123,7 +123,7 @@ src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/READ
 │   ├── behavior/          #   what the animal did: covariates/ (behavioral covariates, qvals_table, an epoch's well-visit intervals: visit_intervals), design constants, track lookups
 │   ├── event_tables/      #   the canonical event, arm, patch and stop tables and their contracts
 │   └── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
-├── visualization/         # Plotting utilities; palettes.py holds COLORS, figure_utilities.py the publication-figure helpers, simulated_run_panels.py what Figure 1 and its companion share, publication_style.py the paper figures' style, sizes and checks, panel_layout.py where panels and their letters sit
+├── visualization/         # Plotting utilities; palettes.py holds COLORS, figure_utilities.py the publication-figure helpers, simulated_run_panels.py what Figure 1 and its companion share (and Figure 1's panels d and e), state_model_diagrams.py Figure 1's schematic panels a to c, publication_style.py the paper figures' style, sizes and checks, panel_layout.py where panels and their letters sit
 └── reported/              # reported numbers: the summary builders (survey and detection, and events/, behavior/ and mpfc/, packages with one module per subject), the question list, values, the code record, rounding, the macro emitter, Table S1
 
 scripts/                   # Analysis scripts, grouped by domain — see scripts/README.md
