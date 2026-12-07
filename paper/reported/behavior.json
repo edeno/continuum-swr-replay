@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "cc2dad510e64",
+ "commit": "729599b4121c",
  "code": {
-  "head": "cc2dad510e644d3d75f7f17b791e5109384ec0f4",
+  "head": "729599b4121c29113f3d079fe7c034c67eca55ba",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -315,8 +315,8 @@
     "code_sha256": "5495469a76ae182aebc493cc836805a0707877776ccff7aa6e800c8509aed996"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_run_reader.py": {
-    "sha256": "70c7385d765139e538b07ad078828bbe18870aed05daf21782db36d7fb07c625",
-    "code_sha256": "772b45af6503e6defab153232458cf282e40beda0a70c9b1568f862c036bf5de"
+    "sha256": "d7501135567029caf07a3079b03d965321128a0db9b6dbaa8696fc7bbe37e5e6",
+    "code_sha256": "452b92805cb9ddc68822d4a8f50a6dbd1186144359b3b6d5ae796adcedce5ba9"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_cohort.py": {
     "sha256": "884351e8e1119cf33d75b08547f05ada68e5bb48aaa34f35b3eb67ea8b627a46",
@@ -447,8 +447,8 @@
     "code_sha256": "ae3787511d3aa7900e8e7475dec1e257e127c4f0ed3351634c91c85a1a0870c2"
    },
    "src/continuum_swr_replay/runs/io.py": {
-    "sha256": "eae75be499d25118c0c4f409097e83c0aa84078b2f8eb52c2877927fab227f45",
-    "code_sha256": "b397787124e35c5551ecdc79c4fdb48af3cf26683f5b8fe17912f372c440d1c4"
+    "sha256": "95d92c58afd30406e8bdb7d907b9331178ff763397297648d6770d89022f805e",
+    "code_sha256": "7d3be9885ab102dc82339c5b4683e30d5e6f159596b64919e5c711180cc5285b"
    },
    "src/continuum_swr_replay/runs/provenance.py": {
     "sha256": "46207e3212c139ffc797b749bfa73f6202c8870d558b0883f6f70b08ff1d1ab5",
