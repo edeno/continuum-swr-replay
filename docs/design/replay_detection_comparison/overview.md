@@ -175,7 +175,7 @@ alone), and the direct Kay inventory (version and inputs together). Populating t
 through Spyglass is deferred to the end and must reproduce the direct inventories.
 
 **Decision D1, resolved (2026-10-17).** D1 in the comparison plan
-(`.claude/docs/plans/replay_detection_comparison/PLAN.md`) asked whether Zugaro, Long and
+(`.claude/docs/plans/replay_detection_comparison/PLAN.md`, removed 2026-12-06; in the git history before `757ab3273`) asked whether Zugaro, Long and
 Carey get project inventories or stay as package-only comparison rows. Zugaro gets one
 (inventory 7, refresh design R3, 2026-10-03). Carey gets one (inventory 8, below). Long is
 dropped: it needs a stratum radiatum channel, and every tetrode in this dataset targets CA1
@@ -215,7 +215,7 @@ cell. Four adaptations are recorded:
    channel in 140–250 Hz.
 4. There is no theta restriction. The package default has none; the original leaves out
    high-theta periods. The 4 cm/s speed rule gates. **To change at the next full rebuild (lead, 2026-10-19;
-   PLAN.md D10):** the theta gate is added, on the raw LFP of the corpus callosum tetrode
+   the removed plan's D10, in the git history before `757ab3273`):** the theta gate is added, on the raw LFP of the corpus callosum tetrode
    the project uses for theta, at the package defaults (6–10 Hz, z < 2).
 
 The time grid is the LFP's, with each tetrode's spikes binned onto it. Carey's artifact

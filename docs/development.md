@@ -136,7 +136,7 @@ docs/                      # Published reference — see docs/README.md for the 
 ├── design/               #   scientific/methodological design specs (human-discoverable)
 ├── history/              #   where moved code and data went
 └── known_issues/
-.claude/                   # Working plans not yet carried out (docs/plans/) and the assistant's skill files (skills/)
+.claude/                   # Where working plans not yet carried out go (docs/plans/; none is tracked) and the assistant's skill files (skills/)
 tests/                     # pytest suite — see tests/README.md
 ```
 

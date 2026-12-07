@@ -17,7 +17,7 @@ events inside and outside SWRs throughout.
 The reported-value macros and all twelve figures the manuscript includes
 (Figures 1 to 7 and Supplementary Figures S1 to S5) are committed. Several are
 drafts: Figures 4, 5, 6, 7, S4 and S5 are drawn from draft runs of the model
-series, and Figures 2, 3 and S3 render only with `--draft`, so their values
+series, and Figures 2, 3, S2 and S3 render only with `--draft`, so their values
 are pending ([reproduce.md](docs/reproduce.md#current-state)). With LaTeX and
 `latexmk` installed, run from the repository root:
 
@@ -53,7 +53,7 @@ the analyzed epochs; the survey and detection summaries can.
 | `docs/` | Methods, design specs, and guides ([index](docs/README.md)) |
 | `tests/` | The test suite ([guide](tests/README.md)) |
 | `reference/` | Code and notes of two published methods the project compares against (`widloski_foster_2025/`, `yu_2017_franklab/`); each folder has its own README |
-| `.claude/` | The assistant's working plans not yet carried out; not needed to read or run the analysis |
+| `.claude/` | Where the assistant's working plans go; none is tracked, and it is not needed to read or run the analysis |
 
 | Guide | Purpose |
 | --- | --- |

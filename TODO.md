@@ -130,6 +130,31 @@ Work that is deferred on purpose. Each item says when it should be done.
   *When:* before the next run of `scripts/detection/run_artifact_detection.py` or the rebuild of the
   canonical tables, whichever is first.
 
+- [ ] **Threshold robustness of the detection comparison.** Not assessed: the comparison reports every
+  detector at its retained setting only, so do not call its results robust to threshold choice. Start with
+  a cost pilot on a declared session subset, then relax and tighten one threshold at a time (our probability
+  threshold, the SWR and MUA amplitude thresholds, the memoryless detector's spread cutoff), the values
+  taken from the published ranges in `paper/tables/table_s1_literature_parameters.csv`. What each change
+  reuses and what it repeats is in
+  [04-event-features.md](docs/design/replay_detection_comparison/04-event-features.md) ("Planned follow-up").
+  *When:* when the lead asks for it (the event-features report it waited on was removed on 2026-12-06).
+- [ ] **Validation for a performance claim about the detectors.** Parked: the comparison describes
+  overlap and differences in events, and shows no detector is more sensitive, more precise or better
+  calibrated. A claim of that kind needs simulation with planted activity or held-out evidence, with its
+  target, reference and scoring rule defined then
+  ([05-validation.md](docs/design/replay_detection_comparison/05-validation.md)).
+  *When:* only if the paper or a reviewer needs such a claim.
+- [ ] **Register the Yu detector in Spyglass and populate `RippleTimesV1`.** The Yu and Karlsson inventories
+  are computed directly by `scripts/detection/run_swr_detection.py`, with no Spyglass row. The last step is
+  to register `Yu_ripple_detector` (a two-line upstream Spyglass pull request, or a registration in
+  `data_loaders/lfp.py`), insert a `RippleParameters` row, populate `RippleTimesV1`, extend `get_ripple`
+  to accept `"Yu"`, and check that the populated events equal the direct inventory before any reader
+  switches over (steps 6 to 8 of "Spyglass integration" in
+  [01-yu-swr-detector.md](docs/design/replay_detection_comparison/01-yu-swr-detector.md)).
+  **This writes to the lab's Spyglass database** (an insert and a populate): it needs the explicit approval
+  of that step from the person who owns the data, and it changes no result if the equality check passes.
+  *When:* last, after the detection comparison; never without that approval.
+
 ## Event evidence
 
 The review of the restriction and held-out tetrode runs before the
@@ -310,10 +335,6 @@ The review of the restriction and held-out tetrode runs before the
   each. The configuration in `pyproject.toml` (`disallow_untyped_defs`) asks for more than the code meets. Fix the
   nearly clean packages and check those in CI with per-package overrides, then the rest.
   *When:* as a separate cleanup, before mypy is relied on.
-- [ ] **Pin GitHub Actions to commit SHAs.** The workflows use version tags
-  (`@v4`), which the action's owner can move.
-  *When:* before the repository is made public, or before a workflow gets a
-  secret or deploys anything.
 
 ## Regression fitter
 

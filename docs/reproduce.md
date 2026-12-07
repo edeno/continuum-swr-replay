@@ -31,7 +31,7 @@ summaries is planned (see `TODO.md`).
   of the tables over the analyzed epochs and hold epochs outside the cohort;
   without `--draft` the scripts refuse them. Their committed renders are marked
   drafts, and `make figures` passes `--draft` to Figures 2 and 3 (`make figures-all`
-  to Supplementary Figure S3 too).
+  to Supplementary Figures S2 and S3 too).
 - Figures 4, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
   draft runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
@@ -243,9 +243,8 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | S1 | `generate_supp_figure01.py` | the sweep summary (7) |
 | 2 | `generate_figure02.py --draft` | event table (4); `example_session` and `event_trigger_windows`, `brain_state_reference`, `nonlocal_by_signal`, `state_by_signal` (9); the event features run (5d); `event_participation`, `event_tetrode_holdout`, `event_nonlocal_restriction_heldout_events`, `event_nonlocal_restriction` and `event_bin_facts` (8); the example session's decode (3) |
 | S2 | `generate_supp_figure02.py --draft` | `state_calibration_in_visits` (8.8), `event_trigger_windows`, `nonlocal_probability`, `event_rule_sweep`, `nonlocal_by_signal`, `state_by_signal` (9), `decoder_quality` (6), the event table (4), and the step 8 runs Figure 2 reads |
-| 3 | `generate_figure03.py --draft` | event table (4), `event_speed` (9), and the rate series run (11) |
+| 3 | `generate_figure03.py --draft` | event table (4), `event_speed` and `content_mass_along_arms` (9), one epoch's decode environment (3) |
 | S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
-| 4 | `generate_figure04.py --draft` | event table (4), `content_mass_along_arms` (9), one epoch's decode environment (3) |
 
 Figures 2, 3, S2 and S3 need `--draft` today (see "Current state").
 
@@ -281,6 +280,7 @@ database: the beam breaks and pump onsets of its example session).
 
 | Figure | Command | Reads |
 | --- | --- | --- |
+| 4 | `generate_figure04.py` | the rate run and its held-out stage (no event input, so no `--draft`) |
 | 5 | `generate_figure05.py` | the content run and its held-out stage |
 | 6 | `generate_figure06.py` | the rate run and the content run, with their held-out stages |
 | S4 | `generate_supp_figure04.py` | the rate run and its held-out stage; the decode frame and environment of its example epoch; database |
@@ -288,7 +288,7 @@ database: the beam breaks and pump onsets of its example session).
 | 7 | `generate_figure07.py` | the mPFC run and its held-out stage |
 
 `figures/generate_all_figures.py` (`make figures`) draws Figures 1 to 7 in one go
-(with `--draft` for 2, 3 and 4); with `--include-supp` (`make figures-all`) it then draws
+(with `--draft` for 2 and 3); with `--include-supp` (`make figures-all`) it then draws
 Supplementary Figures S1 to S5 (with `--draft` for S2 and S3).
 
 **13. Summaries, macros, PDF.** Rebuild the five summary files, write their
