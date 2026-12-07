@@ -263,6 +263,39 @@ Spike times are organized as lists of arrays: `spike_times[brain_area][sort_grou
 
 ### Canonical per-event classification table
 
+**The non-local event rule.** A non-local event is a run of decode samples whose
+summed non-local probability (Continuous plus Fragmented) is strictly above 0.8
+for at least 15 ms, during which the animal is immobile throughout
+(`analysis/event_definition/nonlocal_event_rule.py:detect_nonlocal_events`). The
+15 ms is a count of samples (`minimum_run_samples`): the nearest whole number of
+samples of the grid's median step, halves up, so 8 samples on the 2 ms decode grid.
+Until 2026-11-30 it was 7 samples (see
+[docs/known_issues/nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md)).
+The read of a decode frame refuses a frame with a shorter label
+(`validate_nonlocal_event_minimum_contract`): make it again from its decode.
+
+**One minimum on the 2 ms grid.** A 15 ms minimum on the 2 ms decode grid is 8 samples
+for every detector on that grid: the non-local events and the MUA events
+(`data_loaders/lfp.get_multiunit_hse`, through `intervals.minimum_duration_on_grid`)
+count with `intervals.minimum_run_samples`. For the MUA events the minimum applies to
+the run of the z-scored population rate at or above its threshold; the labeled event
+is then extended to where the rate returns to its mean. The SWR detectors run on the
+1 kHz LFP, where their 15 and 20 ms are whole numbers of samples, and keep the
+package's count. Each decode frame carries the event rules its labels were made by
+(`attrs["event_rules"]`, `tables/versions.py:EVENT_RULES_VERSION`, stamped by the
+decode runner), and the read of a frame (`analyzed_time._frame_epoch`) refuses another
+stamp or none: an MUA label's length cannot show which rule made it.
+
+Three durations of one event are in use, and each names its convention. For the
+shortest event (8 samples of 2 ms):
+
+- the rule's count: 8 samples (15 ms, the nearest whole number of samples, halves up);
+- `get_confident_times`' `duration`: the span from the first to the last sample,
+  14 ms;
+- the event table's `event_duration_s` (`classified_table.py`, `event_duration`):
+  the span plus one step, 16 ms. The rule sweep and its reported values name a
+  minimum by this one ("a shortest event of 16 ms").
+
 The single source of truth for a non-local event's timing and its
 SWR-overlap classification is
 `analysis/event_definition/classified_table.py:build_classified_nonlocal_event_table`.
@@ -361,13 +394,17 @@ builder pass does not recompute them. The shipped table carries only the
 `tables/covariate_registry.py:LEGACY_COLUMN_NAMES`, the deny-list that
 `assert_canonical_vocabulary` uses to reject them.
 
-Changing the eligible cohort renumbers non-local labels, so `event_id`
-hashes shift. `event_table`, `event_arm_table`, `event_sequence_table`,
-`stop_table`, and the qvals/stop joins must therefore be regenerated as
-one atomic set — a partial regeneration mis-joins silently on `event_id`.
-The artifact rule drops events without renumbering the rest, so kept
-`event_id`s do not shift; the atomic set is still regenerated together,
-because dropped events leave every table.
+An event's `event_id` is a hash of its session (animal, date, epoch) and the
+time of its first sample on the decode grid, read by its exact bits
+(`tables/event_ids.py:hash_event_id`); it is not a hash of its label. A label is
+the event's place in its epoch's numbering, so changing the event rule or the
+eligible cohort renumbers labels, but an event keeps its `event_id`, and an id
+made under one rule is never the id of another event under another. Until
+2026-11-30 the id was a hash of the label, so a renumbering gave a kept event the
+old id of another one. `event_table`, `event_arm_table`, `event_sequence_table`,
+`stop_table`, and the qvals/stop joins are still regenerated as one atomic set,
+because dropped and added events change every table; a stored per-event output
+made with the label hash matches no current `event_id`.
 
 **One well-visit label, one selection.** A well visit runs from the animal's first
 nose-poke in at a reward well to its last nose poke-out there: a beam break by a

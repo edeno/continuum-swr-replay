@@ -188,7 +188,7 @@ No-Spike periods: when the decoder holds the No-Spike state.
 
 The non-local event rule and the SWR-overlap classification of those events.
 
-`nonlocal_probability`, `nonlocal_state_probability`, `get_confident_times`, `detect_nonlocal_events`, `event_strict_overlap_keys`, `event_strict_overlap_mask`, `get_overlap_times`, `classify_swr_overlap`, `classify_swr_overlap_geometry`
+`nonlocal_probability`, `nonlocal_state_probability`, `validate_nonlocal_event_minimum_contract`, `get_confident_times`, `detect_nonlocal_events`, `event_strict_overlap_keys`, `event_strict_overlap_mask`, `get_overlap_times`, `classify_swr_overlap`, `classify_swr_overlap_geometry`
 
 ### `src/continuum_swr_replay/analysis/event_definition/swr_source.py`
 

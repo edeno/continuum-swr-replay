@@ -560,18 +560,16 @@ def state_space_inventory(
     ]
     # the event_id the classified table hashes from the same values
     event_ids = hash_event_id(
-        pd.DataFrame.from_records(
-            [
-                {
-                    "animal": epoch.session.animal,
-                    "day": dot["day"].iloc[0],
-                    "epoch": epoch.session.epoch,
-                    "non_local_event": int(label),
-                }
-                for label in rows["label"]
-            ],
-            columns=["animal", "day", "epoch", "non_local_event"],
-        )
+        pd.DataFrame(
+            {
+                "animal": epoch.session.animal,
+                "day": dot["day"].iloc[0],
+                "epoch": epoch.session.epoch,
+                # a labeled event's sampled start is its first sample
+                "first_sample_s": rows["sampled_start_time"].to_numpy(dtype=float),
+            }
+        ),
+        first_sample_col="first_sample_s",
     )
     probability = dot["Non-Local_Continuous_prob"].to_numpy(dtype=np.float64) + dot[
         "Non-Local_Fragmented_prob"

@@ -6,7 +6,6 @@ import pandas as pd
 import pytest
 import xarray as xr
 from non_local_detector.environment import Environment
-from ripple_detection.core import minimum_sample_count
 
 from continuum_swr_replay.analysis.detection.memoryless_sequence.config import (
     MemorylessSequenceConfig,
@@ -49,6 +48,7 @@ from continuum_swr_replay.analysis.detector_comparison.schema import (
 )
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     get_confident_times,
+    minimum_run_samples,
 )
 from continuum_swr_replay.decoding.encoding_model import interior_bin_distances_cm
 
@@ -732,14 +732,14 @@ def test_a_run_is_cut_at_the_intervals_start():
     assert out["ss_frac_rows_nonlocal"] == pytest.approx(5 / 21)
 
 
-def test_the_run_length_boundary_on_a_grid_whose_rule_gives_seven_samples():
-    # at a clock near 1.6e9 s the median step reads above 2 ms, so 15 ms is
-    # 7 samples, not 8: a 7-row run forms an event, a 6-row run does not
+def test_the_run_length_boundary_on_a_grid_at_the_decodes_clock():
+    # at a clock near 1.6e9 s the median step reads above 2 ms, and 15 ms is
+    # still 8 samples: an 8-row run forms an event, a 7-row run does not
     grid = 1.6e9 + SAMPLE_INTERVAL_S * np.arange(TIME.size)
-    assert minimum_sample_count(grid, 0.015) == 7
+    assert minimum_run_samples(grid, 0.015) == 8
     non_local = np.zeros(grid.size)
-    non_local[100:107] = 0.9
-    non_local[300:306] = 0.9
+    non_local[100:108] = 0.9
+    non_local[300:307] = 0.9
     frame = posterior_frame(non_local).set_axis(pd.Index(grid, name="time"))
     row_posterior = PosteriorTraces.from_frame(frame)
     events = get_confident_times(
@@ -767,7 +767,7 @@ def test_the_run_length_boundary_on_a_grid_whose_rule_gives_seven_samples():
     )
     assert list(events["start_time"]) == [grid[100]]
     assert out["ss_longest_run_nonlocal_s"].iloc[0] == events["duration"].iloc[0]
-    assert out["ss_longest_run_nonlocal_s"].iloc[1] == grid[305] - grid[300]
+    assert out["ss_longest_run_nonlocal_s"].iloc[1] == grid[306] - grid[300]
     assert out["ss_n_runs_nonlocal"].tolist() == [1, 1]
 
 
@@ -778,10 +778,10 @@ def test_no_run_has_no_longest_run():
 
 
 def test_a_run_forms_an_event_exactly_when_get_confident_times_would_keep_it():
-    # get_confident_times keeps a run of at least minimum_sample_count(time,
+    # get_confident_times keeps a run of at least minimum_run_samples(time,
     # 0.015) rows above 0.8 and gives it the last sample's time less the
     # first's as its duration; the run features read the same samples
-    n_min = minimum_sample_count(TIME, 0.015)
+    n_min = minimum_run_samples(TIME, 0.015)
     non_local = np.zeros(TIME.size)
     non_local[100 : 100 + n_min] = 0.9
     non_local[300 : 300 + n_min - 1] = 0.9

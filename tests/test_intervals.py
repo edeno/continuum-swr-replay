@@ -473,3 +473,25 @@ class TestClosedIntervalsRefuseMalformedBounds:
         np.testing.assert_array_equal(
             normalize(np.array([[np.nan, 1.0], [3.0, 1.0], [4.0, 5.0]])), [[4.0, 5.0]]
         )
+
+
+def test_the_duration_given_to_a_ripple_detection_detector_counts_our_samples():
+    """``minimum_duration_on_grid`` gives a duration that
+    ``ripple_detection.core.minimum_sample_count`` turns into
+    ``minimum_run_samples``' count, on clock and exact grids."""
+    from ripple_detection.core import minimum_sample_count
+
+    from continuum_swr_replay.intervals import (
+        minimum_duration_on_grid,
+        minimum_run_samples,
+    )
+
+    for step in (0.001, 0.002, 0.005):
+        for grid in (1.6e9 + step * np.arange(1_000), step * np.arange(1_000)):
+            for duration in (0.0, 0.001, 0.012, 0.015, 0.02, 0.1):
+                assert minimum_sample_count(
+                    grid, minimum_duration_on_grid(grid, duration)
+                ) == minimum_run_samples(grid, duration)
+    clock = 1.6e9 + 0.002 * np.arange(1_000)
+    assert minimum_sample_count(clock, 0.015) == 7
+    assert minimum_sample_count(clock, minimum_duration_on_grid(clock, 0.015)) == 8

@@ -29,7 +29,11 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import output_path
 from tests.support._restriction_tables import bin_facts_table, restriction_bins
-from tests.support._swr_inventory_fixtures import use_swr_source, write_swr_inventory
+from tests.support._swr_inventory_fixtures import (
+    stamp_event_rules,
+    use_swr_source,
+    write_swr_inventory,
+)
 
 EPOCH = "j1620210706_02_r1_HPC"
 N = 1000
@@ -58,7 +62,7 @@ def _raw(labels: dict[int, tuple[int, int]] = CANONICAL) -> pd.DataFrame:
     label = np.zeros(N, dtype=np.int64)
     for value, (s, e) in labels.items():
         label[s : e + 1] = value
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "animal": "j16",
             "day": 20210706,
@@ -70,6 +74,7 @@ def _raw(labels: dict[int, tuple[int, int]] = CANONICAL) -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def _bins() -> pd.DataFrame:

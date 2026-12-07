@@ -98,7 +98,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [wilbur20210404_missing_ca1_ripples.md](known_issues/wilbur20210404_missing_ca1_ripples.md) — a depletion session with no CA1 ripples.
   - [current_arm_trunk_fallback.md](known_issues/current_arm_trunk_fallback.md) — the destination fallback (fixed; regeneration pending).
   - [contains_path_length_confound.md](known_issues/contains_path_length_confound.md) — `contains_path_to_next` depends on trip length.
-  - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum is 7 samples.
+  - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum of the non-local and MUA events was 7 samples; fixed 2026-11-30 (8 samples).
   - [smooth_by_a_thin_level.md](known_issues/smooth_by_a_thin_level.md) — *open*: a smooth by a level has no support count.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
   - [calibration_stops_at_a_failed_fit.md](known_issues/calibration_stops_at_a_failed_fit.md) — *open*: a declared-penalty calibration stops when one unit's first fit fails at a trial penalty.
