@@ -53,6 +53,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     read_swr_inventory,
     swr_events,
 )
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import artifact_intervals_root, swr_inventory_root
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.tables.io import write_table
@@ -865,6 +866,58 @@ class TestEveryCohortHonorsTheMask:
 
         assert sorted(set(out["non_local_event"]) - {0}) == [1, 4, 6]
 
+    def test_a_kept_event_that_overlaps_a_dropped_swr_is_dropped(
+        self, tmp_path, monkeypatch
+    ):
+        """SWR 2 runs into excluded time ([103.71, 104.51]) and is dropped. A
+        non-local event outside excluded time that shares time with it has an
+        unknown overlap class and is dropped; one that only touches its first
+        sample (103.600) shares no time with it and is kept."""
+        swrs = [(100.500, 100.560), (103.600, 103.750)]
+        use_swr_source(monkeypatch, write_swr_inventory(tmp_path, {EPOCH: swrs}))
+        _artifacts(tmp_path, monkeypatch, ARTIFACTS)
+        dot = _dot(
+            non_local_event=_labels([(103.400, 103.600), (103.620, 103.660)]),
+            **{"Non-Local_Continuous_prob": 0.9, "Non-Local_Fragmented_prob": 0.0},
+        )
+
+        drops = analyzed_time.artifact_event_drops(dot)
+        out = with_swr_source(dot)
+
+        reasons = drops.set_index(["event_col", "label"])["drop_reason"]
+        assert reasons["SWR_event", 2] == DropReason.NEAR_ARTIFACT
+        assert reasons["non_local_event", 1] is None
+        assert reasons["non_local_event", 2] == DropReason.OVERLAPS_DROPPED_EVENT
+        assert sorted(set(out["non_local_event"]) - {0}) == [1]
+        assert sorted(set(out["SWR_event"]) - {0}) == [1]
+
+    def test_an_event_dropped_by_the_overlap_pass_drops_no_other(
+        self, tmp_path, monkeypatch
+    ):
+        """One pass: the MUA event runs into excluded time; the SWR overlaps
+        it and is dropped by the pass; the non-local event overlaps only that
+        SWR, and is kept."""
+        use_swr_source(
+            monkeypatch, write_swr_inventory(tmp_path, {EPOCH: [(103.300, 103.520)]})
+        )
+        _artifacts(tmp_path, monkeypatch, ARTIFACTS)
+        dot = _dot(
+            non_local_event=_labels([(103.200, 103.320)]),
+            MUA_event=_labels([(103.500, 103.750)]),
+            **{"Non-Local_Continuous_prob": 0.9, "Non-Local_Fragmented_prob": 0.0},
+        )
+
+        drops = analyzed_time.artifact_event_drops(dot)
+        out = with_swr_source(dot)
+
+        reasons = drops.set_index("event_col")["drop_reason"]
+        assert reasons["MUA_event"] == DropReason.NEAR_ARTIFACT
+        assert reasons["SWR_event"] == DropReason.OVERLAPS_DROPPED_EVENT
+        assert reasons["non_local_event"] is None
+        assert sorted(set(out["non_local_event"]) - {0}) == [1]
+        assert not out["SWR_event"].any()
+        assert not out["MUA_event"].any()
+
     def test_nonlocal_and_contfrag_frames_give_the_same_swr_and_mua_cohorts(
         self, inventory, tmp_path, monkeypatch
     ):
@@ -890,6 +943,22 @@ class TestEveryCohortHonorsTheMask:
 
         np.testing.assert_array_equal(out["non_local_event"], dot["non_local_event"])
         np.testing.assert_array_equal(out["MUA_event"], dot["MUA_event"])
+
+    def test_the_decoders_frame_loses_only_the_swrs_in_the_mask(
+        self, tmp_path, monkeypatch
+    ):
+        """The inventory holds no event in the mask itself ([104.01, 104.21]);
+        an SWR within the reach of it stays in the decoder's frame and leaves
+        the analysis frame."""
+        swrs = [(100.500, 100.560), (104.000, 104.030), (104.300, 104.340)]
+        use_swr_source(monkeypatch, write_swr_inventory(tmp_path, {EPOCH: swrs}))
+        _artifacts(tmp_path, monkeypatch, ARTIFACTS)
+
+        decoder = with_swr_source(_dot(), drop_masked_events=False)
+        analysis = with_swr_source(_dot())
+
+        assert sorted(set(decoder["SWR_event"]) - {0}) == [1, 3]
+        assert sorted(set(analysis["SWR_event"]) - {0}) == [1]
 
     def test_with_no_artifact_run_every_label_is_the_decodes(self, inventory):
         dot = self._nonlocal_dot()
@@ -964,6 +1033,29 @@ class TestTheLabelContract:
             with_swr_source(dot, drop_masked_events=drop_masked_events)
         with pytest.raises(EventDefinitionError, match="immobility contract"):
             analyzed_time.artifact_event_drops(dot)
+
+    @pytest.mark.parametrize("column", ["non_local_event", "MUA_event"])
+    @pytest.mark.parametrize("drop_masked_events", [True, False])
+    def test_a_label_with_one_bin_at_the_speed_threshold_is_refused(
+        self, inventory, column, drop_masked_events
+    ):
+        """Immobile is strictly below the threshold: one bin at it breaks the
+        contract, and the nearest speed below it does not."""
+        dot = self._frame()
+        bin_in_event = np.flatnonzero(dot[column].to_numpy() > 0)[3]
+        speed = dot.columns.get_loc("head_speed")
+
+        dot.iloc[bin_in_event, speed] = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+        with pytest.raises(EventDefinitionError, match="immobility contract"):
+            with_swr_source(dot, drop_masked_events=drop_masked_events)
+        with pytest.raises(EventDefinitionError, match="immobility contract"):
+            analyzed_time.artifact_event_drops(dot)
+
+        dot.iloc[bin_in_event, speed] = np.nextafter(
+            DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC, 0.0
+        )
+        out = with_swr_source(dot, drop_masked_events=drop_masked_events)
+        assert sorted(set(out[column]) - {0}) == [1]
 
     def test_a_label_with_untracked_speed_is_refused(self, inventory):
         dot = self._frame(MUA_event=_labels([(103.05, 103.08)]))  # speed NaN

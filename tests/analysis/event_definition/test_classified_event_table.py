@@ -171,6 +171,7 @@ def test_swr_partial_single(dot):
     ev = _row(table, "01_r1", 2)
     assert ev["overlap_class"] == "swr_partial"
     assert ev["overlap_subclass"] == "single_swr_partial"
+    assert ev["is_swr"]
     assert ev["n_swrs_overlapping"] == 1
     assert ev["matched_swr_event"] == 12
     assert ev["matched_swr_start"] == pytest.approx(210 * DT)
@@ -182,6 +183,7 @@ def test_event_contains_swr(dot):
     ev = _row(table, "01_r1", 3)
     assert ev["overlap_class"] == "swr_partial"
     assert ev["overlap_subclass"] == "event_contains_swr"
+    assert ev["is_swr"]
     assert ev["matched_swr_event"] == 13
 
 
@@ -192,6 +194,7 @@ def test_multiple_swr_overlap_picks_earliest(dot):
     assert ev["overlap_class"] == "swr_partial"
     assert ev["overlap_subclass"] == "multi_swr_gap"
     assert ev["n_swrs_overlapping"] == 2
+    assert ev["is_swr"]
     # Earliest-by-start tie-break: swr15 (start 890) precedes swr16 (930).
     assert ev["matched_swr_event"] == 15
     assert ev["matched_swr_start"] == pytest.approx(890 * DT)

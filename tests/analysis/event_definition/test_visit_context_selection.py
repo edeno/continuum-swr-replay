@@ -179,3 +179,32 @@ def test_a_label_that_disagrees_with_the_visits_is_refused_with_the_count():
             _timed_events(),
             {"chimi20200212_02_r1_HPC": _VISITS["chimi20200212_02_r1_HPC"]},
         )
+
+
+def test_each_epochs_events_are_checked_against_its_own_visits():
+    """Two epochs with different visits: every label agrees with its own
+    epoch's visits, and none with the other epoch's."""
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        check_visit_context_starts,
+    )
+
+    events = pd.DataFrame(
+        {
+            "animal": ["chimi"] * 3,
+            "session_date": [20200212] * 3,
+            "epoch": ["02_r1", "04_r2", "04_r2"],
+            "event_start_s": [1.0, 21.0, 5.0],
+            "visit_context": ["in_visit", "in_visit", "track_center"],
+        }
+    )
+    first, second = "chimi20200212_02_r1_HPC", "chimi20200212_04_r2_HPC"
+    visits = {
+        first: (np.array([0.0]), np.array([10.0])),
+        second: (np.array([20.0]), np.array([30.0])),
+    }
+
+    check_visit_context_starts(events, visits)
+    with pytest.raises(ValueError, match="3 of 3 events"):
+        check_visit_context_starts(
+            events, {first: visits[second], second: visits[first]}
+        )

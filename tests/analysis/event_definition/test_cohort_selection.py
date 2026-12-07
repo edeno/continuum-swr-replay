@@ -139,3 +139,48 @@ def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
     # without the event table, the subset is the first reason; it can be left out
     assert "not made over the events" in output_staleness(other)
     assert output_staleness(other, subset=False) is None
+
+
+def test_a_time_masked_output_is_checked_for_the_subset_and_the_visits(
+    processed_data_root, tmp_path
+):
+    """A time-masked output is current when it records the analyses' subset and
+    the session-cache entries its epochs' visits are read from; each one that
+    differs is named, the subset first."""
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+        time_mask_staleness,
+    )
+    from continuum_swr_replay.session_cache import session_cache_record
+    from tests.support._session_cache_fixtures import write_session_cache_entries
+
+    write_session_cache_entries(["e1"])
+    current = {"subset": ANALYZED_SUBSET, "session_cache": session_cache_record(["e1"])}
+    other_visits = {**current, "session_cache": {"sha256": "b" * 64}}
+
+    assert time_mask_staleness(current, ["e1"], "out") is None
+    note = time_mask_staleness(other_visits, ["e1"], "out")
+    assert "other well visits" in note and "not made over" not in note
+    both = time_mask_staleness(
+        {"session_cache": other_visits["session_cache"]}, ["e1"], "out"
+    )
+    assert both.startswith("out was not made over the events")
+    assert both.endswith(note)
+
+    folder = _manifest_folder(
+        tmp_path, {**current, "event_table": {"path": "x", "sha256": CURRENT}}
+    )
+    assert (
+        output_staleness(folder, event_table_sha256=CURRENT, epoch_ids=["e1"]) is None
+    )
+    assert output_staleness(folder, visits_of=["e1"]) is None
+    # the cache is refreshed after the output was made
+    write_session_cache_entries(["e1"], content=b"other visits")
+    assert "other well visits" in output_staleness(
+        folder, event_table_sha256=CURRENT, epoch_ids=["e1"]
+    )
+    assert "other well visits" in output_staleness(folder, visits_of=["e1"])
+    # the event table's reason comes before the time mask's
+    assert "made from another event table" in output_staleness(
+        folder, event_table_sha256="c" * 64, epoch_ids=["e1"]
+    )
