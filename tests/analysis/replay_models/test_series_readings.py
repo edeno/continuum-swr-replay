@@ -166,3 +166,45 @@ def test_a_curve_contrast_is_each_unit_s_difference_then_the_series_summary():
     assert summary.loc["SWR given an event", "n_animals"] == 2
     with pytest.raises(ValueError, match="not one"):
         curve_contrast_units(pd.DataFrame(rows), "t", 2.5, 1.0, "late")
+
+
+def test_a_curve_window_mean_is_each_unit_s_mean_over_seconds_by_hand():
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        curve_window_mean_units,
+        summarize_curve_contrasts,
+    )
+
+    grid = (0.25, 0.5, 1.0, 2.0)
+    rows = []
+    for animal, slope in (("a1", 1.0), ("a2", 3.0)):
+        rows += _unit_curve(animal, "SWR given an event", slope, grid)
+    units = curve_window_mean_units(pd.DataFrame(rows), "t", 0.0, 0.75, "first")
+    # the curve slope * x, flat at its first point below 0.25 s: the integral
+    # over [0, 0.75] s is slope * (0.25 * 0.25 + (0.75**2 - 0.25**2) / 2), over
+    # 0.75 s
+    by_hand = (0.25 * 0.25 + (0.75**2 - 0.25**2) / 2) / 0.75
+    got = units.set_index("animal")["estimate"]
+    assert got["a1"] == pytest.approx(by_hand)
+    assert got["a2"] == pytest.approx(3 * by_hand)
+    assert set(units["estimand_id"]) == {"first"}
+    summary = summarize_curve_contrasts(units, n_draws=100, seed=0)
+    assert summary["estimate"].iloc[0] == pytest.approx(2 * by_hand)
+
+
+def test_a_curve_window_mean_has_no_value_where_a_point_in_it_has_none():
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        curve_window_mean_units,
+    )
+
+    rows = _unit_curve("a1", "SWR given an event", 1.0, (0.25, 0.5, 1.0, 2.0))
+    rows[1] = {**rows[1], "estimate": np.nan, "why_no_value": "no fit"}
+    units = curve_window_mean_units(pd.DataFrame(rows), "t", 0.0, 1.0, "first")
+    assert np.isnan(units["estimate"].iloc[0])
+    assert units["why_no_value"].iloc[0] == "no fit"
+    # a point past the window does not count: it is not read
+    later = _unit_curve("a1", "SWR given an event", 1.0, (0.25, 0.5, 1.0, 2.0))
+    later[3] = {**later[3], "estimate": np.nan, "why_no_value": "no fit"}
+    units = curve_window_mean_units(pd.DataFrame(later), "t", 0.0, 0.75, "first")
+    assert np.isfinite(units["estimate"].iloc[0])
+    with pytest.raises(ValueError, match="fewer than two"):
+        curve_window_mean_units(pd.DataFrame(later), "t", 1.1, 1.9, "first")
