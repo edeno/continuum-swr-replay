@@ -11,6 +11,7 @@
 - ``brain_state_reference``: the running and quiet-rest theta, ripple and MUA
   references an event's levels are read against.
 - ``gamma_power``: slow- and fast-gamma power on the decode grid.
+- ``gamma_trigger_windows``: one epoch's gamma windows around event starts.
 - ``start_and_rest_theta``: each event's start distance and the theta of
   duration-matched quiet rest.
 

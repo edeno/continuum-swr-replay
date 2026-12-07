@@ -34,7 +34,6 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from non_local_detector.likelihoods.common import get_spikecount_per_time_bin
 from non_local_detector.simulate.sorted_spikes_simulation import (
     TRACK_HEIGHT,
 )
@@ -53,7 +52,6 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.detect import (
     detect_candidate_sequences,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.likelihood import (
-    likelihood_grid,
     sorted_spikes_epoch_log_likelihood,
     window_midpoints_s,
     with_reference_rate_floor,
@@ -114,45 +112,6 @@ SWEEP_TOTALS = (
     "zero_jump_disagreements_shuffled",
 )
 """Counts that add up across sweep cells; medians and quantiles do not."""
-
-
-def window_counts(
-    spike_times: list[np.ndarray],
-    decode_time: np.ndarray,
-    config: MemorylessSequenceConfig,
-) -> np.ndarray:
-    """Spikes of each cell in each window, binned as the library bins them.
-
-    Spikes are binned on the grid the likelihood was computed on, the
-    detector's (``likelihood_grid``) derived from the decode's, of which the
-    likelihood keeps every row but the last.
-
-    Parameters
-    ----------
-    spike_times : list of ndarray
-        One per cell.
-    decode_time : ndarray, shape (n_decode,)
-        The decode grid, the full grid the likelihood was handed.
-    config : MemorylessSequenceConfig
-
-    Returns
-    -------
-    counts : ndarray, shape (n_windows, n_cells)
-    """
-    time = likelihood_grid(decode_time, config)
-    rows = np.stack(
-        [
-            get_spikecount_per_time_bin(
-                times[(times >= time[0]) & (times <= time[-1])], time
-            )
-            for times in spike_times
-        ],
-        axis=1,
-    ).astype(np.float64)[:-1]
-    cumulative = np.concatenate([np.zeros((1, rows.shape[1])), np.cumsum(rows, 0)])
-    n_windows = (rows.shape[0] - config.window_n_samples) // config.stride_n_samples + 1
-    start = config.stride_n_samples * np.arange(n_windows)
-    return cumulative[start + config.window_n_samples] - cumulative[start]
 
 
 def overlap(a: np.ndarray, b: np.ndarray) -> np.ndarray:
@@ -351,36 +310,6 @@ def reference_row(ref, j: int, bin_size_cm: float, ref_p: dict) -> dict:
     }
 
 
-def fields_and_thresholds(
-    encoding_model: dict, config: MemorylessSequenceConfig
-) -> tuple[np.ndarray, np.ndarray, reference.ReferenceThresholds]:
-    """The reference's rate maps in Hz, the bin centers, and its thresholds."""
-    environment = encoding_model["environment"]
-    interior = np.asarray(environment.is_track_interior_).ravel()
-    centers_cm = np.asarray(environment.place_bin_centers_).ravel()[interior]
-    bin_size_cm = float(np.diff(centers_cm).mean())
-    if not np.allclose(np.diff(centers_cm), bin_size_cm):
-        raise RuntimeError("The reference's bin units need evenly spaced bins.")
-    # the library's fields are spikes per bin of the decode grid they were
-    # fitted on; the reference's are Hz
-    rate_hz = (
-        np.asarray(encoding_model["place_fields"], dtype=np.float64)[:, interior]
-        * config.decode_sampling_frequency
-    )
-    thresholds = reference.ReferenceThresholds(
-        spread_cm=config.spread_threshold_cm,
-        jump_cm=config.jump_threshold_cm,
-        speed_cm_per_s=config.speed_threshold_cm_per_s,
-        merge_gap_cm=config.merge_gap_cm,
-        merge_gap_s=config.merge_gap_s,
-        minimum_duration_s=config.minimum_duration_s,
-        dispersion_cm=config.dispersion_threshold_cm,
-        stride_s=config.stride_s,
-        bin_size_cm=bin_size_cm,
-    )
-    return rate_hz, centers_cm, thresholds
-
-
 def compare_variants(
     decoded: dict,
     encoding_model: dict,
@@ -388,8 +317,12 @@ def compare_variants(
     seed: ShuffleSeed,
 ) -> tuple[dict, pd.DataFrame]:
     """``compare`` under each variant of the reference, keyed by variant."""
-    rate_hz, centers_cm, thresholds = fields_and_thresholds(encoding_model, config)
-    counts = window_counts(decoded["spike_times"], decoded["binning_time"], config)
+    rate_hz, centers_cm, thresholds = reference.fields_and_thresholds(
+        encoding_model, config
+    )
+    counts = reference.window_counts(
+        decoded["spike_times"], decoded["binning_time"], config
+    )
     if counts.shape[0] != decoded["posterior"].shape[0]:
         raise RuntimeError(
             f"{counts.shape[0]} windows of counts for "

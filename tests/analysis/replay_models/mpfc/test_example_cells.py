@@ -3,10 +3,14 @@ check by hand."""
 
 from __future__ import annotations
 
+import json
+from dataclasses import dataclass
+
 import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models.mpfc import event_rasters as er
 from continuum_swr_replay.analysis.replay_models.mpfc import example_cells as ex
 
 
@@ -326,3 +330,229 @@ def test_a_ripple_example_below_the_rate_is_not_eligible():
     table["rate_hz"] = ex.MIN_RATE_HZ - 0.5
     found = ex.ripple_patterns(table)
     assert found.loc[0, "why_not_eligible"] == f"below {ex.MIN_RATE_HZ:g} Hz"
+
+
+# --- Figure 7's tables of units and its selection --------------------------------------
+
+
+def test_a_cells_events_are_summed_over_the_epochs_it_is_not_silent_in():
+    by_epoch = {
+        kind: pd.Series({("a", "d", "e1"): n1, ("a", "d", "e2"): n2})
+        for kind, (n1, n2) in {
+            "SWR": (3, 4),
+            "No SWR": (5, 6),
+            er.RIPPLE_ONLY: (1, 2),
+        }.items()
+    }
+    cells = pd.DataFrame(
+        {"cell_id": [0, 1], "silent_epochs": ["{}", json.dumps({"a/d/e2": 3})]}
+    )
+    counts = ex.cell_event_counts(by_epoch, cells)
+    assert counts.to_dict("records") == [
+        {"cell_id": 0, "n_events_swr": 7, "n_events_noswr": 11, "n_events_lfp_only": 3},
+        {"cell_id": 1, "n_events_swr": 3, "n_events_noswr": 5, "n_events_lfp_only": 1},
+    ]
+
+
+def _unit(cell: int, **values) -> dict:
+    return {"animal": "a", "session_date": "d", "cell_id": cell, **values}
+
+
+def test_the_example_table_has_each_units_peaks_calls_and_kept_fit():
+    swr, noswr = er.KERNELS["SWR"], er.KERNELS["No SWR"]
+    summaries = {
+        "cells": pd.DataFrame(
+            [
+                _unit(0, n_spikes=100, why_no_value=""),
+                _unit(1, n_spikes=50, why_no_value="not converged"),
+            ]
+        ),
+        "peak_times": pd.DataFrame(
+            [
+                _unit(0, term=swr, peak_value=0.5),
+                _unit(0, term=noswr, peak_value=-0.2),
+                _unit(1, term=swr, peak_value=np.nan),
+            ]
+        ),
+    }
+    calls = pd.DataFrame(
+        [
+            _unit(0, term=swr, call="above"),
+            _unit(0, term=noswr, call="none"),
+            _unit(0, term=er.DIFFERENCE, call="above"),
+        ]
+    )
+    counts = pd.DataFrame(
+        [
+            _unit(c, n_events_swr=10, n_events_noswr=20, n_events_lfp_only=5)
+            for c in (0, 1)
+        ]
+    )
+    table = ex.example_table(summaries, calls, counts).set_index("cell_id")
+    assert table.loc[0, "peak_swr"] == 0.5
+    assert table.loc[0, "peak_noswr"] == -0.2
+    assert table.loc[0, ["call_swr", "call_noswr", "call_difference"]].tolist() == [
+        "above",
+        "none",
+        "above",
+    ]
+    assert table["fit_kept"].tolist() == [True, False]
+    assert "why_no_value" not in table
+    # a unit without a call or a peak: NaN, as the rule reads it
+    assert np.isnan(table.loc[1, "peak_noswr"]) and pd.isna(table.loc[1, "call_swr"])
+    # the table is what the gallery's rule takes
+    ex.cell_patterns(table.reset_index())
+
+
+def test_the_ripple_table_calls_a_unit_without_a_call_empty():
+    kernels = er.RIPPLE_KERNELS
+    summaries = {
+        "joint_cells": pd.DataFrame(
+            [_unit(c, n_spikes=100, why_no_value="") for c in (0, 1)]
+        ),
+        "joint_peak_times": pd.DataFrame(
+            [
+                _unit(0, term=t, peak_value=0.1 * k)
+                for k, t in enumerate(kernels.values())
+            ]
+        ),
+    }
+    # unit 0 has a call of each kernel, unit 1 none (no reading)
+    calls = pd.DataFrame(
+        [
+            _unit(0, term=t, call=c)
+            for t, c in zip(kernels.values(), ("none", "above", "below"), strict=True)
+        ]
+    )
+    counts = pd.DataFrame(
+        [
+            _unit(c, n_events_swr=10, n_events_noswr=20, n_events_lfp_only=5)
+            for c in (0, 1)
+        ]
+    )
+    table = ex.ripple_table(summaries, calls, counts).set_index("cell_id")
+    assert table.loc[0, ["peak_noswr", "peak_swr", "peak_lfp_only"]].tolist() == [
+        0.0,
+        0.1,
+        0.2,
+    ]
+    assert table.loc[0, ["call_noswr", "call_swr", "call_lfp_only"]].tolist() == [
+        "none",
+        "above",
+        "below",
+    ]
+    assert table.loc[1, ["call_noswr", "call_swr", "call_lfp_only"]].tolist() == [
+        "",
+        "",
+        "",
+    ]
+    assert np.isnan(table.loc[1, "peak_swr"])
+    assert table["fit_kept"].all()
+
+
+def test_the_strong_table_has_each_kinds_strength_and_sign_and_the_rate():
+    def curve(cell, term, estimate):
+        return [
+            _unit(cell, term=term, lag_s=lag, estimate=e, low=e - 0.1, high=e + 0.1)
+            for lag, e in zip((-0.01, 0.0), estimate, strict=True)
+        ]
+
+    swr, noswr = er.KERNELS["SWR"], er.KERNELS["No SWR"]
+    curves = pd.DataFrame(curve(0, swr, (0.05, 0.3)) + curve(0, noswr, (-0.05, -0.2)))
+    summaries = {
+        "cells": pd.DataFrame([_unit(0, why_no_value="")]),
+        "kernel_curves": curves,
+    }
+    counts = pd.DataFrame([_unit(0, n_events_swr=300, n_events_noswr=400)])
+    rates = pd.DataFrame([_unit(0, rate_hz=3.0)])
+    row = ex.strong_table(summaries, counts, rates).iloc[0]
+    # the clearest lag: |0.3| over the half-width 0.1; |-0.2| over 0.1
+    assert row["strength_swr"] == pytest.approx(3.0)
+    assert row["strength_noswr"] == pytest.approx(2.0)
+    assert (row["sign_swr"], row["sign_noswr"]) == (1.0, -1.0)
+    assert row["rate_hz"] == 3.0 and row["fit_kept"]
+
+
+def test_the_gallerys_pages_are_in_the_order_of_every_pattern():
+    column = pd.Series(
+        ["non-local only", "neither", "strongest: decrease for both"], name="pattern"
+    )
+    assert ex.pattern_order(column).tolist() == [
+        ex.ALL_PATTERNS.index("non-local only"),
+        ex.ALL_PATTERNS.index("neither"),
+        1,
+    ]
+    ranks = pd.Series([3, 1], name="rank")
+    assert ex.pattern_order(ranks).tolist() == [3, 1]
+
+
+def _selection(**tables) -> ex.ExampleSelection:
+    empty = pd.DataFrame(columns=[*ex.KEY, "pattern", "rank", "group"])
+    return ex.ExampleSelection(
+        **{
+            name: tables.get(name, empty)
+            for name in (
+                "table",
+                "chosen",
+                "ripples",
+                "ripple_chosen",
+                "strong",
+                "groups",
+                "columns",
+                "ripple_figure",
+                "rates",
+            )
+        }
+    )
+
+
+def test_each_unit_drawn_is_read_once_per_model_and_put_in_its_places():
+    def rows(*cells, pattern, rank=None):
+        return pd.DataFrame(
+            [
+                _unit(c, pattern=pattern, rank=k + 1 if rank is None else rank)
+                for k, c in enumerate(cells)
+            ]
+        )
+
+    strongest = "strongest: increase for both"
+    selection = _selection(
+        groups=rows(0, 1, pattern=strongest),
+        columns=rows(1, pattern=strongest),
+        chosen=rows(2, 0, pattern="neither"),
+        ripple_chosen=rows(0, pattern="non-local only"),
+        ripple_figure=rows(0, pattern="non-local only"),
+    )
+    wanted = selection.wanted()
+    # unit 0 as a strongest, a pattern's and a ripple-only example: read once
+    # for Q-kinds and once for joint
+    assert sorted(zip(wanted["_ripple"], wanted["cell_id"], strict=True)) == [
+        (False, 0),
+        (False, 1),
+        (False, 2),
+        (True, 0),
+    ]
+    examples = {
+        (r, "a", "d", c): _Example(cell_id=c, ripple=r, pattern="")
+        for r, c in [(False, 0), (False, 1), (False, 2), (True, 0)]
+    }
+    gallery = selection.gallery(examples)
+    assert [(e.cell_id, e.ripple, e.pattern) for e in gallery] == [
+        (0, False, strongest),
+        (1, False, strongest),
+        (2, False, "neither"),
+        (0, False, "neither"),
+        (0, True, "non-local only"),
+    ]
+    figure = selection.figure(examples)
+    assert [(e.cell_id, e.ripple) for e in figure] == [(1, False), (0, True)]
+    assert len(selection.candidates) == 5 and len(selection.figure_units) == 2
+
+
+@dataclass
+class _Example:
+    """An example as the selection handles it: a dataclass with a pattern."""
+
+    cell_id: int
+    ripple: bool
+    pattern: str

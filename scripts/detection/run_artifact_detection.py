@@ -60,10 +60,7 @@ Usage:
 
 import argparse
 import functools
-import resource
 import sys
-import time as clock
-import traceback
 from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
@@ -108,6 +105,7 @@ from continuum_swr_replay.intervals import (
 from continuum_swr_replay.paths import artifact_intervals_root, repository_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    epoch_record,
     failed_detection,
     raise_open_file_limit,
     run_epoch_task,
@@ -267,10 +265,10 @@ def run_epoch(
         with every field the module docstring lists, or ``"failed"`` with
         ``error`` and ``traceback`` (the epoch's file is then removed).
     """
-    started = clock.perf_counter()
     identifier = swr_epoch_id(nwb_file_name, epoch_name)
     path = cores_path(output_dir, identifier)
-    try:
+
+    def run() -> dict:
         record, cores = _detect(
             nwb_file_name,
             epoch_name,
@@ -287,20 +285,9 @@ def run_epoch(
         }
         sha256 = write_cores(cores, path, stamp=stamp)
         record["outputs"] = {"cores": {"path": str(path), "sha256": sha256}}
-    except Exception as error:  # recorded; the run goes on
-        path.unlink(missing_ok=True)
-        record = {
-            "status": "failed",
-            "error": repr(error),
-            "traceback": traceback.format_exc(),
-        }
-    record["wall_clock_s"] = clock.perf_counter() - started
-    # the worker's peak resident set over its life so far (KiB on Linux)
-    record["worker_peak_rss_gib"] = (
-        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-    )
-    ready: dict = json_ready(record)
-    return ready
+        return record
+
+    return epoch_record(run, lambda: path.unlink(missing_ok=True))
 
 
 def summary(record: dict) -> str:

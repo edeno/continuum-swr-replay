@@ -13,7 +13,9 @@ Two drivers share the pieces here:
   from the epochs to redo to the exit, for the runners whose epochs each run
   as a logged task (:func:`run_epoch_task`). A record that is not ``ok`` fails
   the run (:func:`not_ok`), except in the SWR, Carey and artifact detectors,
-  where a ``partial`` one passes (:func:`failed_detection`).
+  where a ``partial`` one passes (:func:`failed_detection`). Their epoch
+  bodies make the record by :func:`epoch_record`: an error is recorded, not
+  raised, with the wall clock and the worker's peak memory.
 
 A task logs to its own file (:func:`setup_logger`, :func:`run_epoch_logged`)
 and closes the NWB files Spyglass opened for it (:func:`release_nwb_files`).
@@ -33,6 +35,7 @@ import logging.config
 import os
 import resource
 import sys
+import time
 import traceback
 from argparse import Namespace
 from collections.abc import Callable, Iterable, Iterator, Mapping
@@ -44,11 +47,12 @@ from typing import Any
 from continuum_swr_replay.data_loaders.epoch_register import epochs_to_run
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.runs.cli import filter_epoch_info
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.io import json_ready, write_json
 
 __all__ = [
     "RunManifest",
     "cuda_cluster_class",
+    "epoch_record",
     "failed_detection",
     "lost_epoch_record",
     "not_ok",
@@ -371,6 +375,40 @@ def lost_epoch_record(error: Exception) -> dict:
         "error": repr(error),
         "traceback": "".join(traceback.format_exception(error)),
     }
+
+
+def epoch_record(run: Callable[[], dict], clean_up: Callable[[], object]) -> dict:
+    """One epoch's manifest record: ``run()``'s, or the record of its failure.
+
+    An exception ``run`` raises is recorded and the run goes on: ``clean_up()``
+    removes what the epoch may have written, and the record is ``status``
+    ``"failed"`` with the error's ``repr`` and its ``traceback``. Either record
+    then gets ``wall_clock_s`` (from this call's start) and
+    ``worker_peak_rss_gib``: the worker process's peak resident set over its
+    whole life so far, so every epoch it ran before counts too (``ru_maxrss`` is
+    in KiB on Linux).
+
+    Returns
+    -------
+    dict
+        The record in strict JSON types (``runs.io.json_ready``).
+    """
+    started = time.perf_counter()
+    try:
+        record = run()
+    except Exception as error:  # recorded; the run goes on
+        clean_up()
+        record = {
+            "status": "failed",
+            "error": repr(error),
+            "traceback": traceback.format_exc(),
+        }
+    record["wall_clock_s"] = time.perf_counter() - started
+    record["worker_peak_rss_gib"] = (
+        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
+    )
+    ready: dict = json_ready(record)
+    return ready
 
 
 def run_epochs(

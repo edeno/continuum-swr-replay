@@ -4,11 +4,21 @@ The composition of the state-evidence method (``state_evidence``) over one
 canonical HPC decode, from its saved files and the marks ``load_inputs`` gives:
 the windows, the running-only encodings, the per-tetrode terms and their two
 likelihood checks, and every encoding's evidence (:func:`epoch_table`).
-``scripts/event_evidence/run_state_evidence.py`` runs it over the epochs and
-writes what it returns.
+
+:func:`run_epoch` is one epoch of ``scripts/event_evidence/run_state_evidence.py``:
+it checks that JAX is held to the CPU (:func:`require_cpu`), makes the table,
+writes it and its validation record (:func:`output_paths`) and returns the
+epoch's manifest record, stamped with the code and the decode files
+(:func:`decode_file_stats`) and the run's settings (:func:`run_settings`). The
+runner lists the epochs (:func:`canonical_epochs`), reuses an epoch written
+before only when nothing changed (:func:`reuse_reason`), runs the rest on dask
+and writes the manifest.
 """
 
+import os
+import resource
 import time as clock
+import traceback
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -21,12 +31,14 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     CV_BLOCK_S,
     ENCODING_LABELS,
+    EVENT_MARGIN_BINS,
     HALVES_SEED,
     PRIMARY_ENCODING,
     STATES,
     UNDERFLOW_OCCUPANCY_FLOOR,
     analyzed_regimes,
     build_windows,
+    code_version,
     encoding_comparison,
     encoding_inputs,
     event_likelihood,
@@ -47,7 +59,11 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     window_folds,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
+    load_marks_and_training_mask,
     refit_encoding,
+)
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
 )
 from continuum_swr_replay.decoding.encoding_model import (
     interior_bin_distances_cm,
@@ -61,6 +77,11 @@ from continuum_swr_replay.decoding.results import (
     open_results,
 )
 from continuum_swr_replay.intervals import sample_step
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+from continuum_swr_replay.paths import repository_root
+from continuum_swr_replay.runs.io import json_ready, write_json
+from continuum_swr_replay.runs.provenance import provenance_record
+from continuum_swr_replay.tables.io import write_table
 
 SEED = 20261004
 """Names every window and partner draw, with the epoch id."""
@@ -446,3 +467,192 @@ def epoch_rows(
                 "bouts": int((marked & (table.kind == "bout")).sum()),
             }
     return table, record
+
+
+def require_cpu() -> None:
+    """Refuse to compute unless JAX is held to the CPU.
+
+    Raises
+    ------
+    RuntimeError
+        ``JAX_PLATFORMS`` is not "cpu" or ``CUDA_VISIBLE_DEVICES`` is not
+        empty (the module sets both on import), or JAX's default backend is
+        not the CPU.
+    """
+    if (
+        os.environ.get("JAX_PLATFORMS") != "cpu"
+        or os.environ.get("CUDA_VISIBLE_DEVICES") != ""
+    ):
+        raise RuntimeError(
+            "this runner computes on the CPU only: JAX_PLATFORMS must be 'cpu' and "
+            "CUDA_VISIBLE_DEVICES empty"
+        )
+    import jax
+
+    if jax.default_backend() != "cpu":
+        raise RuntimeError(f"JAX's default backend is {jax.default_backend()!r}")
+
+
+def decode_file_stats(epoch_id: str, decode_dir: Path) -> dict[str, dict]:
+    """Each present decode file's path, size and ``mtime_ns``, by file name."""
+    stats = {}
+    for name, path in decode_files(epoch_id, decode_dir).items():
+        if path.exists():
+            info = path.stat()
+            stats[name] = {
+                "path": str(path.resolve()),
+                "size": info.st_size,
+                "mtime_ns": info.st_mtime_ns,
+            }
+    return stats
+
+
+def reuse_reason(
+    previous: dict | None,
+    *,
+    settings: dict,
+    code: dict,
+    decode_stats: dict,
+    windows_written: bool,
+) -> str | None:
+    """Why an epoch written before must be recomputed, or None to reuse it.
+
+    It is reused only when its record is "ok" with its windows table present,
+    and its run settings, code commit and decode files (path, size and
+    ``mtime_ns``) all match this run's, with no uncommitted changes in either
+    tree (then the commit does not identify the code).
+
+    It is not ``runs.epoch_records.same_run``, which compares the run settings
+    and the inputs' SHA-256 and ignores the code: this rule asks for the same
+    commit on clean trees, and reads the decode files by path, size and
+    ``mtime_ns``, not by their contents.
+    """
+    if previous is None:
+        return "not written before"
+    if previous.get("status") != "ok" or not windows_written:
+        return "no complete earlier output"
+    if previous.get("settings") != settings:
+        return "the run settings differ"
+    earlier = previous.get("code") or {}
+    if earlier.get("commit") != code["commit"]:
+        return f"code commit {str(earlier.get('commit'))[:9]} -> {code['commit'][:9]}"
+    if code["dirty"] or earlier.get("dirty", True):
+        return "uncommitted changes, so the commit does not identify the code"
+    if previous.get("decode_files") != decode_stats:
+        return "a decode file's path, size or mtime_ns differs"
+    return None
+
+
+def canonical_epochs(decode_dir: Path) -> list[str]:
+    """Every analyzed HPC epoch with any canonical decode file in ``decode_dir``.
+
+    The epoch register's analyzed epochs (``analyzed_epoch_ids``), never a
+    glob, so a pending epoch's decode there is not read. An epoch missing one of
+    its files is still listed, so that the run records why it skips it.
+    """
+    return [
+        epoch_id
+        for epoch_id in analyzed_epoch_ids()
+        if any(path.exists() for path in decode_files(epoch_id, decode_dir).values())
+    ]
+
+
+def output_paths(epoch_id: str, output_dir: Path) -> dict[str, Path]:
+    return {
+        "windows": output_dir / "per_epoch" / f"{epoch_id}_windows.parquet",
+        "validation": output_dir / "per_epoch" / f"{epoch_id}_validation.json",
+    }
+
+
+def run_settings() -> dict:
+    """What every epoch of a run shares; a rerun reuses an epoch only on a match."""
+    return {
+        "seed": SEED,
+        "halves_seed": HALVES_SEED,
+        "n_partitions": 10,
+        # frozen: recorded in run manifests and compared on resume; do not
+        # rename (``swr_source.excluded_intervals`` is now
+        # ``analyzed_time.excluded_intervals``).
+        "regimes": "immobile head_speed < 4 cm/s, running > 10 cm/s; none in "
+        "excluded time (swr_source.excluded_intervals)",
+        "bouts": "P(state) > 0.8, >= 5 bins, <= 1500 per state x regime, "
+        "scored on a seeded <= 50-bin sub-window",
+        "calibration": "2000 random 10-bin windows per regime",
+        "partners": "20 per window from its pool; Local partners >= 20 cm away",
+        "left_out_bins": "real place bins whose stored occupancy is above 0 and "
+        f"below {UNDERFLOW_OCCUPANCY_FLOOR:g} (float32 subnormals: a CPU rebuild "
+        "flushes them): no stored-likelihood or library comparison, and no MAP_S "
+        "or remote-bin choice, of any encoding",
+        "encodings": {
+            "runcv": f"running-only (head_speed >= {DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC} "
+            f"cm/s) refit on each fold of alternating {CV_BLOCK_S:g} s blocks; a "
+            "window is scored by the fold without its center bin",
+            "run": "running-only refit on every running bin",
+            "can": "the decode's own (hpc_decode_masks' no_ripple training bins)",
+            "running_only_leaves_out": f"running bins within {EVENT_MARGIN_BINS} "
+            "bins of a decoded non-local event bin (the decoder's own labels, "
+            "before the analyzed-time rule), and the decode's missing bins",
+        },
+    }
+
+
+def run_epoch(
+    epoch_id: str,
+    *,
+    decode_dir: Path,
+    output_dir: Path,
+    code: dict | None = None,
+    load_inputs: Callable[[str], dict] = load_marks_and_training_mask,
+    log: Callable[[str], None] = print,
+) -> dict:
+    """Compute and write one epoch; return its record (strict JSON types).
+
+    ``status`` is ``"skipped"`` with ``reason`` when a decode file is missing,
+    ``"failed"`` with ``error`` and ``traceback`` when any step or check fails
+    (its outputs are then removed), else ``"ok"`` with the validation record.
+    Every record holds ``code`` (the commit and dirty flag; default this
+    work tree's) and ``decode_files`` (``decode_file_stats``, taken before the
+    files are read).
+    """
+    require_cpu()
+    if code is None:
+        code = code_version(provenance_record(repository_root()))
+    stamp = {"code": code, "decode_files": decode_file_stats(epoch_id, decode_dir)}
+    paths = output_paths(epoch_id, output_dir)
+    missing = [name for name, path in decode_files(epoch_id, decode_dir).items()
+               if not path.exists()]  # fmt: skip
+    if missing:
+        for path in paths.values():
+            path.unlink(missing_ok=True)
+        return {
+            "status": "skipped",
+            "reason": f"no {', '.join(missing)} in {decode_dir}",
+            **stamp,
+        }
+    started = clock.perf_counter()
+    before = resource.getrusage(resource.RUSAGE_SELF)
+    try:
+        table, checks = epoch_table(epoch_id, decode_dir, load_inputs, log)
+        write_table(table, paths["windows"])
+        record = {"status": "ok", "settings": run_settings(), **stamp, **checks}
+    except Exception as error:  # recorded; the run goes on
+        for path in paths.values():
+            path.unlink(missing_ok=True)
+        record = {
+            "status": "failed",
+            "error": repr(error),
+            "traceback": traceback.format_exc(),
+            **stamp,
+        }
+    usage = resource.getrusage(resource.RUSAGE_SELF)
+    record["wall_clock_s"] = clock.perf_counter() - started
+    record["cpu_s"] = (usage.ru_utime - before.ru_utime) + (
+        usage.ru_stime - before.ru_stime
+    )
+    # the worker's peak resident set over its life so far, so an epoch it ran
+    # before counts too (ru_maxrss is in KiB on Linux)
+    record["worker_peak_rss_gib"] = usage.ru_maxrss / 2**20
+    ready: dict = json_ready(record)
+    if ready["status"] == "ok":
+        write_json(paths["validation"], ready, indent=1, default=str)
+    return ready

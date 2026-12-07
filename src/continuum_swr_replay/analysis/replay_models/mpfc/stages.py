@@ -45,6 +45,7 @@ from .family import (
     NAME,
     NOT_RECORDED,
     TRUTH_PARTS,
+    checks_dir,
     cohort_file,
     cohort_path,
     fit_path,
@@ -611,7 +612,8 @@ def checks_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
     tables = check_tables(fit, prepared_day(cohort), seed=plan.seed)
     outputs = []
     for name, table in tables.items():
-        path = Path(run_dir) / "checks" / piece.name / f"{name}.parquet"
+        folder = checks_dir(run_dir, piece.animal, piece.fit_by, piece.model)
+        path = folder / f"{name}.parquet"
         rs.write_parquet(path, table, plan)
         rs.provenance(plan, piece, path, {"cohort": str(cohort)})
         outputs.append(path)
@@ -648,7 +650,11 @@ def checks_summary_piece(
     tables = {}
     for name in CHECK_TABLES:
         parts = [
-            sp.without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
+            sp.without_labels(
+                pd.read_parquet(
+                    checks_dir(run_dir, p.animal, p.fit_by, p.model) / f"{name}.parquet"
+                )
+            )
             for p in read
         ]
         tables[name] = pd.concat(

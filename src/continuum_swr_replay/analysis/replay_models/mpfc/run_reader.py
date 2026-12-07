@@ -22,6 +22,10 @@ It owns, once:
 - the record of what was read (:class:`RunReading`: ``files`` and
   :meth:`RunReading.record`).
 
+What Figure 7 reads of each day of a run (the cohort files and the checks'
+tables) is ``day_reader``: this module imports no fit and no stage, so the
+summary builder's reading stays light.
+
 The two callers differ in one setting, an argument of :func:`read_run`:
 ``heldout`` (``"required"``: a stage without its summary is refused, the
 summary's case; ``"optional"``: no stage, or a stage without

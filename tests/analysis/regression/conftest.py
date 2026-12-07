@@ -23,7 +23,9 @@ from continuum_swr_replay.analysis.regression.padding import pad_values
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_float64
 from continuum_swr_replay.analysis.regression.terms import Category
-from scripts.checks.compare_regression_to_mgcv import bins_of
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    bins_of,
+)
 
 N_LAGS = 10
 ROLES = ("current", "previous", "other", "trunk")

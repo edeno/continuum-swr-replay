@@ -12,6 +12,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  lint:
+    # Formatting, lint and types do not depend on the Python version or the
+    # test split, so they run once, beside the test jobs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2  # v10.3.3
+        with:
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Set up Python 3.11
+        run: uv python install 3.11
+
+      # --frozen installs exactly what uv.lock pins, without re-solving it.
+      - name: Install dependencies
+        run: uv sync --frozen --extra dev --python 3.11
+
+      - name: Check formatting
+        run: uv run --frozen --python 3.11 ruff format --check src scripts tests
+
+      - name: Lint
+        run: uv run --frozen --python 3.11 ruff check src scripts tests
+
+      - name: Type check
+        run: uv run --frozen --python 3.11 mypy src/
+
   test:
     runs-on: ubuntu-latest
     # A hung test ends the job here instead of at GitHub's six-hour limit.
@@ -43,15 +72,6 @@ jobs:
       # --frozen installs exactly what uv.lock pins, without re-solving it.
       - name: Install dependencies
         run: uv sync --frozen --extra dev --python ${{ matrix.python-version }}
-
-      - name: Check formatting
-        run: uv run --frozen --python ${{ matrix.python-version }} ruff format --check src scripts tests
-
-      - name: Lint
-        run: uv run --frozen --python ${{ matrix.python-version }} ruff check src scripts tests
-
-      - name: Type check
-        run: uv run --frozen --python ${{ matrix.python-version }} mypy src/
 
       # -rs lists each skipped test with its reason: the bit-for-bit fold-fit
       # tests are not run here, because one runner type does not repeat the

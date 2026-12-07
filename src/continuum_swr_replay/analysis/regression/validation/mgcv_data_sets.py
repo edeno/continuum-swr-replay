@@ -1,6 +1,7 @@
 """The synthetic data sets of the mgcv comparisons, shared by
 ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests:
-each is built from a fixed seed (:func:`make_data`)."""
+each is built from a fixed seed (:func:`make_data`), and the shared fitter fits
+it on one design (:func:`smooth_design`)."""
 
 from __future__ import annotations
 
@@ -10,6 +11,9 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+
+from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 
 RSCRIPT_ENV = "CSR_MGCV_RSCRIPT"
 """The environment variable that names the ``Rscript`` of an R environment with
@@ -167,3 +171,34 @@ def make_data(name: str) -> pd.DataFrame:
         y = np.sin(2.0 * s) + rng.normal(scale=0.5, size=n_rows)
     zeros = np.zeros(n_rows)
     return pd.DataFrame({"s": s, "u": s, "expo": zeros + 1.0, "rew": zeros, "y": y})
+
+
+def smooth_design(
+    name: str, frame: pd.DataFrame
+) -> tuple[np.ndarray, list[PenaltyBlock], list[np.ndarray]]:
+    """The design of data set ``name`` that the shared fitter fits, as mgcv's
+    formula has it: an intercept, the 0/1 covariate ``rew`` for the Poisson
+    sets, and each smooth of ``SMOOTHS[name]``, a P-spline on ``N_BASIS``
+    basis functions over ``[LO, HI]`` with its sum-to-zero constraint.
+
+    Returns
+    -------
+    X : np.ndarray, shape (n_rows, n_columns)
+    blocks : list of PenaltyBlock
+        Each smooth's columns of ``X`` and its penalty, in ``SMOOTHS`` order.
+    constraints : list of np.ndarray
+        Each smooth's constraint ``Z`` (its columns are ``basis @ Z``).
+    """
+    basis = PSplineBasis(LO, HI, N_BASIS)
+    columns = [np.ones((len(frame), 1))]
+    if name.startswith("poisson"):
+        columns.append(frame[["rew"]].to_numpy(dtype=float))
+    blocks, constraints = [], []
+    start = len(columns)
+    for variable in SMOOTHS[name]:
+        design, penalty, Z = basis.constrained(frame[variable].to_numpy(dtype=float))
+        constraints.append(Z)
+        columns.append(design)
+        blocks.append(PenaltyBlock(np.arange(start, start + Z.shape[1]), penalty))
+        start += Z.shape[1]
+    return np.hstack(columns), blocks, constraints

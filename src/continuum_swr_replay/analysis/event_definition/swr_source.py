@@ -49,7 +49,7 @@ What this module fixes
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -76,6 +76,12 @@ from continuum_swr_replay.intervals import subtract_intervals
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import artifact_intervals_root, swr_inventory_root
 from continuum_swr_replay.runs.io import read_manifest, recorded_output
+from continuum_swr_replay.tables.io import (
+    SWR_SOURCE_ATTR,
+    SWR_SOURCE_TABLES,
+    read_attrs,
+    release_files,
+)
 
 __all__ = [
     "SWR_DETECTOR",
@@ -89,6 +95,7 @@ __all__ = [
     "inventory_manifest",
     "read_observed",
     "read_swr_inventory",
+    "require_one_swr_source",
     "ripple_power_inputs",
     "swr_epoch_id",
     "swr_epoch_id_of_session",
@@ -169,6 +176,41 @@ def swr_source_name() -> str:
     """
     artifacts = pinned_runs.ARTIFACT_INTERVALS_RUN or "none"
     return f"{SWR_DETECTOR}@{pinned_runs.SWR_INVENTORY_RUN}+artifacts@{artifacts}"
+
+
+def require_one_swr_source(roots: Mapping[str, Path]) -> str:
+    """Every SWR-bearing candidate table carries the configured SWR source's stamp.
+
+    Every parquet release table under `roots` (``tables.io.release_files``) whose
+    covariate-schema table is one of
+    ``tables.io.SWR_SOURCE_TABLES`` must be stamped ``swr_source_name()``:
+    a release mixing SWR sources, or built from an earlier one, is refused.
+
+    Returns
+    -------
+    str
+        The source the release records.
+
+    Raises
+    ------
+    ValueError
+        If a table is unstamped or carries another source's stamp.
+    """
+    expected = swr_source_name()
+    wrong = {
+        str(path): attrs.get(SWR_SOURCE_ATTR)
+        for root in roots.values()
+        for path in release_files(root, "*.parquet")
+        if (attrs := read_attrs(path)).get("covariate_schema_table")
+        in SWR_SOURCE_TABLES
+        and attrs.get(SWR_SOURCE_ATTR) != expected
+    }
+    if wrong:
+        raise ValueError(
+            f"{len(wrong)} candidate table(s) were not built from the configured "
+            f"SWR source {expected!r}: {dict(list(wrong.items())[:10])}"
+        )
+    return expected
 
 
 def swr_epoch_id(nwb_file_name: str, epoch_name: str) -> str:

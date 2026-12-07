@@ -15,7 +15,9 @@ import pyarrow.parquet as pq
 from continuum_swr_replay.analysis.behavior.covariates.qvals_table import (
     QVALS_STANDARDIZED_COLS,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import swr_source_name
+from continuum_swr_replay.analysis.event_definition.swr_source import (
+    require_one_swr_source,
+)
 from continuum_swr_replay.analysis.event_tables._common import (
     EVENT_ARM_STANDARDIZED_COLS,
 )
@@ -32,12 +34,10 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import git, git_commit, git_dirty
 from continuum_swr_replay.tables.io import (
-    SWR_SOURCE_ATTR,
-    SWR_SOURCE_TABLES,
-    read_attrs,
     read_table,
+    release_files,
 )
-from continuum_swr_replay.tables.parity import diff_table
+from continuum_swr_replay.tables.parity import compare_table_roots
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
 )
@@ -52,23 +52,6 @@ from continuum_swr_replay.tables.versions import (
     BEHAVIORAL_CONTEXT_CACHE_VERSION,
     MANIFEST_SCHEMA,
 )
-
-
-def _release_files(root: Path, pattern: str = "*") -> list[Path]:
-    """The files under `root` matching `pattern` that belong to its release.
-
-    A folder whose name starts with ``_`` below the root holds backups, golden
-    baselines, staging runs, caches or archives, not the release, so its files
-    are left out. So is a symlink: one left at an output's old path names a
-    file the release already holds at its real path.
-    """
-    return [
-        path
-        for path in sorted(root.rglob(pattern))
-        if path.is_file()
-        and not path.is_symlink()
-        and not any(part.startswith("_") for part in path.relative_to(root).parts[:-1])
-    ]
 
 
 def _inventory_file(path: Path, root: Path) -> dict[str, object]:
@@ -89,41 +72,6 @@ def _inventory_file(path: Path, root: Path) -> dict[str, object]:
             }
         )
     return record
-
-
-def _require_one_swr_source(roots: Mapping[str, Path]) -> str:
-    """Every SWR-bearing candidate table carries the configured SWR source's stamp.
-
-    Every parquet release table under `roots` (:func:`_release_files`) whose
-    covariate-schema table is one of
-    ``tables.io.SWR_SOURCE_TABLES`` must be stamped ``swr_source_name()``:
-    a release mixing SWR sources, or built from an earlier one, is refused.
-
-    Returns
-    -------
-    str
-        The source the release records.
-
-    Raises
-    ------
-    ValueError
-        If a table is unstamped or carries another source's stamp.
-    """
-    expected = swr_source_name()
-    wrong = {
-        str(path): attrs.get(SWR_SOURCE_ATTR)
-        for root in roots.values()
-        for path in _release_files(root, "*.parquet")
-        if (attrs := read_attrs(path)).get("covariate_schema_table")
-        in SWR_SOURCE_TABLES
-        and attrs.get(SWR_SOURCE_ATTR) != expected
-    }
-    if wrong:
-        raise ValueError(
-            f"{len(wrong)} candidate table(s) were not built from the configured "
-            f"SWR source {expected!r}: {dict(list(wrong.items())[:10])}"
-        )
-    return expected
 
 
 def _validate_fraction_sum(
@@ -240,43 +188,14 @@ _BASELINE_PARITY_TABLES = {
 }
 
 
-def _verify_baseline(
-    candidate_root: Path,
-    baseline_root: Path,
-    *,
-    expected_drift_columns: set[str],
-    atol: float = 1e-9,
-) -> dict[str, object]:
-    """Diff each candidate table against the accepted baseline on its key.
-
-    A regeneration is expected to change a *declared* set of columns and
-    nothing else. This raises on structural drift (differing key set, row
-    count, or schema) and on numeric/categorical drift in any column not listed
-    in ``expected_drift_columns``, so a candidate that is internally
-    self-consistent but silently regressed from the accepted baseline cannot
-    pass. Returns the full per-table, per-column drift report for the manifest.
-    """
-    report: dict[str, object] = {}
-    for name, key in _BASELINE_PARITY_TABLES.items():
-        report[name] = diff_table(
-            read_table(candidate_root / name),
-            read_table(baseline_root / name),
-            keys=list(key),
-            label=f"baseline parity: {name}",
-            expected_drift_columns=frozenset(expected_drift_columns),
-            atol=atol,
-        )
-    return report
-
-
 def _inventory_files(
     roots: Mapping[str, Path], *, output: Path
 ) -> dict[str, list[dict[str, object]]]:
-    """Each root's parquet and JSON release files (:func:`_release_files`)."""
+    """Each root's parquet and JSON release files (``tables.io.release_files``)."""
     return {
         label: [
             _inventory_file(path, root)
-            for path in _release_files(root)
+            for path in release_files(root)
             if path.resolve() != output.resolve()
             and path.suffix in {".parquet", ".json"}
         ]
@@ -336,13 +255,20 @@ def write_manifest(
     # validate. Runs before any manifest is written, so a drift raises here.
     baseline_parity: dict[str, object] | None = None
     if baseline_replay is not None:
-        baseline_parity = _verify_baseline(
-            replay_root,
-            baseline_replay,
-            expected_drift_columns=expected_drift_columns or set(),
-        )
+        # each table on its own key, not the registered row key; structural
+        # drift or drift in an undeclared column raises
+        baseline_parity = {
+            name: table.drift
+            for name, table in compare_table_roots(
+                replay_root,
+                baseline_replay,
+                tuple(_BASELINE_PARITY_TABLES),
+                keys=_BASELINE_PARITY_TABLES,
+                expected_drift_columns=frozenset(expected_drift_columns or set()),
+            ).items()
+        }
     roots = {"replay": replay_root}
-    swr_source = _require_one_swr_source(roots)
+    swr_source = require_one_swr_source(roots)
     files = _inventory_files(roots, output=output)
     untracked = git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
     manifest = {

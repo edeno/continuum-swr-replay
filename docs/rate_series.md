@@ -544,8 +544,8 @@ are in the thirty-second and thirty-third rounds of
 
 ## The collinearity gate
 
-`scripts/replay_models/rate/check_visit_covariate_collinearity.py` reports, per animal and for all
-animals, before any fit that reads these terms, on the covariates alone (no event is read): the
+`scripts/replay_models/rate/check_visit_covariate_collinearity.py` (its computation in
+`rate/visit_covariate_gate.py`) reports, per animal and for all animals, before any fit that reads these terms, on the covariates alone (no event is read): the
 within-session correlation of each pair, each covariate's R^2 and VIF from all the others within session
 (linear, and with the curve covariates on the model's own bases; the count curves' counts run from the
 session's start, without the setting above), and the share of each covariate's

@@ -354,3 +354,40 @@ def test_records_fail_the_run_by_the_one_rule_by_default(tmp_path):
             2,
             describe=str,
         )
+
+
+def test_epoch_record_of_a_run_that_returns():
+    """The record the run returns, with the wall clock and the worker's peak
+    resident set, in strict JSON types; nothing is cleaned up."""
+    cleaned = []
+    record = batch.epoch_record(
+        lambda: {"status": "ok", "n": float("nan")}, lambda: cleaned.append(1)
+    )
+    assert record["status"] == "ok"
+    assert record["n"] is None  # json_ready: NaN -> null
+    assert record["wall_clock_s"] >= 0
+    assert record["worker_peak_rss_gib"] > 0
+    assert cleaned == []
+    json.dumps(record, allow_nan=False)
+
+
+def test_epoch_record_of_a_run_that_raises():
+    """A raised error is recorded and the run goes on: the epoch's outputs are
+    cleaned up and the record is the failure, with its traceback."""
+    cleaned = []
+
+    def run() -> dict:
+        raise ValueError("no inputs")
+
+    record = batch.epoch_record(run, lambda: cleaned.append(1))
+    assert cleaned == [1]
+    assert record["status"] == "failed"
+    assert record["error"] == "ValueError('no inputs')"
+    assert "ValueError: no inputs" in record["traceback"]
+    assert set(record) == {
+        "status",
+        "error",
+        "traceback",
+        "wall_clock_s",
+        "worker_peak_rss_gib",
+    }

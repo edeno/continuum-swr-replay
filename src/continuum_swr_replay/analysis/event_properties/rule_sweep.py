@@ -17,7 +17,8 @@ analyzed-time rule and labels their SWR overlap as the canonical table does
 (``analyzed_time.with_swr_source``, then
 ``classified_table.build_classified_nonlocal_event_table``: strict positive
 overlap with an SWR of the source), and counts those that start inside a well
-visit. At the rule's own values these are the canonical events.
+visit. At the rule's own values these are the canonical events
+(:func:`check_rule_counts` refuses counts in which they are not).
 
 The SWRs are not detected again at another threshold: the detector ran on the
 LFP and is not stored to re-run. Instead, for the events at the rule's own
@@ -47,6 +48,7 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
     nonlocal_probability,
 )
+from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
 from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
     KAY_ZSCORE_THRESHOLD,
@@ -207,6 +209,36 @@ def rule_rows(counts: pd.DataFrame, setting: str) -> pd.DataFrame:
     return counts[
         (counts["setting"] == setting) & np.isclose(counts["value"], RULE[setting])
     ]
+
+
+def check_rule_counts(counts: pd.DataFrame, events: pd.DataFrame) -> None:
+    """Refuse counts whose events at the rule's settings are not the canonical
+    table's, epoch by epoch (the events that start inside a well visit, and
+    those with no SWR).
+
+    Raises
+    ------
+    ValueError
+        If an epoch's counts differ.
+    """
+    rule = rule_rows(counts, "probability_threshold").set_index("epoch_id")[
+        ["n_events", "n_no_swr"]
+    ]
+    epochs = event_epoch_ids(events)
+    table = pd.DataFrame(
+        {
+            "n_events": events.groupby(epochs.to_numpy()).size(),
+            "n_no_swr": (~events["is_swr"].astype(bool))
+            .groupby(epochs.to_numpy())
+            .sum(),
+        }
+    ).reindex(rule.index, fill_value=0)
+    differ = rule.index[(rule != table).any(axis=1)]
+    if len(differ):
+        raise ValueError(
+            f"at the rule's settings, {len(differ)} epochs' counts are not the "
+            f"canonical event table's: {list(differ[:5])}"
+        )
 
 
 def sweep_statistics(counts: pd.DataFrame) -> pd.DataFrame:
