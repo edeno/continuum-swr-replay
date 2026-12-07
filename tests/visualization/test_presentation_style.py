@@ -139,6 +139,23 @@ def test_a_figure_is_made_taller_by_the_scale_and_only_in_the_style():
     )
 
 
+def test_a_figure_may_be_made_taller_by_its_own_height_factor():
+    _run(
+        """
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from continuum_swr_replay.visualization.presentation_style import (
+            use_presentation_style,
+        )
+        use_presentation_style(2.0, height=1.5)
+        fig, ax = plt.subplots(figsize=(4, 3))
+        assert tuple(fig.get_size_inches()) == (4, 4.5)
+        assert ax.text(0, 0, "x", fontsize=6).get_fontsize() == 12
+        """
+    )
+
+
 def test_light_text_and_data_are_darkened_to_their_floors():
     _run(
         """

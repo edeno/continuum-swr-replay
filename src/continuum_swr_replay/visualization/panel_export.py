@@ -167,6 +167,7 @@ MANIFEST_COLUMNS = (
     "pinned_runs",
     "draft",
     "presentation_scale",
+    "presentation_height",
     "dpi",
     "width_px",
     "height_px",
@@ -186,7 +187,8 @@ shared part's role (``legend``); the slug and the description; the shared
 parts' files the panel needs (``;``-separated); the script; the commit of the
 render; the date of the export; the pinned runs the figure's record names
 (:func:`pins_in_record`, ``;``-separated); whether the render was a draft
-(``--draft``); the presentation scale (empty for a paper render); the
+(``--draft``); the presentation scale (empty for a paper render) and height
+factor (``--presentation-height``, empty when it is the scale); the
 resolution and the pixel size."""
 
 
@@ -223,6 +225,16 @@ def add_panel_options(parser: argparse.ArgumentParser) -> None:
         "larger relative to the panels (for example 1.3), the journal's limits "
         "not checked. Needs --output-dir outside paper/ "
         "(default: the paper's style).",
+    )
+    group.add_argument(
+        "--presentation-height",
+        type=float,
+        default=None,
+        metavar="HEIGHT",
+        help="With --presentation: every figure HEIGHT times taller in place of "
+        "SCALE times (for example 1.3 with SCALE 2.0, so that a tall column of "
+        "examples, placed by its height on a slide, shows its text larger) "
+        "(default: SCALE).",
     )
 
 
@@ -535,6 +547,9 @@ class PanelExport:
         self.dpi: int = args.panels_dpi
         self.script = produced_by(script)
         self.scale: float | None = args.presentation
+        self.height: float | None = getattr(args, "presentation_height", None)
+        if self.height is not None and self.scale is None:
+            raise ValueError("--presentation-height needs --presentation.")
         self.refused: list[dict[str, str]] = []
         """The panels a presentation render did not export, and why."""
         if self.scale is not None:
@@ -545,7 +560,7 @@ class PanelExport:
                     "A presentation render is not saved under paper/: give "
                     "--output-dir another folder."
                 )
-            use_presentation_style(self.scale)
+            use_presentation_style(self.scale, self.height)
 
     def export(
         self, fig: Figure, name: str, record: Mapping[str, Any] | None = None
@@ -651,6 +666,7 @@ class PanelExport:
                     "pinned_runs": ";".join(pins_in_record(record)),
                     "draft": bool((record or {}).get("draft", False)),
                     "presentation_scale": "" if self.scale is None else self.scale,
+                    "presentation_height": self.height or "",
                     "dpi": round(dpi),
                     "width_px": width,
                     "height_px": height,
@@ -814,6 +830,7 @@ class PanelExport:
                         "pinned_runs": ";".join(pins_in_record(record)),
                         "draft": bool((record or {}).get("draft", False)),
                         "presentation_scale": self.scale,
+                        "presentation_height": self.height or "",
                         **extra,
                     }
                 )
@@ -826,8 +843,8 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
     example's axes top to bottom, one per row) what the paper shows once for
     the row: each row's y label and y tick labels as the first example's, and
     the x label of the bottom row as the example that has one (a label the
-    drawing code placed keeps its place and alignment in its axes); restored
-    on leaving."""
+    drawing code placed keeps its place and alignment in its axes), and
+    hide a legend drawn under the example; restored on leaving."""
     undo = []
     first = columns[0]
     for ax, ref in zip(columns[k], first, strict=True):
@@ -853,6 +870,14 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
         if shown and ax.yaxis.get_tick_params().get("labelleft") is False:
             ax.tick_params(labelleft=True)
             undo.append(lambda ax=ax: ax.tick_params(labelleft=False))
+    # a legend drawn under one example names the lines of all: on a file of
+    # one example it would set the file's width; the lines are named on the
+    # example itself (direct labels)
+    for ax in columns[k]:
+        legend = ax.get_legend()
+        if legend is not None and legend.get_visible():
+            legend.set_visible(False)
+            undo.append(lambda legend=legend: legend.set_visible(True))
     bottom = columns[k][-1]
     source = next((c[-1] for c in columns if c[-1].get_xlabel()), None)
     if source is not None and not bottom.get_xlabel():

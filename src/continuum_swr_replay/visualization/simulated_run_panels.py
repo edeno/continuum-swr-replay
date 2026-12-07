@@ -49,6 +49,7 @@ if TYPE_CHECKING:
     from continuum_swr_replay.analysis.detection.simulated_run import (
         DecodedSimulation,
     )
+from continuum_swr_replay.visualization.presentation_style import heading_place
 from continuum_swr_replay.visualization.publication_style import drawn_extent
 
 __all__ = [
@@ -591,8 +592,7 @@ def plot_state_examples(
                 clip_on=False,
             )
         ax_raster.text(
-            0.5,
-            1.47,
+            *heading_place(0.5, 1.47),
             example.state,
             transform=ax_raster.transAxes,
             fontsize=LABEL_SIZE,
@@ -602,8 +602,7 @@ def plot_state_examples(
             va="center",
         )
         ax_raster.text(
-            0.5,
-            1.39,
+            *heading_place(0.5, 1.39),
             example.spiking,
             transform=ax_raster.transAxes,
             fontsize=SMALL_SIZE,
@@ -613,8 +612,7 @@ def plot_state_examples(
             linespacing=1.0,
         )
         ax_raster.text(
-            0.03,
-            1.47,
+            *heading_place(0.03, 1.47),
             str(k + 1),
             transform=ax_raster.transAxes,
             fontsize=SMALL_SIZE,

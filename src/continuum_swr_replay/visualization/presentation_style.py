@@ -53,12 +53,14 @@ __all__ = [
     "contrast",
     "darkened",
     "enforce_contrast",
+    "heading_place",
     "presentation_scale",
     "thicken_lines",
     "use_presentation_style",
 ]
 
 _scale: float | None = None
+_height: float | None = None
 
 AXIS_WIDTH_RATIO = 0.6
 """The axes' spines and tick marks thicken by the scale times this: the
@@ -119,24 +121,42 @@ def presentation_scale() -> float | None:
     return _scale
 
 
-def use_presentation_style(scale: float) -> None:
+def heading_place(x: float, y: float) -> tuple[float, float]:
+    """Where a heading drawn at ``(x, y)`` in its axes' fraction (above the
+    axes, ``y`` over 1) goes so that it stands from the axes' top and middle
+    as far, against its text, as in the paper: unchanged in a paper render;
+    in a presentation render, ``y``'s height above the top times the scale
+    over the height factor (the text grew by the scale, the axes by the
+    height factor) and ``x``'s distance from the middle times the scale (the
+    axes are as wide as in the paper)."""
+    if _scale is None or _height is None:
+        return x, y
+    return 0.5 + (x - 0.5) * _scale, 1.0 + (y - 1.0) * _scale / _height
+
+
+def use_presentation_style(scale: float, height: float | None = None) -> None:
     """Multiply every font size set from now on by ``scale`` (each
     ``FontProperties.set_size``, through which every text, tick label, title
     and legend takes its size, including the sizes of
     ``set_publication_style``), and the ticks' widths and lengths
-    (:data:`TICK_RC_KEYS`). Install it once, before the figure is drawn.
+    (:data:`TICK_RC_KEYS`), and every figure's height by ``height`` (by
+    default ``scale``; a smaller height packs a tall panel's rows closer, so
+    that a column of examples, placed by its height on a slide, shows its
+    text larger). Install it once, before the figure is drawn.
 
     Raises
     ------
     ValueError
         If ``scale`` is not positive, or a style is already installed.
     """
-    global _scale
+    global _scale, _height
     if not scale > 0:
         raise ValueError(f"The presentation scale must be positive, not {scale}.")
     if _scale is not None:
         raise ValueError("The presentation style is already installed.")
     _scale = float(scale)
+    taller = scale if height is None else height
+    _height = float(taller)
     set_size = FontProperties.set_size
 
     def scaled_set_size(self: FontProperties, size: float | str | None) -> None:
@@ -149,10 +169,10 @@ def use_presentation_style(scale: float) -> None:
     def taller_init(self: Figure, *args: Any, **kwargs: Any) -> None:
         if "figsize" in kwargs and kwargs["figsize"] is not None:
             width, height = kwargs["figsize"]
-            kwargs["figsize"] = (width, height * scale)
+            kwargs["figsize"] = (width, height * taller)
         elif args and args[0] is not None:
             width, height = args[0]
-            args = ((width, height * scale), *args[1:])
+            args = ((width, height * taller), *args[1:])
         init(self, *args, **kwargs)
 
     Figure.__init__ = taller_init  # type: ignore[method-assign]
