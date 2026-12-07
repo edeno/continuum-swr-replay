@@ -494,7 +494,7 @@ def peri_event_rates(
     # the epochs' rows and each row's length, once for the day; each side's
     # pairs once for every event of the set, each table keeping its events';
     # the spikes of every table in one pass over the counts (_spikes)
-    slices = mpfc_design._epoch_slices(rows)
+    slices = mpfc_design.epoch_slices(rows)
     seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
     table = windows.windows
     found = []
