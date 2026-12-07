@@ -429,8 +429,11 @@ of the pickles beside them.
   `series_runner.read_cohort`.
 - `runs/series_pieces.py`: `cohort_path` and `fit_path` name the headers
   (`.cohort.json`, `.fit.json`), `part_path` and `animal_fit_path`;
-  `_owned_files` removes a header's parts (`STORED_PARTS`). `write_pickle`
-  and `records_path` stay for the mPFC series only.
+  `_owned_files` removes a header's provenance sidecar and every file
+  its `parts` names (a family's part names are not listed in advance; a cohort
+  header lists its tables and arrays under `parts` too). `write_pickle` and
+  `records_path` stay until the mPFC store (branch `mpfc-stored-format`) is
+  merged, after which nothing uses them.
 - `visit_cohort.py`: `cohort_rows_tables`, `cohort_rows_from_tables`.
 - `rate/io.py:_qualified` reads a function's module and name as the code
   defines them now, not its stored address: the `rate` family's digest

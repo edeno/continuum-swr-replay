@@ -265,15 +265,14 @@ class Family:
     load_fit : callable or None
         (path, cohort) -> a stored fit of the ``fit`` stage as a read takes
         it, each unit's design built again on ``cohort`` (the stored cohort's
-        ``cohort``) and its terms checked, no matrix of the rows (the rate and
-        content series; the read stage); the mPFC series' takes the
-        path alone, and its own stages read it. None: no shared stage reads
+        ``cohort``) and its terms checked, no matrix of the rows (the read
+        stage); every family's takes the cohort. None: no shared stage reads
         a fit.
     load_checked_fit : callable or None
         (path, cohort) -> as ``load_fit``, each unit's design fully checked
         (``stored_designs.checked_designs``: the support, the columns left
         out and the column sums too): the checks and held-out stages read
-        with it, and :func:`verify_fits` (the rate and content series).
+        with it, and :func:`verify_fits` (every family).
     read_cohort : callable or None
         path -> the stored cohort of a kind, as the cohort stage's dict
         (:func:`read_cohort`); None for a family whose stages read their own.
@@ -1957,7 +1956,7 @@ VERIFIED_FITS = "verified_fits.json"
 
 
 def stored_fit_files(run_dir: Path) -> list[Path]:
-    """Every stored fit of a run of the rate or content series, by its
+    """Every stored fit of a run of a series, by its
     header: ``fits/`` and each held-out settings' ``full_fits/``, sorted."""
     run_dir = Path(run_dir)
     return sorted(

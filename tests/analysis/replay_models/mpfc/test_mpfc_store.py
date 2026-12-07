@@ -33,6 +33,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
+from continuum_swr_replay.runs.series_pieces import part_path
 from tests.support._mpfc_fit_equality import assert_same_fit
 
 BASELINE = float(np.log(20.0 * md.STEP))
@@ -83,7 +84,7 @@ def test_a_fit_reads_back_equal_with_its_design_built_again(prepared, tmp_path, 
     assert_same_fit(fit, checked)
     # the parts beside the header, and no pickle
     assert sorted(p.name for p in path.parent.iterdir()) == sorted(
-        [path.name, *(mio.part_file(path, part).name for part in mio.FIT_PARTS)]
+        [path.name, *(part_path(path, part).name for part in mio.FIT_PARTS)]
     )
     header = json.loads(path.read_text())
     assert header["format"] == mio.FIT_FORMAT
@@ -104,7 +105,7 @@ def test_a_fit_with_a_term_left_out_and_a_silent_epoch_reads_back_equal(
     # the cell's own columns' sums are over the rows of its fit only (its
     # columns are zero on its silent epoch's rows too: no spike there)
     arrays = xr.load_dataset(
-        mio.part_file(_path(tmp_path, "B6"), "arrays.nc"), engine="h5netcdf"
+        part_path(_path(tmp_path, "B6"), "arrays.nc"), engine="h5netcdf"
     )
     own = np.asarray(prepared.own_history(fit.design.own_constraint).columns(0))
     first = prepared.session_index == 0
@@ -175,7 +176,7 @@ def stored(prepared, tmp_path):
 
 def test_a_changed_or_missing_part_is_refused(prepared, stored):
     path, _ = stored
-    part = mio.part_file(path, "search.json")
+    part = part_path(path, "search.json")
     text = part.read_text()
     part.write_text(text.replace('"n_rows"', '"n_rows" '))
     with pytest.raises(ValueError, match="has changed since it was written"):
@@ -245,7 +246,7 @@ def test_a_cohort_that_is_not_the_fit_s_is_refused(prepared, stored):
 
 def test_a_stored_transform_that_does_not_belong_is_refused(prepared, stored):
     path, _ = stored
-    arrays_path = mio.part_file(path, "arrays.nc")
+    arrays_path = part_path(path, "arrays.nc")
     arrays = xr.load_dataset(arrays_path, engine="h5netcdf")
     arrays["kernel_constraint"] = arrays["kernel_constraint"] * 2.0
     arrays.to_netcdf(arrays_path, engine="h5netcdf")
@@ -262,7 +263,7 @@ def test_a_fit_s_support_or_sum_that_differs_is_refused(prepared, stored):
     path, fit = stored
     from continuum_swr_replay.runs.io import sha256_file
 
-    search_path = mio.part_file(path, "search.json")
+    search_path = part_path(path, "search.json")
     search = json.loads(search_path.read_text())
     name = next(iter(search["support"]))
     changed = {**search, "support": {**search["support"], name: {"changed": 1}}}

@@ -78,17 +78,25 @@ __all__ = [
     "FitFamily",
     "StoredCohort",
     "StoredFit",
+    "check_part",
+    "dumps_standard_json",
     "fit_header",
     "load_cohort",
     "load_fit",
+    "loads_standard_json",
     "model_entry",
     "model_from_entry",
     "models_digest",
+    "part_entry",
     "read_fit",
+    "read_netcdf",
+    "read_stored_header",
     "save_cohort",
     "save_fit",
     "settings_entry",
     "settings_from_entry",
+    "write_netcdf",
+    "write_text_atomically",
 ]
 
 #: The format of a stored fit; :func:`read_fit` refuses another.
@@ -154,8 +162,7 @@ class StoredCohort(NamedTuple):
         and no ``attrs``; a table need not have every session, and a table
         of no session is not written (it reads back absent). Its file is
         ``<stem>.<name>.parquet``, a part of
-        ``runs.series_pieces.STORED_PARTS`` (``rows``, ``design_rows``,
-        ``rooms``).
+        a part of the header.
     arrays : dict of str to dict of (animal, session_date, epoch) to np.ndarray
         Each array's float64 values by session, 1-D, of any length.
     fields : dict
@@ -252,23 +259,94 @@ def _refused(value: Any) -> Any:
     raise TypeError(f"a stored field holds a {type(value).__name__}: {value!r}")
 
 
-def _dumps(value: Any, **kw: Any) -> str:
-    """Standard JSON (module docstring): ``allow_nan=False`` holds."""
+def dumps_standard_json(value: Any, **kw: Any) -> str:
+    """Standard JSON text of ``value`` (module docstring): a float that is not
+    finite is written as one of the strings of :data:`NON_FINITE`, and
+    ``allow_nan=False`` holds.
+
+    Parameters
+    ----------
+    value : object
+        Built of dicts, lists, tuples, strings, numbers, booleans, None and
+        numpy scalars.
+    **kw
+        Passed to ``json.dumps`` (for example ``indent``).
+
+    Returns
+    -------
+    str
+
+    Raises
+    ------
+    ValueError
+        If a string in ``value`` is one of :data:`NON_FINITE`'s.
+    TypeError
+        If ``value`` holds another type (an array, a path, a class).
+    """
     return json.dumps(_encoded(value), default=_refused, allow_nan=False, **kw)
 
 
-def _loads(text: str) -> Any:
+def loads_standard_json(text: str) -> Any:
+    """The value of JSON text written by :func:`dumps_standard_json`: each
+    string of :data:`NON_FINITE` is read back as its float.
+
+    Parameters
+    ----------
+    text : str
+
+    Returns
+    -------
+    object
+        What ``json.loads`` gives, with those strings as floats.
+
+    Raises
+    ------
+    ValueError
+        If ``text`` is not JSON.
+    """
     return _decoded(json.loads(text))
 
 
-def _write_text(path: Path, text: str) -> None:
+def write_text_atomically(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` atomically: the file is complete or is not
+    there (``tables.io.write_atomically``).
+
+    Parameters
+    ----------
+    path : Path
+        The file; its folder must exist.
+    text : str
+    """
     write_atomically(path, lambda temporary: temporary.write_text(text))
 
 
-def _read_header(path: Path, format_: int, what: str) -> dict:
+def read_stored_header(path: Path, format_: int, what: str) -> dict:
+    """The header of a stored piece: a JSON file (:func:`loads_standard_json`)
+    that holds a dict with ``format`` equal to ``format_``. Its parts are
+    not read.
+
+    Parameters
+    ----------
+    path : Path
+        The header file.
+    format_ : int
+        The format the reader knows.
+    what : str
+        What the file should be, for the message (``"fit"``, ``"cohort"``).
+
+    Returns
+    -------
+    dict
+
+    Raises
+    ------
+    ValueError
+        If the file cannot be read or is not JSON, is not a dict, or is of
+        another format.
+    """
     path = Path(path)
     try:
-        header = _loads(path.read_text())
+        header = loads_standard_json(path.read_text())
     except (OSError, ValueError) as error:
         raise ValueError(f"{path} is not a stored {what} ({error})") from error
     if not (isinstance(header, dict) and header.get("format") == format_):
@@ -276,8 +354,28 @@ def _read_header(path: Path, format_: int, what: str) -> dict:
     return header
 
 
-def _check_part(header_path: Path, part: Mapping) -> Path:
-    """A part's file, its sha256 checked against the header's entry."""
+def check_part(header_path: Path, part: Mapping) -> Path:
+    """A part's file, its sha256 checked against the header's entry.
+
+    Parameters
+    ----------
+    header_path : Path
+        The header file; the part sits beside it.
+    part : mapping
+        The header's entry of the part, as :func:`part_entry` makes it: the
+        ``file`` name and its ``sha256``.
+
+    Returns
+    -------
+    Path
+        The part's file.
+
+    Raises
+    ------
+    ValueError
+        If the file is missing, or its sha256 is not the entry's (it has
+        changed since the header was written).
+    """
     path = Path(header_path).with_name(part["file"])
     if not path.exists():
         raise ValueError(f"{header_path}: its part {part['file']} is missing")
@@ -291,7 +389,19 @@ def _check_part(header_path: Path, part: Mapping) -> Path:
     return path
 
 
-def _part_entry(path: Path) -> dict:
+def part_entry(path: Path) -> dict:
+    """The header's entry for a part written beside it.
+
+    Parameters
+    ----------
+    path : Path
+        The part's file, which exists.
+
+    Returns
+    -------
+    dict
+        ``{"file": <file name>, "sha256": <digest of its content>}``.
+    """
     return {"file": path.name, "sha256": sha256_file(path)}
 
 
@@ -324,12 +434,56 @@ def settings_from_entry(entry: Mapping) -> VisitRateSettings:
 # --- Arrays -----------------------------------------------------------------------
 
 
-def _write_netcdf(path: Path, dataset: xr.Dataset) -> None:
+def write_netcdf(
+    path: Path,
+    dataset: xr.Dataset,
+    chunks: Mapping[str, Sequence[int]] | None = None,
+) -> None:
+    """Write a dataset as one compressed netCDF file (``h5netcdf``),
+    atomically.
+
+    Every non-empty variable of a numeric dtype (float or integer; bool
+    included) is compressed (zlib, level 4); a float or an integer dtype is
+    stored as it is, so that a read gives the same dtype and values. A
+    3-D float variable is stored with one chunk for each index of its first
+    dimension (one unit's covariance), unless ``chunks`` names it.
+
+    Parameters
+    ----------
+    path : Path
+        The file; its folder must exist.
+    dataset : xr.Dataset
+    chunks : mapping of str to sequence of int, optional
+        A variable's name -> its chunk shape, one size per dimension (for
+        example ``counts(row, cell)`` stored as ``(n_row, 1)``, to read one
+        cell at a time). A variable not named has the default above.
+
+    Raises
+    ------
+    ValueError
+        If ``chunks`` names a variable the dataset does not hold, or a
+        chunk shape of another length than the variable's dimensions or
+        larger than its shape.
+    """
+    chunks = {} if chunks is None else chunks
+    for name, shape in chunks.items():
+        if name not in dataset.data_vars:
+            raise ValueError(f"chunks names {name!r}, which the dataset does not hold")
+        variable = dataset[name]
+        if len(shape) != variable.ndim or any(
+            not 0 < c <= n for c, n in zip(shape, variable.shape, strict=True)
+        ):
+            raise ValueError(
+                f"chunks of {name!r}: {tuple(shape)} does not fit its shape "
+                f"{variable.shape}"
+            )
     encoding: dict[str, dict] = {}
     for name, variable in dataset.data_vars.items():
-        if variable.dtype.kind == "f" and variable.size:
+        if variable.dtype.kind in "fiub" and variable.size:
             entry: dict[str, Any] = {"zlib": True, "complevel": _COMPLEVEL}
-            if variable.ndim == 3:
+            if name in chunks:
+                entry["chunksizes"] = tuple(int(c) for c in chunks[name])
+            elif variable.ndim == 3 and variable.dtype.kind == "f":
                 # one unit's covariance is one chunk
                 entry["chunksizes"] = (1, *variable.shape[1:])
             encoding[str(name)] = entry
@@ -341,7 +495,18 @@ def _write_netcdf(path: Path, dataset: xr.Dataset) -> None:
     )
 
 
-def _read_netcdf(path: Path) -> xr.Dataset:
+def read_netcdf(path: Path) -> xr.Dataset:
+    """A netCDF file (:func:`write_netcdf`) read into memory.
+
+    Parameters
+    ----------
+    path : Path
+
+    Returns
+    -------
+    xr.Dataset
+        Loaded, the file closed; dtypes as written.
+    """
     with xr.open_dataset(path, engine="h5netcdf") as dataset:
         return dataset.load()
 
@@ -364,7 +529,8 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
     """Store a cohort: each table as one parquet file of its sessions' rows,
     the arrays in one netCDF file, and the header ``path``
     (``<stem>.cohort.json``) with the fields, each table's and array's
-    sessions and lengths and the parts' sha256.
+    sessions and lengths, and under ``parts`` each file's name and sha256
+    (``<table>.parquet``, ``arrays.nc``).
 
     Parameters
     ----------
@@ -393,6 +559,7 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
         "tables": {},
         "arrays": None,
         "fields": cohort.fields,
+        "parts": {},
     }
     for name, frames in cohort.tables.items():
         if not frames:
@@ -412,8 +579,8 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
         header["tables"][name] = {
             "sessions": [_key(key) for key in frames],
             "n_rows": [len(frame) for frame in frames.values()],
-            **_part_entry(file),
         }
+        header["parts"][f"{name}.parquet"] = part_entry(file)
     if cohort.arrays:
         variables, names = {}, {}
         for name, by_session in cohort.arrays.items():
@@ -432,9 +599,10 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
                 "n_values": [len(v) for v in values],
             }
         file = part_path(path, "arrays.nc")
-        _write_netcdf(file, xr.Dataset(variables))
-        header["arrays"] = {"names": names, **_part_entry(file)}
-    _write_text(path, _dumps(header, indent=1) + "\n")
+        write_netcdf(file, xr.Dataset(variables))
+        header["arrays"] = {"names": names}
+        header["parts"]["arrays.nc"] = part_entry(file)
+    write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
     return path
 
 
@@ -448,10 +616,10 @@ def load_cohort(path: Path) -> StoredCohort:
         has changed since it was written.
     """
     path = Path(path)
-    header = _read_header(path, COHORT_FORMAT, "cohort")
+    header = read_stored_header(path, COHORT_FORMAT, "cohort")
     tables: dict[str, dict[SessionKey, pd.DataFrame]] = {}
     for name, entry in header["tables"].items():
-        rows = read_table(_check_part(path, entry))
+        rows = read_table(check_part(path, header["parts"][f"{name}.parquet"]))
         rows.attrs = {}
         bounds = np.concatenate([[0], np.cumsum(entry["n_rows"], dtype=np.int64)])
         if bounds[-1] != len(rows):
@@ -466,7 +634,7 @@ def load_cohort(path: Path) -> StoredCohort:
         }
     arrays: dict[str, dict[SessionKey, np.ndarray]] = {}
     if header["arrays"] is not None:
-        dataset = _read_netcdf(_check_part(path, header["arrays"]))
+        dataset = read_netcdf(check_part(path, header["parts"]["arrays.nc"]))
         for name, entry in header["arrays"]["names"].items():
             values = dataset[name].values
             arrays[name] = {
@@ -529,7 +697,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
                 f"{path}: a {fit.settings.fit_by} fit's animal fit must be stored "
                 f"first, at {animal_path}"
             )
-        animal = _part_entry(animal_path)
+        animal = part_entry(animal_path)
     records = fit.records
     units = pd.DataFrame(
         {name: [getattr(r, name) for r in records] for name in UNIT_FIELDS}
@@ -538,7 +706,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
     write_table(units, units_file)
     skipped = {*UNIT_FIELDS, *_ARRAY_FIELDS}
     text = "".join(
-        _dumps(
+        dumps_standard_json(
             {
                 f.name: getattr(record, f.name)
                 for f in dataclasses.fields(record)
@@ -549,7 +717,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
         for record in records
     )
     records_file = part_path(path, "records.jsonl")
-    _write_text(records_file, text)
+    write_text_atomically(records_file, text)
     widths = [len(r.coef_names) for r in records]
     p = max(widths, default=0)
     vcov = np.full((len(records), p, p), np.nan)
@@ -569,7 +737,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
         }
     )
     arrays_file = part_path(path, "arrays.nc")
-    _write_netcdf(arrays_file, arrays)
+    write_netcdf(arrays_file, arrays)
     header = {
         "format": FIT_FORMAT,
         "family": family.name,
@@ -580,12 +748,12 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
         "animal_fit": animal,
         "n_units": len(records),
         "parts": {
-            "units": _part_entry(units_file),
-            "records": _part_entry(records_file),
-            "arrays": _part_entry(arrays_file),
+            "units": part_entry(units_file),
+            "records": part_entry(records_file),
+            "arrays": part_entry(arrays_file),
         },
     }
-    _write_text(path, _dumps(header, indent=1) + "\n")
+    write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
     return path
 
 
@@ -597,7 +765,7 @@ def fit_header(path: Path) -> dict:
     ValueError
         If the file is not a stored fit of :data:`FIT_FORMAT`.
     """
-    return _read_header(path, FIT_FORMAT, "fit")
+    return read_stored_header(path, FIT_FORMAT, "fit")
 
 
 def read_fit(path: Path, family: FitFamily) -> StoredFit:
@@ -632,13 +800,11 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
             f"code now (its digest differs); {_ADVICE}"
         )
     parts = header["parts"]
-    units = read_table(_check_part(path, parts["units"]))
-    lines = _check_part(path, parts["records"]).read_text().splitlines()
-    arrays = _read_netcdf(_check_part(path, parts["arrays"]))
+    units = read_table(check_part(path, parts["units"]))
+    lines = check_part(path, parts["records"]).read_text().splitlines()
+    arrays = read_netcdf(check_part(path, parts["arrays"]))
     animal = (
-        None
-        if header["animal_fit"] is None
-        else _check_part(path, header["animal_fit"])
+        None if header["animal_fit"] is None else check_part(path, header["animal_fit"])
     )
     if not (len(units) == len(lines) == arrays.sizes["unit"] == header["n_units"]):
         raise ValueError(
@@ -653,7 +819,7 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
         zip(units.to_dict("records"), lines, strict=True)
     ):
         n = int(n_coef[i])
-        fields = {**scalars, **_loads(line)}
+        fields = {**scalars, **loads_standard_json(line)}
         names = [str(name) for name in coef_name[i, :n]]
         if names != list(fields["coef_names"]):
             raise ValueError(

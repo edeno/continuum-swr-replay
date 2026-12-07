@@ -67,22 +67,21 @@ from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.runs.series_pieces import (
     COHORT_HEADER,
     FIT_HEADER,
-    STORED_PARTS,
-    record_output,
+    part_path,
 )
-from continuum_swr_replay.tables.io import read_table, write_atomically, write_table
+from continuum_swr_replay.tables.io import read_table, write_table
 
 from .. import series_form as sf
 from .. import series_io as sio
 from ..series_io import (
-    _check_part,  # shared helper, to be made public (requested)
-    _dumps,  # shared helper, to be made public (requested)
-    _loads,  # shared helper, to be made public (requested)
-    _part_entry,  # shared helper, to be made public (requested)
-    _read_header,  # shared helper, to be made public (requested)
-    _read_netcdf,  # shared helper, to be made public (requested)
-    _write_netcdf,  # shared helper, to be made public (requested)
-    _write_text,  # shared helper, to be made public (requested)
+    check_part,
+    dumps_standard_json,
+    loads_standard_json,
+    part_entry,
+    read_netcdf,
+    read_stored_header,
+    write_netcdf,
+    write_text_atomically,
 )
 from . import comparison as cmp
 from . import design as mpfc_design
@@ -115,9 +114,7 @@ __all__ = [
     "load_checked_day_fit",
     "load_day_fit",
     "own_column_sums",
-    "part_file",
     "read_day_fit",
-    "record_parts",
     "refuse_pickle",
     "penalty_table",
     "plain_summary_tables",
@@ -129,7 +126,6 @@ __all__ = [
     "subset_cells",
     "summary_tables",
     "units_at_rate",
-    "write_counts_netcdf",
 ]
 
 #: The per-cell curve tables of a fit (:func:`reading_tables`).
@@ -329,34 +325,6 @@ def fit_family() -> sio.FitFamily:
     )
 
 
-def part_file(header: Path, part: str) -> Path:
-    """A part of the stored fit or cohort whose header is ``header``
-    (``<stem>.fit.json`` or ``<stem>.cohort.json``): ``<stem>.<part>`` beside
-    it, the rule of ``runs.series_pieces.part_path``, whose parts are the
-    rate and content series'.
-
-    Raises
-    ------
-    ValueError
-        If ``header`` is not a fit's or a cohort's header.
-    """
-    header = Path(header)
-    for end in (FIT_HEADER, COHORT_HEADER):
-        if header.name.endswith(end):
-            return header.with_name(f"{header.name.removesuffix(end)}.{part}")
-    raise ValueError(f"{header} is not a fit's or a cohort's header")
-
-
-def record_parts(header: Path, parts: Iterable[str]) -> None:
-    """Record each part of ``header`` that ``series_pieces.remove_outputs``
-    does not remove with it (a part not of ``series_pieces.STORED_PARTS``) as
-    an output of the piece this process runs, so that a rerun of the piece
-    removes it (nothing outside a piece)."""
-    for part in parts:
-        if part not in STORED_PARTS:
-            record_output(part_file(header, part))
-
-
 def refuse_pickle(path: Path, what: str) -> None:
     """Refuse a fit or cohort of the store of pickles: ``path`` a ``.pkl``
     file, or a header that is missing beside a ``.pkl`` of the same stem.
@@ -383,30 +351,6 @@ def refuse_pickle(path: Path, what: str) -> None:
             else "read it with the code of its commit (its "
             "provenance), or run the cohort stage again"
         )
-    )
-
-
-def write_counts_netcdf(path: Path, dataset: xr.Dataset) -> None:
-    """Write a cohort's counts (integer variables with a ``cell`` dimension)
-    atomically through ``h5netcdf``, each compressed (zlib) and chunked one
-    cell at a time (``series_io._write_netcdf`` compresses floats only)."""
-    encoding = {
-        str(name): {
-            "zlib": True,
-            "complevel": 4,
-            "chunksizes": tuple(
-                1 if dim == "cell" else size
-                for dim, size in zip(variable.dims, variable.shape, strict=True)
-            ),
-        }
-        for name, variable in dataset.data_vars.items()
-        if variable.size
-    }
-    write_atomically(
-        path,
-        lambda temporary: dataset.to_netcdf(
-            temporary, engine="h5netcdf", encoding=encoding
-        ),
     )
 
 
@@ -549,7 +493,9 @@ def save_day_fit(
             "grid_cells": np.isin(
                 np.arange(B), _ascending(fit.grid_cells, "the grid's cells")
             ),
-            "silent_epochs": [_dumps(fit.silent_epochs.get(c, {})) for c in ids],
+            "silent_epochs": [
+                dumps_standard_json(fit.silent_epochs.get(c, {})) for c in ids
+            ],
         }
     )
     edf_terms = list(fit.edf)
@@ -664,11 +610,13 @@ def save_day_fit(
         "n_visits": int(fit.n_visits),
         "collinearity": fit.collinearity,
     }
-    files = {part: part_file(path, part) for part in FIT_PARTS}
+    files = {part: part_path(path, part) for part in FIT_PARTS}
     write_table(units, files["units.parquet"])
     # floats compressed, a 3-D variable one cell at a time: the covariance
-    _write_netcdf(files["arrays.nc"], xr.Dataset(variables))
-    _write_text(files["search.json"], _dumps(search, indent=1) + "\n")
+    write_netcdf(files["arrays.nc"], xr.Dataset(variables))
+    write_text_atomically(
+        files["search.json"], dumps_standard_json(search, indent=1) + "\n"
+    )
     family = fit_family()
     header = {
         "format": FIT_FORMAT,
@@ -679,10 +627,9 @@ def save_day_fit(
         "day": list(fit.day),
         "settings": sio.settings_entry(fit.settings),
         "n_units": B,
-        "parts": {part: _part_entry(file) for part, file in files.items()},
+        "parts": {part: part_entry(file) for part, file in files.items()},
     }
-    _write_text(path, _dumps(header, indent=1) + "\n")
-    record_parts(path, FIT_PARTS)
+    write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
     return path
 
 
@@ -724,7 +671,7 @@ def read_day_fit(path: Path) -> StoredDayFit:
     """
     path = Path(path)
     refuse_pickle(path, "fit")
-    header = _read_header(path, FIT_FORMAT, "mPFC day fit")
+    header = read_stored_header(path, FIT_FORMAT, "mPFC day fit")
     family = fit_family()
     if header.get("family") != family.name:
         raise ValueError(
@@ -736,10 +683,10 @@ def read_day_fit(path: Path) -> StoredDayFit:
             f"code now (its digest differs); {_ADVICE}"
         )
     parts = header["parts"]
-    units = read_table(_check_part(path, parts["units.parquet"]))
+    units = read_table(check_part(path, parts["units.parquet"]))
     units.attrs = {}
-    arrays = _read_netcdf(_check_part(path, parts["arrays.nc"]))
-    search = _loads(_check_part(path, parts["search.json"]).read_text())
+    arrays = read_netcdf(check_part(path, parts["arrays.nc"]))
+    search = loads_standard_json(check_part(path, parts["search.json"]).read_text())
     if not (len(units) == arrays.sizes["cell"] == header["n_units"]):
         raise ValueError(
             f"{path}: its parts hold {len(units)} and {arrays.sizes['cell']} cells, "
@@ -988,7 +935,7 @@ def _load(path: Path, prepared: mpfc_design.PreparedDay, full: bool) -> mpfc_fit
 
     silent = {}
     for c, text in zip(ids.tolist(), u["silent_epochs"], strict=True):
-        epochs = _loads(text)
+        epochs = loads_standard_json(text)
         if epochs:
             silent[int(c)] = {str(k): int(v) for k, v in epochs.items()}
     edf = a["edf"].values

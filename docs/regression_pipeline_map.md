@@ -802,7 +802,7 @@ Run the stages of a model series run (rate, content or mPFC) in tmux, with many 
 
 ### `scripts/replay_models/verify_series_fits.py`
 
-Fully check every stored fit of a finished rate or content series run.
+Fully check every stored fit of a finished rate, content or mPFC series run.
 
 `main`
 
@@ -1500,7 +1500,7 @@ The mPFC series' fit of a recording day and model.
 
 What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth, and the held-out summary of a cross-validation run.
 
-`responding_cells_of`, `CellChoice`, `cell_rates_hz`, `day_cell_rates`, `choose_cells`, `given_cells`, `subset_cells`, `fit_family`, `part_file`, `record_parts`, `refuse_pickle`, `write_counts_netcdf`, `own_column_sums`, `save_day_fit`, `StoredDayFit`, `read_day_fit`, `load_day_fit`, `load_checked_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `units_at_rate`, `summary_tables`, `plain_summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
+`responding_cells_of`, `CellChoice`, `cell_rates_hz`, `day_cell_rates`, `choose_cells`, `given_cells`, `subset_cells`, `fit_family`, `refuse_pickle`, `own_column_sums`, `save_day_fit`, `StoredDayFit`, `read_day_fit`, `load_day_fit`, `load_checked_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `units_at_rate`, `summary_tables`, `plain_summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/models.py`
 
@@ -1692,7 +1692,7 @@ The form both behavior model series share: the rate series (``rate.models``) and
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `write_netcdf`, `read_netcdf`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 

@@ -844,8 +844,8 @@ reads the part. The JSON parts are standard JSON (a float that is not finite is 
 | `.search.json` | the search's scalars; the penalty blocks (name, term, columns, held, the design's log penalty, the fit's `penalty_set`); `n_own`, `term_columns`, the curves (name, size, columns), the shared terms' bases (`base_basis`, the pooled design's `basis_record()`) and standardizations, `left_out`, `support`, `kernel_counts`, `terms_left_out`, `edf_terms`, `cell_terms_left_out`, `rows_dropped`, `sessions`, `n_rows`, `n_visits`, `collinearity` |
 
 Each output has its provenance sidecar (`<stem>.cohort.provenance.json`, `<stem>.fit.provenance.json`).
-A rerun of a piece removes every part (the parts not of `series_pieces.STORED_PARTS` are recorded as the
-piece's outputs, `io.record_parts`).
+A rerun of a piece removes every part: a header owns itself, every file under its `parts` and its
+provenance sidecar (`runs/series_pieces.py`).
 
 How a fit is read. The design is not stored: `io.load_day_fit(path, prepared)` takes the day's stored cohort
 made ready (`family.prepared_day`) and builds the design again with the stored transforms

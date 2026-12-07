@@ -83,12 +83,13 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import series_readings as srd
 from .. import series_runner as rs
 from ..series_io import (
-    _check_part,  # shared helper, to be made public (requested)
-    _dumps,  # shared helper, to be made public (requested)
-    _part_entry,  # shared helper, to be made public (requested)
-    _read_header,  # shared helper, to be made public (requested)
-    _read_netcdf,  # shared helper, to be made public (requested)
-    _write_text,  # shared helper, to be made public (requested)
+    check_part,
+    dumps_standard_json,
+    part_entry,
+    read_netcdf,
+    read_stored_header,
+    write_netcdf,
+    write_text_atomically,
 )
 from ..series_runner import FAMILIES, SERIES_STAGES, Family, lazy, stage_scripts
 from . import comparison as cmp
@@ -317,26 +318,33 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
         if table is None:
             continue
         part = f"{name}.parquet"
-        write_table(table, mio.part_file(path, part))
-        parts[part] = _part_entry(mio.part_file(path, part))
+        write_table(table, sp.part_path(path, part))
+        parts[part] = part_entry(sp.part_path(path, part))
         tables[name] = part
     event_sets = []
     for i, (name, frame) in enumerate(day.events.items()):
         part = f"event_set_{i}.parquet"
-        write_table(frame, mio.part_file(path, part))
-        parts[part] = _part_entry(mio.part_file(path, part))
+        write_table(frame, sp.part_path(path, part))
+        parts[part] = part_entry(sp.part_path(path, part))
         event_sets.append({"name": name, "part": part})
-    arrays = mio.part_file(path, "arrays.nc")
-    mio.write_counts_netcdf(
-        arrays,
-        xr.Dataset(
-            {
-                "counts": (("row", "cell"), counts),
-                "lead_in_counts": (("lead_in_row", "cell"), lead),
-            }
-        ),
+    arrays = sp.part_path(path, "arrays.nc")
+    dataset = xr.Dataset(
+        {
+            "counts": (("row", "cell"), counts),
+            "lead_in_counts": (("lead_in_row", "cell"), lead),
+        }
     )
-    parts["arrays.nc"] = _part_entry(arrays)
+    # one cell per chunk: a reader takes a cell at a time
+    write_netcdf(
+        arrays,
+        dataset,
+        chunks={
+            name: (variable.shape[0], 1)
+            for name, variable in dataset.data_vars.items()
+            if variable.size
+        },
+    )
+    parts["arrays.nc"] = part_entry(arrays)
     header = {
         "format": COHORT_FORMAT,
         "fields": {k: v for k, v in stored.items() if k not in ("format", "day")},
@@ -347,8 +355,7 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
         "arrays": "arrays.nc",
         "parts": parts,
     }
-    _write_text(path, _dumps(header, indent=1) + "\n")
-    mio.record_parts(path, parts)
+    write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
     return path
 
 
@@ -366,17 +373,17 @@ def cohort_file(path: Path) -> dict:
     """
     path = Path(path)
     mio.refuse_pickle(path, "cohort")
-    header = _read_header(path, COHORT_FORMAT, "mPFC cohort")
+    header = read_stored_header(path, COHORT_FORMAT, "mPFC cohort")
     parts = header["parts"]
     tables = {
-        name: read_table(_check_part(path, parts[part]))
+        name: read_table(check_part(path, parts[part]))
         for name, part in header["tables"].items()
     }
     events = {
-        entry["name"]: read_table(_check_part(path, parts[entry["part"]]))
+        entry["name"]: read_table(check_part(path, parts[entry["part"]]))
         for entry in header["event_sets"]
     }
-    arrays = _read_netcdf(_check_part(path, parts[header["arrays"]]))
+    arrays = read_netcdf(check_part(path, parts[header["arrays"]]))
     day = mr.DayRows(
         cells=tables["cells"],
         rows=tables["rows"],

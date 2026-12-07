@@ -228,7 +228,7 @@ def test_the_arrays_are_padded_float64_with_their_lengths(rate_store):
     """``arrays.nc``: coef and vcov float64, padded with NaN past each unit's
     ``n_coef``, the names empty there."""
     _, _, _, fit, _, day = rate_store
-    arrays = series_io._read_netcdf(sp.part_path(day, "arrays.nc"))
+    arrays = series_io.read_netcdf(sp.part_path(day, "arrays.nc"))
     widths = [len(r.coef_names) for r in fit.records]
     assert arrays["n_coef"].values.tolist() == widths
     assert arrays["coef"].dtype == arrays["vcov"].dtype == np.float64
@@ -355,6 +355,25 @@ def test_a_changed_name_or_knot_is_refused_by_a_read(rate_store, tmp_path, chang
     assert str(raised.value).endswith(ADVICE)
 
 
+def test_a_wrong_basis_size_is_refused_by_a_read(rate_store, tmp_path):
+    """A stored basis of another size (a knot more, so one more basis
+    function) is refused by a read, naming the fit, the unit and the term."""
+    cohort, _, _, fit, _, day = rate_store
+    path = _copy_fit(day, tmp_path / "fits")
+    curve = next(iter(fit.records[0].basis))
+
+    def add_a_knot(record):
+        knots = record["basis"][curve]["knots"]
+        knots.append(knots[-1] + 1.0)
+
+    _edit_record(path, add_a_knot)
+    with pytest.raises(RebuiltDesignMismatch) as raised:
+        rate_io.load_fit(path, cohort)
+    message = str(raised.value)
+    assert message.startswith(f"{path}, unit {'/'.join(fit.records[0].unit_key)}")
+    assert f"basis '{curve}'" in message
+
+
 def test_a_changed_part_file_is_refused(rate_store, tmp_path):
     """A part whose bytes are not those its header recorded (sha256), and
     an animal fit changed since the day fit named it."""
@@ -420,7 +439,7 @@ def test_the_arrays_are_datasets_a_plain_hdf5_reader_finds(rate_store):
         np.testing.assert_array_equal(
             file["coef"][0, : len(fit.records[0].coef)], fit.records[0].coef
         )
-    arrays = series_io._read_netcdf(sp.part_path(day, "arrays.nc"))
+    arrays = series_io.read_netcdf(sp.part_path(day, "arrays.nc"))
     assert {"coef", "vcov", "coef_name", "n_coef"} <= set(arrays.data_vars)
     assert arrays["coef"].dims == ("unit", "column")
     assert arrays["vcov"].dims == ("unit", "column", "column_2")
@@ -478,3 +497,39 @@ def test_nan_and_both_infinities_read_back_as_written(rate_store, tmp_path):
     bad = dataclasses.replace(record, cohort_counts={"label": "Infinity"})
     with pytest.raises(ValueError, match="holds the string 'Infinity'"):
         rate_io.save_fit(animal._replace(records=[bad]), tmp_path / "bad.fit.json")
+
+
+# --- write_netcdf: integers and chunks ---------------------------------------------
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
+def test_an_integer_array_is_compressed_chunked_and_round_trips(tmp_path, dtype):
+    import h5py
+    import xarray as xr
+
+    rng = np.random.default_rng(0)
+    counts = np.zeros((20000, 6), dtype=dtype)
+    counts[rng.integers(0, 20000, 30), rng.integers(0, 6, 30)] = 1
+    dataset = xr.Dataset({"counts": (("row", "cell"), counts)})
+    packed = tmp_path / "packed.nc"
+    series_io.write_netcdf(packed, dataset, chunks={"counts": (20000, 1)})
+    plain = tmp_path / "plain.nc"
+    dataset.to_netcdf(plain, engine="h5netcdf")
+    assert packed.stat().st_size < plain.stat().st_size
+    with h5py.File(packed, "r") as file:
+        assert file["counts"].chunks == (20000, 1)
+        assert file["counts"].compression == "gzip"
+        np.testing.assert_array_equal(file["counts"][:, 3], counts[:, 3])
+    back = series_io.read_netcdf(packed)["counts"]
+    assert back.dtype == dtype
+    np.testing.assert_array_equal(back.values, counts)
+
+
+def test_a_chunk_shape_that_does_not_fit_is_refused(tmp_path):
+    import xarray as xr
+
+    dataset = xr.Dataset({"a": (("x", "y"), np.zeros((4, 3), dtype=np.uint8))})
+    with pytest.raises(ValueError, match="does not fit"):
+        series_io.write_netcdf(tmp_path / "a.nc", dataset, chunks={"a": (5, 1)})
+    with pytest.raises(ValueError, match="does not hold"):
+        series_io.write_netcdf(tmp_path / "a.nc", dataset, chunks={"b": (1, 1)})
