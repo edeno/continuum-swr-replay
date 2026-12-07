@@ -811,13 +811,12 @@ def _well_estimands(fit: VisitRateFit, estimand: str, scale: str) -> pd.DataFram
                 why = coefficient_left_out(record, left)
             else:
                 readings = []
+                column = {k: design.coef_names.index(WELL_COLUMNS[k]) for k in active}
                 for w in active if target is None else [target]:
                     contrast = np.zeros(len(design.coef_names))
                     for k in active:
-                        contrast[design.coef_names.index(WELL_COLUMNS[k])] -= 1 / len(
-                            active
-                        )
-                    contrast[design.coef_names.index(WELL_COLUMNS[w])] += 1.0
+                        contrast[column[k]] -= 1 / len(active)
+                    contrast[column[w]] += 1.0
                     readings.append(
                         evaluate_contrast(
                             design.contrast_on(contrast, record.coef_names),

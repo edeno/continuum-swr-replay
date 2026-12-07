@@ -510,9 +510,7 @@ def plot_graph_as_1D(
                 clip_on=False,
             )
 
-        try:
+        if edge_ind < len(edge_spacing_list):
             start_node_linear_position += (
                 track_graph.edges[edge]["distance"] + edge_spacing_list[edge_ind]
             )
-        except IndexError:
-            pass

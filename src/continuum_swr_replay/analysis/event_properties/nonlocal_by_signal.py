@@ -67,9 +67,12 @@ DETECTION_LEVELS = {
 """Each signal's detection level (z), an edge of its bins: the SWR threshold
 (Kay's detector, 2 z) and :data:`MUA_LEVEL_Z`."""
 
-assert DEFAULT_NON_LOCAL_THRESHOLD in PROBABILITY_EDGES
-assert MUA_LEVEL_Z in MUA_EDGES
-assert DETECTION_LEVELS["ripple_power"] in RIPPLE_POWER_EDGES
+if not (
+    DEFAULT_NON_LOCAL_THRESHOLD in PROBABILITY_EDGES
+    and MUA_LEVEL_Z in MUA_EDGES
+    and DETECTION_LEVELS["ripple_power"] in RIPPLE_POWER_EDGES
+):
+    raise ValueError("a detection level is not an edge of its signal's bins")
 
 
 def signal_bin_index(signal: NDArray, edges: NDArray) -> NDArray[np.int64]:

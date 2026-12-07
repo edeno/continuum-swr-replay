@@ -84,7 +84,10 @@ SETTINGS = {
 }
 """Each swept setting and its values."""
 
-assert all(RULE[name] in values for name, values in SETTINGS.items())
+if not all(RULE[name] in values for name, values in SETTINGS.items()):
+    raise ValueError(
+        "the event rule's own setting is not among a swept setting's values"
+    )
 
 
 def detect_classified_events(

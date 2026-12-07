@@ -210,7 +210,7 @@ def _update_line(
 
     Notes
     -----
-    This function gracefully handles IndexError when the window extends
+    This function leaves the line as it is when the window extends
     beyond the available data (e.g., at the beginning or end of the recording).
     In such cases, the line data is not updated and remains unchanged.
 
@@ -218,13 +218,10 @@ def _update_line(
     time stays centered while historical and future data scroll past.
 
     """
-    try:
-        line.set_data(
-            window_time,
-            np.asarray(df.iloc[time_ind + window_factor]),
-        )
-    except IndexError:
-        pass
+    indices = time_ind + np.asarray(window_factor)
+    # positions ``iloc`` accepts (a negative one counts from the end, as before)
+    if indices.size == 0 or (indices.min() >= -len(df) and indices.max() < len(df)):
+        line.set_data(window_time, np.asarray(df.iloc[indices]))
 
 
 def make_non_local_movie(
