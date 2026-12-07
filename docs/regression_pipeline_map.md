@@ -54,15 +54,21 @@ The artifact detector: its constants and its four rules.
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/features.py`
 
-The artifact detector's features: S window spectra, J5 and L20 steps, spike lines.
+The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the two analysis-only noise rules' inputs (a spike-band level per window, same-size marks counted per window; ``noise_rules.py``).
 
-`robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`
+`robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`, `spike_band_window_level`, `same_size_marks`, `window_counts`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/lfp_inputs.py`
 
 The reference electrodes' LFP the artifact detector reads.
 
 `reference_lfp`
+
+### `src/continuum_swr_replay/analysis/detection/artifacts/noise_rules.py`
+
+Two analysis-only noise rules: a noisy reference electrode (REF) and same-size marks on many tetrodes (N2).
+
+`noise_rule_constants`, `window_blocks`, `reference_day_median`, `reference_noise_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
 
 ### `src/continuum_swr_replay/analysis/detection/carey_epoch.py`
 

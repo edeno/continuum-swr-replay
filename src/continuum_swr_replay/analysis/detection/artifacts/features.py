@@ -1,4 +1,6 @@
-"""The artifact detector's features: S window spectra, J5 and L20 steps, spike lines.
+"""The artifact detector's features: S window spectra, J5 and L20 steps, spike lines,
+and the two analysis-only noise rules' inputs (a spike-band level per window,
+same-size marks counted per window; ``noise_rules.py``).
 
 Every LFP threshold is in robust per-channel units: a statistic over its own
 epoch MAD x 1.4826 (:func:`robust_scale`), never absolute LFP units. The
@@ -15,6 +17,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 from scipy.ndimage import binary_dilation, median_filter
+from scipy.signal import butter, sosfiltfilt
 from scipy.spatial import cKDTree
 
 from continuum_swr_replay.analysis.shared_statistics import MAD_TO_SD
@@ -22,6 +25,7 @@ from continuum_swr_replay.analysis.shared_statistics import MAD_TO_SD
 __all__ = [
     "J5_REACH",
     "L20_REACH",
+    "MEDIAN_ABS_TO_SD",
     "SPIKE_LINE_COLUMNS",
     "channel_specificity",
     "level_jump",
@@ -31,9 +35,12 @@ __all__ = [
     "reference_jump",
     "robust_jump",
     "robust_scale",
+    "same_size_marks",
+    "spike_band_window_level",
     "spike_lines",
     "window_band_power",
     "window_centers",
+    "window_counts",
     "window_valid",
 ]
 
@@ -46,6 +53,13 @@ J5_REACH = 5
 """J5 at sample t reads the samples t-5 .. t+5."""
 L20_REACH = 24
 """L20 at sample t reads the samples t-24 .. t+24."""
+
+MEDIAN_ABS_TO_SD = 0.6745
+"""A zero-mean Gaussian's median absolute value over its SD: median |x| / 0.6745
+estimates the SD of a band-passed trace that spikes barely move (the usual spike
+detection noise estimate, Quiroga, Nadasdy and Ben-Shaul 2004). The noise-rule
+study of 2026-12-01 divided by this value; :data:`MAD_TO_SD` (1.4826) is its
+inverse to four figures and is kept apart so the study's numbers are met."""
 
 SPIKE_LINE_COLUMNS = [
     "time",
@@ -520,3 +534,113 @@ def spike_lines(
         )
     lines = pd.concat(frames, ignore_index=True)
     return lines.sort_values("time", kind="stable").reset_index(drop=True)
+
+
+def spike_band_window_level(
+    signal: NDArray[np.floating],
+    sampling_frequency: float,
+    window_bounds: NDArray[np.integer],
+    *,
+    band_hz: tuple[float, float],
+    filter_order: int,
+    min_fill: float,
+) -> NDArray[np.float32]:
+    """A trace's spike-band level in each window: the robust SD of its band.
+
+    The trace is band-passed by a zero-phase Butterworth filter (``sosfiltfilt``
+    of order `filter_order`) and cast to float32; a window's level is
+    ``median |y| / MEDIAN_ABS_TO_SD`` over its samples.
+
+    Parameters
+    ----------
+    signal : ndarray, shape (n_samples,)
+        One electrode's raw trace (µV), float32 as read; consecutive samples.
+    sampling_frequency : float
+        Its rate (Hz).
+    window_bounds : ndarray of int, shape (n_windows + 1,)
+        Sample index where each window starts, then where the last one stops:
+        window ``w`` is ``signal[window_bounds[w]:window_bounds[w + 1]]``.
+    band_hz : tuple of float
+        The pass band's edges (Hz).
+    filter_order : int
+        The Butterworth order.
+    min_fill : float
+        A window with fewer than ``min_fill * sampling_frequency`` samples (a
+        recording gap) has no level.
+
+    Returns
+    -------
+    ndarray of float32, shape (n_windows,)
+        µV; NaN for a window too short.
+    """
+    sos = butter(
+        filter_order,
+        list(band_hz),
+        btype="bandpass",
+        fs=sampling_frequency,
+        output="sos",
+    )
+    band = sosfiltfilt(sos, np.asarray(signal, dtype=np.float32)).astype(np.float32)
+    bounds = np.asarray(window_bounds, dtype=np.int64)
+    level = np.full(bounds.size - 1, np.nan, dtype=np.float32)
+    for w, (first, stop) in enumerate(zip(bounds[:-1], bounds[1:], strict=True)):
+        if stop - first < min_fill * sampling_frequency:
+            continue
+        level[w] = np.median(np.abs(band[first:stop])) / MEDIAN_ABS_TO_SD
+    return level
+
+
+def same_size_marks(
+    marks: NDArray[np.floating], *, min_ratio: float
+) -> NDArray[np.bool_]:
+    """Whether each mark is the same size on every channel of its tetrode.
+
+    A mark is the same size when every channel's value is negative and the
+    smallest magnitude is at least `min_ratio` of the largest: a deflection that
+    reaches all channels alike, as a common (reference) signal does and a
+    neuron near one channel does not.
+
+    Parameters
+    ----------
+    marks : ndarray, shape (n_marks, n_channels)
+        Each mark's value on each channel at its detection sample (µV); a
+        tetrode with a dead channel has three.
+    min_ratio : float
+        The smallest ``min |a| / max |a|`` that counts.
+
+    Returns
+    -------
+    ndarray of bool, shape (n_marks,)
+    """
+    values = np.asarray(marks, dtype=np.float64)
+    if values.shape[0] == 0:
+        return np.zeros(0, dtype=bool)
+    magnitude = np.abs(values)
+    all_negative = (values < 0).all(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ratio = magnitude.min(axis=1) / magnitude.max(axis=1)
+    same: NDArray[np.bool_] = all_negative & (ratio >= min_ratio)
+    return same
+
+
+def window_counts(
+    times: NDArray[np.float64], window_edges: NDArray[np.float64]
+) -> NDArray[np.int64]:
+    """How many times fall in each window.
+
+    Parameters
+    ----------
+    times : ndarray, shape (n_times,)
+        Seconds, in any order.
+    window_edges : ndarray, shape (n_windows + 1,)
+        Seconds, increasing; window ``w`` is ``[edges[w], edges[w + 1])``,
+        half-open, the last one too.
+
+    Returns
+    -------
+    ndarray of int, shape (n_windows,)
+    """
+    ordered = np.sort(np.asarray(times, dtype=np.float64))
+    below = np.searchsorted(ordered, np.asarray(window_edges, dtype=np.float64))
+    counts: NDArray[np.int64] = np.diff(below).astype(np.int64)
+    return counts
