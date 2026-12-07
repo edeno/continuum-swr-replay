@@ -444,6 +444,22 @@ of the pickles beside them.
 - Tests: `tests/analysis/replay_models/test_series_store.py` (the round
   trip, the rotated constraint, the refusals) and
   `tests/repository/test_rate_and_content_series_store_no_pickle.py`.
+- The settings of the visit rules (branch `rebuild`, 2026-12-07, with the
+  events side of the rebuild): a header's `settings` hold every field of
+  `VisitRateSettings`, the cap on the time since arrival
+  (`visit_time_cap_s`, null for none), the arrival basis's range
+  (`arrival_range_s`) and the active analysis exclusions
+  (`analysis_exclusions`: null for the default set, a list otherwise), and
+  `series_io.settings_from_entry` refuses an entry that lacks one, naming
+  it, instead of taking the class default. A cohort's and a fit's header
+  also hold `visit_rules`: the visit's end (`session_cache.VISIT_END`) and
+  the pinned run of analysis exclusions
+  (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`, null for none) they were made
+  under; a header without them is refused. These are recorded, not compared
+  with the code's setting at a read. A fit is read with its stored settings
+  only (a reader passes none): its designs are rebuilt with the stored
+  arrival range, and the cap and the exclusions are in the stored cohort's
+  rows, so a cohort made with another cap fails the full check.
 
 The pinned draft runs are pickles and are not readable by this code; they
 are replaced at the refit (Migration). `runs/stored_objects.py`,

@@ -15,9 +15,14 @@ A cohort (:class:`StoredCohort`): tables of rows by session, ragged 1-D arrays
 by session (stored padded with NaN, with each session's length) and JSON
 fields. Each series says how its cohort dict maps to one
 (``rate.io.stored_cohort``, ``content.family.stored_content_cohort``).
+Its header also holds the rules of the visits it was made under
+(:data:`VISIT_RULES`: the visit's end and the pinned run of analysis
+exclusions).
 
 A fit (:data:`FIT_FORMAT`): ``<stem>.fit.json`` (the family's name and the
-digest of its definition, the model's entry, the kind, the settings, a day
+digest of its definition, the model's entry, the kind, the settings (every
+field of ``VisitRateSettings``: a header without one is refused,
+:func:`settings_from_entry`), the visit rules (:data:`VISIT_RULES`), a day
 fit's animal fit by its header file and sha256, and the parts' digests),
 ``<stem>.units.parquet`` (the scalar fields of each ``FitRecord``),
 ``<stem>.records.jsonl`` (every other field but ``coef`` and ``vcov``, one
@@ -57,6 +62,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.series_pieces import (
@@ -75,11 +81,13 @@ __all__ = [
     "FIT_FORMAT",
     "NON_FINITE",
     "UNIT_FIELDS",
+    "VISIT_RULES",
     "FitFamily",
     "StoredCohort",
     "StoredFit",
     "check_part",
     "dumps_standard_json",
+    "check_visit_rules",
     "fit_header",
     "load_cohort",
     "load_fit",
@@ -95,9 +103,15 @@ __all__ = [
     "save_fit",
     "settings_entry",
     "settings_from_entry",
+    "visit_rules_entry",
     "write_netcdf",
     "write_text_atomically",
 ]
+
+#: The header key of the rules of the visits a cohort or a fit was made under
+#: (:func:`visit_rules_entry`): the visit's end and the pinned run of analysis
+#: exclusions. A reader refuses a header without it (:func:`check_visit_rules`).
+VISIT_RULES = "visit_rules"
 
 #: The format of a stored fit; :func:`read_fit` refuses another.
 FIT_FORMAT = 3
@@ -418,17 +432,75 @@ def model_from_entry(model_type: type, entry: Mapping) -> Any:
 
 
 def settings_entry(settings: VisitRateSettings) -> dict:
-    """The settings as a header stores them: each field, a mapping as a dict."""
+    """The settings as a header stores them: each field, a mapping as a dict
+    and a tuple (the active analysis exclusions) as a list, as JSON reads them
+    back."""
     out = {}
     for f in dataclasses.fields(settings):
         value = getattr(settings, f.name)
-        out[f.name] = dict(value) if isinstance(value, Mapping) else value
+        if isinstance(value, Mapping):
+            value = dict(value)
+        elif isinstance(value, tuple):
+            value = list(value)
+        out[f.name] = value
     return out
 
 
 def settings_from_entry(entry: Mapping) -> VisitRateSettings:
-    """The settings of a stored entry."""
+    """The settings of a stored entry, every field as stored.
+
+    Raises
+    ------
+    ValueError
+        If the entry lacks a field the settings have now (it was stored
+        before the field existed, so its fit was made with other rows or
+        another basis): naming the missing fields, not taking the class
+        default.
+    """
+    missing = sorted(
+        {f.name for f in dataclasses.fields(VisitRateSettings)} - set(entry)
+    )
+    if missing:
+        raise ValueError(
+            f"stored series settings lack the settings {missing}: they were "
+            f"written before these existed; {_ADVICE}"
+        )
     return VisitRateSettings(**entry)
+
+
+def visit_rules_entry() -> dict:
+    """The rules of the visits a cohort or a fit was made under, as its header
+    stores them (:data:`VISIT_RULES`): ``visit_end`` (``session_cache.VISIT_END``,
+    read now) and ``analysis_exclusions_run`` (the pinned run of analysis
+    exclusions, ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``, read now; None:
+    none pinned, so no exclusion applied whatever the settings name)."""
+    return {
+        "visit_end": session_cache.VISIT_END,
+        "analysis_exclusions_run": pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN,
+    }
+
+
+def check_visit_rules(header: Mapping, path: Path) -> dict:
+    """A stored header's :data:`VISIT_RULES` entry, each of its fields there.
+
+    Raises
+    ------
+    ValueError
+        If the header has no entry, or the entry lacks a field: it was stored
+        before the field existed.
+    """
+    entry = header.get(VISIT_RULES)
+    missing = (
+        sorted(visit_rules_entry())
+        if not isinstance(entry, Mapping)
+        else sorted(set(visit_rules_entry()) - set(entry))
+    )
+    if missing:
+        raise ValueError(
+            f"{path}: the stored visit rules lack {missing}: written before "
+            f"these were stored; {_ADVICE}"
+        )
+    return dict(entry)
 
 
 # --- Arrays -----------------------------------------------------------------------
@@ -559,6 +631,7 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
         "tables": {},
         "arrays": None,
         "fields": cohort.fields,
+        VISIT_RULES: visit_rules_entry(),
         "parts": {},
     }
     for name, frames in cohort.tables.items():
@@ -617,6 +690,7 @@ def load_cohort(path: Path) -> StoredCohort:
     """
     path = Path(path)
     header = read_stored_header(path, COHORT_FORMAT, "cohort")
+    check_visit_rules(header, path)
     tables: dict[str, dict[SessionKey, pd.DataFrame]] = {}
     for name, entry in header["tables"].items():
         rows = read_table(check_part(path, header["parts"][f"{name}.parquet"]))
@@ -745,6 +819,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
         "model": model_entry(fit.spec),
         "kind": fit.kind,
         "settings": settings_entry(fit.settings),
+        VISIT_RULES: visit_rules_entry(),
         "animal_fit": animal,
         "n_units": len(records),
         "parts": {
@@ -799,6 +874,7 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
             f"{path}: the fit's family {family.name!r} is defined otherwise in the "
             f"code now (its digest differs); {_ADVICE}"
         )
+    check_visit_rules(header, path)
     parts = header["parts"]
     units = read_table(check_part(path, parts["units"]))
     lines = check_part(path, parts["records"]).read_text().splitlines()

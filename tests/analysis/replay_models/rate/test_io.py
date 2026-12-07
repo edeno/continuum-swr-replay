@@ -143,3 +143,17 @@ def test_settings_stored_before_the_cap_are_refused_naming_them():
     new = rate_models.VisitRateSettings(visit_time_cap_s=None)
     assert pickle.loads(pickle.dumps(new)) == new
 
+
+@pytest.mark.parametrize(
+    "missing", ["visit_time_cap_s", "arrival_range_s", "analysis_exclusions"]
+)
+def test_a_fit_stored_without_a_setting_is_refused(sessions, tmp_path, missing):
+    """A stored fit whose header lacks a setting the code now has (one stored
+    before the setting existed) is refused, naming it, not read with the
+    class default."""
+    cohort, _, path = _stored_day_fit(sessions, tmp_path, model="B0")
+    header = json.loads(path.read_text())
+    del header["settings"][missing]
+    path.write_text(json.dumps(header))
+    with pytest.raises(ValueError, match=f"lack the settings \\['{missing}'\\]"):
+        rate_io.load_fit(path, cohort)

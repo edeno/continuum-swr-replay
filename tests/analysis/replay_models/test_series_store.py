@@ -16,20 +16,36 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+from continuum_swr_replay.analysis.event_definition.swr_source import (
+    swr_epoch_id_of_session,
+)
 from continuum_swr_replay.analysis.regression import design as regression_design
 from continuum_swr_replay.analysis.regression.stored_design import (
     RebuiltDesignMismatch,
 )
-from continuum_swr_replay.analysis.replay_models import series_io
+from continuum_swr_replay.analysis.replay_models import content_cohort, series_io
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.content import family as cfam
+from continuum_swr_replay.analysis.replay_models.content import (
+    fit as content_fit_module,
+)
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate.readings import probe
+from continuum_swr_replay.analysis.replay_models.series_form import VisitRateSettings
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import sha256_file
 from tests.analysis.replay_models.test_stored_designs import (
     _content_fit,
     _rate_fit,
+)
+from tests.support._event_history_simulation import simulate_session
+from tests.support._swr_inventory_fixtures import (
+    use_analysis_only_run,
+    write_analysis_only_run,
 )
 
 ADVICE = "read it with the code of its commit (its provenance), or fit it again"
@@ -533,3 +549,259 @@ def test_a_chunk_shape_that_does_not_fit_is_refused(tmp_path):
         series_io.write_netcdf(tmp_path / "a.nc", dataset, chunks={"a": (5, 1)})
     with pytest.raises(ValueError, match="does not hold"):
         series_io.write_netcdf(tmp_path / "a.nc", dataset, chunks={"b": (1, 1)})
+
+
+# --- The settings and cohort fields of the visit rules ----------------------------
+
+#: A cap, an arrival range and a set of active analysis exclusions, each not
+#: the default (the simulated visits last a few seconds).
+CAP_S, RANGE_S = 4.0, 5.0
+ACTIVE = ("lost_tracking_moved",)
+NOT_ACTIVE = "camera_gap"
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        VisitRateSettings(),
+        VisitRateSettings(visit_time_cap_s=None, arrival_range_s=20.0),
+        VisitRateSettings(
+            visit_time_cap_s=20.0, arrival_range_s=20.0, analysis_exclusions=()
+        ),
+        VisitRateSettings(
+            fit_by="day",
+            visit_time_cap_s=CAP_S,
+            arrival_range_s=RANGE_S,
+            analysis_exclusions=("time_away", "camera_gap"),
+        ),
+    ],
+)
+def test_every_setting_reads_back_as_it_was(settings):
+    """Each field of the settings (the cap, the arrival range and the active
+    analysis exclusions among them) is stored and read back with its value
+    and type, through standard JSON."""
+    entry = series_io.settings_entry(settings)
+    assert set(entry) == {f.name for f in dataclasses.fields(VisitRateSettings)}
+    text = series_io.dumps_standard_json(entry)
+    back = series_io.settings_from_entry(series_io.loads_standard_json(text))
+    assert back == settings
+    for f in dataclasses.fields(VisitRateSettings):
+        assert type(getattr(back, f.name)) is type(getattr(settings, f.name))
+
+
+@pytest.mark.parametrize(
+    "missing", [f.name for f in dataclasses.fields(VisitRateSettings)]
+)
+def test_settings_stored_without_a_field_are_refused(missing):
+    """An entry stored before a field existed is refused, naming the field,
+    not read with the class default."""
+    entry = series_io.settings_entry(VisitRateSettings())
+    del entry[missing]
+    with pytest.raises(ValueError, match=re.escape(f"['{missing}']")) as raised:
+        series_io.settings_from_entry(entry)
+    assert str(raised.value).endswith(ADVICE)
+
+
+def test_a_header_holds_the_visit_rules(rate_store, content_store):
+    """A cohort's and a fit's header name the visit's end and the pinned run
+    of analysis exclusions they were made under."""
+    expected = {
+        "visit_end": session_cache.VISIT_END,
+        "analysis_exclusions_run": pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN,
+    }
+    _, _, _, _, cohort_file, day = rate_store
+    for path in (cohort_file, day, content_store[2], content_store[3]):
+        header = json.loads(path.read_text())
+        assert header[series_io.VISIT_RULES] == expected
+
+
+@pytest.mark.parametrize("missing", [None, "visit_end", "analysis_exclusions_run"])
+def test_a_header_without_its_visit_rules_is_refused(content_store, tmp_path, missing):
+    stored, _, cohort_file, day = content_store
+    path = _copy_fit(day, tmp_path / "fits")
+    cohort = tmp_path / "cohort" / cohort_file.name
+    cohort.parent.mkdir()
+    for part in cohort_file.parent.glob(cohort_file.name.split(".")[0] + ".*"):
+        (cohort.parent / part.name).write_bytes(part.read_bytes())
+    for header_file in (path, cohort):
+        header = json.loads(header_file.read_text())
+        if missing is None:
+            del header[series_io.VISIT_RULES]
+        else:
+            del header[series_io.VISIT_RULES][missing]
+        header_file.write_text(json.dumps(header))
+    with pytest.raises(ValueError, match="stored visit rules lack") as raised:
+        cfam.load_content_fit(path, stored["cohort"])
+    assert str(raised.value).endswith(ADVICE)
+    with pytest.raises(ValueError, match="stored visit rules lack"):
+        cfam.read_content_cohort(cohort)
+
+
+def _labeled_sessions(root: Path, monkeypatch):
+    """Two simulated sessions, a pinned run of analysis exclusions with one
+    interval of an active reason and one of a reason not active in each, and
+    the events labeled as the table build labels them."""
+    keys = [("rat", "20200101", "02_r1"), ("rat", "20200102", "02_r1")]
+    sessions = [
+        simulate_session(key, n_visits=30, seed=i) for i, key in enumerate(keys)
+    ]
+    intervals = {}
+    for s in sessions:
+        events = s.events.sort_values("event_start_s").reset_index(drop=True)
+        inside = events[(events["visit_context"] == "in_visit") & ~events["is_swr"]]
+        active, other = inside.iloc[len(inside) // 3], inside.iloc[2 * len(inside) // 3]
+        intervals[swr_epoch_id_of_session(*s.key)] = [
+            (float(active.event_start_s), float(active.event_end_s), ACTIVE[0]),
+            (float(other.event_start_s), float(other.event_end_s), NOT_ACTIVE),
+        ]
+    use_analysis_only_run(monkeypatch, write_analysis_only_run(root, intervals))
+    labeled = []
+    for s in sessions:
+        epoch = swr_epoch_id_of_session(*s.key)
+        events = ax.with_exclusion_labels(
+            s.events,
+            "event_start_s",
+            "event_end_s",
+            {epoch: ax.epoch_exclusions(epoch)},
+            [epoch] * len(s.events),
+        )
+        labeled.append((s, events))
+    return labeled
+
+
+def _capped_cohort(labeled, cap_s, exclusions) -> dict:
+    return {
+        s.key: vc.cohort_rows(
+            s.stop_table,
+            events,
+            s.port_experiences,
+            kind="No SWR",
+            excluded_intervals=s.excluded_intervals,
+            visit_time_cap_s=cap_s,
+            active_exclusions=exclusions,
+        )
+        for s, events in labeled
+    }
+
+
+def test_a_capped_and_excluded_rate_fit_reads_back_and_passes_the_full_check(
+    tmp_path, monkeypatch
+):
+    """The rate cohort made with a cap, an arrival range and a set of active
+    exclusions that are not the defaults (its counts of the capped bins and
+    of the labeled events among them) reads back equal; its fit, written and
+    read back, rebuilds each design with the stored settings and passes the
+    full check. A cohort made with the default cap in the reader's hands is
+    refused; a header whose arrival range is changed is refused at a read
+    (its stored constraints are not of the default range's basis)."""
+    settings = VisitRateSettings(
+        fit_by="day",
+        visit_time_cap_s=CAP_S,
+        arrival_range_s=RANGE_S,
+        analysis_exclusions=ACTIVE,
+    )
+    labeled = _labeled_sessions(tmp_path / "data", monkeypatch)
+    cohort = _capped_cohort(labeled, CAP_S, ACTIVE)
+    for rows in cohort.values():
+        assert rows.counts["bins_after_visit_time_cap"] > 0
+        assert rows.counts["events_in_analysis_exclusion"] == 1
+    run = tmp_path / "run"
+    cohort_file = sp.cohort_path(run, "rat", "no_swr")
+    rate_io.save_cohort(cohort_file, cohort)
+    back = rate_io.read_cohort(cohort_file)["cohort"]
+    for key, rows in cohort.items():
+        assert same(back[key].counts, rows.counts)
+        pd.testing.assert_frame_equal(back[key].rows, rows.rows, check_exact=True)
+
+    fit = rate_fit.fit_visit_rate(
+        cohort, model="B1", kind="No SWR", settings=settings, collinearity=False
+    )
+    day = sp.fit_path(run, "rat", "no_swr", "B1", "day")
+    day.parent.mkdir(parents=True)
+    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(day, "day"))
+    rate_io.save_fit(fit, day)
+    read = rate_io.load_checked_fit(day, back)
+    _fits_equal(fit, read)
+    assert (
+        read.settings == settings
+        and read.animal_fit.settings.analysis_exclusions == ACTIVE
+    )
+    assert (
+        json.loads(day.read_text())[series_io.VISIT_RULES]["analysis_exclusions_run"]
+        == pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
+    )
+
+    # the reader's cohort made with the default cap: refused by the full check
+    default = _capped_cohort(labeled, VisitRateSettings().visit_time_cap_s, ACTIVE)
+    with pytest.raises(RebuiltDesignMismatch):
+        rate_io.load_checked_fit(day, default)
+
+    # the stored settings are the ones the designs are rebuilt with: another
+    # arrival range in the header gives another basis, refused at a read
+    other = _copy_fit(day, tmp_path / "other")
+    header = json.loads(other.read_text())
+    header["settings"]["arrival_range_s"] = VisitRateSettings().arrival_range_s
+    other.write_text(json.dumps(header))
+    with pytest.raises(ValueError, match="stored constraint has shape"):
+        rate_io.load_fit(other, back)
+
+
+def test_a_capped_and_excluded_content_fit_reads_back_and_passes_the_full_check(
+    tmp_path,
+):
+    """The content cohort with its events after the cap and its labeled
+    events left out (``leave_out_not_at_risk``, by reason) and its fit with
+    the same settings read back equal; the fit passes the full check."""
+    settings = VisitRateSettings(
+        fit_by="day",
+        visit_time_cap_s=CAP_S,
+        arrival_range_s=RANGE_S,
+        analysis_exclusions=ACTIVE,
+    )
+    sessions = _content_fit("day")[0]
+    starts = {}
+    for key, rows in sessions.items():
+        events = rows.drop_duplicates(content_cohort.EVENT_START)
+        late = events[events[content_cohort.ARRIVAL] > CAP_S]
+        labeled = events[events[content_cohort.ARRIVAL] <= CAP_S].iloc[[0]]
+        starts[key] = pd.DataFrame(
+            {
+                "event_start_s": np.concatenate(
+                    [
+                        late[content_cohort.EVENT_START],
+                        labeled[content_cohort.EVENT_START],
+                    ]
+                ),
+                "reason": [vc.AFTER_VISIT_TIME_CAP] * len(late)
+                + [vc.IN_ANALYSIS_EXCLUSION],
+                "in_default_set": True,
+            }
+        )
+        assert len(late) > 0
+    kept, left_out = content_cohort.leave_out_not_at_risk(sessions, starts)
+    for counts in left_out.values():
+        assert counts["by_reason"][vc.IN_ANALYSIS_EXCLUSION] == 1
+        assert counts["by_reason"][vc.AFTER_VISIT_TIME_CAP] > 0
+    stored = {
+        "cohort": kept,
+        "counts": {"visit_context": {"in_visit": {"n": 3, "kept": True}}},
+        "reference_log_duration": -2.75,
+        content_cohort.NOT_AT_RISK_LEFT_OUT: left_out,
+        "sessions_without_events": [],
+    }
+    run = tmp_path / "run"
+    cohort_file = sp.cohort_path(run, "a1", "no_swr")
+    cfam.save_content_cohort(cohort_file, stored)
+    back = cfam.read_content_cohort(cohort_file)
+    for name in cfam.CONTENT_COHORT_FIELDS:
+        assert same(back[name], stored[name])
+    fit = content_fit_module.fit_content_series(
+        kept, model="C4", kind="No SWR", settings=settings
+    )
+    day = sp.fit_path(run, "a1", "no_swr", "C4", "day")
+    day.parent.mkdir(parents=True)
+    cfam.save_content_fit(fit.animal_fit, sp.animal_fit_path(day, "day"))
+    cfam.save_content_fit(fit, day)
+    read = cfam.load_checked_content_fit(day, back["cohort"])
+    _fits_equal(fit, read)
+    assert read.settings == settings
