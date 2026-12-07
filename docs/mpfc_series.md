@@ -826,7 +826,7 @@ models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 A stored fit of another format than the current one (`io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
 
-**A design built with stored transforms.** Three transforms decide the basis a day design's coefficients
+**A design built with stored transforms.** Three transforms of this package decide the basis a day design's coefficients
 are in, and each is computed by a complete QR or an eigen-decomposition, which give one basis of a space
 among many: the kernels' constraint (`models.kernel_basis`), each clock curve's rotation into the
 eigenbasis of its penalty (`models.penalty_eigenbasis`, `DayDesign.rotations`) and the own history's
@@ -838,10 +838,12 @@ computing them, after checking each one's shape and that the design has its piec
 again is in the basis of the stored coefficients
 ([the stored-fits design](design/2026-12-06-stored-fits-without-pickles.md)). Each cell's own columns
 are then `PreparedDay.own_history(design.own_constraint)`'s. Without `transforms` the design is built
-as before. The shared fitter's sum-to-zero constraint of each clock curve (from the day's rows) is
-computed by `regression.design.build_design` and is not among them yet; a curve's rotation fixes the
-basis only together with it. The fits of `draft1` were stored before the kernel and own constraints
-were recorded.
+as before. A fourth is the shared fitter's: the sum-to-zero constraint of each clock curve (from the
+day's rows), with which a curve's rotation fixes the basis (the columns are `B Z V`). It is carried as
+`DayTransforms.base`, the pooled design's `basis_record()` as it is, and given to
+`regression.design.build_design` as its `stored_basis`, which takes each constraint and refuses a
+missing or unknown one. The fits of `draft1` were stored before the kernel and own constraints were
+recorded.
 
 ## The run the figures read
 

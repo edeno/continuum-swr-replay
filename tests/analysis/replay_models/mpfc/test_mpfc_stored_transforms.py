@@ -12,6 +12,7 @@ stored coefficients are read in their own basis
 from __future__ import annotations
 
 import dataclasses
+import re
 
 import numpy as np
 import pytest
@@ -147,6 +148,7 @@ def test_a_rotated_transform_is_taken_and_reads_its_coefficients_the_same(prepar
     flip[1] = -1.0
     R_own = _orthogonal(t.own[0].shape[1], seed=2)
     given = mpfc_design.DayTransforms(
+        base=t.base,
         kernel=t.kernel @ R_kernel,
         curves={**t.curves, curve: (V * flip, eigenvalues)},
         own=(t.own[0] @ R_own, t.own[1]),
@@ -239,3 +241,35 @@ def test_a_wrong_or_unknown_transform_is_refused_by_name(prepared):
         mpfc_design.build_day_design("B0", prepared, transforms=_with(b0, own=t.own))
     with pytest.raises(ValueError, match=r"h\(own_spikes\)"):
         prepared.own_history(t.own[0][:, :-1])
+
+
+def test_a_rotated_base_constraint_is_taken_by_the_shared_builder(prepared):
+    """The clock curves' sum-to-zero constraint is the shared fitter's: given
+    rotated within its space, the curve's columns are the default ones in
+    that basis (``B Z R V`` for ``B Z V``), so it was taken, not computed."""
+    default = mpfc_design.build_day_design("B6", prepared)
+    t = mpfc_design.design_transforms(default)
+    curve = next(iter(default.rotations))
+    cols, V = default.rotations[curve]
+    Z = np.array(t.base[curve]["constraint"], float)
+    R = _orthogonal(Z.shape[1], seed=3)
+    base = {**t.base, curve: {**t.base[curve], "constraint": (Z @ R).tolist()}}
+    d = mpfc_design.build_day_design("B6", prepared, transforms=_with(t, base=base))
+    np.testing.assert_allclose(
+        d.X[:, cols], default.X[:, cols] @ V.T @ R @ V, rtol=0, atol=1e-10
+    )
+    other = np.setdiff1d(np.arange(default.X.shape[1]), cols)
+    np.testing.assert_array_equal(d.X[:, other], default.X[:, other])
+    assert not np.allclose(d.X[:, cols], default.X[:, cols], atol=1e-6)
+    # the day's cache does not hand the rotated curve to a later default build
+    again = mpfc_design.build_day_design("B6", prepared)
+    np.testing.assert_array_equal(again.X, default.X)
+
+
+def test_transforms_without_a_curve_s_base_constraint_are_refused(prepared):
+    default = mpfc_design.build_day_design("B6", prepared)
+    t = mpfc_design.design_transforms(default)
+    curve = next(iter(default.rotations))
+    base = {k: v for k, v in t.base.items() if k != curve}
+    with pytest.raises(ValueError, match=re.escape(curve)):
+        mpfc_design.build_day_design("B6", prepared, transforms=_with(t, base=base))

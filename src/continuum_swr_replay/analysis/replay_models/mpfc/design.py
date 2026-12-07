@@ -790,11 +790,20 @@ def _base_design(
     rows: pd.DataFrame,
     sessions: Sequence[tuple],
     cache: DesignCache,
+    stored_basis: Mapping[str, Mapping] | None = None,
 ) -> tuple[Design, Design]:
     """The shared regression terms' design on the rows (each epoch's
-    baseline copied) and the design of the pooled rows it copies."""
+    baseline copied) and the design of the pooled rows it copies. With
+    ``stored_basis`` (a stored design's ``pooled.basis_record()``) the curves'
+    constraints are taken from it, not computed
+    (``regression.design.build_design``)."""
     pooled = build_design(
-        list(terms), rows, intercept=True, baseline=(INTERCEPT,), cache=cache
+        list(terms),
+        rows,
+        intercept=True,
+        baseline=(INTERCEPT,),
+        cache=cache,
+        stored_basis=stored_basis,
     )
     return pooled.for_sessions(list(sessions)), pooled
 
@@ -897,10 +906,11 @@ class DayTransforms:
     for every kernel of the day, the curves' rotations are one per curve, the
     own history's constraint is each cell's own columns'.
 
-    Not here: the shared fitter's sum-to-zero constraint of each clock curve
-    (``regression.pspline.sum_to_zero_constraint``, from the day's rows), in
-    ``DayDesign.base`` and ``pooled``; a curve's rotation fixes the basis
-    only together with it.
+    The fourth is the shared fitter's: the sum-to-zero constraint of each
+    clock curve (``regression.pspline.sum_to_zero_constraint``, from the
+    day's rows). A curve's rotation fixes the basis only together with it
+    (the columns are ``B Z V``), so it is carried here in the shared
+    fitter's own form and given back to ``regression.design.build_design``.
 
     Attributes
     ----------
@@ -915,8 +925,14 @@ class DayTransforms:
         ``models.own_basis``'s ``Z`` and its penalty's eigenvalues, shapes
         ``(OWN_N_BASIS, OWN_N_BASIS - 1)`` and ``(OWN_N_BASIS - 1,)``; None
         for a design without the own history.
+    base : mapping of str to mapping
+        ``DayDesign.pooled.basis_record()``: each curve of the shared terms
+        (design name) -> its basis, whose ``"constraint"`` the shared fitter
+        reads (``build_design``'s ``stored_basis``). Empty for a design with
+        no curve.
     """
 
+    base: Mapping[str, Mapping] = field(default_factory=dict)
     kernel: np.ndarray | None = None
     curves: Mapping[str, tuple[np.ndarray, np.ndarray]] = field(default_factory=dict)
     own: tuple[np.ndarray, np.ndarray] | None = None
@@ -1082,7 +1098,11 @@ def build_day_design(
         if not isinstance(p, KernelTerm | OwnHistoryTerm)
     ]
     base, pooled = _base_design(
-        regression_terms, prepared.rows, prepared.sessions, prepared.cache
+        regression_terms,
+        prepared.rows,
+        prepared.sessions,
+        prepared.cache,
+        None if transforms is None else transforms.base,
     )
     built = base.build(
         prepared.rows, session=prepared.session_index, cache=prepared.cache
@@ -1322,6 +1342,7 @@ def design_transforms(design: DayDesign) -> DayTransforms:
             )
         own = (design.own_constraint, eigenvalues(name, design.n_own))
     return DayTransforms(
+        base=design.pooled.basis_record(),
         kernel=design.kernel_constraint if has_kernel else None,
         curves=curves,
         own=own,
