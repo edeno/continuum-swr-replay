@@ -19,9 +19,14 @@ here as JSON in the parquet file's key-value metadata. Column dtypes, including
 the object-dtype boolean columns in ``stop_table``, are restored by arrow's own
 pandas metadata and need no help.
 
-Only dataframes belong here. Fitted models, detectors, environments and the
-session cache hold live objects (statsmodels results, NetworkX graphs) that
-have no columnar representation; those stay pickled.
+Only dataframes belong here. A column of an arrow type (``pd.ArrowDtype``,
+such as a column of lists) is read back as that type. Detectors, environments
+and the session cache hold live objects (NetworkX graphs, library objects)
+that have no columnar representation; those stay pickled. The rate and content
+series store their cohorts and fits without pickles: their tables through
+:func:`write_table`, their arrays in netCDF and the rest in JSON
+(``analysis/replay_models/series_io.py``); the mPFC series' fits are still
+pickles until its own change.
 
 The module is named ``io`` like the standard-library module on purpose: the
 interpreter loads ``io`` at startup, so a tool run from inside this directory
@@ -299,10 +304,32 @@ def read_table(
         )
 
     table = pq.read_table(parquet, columns=columns, filters=filters)
-    frame = table.to_pandas()
+    frame = table.to_pandas(types_mapper=_arrow_columns(table))
 
     frame.attrs = _attrs_from_metadata(table.schema.metadata)
     return frame
+
+
+def _arrow_columns(table: pa.Table) -> Callable[[pa.DataType], Any] | None:
+    """The ``types_mapper`` that reads back each column written from a
+    pandas column of an arrow type (a ``pd.ArrowDtype``, such as the lists
+    of ``visit_cohort.lag_lists``) as that type: arrow's pandas metadata names
+    such a dtype by a string pandas cannot parse; None when no column is
+    one."""
+    metadata = (table.schema.metadata or {}).get(b"pandas")
+    if metadata is None:
+        return None
+    arrow = {
+        column.get("field_name", column["name"])
+        for column in json.loads(metadata)["columns"]
+        if str(column.get("numpy_type", "")).endswith("[pyarrow]")
+    }
+    types = {
+        table.schema.field(name).type for name in arrow if name in table.schema.names
+    }
+    if not types:
+        return None
+    return lambda arrow_type: pd.ArrowDtype(arrow_type) if arrow_type in types else None
 
 
 def _attrs_from_metadata(metadata: dict[bytes, bytes] | None) -> dict[str, Any]:
