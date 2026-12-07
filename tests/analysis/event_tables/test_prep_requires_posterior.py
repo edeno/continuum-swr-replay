@@ -41,4 +41,6 @@ def test_missing_posterior_is_refused_before_anything_is_loaded():
     ValueError asserted here.
     """
     with pytest.raises(ValueError, match="no results.nc"):
-        prepare_data.build_session_tables(_session_without_posterior())
+        prepare_data.build_session_tables(
+            _session_without_posterior(), visit_end="last_nose_poke"
+        )

@@ -32,6 +32,9 @@ except ImportError:  # pragma: no cover - datajoint always present in practice
         """Placeholder so the skip clause is well-formed without datajoint."""
 
 
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
+)
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     validate_dot_event_contract,
 )
@@ -43,6 +46,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_epoch_id
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
+from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
+    classify_session_bouts,
+)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epochs
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import (
@@ -135,7 +141,10 @@ def populate_behavioral_context_cache(
     for index, session in enumerate(sessions, start=1):
         try:
             trials, experiences, graph, hit_cache = load_behavioral_context(
-                session, from_cache=from_cache, cache_dir=cache_dir
+                session,
+                from_cache=from_cache,
+                cache_dir=cache_dir,
+                classify_bouts=classify_session_bouts,
             )
         except (FileNotFoundError, OSError, ValueError, DataJointError) as exc:
             failures.append(
@@ -198,13 +207,15 @@ def build_stop_table_scope(
     *,
     from_cache: bool,
     output_dir: Path,
+    visit_end: str,
     cache_dir: Path | None = None,
 ) -> pd.DataFrame:
     """Build only the qvals-authoritative stop table for one scope.
 
     Qvals requires current stop IDs/times, while the complete event-arm table
     requires qvals before behavioral-model columns can be standardized. This
-    explicit bootstrap avoids publishing an all-NaN value block.
+    explicit bootstrap avoids publishing an all-NaN value block. Each visit
+    ends at `visit_end` (``session_cache.VISIT_ENDS``).
     """
     # Fail fast, before any session work: this bootstrap deliberately omits the
     # SWR split (n_nonlocal_swr_events / n_nonlocal_non_swr_events), which the
@@ -222,10 +233,14 @@ def build_stop_table_scope(
             dot = read_dot_with_swr_source(session["dot_file"])
             validate_dot_event_contract(dot)
             trials, experiences, graph, hit_cache = load_behavioral_context(
-                session, from_cache=from_cache, cache_dir=cache_dir
+                session,
+                from_cache=from_cache,
+                cache_dir=cache_dir,
+                classify_bouts=classify_session_bouts,
             )
             if trials is None or experiences is None or graph is None:
                 raise ValueError("behavioral context or track graph unavailable")
+            experiences = prepare_port_experiences(experiences, visit_end=visit_end)
             frames.append(build_stop_table(dot, trials, experiences, graph))
             logging.info(
                 "stop [%d/%d] %s %s: behavioral context from %s",

@@ -18,20 +18,22 @@ What it holds, by reason:
   read :data:`TRACKING_MARGIN_S` beyond the analyzed span; camera gaps of the
   raw LED timestamps and, in a DeepLabCut epoch, of its frames and its video's.
 - ``time_away`` (``visit_rules.excursion_intervals``): time away from the well
-  inside the present visits, on the decode frame's head position.
+  inside the visits, on the decode frame's head position.
 - ``before_first_poke_in``, ``after_last_poke_out``
   (``visit_rules.outside_task_intervals``): the analyzed span before the first
-  poke-in and after the last poke-out of the present visits (stored and
-  labeled, not active by default).
+  poke-in and after the last poke-out of the visits (stored and labeled, not
+  active by default).
 - ``noise_n2`` (``noise_rules.same_size_mark_blocks``): the N2 blocks, widened
   by the rule's own ``NOISE_WIDENING_S``.
 
-Not here: rule 1's change of the visits (turned-around beam breaks, a task of
-its own in the session cache).
+The visits are the session cache's, each ending at the setting's end
+(``session_cache.VISIT_END``: by default its last nose poke, rule 1 of
+``visit_rules`` applied when the cache was built), and the run records it
+(:func:`run_settings`).
 
 Every input is read, never written: the decode frame (the head position, as
-the decoders saved it), the session cache's visits and track graph, the poke
-bouts from Spyglass's DIO, the raw LED frames and the raw epoch's bounds from
+the decoders saved it), the session cache's visits, poke bouts and track
+graph, the raw LED frames and the raw epoch's bounds from
 the raw NWB file, the DeepLabCut position, the marks (``data_loaders``), and
 the artifact run's analyzed span (the noise rule's window grid starts there).
 """
@@ -50,7 +52,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.detection.artifacts import noise_rules
 from continuum_swr_replay.analysis.detection.artifacts.features import (
     same_size_marks,
@@ -116,6 +118,7 @@ REASON_OF_RULE = {"excursion": "time_away", "N2": "noise_n2"}
 POSITION_COLUMNS = (
     "head_position_x",
     "head_position_y",
+    "head_orientation",
     "projected_x_position",
     "projected_y_position",
     "track_segment_id",
@@ -152,8 +155,9 @@ def run_settings() -> dict[str, Any]:
                 "led_speed_smoothing_s": tracking.LED_SPEED_SMOOTHING_S,
                 "tracking_margin_s": TRACKING_MARGIN_S,
             },
-            "visits": "the session cache's port experiences (present visits; "
-            "rule 1 not applied)",
+            "visits": "the session cache's port experiences and poke bouts, "
+            f"{session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]}",
+            "visit_end": session_cache.check_visit_end(),
             "artifact_run": pinned_runs.ARTIFACT_INTERVALS_RUN,
         }
     )
@@ -292,6 +296,33 @@ def present_visits(
     return visits, bouts
 
 
+def setting_visits(
+    epoch_id: str, visit_end: str | None = None
+) -> tuple[pd.DataFrame, pd.DataFrame, NDArray[np.bool_]]:
+    """The epoch's visits and poke bouts from the session cache, each visit
+    ending at `visit_end` (default the setting ``session_cache.VISIT_END``),
+    and which bouts are pokes for that end (``session_cache.bout_is_poke``).
+
+    Returns
+    -------
+    visits : pd.DataFrame
+        ``port``, ``arrival_time``, ``departure_time``, in time order.
+    bouts : pd.DataFrame
+        The entry's poke bouts (``start_time``, ``end_time``, ``port``, ...).
+    is_poke : ndarray of bool, shape (n_bouts,)
+    """
+    visits = (
+        session_cache.with_visit_end(cached_port_experiences(epoch_id), visit_end)[
+            ["port", "arrival_time", "departure_time"]
+        ]
+        .astype({"port": np.int64, "arrival_time": float, "departure_time": float})
+        .sort_values("arrival_time", kind="stable")
+        .reset_index(drop=True)
+    )
+    bouts = session_cache.cached_poke_bouts(epoch_id)
+    return visits, bouts, session_cache.bout_is_poke(bouts, visit_end)
+
+
 @dataclass(frozen=True)
 class EpochPosition:
     """The decode frame's head position, the grid the visit rules read."""
@@ -299,6 +330,8 @@ class EpochPosition:
     time: NDArray[np.float64]
     head_x: NDArray[np.float64]
     head_y: NDArray[np.float64]
+    head_direction: NDArray[np.float64]
+    """Radians, the position pipeline's head orientation."""
     distance_from_wells: NDArray[np.float64]
     """Shape (n_time, 6): ``visit_rules.track_distance_from_wells``."""
     well_xy: NDArray[np.float64]
@@ -316,9 +349,12 @@ def visit_rule_intervals(
     bouts: pd.DataFrame,
     stretches: pd.DataFrame,
     gaps: pd.DataFrame,
+    *,
+    is_poke: NDArray[np.bool_],
 ) -> pd.DataFrame:
-    """Rules 2 to 4 of ``visit_rules`` on the present visits (rule 1 is not
-    applied: every bout is a poke).
+    """Rules 2 to 4 of ``visit_rules`` on the visits of the setting's end
+    (:func:`setting_visits`; rule 1 decides the ends and ``is_poke``, which
+    bouts are pokes).
 
     Returns
     -------
@@ -332,7 +368,7 @@ def visit_rule_intervals(
             position.time,
             position.distance_from_wells,
             bouts,
-            np.ones(len(bouts), dtype=bool),
+            is_poke,
             visits,
         ),
         visit_rules.tracking_intervals(
@@ -475,12 +511,13 @@ def day_noise_intervals(
 # ---------------------------------------------------------------- one day
 
 
-def read_epoch_position(epoch_id: str) -> EpochPosition:
+def read_epoch_position(epoch_id: str, *, track_graph: Any = None) -> EpochPosition:
     """The decode frame's head position and the track distance from each well.
 
     The frame is read as the decoder saved it (``pd.read_pickle``: its
     position columns are the decoder's input, not the analysis read), and the
-    track graph from the session cache.
+    track graph from the session cache unless `track_graph` is given (the
+    session cache's builder, before the entry exists).
     """
     path = processed_data_dir() / f"{epoch_id}{data_over_time_suffix()}"
     frame: Any = pd.read_pickle(path)
@@ -489,11 +526,12 @@ def read_epoch_position(epoch_id: str) -> EpochPosition:
     }
     time = frame.index.to_numpy(dtype=np.float64)
     del frame
-    graph = cached_track_graph(epoch_id)
+    graph = cached_track_graph(epoch_id) if track_graph is None else track_graph
     return EpochPosition(
         time=time,
         head_x=columns["head_position_x"],
         head_y=columns["head_position_y"],
+        head_direction=columns["head_orientation"],
         distance_from_wells=visit_rules.track_distance_from_wells(
             graph,
             columns["projected_x_position"],
@@ -504,19 +542,28 @@ def read_epoch_position(epoch_id: str) -> EpochPosition:
     )
 
 
-def epoch_tracking_and_visits(
-    nwb_file_name: str, epoch_name: str, epoch_id: str
-) -> tuple[pd.DataFrame, dict[str, Any]]:
-    """One epoch's tracking and visit-rule intervals, and what was read."""
-    position = read_epoch_position(epoch_id)
-    span = position.span
+def read_lost_stretches(
+    nwb_file_name: str, epoch_name: str, span: tuple[float, float]
+) -> tuple[pd.DataFrame, tracking.LedFrames, tracking.DlcTracking | None]:
+    """The epoch's lost stretches (``visit_rules.lost_stretches`` of
+    :func:`tracking_frames`), from the camera's frames read
+    :data:`TRACKING_MARGIN_S` beyond `span`, and the frames read."""
     led = tracking.read_raw_led_frames(
         tracking.raw_nwb_path(nwb_file_name),
         (span[0] - TRACKING_MARGIN_S, span[1] + TRACKING_MARGIN_S),
     )
     dlc = tracking.read_dlc_tracking(nwb_file_name, epoch_name)
     frame_time, lost, tracked = tracking_frames(led, dlc)
-    stretches = visit_rules.lost_stretches(frame_time, lost, tracked)
+    return visit_rules.lost_stretches(frame_time, lost, tracked), led, dlc
+
+
+def epoch_tracking_and_visits(
+    nwb_file_name: str, epoch_name: str, epoch_id: str
+) -> tuple[pd.DataFrame, dict[str, Any]]:
+    """One epoch's tracking and visit-rule intervals, and what was read."""
+    position = read_epoch_position(epoch_id)
+    span = position.span
+    stretches, led, dlc = read_lost_stretches(nwb_file_name, epoch_name, span)
     gap_sources = [led.time]
     if dlc is not None:
         gap_sources.append(dlc.time)
@@ -524,17 +571,14 @@ def epoch_tracking_and_visits(
         if video is not None:
             gap_sources.append(video)
     gaps = camera_gap_rows(gap_sources, span)
-    visits, bouts = present_visits(
-        cached_port_experiences(epoch_id),
-        tracking.read_poke_bouts(
-            nwb_file_name, (span[0] - DIO_MARGIN_S, span[1] + DIO_MARGIN_S)
-        ),
+    visits, bouts, is_poke = setting_visits(epoch_id)
+    rows = visit_rule_intervals(
+        position, visits, bouts, stretches, gaps, is_poke=is_poke
     )
-    rows = visit_rule_intervals(position, visits, bouts, stretches, gaps)
     facts = {
         "span_s": [span[0], span[1]],
         "tracking_source": "dlc" if dlc is not None else "led",
-        "n_frames": int(frame_time.size),
+        "n_frames": int(dlc.time.size if dlc is not None else led.time.size),
         "n_lost_stretches": int(len(stretches)),
         "n_visits": int(len(visits)),
         "n_bouts": int(len(bouts)),

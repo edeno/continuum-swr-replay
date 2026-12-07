@@ -231,7 +231,7 @@ def test_the_replay_tables_build_on_the_sources_labels(
     monkeypatch.setattr(prepare_data, "validate_dot_event_contract", recorder(seen))
 
     with pytest.raises(_Stop):
-        prepare_data.build_session_tables(saved_decode)
+        prepare_data.build_session_tables(saved_decode, visit_end="last_nose_poke")
 
     assert_source_labels(seen[0])
 
@@ -245,7 +245,10 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
 
     with pytest.raises(_Stop):
         script.build_stop_table_scope(
-            [saved_decode], from_cache=True, output_dir=tmp_path / "out"
+            [saved_decode],
+            from_cache=True,
+            output_dir=tmp_path / "out",
+            visit_end="last_nose_poke",
         )
 
     assert_source_labels(seen[0])
@@ -329,7 +332,7 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
     monkeypatch.setattr(
         script,
         "load_behavioral_context",
-        lambda session, from_cache, cache_dir: (
+        lambda session, from_cache, cache_dir, classify_bouts: (
             pd.DataFrame(),
             pd.DataFrame(),
             object(),
@@ -337,11 +340,17 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
         ),
     )
     monkeypatch.setattr(
+        script, "prepare_port_experiences", lambda frame, *, visit_end: frame
+    )
+    monkeypatch.setattr(
         script, "build_stop_table", lambda *args, **kwargs: _stop_frame()
     )
 
     script.build_stop_table_scope(
-        [saved_decode], from_cache=True, output_dir=tmp_path / "out"
+        [saved_decode],
+        from_cache=True,
+        output_dir=tmp_path / "out",
+        visit_end="last_nose_poke",
     )
 
     stop = read_table(tmp_path / "out" / "stop_table")

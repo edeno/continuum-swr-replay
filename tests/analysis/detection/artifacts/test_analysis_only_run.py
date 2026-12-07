@@ -107,6 +107,7 @@ def _position(time, head_x, distance_from_well_0):
         time=time,
         head_x=head_x,
         head_y=np.zeros(time.size),
+        head_direction=np.zeros(time.size),
         distance_from_wells=distance,
         well_xy=np.array([[0.0, 0.0]] + [[500.0, 500.0]] * 5),
     )
@@ -131,7 +132,9 @@ def test_the_visit_rules_on_the_present_visits():
         [np.r_[np.arange(90, 170, 0.033), np.arange(171, 210, 0.033)]], position.span
     )
 
-    out = run.visit_rule_intervals(position, visits, bouts, stretches, gaps)
+    out = run.visit_rule_intervals(
+        position, visits, bouts, stretches, gaps, is_poke=np.ones(3, dtype=bool)
+    )
 
     by_reason = dict(
         zip(out["reason"], zip(out["start_s"], out["end_s"], strict=True), strict=True)
@@ -267,3 +270,40 @@ def test_each_day_runs_its_analyzed_epochs():
     )
     jobs = run.day_jobs(register, ["a20200101_02_r1_HPC"])
     assert jobs == [("a20200101_.nwb", ["02_r1"], {"02_r1": None})]
+
+
+def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes(monkeypatch):
+    # One visit at port 0: a real bout at 120, a far stretch, a turned-around
+    # bout at 140 (rule 1 ignores it). With the last nose poke the visit ends
+    # at 121 and the far stretch is no excursion (no poke after it); with the
+    # final beam break it ends at 141 and the far stretch is time away.
+    from continuum_swr_replay import session_cache as sc
+
+    experiences = _experiences([(0, 120.0, 141.0)]).assign(
+        final_poke_out_time=141.0, last_nose_poke_out_time=121.0
+    )
+    bouts = _bouts([(120.0, 121.0, 0), (140.0, 141.0, 0)]).assign(
+        is_ignored=[False, True]
+    )
+    monkeypatch.setattr(run, "cached_port_experiences", lambda epoch_id: experiences)
+    monkeypatch.setattr(sc, "cached_poke_bouts", lambda epoch_id: bouts)
+    time = np.round(np.arange(100.0, 200.0, 0.02), 6)
+    away = (time >= 125.0) & (time < 130.0)
+    position = _position(time, np.zeros(time.size), np.where(away, 80.0, 0.0))
+    no_gaps = run.camera_gap_rows([np.arange(90, 210, 0.033)], position.span)
+    no_stretches = pd.DataFrame(
+        columns=["start_s", "end_s", "duration_s", "displacement_cm"]
+    )
+
+    reasons = {}
+    for end in sc.VISIT_ENDS:
+        visits, cached, is_poke = run.setting_visits("x_02_r1_HPC", end)
+        reasons[end] = run.visit_rule_intervals(
+            position, visits, cached, no_stretches, no_gaps, is_poke=is_poke
+        )
+        assert visits["departure_time"].tolist() == [
+            121.0 if end == sc.VISIT_END_LAST_NOSE_POKE else 141.0
+        ]
+    assert "excursion" not in set(reasons[sc.VISIT_END_LAST_NOSE_POKE]["reason"])
+    assert "excursion" in set(reasons[sc.VISIT_END_FINAL_BEAM_BREAK]["reason"])
+    assert run.run_settings()["visit_end"] == sc.VISIT_END

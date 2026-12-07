@@ -25,6 +25,37 @@ from continuum_swr_replay.analysis.event_tables import table_runner
 from scripts.tables import prepare_replay_content_data as prepare_cli
 
 
+def _bouts(experiences):
+    """One real bout per visit, from its first poke-in to its final poke-out."""
+    n = len(experiences)
+    return pd.DataFrame(
+        {
+            "experience_id": experiences["experience_id"].to_numpy(),
+            "port": experiences["port"].to_numpy(),
+            "start_time": experiences["first_poke_in_time"].to_numpy(dtype=float),
+            "end_time": experiences["final_poke_out_time"].to_numpy(dtype=float),
+            "head_x_median": [0.0] * n,
+            "head_y_median": [0.0] * n,
+            "port_x_cm": [0.0] * n,
+            "port_y_cm": [0.0] * n,
+            "distance_from_port_cm": [0.0] * n,
+            "angle_from_port_deg": [0.0] * n,
+            "filled_in": [False] * n,
+            "n_samples": [10] * n,
+            "is_real": [True] * n,
+            "is_ignored": [False] * n,
+        }
+    )
+
+
+def _classify(session, trials, experiences, graph):
+    """A stand-in for ``visit_end_rule.classify_session_bouts``: no bout ignored."""
+    experiences = experiences.copy()
+    experiences["last_nose_poke_out_time"] = experiences["final_poke_out_time"]
+    experiences["n_ignored_bouts"] = 0
+    return experiences, _bouts(experiences)
+
+
 @pytest.fixture
 def fake_session():
     return {
@@ -65,6 +96,8 @@ def fake_payload():
             "first_poke_out_time": [2.0],
             "final_poke_out_time": [2.0],
             "n_physical_poke_bouts": [1],
+            "last_nose_poke_out_time": [2.0],
+            "n_ignored_bouts": [0],
             "reward_on_time": [float("nan")],
             "outcome_known_time": [1.0],
             "is_reward": [False],
@@ -104,6 +137,7 @@ def patched(processed_data_root, monkeypatch, fake_payload):
     # via setitem so we don't trigger its PEP-562 __getattr__ (which would
     # import spyglass) while setting up the fake.
     monkeypatch.setitem(dl.__dict__, "load_data", _fake_load_data)
+    monkeypatch.setattr(table_runner, "classify_session_bouts", _classify)
     cache_dir = sc.session_cache_dir()
     cache_dir.mkdir(parents=True)
     return calls, cache_dir
@@ -112,7 +146,7 @@ def patched(processed_data_root, monkeypatch, fake_payload):
 def test_cold_calls_spyglass_and_writes_cache(patched, fake_session, fake_payload):
     calls, cache_dir = patched
     trials, experiences, g, hit = sc.load_behavioral_context(
-        fake_session, from_cache=False
+        fake_session, from_cache=False, classify_bouts=_classify
     )
     assert calls["n"] == 1  # Spyglass hit
     assert hit is False
@@ -124,10 +158,10 @@ def test_cold_calls_spyglass_and_writes_cache(patched, fake_session, fake_payloa
 def test_warm_reads_cache_without_spyglass(patched, fake_session, fake_payload):
     calls, _ = patched
     # Prime the cache (one Spyglass call), then read it back.
-    sc.load_behavioral_context(fake_session, from_cache=False)
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
     assert calls["n"] == 1
     trials, experiences, g, hit = sc.load_behavioral_context(
-        fake_session, from_cache=True
+        fake_session, from_cache=True, classify_bouts=_classify
     )
     assert calls["n"] == 1  # NO additional Spyglass call — served from cache
     assert hit is True
@@ -139,7 +173,9 @@ def test_warm_reads_cache_without_spyglass(patched, fake_session, fake_payload):
 def test_from_cache_falls_back_when_missing(patched, fake_session):
     """--from-cache on an uncached session still loads (and caches) it — never dropped."""
     calls, cache_dir = patched
-    _, _, _, hit = sc.load_behavioral_context(fake_session, from_cache=True)
+    _, _, _, hit = sc.load_behavioral_context(
+        fake_session, from_cache=True, classify_bouts=_classify
+    )
     assert calls["n"] == 1  # fell back to Spyglass
     assert hit is False
     assert sc.behavioral_context_cache_path(fake_session).exists()  # now cached
@@ -171,7 +207,7 @@ def test_cache_entry_without_the_outcome_clock_is_not_trusted(
         )
 
     got_trials, _, _, hit_cache = sc.load_behavioral_context(
-        fake_session, from_cache=True
+        fake_session, from_cache=True, classify_bouts=_classify
     )
 
     assert not hit_cache, "a pre-outcome-clock entry was served as a cache hit"
@@ -194,12 +230,15 @@ def test_cache_entry_with_the_outcome_clock_is_trusted(
                 "cache_schema_version": sc.BEHAVIORAL_CONTEXT_CACHE_VERSION,
                 "trials": trials,
                 "port_experiences": experiences,
+                "poke_bouts": _bouts(experiences),
                 "track_graph": graph,
             },
             f,
         )
 
-    _, _, _, hit_cache = sc.load_behavioral_context(fake_session, from_cache=True)
+    _, _, _, hit_cache = sc.load_behavioral_context(
+        fake_session, from_cache=True, classify_bouts=_classify
+    )
 
     assert hit_cache
     assert calls["n"] == 0, "Spyglass was consulted for a current cache entry"
@@ -224,7 +263,7 @@ def test_cache_entry_without_port_experiences_is_not_trusted(
         )
 
     got_trials, got_experiences, _, hit_cache = sc.load_behavioral_context(
-        fake_session, from_cache=True
+        fake_session, from_cache=True, classify_bouts=_classify
     )
 
     assert not hit_cache
@@ -251,7 +290,9 @@ def test_legacy_cache_is_preserved_and_not_reused(patched, fake_session, fake_pa
             f,
         )
 
-    _, _, _, hit_cache = sc.load_behavioral_context(fake_session, from_cache=True)
+    _, _, _, hit_cache = sc.load_behavioral_context(
+        fake_session, from_cache=True, classify_bouts=_classify
+    )
 
     assert not hit_cache
     assert calls["n"] == 1
@@ -279,25 +320,25 @@ def test_previous_versioned_cache_is_not_overwritten(
             f,
         )
 
-    sc.load_behavioral_context(fake_session, from_cache=True)
+    sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
 
     assert calls["n"] == 1
     assert previous_path.exists()
     assert sc.behavioral_context_cache_path(fake_session).exists()
 
 
-def test_v3_cache_is_preserved_when_v4_is_written(patched, fake_session, fake_payload):
-    """The clock correction must create a sibling cache, not rewrite v3."""
+def test_v4_cache_is_preserved_when_v5_is_written(patched, fake_session, fake_payload):
+    """The visit ends make a sibling cache, not a rewrite of v4."""
     calls, cache_dir = patched
     trials, experiences, graph = fake_payload
     previous_path = (
-        cache_dir / "comrie_photogate_trials_v3" / f"{fake_session['session_id']}.pkl"
+        cache_dir / "comrie_photogate_trials_v4" / f"{fake_session['session_id']}.pkl"
     )
     previous_path.parent.mkdir(parents=True)
     with open(previous_path, "wb") as f:
         pickle.dump(
             {
-                "cache_schema_version": "comrie_photogate_trials_v3",
+                "cache_schema_version": "comrie_photogate_trials_v4",
                 "trials": trials,
                 "port_experiences": experiences,
                 "track_graph": graph,
@@ -305,9 +346,11 @@ def test_v3_cache_is_preserved_when_v4_is_written(patched, fake_session, fake_pa
             f,
         )
 
-    sc.load_behavioral_context(fake_session, from_cache=True)
+    sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
 
-    assert sc.BEHAVIORAL_CONTEXT_CACHE_VERSION == "comrie_photogate_trials_v4"
+    assert (
+        sc.BEHAVIORAL_CONTEXT_CACHE_VERSION == "comrie_photogate_trials_v5_visit_ends"
+    )
     assert calls["n"] == 1
     assert previous_path.exists()
     assert sc.behavioral_context_cache_path(fake_session).exists()
@@ -347,7 +390,7 @@ def test_cache_entry_without_valid_pump_audit_is_not_trusted(
         )
 
     _, got_experiences, _, hit_cache = sc.load_behavioral_context(
-        fake_session, from_cache=True
+        fake_session, from_cache=True, classify_bouts=_classify
     )
 
     assert not hit_cache
@@ -382,7 +425,7 @@ def test_cache_only_population_reuses_valid_entries_and_writes_no_tables(
     patched, fake_session, tmp_path
 ):
     calls, _ = patched
-    sc.load_behavioral_context(fake_session, from_cache=False)
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
     assert calls["n"] == 1
 
     table_runner.populate_behavioral_context_cache([fake_session], from_cache=True)
@@ -405,7 +448,7 @@ def test_cache_only_population_fails_if_any_session_is_unavailable(monkeypatch):
         },
     ]
 
-    def one_missing(session, *, from_cache, cache_dir=None):
+    def one_missing(session, *, from_cache, cache_dir=None, classify_bouts=None):
         if "20200102" in session["nwb_file_name"]:
             return None, None, None, False
         return (
@@ -423,8 +466,10 @@ def test_cache_only_population_fails_if_any_session_is_unavailable(monkeypatch):
 
 def test_well_visit_times_reads_the_visits_from_the_cache(patched, fake_session):
     calls, _ = patched
-    sc.load_behavioral_context(fake_session, from_cache=False)
-    arrivals, departures = visit_intervals.well_visit_times(fake_session["session_id"])
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
+    arrivals, departures = visit_intervals.well_visit_times(
+        fake_session["session_id"], visit_end=sc.VISIT_END_FINAL_BEAM_BREAK
+    )
     assert calls["n"] == 1  # served from the cache
     assert arrivals.tolist() == [0.0]
     assert departures.tolist() == [2.0]
@@ -433,7 +478,9 @@ def test_well_visit_times_reads_the_visits_from_the_cache(patched, fake_session)
 def test_well_visit_times_refuse_a_missing_entry_and_never_fetch(patched, fake_session):
     calls, cache_dir = patched
     with pytest.raises(FileNotFoundError, match="no session cache entry"):
-        visit_intervals.well_visit_times(fake_session["session_id"])
+        visit_intervals.well_visit_times(
+            fake_session["session_id"], visit_end=sc.VISIT_END_FINAL_BEAM_BREAK
+        )
     assert calls["n"] == 0  # Spyglass was not asked
     assert not any(cache_dir.rglob("*.pkl"))  # and nothing was written
 
@@ -442,7 +489,7 @@ def test_well_visit_times_refuse_an_off_contract_entry_and_leave_it(
     patched, fake_session
 ):
     calls, _ = patched
-    sc.load_behavioral_context(fake_session, from_cache=False)
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
     path = sc.behavioral_context_cache_path(fake_session)
     with path.open("rb") as f:
         entry = pickle.load(f)
@@ -451,7 +498,9 @@ def test_well_visit_times_refuse_an_off_contract_entry_and_leave_it(
         pickle.dump(entry, f)
     written = path.read_bytes()
     with pytest.raises(ValueError, match="off the current behavioral-context"):
-        visit_intervals.well_visit_times(fake_session["session_id"])
+        visit_intervals.well_visit_times(
+            fake_session["session_id"], visit_end=sc.VISIT_END_FINAL_BEAM_BREAK
+        )
     assert calls["n"] == 1  # only the priming call
     assert path.read_bytes() == written  # the entry is not rewritten
 
@@ -463,7 +512,9 @@ def test_cached_port_experiences_read_the_entry_and_refuse_a_miss(
     with pytest.raises(FileNotFoundError, match="no session cache entry"):
         sc.cached_port_experiences(fake_session["session_id"])
     assert calls["n"] == 0 and not any(cache_dir.rglob("*.pkl"))
-    _, experiences, _, _ = sc.load_behavioral_context(fake_session, from_cache=False)
+    _, experiences, _, _ = sc.load_behavioral_context(
+        fake_session, from_cache=False, classify_bouts=_classify
+    )
     pd.testing.assert_frame_equal(
         sc.cached_port_experiences(fake_session["session_id"]), experiences
     )
@@ -474,9 +525,14 @@ def _write_entry(cache_dir, session, payload, departure):
     """A current cache entry under ``cache_dir`` whose one visit ends at ``departure``."""
     trials, experiences, graph = payload
     experiences = experiences.copy()
-    experiences[["departure_time", "first_poke_out_time", "final_poke_out_time"]] = (
-        departure
-    )
+    experiences[
+        [
+            "departure_time",
+            "first_poke_out_time",
+            "final_poke_out_time",
+            "last_nose_poke_out_time",
+        ]
+    ] = departure
     path = sc.behavioral_context_cache_path(session, cache_dir=cache_dir)
     path.parent.mkdir(parents=True, exist_ok=True)
     with open(path, "wb") as f:
@@ -485,6 +541,7 @@ def _write_entry(cache_dir, session, payload, departure):
                 "cache_schema_version": sc.BEHAVIORAL_CONTEXT_CACHE_VERSION,
                 "trials": trials,
                 "port_experiences": experiences,
+                "poke_bouts": _bouts(experiences),
                 "track_graph": graph,
             },
             f,
@@ -503,11 +560,15 @@ def test_each_read_reads_the_folder_it_is_given_and_otherwise_the_default(
     for folder, departure in ((first, 2.0), (second, 3.0), (default, 4.0)):
         _write_entry(folder, fake_session, fake_payload, departure)
 
-    assert visit_intervals.well_visit_times(epoch, cache_dir=first)[1].tolist() == [2.0]
-    assert visit_intervals.well_visit_times(epoch, cache_dir=second)[1].tolist() == [
-        3.0
-    ]
-    assert visit_intervals.well_visit_times(epoch)[1].tolist() == [4.0]
+    assert visit_intervals.well_visit_times(
+        epoch, cache_dir=first, visit_end=sc.VISIT_END_FINAL_BEAM_BREAK
+    )[1].tolist() == [2.0]
+    assert visit_intervals.well_visit_times(
+        epoch, cache_dir=second, visit_end=sc.VISIT_END_FINAL_BEAM_BREAK
+    )[1].tolist() == [3.0]
+    assert visit_intervals.well_visit_times(
+        epoch, visit_end=sc.VISIT_END_FINAL_BEAM_BREAK
+    )[1].tolist() == [4.0]
     departures = sc.cached_port_experiences(epoch, cache_dir=first)["departure_time"]
     assert departures.tolist() == [2.0]
     assert sc.cached_port_experiences(epoch)["departure_time"].tolist() == [4.0]
@@ -538,7 +599,7 @@ def test_the_table_build_leaves_the_default_cache_folder_unchanged(
     monkeypatch.setattr(prepare_cli, "load_contingency", lambda path: None)
     seen = []
 
-    def read_context(session, *, from_cache, cache_dir=None):
+    def read_context(session, *, from_cache, cache_dir=None, classify_bouts=None):
         seen.append(cache_dir)
         return None, None, None, False
 
@@ -559,3 +620,102 @@ def test_the_table_build_leaves_the_default_cache_folder_unchanged(
 
     assert seen == [given.resolve()]
     assert sc.session_cache_dir() == default
+
+
+def test_the_entry_keeps_both_ends_and_the_classified_bouts(patched, fake_session):
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
+    with sc.behavioral_context_cache_path(fake_session).open("rb") as f:
+        entry = pickle.load(f)
+    assert entry["cache_schema_version"] == sc.BEHAVIORAL_CONTEXT_CACHE_VERSION
+    assert {"last_nose_poke_out_time", "n_ignored_bouts"} <= set(
+        entry["port_experiences"].columns
+    )
+    pd.testing.assert_frame_equal(
+        sc.cached_poke_bouts(fake_session["session_id"]), entry["poke_bouts"]
+    )
+
+
+def test_a_fetch_without_the_bout_classifier_writes_nothing(patched, fake_session):
+    with pytest.raises(ValueError, match="pass classify_bouts"):
+        sc.load_behavioral_context(fake_session, from_cache=False)
+    assert not sc.behavioral_context_cache_path(fake_session).exists()
+
+
+def test_an_entry_of_the_previous_version_is_refused_with_rebuild(
+    patched, fake_session, fake_payload
+):
+    """A v4 entry (no visit ends, no bouts) stamped as current is refused by the
+    readers, and the message says to rebuild the cache."""
+    trials, experiences, graph = fake_payload
+    path = sc.behavioral_context_cache_path(fake_session)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for entry, problem in (
+        (
+            {
+                "cache_schema_version": "comrie_photogate_trials_v4",
+                "trials": trials,
+                "port_experiences": experiences,
+                "poke_bouts": _bouts(experiences),
+                "track_graph": graph,
+            },
+            "off the current behavioral-context contract",
+        ),
+        (
+            {
+                "cache_schema_version": sc.BEHAVIORAL_CONTEXT_CACHE_VERSION,
+                "trials": trials,
+                "port_experiences": experiences.drop(
+                    columns=["last_nose_poke_out_time", "n_ignored_bouts"]
+                ),
+                "poke_bouts": _bouts(experiences),
+                "track_graph": graph,
+            },
+            "missing last_nose_poke_out_time, n_ignored_bouts",
+        ),
+        (
+            {
+                "cache_schema_version": sc.BEHAVIORAL_CONTEXT_CACHE_VERSION,
+                "trials": trials,
+                "port_experiences": experiences,
+                "track_graph": graph,
+            },
+            "no classified poke bouts",
+        ),
+        (
+            {
+                "cache_schema_version": sc.BEHAVIORAL_CONTEXT_CACHE_VERSION,
+                "trials": trials,
+                "port_experiences": experiences,
+                "poke_bouts": _bouts(experiences).assign(end_time=1.5),
+                "track_graph": graph,
+            },
+            "disagree with its visits' final_poke_out_time",
+        ),
+    ):
+        with path.open("wb") as f:
+            pickle.dump(entry, f)
+        with pytest.raises(ValueError, match=problem) as refused:
+            sc.cached_port_experiences(fake_session["session_id"])
+        assert "rebuild the behavioral-context cache" in str(refused.value)
+
+
+def test_the_record_names_the_end_and_another_end_reads_stale(patched, fake_session):
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
+    epochs = [fake_session["session_id"]]
+    record = sc.session_cache_record(epochs)
+    assert record["visit_end"] == sc.VISIT_END == "last_nose_poke"
+    assert sc.session_cache_staleness({"session_cache": record}, epochs, "out") is None
+
+    other = sc.session_cache_record(epochs, visit_end=sc.VISIT_END_FINAL_BEAM_BREAK)
+    assert other["sha256"] == record["sha256"]
+    note = sc.session_cache_staleness({"session_cache": other}, epochs, "out")
+    assert note == (
+        "out was made with visits that end at final_beam_break, not at the "
+        "setting's last_nose_poke (session_cache.VISIT_END); rerun it before citing"
+    )
+    unrecorded = {k: v for k, v in record.items() if k != "visit_end"}
+    assert "an unrecorded end" in sc.session_cache_staleness(
+        {"inputs": {"session_cache": unrecorded}}, epochs, "out"
+    )
+    with pytest.raises(ValueError, match="visit_end must be one of"):
+        sc.session_cache_record(epochs, visit_end="first_poke_out")

@@ -85,11 +85,17 @@ def test_a_session_with_stops_and_no_event_returns_its_stops_with_zero_counts(
     env_file = tmp_path / "environment.pkl"
     env_file.write_bytes(pickle.dumps(TrackEnvStub()))
     ports = port_experiences_from_trials(trials, prepend_initial=True)
+    ports = ports.assign(final_poke_out_time=ports["departure_time"])
     monkeypatch.setattr(prepare_data, "read_dot_with_swr_source", lambda path: dot)
     monkeypatch.setattr(
         prepare_data,
         "load_behavioral_context",
-        lambda session, *, from_cache, cache_dir: (trials, ports, graph, True),
+        lambda session, *, from_cache, cache_dir, classify_bouts: (
+            trials,
+            ports,
+            graph,
+            True,
+        ),
     )
     monkeypatch.setattr(prepare_data, "load_conditional_posterior", lambda path: None)
     session = {
@@ -100,7 +106,7 @@ def test_a_session_with_stops_and_no_event_returns_its_stops_with_zero_counts(
         "env_file": env_file,
     }
 
-    tables = prepare_data.build_session_tables(session)
+    tables = prepare_data.build_session_tables(session, visit_end="final_beam_break")
 
     assert tables is not None
     assert len(tables["event_table"]) == 0

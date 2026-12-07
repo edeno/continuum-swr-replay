@@ -24,6 +24,9 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates import assert_qvals_aligned
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
+)
 from continuum_swr_replay.analysis.decode_quality.posterior_analysis import (
     load_conditional_posterior,
 )
@@ -51,6 +54,9 @@ from continuum_swr_replay.analysis.event_tables.stop_table import (
     add_nonlocal_swr_split,
     build_stop_table,
 )
+from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
+    classify_session_bouts,
+)
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS, port_columns
 from continuum_swr_replay.session_cache import load_behavioral_context
 from continuum_swr_replay.tables.session_keys import present_session_columns
@@ -66,12 +72,15 @@ def build_session_tables(
     contingency: pd.DataFrame | None = None,
     *,
     from_cache: bool = False,
+    visit_end: str,
     cache_dir: Path | None = None,
 ) -> dict[str, pd.DataFrame] | None:
     """Run all four builders on one session; return the four frames or ``None``.
 
     The behavioral context is read through :func:`load_behavioral_context`
-    from ``cache_dir`` (default :func:`session_cache_dir`).
+    from ``cache_dir`` (default :func:`session_cache_dir`), and its visits are
+    prepared once, each ending at `visit_end` (``session_cache.VISIT_ENDS``;
+    ``prepare_port_experiences``), for every builder.
 
     Returns ``None`` only when the session cannot be loaded (missing
     trials or track graph). Sessions whose decoder produced no
@@ -108,10 +117,14 @@ def build_session_tables(
     # Behavioral context + track_graph come from Spyglass (slow; the ~3 h/full-run cost),
     # unless served from the per-session cache (--from-cache).
     trials, port_experiences, track_graph, hit_cache = load_behavioral_context(
-        session, from_cache=from_cache, cache_dir=cache_dir
+        session,
+        from_cache=from_cache,
+        cache_dir=cache_dir,
+        classify_bouts=classify_session_bouts,
     )
     if trials is None or port_experiences is None or track_graph is None:
         return None
+    port_experiences = prepare_port_experiences(port_experiences, visit_end=visit_end)
     logging.info(
         "  %s %s: trials/track_graph from %s",
         nwb,

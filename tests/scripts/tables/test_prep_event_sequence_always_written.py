@@ -84,7 +84,7 @@ def _run_prepare(monkeypatch, tmp_path, tables):
     monkeypatch.setattr(
         prepare_cli,
         "_build_all_session_tables",
-        lambda sessions, contingency, *, from_cache, t0, cache_dir: tables,
+        lambda sessions, contingency, *, from_cache, t0, visit_end, cache_dir: tables,
     )
     monkeypatch.setattr(
         prepare_cli,
@@ -106,6 +106,7 @@ def _run_prepare(monkeypatch, tmp_path, tables):
         from_cache=True,
         cache_only=False,
         stop_only=False,
+        visit_end="last_nose_poke",
     )
     prepare_cli.run_prepare_data(args)
 
