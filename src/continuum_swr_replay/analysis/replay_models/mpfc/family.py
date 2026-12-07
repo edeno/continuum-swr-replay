@@ -49,6 +49,7 @@ import argparse
 import collections
 import dataclasses
 import functools
+import hashlib
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -58,19 +59,25 @@ from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.responses import device_limit
-from continuum_swr_replay.data_loaders.epoch_register import read_register
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+    read_register,
+)
 from continuum_swr_replay.decoding.identifiers import (
+    format_epoch_identifier,
     nwb_file_name,
     parse_nwb_filename,
 )
-from continuum_swr_replay.paths import mpfc_series_root
+from continuum_swr_replay.paths import mpfc_series_root, processed_data_dir, table_path
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import record_inputs
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_readings as srd
 from .. import series_runner as rs
@@ -348,8 +355,6 @@ class Inputs:
 def _decode_frame_record(keys: Sequence[tuple]) -> dict:
     """Each epoch's cached decode frame: its file's size and modification time."""
     from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
-    from continuum_swr_replay.paths import processed_data_dir
 
     out = {}
     for key in keys:
@@ -370,7 +375,6 @@ def source_record(keys: Sequence[tuple]) -> dict:
     """The session cache's record of the epochs (``session_cache_record``) and
     each epoch's decode frame file (:func:`_decode_frame_record`)."""
     from continuum_swr_replay import session_cache
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
     ids = [
         format_epoch_identifier(nwb_file_name(k[0], k[1]), k[2], "HPC") for k in keys
@@ -390,11 +394,7 @@ def _tables(cache: dict) -> dict:
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
-    from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
-    from continuum_swr_replay.paths import table_path
     from continuum_swr_replay.tables.io import read_table
-    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
     tables = {}
     for name in ("stop_table", "event_table", "event_arm_table"):
@@ -447,10 +447,6 @@ def real_day_rows(
         The units read (count, a SHA-256 over their sort groups, ids and
         spike times) and the seconds of each step.
     """
-    import hashlib
-
-    import numpy as np
-    import pandas as pd
 
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition import analyzed_time
@@ -461,9 +457,6 @@ def real_day_rows(
     )
     from continuum_swr_replay.data_loaders.spikes import get_pfc_units
     from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
-    from continuum_swr_replay.paths import processed_data_dir
-    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
     seconds = {}
     clock = time.perf_counter()
@@ -569,7 +562,6 @@ def load_inputs() -> Inputs:
     cache, the decode frames) and the cortical sorting (the database, read
     only)."""
     from continuum_swr_replay.data_loaders.spikes import pfc_sorted_nwb_file_names
-    from continuum_swr_replay.paths import table_path
 
     cache: dict = {}  # the tables, read by the first day
     return Inputs(
@@ -1004,23 +996,15 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
 
 
 def _mpfc_models() -> Mapping:
-    from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
-
     return mpfc_models.ALL_MODELS
 
 
 def _mpfc_scenarios() -> Mapping:
-    from continuum_swr_replay.analysis.replay_models.mpfc import (
-        simulation,
-    )
-
-    return simulation.SCENARIOS
+    return sim.SCENARIOS
 
 
 def _mpfc_load_fit(path: Path) -> object:
-    from continuum_swr_replay.analysis.replay_models.mpfc import io as mpfc_io
-
-    return mpfc_io.load_day_fit(path)
+    return mio.load_day_fit(path)
 
 
 #: The mPFC series (the plan's ``family`` ``mpfc``).
