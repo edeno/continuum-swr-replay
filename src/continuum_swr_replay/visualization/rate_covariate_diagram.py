@@ -1,5 +1,6 @@
 """The covariates of the rate series drawn over real visits: panel a of the
-supplement to Figure 4 (``scripts/figures/generate_supp_figure04.py``).
+supplement to Figure 4 (``scripts/figures/generate_supp_figure04.py``;
+:func:`draw_diagram` places it above that figure's summary rows).
 
 The drawing reads the stored cohort rows of a rate series run
 (``<run>/cohorts/<animal>__<kind>.pkl``: per session, the model's in-visit
@@ -1089,3 +1090,20 @@ def figure_axes(
         )
         y += h + gap_in
     return axes
+
+
+def draw_diagram(
+    fig: Figure,
+    stretch: Stretch,
+    behavior: Behavior,
+    top_in: float,
+    left_in: float,
+    width_in: float,
+) -> list[Axes]:
+    """Panel a in the room above the summary rows; its axes.
+
+    ``top_in``, ``left_in`` and ``width_in`` are :func:`figure_axes`'s: the
+    figure's script owns the panel's place."""
+    axes = figure_axes(fig, top_in, left_in, width_in)
+    draw_stretch(axes, stretch, behavior)
+    return list(axes.values())

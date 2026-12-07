@@ -274,15 +274,6 @@ def read_inputs(run_dir: Path, heldout: Path) -> dict[str, pd.DataFrame]:
     return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
 
 
-def draw_diagram(
-    fig: Figure, stretch: diagram.Stretch, behavior: diagram.Behavior
-) -> list[Axes]:
-    """Panel a in the room above the summary rows; its axes."""
-    axes = diagram.figure_axes(fig, DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH)
-    diagram.draw_stretch(axes, stretch, behavior)
-    return list(axes.values())
-
-
 DRAW = {
     "reward": draw_reward,
     "arrival": draw_arrival,
@@ -330,7 +321,9 @@ def generate_figure(
     )
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
-    first = draw_diagram(fig, stretch, behavior)
+    first = diagram.draw_diagram(
+        fig, stretch, behavior, DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH
+    )
     fit_full_width(fig)
     letter_panels(fig, axes, LAYOUT, first=[first])
     draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
