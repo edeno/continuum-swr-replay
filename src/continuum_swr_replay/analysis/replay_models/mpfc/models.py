@@ -118,9 +118,13 @@ __all__ = [
     "OwnHistoryTerm",
     "START_LOG_PENALTY",
     "STEP_TOLERANCE",
+    "STORED_TRANSFORM_ATOL",
     "TERMS",
     "VARIANTS",
     "WELL_COLUMNS",
+    "check_orthonormal",
+    "check_zero_at",
+    "checked_eigenbasis",
     "checked_transform",
     "default_settings",
     "kernel_basis",
@@ -184,6 +188,12 @@ OWN_N_BASIS = 10
 #: The own history's grid (s): the lags of the rows, 2 to 148 ms (the curve
 #: is zero at 150 ms by construction).
 OWN_GRID_S: np.ndarray = np.round(np.arange(1, 75) * 0.002, 10)
+#: How far a stored transform given to a design may be from what it must
+#: satisfy (orthonormal columns, a curve zero where its constraint makes it
+#: zero, a penalty diagonal in the stored eigenvalues; the last relative to
+#: the largest eigenvalue). A transform read back is the stored one exactly,
+#: so this allows only the rounding of the checks' own products.
+STORED_TRANSFORM_ATOL = 1e-8
 #: How far the row steps of a day may differ from their median (relative):
 #: the own history's lags are counted in rows of one length.
 STEP_TOLERANCE = 0.01
@@ -205,19 +215,108 @@ def checked_transform(
     value: np.ndarray, shape: tuple[int, ...], what: str
 ) -> np.ndarray:
     """A stored transform given to a design, as a float array of the shape the
-    design needs.
+    design needs: a copy that cannot be written, so the design does not share
+    the caller's array.
 
     Raises
     ------
     ValueError
         If its shape is not ``shape``; the message names ``what``.
     """
-    array = np.asarray(value, dtype=float)
+    array = np.array(value, dtype=float)
     if array.shape != shape:
         raise ValueError(
             f"the stored transform of {what} has shape {array.shape}, not {shape}"
         )
+    array.setflags(write=False)
     return array
+
+
+def check_orthonormal(Z: np.ndarray, what: str) -> None:
+    """Refuse a stored transform whose columns are not orthonormal.
+
+    Raises
+    ------
+    ValueError
+        If ``Z' Z`` differs from the identity by more than
+        :data:`STORED_TRANSFORM_ATOL`; the message names ``what``.
+    """
+    if not np.allclose(Z.T @ Z, np.eye(Z.shape[1]), rtol=0, atol=STORED_TRANSFORM_ATOL):
+        raise ValueError(f"the stored transform of {what} is not orthonormal")
+
+
+def check_zero_at(values: np.ndarray, what: str, where: str) -> None:
+    """Refuse a stored constraint whose curve is not zero where the constraint
+    makes it zero: ``values`` is the basis there times the constraint.
+
+    Raises
+    ------
+    ValueError
+        If an entry exceeds :data:`STORED_TRANSFORM_ATOL`; the message names
+        ``what`` and ``where``.
+    """
+    if np.max(np.abs(values), initial=0.0) > STORED_TRANSFORM_ATOL:
+        raise ValueError(f"the stored transform of {what} is not zero at {where}")
+
+
+def checked_eigenbasis(
+    Z: np.ndarray, eigenvalues: np.ndarray, penalty: np.ndarray, what: str
+) -> int:
+    """Check that a stored transform and the stored eigenvalues belong to a
+    penalty, and give its null space's dimension.
+
+    The penalty of a curve built with a stored transform is the stored
+    eigenvalues' diagonal, so a transform that is transposed, scaled, or
+    paired with another curve's eigenvalues would give columns whose penalty
+    is not theirs. This check refuses it.
+
+    Parameters
+    ----------
+    Z : np.ndarray, shape (n, q)
+        The stored transform (a curve's rotation ``V``, ``n = q``; the own
+        history's constraint).
+    eigenvalues : np.ndarray, shape (q,)
+    penalty : np.ndarray, shape (n, n)
+        The penalty before the transform.
+    what : str
+        The term's name, for the messages.
+
+    Returns
+    -------
+    int
+        The number of zero eigenvalues (at least 1).
+
+    Raises
+    ------
+    ValueError
+        If the columns are not orthonormal; if the eigenvalues are not zero
+        on a null space that comes first (at least one) and positive after it;
+        if ``Z' penalty Z`` is not the eigenvalues' diagonal within
+        :data:`STORED_TRANSFORM_ATOL` relative to the largest eigenvalue.
+    """
+    check_orthonormal(Z, what)
+    n_null = int(np.sum(eigenvalues == 0.0))
+    if (
+        n_null == 0
+        or np.any(eigenvalues[:n_null] != 0.0)
+        or np.any(eigenvalues[n_null:] <= 0.0)
+    ):
+        raise ValueError(
+            f"the stored eigenvalues of {what} are not zero on a null space "
+            "that comes first and positive after it"
+        )
+    scale = max(1.0, float(eigenvalues.max()))
+    if not np.allclose(
+        Z.T @ penalty @ Z,
+        np.diag(eigenvalues),
+        rtol=0,
+        atol=STORED_TRANSFORM_ATOL * scale,
+    ):
+        raise ValueError(
+            f"the stored transform of {what} does not diagonalize its penalty "
+            "to the stored eigenvalues"
+        )
+    return n_null
 
 
 def kernel_basis(
@@ -246,7 +345,8 @@ def kernel_basis(
     Raises
     ------
     ValueError
-        If ``constraint`` is not of the shape above.
+        If ``constraint`` is not of the shape above, is not orthonormal, or
+        does not make the kernel zero at both ends.
     """
     h = KERNEL_HALF_WIDTH_S
     basis = PSplineBasis.from_spacing(-h, h, KERNEL_KNOT_SPACING_S)
@@ -257,6 +357,12 @@ def kernel_basis(
     else:
         Z = checked_transform(
             constraint, (basis.n_basis, basis.n_basis - 2), "the kernel constraint"
+        )
+        check_orthonormal(Z, "the kernel constraint")
+        check_zero_at(
+            basis.design(np.array([-h, h])) @ Z,
+            "the kernel constraint",
+            "the kernel's ends",
         )
     return basis, Z, Z.T @ difference_penalty(basis.n_basis, 2) @ Z
 
@@ -323,7 +429,9 @@ def own_basis(
     Raises
     ------
     ValueError
-        If ``stored`` is not of the shapes above.
+        If ``stored`` is not of the shapes above, the constraint is not zero
+        at the largest lag, or it does not diagonalize the penalty to the
+        stored eigenvalues (:func:`checked_eigenbasis`).
     """
     c = OWN_AXIS_CONSTANT_S
     lo, hi = np.log(0.002 + c), np.log(OWN_MAX_LAG_S + c)
@@ -332,6 +440,8 @@ def own_basis(
         what = OwnHistoryTerm().name
         Z = checked_transform(stored[0], (OWN_N_BASIS, OWN_N_BASIS - 1), what)
         eigenvalues = checked_transform(stored[1], (OWN_N_BASIS - 1,), what)
+        check_zero_at(basis.design(np.array([float(hi)])) @ Z, what, "the largest lag")
+        checked_eigenbasis(Z, eigenvalues, difference_penalty(OWN_N_BASIS, 2), what)
         return basis, Z, np.diag(eigenvalues)
     Z0 = point_constraint(basis, float(hi))
     V, eigenvalues, _ = penalty_eigenbasis(

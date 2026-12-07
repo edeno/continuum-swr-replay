@@ -140,13 +140,14 @@ def test_a_rotated_transform_is_taken_and_reads_its_coefficients_the_same(prepar
     default = mpfc_design.build_day_design("joint", prepared)
     t = mpfc_design.design_transforms(default)
     # the kernel constraint's free columns rotated; a curve's rotation with a
-    # column's sign flipped; the own constraint rotated
+    # column's sign flipped; the own constraint's odd columns' signs flipped
+    # (its penalty stays diagonal in the stored eigenvalues)
     R_kernel = _orthogonal(t.kernel.shape[1], seed=1)
     curve = sorted(t.curves)[0]
     V, eigenvalues = t.curves[curve]
     flip = np.ones(V.shape[1])
     flip[1] = -1.0
-    R_own = _orthogonal(t.own[0].shape[1], seed=2)
+    R_own = np.diag(np.where(np.arange(t.own[0].shape[1]) % 2, -1.0, 1.0))
     given = mpfc_design.DayTransforms(
         base=t.base,
         kernel=t.kernel @ R_kernel,
@@ -231,6 +232,8 @@ def test_a_wrong_or_unknown_transform_is_refused_by_name(prepared):
         mpfc_design.build_day_design(
             "joint", prepared, transforms=_with(t, kernel=None)
         )
+    with pytest.raises(ValueError, match=r"no constraint of h\(own_spikes\)"):
+        mpfc_design.build_day_design("joint", prepared, transforms=_with(t, own=None))
     # a transform of a piece the model does not have is refused
     b0 = mpfc_design.design_transforms(mpfc_design.build_day_design("B0", prepared))
     with pytest.raises(ValueError, match="kernel"):
@@ -244,23 +247,32 @@ def test_a_wrong_or_unknown_transform_is_refused_by_name(prepared):
 
 
 def test_a_rotated_base_constraint_is_taken_by_the_shared_builder(prepared):
-    """The clock curves' sum-to-zero constraint is the shared fitter's: given
-    rotated within its space, the curve's columns are the default ones in
-    that basis (``B Z R V`` for ``B Z V``), so it was taken, not computed."""
+    """The clock curves' sum-to-zero constraint is the shared fitter's. Given
+    rotated within its space (``Z R``) with the rotation that belongs to it
+    (``R' V``), the curve's columns are the default ones (``B Z R R' V``).
+    The rotated constraint with the default's rotation is refused, because the
+    penalty in the rotated basis is not diagonal in it: so the constraint was
+    taken, not computed."""
     default = mpfc_design.build_day_design("B6", prepared)
     t = mpfc_design.design_transforms(default)
     curve = next(iter(default.rotations))
     cols, V = default.rotations[curve]
+    eigenvalues = t.curves[curve][1]
     Z = np.array(t.base[curve]["constraint"], float)
     R = _orthogonal(Z.shape[1], seed=3)
     base = {**t.base, curve: {**t.base[curve], "constraint": (Z @ R).tolist()}}
-    d = mpfc_design.build_day_design("B6", prepared, transforms=_with(t, base=base))
-    np.testing.assert_allclose(
-        d.X[:, cols], default.X[:, cols] @ V.T @ R @ V, rtol=0, atol=1e-10
-    )
+    given = _with(t, base=base, curves={**t.curves, curve: (R.T @ V, eigenvalues)})
+    d = mpfc_design.build_day_design("B6", prepared, transforms=given)
+    np.testing.assert_allclose(d.X[:, cols], default.X[:, cols], rtol=0, atol=1e-10)
+    np.testing.assert_array_equal(d.rotations[curve][1], R.T @ V)
     other = np.setdiff1d(np.arange(default.X.shape[1]), cols)
     np.testing.assert_array_equal(d.X[:, other], default.X[:, other])
-    assert not np.allclose(d.X[:, cols], default.X[:, cols], atol=1e-6)
+    with pytest.raises(ValueError, match="does not diagonalize"):
+        mpfc_design.build_day_design("B6", prepared, transforms=_with(t, base=base))
+    with pytest.raises(ValueError, match="does not diagonalize"):
+        mpfc_design.build_day_design(
+            "B6", prepared, transforms=_with(given, base=t.base)
+        )
     # the day's cache does not hand the rotated curve to a later default build
     again = mpfc_design.build_day_design("B6", prepared)
     np.testing.assert_array_equal(again.X, default.X)
@@ -273,3 +285,99 @@ def test_transforms_without_a_curve_s_base_constraint_are_refused(prepared):
     base = {k: v for k, v in t.base.items() if k != curve}
     with pytest.raises(ValueError, match=re.escape(curve)):
         mpfc_design.build_day_design("B6", prepared, transforms=_with(t, base=base))
+
+
+def test_a_transform_that_is_not_its_penalty_s_is_refused(prepared):
+    """A given transform of the right shape that does not belong to the
+    design (transposed, scaled, paired with other eigenvalues, not zero where
+    the constraint makes the curve zero) is refused: the penalty is taken
+    from the stored eigenvalues, so it would not be the columns' penalty."""
+    d = mpfc_design.build_day_design("joint", prepared)
+    t = mpfc_design.design_transforms(d)
+    curve = sorted(t.curves)[0]
+    V, eigenvalues = t.curves[curve]
+    Z_own, eig_own = t.own
+    swapped = eigenvalues.copy()
+    swapped[[0, 1]] = swapped[[1, 0]]
+    V_swapped = V.copy()
+    V_swapped[:, [0, 1]] = V_swapped[:, [1, 0]]
+    q_kernel = t.kernel.shape[1]
+    cases = {
+        "a transposed rotation": (
+            _with(t, curves={**t.curves, curve: (V.T, eigenvalues)}),
+            "does not diagonalize",
+        ),
+        "a scaled rotation": (
+            _with(t, curves={**t.curves, curve: (3.0 * V, eigenvalues)}),
+            "not orthonormal",
+        ),
+        "no zero eigenvalue": (
+            _with(t, curves={**t.curves, curve: (V, eigenvalues + 1.0)}),
+            "null space",
+        ),
+        "the null space not first": (
+            _with(t, curves={**t.curves, curve: (V_swapped, swapped)}),
+            "null space",
+        ),
+        "other eigenvalues": (
+            _with(t, curves={**t.curves, curve: (V, 2.0 * eigenvalues)}),
+            "does not diagonalize",
+        ),
+        "a kernel constraint not zero at the ends": (
+            _with(t, kernel=np.eye(t.kernel.shape[0])[:, :q_kernel]),
+            "not zero at the kernel's ends",
+        ),
+        "a scaled kernel constraint": (
+            _with(t, kernel=2.0 * t.kernel),
+            "not orthonormal",
+        ),
+        "an own constraint rotated against its eigenvalues": (
+            _with(t, own=(Z_own @ _orthogonal(Z_own.shape[1], seed=2), eig_own)),
+            "does not diagonalize",
+        ),
+        "an own constraint not zero at the largest lag": (
+            _with(t, own=(np.eye(Z_own.shape[0])[:, 1:], eig_own)),
+            "not zero at the largest lag",
+        ),
+    }
+    for what, (given, message) in cases.items():
+        with pytest.raises(ValueError, match=message):
+            mpfc_design.build_day_design("joint", prepared, transforms=given)
+            pytest.fail(f"{what} was accepted")
+    with pytest.raises(ValueError, match="not zero at the largest lag"):
+        prepared.own_history(np.eye(Z_own.shape[0])[:, 1:])
+
+
+def test_a_design_does_not_share_the_given_arrays(prepared):
+    d = mpfc_design.build_day_design("joint", prepared)
+    t = mpfc_design.design_transforms(d)
+    given = mpfc_design.DayTransforms(
+        base=t.base,
+        kernel=t.kernel.copy(),
+        curves={k: (V.copy(), e.copy()) for k, (V, e) in t.curves.items()},
+        own=(t.own[0].copy(), t.own[1].copy()),
+    )
+    built = mpfc_design.build_day_design("joint", prepared, transforms=given)
+    assert not np.shares_memory(built.kernel_constraint, given.kernel)
+    assert not np.shares_memory(built.own_constraint, given.own[0])
+    for name, (V, _) in given.curves.items():
+        assert not np.shares_memory(built.rotations[name][1], V)
+        assert not built.rotations[name][1].flags.writeable
+    assert not built.kernel_constraint.flags.writeable
+
+
+def test_rows_built_once_keep_each_kernel_constraint_s_columns(prepared):
+    """One ``RowsAt`` is read by several designs: a kernel built with one
+    constraint is not handed to a design with another."""
+    default = mpfc_design.build_day_design("joint", prepared)
+    t = mpfc_design.design_transforms(default)
+    R = _orthogonal(t.kernel.shape[1], seed=5)
+    rotated = mpfc_design.build_day_design(
+        "joint", prepared, transforms=_with(t, kernel=t.kernel @ R)
+    )
+    at = mpfc_design.RowsAt(prepared, prepared.rows)
+    first = mpfc_design.design_at(default, prepared, at)
+    second = mpfc_design.design_at(rotated, prepared, at)
+    np.testing.assert_allclose(first, default.X, rtol=0, atol=1e-12)
+    np.testing.assert_allclose(second, rotated.X, rtol=0, atol=1e-12)
+    assert not np.allclose(first, second, atol=1e-6)

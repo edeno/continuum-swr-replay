@@ -834,10 +834,15 @@ constraint (`models.own_basis`). `design.design_transforms(design)` returns them
 `design.DayTransforms` (a curve's rotation with its penalty's eigenvalues, read from its blocks; the
 design records the kernel and own constraints it was built with, `DayDesign.kernel_constraint` and
 `own_constraint`), and `build_day_design(model, prepared, transforms=...)` takes them in place of
-computing them, after checking each one's shape and that the design has its piece, so a design built
+computing them, after checking that the design has each one's piece and that each belongs to it (its
+shape; orthonormal columns; a kernel zero at its ends and an own history zero at its largest lag; a
+rotation or own constraint that makes its penalty the stored eigenvalues' diagonal, the null space
+first, within `models.STORED_TRANSFORM_ATOL`), so a design built
 again is in the basis of the stored coefficients
 ([the stored-fits design](design/2026-12-06-stored-fits-without-pickles.md)). Each cell's own columns
-are then `PreparedDay.own_history(design.own_constraint)`'s. Without `transforms` the design is built
+are then `PreparedDay.own_history(design.own_constraint)`'s: the fit, the checks and the held-out
+comparison still call `own_history()` with no constraint, which is right only for a design built
+without `transforms`, and they change with the reader of stored fits. Without `transforms` the design is built
 as before. A fourth is the shared fitter's: the sum-to-zero constraint of each clock curve (from the
 day's rows), with which a curve's rotation fixes the basis (the columns are `B Z V`). It is carried as
 `DayTransforms.base`, the pooled design's `basis_record()` as it is, and given to

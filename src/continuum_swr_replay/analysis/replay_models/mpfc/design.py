@@ -84,6 +84,9 @@ from .models import (
     KernelTerm,
     MpfcModel,
     OwnHistoryTerm,
+    check_orthonormal,
+    check_zero_at,
+    checked_eigenbasis,
     checked_transform,
     default_settings,
     kernel_basis,
@@ -531,10 +534,14 @@ class OwnHistory:
         Raises
         ------
         ValueError
-            If ``constraint`` is not of the constraint's shape.
+            If ``constraint`` is not of the constraint's shape, is not
+            orthonormal, or is not zero at the largest lag.
         """
         basis, Z, _ = own_basis()
-        Z = checked_transform(constraint, Z.shape, OwnHistoryTerm().name)
+        what = OwnHistoryTerm().name
+        Z = checked_transform(constraint, Z.shape, what)
+        check_orthonormal(Z, what)
+        check_zero_at(basis.design(np.array([basis.hi])) @ Z, what, "the largest lag")
         out = copy.copy(self)
         out.G = _own_filter(basis, Z, self.n_lags, self.step)
         return out
@@ -1084,9 +1091,10 @@ def build_day_design(
     Raises
     ------
     ValueError
-        If a transform given is of the wrong shape, is of a piece the design
-        does not have, or one the design needs is not given; the message
-        names the piece.
+        If a transform given is of the wrong shape, does not belong to its
+        piece (``models.checked_eigenbasis``, ``check_orthonormal``,
+        ``check_zero_at``), is of a piece the design does not have, or one the
+        design needs is not given; the message names the piece.
     """
     spec = model_of(model)
     settings = prepared.settings
@@ -1183,7 +1191,7 @@ def build_day_design(
                 V_given, eigenvalues_given = transforms.curves[term.name]
                 V = checked_transform(V_given, (q, q), term.name)
                 eigenvalues = checked_transform(eigenvalues_given, (q,), term.name)
-                n_null = int(np.sum(eigenvalues == 0.0))
+                n_null = checked_eigenbasis(V, eigenvalues, block.S, term.name)
                 curves_used.add(term.name)
             else:
                 V, eigenvalues, n_null = penalty_eigenbasis(block.S)
