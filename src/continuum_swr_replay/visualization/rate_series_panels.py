@@ -5,7 +5,13 @@ the kinds one figure (2026-12-06). The rate panels
 that no main figure draws now (the model's leaving curve, the reward on
 earlier visits, the drift over the session, the held-out gains:
 :func:`draw_leaving`, :func:`draw_reward_history`, :func:`draw_drift`,
-:func:`draw_heldout`) are the supplement's third page, S4m to p.
+:func:`draw_heldout`) are the supplement's third page, S4m to p. The
+supplement's first page draws its panels b to i here too: the reward effect
+and the arrival curves (:func:`draw_reward`, :func:`draw_arrival`), the value
+and the uncertainty (:func:`draw_value`, :func:`draw_uncertainty`), the rule
+change and the stay in a patch (:func:`draw_rule_change`,
+:func:`draw_patch_stay`), the wells (:func:`draw_well_levels`) and the
+variants' held-out gains (:func:`draw_variants_heldout`).
 
 Nothing is fitted here: every curve, band, value and interval is a row of the
 run's ``summaries/`` tables (``read_rate_series.py summarize``), read by
@@ -27,10 +33,12 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
+from matplotlib.transforms import ScaledTranslation
 
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     HELDOUT_TERMS,
+    SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
@@ -69,6 +77,8 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     draw_curve,
     draw_term_gains,
     draw_value_cell,
+    draw_values,
+    not_in_run,
     observed_axis,
     over_animals,
     planned_animals,
@@ -77,6 +87,9 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     set_title,
     share_left_y_axis,
     state_key_handles,
+    two_line_groups,
+    value_group_ticks,
+    values_over_animals,
     visit_time_axis,
 )
 
@@ -728,3 +741,128 @@ def draw_heldout(
         heldout_animals(tables),
     )
     set_title(ax, HELDOUT_TITLES["rate"])
+
+
+# --- The supplement S4's first page: panels b to i ------------------------
+
+VALUE_ONLY = "Q-value"
+"""The value-only model, whose value panel d draws."""
+
+
+UNCERTAINTY_MODEL = "joint:unc"
+"""The joint model with the uncertainty slope (``rate.models.VARIANTS``),
+whose uncertainty panel e draws."""
+
+
+RULE_CHANGE = "count_effect_curves_trials_since_block_change"
+PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
+
+
+#: The lowest ratio of the reward and arrival panels' axes: the arrival
+#: panel's SWR curve falls far below it in the first moments of a visit, where
+#: it is marked at the axis' edge.
+ARRIVAL_FLOOR = 1e-3
+
+
+REWARD_TITLE_RAISE_PT = 1.0
+"""How far up (pt) panel b's title moves, above its axis' top tick label."""
+
+
+def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The reward effect curve of each kind on the arrival panel's time axis,
+    a decade axis from the mean curves, and under the x axis where each kind's curve
+    rests on events of that kind with and without reward in every animal
+    (``mark_support``: at least one event in each reward state, ``rew`` 1 and
+    ``rew`` 0, in each animal at the point's cell)."""
+    draw_both_kinds(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+    visit_time_axis(ax, "arrival")
+    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
+    mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
+    set_title(ax, "Reward on this visit, model\n(rewarded over unrewarded)")
+    # wider than its axes: above the axis' top tick label
+    ax.title.set_transform(
+        ax.title.get_transform()
+        + ScaledTranslation(0, REWARD_TITLE_RAISE_PT / 72, ax.figure.dpi_scale_trans)
+    )
+
+
+def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The arrival curve of each kind, on a decade axis from the mean curves
+    (not below :data:`ARRIVAL_FLOOR`)."""
+    draw_both_kinds(ax, tables, "clock_curves", "point", term=rate_models.ARRIVAL_TERM)
+    visit_time_axis(ax, "arrival")
+    decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
+    set_title(ax, "Time course of a visit\n(model)")
+
+
+def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    draw_value_cell(
+        ax, tables, rate_models.VALUE, VALUE_ONLY, (0.82, 1.12, [0.85, 0.9, 1, 1.1]), "rate",
+        "Value\n(value-only model)", scale="per_visit_sd",
+        ylabel="Rate ratio\nper SD of value",
+    )  # fmt: skip
+
+
+def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel e: the uncertainty slope of :data:`UNCERTAINTY_MODEL`; without
+    its values (a run made before 2026-12-03), the axes, the groups and the
+    title with a note in place of the dots."""
+    if values_over_animals(UNCERTAINTY_MODEL) in tables:
+        draw_values(
+            ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL
+        )
+    else:
+        value_group_ticks(ax)
+        not_in_run(ax, f"no {UNCERTAINTY_MODEL} fit")
+    two_line_groups(ax)
+    ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
+    set_title(ax, "Uncertainty\n(joint model with it)")
+
+
+def draw_rule_change(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change")
+    ax.set_xlabel("Trials since a rule change")
+    ratio_axis(ax, 0.5, 2, [0.5, 0.75, 1, 1.5, 2])
+    set_title(ax, "After a rule change")
+
+
+def draw_patch_stay(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    draw_both_kinds(ax, tables, PATCH_STAY, "visits_since_patch_entry")
+    ax.set_xlabel("Visits since a patch switch")
+    ratio_axis(ax, 0.4, 2.2, [0.5, 0.75, 1, 1.5, 2])
+    set_title(ax, "During a stay in a patch")
+
+
+def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    draw_wells(ax, tables, JOINT)
+    ratio_axis(ax, 0.7, 1.5, [0.75, 1, 1.25], "Rate ratio\nvs mean of the wells")
+    set_title(ax, "Wells")
+
+
+#: The rotation of panel i's term labels (deg): three labels side by side do
+#: not fit the cell's width, and at a steeper slant the longest label makes
+#: the page taller than the journal's limit.
+TERM_ROTATION = 20
+
+
+def draw_variants_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel i: each variant's held-out gain against ``joint``
+    (``SUPPLEMENT_HELDOUT_TERMS``), No SWR then SWR, a dot per animal and
+    the mean over the animals with its interval, on panel p's axis; a
+    variant with no gain stored is an empty entry with its label."""
+    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
+    stored = set(gains["comparison"])
+    draw_term_gains(
+        ax, gains, summary,
+        tuple((label, c if c in stored else ()) for label, c in SUPPLEMENT_HELDOUT_TERMS),
+        heldout_animals(tables),
+    )  # fmt: skip
+    # each label on one line, slanted from its tick, so that none runs into
+    # the next (as the content supplement's panel of every term)
+    ax.set_xticklabels(
+        [label for label, _ in SUPPLEMENT_HELDOUT_TERMS], rotation=TERM_ROTATION,
+        ha="right", rotation_mode="anchor",
+    )  # fmt: skip
+    if not stored:
+        not_in_run(ax, "no variant scored")
+    set_title(ax, "Variants against\nthe joint model")
