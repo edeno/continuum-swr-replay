@@ -782,12 +782,14 @@ class PreparedDay:
         """The cells' own history on the kept rows, read from their counts on
         the rows and the lead-in bins, made once; with a stored own
         constraint (``DayDesign.own_constraint``), that history with it
-        (:meth:`OwnHistory.with_constraint`)."""
+        (:meth:`OwnHistory.with_constraint`); one equal to the computed
+        constraint, or None (a design made before the constraint was
+        recorded), gives the day's own history itself."""
         if self.own is None:
             self.own = OwnHistory(
                 self.rows, self.counts, self.lead_in, self.lead_in_counts
             )
-        if constraint is None:
+        if constraint is None or np.array_equal(constraint, own_basis()[1]):
             return self.own
         return self.own.with_constraint(constraint)
 

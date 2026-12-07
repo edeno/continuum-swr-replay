@@ -17,8 +17,16 @@ import re
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.replay_models.mpfc import checks as mpfc_checks
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    comparison as mpfc_comparison,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    mgcv_comparison,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
@@ -381,3 +389,55 @@ def test_rows_built_once_keep_each_kernel_constraint_s_columns(prepared):
     np.testing.assert_allclose(first, default.X, rtol=0, atol=1e-12)
     np.testing.assert_allclose(second, rotated.X, rtol=0, atol=1e-12)
     assert not np.allclose(first, second, atol=1e-6)
+
+
+def test_a_fit_s_readers_take_the_own_columns_of_its_design_s_constraint(prepared):
+    """A fit whose design was built with a stored own constraint is read with
+    that constraint: the same fit written in another basis of the own history
+    (the constraint's odd columns' signs flipped, the coefficients with them)
+    gives the same expected counts and linear predictor. Read with the
+    computed constraint it would not."""
+    fit = mpfc_fit.fit_day("B6", prepared)
+    d = fit.design
+    t = mpfc_design.design_transforms(d)
+    flip = np.where(np.arange(d.n_own) % 2, -1.0, 1.0)
+    rotated = mpfc_design.build_day_design(
+        "B6", prepared, transforms=_with(t, own=(t.own[0] * flip, t.own[1]))
+    )
+    np.testing.assert_array_equal(rotated.X, d.X)
+    beta = fit.beta.copy()
+    beta[:, d.n_shared :] *= flip
+    other = dataclasses.replace(fit, design=rotated, beta=beta)
+    assert prepared.own_history(d.own_constraint) is prepared.own_history()
+    for b in range(fit.cell_ids.size):
+        mu, in_fit = mpfc_checks.expected_counts(fit, prepared, b)
+        mu_other, in_fit_other = mpfc_checks.expected_counts(other, prepared, b)
+        np.testing.assert_array_equal(in_fit, in_fit_other)
+        np.testing.assert_allclose(mu_other, mu, rtol=1e-12, atol=0)
+        # the misreading the design's constraint prevents
+        wrong = d.X @ beta[b, : d.n_shared] + prepared.offset
+        wrong = np.exp(
+            wrong + prepared.own_history().columns(b) @ beta[b, d.n_shared :]
+        )
+        assert np.nanmax(np.abs(wrong[in_fit] / mu[in_fit] - 1.0)) > 1e-6
+    np.testing.assert_allclose(
+        mgcv_comparison.linear_predictor(other, prepared),
+        mgcv_comparison.linear_predictor(fit, prepared),
+        rtol=0,
+        atol=1e-12,
+    )
+
+
+def test_held_out_own_columns_follow_the_training_design_s_constraint(prepared):
+    held = np.zeros(len(prepared.rows), dtype=bool)
+    held[: len(held) // 3] = True
+    window = np.ones(len(prepared.rows), dtype=bool)
+    fold = mpfc_comparison._HeldOut(prepared, prepared, held, window)
+    _, Z, _ = mpfc_models.own_basis()
+    flip = np.where(np.arange(Z.shape[1]) % 2, -1.0, 1.0)
+    default = fold.own_columns(0)
+    assert fold.own_columns(0, Z) is default
+    np.testing.assert_allclose(
+        fold.own_columns(0, Z * flip), default * flip, rtol=0, atol=1e-12
+    )
+    assert fold.own_columns(0) is default

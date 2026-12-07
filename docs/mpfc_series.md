@@ -840,9 +840,9 @@ rotation or own constraint that makes its penalty the stored eigenvalues' diagon
 first, within `models.STORED_TRANSFORM_ATOL`), so a design built
 again is in the basis of the stored coefficients
 ([the stored-fits design](design/2026-12-06-stored-fits-without-pickles.md)). Each cell's own columns
-are then `PreparedDay.own_history(design.own_constraint)`'s: the fit, the checks and the held-out
-comparison still call `own_history()` with no constraint, which is right only for a design built
-without `transforms`, and they change with the reader of stored fits. Without `transforms` the design is built
+are then `PreparedDay.own_history(design.own_constraint)`'s, which the fit, the checks, the held-out
+comparison and the mgcv comparison call (the computed constraint, or a design made before the
+constraint was recorded, gives the day's own history itself, so a fit without `transforms` is unchanged). Without `transforms` the design is built
 as before. A fourth is the shared fitter's: the sum-to-zero constraint of each clock curve (from the
 day's rows), with which a curve's rotation fixes the basis (the columns are `B Z V`). It is carried as
 `DayTransforms.base`, the pooled design's `basis_record()` as it is, and given to

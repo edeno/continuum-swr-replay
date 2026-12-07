@@ -692,7 +692,7 @@ def fit_day(
         why_not_fitted[int(cell_ids[b])] = NO_SPIKE
         status[b] = newton.NO_FINITE_MAXIMUM
     fitted = np.flatnonzero(~no_spike)
-    own = prepared.own_history() if design.n_own else None
+    own = prepared.own_history(design.own_constraint) if design.n_own else None
     if own is not None:
         zero = own.zero_on_every_row() & ~no_spike
         for b in np.flatnonzero(zero):

@@ -469,7 +469,8 @@ def expected_counts(
     beta[silent] = 0.0
     eta = d.X @ beta[: d.n_shared] + prepared.offset
     if d.n_own:
-        eta = eta + prepared.own_history().columns(b) @ beta[d.n_shared :]
+        own = prepared.own_history(d.own_constraint)
+        eta = eta + own.columns(b) @ beta[d.n_shared :]
     mu[in_fit] = np.exp(eta[in_fit])
     return mu, in_fit
 
@@ -752,7 +753,7 @@ def day_checks(
     visit = prepared.unit.astype(np.int64)
     states = _states(rows)
     shared = day_axes(fit, prepared)
-    own = prepared.own_history()
+    own = prepared.own_history(fit.design.own_constraint)
     own_in_model = mpfc_models.OWN_KEY in fit.design.term_columns
     kernel_axes = [a for a in shared if a.name.startswith("lag_") and a.in_model]
     labels = ["/".join(s) for s in prepared.sessions]
