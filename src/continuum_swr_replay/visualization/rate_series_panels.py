@@ -4,7 +4,7 @@ from 2026-12-04 until the lead gave each respect in which the text compares
 the kinds one figure (2026-12-06). The rate panels
 that no main figure draws now (the model's leaving curve, the reward on
 earlier visits, the drift over the session, the held-out gains:
-:func:`draw_leaving`, :func:`draw_reward_history`, :func:`draw_drift`,
+:func:`draw_leaving` (S4m: :func:`draw_leaving_before`), :func:`draw_reward_history`, :func:`draw_drift`,
 :func:`draw_heldout`) are the supplement's third page, S4m to p. The
 supplement's first page draws its panels b to i here too: the reward effect
 and the arrival curves (:func:`draw_reward`, :func:`draw_arrival`), the value
@@ -585,6 +585,12 @@ def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     visit_time_axis(ax, "leaving")
     decade_ratio_axis(ax)
     set_title(ax, "Model")
+
+
+def draw_leaving_before(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """:func:`draw_leaving` under the title of S4m, "Before leaving, model"."""
+    draw_leaving(ax, tables)
+    set_title(ax, "Before leaving, model")
 
 
 def draw_reward_history(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:

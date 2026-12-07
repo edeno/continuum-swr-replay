@@ -2543,3 +2543,21 @@ tables and calls the readers) and `main`. The bodies are unchanged. Branch `thin
 |---|---|
 | `generate_figure06.draw_previous_event`, `draw_successive`, `draw_heldout_pair`, `PREVIOUS_EVENT`, `SUCCESSIVE`, `PREVIOUS_ODDS`, `SUCCESSIVE_LABEL`, `SUCCESSIVE_AXIS`, `FAMILY_TITLES` | `visualization/event_to_event_panels.py` (new; `content_series_panels.py` is past 1,500 lines), the same names (the script imports `PREVIOUS_EVENT` and `SUCCESSIVE` to name the tables it reads) |
 | `generate_supp_figure04.draw_diagram(fig, stretch, behavior)` | `visualization/rate_covariate_diagram.draw_diagram(fig, stretch, behavior, top_in, left_in, width_in)`; the script passes its `DIAGRAM_TOP`, `DIAGRAM_LEFT`, `DIAGRAM_WIDTH` |
+
+## S4's second page and third-page title out of the script (2026-12-06)
+
+`generate_supp_figure04.py` now holds only layout in `generate_raster_figure` (the figure, the grids,
+the axes, the letters, the checks); the drawings are calls into `raster_panels`. `generate_figure` and
+`generate_page3_figure` already only laid out and called the panels. The bodies are unchanged; the
+statements keep their order, except that `panels[letter] = axes` now comes before the column's labels.
+Branch `thin-s4`.
+
+| Old | New |
+|---|---|
+| `generate_raster_figure`: the density image, its hidden labels and its color bar | `raster_panels.draw_density_cell(fig, ax, densities, clock, kind, k, page_height_in, bar_height_in)` |
+| `generate_raster_figure`: the observed rate under an image | `raster_panels.draw_rate_cell(under, summary, kind, clock, k)` |
+| `generate_raster_figure`: the y labels and the common top of the rates | `raster_panels.label_density_column(axes)` |
+| `generate_raster_figure`: choosing and cutting the example session | `raster_panels.example_session_rows(visits, events)` |
+| `generate_raster_figure`: a kind's session raster and title; the session's y label | `raster_panels.draw_session_cell(ax, one, one_events, kind, k)`; `raster_panels.label_session(ax, key)` |
+| `generate_page3_figure`: `draw_leaving` then `set_title(..., "Before leaving, model")` | `rate_series_panels.draw_leaving_before(ax, tables)` |
+
