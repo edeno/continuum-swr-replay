@@ -81,8 +81,12 @@ builders called from a wheel still compute every value.
   several times longer. On a shared host, pin the whole run to a set of idle
   cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
   installed.
-- **mypy** is configured but does not pass yet, so neither CI nor pre-commit
-  runs it (see `TODO.md`).
+- **mypy** runs in CI and in `make check` (not in pre-commit) as `mypy src/`. It
+  checks the packages that pass today: the package root, `columns`, `data_types`,
+  `decoding`, `parameters` and `pinned_runs`. The others are listed in
+  `[[tool.mypy.overrides]]` of `pyproject.toml` with `ignore_errors = true`. A package
+  joins the checked set when `mypy src/` with its line removed reports no error; remove
+  the line in the same change. `TODO.md` lists what is left, by package.
 
 ```bash
 uv run --frozen pytest tests/scripts/checks/test_epoch_register_doc.py
@@ -136,7 +140,7 @@ docs/                      # Published reference — see docs/README.md for the 
 ├── design/               #   scientific/methodological design specs (human-discoverable)
 ├── history/              #   where moved code and data went
 └── known_issues/
-.claude/                   # Working plans not yet carried out (docs/plans/) and the assistant's skill files (skills/)
+.claude/                   # Where working plans not yet carried out go (docs/plans/; none is tracked) and the assistant's skill files (skills/)
 tests/                     # pytest suite — see tests/README.md
 ```
 
@@ -527,7 +531,8 @@ records those files, so `make release-check` can say when one has changed since.
 A summary to commit is built with `$CSR_PROCESSED_DATA_DIR` unset, from a checkout whose
 `Processed-Data` is the data folder or a link to it (a side worktree links to the main checkout's; the
 link is never committed). Each value records its input files relative to the repository only when they
-lie under it, so a build with the variable set to another folder records that machine's absolute paths.
+lie under it; a build with the variable set to another folder records them relative to that folder, after
+`$CSR_PROCESSED_DATA_DIR/` (`runs.io.rel`), which `make release-check` cannot find in the checkout.
 Set the variable for runners, figure renders and trial builds with `--output-dir`. When a merge changes
 a file a summary records, the branch rebuilds that summary and passes `make release-check` before the
 merge: CI does not run the check.

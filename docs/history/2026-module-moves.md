@@ -2269,3 +2269,55 @@ visit (Figure 4), the rules of content (Figure 5), from one event to the next
 | `rate.comparison.FIGURE3_HELDOUT_TERMS` | `rate.comparison.FIGURE4_HELDOUT_TERMS` |
 | figure ids `3e`, `3f`, `3g`, `3h` (`reported/questions.py`, `reported/behavior/common.py`) | `4a`, `4b`, `4c`, `4d` |
 | figure ids `4a`, `4b`, `4c` (`reported/questions.py`, `reported/events/common.py`) | `3e`, `3f`, `3g` |
+
+The last plan folder, `.claude/docs/plans/replay_detection_comparison/`, was removed on 2026-12-06 (in the git history before `757ab3273`). Its carried-out phases 0 to 4 are in the design docs; its three open phases (threshold robustness, validation for a performance claim, registering the Yu detector in Spyglass) are items of the "Artifacts and SWR detection" section of `TODO.md`. No plan is tracked now.
+
+## One epoch's computation out of four more runners, 2026-12-06
+
+Four runners kept what one epoch computes in the script. It moved into the package, name and body
+unchanged; the scripts keep their names, command lines, log lines, manifests and exit codes, and drive
+the loop over the epochs. The memoryless runner's `run_one` was cut in two where its detection ends and
+its writes begin: its lines up to `run_epoch` are `recorded_epoch.detect_recorded_epoch`, which returns
+the values the writes and the record read (`RecordedEpoch`); the writes and the epoch's record stay in
+`run_one`. `memoryless_sequence/epoch.py` already held the detector's arrays-in run, so the recorded
+epoch's reads have a module of their own. Paths are under `src/continuum_swr_replay/analysis/` unless
+they start with `scripts/` or `tests/`. Branch `epoch-computations`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detection/run_memoryless_detection.py`: `NOT_ANALYZED`, `NOT_PENDING`, `find_epochs`, `_one_value` (moved) | `detection/memoryless_sequence/recorded_epoch.py` |
+| `scripts/detection/run_memoryless_detection.py`: `run_one`, its lines up to `run_epoch` (split) | `detection/memoryless_sequence/recorded_epoch.py`: `detect_recorded_epoch`, returning `RecordedEpoch` |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: `TestFindEpochs`, `touch` | `tests/analysis/detection/memoryless_sequence/test_recorded_epoch.py` |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: `analyzed_keys` | `tests/support/_analyzed_epochs.py` |
+| `scripts/event_evidence/detect_heldout_events.py`: `HELDOUT_PROBABILITIES`, `BIN_COLUMNS`, `EVENT_COLUMNS`, `read_raw_frame`, `run_epoch` (moved) | `event_evidence/heldout_events_epoch.py` (not `heldout_events.py`, the rule and the cohort's statistics, which the events summary reads: the epoch reads and writes files and loads `nonlocal_restriction`, and so JAX, for its column names) |
+| `tests/scripts/event_evidence/test_detect_heldout_events.py`: every test but `test_main_runs_the_analyzed_epochs_and_records_its_inputs`, with their fixtures | `tests/analysis/event_evidence/test_heldout_events_epoch.py` |
+| `scripts/event_evidence/score_nonlocal_restriction.py`: `SPARSE_SAMPLING_S`, `STORED_BIN_COLUMNS`, `current_epoch_inputs`, `stored_record`, `run_epoch` (moved) | `event_evidence/nonlocal_restriction_epoch.py` (a module of its own: the epoch calls `nonlocal_restriction`, and so loads JAX, and `restriction_contrasts`, which needs none, stays free of it; `nonlocal_restriction.py` is long already) |
+| `tests/scripts/event_evidence/test_score_nonlocal_restriction.py`: every test but `test_the_header_names_the_fit`, `test_the_run_writes_to_the_canonical_folder` and `test_a_run_from_a_stored_fit_writes_only_into_a_folder_of_its_own`, with their fixtures | `tests/analysis/event_evidence/test_nonlocal_restriction_epoch.py` |
+| `scripts/event_evidence/sum_nonlocal_restriction_windows.py`: `HOLDOUT_COLUMNS`, `run_epoch` (moved; inside their new module the names they read from it lose their `rw.` prefix) | `event_evidence/restriction_windows.py` |
+| `tests/scripts/event_evidence/test_sum_nonlocal_restriction_windows.py`: every test before `_main_header`, with their fixtures | `tests/analysis/event_evidence/test_restriction_windows_epoch.py` (apart from `test_restriction_windows.py`, whose helpers `N`, `_bins`, `_holdout` and `_facts` have the same names) |
+
+Left in the scripts, because they make the run's record or check the run before any epoch: the
+memoryless runner's `run_settings`, `KNOWN_LIMITS`, `write_manifest`, `_counts`, `_failure_record`,
+`_run_one_logged`, `_describe`, `run_epochs` and `_logger`; the restriction runner's `fit_settings`;
+the window runner's `check_holdout_inputs` and `event_table_note`.
+
+## One record for every figure (2026-12-06)
+
+Every figure's `<figure>.provenance.json` is made by one function,
+`visualization/figure_utilities.py:figure_record`, with one schema (`figure`,
+`produced_by`, `git_commit`, `draft` and a draft's `stale`, `inputs`, `details`;
+[figure-pipeline.md](../figure-pipeline.md)). The figures' own record builders were removed.
+`runs.io.rel` and `runs.io.file_record` name a path under the data root but outside the
+repository after `$CSR_PROCESSED_DATA_DIR/`, not as an absolute path. The spike-evidence
+script's default outputs moved from `paper/figures/reality/` to
+`logs/event_spike_evidence_diagnostics/` under the checkout.
+
+| Old | New |
+|---|---|
+| `series_run_reader.figure_record`, `summaries_record`, `rates_record` (removed) | `figure_utilities.figure_record` with `series_run_reader.summary_paths` |
+| `series_run_reader.heldout_record`, `heldout_files_record` (removed) | `figure_utilities.figure_record` with `series_run_reader.heldout_paths` |
+| `draft_inputs.stored_input` (removed) | `figure_utilities.input_record` |
+| `DraftReading.finish(fig, record)` | `DraftReading.finish(fig)` (the mark); the record takes `DraftReading.details()` |
+| `generate_figure02.input_record` | `generate_figure02.figure_inputs` |
+| `generate_supp_figure01.figure_record` | `figure_utilities.figure_record` with `generate_supp_figure01.figure_details` |
+| `analyze_event_spike_evidence.DEFAULT_CACHE_DIR`, `DEFAULT_OUTPUT_DIR` (removed) | `default_cache_dir()`, `default_output_dir()` (`CACHE_DIR`, `OUTPUT_DIR` under the checkout) |

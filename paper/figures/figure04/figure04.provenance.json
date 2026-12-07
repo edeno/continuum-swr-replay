@@ -1,40 +1,46 @@
 {
+  "figure": "figure04",
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "e2531df6973f",
-  "rate_series_run": "real-draft6__response-real",
-  "tables": {
-    "values": {
+  "git_commit": "71f1e4d3d4b4",
+  "draft": false,
+  "inputs": [
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/summaries/values.parquet",
       "sha256": "7309736e63dd03d172fd132088c3723f248e9ab014582a9aa980145cd9aebcca",
       "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
     },
-    "values__over_animals__animal__joint": {
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/summaries/values__over_animals__animal__joint.parquet",
       "sha256": "f46d48cca451535d98edfe58b54f5c3124c6c55890d3935ac2f22eeeb1744917",
       "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
     },
-    "plain_rates": {
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/summaries/plain_rates.parquet",
       "sha256": "378f079c047033d947655d9272863d8b2ae9bec214b2a927c99da170c4eb1325",
       "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-    }
-  },
-  "rates": {
-    "folder": "real-draft6__response-real",
-    "tables": {
-      "observed_rates": {
-        "sha256": "82bccb2497ac0e6fa4736446155da43fb651723796d40a1626791608979b443c",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      },
-      "observed_rates__over_animals__animal": {
-        "sha256": "bf58b51712c78cbad9a819e7bac108559066b05e7140c5cf275c8eaf182ee121",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      }
-    }
-  },
-  "heldout": {
-    "run": "real-draft6__response-real",
-    "settings": "folds5_block5_reml_models103c7e0c",
-    "scores": {
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/summaries/observed_rates.parquet",
+      "sha256": "82bccb2497ac0e6fa4736446155da43fb651723796d40a1626791608979b443c",
+      "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/summaries/observed_rates__over_animals__animal.parquet",
+      "sha256": "bf58b51712c78cbad9a819e7bac108559066b05e7140c5cf275c8eaf182ee121",
+      "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/scores.parquet",
       "sha256": "daefa19dfbaa4c3eacfb816c186ef12150a736a13cb3a26ec1d1d78f2a2d106b",
       "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+    }
+  ],
+  "details": {
+    "rate_series_run": "real-draft6__response-real",
+    "rates": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real",
+    "heldout": {
+      "run": "real-draft6__response-real",
+      "settings": "folds5_block5_reml_models103c7e0c"
     }
   }
 }

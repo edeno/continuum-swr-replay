@@ -78,21 +78,12 @@ from __future__ import annotations
 
 import argparse
 import logging
-import time as clock
-from pathlib import Path
 
-import numpy as np
-import pandas as pd
-
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    read_swr_table,
-)
 from continuum_swr_replay.analysis.event_evidence import restriction_windows as rw
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
     require_tetrode_holdout_folds,
 )
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
-    WINDOW_EVENT_COLUMNS,
     add_bin_facts_dir_argument,
     add_cpu_arguments,
     add_restriction_dir_argument,
@@ -100,154 +91,28 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     bin_facts_run_dir,
     configure_logging,
     cpu_pool,
-    decode_time,
     event_table_path,
     file_input,
     gather,
     participation_input,
-    restriction_bin_columns,
     restriction_run_dir,
     run,
     run_input,
     select_epochs,
 )
-from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
-    epoch_windows,
-)
-from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
-from continuum_swr_replay.intervals import sample_step
+from continuum_swr_replay.analysis.event_evidence.restriction_windows import run_epoch
 from continuum_swr_replay.paths import (
-    BIN_FACTS_NAME,
-    EVENT_BIN_FACTS_DIR,
-    EVENT_NONLOCAL_RESTRICTION_DIR,
     EVENT_NONLOCAL_RESTRICTION_WINDOWS_DIR,
-    EVENT_PARTICIPATION_DIR,
     EVENT_TETRODE_HOLDOUT_DIR,
-    NONLOCAL_RESTRICTION_BINS_NAME,
     NONLOCAL_RESTRICTION_WINDOWS_NAME,
-    PARTICIPATION_NAME,
-    TETRODE_HOLDOUT_NAME,
     processed_data_dir,
     repository_root,
 )
-from continuum_swr_replay.runs.io import (
-    json_ready,
-    output_path,
-    read_manifest,
-)
+from continuum_swr_replay.runs.io import read_manifest
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.runs.staleness import recorded_sha256
-from continuum_swr_replay.tables.io import write_table
 
 PRODUCED_BY = produced_by(__file__)
-HOLDOUT_COLUMNS = [*rw.WINDOW_KEYS, "tetrode", "n_bins", "n_spikes"]
-
-
-def run_epoch(
-    epoch_id: str,
-    event_table: Path,
-    data_dir: Path,
-    output: Path,
-    restriction_dir: Path | None = None,
-    facts_dir: Path | None = None,
-) -> dict:
-    """Sum one epoch's windows, write its table and return its record.
-
-    ``restriction_dir`` is the restriction run read, by default
-    ``data_dir / EVENT_NONLOCAL_RESTRICTION_DIR``, and ``facts_dir`` the
-    per-bin facts run, by default ``data_dir / EVENT_BIN_FACTS_DIR``.
-
-    Raises
-    ------
-    ValueError
-        If the per-bin table's time is not the decode frame's, the per-bin
-        facts' time is not the per-bin table's, the windows are not the
-        held-out tetrode run's, or the per-bin facts' spikes in a window are
-        not the held-out tetrode run's.
-    """
-    started = clock.time()
-    restriction_dir = restriction_dir or data_dir / EVENT_NONLOCAL_RESTRICTION_DIR
-    facts_dir = facts_dir or data_dir / EVENT_BIN_FACTS_DIR
-    bins_path = output_path(epoch_id, restriction_dir, NONLOCAL_RESTRICTION_BINS_NAME)
-    facts_path = output_path(epoch_id, facts_dir, BIN_FACTS_NAME)
-    holdout_path = output_path(
-        epoch_id, data_dir / EVENT_TETRODE_HOLDOUT_DIR, TETRODE_HOLDOUT_NAME
-    )
-    participation_path = output_path(
-        epoch_id, data_dir / EVENT_PARTICIPATION_DIR, PARTICIPATION_NAME
-    )
-    bins = pd.read_parquet(
-        bins_path, columns=restriction_bin_columns(bins_path, rw.WINDOW_BIN_COLUMNS)
-    )
-    time = decode_time(epoch_id, data_dir)
-    if not np.array_equal(bins["time"].to_numpy(dtype=float), time):
-        raise ValueError("the per-bin table's time is not the decode frame's")
-    windows = epoch_windows(
-        time,
-        read_swr_table(event_table, columns=WINDOW_EVENT_COLUMNS),
-        pd.read_parquet(participation_path),
-    )
-    facts = pd.read_parquet(facts_path)
-    table = rw.window_table(bins, facts, windows)
-    held_out_spikes = rw.window_spike_counts(
-        pd.read_parquet(holdout_path, columns=HOLDOUT_COLUMNS), windows
-    ).to_numpy()
-    differ = table["n_spikes"].to_numpy() != held_out_spikes
-    if differ.any():
-        raise ValueError(
-            f"{int(differ.sum())} windows' spikes in the per-bin facts are not the "
-            "held-out tetrode run's"
-        )
-    animal = parse_epoch_identifier(epoch_id).animal
-    table.insert(0, "animal", animal)
-    table.insert(0, "epoch_id", epoch_id)
-    write_table(table, output_path(epoch_id, output, NONLOCAL_RESTRICTION_WINDOWS_NAME))
-
-    no_swr_events = (table["kind"] == "event") & (table["group"] == "no SWR")
-    return json_ready(
-        {
-            "status": "ok",
-            "n_windows": len(table),
-            "n_windows_by_kind_group": {
-                f"{kind}, {group}": int(n)
-                for (kind, group), n in table.groupby(["kind", "group"]).size().items()
-            },
-            "n_windows_with_excluded_bins": int((table["n_bins_excluded"] > 0).sum()),
-            "n_windows_with_bins_not_immobile": int(
-                (table["n_bins_immobile"] < table["n_bins"]).sum()
-            ),
-            "n_windows_not_finite": int((table["n_bins_not_finite"] > 0).sum()),
-            "n_windows_without_spikes": int((table["n_spikes"] == 0).sum()),
-            "n_no_swr_events_with_in_swr_bins": int(
-                (no_swr_events & (table["n_bins_in_swr"] > 0)).sum()
-            ),
-            "n_in_swr_bins_of_no_swr_events": int(
-                table.loc[no_swr_events, "n_bins_in_swr"].sum()
-            ),
-            "n_events_without_bins_outside_swr": int(
-                ((table["kind"] == "event") & (table["n_bins_outside_swr"] == 0)).sum()
-            ),
-            "n_events_without_spikes_outside_swr": int(
-                (
-                    (table["kind"] == "event")
-                    & (table["n_bins_outside_swr"] > 0)
-                    & (table["n_spikes_outside_swr"] == 0)
-                ).sum()
-            ),
-            "n_bins_outside_swr_not_observed": int(
-                table["n_bins_outside_swr_not_observed"].sum()
-            ),
-            "n_spikes": int(facts["n_spikes"].sum()),
-            "bin_s": sample_step(time),
-            "epoch_inputs": {
-                "bins": file_input(bins_path),
-                "bin_facts": file_input(facts_path),
-                "tetrode_holdout": file_input(holdout_path),
-                "participation": file_input(participation_path),
-            },
-            "seconds": round(clock.time() - started, 1),
-        }
-    )
 
 
 def check_holdout_inputs(header_inputs: dict, holdout_manifest: dict) -> None:

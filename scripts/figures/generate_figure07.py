@@ -6,7 +6,8 @@ A draft: the runs are draft runs, and the values the text cites from them
 pending.
 
 The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
-and ``figure07.provenance.json``, which names the units drawn). With
+and ``figure07.provenance.json``, ``figure_utilities.figure_record``: the files
+read and, in its details, the units drawn). With
 ``--gallery-dir``, a gallery of candidate example units and the table of the
 chosen units are written into that folder too (an aid for choosing the
 examples; not committed).
@@ -172,10 +173,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
 from continuum_swr_replay.runs import series_pieces as sp
-from continuum_swr_replay.runs.io import write_json
-from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
     save_figure,
+    write_figure_record,
 )
 from continuum_swr_replay.visualization.mpfc_series_panels import (
     DIFFERENCE,
@@ -327,6 +328,7 @@ class Inputs:
     events_by_kind: dict[str, int]
     heldout: dict[str, pd.DataFrame] | None = None
     record: dict = field(default_factory=dict)
+    files: tuple[Path, ...] = ()
     candidates: pd.DataFrame = field(default_factory=pd.DataFrame)
     figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
 
@@ -529,6 +531,15 @@ def strong_table(
 def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     """Read the run and compute what the figure draws (nothing fitted)."""
     reading = read_run(run_dir, heldout_dir)
+    # every file read: the run reader's, then each day's cohort file and each
+    # checks table read below, once each, in the order read
+    files = list(reading.files)
+
+    def noted(path: Path) -> Path:
+        if path not in files:
+            files.append(path)
+        return path
+
     summaries = {
         name: table.drop(columns=["response", "run_id"], errors="ignore")
         for name, table in reading.tables.items()
@@ -550,6 +561,7 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     events_by_kind = dict.fromkeys(RIPPLE_SETS, 0)
     counts, rates = [], []
     for animal, date in days:
+        noted(msf.cohort_path(run_dir, animal, date))
         day = _load_day(run_dir, animal, date)
         by_epoch = _reaching_by_epoch(day)
         for kind, reaching in by_epoch.items():
@@ -562,7 +574,7 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
             )
             for model in (KINDS_MODEL, JOINT):
                 checked = pd.read_parquet(
-                    checks_dir(run_dir, animal, date, model) / "cells.parquet",
+                    noted(checks_dir(run_dir, animal, date, model) / "cells.parquet"),
                     columns=["cell_id", "n_spikes", "seconds"],
                 )
                 rates.append(
@@ -600,12 +612,13 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     ).drop_duplicates(["_ripple", *KEY])
     examples = {}
     for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
+        noted(msf.cohort_path(run_dir, animal, date))
         day = _load_day(run_dir, animal, date)
         for ripple, rows in part.groupby("_ripple"):
             model = JOINT if ripple else KINDS_MODEL
             sets = RIPPLE_SETS if ripple else EVENT_SETS
             residuals = pd.read_parquet(
-                checks_dir(run_dir, animal, date, model) / "residuals.parquet",
+                noted(checks_dir(run_dir, animal, date, model) / "residuals.parquet"),
                 filters=[("axis", "in", [f"lag_{s}" for s in sets.values()])],
             )
             for _, row in rows.iterrows():
@@ -698,6 +711,7 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
         events_by_kind=events_by_kind,
         heldout=reading.heldout,
         record=record,
+        files=tuple(files),
         candidates=pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
         figure_units=pd.concat([columns, ripple_figure], ignore_index=True),
     )
@@ -940,31 +954,35 @@ def save(
     fig, _ = generate_figure(inputs)
     # the journal's limits and the full width, from one measurement
     check_full_width(fig)
+    # the commit is read before the figure's own files are overwritten
+    record = figure_record(
+        FIGURE,
+        __file__,
+        inputs.files,
+        details=inputs.record
+        | {
+            "mpfc_series_run": run_dir.name,
+            "heldout": "drawn" if inputs.heldout is not None else "placeholder",
+            # the panels the held-out summary feeds, each with its comparisons
+            "heldout_panels": {
+                letter: [
+                    {"label": label, "model": model, "against": against}
+                    for label, model, against in entries
+                ]
+                for letter, entries in (
+                    ("f", HELDOUT_KIND_ENTRIES),
+                    ("h", HELDOUT_DEPENDENCE_ENTRIES),
+                )
+            },
+            "events_by_kind": inputs.events_by_kind,
+        },
+    )
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, FIGURE, base_dir=output_dir)
     plt.close(fig)
     if gallery_dir is not None:
         save_gallery(inputs, gallery_dir)
-    record = inputs.record | {
-        "mpfc_series_run": run_dir.name,
-        "produced_by": produced_by(__file__),
-        "heldout": "drawn" if inputs.heldout is not None else "placeholder",
-        # the panels the held-out summary feeds, each with its comparisons
-        "heldout_panels": {
-            letter: [
-                {"label": label, "model": model, "against": against}
-                for label, model, against in entries
-            ]
-            for letter, entries in (
-                ("f", HELDOUT_KIND_ENTRIES),
-                ("h", HELDOUT_DEPENDENCE_ENTRIES),
-            )
-        },
-        "events_by_kind": inputs.events_by_kind,
-    }
-    write_json(
-        output_dir / f"{FIGURE}.provenance.json", record, indent=2, final_newline=True
-    )
+    write_figure_record(record, output_dir)
 
 
 def main(argv: Sequence[str] | None = None) -> None:

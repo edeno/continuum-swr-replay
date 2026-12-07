@@ -302,10 +302,17 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert (tmp_path / "out" / "figure06.png").is_file()
     record = json.loads((tmp_path / "out" / "figure06.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure06.py"
-    assert record["rate_series_run"] == rate.name
-    assert set(record["tables"]) == set(figure.RATE_TABLES)
-    assert record["content_series_run"] == content.name
-    assert set(record["content_tables"]) == set(figure.CONTENT_TABLES)
-    assert set(record["content_rates"]["tables"]) == set(figure.CONTENT_RATE_TABLES)
-    assert record["heldout"]["run"] == heldout.name
-    assert record["content_heldout"]["settings"] == "settings"
+    details = record["details"]
+    assert details["rate_series_run"] == rate.name
+    assert details["content_series_run"] == content.name
+    assert details["heldout"]["run"] == heldout.name
+    assert details["content_heldout"]["settings"] == "settings"
+    read = [entry["path"] for entry in record["inputs"]]
+    for run, names in (
+        (rate, figure.RATE_TABLES),
+        (content, (*figure.CONTENT_TABLES, *figure.CONTENT_RATE_TABLES)),
+    ):
+        for name in names:
+            assert any(
+                p.endswith(f"{run.name}/summaries/{name}.parquet") for p in read
+            ), name

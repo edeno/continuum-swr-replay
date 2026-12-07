@@ -481,8 +481,9 @@ def test_the_gallery_is_written_only_into_a_folder_that_is_named(inputs, tmp_pat
     ]
     assert list(tmp_path.iterdir()) == [alone]
     record = json.loads((alone / "figure07.provenance.json").read_text())
-    assert "examples_table" not in record
-    assert record["mpfc_series_run"] == "a_run"
+    assert "examples_table" not in record["details"]
+    assert record["figure"] == "figure07"
+    assert record["details"]["mpfc_series_run"] == "a_run"
 
     units = pd.DataFrame(
         {"animal": ["a1", "a1"], "session_date": ["20200101"] * 2, "cell_id": [3, 5]}

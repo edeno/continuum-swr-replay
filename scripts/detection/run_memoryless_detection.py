@@ -119,24 +119,20 @@ import argparse
 import functools
 import logging
 import sys
-import time as clock
 import traceback
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from datetime import UTC, datetime
 from importlib.metadata import version
 from pathlib import Path
-from typing import Any
 
 import joblib
 import numpy as np
-import pandas as pd
 from distributed.deploy import Cluster
 from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.detection.detection_inputs import (
     MARKS_RULE,
-    input_paths,
     load_marks,
     marks_cache_dir,
     marks_cache_path,
@@ -145,25 +141,21 @@ from continuum_swr_replay.analysis.detection.detection_inputs import (
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence import (
     MemorylessSequenceConfig,
-    SequenceIdentity,
-    ShuffleSeed,
-    run_epoch,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.encoding import (
     DECODER,
     ENCODINGS,
     PAPER,
     encoding_settings,
-    epoch_encoding_model,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.epoch import (
     observation_table,
 )
-from continuum_swr_replay.analysis.detection.memoryless_sequence.event_table import (
-    canonical_swr_intervals,
-)
-from continuum_swr_replay.analysis.detection.memoryless_sequence.likelihood import (
-    decoded_windows,
+from continuum_swr_replay.analysis.detection.memoryless_sequence.recorded_epoch import (
+    NOT_ANALYZED,
+    NOT_PENDING,
+    detect_recorded_epoch,
+    find_epochs,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import (
     DEFAULT_N_SHUFFLES,
@@ -171,33 +163,12 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import 
     SIGNIFICANCE_LEVEL,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    dropped_for_excluded_time,
-    read_artifact_event_drops,
-    read_dot_with_swr_source,
     stamp_swr_source,
-    swr_observed_stretches,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import (
-    artifact_intervals,
-    swr_epoch_id,
-    swr_epoch_id_of_session,
-    swr_source_files,
-    swr_source_name,
-)
+from continuum_swr_replay.analysis.event_definition.swr_source import swr_source_name
 from continuum_swr_replay.data_loaders.epoch_register import epochs_to_run
-from continuum_swr_replay.decoding.files import (
-    DETECTOR_SUFFIX,
-    epoch_identifier_of,
-)
-from continuum_swr_replay.decoding.identifiers import (
-    EpochKey,
-    parse_epoch_identifier,
-    parse_nwb_filename,
-)
-from continuum_swr_replay.intervals import (
-    interval_mask,
-    masked_seconds,
-)
+from continuum_swr_replay.decoding.identifiers import EpochKey
+from continuum_swr_replay.intervals import masked_seconds
 from continuum_swr_replay.paths import (
     memoryless_root,
     processed_data_dir,
@@ -215,7 +186,7 @@ from continuum_swr_replay.runs.cli import add_run_id_argument, epoch_ids_matchin
 from continuum_swr_replay.runs.device import xla_flags
 from continuum_swr_replay.runs.fit_provenance import git_hash
 from continuum_swr_replay.runs.gpu_cluster import cuda_cluster, environment_holding
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import (
     commit_label,
     produced_by,
@@ -224,96 +195,6 @@ from continuum_swr_replay.runs.provenance import (
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 DESIGN_SPEC = "docs/design/replay_detection_comparison/02-memoryless-sequence.md"
-NOT_ANALYZED = "not an analyzed epoch in the epoch register"
-"""Why a decode under ``--root`` is left out when the register does not analyze
-its epoch."""
-NOT_PENDING = "not a pending epoch in the epoch register"
-"""Why a ``--pending-only`` run leaves out a decode under ``--root``."""
-
-
-def find_epochs(
-    animal: str | None,
-    root: Path,
-    selected: Iterable[tuple[str, str]],
-    *,
-    include_variants: bool = False,
-    left_out: str = NOT_ANALYZED,
-) -> tuple[list[str], dict[str, str]]:
-    """The selected epochs' HPC decodes, and why every other decode was left out.
-
-    Every selected epoch's canonical decode is listed, whether or not its files
-    are under `root`: ``run_one`` then records a missing one as failed. HPC
-    only: this port reads a clusterless encoding model. A decode under `root`
-    that is not a selected epoch's canonical one is recorded rather than
-    raised, so one stray file cannot stop a run over many epochs.
-
-    Parameters
-    ----------
-    animal : str or None
-        Only this animal's epochs; None for every animal's.
-    root : Path
-        Where the decodes are.
-    selected : Iterable of (str, str)
-        ``(nwb_file_name, epoch_name)`` of the epochs this run covers:
-        ``epochs_to_run().index``, the register's analyzed epochs or its
-        pending ones.
-    include_variants : bool, optional
-        Also list the selected epochs' decode variants found under `root`.
-    left_out : str, optional
-        Why a decode of another epoch is left out: ``NOT_ANALYZED``, or
-        ``NOT_PENDING`` for a ``--pending-only`` run.
-
-    Returns
-    -------
-    epochs : list of str
-        Sorted.
-    skipped : dict of str to str
-        Epoch identifier to the reason it was left out.
-    """
-    keys = {
-        (nwb_file_name, epoch_name)
-        for nwb_file_name, epoch_name in selected
-        if animal is None or parse_nwb_filename(nwb_file_name)[0] == animal
-    }
-    epochs = {
-        swr_epoch_id(nwb_file_name, epoch_name) for nwb_file_name, epoch_name in keys
-    }
-    skipped = {}
-    pattern = f"{animal if animal else ''}*_HPC*{DETECTOR_SUFFIX}"
-    for detector in sorted(root.glob(pattern)):
-        epoch_id = epoch_identifier_of(detector, DETECTOR_SUFFIX)
-        if epoch_id in epochs:
-            continue
-        try:
-            key = parse_epoch_identifier(epoch_id)
-        except ValueError as error:
-            skipped[epoch_id] = str(error)
-            continue
-        missing = [
-            name
-            for name, path in input_paths(epoch_id, root).items()
-            if not path.exists()
-        ]
-        if key.brain_area != "HPC":
-            skipped[epoch_id] = f"brain area {key.brain_area}, not HPC"
-        elif (key.nwb_file_name, key.epoch_name) not in keys:
-            skipped[epoch_id] = left_out
-        elif not include_variants:
-            skipped[epoch_id] = "a decode variant; pass --include-variants to run it"
-        elif missing:
-            skipped[epoch_id] = f"missing {', '.join(missing)}"
-        else:
-            epochs.add(epoch_id)
-    return sorted(epochs), skipped
-
-
-def _one_value(frame: pd.DataFrame, column: str) -> Any:
-    values = pd.unique(frame[column])
-    if len(values) != 1:
-        raise ValueError(
-            f"data_over_time holds {len(values)} values of {column!r}, not one."
-        )
-    return values[0]
 
 
 def run_one(
@@ -336,82 +217,49 @@ def run_one(
 ) -> dict:
     """Detect, test and save one epoch; return what the manifest records for it.
 
+    The detection is ``recorded_epoch.detect_recorded_epoch``; this writes its
+    tables and makes the epoch's record.
+
     Raises
     ------
     FileNotFoundError
         An input is missing. A run over the register asks for one when an
         analyzed epoch's decode is missing, and records the epoch as failed;
-        :func:`find_epochs` leaves out a variant with a missing input.
+        ``recorded_epoch.find_epochs`` leaves out a variant with a missing input.
     ValueError
         The marks are not the ones the decoder's encoding model was fitted on,
         or the grid, the identifier or ``data_over_time`` is not what the
         detector needs.
     """
-    key = parse_epoch_identifier(epoch_id)
-    inputs = input_paths(epoch_id, root)
-    missing = [name for name, path in inputs.items() if not path.exists()]
-    if missing:
-        raise FileNotFoundError(f"{epoch_id}: missing {', '.join(missing)}.")
-    input_sha256 = {name: sha256_file(path) for name, path in inputs.items()}
-
-    # SWR labels from the one SWR source, whichever decode variant this is
-    data_over_time = read_dot_with_swr_source(inputs["data_over_time"])
-    identity = SequenceIdentity(
-        animal=str(_one_value(data_over_time, "animal")),
-        day=int(_one_value(data_over_time, "day")),
-        epoch=str(_one_value(data_over_time, "epoch")),
-        brain_area=key.brain_area,
-        epoch_id=epoch_id,
-        run_id=run_id,
-    )
-    time = data_over_time.index.to_numpy(dtype=np.float64)
-    spike_times, spike_waveform_features = marks_loader(
-        key, cache_dir, (float(time[0]), float(time[-1])), input_sha256["detector"]
-    )
-
-    speed = data_over_time["head_speed"].to_numpy(dtype=np.float64)
-    # where the source's detector read a gap-free stored band
-    swr_epoch = swr_epoch_id_of_session(identity.animal, identity.day, identity.epoch)
-    swr_observed = swr_observed_stretches(swr_epoch)
-    swr_files = swr_source_files(swr_epoch)
-    # the one artifact mask, on the decode grid, as the decoders' is_missing
-    artifact_mask = artifact_intervals(swr_epoch)
-    # the paper's running-only encoding, or the decoder's; the marks are
-    # checked against the decoder's model either way
-    started = clock.perf_counter()
-    encoding_model, encoding_record = epoch_encoding_model(
-        encoding,
-        inputs["detector"],
-        data_over_time,
-        spike_times,
-        spike_waveform_features,
+    (
         key,
-        artifact_mask,
-    )
-    encoding_s = clock.perf_counter() - started
-    is_missing = interval_mask(time, artifact_mask)
-    midpoint_s, missing_windows = decoded_windows(time, is_missing, config)
-    detection = run_epoch(
+        inputs,
+        input_sha256,
         time,
-        data_over_time["linear_position"].to_numpy(dtype=np.float64),
         speed,
         spike_times,
         spike_waveform_features,
+        swr_observed,
+        swr_files,
+        artifact_mask,
         encoding_model,
-        identity,
-        swr_intervals=canonical_swr_intervals(
-            data_over_time, speed_threshold=config.speed_threshold_cm_per_s
-        ),
-        swr_observed_intervals=swr_observed,
-        swr_definition=swr_source_name(),
-        seed=ShuffleSeed(run=run_seed, session=epoch_id) if shuffle else None,
-        config=config,
+        encoding_record,
+        encoding_s,
+        is_missing,
+        midpoint_s,
+        missing_windows,
+        detection,
+    ) = detect_recorded_epoch(
+        epoch_id,
+        root=root,
+        cache_dir=cache_dir,
+        run_id=run_id,
+        run_seed=run_seed,
+        shuffle=shuffle,
         n_shuffles=n_shuffles,
-        is_missing=is_missing,
-        artifact_intervals=artifact_mask,
-        dropped_events=dropped_for_excluded_time(
-            read_artifact_event_drops(inputs["data_over_time"])
-        ),
+        config=config,
+        encoding=encoding,
+        marks_loader=marks_loader,
     )
 
     outputs = memoryless_output_paths(epoch_id, output_dir)

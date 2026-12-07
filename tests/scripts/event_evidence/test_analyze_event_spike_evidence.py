@@ -87,6 +87,62 @@ def test_a_failed_epoch_is_reported_and_the_run_exits_with_an_error(
     assert left_out["epoch_id"].tolist() == [EPOCH_ID]
 
 
+def _fake_checkout(folder: Path) -> Path:
+    """A folder that ``paths.repository_root`` takes for a checkout."""
+    folder.mkdir(parents=True)
+    (folder / "pyproject.toml").write_text('[project]\nname = "continuum-swr-replay"\n')
+    return folder
+
+
+def test_the_default_folders_are_under_the_checkout_read_when_run(
+    session,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+):
+    """Without ``--cache-dir`` and ``--output-dir``, the marks cache and the
+    run's outputs (metrics, left-out counts, diagnostic figures) go under
+    ``logs/`` of the checkout ``paths.repository_root`` names when the script
+    runs, from any working directory; nothing goes under ``paper/figures/``."""
+    analyze, _, _ = session
+    metrics, context = analyze()
+    caches = []
+
+    def analyze_session(epoch_id, cache_dir, *args, **kwargs):
+        caches.append(cache_dir)
+        return metrics, context
+
+    monkeypatch.setattr(spike_evidence, "analyze_session", analyze_session)
+    register_analyzing(monkeypatch, [EPOCH_ID])
+    checkout = _fake_checkout(tmp_path / "checkout")
+    monkeypatch.setenv("CSR_REPOSITORY_ROOT", str(checkout))
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    spike_evidence.main(["--epoch-identifier", EPOCH_ID])
+
+    assert caches == [checkout / "logs" / "reality_marks_cache"]
+    out = checkout / "logs" / "event_spike_evidence_diagnostics"
+    assert (out / "event_spike_evidence_left_out.csv").is_file()
+    assert not (checkout / "paper").exists()
+    assert not any(elsewhere.iterdir())
+
+
+def test_the_batch_passes_the_default_cache_under_the_checkout(
+    batch, monkeypatch, tmp_path
+):
+    _, _, calls = batch
+    checkout = _fake_checkout(tmp_path / "checkout")
+    monkeypatch.setenv("CSR_REPOSITORY_ROOT", str(checkout))
+    monkeypatch.chdir(tmp_path)
+
+    spike_evidence.main(["--all", "--jobs", "1"])
+
+    for arguments in calls.values():
+        cache = arguments[arguments.index("--cache-dir") + 1]
+        assert cache == str(checkout / "logs" / "reality_marks_cache")
+
+
 # --- the batch (--jobs): one process per epoch ---------------------------------
 METRICS = spike_evidence.SPIKE_EVIDENCE_METRICS
 A, B = "aa20200101_02_r1_HPC", "aa20200101_04_r2_HPC"

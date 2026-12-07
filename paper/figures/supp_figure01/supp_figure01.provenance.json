@@ -1,28 +1,34 @@
 {
+  "figure": "supp_figure01",
   "produced_by": "scripts/figures/generate_supp_figure01.py",
-  "git_commit": "c5a7b7f80e74",
-  "simulation": {
-    "n_neurons": 30,
-    "seed": 0,
-    "shuffle_seed": 20260922,
-    "sliding_window": {
-      "window_duration_s": 0.08,
-      "stride_s": 0.005,
-      "sampling_frequency": 200.0,
-      "decode_sampling_frequency": 500.0,
-      "place_bin_size_cm": 2.0,
-      "spread_threshold_cm": 10.0,
-      "jump_threshold_cm": 20.0,
-      "speed_threshold_cm_per_s": 4.0,
-      "merge_gap_cm": 20.0,
-      "merge_gap_s": 0.05,
-      "minimum_duration_s": 0.1,
-      "dispersion_threshold_cm": 12.0,
-      "drop_single_window_runs": true
+  "git_commit": "71f1e4d3d4b4",
+  "draft": false,
+  "inputs": [
+    {
+      "path": "paper/reported/inputs/detection/detection_sweep_summary.csv",
+      "sha256": "57d0b394406e7d48b60429e4b0217fec7faeb58ca6cb72c684dab346889919fc"
     }
-  },
-  "sweep_summary": {
-    "path": "detection_sweep_summary.csv",
-    "sha256": "57d0b394406e7d48b60429e4b0217fec7faeb58ca6cb72c684dab346889919fc"
+  ],
+  "details": {
+    "simulation": {
+      "n_neurons": 30,
+      "seed": 0,
+      "shuffle_seed": 20260922,
+      "sliding_window": {
+        "window_duration_s": 0.08,
+        "stride_s": 0.005,
+        "sampling_frequency": 200.0,
+        "decode_sampling_frequency": 500.0,
+        "place_bin_size_cm": 2.0,
+        "spread_threshold_cm": 10.0,
+        "jump_threshold_cm": 20.0,
+        "speed_threshold_cm_per_s": 4.0,
+        "merge_gap_cm": 20.0,
+        "merge_gap_s": 0.05,
+        "minimum_duration_s": 0.1,
+        "dispersion_threshold_cm": 12.0,
+        "drop_single_window_runs": true
+      }
+    }
   }
 }

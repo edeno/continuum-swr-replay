@@ -5,10 +5,13 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.io import (
+    DATA_ROOT_MARK,
     file_record,
     files_record,
     files_sha256,
+    rel,
     sha256_file,
 )
 
@@ -78,3 +81,19 @@ def test_a_file_set_s_digest_changes_with_any_file_s_content(tmp_path):
     changed = files_record("metrics.parquet", paths, tmp_path)
     assert changed["sha256"] != record["sha256"]
     assert changed["path"] == record["path"]
+
+
+def test_a_path_is_shown_from_the_repository_else_from_the_data_root_never_absolute(
+    processed_data_root,
+):
+    """``rel``: relative to the repository when under it; under the data root
+    (here outside the repository), after the mark that names that root; a
+    path under neither stays as given."""
+    table = _write(processed_data_root / "replay_content", "event_table.parquet", b"1")
+    assert rel(repository_root() / "paper" / "x.json") == "paper/x.json"
+    assert rel(table) == f"{DATA_ROOT_MARK}/replay_content/event_table.parquet"
+    assert DATA_ROOT_MARK == "$CSR_PROCESSED_DATA_DIR"
+    assert rel(processed_data_root) == DATA_ROOT_MARK
+    assert file_record(table, repository_root())["path"] == rel(table)
+    elsewhere = processed_data_root.parent / "elsewhere.csv"
+    assert rel(elsewhere) == str(elsewhere)

@@ -50,6 +50,9 @@ jobs:
       - name: Lint
         run: uv run --frozen --python ${{ matrix.python-version }} ruff check src scripts tests
 
+      - name: Type check
+        run: uv run --frozen --python ${{ matrix.python-version }} mypy src/
+
       # -rs lists each skipped test with its reason: the bit-for-bit fold-fit
       # tests are not run here, because one runner type does not repeat the
       # library's computation and a job cannot choose its machine.
