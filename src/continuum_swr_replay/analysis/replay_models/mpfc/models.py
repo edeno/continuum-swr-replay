@@ -116,6 +116,8 @@ __all__ = [
     "OWN_MAX_LAG_S",
     "OWN_N_BASIS",
     "OwnHistoryTerm",
+    "START_LOG_PENALTY",
+    "STEP_TOLERANCE",
     "TERMS",
     "VARIANTS",
     "WELL_COLUMNS",
@@ -183,7 +185,7 @@ OWN_N_BASIS = 10
 OWN_GRID_S: np.ndarray = np.round(np.arange(1, 75) * 0.002, 10)
 #: How far the row steps of a day may differ from their median (relative):
 #: the own history's lags are counted in rows of one length.
-_STEP_TOLERANCE = 0.01
+STEP_TOLERANCE = 0.01
 
 #: The start column of each event set (``rows``): ``E_swr@lfp`` is
 #: placed at each event's matched ripple start.
@@ -374,7 +376,7 @@ NULL_SPACE_SUFFIX = " null space"
 #: ``rew`` as the ``by`` of the reward-effect curve (not a term).
 _REW = Category(sf.REWARD, (0, 1), 0, "none")
 #: The log penalty a curve starts at, before REML chooses its own.
-_START_LOG_PENALTY = REML_GRID_CENTER
+START_LOG_PENALTY = REML_GRID_CENTER
 
 
 # A copy of the rate series' clock curve: it is to come from the shared
@@ -389,7 +391,7 @@ def _clock_smooth(clock: str, settings: sf.VisitRateSettings, **by) -> Smooth:
         float(lo_axis),
         float(hi_axis),
         n_basis,
-        _START_LOG_PENALTY,
+        START_LOG_PENALTY,
         **by,
     )
 

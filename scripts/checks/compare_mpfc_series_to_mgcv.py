@@ -1,6 +1,11 @@
 #!/usr/bin/env python
 """Compare the mPFC series' fits with mgcv on one synthetic recording day.
 
+The synthetic day, its constants and the comparison's functions (every name
+below without a prefix: :func:`make_day`, :data:`MODELS`, :data:`LINE`, ...)
+are in ``analysis/replay_models/mpfc/validation/mgcv_comparison.py`` of the
+package; this script runs them and prints the tables.
+
 The day (:func:`make_day`, simulation only) is built from a fixed seed with
 the series' own functions: two epochs of 2 ms rows over well visits
 (``tests/analysis/replay_models/mpfc/mpfc_days.day_rows``), SWR and No SWR

@@ -188,7 +188,6 @@ from continuum_swr_replay.visualization.mpfc_series_panels import (
     RIPPLE_ONLY,
     Example,
     HeldoutAxis,
-    _label_below,
     draw_dependence,
     draw_example,
     draw_heldout,
@@ -196,6 +195,7 @@ from continuum_swr_replay.visualization.mpfc_series_panels import (
     draw_population_panel,
     draw_shares,
     draw_similarity,
+    label_below,
 )
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
@@ -805,7 +805,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     else:
         middle, x = a[n // 2 - 1][EXAMPLE_ROWS[-1]], 1 + EXAMPLE_GAP / 2
     middle.set_xlabel("Time from event start (ms)")
-    _label_below(middle, x)
+    label_below(middle, x)
     row_b = grid[3].subgridspec(
         1, 11, wspace=0,
         width_ratios=[0.8, 0.22, 0.8, 0.05, 0.06, 0.85, 1.3, 0.55, 0.42, 0.5, 0.42],

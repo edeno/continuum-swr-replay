@@ -1422,7 +1422,7 @@ The held-out comparison of the mPFC series' models: per cell, on blocks of visit
 
 The mPFC series' design of a recording day and model.
 
-`KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`
+`KernelColumns`, `epoch_slices`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
 
