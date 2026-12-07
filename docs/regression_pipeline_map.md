@@ -226,6 +226,12 @@ Is the non-local activity of rest the activity of sharp-wave ripples? Three deco
 
 `bin_categories`, `allowed_states`, `restricted_discrete_transitions`, `continuous_block_deviation`, `filter_identity_deviation`, `smoothed_summary`, `predictive_log_scores`, `model_scores`, `check_failures`, `em_settings`, `fresh_detector`, `em_record`, `fit_fold_detector`, `fold_detector_from_record`, `stored_fold_fit`, `stored_score_differences`, `fold_log_likelihood`, `check_place_grid`, `fold_fit_scores`, `fold_check_failures`
 
+### `src/continuum_swr_replay/analysis/event_evidence/nonlocal_restriction_epoch.py`
+
+One epoch of the non-local restriction run: the scores, the sums and the record.
+
+`current_epoch_inputs`, `stored_record`, `run_epoch`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/participation.py`
 
 Tetrode participation and spike rate of non-local events, against Local rest.
@@ -1034,7 +1040,7 @@ Spike likelihood at decoded and actual positions, for every canonical non-local 
 
 Per-bin scores of the four non-local restriction models on every analyzed epoch.
 
-`fit_settings`, `current_epoch_inputs`, `stored_record`, `run_epoch`, `main`
+`fit_settings`, `main`
 
 ### `scripts/event_evidence/score_tetrode_holdout.py`
 
