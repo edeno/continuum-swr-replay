@@ -737,8 +737,8 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
     """Show on example ``k`` of a row of examples (``columns``, each the
     example's axes top to bottom, one per row) what the paper shows once for
     the row: each row's y label and y tick labels as the first example's, and
-    the x label of the bottom row as the example that has one; restored on
-    leaving."""
+    the x label of the bottom row as the example that has one (a label the
+    drawing code placed keeps its place in its axes); restored on leaving."""
     undo = []
     first = columns[0]
     for ax, ref in zip(columns[k], first, strict=True):
@@ -751,6 +751,8 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
                 color=label.get_color(),
                 labelpad=ref.yaxis.labelpad,
             )
+            if not ref.yaxis._autolabelpos:  # placed by the drawing code
+                ax.yaxis.set_label_coords(*label.get_position())
             undo.append(lambda ax=ax: ax.set_ylabel(""))
         shown = any(t.get_visible() for t in ref.yaxis.get_ticklabels())
         if shown and ax.yaxis.get_tick_params().get("labelleft") is False:
