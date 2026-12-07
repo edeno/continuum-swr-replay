@@ -20,6 +20,9 @@ from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.content import (
     models as content_models,
 )
+from continuum_swr_replay.analysis.replay_models.content.comparison import (
+    FIGURE6_HELDOUT_ENTRIES,
+)
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -49,7 +52,7 @@ def tables():
         heldout_scores(), 0, 0, figure.FIGURE6_HELDOUT_TERMS
     )
     content = content_support.summary_tables() | content_support.heldout_tables(
-        tuple((label, ((c, False),)) for label, c in figure.FIGURE6_HELDOUT_ENTRIES)
+        tuple((label, ((c, False),)) for label, c in FIGURE6_HELDOUT_ENTRIES)
     )
     return rate, content
 
@@ -235,7 +238,7 @@ def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
             content,
             [
                 (label, f"{label}|{{kind}}|{c}|animals")
-                for label, c in figure.FIGURE6_HELDOUT_ENTRIES
+                for label, c in FIGURE6_HELDOUT_ENTRIES
             ],
         ),
     ):
