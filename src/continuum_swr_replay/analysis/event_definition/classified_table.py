@@ -54,6 +54,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+    OVERLAP_CLASSES,
     nonlocal_probability,
 )
 from continuum_swr_replay.columns import require_columns
@@ -138,7 +139,40 @@ def match_swr(
     - ``swr_partial`` : the earliest strictly-overlapping SWR (positive
       duration) by ``start``.
     - ``non_swr`` : unmatched.
+
+    Parameters
+    ----------
+    overlap_class : str
+        The event's class, one of ``nonlocal_event_rule.OVERLAP_CLASSES``, as
+        ``classify_swr_overlap_geometry`` gave it for the same SWRs.
+    event_start, event_end : float
+        The event's bounds (seconds).
+    swr_labels : np.ndarray of int, shape (n_swrs,)
+        Each SWR's label.
+    swr_starts, swr_ends : np.ndarray, shape (n_swrs,)
+        Each SWR's bounds (seconds).
+
+    Returns
+    -------
+    label : int or None
+        The matched SWR's label, None when unmatched. A Python ``int``, never
+        round-tripped through float, so the caller's nullable ``Int64`` cast
+        is exact.
+    start, end : float
+        The matched SWR's bounds (seconds), NaN when unmatched.
+
+    Raises
+    ------
+    ValueError
+        If `overlap_class` is not one of the three classes.
+    RuntimeError
+        If the class says the event overlaps an SWR and none of these does.
     """
+    if overlap_class not in OVERLAP_CLASSES:
+        raise ValueError(
+            f"unknown overlap class {overlap_class!r}; expected one of "
+            f"{list(OVERLAP_CLASSES)}"
+        )
     if overlap_class == "non_swr":
         return (None, np.nan, np.nan)
 

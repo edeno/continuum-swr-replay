@@ -208,3 +208,16 @@ def test_each_epochs_events_are_checked_against_its_own_visits():
         check_visit_context_starts(
             events, {first: visits[second], second: visits[first]}
         )
+
+
+@pytest.mark.parametrize("label", ["In_visit", "at_well", None, np.nan])
+def test_a_table_with_a_label_outside_the_vocabulary_is_refused(label):
+    """A row whose label is missing or unknown is in no label's count and in no
+    selection, so the kept and dropped rows would not add up to the table."""
+    table = _events().astype({"visit_context": object})
+    table.loc[6, "visit_context"] = label
+
+    with pytest.raises(ValueError, match="1 row.*missing or unknown visit_context"):
+        select_visit_context(table)
+    with pytest.raises(ValueError, match="1 row.*missing or unknown visit_context"):
+        count_visit_context(table)

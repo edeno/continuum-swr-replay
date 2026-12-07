@@ -63,6 +63,10 @@ from continuum_swr_replay.parameters import (
 # the total duration of its SWR coverage.
 INTERVAL_TOLERANCE_SEC = 1e-6
 
+OVERLAP_CLASSES = ("swr_contained", "swr_partial", "non_swr")
+"""The SWR-overlap classes of an event, inside an SWR first
+(:func:`classify_swr_overlap_geometry`)."""
+
 NON_LOCAL_STATES = ("Non-Local Continuous", "Non-Local Fragmented")
 """The decoder states whose probabilities sum to the non-local probability."""
 

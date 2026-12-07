@@ -244,6 +244,21 @@ def _visit_contexts(contexts: str | Sequence[str]) -> tuple[str, ...]:
     return requested
 
 
+def _visit_context_labels(table: pd.DataFrame, what: str) -> pd.Series:
+    """The table's ``visit_context``, refusing a missing or unknown label: such
+    a row is in no selection and in no label's count."""
+    require_columns(table, [_VISIT_CONTEXT_COLUMN], what)
+    labels = table[_VISIT_CONTEXT_COLUMN]
+    outside = ~labels.isin(VISIT_CONTEXTS)
+    if outside.any():
+        raise ValueError(
+            f"{int(outside.sum())} rows of {what} have a missing or unknown "
+            f"visit_context, e.g. {labels[outside].iloc[0]!r}; expected one of "
+            f"{list(VISIT_CONTEXTS)}"
+        )
+    return labels
+
+
 def select_visit_context(
     table: pd.DataFrame, contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT
 ) -> pd.DataFrame:
@@ -277,12 +292,12 @@ def select_visit_context(
     Raises
     ------
     ValueError
-        If ``table`` has no ``visit_context``, or a requested label is not in
-        the vocabulary.
+        If ``table`` has no ``visit_context``, a requested label is not in the
+        vocabulary, or a row's label is missing or not in it.
     """
     keep = _visit_contexts(contexts)
-    require_columns(table, [_VISIT_CONTEXT_COLUMN], "the table to select from")
-    return table.loc[table[_VISIT_CONTEXT_COLUMN].isin(keep)].reset_index(drop=True)
+    labels = _visit_context_labels(table, "the table to select from")
+    return table.loc[labels.isin(keep)].reset_index(drop=True)
 
 
 def count_visit_context(
@@ -320,12 +335,9 @@ def count_visit_context(
         As :func:`select_visit_context`, or if ``unit_col`` is absent.
     """
     keep = _visit_contexts(contexts)
-    require_columns(
-        table,
-        [_VISIT_CONTEXT_COLUMN, *([unit_col] if unit_col else [])],
-        "the table to count",
-    )
-    labels = table[_VISIT_CONTEXT_COLUMN]
+    if unit_col:
+        require_columns(table, [unit_col], "the table to count")
+    labels = _visit_context_labels(table, "the table to count")
     if unit_col is None:
         counts = labels.value_counts()
     else:

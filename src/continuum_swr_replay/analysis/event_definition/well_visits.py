@@ -45,8 +45,9 @@ def well_visit_index(
     Raises
     ------
     ValueError
-        If the two visit arrays differ in length or ``arrival_times`` is not
-        ascending.
+        If the two visit arrays differ in length, a time of either is not
+        finite, ``arrival_times`` is not ascending, a visit ends before it
+        begins, or a visit begins before the one before it ends.
     """
     times = np.asarray(times, dtype=float)
     arrivals = np.asarray(arrival_times, dtype=float)
@@ -56,8 +57,16 @@ def well_visit_index(
             "arrival_times and departure_times must be one-dimensional and of "
             f"one length; got shapes {arrivals.shape} and {departures.shape}"
         )
+    if not (np.isfinite(arrivals).all() and np.isfinite(departures).all()):
+        raise ValueError("arrival_times and departure_times must be finite")
     if (np.diff(arrivals) < 0).any():
         raise ValueError("arrival_times must be in ascending order")
+    if (departures < arrivals).any():
+        raise ValueError("a visit's final poke-out is before its first poke-in")
+    # Only the last visit begun at or before a time is read below, so a visit
+    # that outlasts the next one's first poke-in would be missed.
+    if (arrivals[1:] < departures[:-1]).any():
+        raise ValueError("a visit begins before the visit before it ends")
     if arrivals.size == 0:
         return np.full(times.shape, -1, dtype=np.int64)
     last_begun = np.searchsorted(arrivals, times, side="right") - 1

@@ -111,7 +111,12 @@ def test_the_durations_are_of_the_kinds_analyzed_events() -> None:
     events = pd.DataFrame(
         {
             "is_swr": [True, True, False, True],
-            "visit_context": ["in_visit", "spans_visit_end", "in_visit", "on_track"],
+            "visit_context": [
+                "in_visit",
+                "spans_visit_end",
+                "in_visit",
+                "track_center",
+            ],
             "event_start_s": [1.0, 2.0, 3.0, 4.0],
             "event_end_s": [1.1, 2.3, 3.05, 4.2],
         }

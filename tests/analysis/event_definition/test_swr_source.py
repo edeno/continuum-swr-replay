@@ -495,6 +495,20 @@ class TestCoverage:
         )
         np.testing.assert_array_equal(observed, expected)
 
+    def test_an_epoch_without_a_stored_band_stretch_is_refused(
+        self, tmp_path, monkeypatch
+    ):
+        """No stretch would read as an epoch in which no SWR could be seen."""
+        directory = write_swr_inventory(
+            tmp_path, {EPOCH: EVENTS[:1]}, observed={EPOCH: []}
+        )
+        use_swr_source(monkeypatch, directory)
+
+        with pytest.raises(SwrSourceError, match="no stored_band stretch"):
+            swr_observed_mask(TIME, EPOCH)
+        with pytest.raises(SwrSourceError, match="no stored_band stretch"):
+            with_swr_source(_dot())
+
     def test_excluded_time_is_not_observed(self, tmp_path, monkeypatch):
         """Excluded time (the mask widened by 0.3 s) is not analyzed: an event
         there is neither SWR nor non-SWR. Its intervals leave the coverage,

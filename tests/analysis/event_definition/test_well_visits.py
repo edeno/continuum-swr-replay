@@ -43,6 +43,31 @@ def test_refuses_visits_out_of_order_or_of_unequal_length():
         well_visit_index(np.array([1.0]), _ARRIVALS, _DEPARTURES[:1])
 
 
+@pytest.mark.parametrize(
+    ("arrivals", "departures", "message"),
+    [
+        (_DEPARTURES, _ARRIVALS, "before its first poke-in"),  # the two swapped
+        ([0.0, 10.0], [30.0, 12.0], "before the visit before it ends"),
+        ([0.0], [np.nan], "finite"),
+        ([np.nan], [5.0], "finite"),
+    ],
+    ids=["swapped", "overlapping", "nan_departure", "nan_arrival"],
+)
+def test_refuses_visits_that_are_not_disjoint_intervals(arrivals, departures, message):
+    """The search reads only the last visit begun at or before a time, so a
+    visit that ends before it begins, or runs past the next one's first
+    poke-in, would give a wrong answer without an error."""
+    with pytest.raises(ValueError, match=message):
+        well_visit_index(np.array([20.0]), np.array(arrivals), np.array(departures))
+
+
+def test_a_visit_may_begin_when_the_one_before_it_ends():
+    index = well_visit_index(
+        np.array([9.0, 10.0]), np.array([0.0, 10.0]), np.array([10.0, 20.0])
+    )
+    np.testing.assert_array_equal(index, [0, 1])
+
+
 def test_equals_the_per_sample_state_of_the_table_builders():
     """The builders' per-sample ``at_well`` is this rule, on a random session."""
     rng = np.random.default_rng(0)

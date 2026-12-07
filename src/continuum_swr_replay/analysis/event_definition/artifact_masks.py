@@ -118,8 +118,15 @@ def artifact_intervals(cores: pd.DataFrame, span: tuple[float, float]) -> pd.Dat
     Raises
     ------
     ValueError
-        If a core's signature has no row in :data:`PADDING_S`.
+        If a core's signature has no row in :data:`PADDING_S`, or `span` is not
+        two finite times in order (clipped to such a span, every core would
+        leave the mask).
     """
+    if not (np.isfinite(span[0]) and np.isfinite(span[1]) and span[0] <= span[1]):
+        raise ValueError(
+            f"the span to clip the artifact mask to must be two finite times in "
+            f"order; got {span}"
+        )
     pad = np.array([PADDING_S[row] for row in core_class(cores)], dtype=np.float64)
     starts = np.maximum(cores["core_start"].to_numpy(dtype=np.float64) - pad, span[0])
     ends = np.minimum(cores["core_end"].to_numpy(dtype=np.float64) + pad, span[1])

@@ -451,8 +451,28 @@ def _read_events(epoch_id: str, path: str) -> pd.DataFrame:
 
 
 def read_observed(path: str) -> NDArray[np.float64]:
+    """The stored band's stretches of one epoch's coverage file.
+
+    Parameters
+    ----------
+    path : str
+        The epoch's ``swr_observed.parquet`` (``swr_source_files``).
+
+    Returns
+    -------
+    ndarray, shape (n_stretches, 2)
+        Each stretch's first and last time (seconds), closed.
+
+    Raises
+    ------
+    SwrSourceError
+        If the file holds no stretch of the stored band: read as coverage, that
+        would be an epoch in which no SWR could be seen.
+    """
     observed = pd.read_parquet(path)
     band = observed.loc[observed["scope"] == OBSERVED_SCOPE, ["start_s", "end_s"]]
+    if band.empty:
+        raise SwrSourceError(f"{path} holds no {OBSERVED_SCOPE} stretch")
     stretches: NDArray[np.float64] = band.to_numpy(dtype=np.float64).reshape(-1, 2)
     return stretches
 

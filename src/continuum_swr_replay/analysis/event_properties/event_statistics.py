@@ -29,6 +29,9 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.constants import REMOTE_CM
+from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+    OVERLAP_CLASSES,
+)
 from continuum_swr_replay.analysis.shared_statistics import (
     animal_medians,
     animal_session_values,
@@ -87,10 +90,6 @@ def compute_swr_overlap_class_counts(
         "non_swr": int(counts.get("non_swr", 0)),
         "total": int(len(immobile)),
     }
-
-
-OVERLAP_CLASSES = ("swr_contained", "swr_partial", "non_swr")
-"""The SWR-overlap classes, inside an SWR first."""
 
 
 def overlap_class_animal_shares(events: pd.DataFrame) -> pd.DataFrame:

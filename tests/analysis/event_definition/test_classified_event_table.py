@@ -557,3 +557,18 @@ def test_match_swr_ignores_earlier_point_interval():
     )
 
     assert matched == (2, 1.5, 2.5)
+
+
+@pytest.mark.parametrize("overlap_class", ["swr_contains_event", "SWR_contained", ""])
+def test_match_swr_refuses_a_class_outside_the_vocabulary(overlap_class):
+    """A subclass name or a misspelled class would otherwise be matched as
+    ``swr_partial``: the earliest overlapping SWR, not the containing one."""
+    with pytest.raises(ValueError, match="overlap class"):
+        match_swr(
+            overlap_class,
+            1.0,
+            2.0,
+            np.array([1, 2]),
+            np.array([0.5, 0.9]),
+            np.array([1.2, 3.0]),
+        )

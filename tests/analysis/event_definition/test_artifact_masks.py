@@ -99,6 +99,15 @@ class TestTheMaskIntervals:
             ]
         )
 
+    @pytest.mark.parametrize(
+        "span", [(np.nan, np.nan), (100.0, np.nan), (200.0, 100.0), (np.inf, np.inf)]
+    )
+    def test_a_span_that_is_not_an_interval_is_refused(self, span):
+        """Clipped to such a span, every core would leave the mask, which then
+        reads as an epoch without artifacts."""
+        with pytest.raises(ValueError, match="span"):
+            artifact_intervals(_cores(self.CORES), span)
+
     def test_there_is_no_post_step_second(self):
         intervals = artifact_intervals(_cores([("ca1+ref", 150.0, 150.0)]), SPAN)
 
