@@ -866,7 +866,7 @@ Compare the interleaved search of the responses fitter with mgcv's ``bam``.
 
 Run the port and the reference's own arithmetic on one input, and compare.
 
-`window_counts`, `overlap`, `shuffle_permutations`, `p_values`, `passes`, `compare`, `reference_row`, `fields_and_thresholds`, `compare_variants`, `decode_sweep_cell`, `sweep_totals`, `main`
+`overlap`, `shuffle_permutations`, `p_values`, `passes`, `compare`, `reference_row`, `compare_variants`, `decode_sweep_cell`, `sweep_totals`, `main`
 
 ### `scripts/checks/compare_mpfc_series_to_mgcv.py`
 

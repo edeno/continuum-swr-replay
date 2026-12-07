@@ -20,8 +20,10 @@ Thresholds are taken in cm and divided by the bin size, as the driver divides
 ``sequence_posteriorSpreadThr / binSize``. Rate maps get the reference's
 ``+1e-3`` before decoding (``compute_BayesianDecoding_fast.m``). Window
 spike counts are supplied by the caller, so both procedures can be handed the
-same counts. The helpers the reference does not ship are ``seqle`` and
-``compute_sequenceDispersion``; run lengths here are index differences, a run
+same counts (:func:`window_counts` bins them on the port's grid, as the library
+does, and :func:`fields_and_thresholds` reads the reference's rate maps and
+thresholds from the port's encoding model and settings). The helpers the
+reference does not ship are ``seqle`` and ``compute_sequenceDispersion``; run lengths here are index differences, a run
 of one window has length 0 and is dropped, and dispersion follows the paper's
 Methods.
 
@@ -33,8 +35,16 @@ runs it beside the port.
 from dataclasses import dataclass
 
 import numpy as np
+from non_local_detector.likelihoods.common import get_spikecount_per_time_bin
 from numpy.typing import NDArray
 from scipy.special import logsumexp
+
+from continuum_swr_replay.analysis.detection.memoryless_sequence.config import (
+    MemorylessSequenceConfig,
+)
+from continuum_swr_replay.analysis.detection.memoryless_sequence.likelihood import (
+    likelihood_grid,
+)
 
 RATE_MAP_BASELINE_HZ = 1e-3
 """Added to every tuning curve before decoding, as the reference does."""
@@ -320,3 +330,72 @@ def shuffle_p_values(
         (1 + np.sum(null[:, 0] < observed[0])) / (1 + n),
         (1 + np.sum(null[:, 1] < observed[1])) / (1 + n),
     )
+
+
+def window_counts(
+    spike_times: list[np.ndarray],
+    decode_time: np.ndarray,
+    config: MemorylessSequenceConfig,
+) -> np.ndarray:
+    """Spikes of each cell in each window, binned as the library bins them.
+
+    Spikes are binned on the grid the likelihood was computed on, the
+    detector's (``likelihood_grid``) derived from the decode's, of which the
+    likelihood keeps every row but the last.
+
+    Parameters
+    ----------
+    spike_times : list of ndarray
+        One per cell.
+    decode_time : ndarray, shape (n_decode,)
+        The decode grid, the full grid the likelihood was handed.
+    config : MemorylessSequenceConfig
+
+    Returns
+    -------
+    counts : ndarray, shape (n_windows, n_cells)
+    """
+    time = likelihood_grid(decode_time, config)
+    rows = np.stack(
+        [
+            get_spikecount_per_time_bin(
+                times[(times >= time[0]) & (times <= time[-1])], time
+            )
+            for times in spike_times
+        ],
+        axis=1,
+    ).astype(np.float64)[:-1]
+    cumulative = np.concatenate([np.zeros((1, rows.shape[1])), np.cumsum(rows, 0)])
+    n_windows = (rows.shape[0] - config.window_n_samples) // config.stride_n_samples + 1
+    start = config.stride_n_samples * np.arange(n_windows)
+    return cumulative[start + config.window_n_samples] - cumulative[start]
+
+
+def fields_and_thresholds(
+    encoding_model: dict, config: MemorylessSequenceConfig
+) -> tuple[np.ndarray, np.ndarray, ReferenceThresholds]:
+    """The reference's rate maps in Hz, the bin centers, and its thresholds."""
+    environment = encoding_model["environment"]
+    interior = np.asarray(environment.is_track_interior_).ravel()
+    centers_cm = np.asarray(environment.place_bin_centers_).ravel()[interior]
+    bin_size_cm = float(np.diff(centers_cm).mean())
+    if not np.allclose(np.diff(centers_cm), bin_size_cm):
+        raise RuntimeError("The reference's bin units need evenly spaced bins.")
+    # the library's fields are spikes per bin of the decode grid they were
+    # fitted on; the reference's are Hz
+    rate_hz = (
+        np.asarray(encoding_model["place_fields"], dtype=np.float64)[:, interior]
+        * config.decode_sampling_frequency
+    )
+    thresholds = ReferenceThresholds(
+        spread_cm=config.spread_threshold_cm,
+        jump_cm=config.jump_threshold_cm,
+        speed_cm_per_s=config.speed_threshold_cm_per_s,
+        merge_gap_cm=config.merge_gap_cm,
+        merge_gap_s=config.merge_gap_s,
+        minimum_duration_s=config.minimum_duration_s,
+        dispersion_cm=config.dispersion_threshold_cm,
+        stride_s=config.stride_s,
+        bin_size_cm=bin_size_cm,
+    )
+    return rate_hz, centers_cm, thresholds

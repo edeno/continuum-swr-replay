@@ -2350,3 +2350,4 @@ script keeps its name, command line, printed lines and exit codes); the tests of
 | Old | New |
 |---|---|
 | `scripts/figures/generate_supp_figure01.py`: `detection_grid`, `check_summary_claims` | `analysis/detection/memoryless_sequence/sweep_statistics.py`: the same names |
+| `scripts/checks/compare_memoryless_to_reference.py`: `window_counts`, `fields_and_thresholds` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py`: the same names (the script and the reference's tests read them there) |
