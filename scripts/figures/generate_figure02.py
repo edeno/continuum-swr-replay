@@ -48,7 +48,7 @@ Usage
     python scripts/figures/generate_figure02.py
     python scripts/figures/generate_figure02.py --draft
 
-``--draft`` renders a marked draft, as Figures 3 and 4's: the stored
+``--draft`` renders a marked draft, as Figure 3's: the stored
 per-epoch inputs (the trigger windows, the counts by signal, the held-out
 tetrode and event runs, the participation run, the event features run) hold
 242 epochs while the epoch register analyzes 238, which the script refuses

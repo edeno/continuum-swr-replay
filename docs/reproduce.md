@@ -26,13 +26,13 @@ summaries is planned (see `TODO.md`).
 
 - All twelve figures the manuscript includes (Figures 1 to 7 and Supplementary
   Figures S1 to S5) have committed renders under `paper/figures/`.
-- Figures 2, 3, 4 and Supplementary Figures S2 and S3 render only with `--draft`. Their
+- Figures 2, 3 and Supplementary Figures S2 and S3 render only with `--draft`. Their
   per-epoch event inputs (steps 8 and 9 below) were made before a planned rebuild
   of the tables over the analyzed epochs and hold epochs outside the cohort;
   without `--draft` the scripts refuse them. Their committed renders are marked
-  drafts, and `make figures` passes `--draft` to Figures 2, 3 and 4 (`make figures-all`
+  drafts, and `make figures` passes `--draft` to Figures 2 and 3 (`make figures-all`
   to Supplementary Figure S3 too).
-- Figures 3, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
+- Figures 4, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
   draft runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
   stages in `src/continuum_swr_replay/pinned_runs.py`). Every value of the behavior and
@@ -228,7 +228,7 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
   `measure_event_gamma.py` (database: the gamma pass, `event_gamma/`), then
   `measure_gamma_trigger_windows.py --event-features-run <event-features run id>`
   (needs `event_gamma/`; `event_gamma_trigger_windows/`).
-- Figure 4 and S3: `measure_content_mass_along_arms.py` (`content_mass_along_arms/`).
+- Figure 3 (e to g) and S3: `measure_content_mass_along_arms.py` (`content_mass_along_arms/`).
 - The events summary only: `measure_event_start_and_rest_theta.py`
   (`event_start_rest_theta/`), `measure_content_place_rate.py` (`event_content_place_rate/`),
   `measure_ripple_class_structure.py measure`, then `... analyze` (needs step 8.9;
@@ -247,7 +247,7 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
 | 4 | `generate_figure04.py --draft` | event table (4), `content_mass_along_arms` (9), one epoch's decode environment (3) |
 
-Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state").
+Figures 2, 3, S2 and S3 need `--draft` today (see "Current state").
 
 **11. Part 3 and Part 4, the model series** (each reads the tables of step 4 and
 its session cache; the rate and content series do not depend on each other,
@@ -268,7 +268,7 @@ and `replay_models/mpfc/fit_mpfc_series.py`; the stage scripts beside them are
 
 | Run (constant) | Read by |
 | --- | --- |
-| rate series: `RATE_SERIES_RUN`, held-out stage `RATE_SERIES_HELDOUT` | Figures 3 and 6, S4 |
+| rate series: `RATE_SERIES_RUN`, held-out stage `RATE_SERIES_HELDOUT` | Figures 4 and 6, S4 |
 | content series: `CONTENT_SERIES_RUN`, held-out stage `CONTENT_SERIES_HELDOUT` | Figures 5 and 6, S5 |
 | mPFC series: `MPFC_SERIES_RUN`, held-out stage `MPFC_SERIES_HELDOUT` | Figure 7 |
 

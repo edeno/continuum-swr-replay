@@ -2254,3 +2254,18 @@ table's content changes. `report.md` opens with an index of the tables in seven 
 each answers, with who reads each, and lists the tables' sections in that order (they were in build
 order). The groups are one structure, `inventory_report.REPORT_GROUPS`, from which the index and
 `TABLE_CAPTIONS`' order are made. `epoch_status` moved below the other table functions, body unchanged.
+
+## Figures 3 and 4: a figure for each respect (2026-12-06)
+
+The lead gave each of the four respects in which the text compares SWR and no-SWR
+events one figure: what a single event is (Figure 3), when the events occur in a
+visit (Figure 4), the rules of content (Figure 5), from one event to the next
+(Figure 6). No panel's drawing changed; the panels were moved and relettered.
+
+| Old | New |
+|---|---|
+| Figure 3e to h (`scripts/figures/generate_figure03.py`: `read_rate_inputs`, `RATE_TABLES`, `DATA_ROW`, `MODEL_ROW`, `JOINED`, `panel_axes`, `--rate-run-dir`, `--rates-dir`) | Figure 4a to d (`scripts/figures/generate_figure04.py`, the same names; `G_H_GAP` is `C_D_GAP`); its legend counts the rate series' rows (`events_by_kind`), and it has no `--draft` |
+| Figure 4a to c (`scripts/figures/generate_figure04.py`: `read_event_inputs`, `draw_track_row`, `align_track_panel`, `TRACK_EPOCH`, `A_LEFT_IN`, `A_B_GAP_IN`, `B_C_WIDTHS`, `B_C_WSPACE`) | Figure 3e to g (`scripts/figures/generate_figure03.py`: `read_content_inputs`, `draw_track_row`, `align_track_panel`, `TRACK_EPOCH`, `TRACK_LEFT_IN`, `E_F_GAP_IN`, `F_G_WIDTHS`, `F_G_WSPACE`) |
+| `rate.comparison.FIGURE3_HELDOUT_TERMS` | `rate.comparison.FIGURE4_HELDOUT_TERMS` |
+| figure ids `3e`, `3f`, `3g`, `3h` (`reported/questions.py`, `reported/behavior/common.py`) | `4a`, `4b`, `4c`, `4d` |
+| figure ids `4a`, `4b`, `4c` (`reported/questions.py`, `reported/events/common.py`) | `3e`, `3f`, `3g` |

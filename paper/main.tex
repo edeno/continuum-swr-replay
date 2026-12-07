@@ -15,6 +15,7 @@
 \usepackage[margin=1in]{geometry}
 \usepackage{amsmath}
 \usepackage{graphicx}
+\usepackage[singlelinecheck=false]{caption}  % long captions overflow the one-line width test
 \usepackage{authblk}
 \usepackage{array}
 \usepackage{booktabs}
@@ -173,11 +174,13 @@ Together, these results indicate that non-local representations in the hippocamp
 
 \subsection{Behavior: how the events relate to the task}
 
-% Figures 3 to 6 (the lead, 2026-12-04): SWR and no-SWR events compared in form
-% and timing (Figure 3), in where their content lies (Figure 4), in how content
-% changes over a visit and with experience (Figure 5) and from one event to the
-% next (Figure 6). The first paragraph of the first part is about the events' form
-% and may move to the part above when that part is written. The rate and
+% Figures 3 to 6 (the lead, 2026-12-06): a figure and a part for each of the
+% four respects in which SWR and no-SWR events are compared: what a single
+% event is, its form and where its content lies (Figure 3), when the events
+% occur in a visit (Figure 4), how content changes over a visit and with
+% experience (Figure 5) and from one event to the next (Figure 6). The first
+% part is about the events themselves and may move to the part above when
+% that part is written. The rate and
 % content series' numbers are macros from paper/reported/behavior.json, read
 % from draft runs (rate series draft 6, content series draft 5;
 % paths.RATE_SERIES_RUN, paths.CONTENT_SERIES_RUN): pending until the planned
@@ -189,11 +192,13 @@ Together, these results indicate that non-local representations in the hippocamp
 Many non-local representations at the reward wells occurred without a detectable
 SWR (Fig.~\ref{fig:figure02}). Are these the same phenomenon as the non-local
 events that accompany SWRs, or do the two kinds differ in ways that suggest
-different functions? We reasoned that if they are the same, they should have
-similar structure, occur under the same conditions, represent the same places,
-and relate to one another in the same way. We examined each in turn.
+different functions? We reasoned that if they are the same, a single event of
+each kind should have the same form and content, the two kinds should occur
+under the same conditions, what they represent should follow the same rules,
+and they should relate to one another in the same way. We examined each in
+turn.
 
-\subsubsection{The two kinds differ in structure, in timing and in their dependence on reward}
+\subsubsection{The two kinds differ in form and in where their content lies}
 
 We first compared the events themselves. SWR events lasted about twice
 as long as no-SWR events (median \EventsDurationMedianSwr{} ms and
@@ -220,13 +225,33 @@ Fig.~\ref{fig:figure03}d). Thus SWR events more often cover an extended part of
 the track, by smooth movement or by jumps, and no-SWR events more often
 represent one place briefly.
 
+We next asked which places the events represent. The content of no-SWR events was
+concentrated at the ends of arms at the reward wells (\EventsNonSwrContentAtWellFraction\% of
+their content, against \EventsSwrContentAtWellFraction\% for SWR events and
+\EventsEvenContentAtWellFraction\% if content were spread evenly over the track;
+Fig.~\ref{fig:figure03}e, f), whereas most of the content of SWR events lay
+along the arms away from the wells (\EventsSwrContentRemotePathFraction\%, against
+\EventsNonSwrContentRemotePathFraction\% for no-SWR events). Most of the content at wells was at wells other than the one the
+animal occupied (no-SWR events: \EventsNonSwrContentRemoteWellFraction\% of content at other wells and
+\EventsNonSwrContentOwnWellFraction\% at the animal's own; SWR events: \EventsSwrContentRemoteWellFraction\% and
+\EventsSwrContentOwnWellFraction\%). Non-local events are defined only as representing a place other than
+the animal's own. In both kinds that place was typically far away: the
+represented position was at least \EventsContentDistanceRemoteCm{} cm from the
+animal in \EventsContentDistanceBeyondSwrFraction\% of SWR events and
+\EventsContentDistanceBeyondNonSwrFraction\% of no-SWR events
+(Fig.~\ref{fig:figure03}g). Thus both kinds represent places far from the animal, but
+no-SWR content is concentrated at the ends of arms at reward wells and SWR
+content along the arms between them.
+
+\subsubsection{Both kinds become frequent in the first seconds of a visit, but only SWR events increase with reward}
+
 SWRs occur mainly when an animal is still at a reward location
 \cite{Joohippocampalsharpwave2018}, and every event analyzed here occurred during such a
 stop. Within a stop, population events detected from spiking have been reported
 to become frequent over the first seconds and then to decline
 \cite{Mallorytimecourseorganization2025,mallorySpatialGoalsTrap}. We therefore asked whether both kinds follow this
 time course within a visit to a well. Broadly, they did: events of both kinds
-became frequent between 1 and 3 s after arrival (Fig.~\ref{fig:figure03}e). The
+became frequent between 1 and 3 s after arrival (Fig.~\ref{fig:figure04}a). The
 two kinds differed at the start and at the end of a visit. In the first second
 SWR events were nearly absent (\BehaviorRateObservedFirstSecondSwr{} events per
 second), whereas no-SWR events already occurred (about
@@ -238,7 +263,7 @@ times their mean over a visit (95\% confidence interval,
 Just before the animal left, the rate of SWR events fell to about a tenth of its
 level 2 s earlier (range across animals,
 \BehaviorRateObservedLeavingRatioSwrLowest--\BehaviorRateObservedLeavingRatioSwrHighest), whereas no-SWR events continued at about half of theirs
-(range across animals, \BehaviorRateObservedLeavingRatioNoSwrLowest--\BehaviorRateObservedLeavingRatioNoSwrHighest; Fig.~\ref{fig:figure03}e).
+(range across animals, \BehaviorRateObservedLeavingRatioNoSwrLowest--\BehaviorRateObservedLeavingRatioNoSwrHighest; Fig.~\ref{fig:figure04}a).
 In a model of the rate that includes both the time since arrival and the time
 until leaving, the rate of SWR events 0.25 s before leaving was
 \BehaviorRateClockLeavingAgainstEarlierSwr{} times their rate 2 s before leaving
@@ -256,7 +281,7 @@ much less than the fall of SWR events.
 Between the start and the end of a visit the two kinds did not differ
 detectably. In the observed rates SWR events declined after about 3 s (from
 \BehaviorRateObservedPeakSwr{} to \BehaviorRateObservedLastDrawnSwr{} events per second by 8 s) while no-SWR events
-continued to rise (to \BehaviorRateObservedLastDrawnNoSwr; Fig.~\ref{fig:figure03}e). However, only
+continued to rise (to \BehaviorRateObservedLastDrawnNoSwr; Fig.~\ref{fig:figure04}a). However, only
 \BehaviorRateObservedVisitsAtRiskSeven\% of visits were still in progress at 7 s,
 and in those the animal was often about to leave. With the time until leaving in
 the model, the rate 8 s after arrival relative to 3 s after arrival was
@@ -271,7 +296,7 @@ kinds (\BehaviorRateHeldoutVisitTimeSwr{} nats per held-out event for SWR events
 \BehaviorRateHeldoutVisitTimeSwrLow{} to \BehaviorRateHeldoutVisitTimeSwrHigh; \BehaviorRateHeldoutVisitTimeNoSwr{} for no-SWR events; \BehaviorRateHeldoutVisitTimeNoSwrLow{} to
 \BehaviorRateHeldoutVisitTimeNoSwrHigh). The time until leaving improved the prediction of SWR events
 (\BehaviorRateHeldoutLeavingSwr; \BehaviorRateHeldoutLeavingSwrLow{} to \BehaviorRateHeldoutLeavingSwrHigh) but not reliably that of no-SWR events
-(\BehaviorRateHeldoutLeavingNoSwr; \BehaviorRateHeldoutLeavingNoSwrLow{} to \BehaviorRateHeldoutLeavingNoSwrHigh; Fig.~\ref{fig:figure03}h). Thus both kinds become frequent at the same time in a visit, but SWR events
+(\BehaviorRateHeldoutLeavingNoSwr; \BehaviorRateHeldoutLeavingNoSwrLow{} to \BehaviorRateHeldoutLeavingNoSwrHigh; Fig.~\ref{fig:figure04}d). Thus both kinds become frequent at the same time in a visit, but SWR events
 begin later and stop sooner before the animal leaves.
 
 % The reward effect here is the effect at the times at which the events occur
@@ -279,11 +304,11 @@ begin later and stop sooner before the animal leaves.
 % \BehaviorRateRatioRewardPlainJointSwr{} (behavior.rate_ratio_reward_plain_joint_swr).
 Reward increases the rate of SWRs \cite{singerRewardedOutcomesEnhance2009}. If
 no-SWR events reflect the same process, reward should increase their rate as
-well. It did not (Fig.~\ref{fig:figure03}f). After reward was delivered, SWR events were
+well. It did not (Fig.~\ref{fig:figure04}b). After reward was delivered, SWR events were
 \BehaviorRateRatioRewardAtEventsJointSwr{} times more frequent than without reward (the effect averaged over the times
 at which events occurred; 95\% confidence interval, \BehaviorRateRatioRewardAtEventsJointSwrLow--\BehaviorRateRatioRewardAtEventsJointSwrHigh), consistent with previous work,
 whereas the rate of no-SWR events did not change detectably (\BehaviorRateRatioRewardAtEventsJointNoSwr; \BehaviorRateRatioRewardAtEventsJointNoSwrLow--\BehaviorRateRatioRewardAtEventsJointNoSwrHigh; ratio of
-the two effects \BehaviorRateRatioRewardAtEventsJointDifference; \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh; Fig.~\ref{fig:figure03}g).
+the two effects \BehaviorRateRatioRewardAtEventsJointDifference; \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh; Fig.~\ref{fig:figure04}c).
 % Held out, the one animal with a negative gain is chimi: two rewarded visits of
 % 18 and 21 minutes hold nearly all of the loss (diagnostic of 2026-12-04 on
 % rate draft 6; without their two session-folds the gain is positive in every
@@ -293,7 +318,7 @@ Held out, however, the reward term improved prediction only slightly, and not
 in every animal (\BehaviorRateHeldoutRewardSwr{} nats per held-out event for SWR events;
 \BehaviorRateHeldoutRewardSwrLow{} to \BehaviorRateHeldoutRewardSwrHigh; \BehaviorRateHeldoutRewardSwrAnimalsPositive{} of \EventsAnimals{} animals;
 \BehaviorRateHeldoutRewardNoSwr{} for no-SWR events; \BehaviorRateHeldoutRewardNoSwrLow{} to \BehaviorRateHeldoutRewardNoSwrHigh;
-\BehaviorRateHeldoutRewardNoSwrAnimalsPositive{} of \EventsAnimals{} animals; Fig.~\ref{fig:figure03}h).
+\BehaviorRateHeldoutRewardNoSwrAnimalsPositive{} of \EventsAnimals{} animals; Fig.~\ref{fig:figure04}d).
 
 % Value (the lead, 2026-12-04: mention it for the rate and for content, with a
 % supplementary panel, even though little was found). The value-only model is
@@ -325,29 +350,12 @@ for no-SWR events (\BehaviorRateHeldoutValueNoSwr;
 \BehaviorRateHeldoutValueNoSwrLow{} to \BehaviorRateHeldoutValueNoSwrHigh;
 \BehaviorRateHeldoutValueNoSwrAnimalsPositive{} of \EventsAnimals{} animals).
 
-Thus the two kinds differ in form, in their time course within a visit, and in
-the dependence of their rate on reward, although neither reward nor the value of
-a well adds much to the prediction of when individual events occur.
+Thus the two kinds share the broad time course of a visit, but differ at its
+start and its end and in the dependence of their rate on reward, although
+neither reward nor the value of a well adds much to the prediction of when
+individual events occur.
 
-\subsubsection{Both kinds represent remote places and follow similar rules of content}
-
-We next asked what the events represent. The content of no-SWR events was
-concentrated at the ends of arms at the reward wells (\EventsNonSwrContentAtWellFraction\% of
-their content, against \EventsSwrContentAtWellFraction\% for SWR events and
-\EventsEvenContentAtWellFraction\% if content were spread evenly over the track;
-Fig.~\ref{fig:figure04}a, b), whereas most of the content of SWR events lay
-along the arms away from the wells (\EventsSwrContentRemotePathFraction\%, against
-\EventsNonSwrContentRemotePathFraction\% for no-SWR events). Most of the content at wells was at wells other than the one the
-animal occupied (no-SWR events: \EventsNonSwrContentRemoteWellFraction\% of content at other wells and
-\EventsNonSwrContentOwnWellFraction\% at the animal's own; SWR events: \EventsSwrContentRemoteWellFraction\% and
-\EventsSwrContentOwnWellFraction\%). Non-local events are defined only as representing a place other than
-the animal's own. In both kinds that place was typically far away: the
-represented position was at least \EventsContentDistanceRemoteCm{} cm from the
-animal in \EventsContentDistanceBeyondSwrFraction\% of SWR events and
-\EventsContentDistanceBeyondNonSwrFraction\% of no-SWR events
-(Fig.~\ref{fig:figure04}c). Thus both kinds represent places far from the animal, but
-no-SWR content is concentrated at the ends of arms at reward wells and SWR
-content along the arms between them.
+\subsubsection{Both kinds follow similar rules of content}
 
 On this track the arm of the current well is both the path the animal has just
 run and the path by which it must leave. Replay has been reported to avoid the
@@ -429,8 +437,8 @@ the other terms in the model and value added little to prediction, we do not
 conclude that the two kinds differ in their dependence on value.
 
 Taken together, the two kinds follow similar rules for how content changes over
-a visit and with recent experience. They differ in where on the arms their
-content lies and in the strength of these effects.
+a visit and with recent experience. They differ in the strength of these
+effects.
 
 \subsubsection{Successive SWR events tend to represent different places; successive no-SWR events tend to repeat one}
 
@@ -478,13 +486,14 @@ and a burst of no-SWR events returns to one, although this dependence adds littl
 of the content of a single event.
 
 Together, these results show that the two kinds are alike in part, but the same
-in none of the four respects. In structure they differ: SWR events are longer and
-faster and cover more of the track. In the conditions under which they occur they
-become frequent at the same time in a visit, but SWR events begin later, stop
-sooner before the animal leaves and increase with reward. In what they represent
-they follow similar rules for how content changes over a visit and with recent
-experience, but no-SWR content is concentrated at the ends of arms at the reward
-wells. And in how events relate to one another they differ: successive SWR
+in none of the four respects. In the form and content of a single event they
+differ: SWR events are longer and faster and cover more of the track, and no-SWR
+content is concentrated at the ends of arms at the reward wells. In the
+conditions under which they occur they become frequent at the same time in a
+visit, but SWR events begin later, stop sooner before the animal leaves and
+increase with reward. In the rules for what they represent they are similar:
+content changes in the same ways over a visit and with recent experience, with
+differences of strength. And in how events relate to one another they differ: successive SWR
 events tend to represent different places, and successive no-SWR events tend to
 repeat one.
 
@@ -605,7 +614,7 @@ with the share of the event's content on the arm of the current well, for SWR
 and no-SWR events alike (\MpfcSeriesDependsShareContentSwr\% and
 \MpfcSeriesDependsShareContentNoSwr\% of units; Fig.~\ref{fig:figure07}g). Reward
 on the visit, which increased the rate of SWR events
-(Fig.~\ref{fig:figure03}f), changed the response to an event in few units
+(Fig.~\ref{fig:figure04}b), changed the response to an event in few units
 (\MpfcSeriesDependsShareRewardSwr\% and \MpfcSeriesDependsShareRewardNoSwr\%).
 Neither dependence reliably improved the prediction of held-out spikes
 (content, \MpfcSeriesHeldoutContentCurrentArm; \MpfcSeriesHeldoutContentCurrentArmLow{}
@@ -675,30 +684,32 @@ The code for every analysis and figure is at
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure03/figure03.pdf}{scripts/figures/generate_figure03.py}
-  % Draft legend. The rate panels (e to h) are drawn from a draft run of the
-  % rate series (paths.RATE_SERIES_RUN); their numbers of events are pending.
-  \caption{\textbf{SWR and no-SWR events differ in structure, in when they occur during a visit to a well and in the dependence of their rate on reward.}
+  % Draft legend. The n's are the events summary's (242 epochs); the committed
+  % render is a draft over the 238 analyzed epochs, so its legend's numbers of
+  % events differ until the table rebuild.
+  \caption{\textbf{SWR events are longer and extend along the arms of the track; no-SWR events are brief, more often represent one place, and their content is concentrated at the ends of arms at the reward wells.}
   \textbf{(a)} Distribution of the duration of no-SWR events (wine) and SWR events (orange).
   \textbf{(b)} Distribution of the spatial extent of the decoded position during an event.
   \textbf{(c)} Top, distribution of the speed of the represented position: the slope of a line fit to the distance of the most probable position from its first position as a function of time; a position that does not move has a speed of 0. Bottom, the percentage of events at or below each speed.
   \textbf{(d)} Mean probability of the Continuous state and of the Fragmented state over the time bins of an event. Bars, mean across animals.
-  \textbf{(e)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which no event of that kind is in progress.
-  \textbf{(f)} Rate of no-SWR events (left) and SWR events (right) as a function of the time since arrival, on rewarded visits from the delivery of reward (solid) and on unrewarded visits (dashed). Few unrewarded visits last longer than 2 s, and the dashed lines beyond that time rest on those visits.
-  \textbf{(g)} Effect of reward on the rate of each kind in a model of the rate: the rate after reward was delivered divided by the rate without reward, averaged over the times at which events occurred. Right, the ratio of the SWR effect to the no-SWR effect.
-  \textbf{(h)} Improvement in the prediction of held-out visits (five folds) from each term of the model of the rate: the time since arrival (the time course of a visit), the time until leaving and reward on the visit. The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
-  In a--c, distributions are the mean across animals of each animal's distribution; triangles mark the mean across animals of each animal's median, and ticks the median of each animal. In e and f, thick lines are the mean across animals and thin lines individual animals (in f, for rewarded visits only); a triangle at the edge of an axis marks an animal's line that leaves it. In d, g and h, each point is one animal; in g and h, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals; in a--d, \EventsSwrEventsInSubset{} SWR events and \EventsNonSwrEventsInSubset{} no-SWR events; in e--h, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
+  \textbf{(e)} Where the content of no-SWR events (left) and SWR events (right) lies on the track. Color, the amount of content per cm of track relative to content spread evenly over the track (logarithmic scale). The center of the track, a junction and a well are labeled.
+  \textbf{(f)} Content per cm of track as a function of position, from the center of the track to a junction (left) and from a junction to a well (right), relative to content spread evenly over the track (dashed line). Gray bars along the horizontal axis mark the 20 cm next to the center, to a junction and to a well. The percentages are the share of each kind's content within 20 cm of a well, and the share expected if content were spread evenly over the track (even).
+  \textbf{(g)} Cumulative distribution of the distance along the track between the represented position and the animal (the mean over the time bins of an event). Dotted lines, \EventsContentDistanceNearCm{} cm and \EventsContentDistanceRemoteCm{} cm.
+  In a--c, distributions are the mean across animals of each animal's distribution; triangles mark the mean across animals of each animal's median, and ticks the median of each animal. In d, each point is one animal. The content of an event is the posterior probability of position, summed over the time bins of the event. In f and g, thin lines are individual animals and thick lines the mean across animals. Every panel shows the same events: the non-local events that began while the animal was at a reward well. n = \EventsAnimals{} animals, \EventsSwrEventsInSubset{} SWR events and \EventsNonSwrEventsInSubset{} no-SWR events.}
   \label{fig:figure03}
 \end{figure}
 
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure04/figure04.pdf}{scripts/figures/generate_figure04.py}
-  % Draft legend.
-  \caption{\textbf{No-SWR events most often represent the ends of arms at the reward wells; SWR events more often represent the arms between them.}
-  \textbf{(a)} Where the content of no-SWR events (left) and SWR events (right) lies on the track. Color, the amount of content per cm of track relative to content spread evenly over the track (logarithmic scale). The center of the track, a junction and a well are labeled.
-  \textbf{(b)} Content per cm of track as a function of position, from the center of the track to a junction (left) and from a junction to a well (right), relative to content spread evenly over the track (dashed line). Gray bars along the horizontal axis mark the 20 cm next to the center, to a junction and to a well. The percentages are the share of each kind's content within 20 cm of a well, and the share expected if content were spread evenly over the track (even).
-  \textbf{(c)} Cumulative distribution of the distance along the track between the represented position and the animal (the mean over the time bins of an event). Dotted lines, \EventsContentDistanceNearCm{} cm and \EventsContentDistanceRemoteCm{} cm.
-  The content of an event is the posterior probability of position, summed over the time bins of the event. In b and c, thin lines are individual animals and thick lines the mean across animals. n = \EventsAnimals{} animals, \EventsSwrEventsInSubset{} SWR events and \EventsNonSwrEventsInSubset{} no-SWR events.}
+  % Draft legend. The panels are drawn from a draft run of the rate series
+  % (paths.RATE_SERIES_RUN); their numbers of events are pending.
+  \caption{\textbf{Both kinds of event become frequent in the first seconds of a visit to a well, but only the rate of SWR events increases with reward.}
+  \textbf{(a)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which no event of that kind is in progress.
+  \textbf{(b)} Rate of no-SWR events (left) and SWR events (right) as a function of the time since arrival, on rewarded visits from the delivery of reward (solid) and on unrewarded visits (dashed). Few unrewarded visits last longer than 2 s, and the dashed lines beyond that time rest on those visits.
+  \textbf{(c)} Effect of reward on the rate of each kind in a model of the rate: the rate after reward was delivered divided by the rate without reward, averaged over the times at which events occurred. Right, the ratio of the SWR effect to the no-SWR effect.
+  \textbf{(d)} Improvement in the prediction of held-out visits (five folds) from each term of the model of the rate: the time since arrival (the time course of a visit), the time until leaving and reward on the visit. The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
+  In a and b, thick lines are the mean across animals and thin lines individual animals; a triangle at the edge of an axis marks an animal's line that leaves it. In c and d, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
   \label{fig:figure04}
 \end{figure}
 

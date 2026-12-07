@@ -1648,7 +1648,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 
-The one reader of a model series run (rate, content and mPFC): the figures (Figures 3 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
+The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
 `read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`, `only_heldout_dir`, `series_run`
 

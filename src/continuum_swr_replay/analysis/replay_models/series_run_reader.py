@@ -1,5 +1,5 @@
 """The one reader of a model series run (rate, content and mPFC): the figures
-(Figures 3 to 7, the supplements S4 and S5) and the summary builders
+(Figures 4 to 7, the supplements S4 and S5) and the summary builders
 (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through
 it, so that a figure and the numbers it shows refuse the same runs.
 

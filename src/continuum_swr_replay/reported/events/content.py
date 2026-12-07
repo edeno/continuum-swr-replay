@@ -173,7 +173,7 @@ _ZONE_GROUPS = {"non_swr": "non-SWR", "swr": "SWR", "ratio": "SWR over non-SWR"}
 
 
 def content_zone_values(bins: pd.DataFrame, source: str) -> list[Value]:
-    """Question 2d.1, Figure 4a and 4b: each kind's content density in the
+    """Question 2d.1, Figure 3e and 3f: each kind's content density in the
     named zones of the arms over the density of content spread evenly over the
     track, and SWR over non-SWR
     (``content_along_arms.zone_density_statistics``, the zones
