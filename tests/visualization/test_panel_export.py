@@ -246,12 +246,6 @@ def test_a_neighbor_in_a_crop_is_named():
     assert neighbors_in_crop(crop, others) == ["b"]
 
 
-def test_the_pad_stops_at_a_neighbor():
-    box = Bbox.from_extents(0, 0, 10, 10)
-    crop = panel_export._crop(box, [Bbox.from_extents(12, 0, 20, 10)], pad=4)
-    assert crop.extents.tolist() == [-4, -4, 12, 14]
-
-
 def test_a_crop_that_cuts_the_drawing_is_found(figure):
     figure.draw_without_rendering()
     ink = figure.get_tightbbox().transformed(figure.dpi_scale_trans)
@@ -299,3 +293,12 @@ def test_every_catalog_name_follows_the_pattern():
         for entry in page.shared.values():
             file_name(page.label, entry.role, entry.slug)
             assert set(entry.needed_by) <= set(page.panels)
+
+
+def test_a_panel_running_into_another_stops_the_export(figure, tmp_path, catalog):
+    """A panel whose drawing reaches into a neighbor's is refused, naming it."""
+    ax_a, ax_b = figure.axes[:2]
+    ax_b.set_position((0.3, 0.2, 0.35, 0.6))
+    export = PanelExport(_options(["--panels-dir", str(tmp_path)]), SCRIPT)
+    with pytest.raises(ValueError, match="runs into the drawing of b"):
+        export.export(figure, "figure09")

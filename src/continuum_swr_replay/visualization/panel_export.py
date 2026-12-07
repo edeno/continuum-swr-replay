@@ -17,10 +17,11 @@ that panel's drawing, saved with it. Anything else stops the export.
 A panel is saved alone: every other artist is hidden, the letters among them,
 and the file is cropped to what the panel draws (its axes with their labels,
 ticks, titles, legends and notes, :func:`drawn_box`) with
-:data:`PANEL_PAD_PT` around it, the pad cut short where it would reach another
-panel's or a shared part's drawing. :func:`neighbors_in_crop` checks by
-geometry that no other part's drawing lies in a crop, and :func:`clipped_by_crop`
-that the panel's drawing lies wholly inside it; either stops the export.
+:data:`PANEL_PAD_PT` around it. :func:`neighbors_in_crop` checks by geometry
+that no other part's drawing reaches into the panel's drawing (so that what
+the crop holds of the page is the panel's alone, the others hidden or not),
+and :func:`clipped_by_crop` that the panel's drawing lies wholly inside the
+crop; either stops the export.
 
 Names (:func:`file_name`) follow one pattern, lower case but for the ``S`` of
 a supplement, ASCII, no spaces, sortable: ``fig03_c_<slug>.png``,
@@ -98,9 +99,13 @@ def panel_dpi(long_side_in: float, highest: float = PANEL_DPI) -> float:
     longest side: ``highest``, or less where that would make the PNG longer
     than :data:`MAX_LONG_SIDE_PX`."""
     return min(highest, MAX_LONG_SIDE_PX / long_side_in)
+
+
 PANEL_PAD_PT = 4.0
-"""The white margin around a panel's drawing in its PNG (points), cut short
-where it would reach another part's drawing."""
+"""The white margin around a panel's drawing in its PNG (points): the other
+parts are hidden, so the margin is blank even where a neighbor stood; and it
+holds the few pixels by which a text drawn at the PNG's resolution can reach
+past its extent measured at the figure's."""
 DRAFT_MARK_GID = "draft mark"
 """The ``gid`` of the draft mark (``publication_style.draw_draft_mark``),
 never exported."""
@@ -270,24 +275,6 @@ def _describe(artist: Artist) -> str:
     text = getattr(artist, "get_text", lambda: "")()
     label = f" {text!r}" if isinstance(text, str) and text else ""
     return f"the {type(artist).__name__}{label} (gid {artist.get_gid()!r})"
-
-
-def _crop(box: Bbox, others: Sequence[Bbox], pad: float) -> Bbox:
-    """``box`` widened by ``pad`` on each side, each side's pad cut short where
-    it would reach a box of ``others`` that lies beside that side."""
-    x0, y0, x1, y1 = box.x0 - pad, box.y0 - pad, box.x1 + pad, box.y1 + pad
-    for other in others:
-        across_x = other.y0 < box.y1 + pad and other.y1 > box.y0 - pad
-        across_y = other.x0 < box.x1 + pad and other.x1 > box.x0 - pad
-        if across_x and other.x1 <= box.x0:
-            x0 = max(x0, min(other.x1, box.x0))
-        if across_x and other.x0 >= box.x1:
-            x1 = min(x1, max(other.x0, box.x1))
-        if across_y and other.y1 <= box.y0:
-            y0 = max(y0, min(other.y1, box.y0))
-        if across_y and other.y0 >= box.y1:
-            y1 = min(y1, max(other.y0, box.y1))
-    return Bbox.from_extents(x0, y0, x1, y1)
 
 
 def neighbors_in_crop(crop: Bbox, others: Mapping[str, Bbox]) -> list[str]:
@@ -475,11 +462,11 @@ class PanelExport:
             box = boxes[key]
             others = {other: b for other, b in boxes.items() if other != key}
             pad = PANEL_PAD_PT * fig.dpi / 72
-            crop = _crop(box, list(others.values()), pad)
-            intruders = neighbors_in_crop(crop, others)
+            crop = box.padded(pad)
+            intruders = neighbors_in_crop(box, others)
             if intruders:
                 raise ValueError(
-                    f"{name}: the crop of {key} holds the drawing of "
+                    f"{name}: the drawing of {key} runs into the drawing of "
                     + ", ".join(intruders)
                 )
             dpi = panel_dpi(max(crop.width, crop.height) / fig.dpi, self.dpi)
