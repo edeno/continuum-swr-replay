@@ -297,6 +297,23 @@ the SWR detectors' normalization, and the ripple-power covariate
 (`SWR_zscore`, the Kay consensus over the tetrodes rule R-T keeps). With no
 artifact run configured, the rule changes nothing.
 
+**Analysis-only intervals** join excluded time once a run of them is pinned
+(`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`, None until then: nothing changes).
+Per analyzed epoch the run holds lost tracking, camera gaps, time away from the
+well, the time before the first poke-in and after the last poke-out
+(`analysis/event_definition/visit_rules.py`) and the noise rules REF and N2
+(`analysis/detection/artifacts/noise_rules.py`), each interval with its reason
+and the statistic values that made it fire
+(`analysis/event_definition/analysis_only_intervals.py`; made by
+`scripts/detection/run_analysis_only_intervals.py`). The noise rules' intervals
+are widened by the same 0.3 s as the mask, the others not
+(`eligibility.ANALYSIS_ONLY_REACH_S`), and an event dropped there keeps the
+interval's reason. They take time out of the analyses only: the decodes, the
+decode masks, the SWR inventory and the other inputs never read them
+(`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`). Pinning
+a run renames the stamp of the canonical tables
+(`swr_source.analyzed_source_name`), so they are rebuilt with it.
+
 Event-level `is_swr` means strict positive-duration overlap, not the old
 inclusive `any SWR_event > 0`. (The stop-level `is_swr_stop` flag in
 `build_stop_table` deliberately still uses the inclusive per-timebin rule —

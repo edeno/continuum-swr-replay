@@ -508,6 +508,11 @@ DECODE_FRAME_READERS = {
         "reads it through with_swr_source; artifact_event_drops of the frame as "
         "saved, from the one read its sha256 names"
     ),
+    "src/continuum_swr_replay/analysis/detection/artifacts/analysis_only_run.py": (
+        "read_epoch_position: the head position, projected position and track "
+        "segment the visit rules read, and the grid's first and last time; no "
+        "event label"
+    ),
     "src/continuum_swr_replay/analysis/detection/detection_inputs.py": (
         "decode_marks: the grid's first and last time, the span the marks are "
         "loaded over"
