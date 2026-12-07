@@ -59,7 +59,7 @@ Commands:
   ``fits/<animal>__<kind>__<model>__<unit>.fit.json`` with
   ``.units.parquet``, ``.records.jsonl`` and ``.arrays.nc``
   (``content.family.save_content_fit``, ``series_io.save_fit``); each unit's
-  design is built again from the cohort and checked when the fit is read
+  design is built again from the cohort and its terms checked when the fit is read
   (``content.family.load_content_fit``).
 - ``manifest``, ``clear-claims``: as the rate series runner's.
 

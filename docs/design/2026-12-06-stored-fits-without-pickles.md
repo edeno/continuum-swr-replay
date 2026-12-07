@@ -266,6 +266,28 @@ series), before any reading. Each step refuses on a mismatch, except step 4:
    stored one. It shows that the rows give the same constraint, but the
    reading does not depend on it.
 
+**Two levels, where the matrix exists (the lead's decision of 2026-12-07,
+B).** Steps 1 and 3 need the matrix of the rows the fit kept, with the
+session copies; step 2 does not. So the check runs at two levels, each owned
+by one function, and a caller chooses the level by the function it calls (no
+flag turns a check off):
+
+- A read (the `read` stage, the figures' readers: `rate.io.load_fit`,
+  `content.family.load_content_fit`) rebuilds each unit's design with the
+  stored transforms and runs the comparisons that need no matrix:
+  the sessions in order, the coefficient names in order, each curve's knots,
+  degree, range and constraint, the standardizations, the terms the unit
+  step left out and its constants (`stored_designs.rebuilt_designs`,
+  `regression/stored_design.py:check_rebuilt_terms`).
+- The full check, steps 1 to 3 as well, runs where the matrix is built
+  anyway, before any use of the design there: the `checks` stage and the
+  held-out stage's full-data fits (`rate.io.load_checked_fit`,
+  `content.family.load_checked_content_fit`; `stored_designs.checked_designs`,
+  `check_rebuilt_design`), and the verify step of a finished run
+  (`scripts/replay_models/verify_series_fits.py`,
+  `series_runner.verify_fits`), which records per fit that it passed in
+  `<run>/verified_fits.json`. A refusal has the same wording at both levels.
+
 On a refusal the reader names the fit, the unit and the first value that
 differs, and says "read it with the code of its commit (its provenance), or
 fit it again", as `series_io.load_fit` says today. A later code change that
@@ -393,10 +415,13 @@ of the pickles beside them.
   stage of a plan without the animal unit stores the animal fit the day fit
   made. The provenance sidecar is `<stem>.fit.provenance.json`
   (`fit_provenance_path` of the header; "File layout" says why).
-- `stored_designs.checked_designs`: every unit of a stored fit rebuilt and
-  checked; `rate/io.py:load_fit(path, cohort)` and
-  `content/family.py:load_content_fit(path, cohort)` read a fit only this
-  way. `Family.load_fit` takes the cohort; `Family.read_cohort` is new
+- `stored_designs.rebuilt_designs` (a read) and
+  `stored_designs.checked_designs` (the full check): every unit of a stored
+  fit rebuilt and checked at one of the two levels ("Two levels, where the
+  matrix exists"); `rate/io.py:load_fit` and `load_checked_fit`,
+  `content/family.py:load_content_fit` and `load_checked_content_fit`
+  (each `(path, cohort)`) read a fit only these ways. `Family.load_fit`
+  and `Family.load_checked_fit` take the cohort; `Family.read_cohort` is new
   (`rate.io.read_cohort`, `content.family.read_content_cohort`), and the
   cache of the last cohort read moved from `series_pieces` to
   `series_runner.read_cohort`.
@@ -509,3 +534,17 @@ The lead answered the five questions this proposal asked.
    and are replaced at the refit.
 
 Still open, and not decided: whether the mPFC covariance is stored in float32.
+
+## The lead's decision (2026-12-07)
+
+B: "check where the matrix exists, not at every read" (06:34). The full
+check at every read cost, on wilbur's largest rate fit
+(`swr__joint_value-smooth__day`, 1.47 million rows, 264 coefficients),
+37 s and 10.7 GB to read one fit, about 11 s and 5 GB of it to build the
+design and 9 s and 4 GB more to build the matrix with the session copies
+for the support, left-out and column-sum comparisons; 1,934 s for wilbur's
+112 rate fits. The pinned rate run's `read` stage took 0.65 h summed over
+560 pieces, at most 2.0 GB a process, with pickles. A read now checks what
+needs no matrix ("Two levels, where the matrix exists"); the full check runs
+in the checks and held-out stages and in the verify step. Not chosen: a read
+that builds no design from the rows at all (option C).

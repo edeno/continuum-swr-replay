@@ -47,7 +47,7 @@ Commands:
   model, the kind, the settings and a day fit's animal fit) with
   ``.units.parquet``, ``.records.jsonl`` and ``.arrays.nc`` (the
   coefficients and covariances); the designs are not stored, but built again
-  from the cohort and checked when the fit is read (``rate.io.load_fit``). ``--collinearity skip`` (synthetic responses only) leaves the
+  from the cohort and its terms checked when the fit is read (``rate.io.load_fit``; the full check, ``load_checked_fit``, in the checks and held-out stages and ``verify_series_fits.py``). ``--collinearity skip`` (synthetic responses only) leaves the
   records' collinearity out (each term's entry says it was not computed); the
   piece status (``options``) and the provenance say so.
 - ``manifest``: what ran (``manifest.json``).
