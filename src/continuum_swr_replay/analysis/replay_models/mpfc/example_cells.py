@@ -80,6 +80,8 @@ candidates of each and the figure's seven columns, in an
 :class:`ExampleSelection` that says which units to read
 (:meth:`ExampleSelection.wanted`), puts the examples read in the gallery's and
 the figure's order and writes its part of the figure's record.
+The gallery folder's table of the candidates, each marked whether the figure
+draws it, is :func:`mark_in_figure`.
 
 The order of the images (:func:`image_order`): the cells with a positive SWR
 peak first, then those with a negative one, each by the lag of its SWR peak.
@@ -127,6 +129,7 @@ __all__ = [
     "ripple_patterns",
     "ripple_table",
     "response_strength",
+    "mark_in_figure",
     "select_examples",
     "strong_columns",
     "strong_eligibility",
@@ -921,6 +924,30 @@ def _pick(
         )
         for r in rows.itertuples()
     ]
+
+
+def mark_in_figure(
+    candidates: pd.DataFrame, figure_units: pd.DataFrame
+) -> pd.DataFrame:
+    """The table of the chosen units (``ExampleSelection.candidates``), each
+    marked whether the figure draws it (``in_figure``: its animal, date and
+    cell id are among ``ExampleSelection.figure_units``'); the table
+    Figure 7's gallery folder holds."""
+    chosen = candidates.assign(
+        in_figure=lambda t: list(
+            zip(t["animal"], t["session_date"], t["cell_id"], strict=True)
+        )
+    )
+    figure_keys = set(
+        zip(
+            figure_units["animal"],
+            figure_units["session_date"],
+            figure_units["cell_id"],
+            strict=True,
+        )
+    )
+    chosen["in_figure"] = chosen["in_figure"].map(lambda k: k in figure_keys)
+    return chosen
 
 
 def select_examples(
