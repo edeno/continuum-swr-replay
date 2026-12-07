@@ -37,7 +37,7 @@ from continuum_swr_replay.tables.io import (
     read_attrs,
     read_table,
 )
-from continuum_swr_replay.tables.parity import diff_table
+from continuum_swr_replay.tables.parity import compare_table_roots
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
 )
@@ -240,35 +240,6 @@ _BASELINE_PARITY_TABLES = {
 }
 
 
-def _verify_baseline(
-    candidate_root: Path,
-    baseline_root: Path,
-    *,
-    expected_drift_columns: set[str],
-    atol: float = 1e-9,
-) -> dict[str, object]:
-    """Diff each candidate table against the accepted baseline on its key.
-
-    A regeneration is expected to change a *declared* set of columns and
-    nothing else. This raises on structural drift (differing key set, row
-    count, or schema) and on numeric/categorical drift in any column not listed
-    in ``expected_drift_columns``, so a candidate that is internally
-    self-consistent but silently regressed from the accepted baseline cannot
-    pass. Returns the full per-table, per-column drift report for the manifest.
-    """
-    report: dict[str, object] = {}
-    for name, key in _BASELINE_PARITY_TABLES.items():
-        report[name] = diff_table(
-            read_table(candidate_root / name),
-            read_table(baseline_root / name),
-            keys=list(key),
-            label=f"baseline parity: {name}",
-            expected_drift_columns=frozenset(expected_drift_columns),
-            atol=atol,
-        )
-    return report
-
-
 def _inventory_files(
     roots: Mapping[str, Path], *, output: Path
 ) -> dict[str, list[dict[str, object]]]:
@@ -336,11 +307,18 @@ def write_manifest(
     # validate. Runs before any manifest is written, so a drift raises here.
     baseline_parity: dict[str, object] | None = None
     if baseline_replay is not None:
-        baseline_parity = _verify_baseline(
-            replay_root,
-            baseline_replay,
-            expected_drift_columns=expected_drift_columns or set(),
-        )
+        # each table on its own key, not the registered row key; structural
+        # drift or drift in an undeclared column raises
+        baseline_parity = {
+            name: table.drift
+            for name, table in compare_table_roots(
+                replay_root,
+                baseline_replay,
+                tuple(_BASELINE_PARITY_TABLES),
+                keys=_BASELINE_PARITY_TABLES,
+                expected_drift_columns=frozenset(expected_drift_columns or set()),
+            ).items()
+        }
     roots = {"replay": replay_root}
     swr_source = _require_one_swr_source(roots)
     files = _inventory_files(roots, output=output)

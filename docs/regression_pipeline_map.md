@@ -920,7 +920,7 @@ Coverage of the animal-balanced interval under three ways to resample.
 
 Regenerate the canonical tables into a scratch root and diff two roots.
 
-`regen`, `frame_problems`, `diff`, `main`
+`regen`, `diff`, `main`
 
 ### `scripts/checks/time_regression_fitter.py`
 
@@ -1208,7 +1208,7 @@ On-disk format for the canonical analysis tables.
 
 Keyed table-to-table parity checks shared across the pipeline.
 
-`diff_table`, `compare_table_roots`
+`diff_table`, `TableParity`, `table_problems`, `compare_table_roots`
 
 ### `src/continuum_swr_replay/tables/versions.py`
 

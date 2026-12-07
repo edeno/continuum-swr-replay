@@ -2271,3 +2271,15 @@ visit (Figure 4), the rules of content (Figure 5), from one event to the next
 | figure ids `4a`, `4b`, `4c` (`reported/questions.py`, `reported/events/common.py`) | `3e`, `3f`, `3g` |
 
 The last plan folder, `.claude/docs/plans/replay_detection_comparison/`, was removed on 2026-12-06 (in the git history before `757ab3273`). Its carried-out phases 0 to 4 are in the design docs; its three open phases (threshold robustness, validation for a performance claim, registering the Yu detector in Spyglass) are items of the "Artifacts and SWR detection" section of `TODO.md`. No plan is tracked now.
+
+## One definition of each job, 2026-12-06
+
+Script functions that did the job of a package function, or of each other, became one function in
+the package, called by every script that did the job; a script's own computation that tests imported
+moved into the package unchanged. Each script's verdict and output on the same inputs is unchanged.
+
+| Old | New |
+|---|---|
+| `scripts/tables/write_regeneration_manifest.py`: `_verify_baseline` (removed) | `tables.parity.compare_table_roots(..., keys=_BASELINE_PARITY_TABLES)`; the manifest keeps its own key per table (`event_id`, not the registry's row key with the session columns) |
+| `scripts/checks/table_parity.py`: `frame_problems` (removed), and the loop over the tables in `diff` | `tables.parity.table_problems(..., layout=True)` and `compare_table_roots(..., atol=0, layout=True, attrs=True, restrict=..., collect=True)` |
+| `tables.parity.compare_table_roots` (a dict of drift reports; raised on the first difference) | the one comparison of two table roots: the tables, the tolerance, the keys, and the extra checks (`layout`: column order, dtypes, row order; `attrs`; `restrict` of the baseline; `collect`: report every table instead of raising) as arguments; returns a `TableParity` per table (`drift`, `problems`, `n_rows`, `attrs_moved`, `missing`) |
