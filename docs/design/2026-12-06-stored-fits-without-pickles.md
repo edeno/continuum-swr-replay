@@ -103,7 +103,7 @@ Store each kind of content in one open format. No file names a Python class.
 | | netCDF (`h5netcdf`) | `.npz` | parquet list columns |
 |---|---|---|---|
 | New dependency | none (`xarray`, `h5netcdf`, `netcdf4` are in `pyproject.toml`; the decodes use it: `decoding/results.py`) | none | none |
-| Names | named dimensions (`unit`, `cell`, `coef`, `coef_2`) and coordinates (the coefficient names) | array names only | column names only; a 3-D array becomes nested lists |
+| Names | named dimensions (`unit`, `cell`, `column`, `column_2`) and coordinates (the coefficient names) | array names only | column names only; a 3-D array becomes nested lists |
 | Partial read | one unit's or one cell's covariance, by chunk | one whole array | one column, whole |
 | Compression | per variable (zlib) | whole archive or none | per column |
 | Outside reader | xarray, h5py, R `ncdf4`, MATLAB `ncread` | numpy | any parquet reader, shape lost |
@@ -111,9 +111,14 @@ Store each kind of content in one open format. No file names a Python class.
 netCDF is the recommendation: it keeps names and shapes, it reads part of a
 large covariance, and an outside scientist opens it without this package.
 The rate and content fits are ragged: units have different numbers of
-coefficients. The file pads `coef` and `vcov` to the largest unit with NaN and
-stores `coef_name` as `(unit, coef)` with an empty name in the padding, and
-`n_coef` per unit. The reader checks the names against the record. The
+coefficients. The file pads `coef(unit, column)` and
+`vcov(unit, column, column_2)` to the largest unit with NaN and stores
+`coef_name` as `(unit, column)` with an empty name in the padding, and
+`n_coef` per unit. The reader checks the names against the record. No
+variable takes the name of a dimension: netCDF would store such a variable
+under an internal name (`_nc4_non_coord_coef`) and xarray would read it as a
+coordinate (the first names of this document, `coef(unit, coef)`, did so; corrected in
+stage 2). The
 mPFC counts are stored dense, uint8, compressed and chunked by unit:
 `counts(row, cell)` and `lead_in_counts(lead_in_row, cell)`. They are 1 %
 non-zero, so compression keeps them small; a long `(row, cell, count)` table is
@@ -131,7 +136,13 @@ fit first in the same piece, so the file is always there.
 
 **File layout.** The sidecars stay beside a stem, as `.records.jsonl` and
 `.provenance.json` are today, so that `series_pieces._owned_files` and
-`remove_outputs` keep one rule. The header file is the piece's recorded output
+`remove_outputs` keep one rule. The provenance sidecar of a header
+`<stem>.fit.json` is `<stem>.fit.provenance.json`, not `<stem>.provenance.json`:
+every output of every series, a header, a table or an mPFC pickle, takes its
+sidecar from the one rule `fit_provenance_path(output)` (the output's name
+less its last suffix, then `.provenance.json`), which the writers, the
+staleness readers, `_owned_files` and `remove_outputs` share; a special name
+for headers would be a second rule. The header file is the piece's recorded output
 (`record_output`, `require_source`). It holds the sha256 of each other part,
 and the reader checks them.
 
@@ -149,7 +160,7 @@ models_rate_series/<run>/
     │                                        # settings, file digests
     ├── chimi__swr__B1__animal.units.parquet # one row per unit: scalar record fields
     ├── chimi__swr__B1__animal.records.jsonl # nested record fields, no coef or vcov
-    ├── chimi__swr__B1__animal.arrays.nc     # coef(unit, coef), vcov(unit, coef, coef_2), coef_name
+    ├── chimi__swr__B1__animal.arrays.nc     # coef(unit, column), vcov(unit, column, column_2), coef_name
     ├── chimi__swr__B1__animal.fit.provenance.json
     └── chimi__swr__B1__day.fit.json         # names chimi__swr__B1__animal.fit.json and its sha256
 ```
@@ -157,7 +168,7 @@ models_rate_series/<run>/
 An mPFC fit has the same parts, and more per unit than the arrays
 (`mpfc/fit.py:DayFit`, `DaySearch`):
 
-- `arrays.nc`: `beta(cell, coef)`, `covariance(cell, coef, coef_2)`,
+- `arrays.nc`: `beta(cell, column)`, `covariance(cell, column, column_2)`,
   `rho(cell, block)`, `edf`, `at_boundary`, `in_null_space`, `n_iter`,
   `newton_decrement`, `n_spikes`, the search's per-cell arrays (`converged`,
   `n_steps`, `n_evaluations`, `n_iterations`), and the design's transforms
@@ -369,14 +380,19 @@ of the pickles beside them.
 - `analysis/replay_models/series_io.py`: `save_cohort`, `load_cohort`
   (`StoredCohort`: tables by session, ragged float64 arrays by session,
   JSON fields; `COHORT_FORMAT` 1), `save_fit`, `read_fit`, `load_fit`
-  (`FIT_FORMAT` 3), every part checked by its sha256 before it is read. A
-  record's nested fields are in `records.jsonl` with `NaN` and `Infinity`
-  written as Python's `json` writes them, so that a record reads back equal.
+  (`FIT_FORMAT` 3), every part checked by its sha256 before it is read. Every
+  JSON part (the headers, the cohort's fields, `records.jsonl`) is standard
+  JSON: a float that is not finite is written as the string `"NaN"`,
+  `"Infinity"` or `"-Infinity"` (`series_io.NON_FINITE`, as the regression
+  references write it) and read back as that float, so a record reads back
+  equal; a field holding one of those three strings as a string is refused
+  at writing, so the strings are not ambiguous. An outside reader maps the
+  three strings to floats.
   A day fit's header names its animal fit (file and sha256); `save_fit`
   refuses a day fit whose animal fit is not stored first, and the `fit`
   stage of a plan without the animal unit stores the animal fit the day fit
   made. The provenance sidecar is `<stem>.fit.provenance.json`
-  (`fit_provenance_path` of the header).
+  (`fit_provenance_path` of the header; "File layout" says why).
 - `stored_designs.checked_designs`: every unit of a stored fit rebuilt and
   checked; `rate/io.py:load_fit(path, cohort)` and
   `content/family.py:load_content_fit(path, cohort)` read a fit only this

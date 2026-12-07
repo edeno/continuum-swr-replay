@@ -353,3 +353,82 @@ def test_another_family_digest_is_refused(rate_store, tmp_path):
     path.write_text(json.dumps(header))
     with pytest.raises(ValueError, match="defined otherwise in the code now"):
         rate_io.load_fit(path, cohort)
+
+
+# --- What an outside reader sees -----------------------------------------------------
+
+
+def test_the_arrays_are_datasets_a_plain_hdf5_reader_finds(rate_store):
+    """``coef`` and ``vcov`` are datasets of their own names, on the
+    dimensions ``unit``, ``column`` and ``column_2`` (no variable is named
+    after a dimension, which netCDF would store under an internal name)."""
+    import h5py
+
+    _, _, _, fit, _, day = rate_store
+    p = max(len(r.coef_names) for r in fit.records)
+    with h5py.File(sp.part_path(day, "arrays.nc"), "r") as file:
+        assert {"coef", "vcov", "coef_name", "n_coef"} <= set(file)
+        assert not any(name.startswith("_nc4_") for name in file)
+        assert file["coef"].shape == (len(fit.records), p)
+        assert file["vcov"].shape == (len(fit.records), p, p)
+        np.testing.assert_array_equal(
+            file["coef"][0, : len(fit.records[0].coef)], fit.records[0].coef
+        )
+    arrays = series_io._read_netcdf(sp.part_path(day, "arrays.nc"))
+    assert {"coef", "vcov", "coef_name", "n_coef"} <= set(arrays.data_vars)
+    assert arrays["coef"].dims == ("unit", "column")
+    assert arrays["vcov"].dims == ("unit", "column", "column_2")
+
+
+def _json_parts(folder: Path) -> list[Path]:
+    return sorted(p for p in folder.rglob("*") if p.name.endswith((".json", ".jsonl")))
+
+
+def test_every_json_part_is_standard_json(rate_store, content_store):
+    """No ``NaN`` or ``Infinity`` token in any header or records file."""
+
+    def strict(token: str):
+        raise ValueError(f"a non-standard token {token}")
+
+    for store in (rate_store[-1], content_store[-1]):
+        folder = store.parent.parent
+        files = _json_parts(folder)
+        assert any(p.name.endswith(".records.jsonl") for p in files)
+        for path in files:
+            if path.suffix == ".jsonl":
+                for line in path.read_text().splitlines():
+                    json.loads(line, parse_constant=strict)
+            else:
+                json.loads(path.read_text(), parse_constant=strict)
+
+
+def test_nan_and_both_infinities_read_back_as_written(rate_store, tmp_path):
+    """A record holding NaN, inf and -inf in nested fields is written as
+    standard JSON (the strings ``"NaN"``, ``"Infinity"``, ``"-Infinity"``)
+    and read back as the same floats, each distinct; a field holding one of
+    those strings as a string is refused at writing."""
+    cohort, _, _, fit, _, _ = rate_store
+    animal = fit.animal_fit
+    record = animal.records[0]
+    values = {"a": math.nan, "b": math.inf, "c": -math.inf, "d": [math.nan, -math.inf]}
+    changed = dataclasses.replace(
+        record, cohort_counts={**record.cohort_counts, "non_finite": values}
+    )
+    path = sp.fit_path(tmp_path, "rat", "swr", "B3", "animal")
+    path.parent.mkdir(parents=True)
+    rate_io.save_fit(animal._replace(records=[changed]), path)
+    line = sp.part_path(path, "records.jsonl").read_text().splitlines()[0]
+    assert json.loads(line)["cohort_counts"]["non_finite"] == {
+        "a": "NaN",
+        "b": "Infinity",
+        "c": "-Infinity",
+        "d": ["NaN", "-Infinity"],
+    }
+    (back,) = series_io.read_fit(path, rate_io.rate_fit_family(animal.family)).records
+    got = back.cohort_counts["non_finite"]
+    assert math.isnan(got["a"]) and got["b"] == math.inf and got["c"] == -math.inf
+    assert math.isnan(got["d"][0]) and got["d"][1] == -math.inf
+    assert same(back.cohort_counts, changed.cohort_counts)
+    bad = dataclasses.replace(record, cohort_counts={"label": "Infinity"})
+    with pytest.raises(ValueError, match="holds the string 'Infinity'"):
+        rate_io.save_fit(animal._replace(records=[bad]), tmp_path / "bad.fit.json")

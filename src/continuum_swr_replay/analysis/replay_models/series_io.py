@@ -21,14 +21,20 @@ digest of its definition, the model's entry, the kind, the settings, a day
 fit's animal fit by its header file and sha256, and the parts' digests),
 ``<stem>.units.parquet`` (the scalar fields of each ``FitRecord``),
 ``<stem>.records.jsonl`` (every other field but ``coef`` and ``vcov``, one
-line per unit; a non-finite float is written as ``NaN`` or ``Infinity``, as
-Python's ``json`` does) and ``<stem>.arrays.nc`` (``coef(unit, coef)``,
-``vcov(unit, coef, coef_2)``, padded with NaN to the largest unit,
-``coef_name(unit, coef)``, empty in the padding, and ``n_coef(unit)``). The
+line per unit) and ``<stem>.arrays.nc`` (``coef(unit, column)``,
+``vcov(unit, column, column_2)``, padded with NaN to the largest unit,
+``coef_name(unit, column)``, empty in the padding, and ``n_coef(unit)``). The
 designs are not stored: a reader builds each unit's design again from the
 model's entry, the settings, the stored cohort rows and the record's stored
 constraints, and checks it against the record before any reading
 (:func:`load_fit`, with a series' ``make``; ``stored_designs``).
+
+Every JSON part is standard JSON (no ``NaN`` or ``Infinity`` token): a float
+that is not finite is written as the string ``"NaN"``, ``"Infinity"`` or
+``"-Infinity"`` (:data:`NON_FINITE`), as the regression references write it,
+and read back as that float. So that the strings are not ambiguous, a stored
+field may not hold one of these three strings as a string: the writer refuses
+it.
 
 Each family gives its :class:`FitFamily`: what the header names and
 :func:`read_fit` checks. The rate series' (``rate.io``) is the family named in
@@ -42,6 +48,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
+import math
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -66,6 +73,7 @@ from .series_form import BaseSeriesModel, VisitRateSettings
 __all__ = [
     "COHORT_FORMAT",
     "FIT_FORMAT",
+    "NON_FINITE",
     "UNIT_FIELDS",
     "FitFamily",
     "StoredCohort",
@@ -88,6 +96,9 @@ FIT_FORMAT = 3
 
 #: The format of a stored cohort; :func:`load_cohort` refuses another.
 COHORT_FORMAT = 1
+
+#: How a JSON part writes a float that is not finite: the string -> the float.
+NON_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
 
 #: The scalar fields of a ``FitRecord``, one column each of ``units.parquet``.
 UNIT_FIELDS = (
@@ -195,16 +206,59 @@ def models_digest(name: str, models: Mapping) -> str:
 # --- JSON -------------------------------------------------------------------------
 
 
-def _native(value: Any) -> Any:
-    """``json.dumps``' ``default``: a numpy scalar as its Python value; any
-    other type JSON cannot hold is refused."""
+def _encoded(value: Any) -> Any:
+    """``value`` with each float that is not finite as its string of
+    :data:`NON_FINITE` and each numpy scalar as its Python value.
+
+    Raises
+    ------
+    ValueError
+        If a string of the value is one of :data:`NON_FINITE`'s.
+    """
     if isinstance(value, np.generic):
-        return value.item()
+        value = value.item()
+    if isinstance(value, float) and not math.isfinite(value):
+        return (
+            "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
+        )
+    if isinstance(value, str):
+        if value in NON_FINITE:
+            raise ValueError(
+                f"a stored field holds the string {value!r}, which the store reads "
+                "as a float"
+            )
+        return value
+    if isinstance(value, Mapping):
+        return {key: _encoded(item) for key, item in value.items()}
+    if isinstance(value, list | tuple):
+        return [_encoded(item) for item in value]
+    return value
+
+
+def _decoded(value: Any) -> Any:
+    """The inverse of :func:`_encoded`: each string of :data:`NON_FINITE` as
+    its float."""
+    if isinstance(value, str):
+        return NON_FINITE.get(value, value)
+    if isinstance(value, dict):
+        return {key: _decoded(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_decoded(item) for item in value]
+    return value
+
+
+def _refused(value: Any) -> Any:
+    """``json.dumps``' ``default``: a type JSON cannot hold is refused."""
     raise TypeError(f"a stored field holds a {type(value).__name__}: {value!r}")
 
 
 def _dumps(value: Any, **kw: Any) -> str:
-    return json.dumps(value, default=_native, **kw)
+    """Standard JSON (module docstring): ``allow_nan=False`` holds."""
+    return json.dumps(_encoded(value), default=_refused, allow_nan=False, **kw)
+
+
+def _loads(text: str) -> Any:
+    return _decoded(json.loads(text))
 
 
 def _write_text(path: Path, text: str) -> None:
@@ -214,7 +268,7 @@ def _write_text(path: Path, text: str) -> None:
 def _read_header(path: Path, format_: int, what: str) -> dict:
     path = Path(path)
     try:
-        header = json.loads(path.read_text())
+        header = _loads(path.read_text())
     except (OSError, ValueError) as error:
         raise ValueError(f"{path} is not a stored {what} ({error})") from error
     if not (isinstance(header, dict) and header.get("format") == format_):
@@ -380,7 +434,7 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
         file = part_path(path, "arrays.nc")
         _write_netcdf(file, xr.Dataset(variables))
         header["arrays"] = {"names": names, **_part_entry(file)}
-    _write_text(path, _dumps(header, indent=1, allow_nan=False) + "\n")
+    _write_text(path, _dumps(header, indent=1) + "\n")
     return path
 
 
@@ -506,11 +560,11 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
     arrays = xr.Dataset(
         {
             "coef": (
-                ("unit", "coef"),
+                ("unit", "column"),
                 _padded([np.asarray(r.coef, dtype=np.float64) for r in records], p),
             ),
-            "vcov": (("unit", "coef", "coef_2"), vcov),
-            "coef_name": (("unit", "coef"), names),
+            "vcov": (("unit", "column", "column_2"), vcov),
+            "coef_name": (("unit", "column"), names),
             "n_coef": (("unit",), np.asarray(widths, dtype=np.int64)),
         }
     )
@@ -531,7 +585,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
             "arrays": _part_entry(arrays_file),
         },
     }
-    _write_text(path, _dumps(header, indent=1, allow_nan=False) + "\n")
+    _write_text(path, _dumps(header, indent=1) + "\n")
     return path
 
 
@@ -599,7 +653,7 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
         zip(units.to_dict("records"), lines, strict=True)
     ):
         n = int(n_coef[i])
-        fields = {**scalars, **json.loads(line)}
+        fields = {**scalars, **_loads(line)}
         names = [str(name) for name in coef_name[i, :n]]
         if names != list(fields["coef_names"]):
             raise ValueError(
