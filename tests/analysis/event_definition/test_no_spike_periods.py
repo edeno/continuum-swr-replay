@@ -64,20 +64,102 @@ def test_the_threshold_is_strictly_above():
     assert no_spike_periods(frame, arrival, departure).empty
 
 
+@pytest.mark.parametrize(
+    ("first_sample", "kept"),
+    [(0, True), (145, True), (150, False)],
+    ids=["starts_at_the_poke_in", "starts_inside_ends_after", "starts_at_the_poke_out"],
+)
+def test_a_period_belongs_to_the_visit_it_starts_in(first_sample, kept):
+    """One visit from sample 0 to sample 150 (its final poke-out, not in the
+    visit). A 10-sample period counts when its first sample is in the visit,
+    whether or not it ends there."""
+    time = np.arange(200) * STEP
+    probability = np.full(200, 0.5)
+    probability[first_sample : first_sample + 10] = 0.9
+    frame = pd.DataFrame(
+        {
+            "No-Spike_prob": probability,
+            "head_speed": 0.0,
+            "in_excluded_time": False,
+        },
+        index=pd.Index(time, name="time"),
+    )
+
+    periods = no_spike_periods(frame, time[[0]], time[[150]])
+
+    assert len(periods) == int(kept)
+
+
+def _level_frame() -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
+    """400 samples, one well visit over the first 100. The signal is 1 on the
+    20 samples the level is taken over and 9 on every other sample:
+
+    - samples 0-9 and 90-99: in the visit, immobile, analyzed, in no period (1);
+    - samples 10-39: the one No-Spike period (9);
+    - samples 40-64: the animal moves (9);
+    - samples 65-89: excluded time (9);
+    - samples 100-399: after the visit (9).
+
+    Each group of 9s is larger than the 20 samples of 1, so the median is 1 only
+    when all four restrictions are applied."""
+    time = np.arange(400) * STEP
+    probability = np.full(400, 0.5)
+    probability[10:40] = 0.9
+    speed = np.zeros(400)
+    speed[40:65] = 5.0
+    excluded = np.zeros(400, dtype=bool)
+    excluded[65:90] = True
+    signal = np.full(400, 9.0)
+    signal[:10] = signal[90:100] = 1.0
+    frame = pd.DataFrame(
+        {
+            "No-Spike_prob": probability,
+            "head_speed": speed,
+            "in_excluded_time": excluded,
+            "MUA_zscore": signal,
+        },
+        index=pd.Index(time, name="time"),
+    )
+    return frame, time[[0]], time[[100]]
+
+
 def test_the_level_outside_periods_is_over_immobile_analyzed_time_in_a_visit():
-    """Outside the one kept period the MUA is 1 in most of the visit, 5 in the
-    runs that are not periods; samples after the visit, in excluded time or
-    moving do not count."""
-    frame, arrival, departure = _frame()
+    frame, arrival, departure = _level_frame()
     periods = no_spike_periods(frame, arrival, departure)
-    # inside the visit (150 samples), outside the period (10) and the excluded
-    # and moving samples (2): 138 samples, of which 5 + 9 + 9 are 5, the rest 1
+    assert periods[["start_time", "end_time"]].to_numpy().tolist() == [
+        [frame.index[10], frame.index[39]]
+    ]
+
     level = level_outside_periods(frame, periods, arrival, departure, "MUA_zscore")
-    assert level == pytest.approx(1.0)
-    frame["MUA_zscore"] = np.where(frame.index < 0.3, 2.0, 9.0)
-    assert level_outside_periods(
-        frame, periods, arrival, departure, "MUA_zscore"
-    ) == pytest.approx(2.0)
+
+    assert level == 1.0
+
+
+@pytest.mark.parametrize(
+    "lift",
+    [
+        lambda frame, periods, visit: (frame, periods.iloc[:0], visit),
+        lambda frame, periods, visit: (frame.assign(head_speed=0.0), periods, visit),
+        lambda frame, periods, visit: (
+            frame.assign(in_excluded_time=False),
+            periods,
+            visit,
+        ),
+        lambda frame, periods, visit: (frame, periods, (visit[0], frame.index[[-1]])),
+    ],
+    ids=["no_period", "no_movement", "no_excluded_time", "visit_to_the_end"],
+)
+def test_each_restriction_of_the_level_removes_samples(lift):
+    """With any one of the four restrictions lifted, that group's 9s outnumber
+    the 1s and the level is 9."""
+    frame, arrival, departure = _level_frame()
+    periods = no_spike_periods(frame, arrival, departure)
+
+    frame, periods, (arrival, departure) = lift(frame, periods, (arrival, departure))
+
+    assert (
+        level_outside_periods(frame, periods, arrival, departure, "MUA_zscore") == 9.0
+    )
 
 
 def test_a_frame_without_a_column_is_refused():

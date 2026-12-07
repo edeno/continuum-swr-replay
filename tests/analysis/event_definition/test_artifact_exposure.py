@@ -258,8 +258,8 @@ class TestNoArtifactsChangeNothing:
     def test_an_event_the_mask_reaches_leaves_every_cohort(self, tmp_path, monkeypatch):
         """Non-local 2 overlaps [2, 5], non-local 3 starts 0.2 s after it and
         non-local 5 0.05 s after [15.85, 16.05]: the decoder's reach. SWR 2 and
-        MUA 1 overlap [2, 5]; MUA 2, a second after it, stays (a detector's event
-        has no reach)."""
+        MUA 1 overlap [2, 5]; MUA 2, a second after it, is outside excluded time
+        ([1.7, 5.3]) and stays."""
         from tests.support._swr_inventory_fixtures import (
             use_swr_source,
             write_swr_inventory,

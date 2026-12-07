@@ -43,39 +43,54 @@ def _prob_array(
     return xr.DataArray(prob, coords={"time": time}, dims=["time"]), time
 
 
+def _sampled_prob(
+    runs: list[tuple[int, int]],
+    *,
+    n_samples: int = 500,
+    dt: float = 0.002,
+    event_value: float = 0.9,
+    base_value: float = 0.0,
+) -> tuple[xr.DataArray, np.ndarray]:
+    """As ``_prob_array``, with each event given by its first and last sample,
+    so that a test can name the exact samples an event's bounds must be."""
+    time = np.arange(n_samples) * dt
+    prob = np.full(n_samples, base_value)
+    for first, last in runs:
+        prob[first : last + 1] = event_value
+    return xr.DataArray(prob, coords={"time": time}, dims=["time"]), time
+
+
 class TestGetConfidentTimes:
     """Test threshold-based event detection."""
 
     def test_basic_detection_single_event(self):
-        """Events above threshold are detected."""
-        dt = 0.002  # 500 Hz
-        # Single event from 0.1 to 0.2 seconds (100ms > 15ms minimum).
-        prob_array, _ = _prob_array([(0.1, 0.2)], dt=dt)
+        """An event's bounds are its first and last sample above the threshold,
+        and its duration the span between them."""
+        prob_array, time = _sampled_prob([(50, 99)])
 
         events = get_confident_times(
             prob_array, prob_threshold=0.8, minimum_duration=0.015
         )
 
-        # Tolerance is one bin (dt) — tighter tolerances would conflate
-        # bin-edge rounding with sampling-rate drift bugs.
         assert len(events) == 1, "Should detect exactly one event"
-        assert events.iloc[0]["start_time"] == pytest.approx(0.1, abs=dt + 1e-9)
-        assert events.iloc[0]["end_time"] == pytest.approx(0.2, abs=dt + 1e-9)
-        assert events.iloc[0]["duration"] == pytest.approx(0.1, abs=dt + 1e-9)
+        assert events.iloc[0]["start_time"] == time[50]
+        assert events.iloc[0]["end_time"] == time[99]
+        assert events.iloc[0]["duration"] == pytest.approx(49 * 0.002, abs=1e-12)
 
     def test_minimum_duration_filtering(self):
         """Events below minimum duration are filtered out."""
-        dt = 0.001  # 1 kHz for precision
-        # Short event (10ms < 15ms minimum) and long event (50ms > 15ms).
-        prob_array, _ = _prob_array([(0.1, 0.11), (0.5, 0.55)], dt=dt)
+        # at 1 kHz: 10 samples (shorter than 15 ms) and 50 samples
+        prob_array, time = _sampled_prob(
+            [(100, 109), (500, 549)], n_samples=1000, dt=0.001
+        )
 
         events = get_confident_times(
             prob_array, prob_threshold=0.8, minimum_duration=0.015
         )
 
-        # Only the long event should be detected
         assert len(events) == 1, "Short event should be filtered out"
-        assert events.iloc[0]["start_time"] == pytest.approx(0.5, abs=dt + 1e-9)
+        assert events.iloc[0]["start_time"] == time[500]
+        assert events.iloc[0]["end_time"] == time[549]
 
     def test_no_events_below_threshold(self):
         """Returns empty DataFrame when no events exceed threshold."""
@@ -93,29 +108,21 @@ class TestGetConfidentTimes:
         assert events.index.name == "event_number"
 
     @pytest.mark.parametrize(
-        "boundary_type,expected_field,expected_value",
-        [
-            ("start", "start_time", 0.0),
-            ("end", "end_time", 1.0),
-        ],
+        ("run", "expected_field", "expected_sample"),
+        [((0, 24), "start_time", 0), ((475, 499), "end_time", 499)],
         ids=["event_at_start", "event_at_end"],
     )
-    def test_event_at_recording_boundary(
-        self, boundary_type, expected_field, expected_value
-    ):
-        """Events at recording boundaries (start/end) are handled correctly."""
-        dt = 0.002
-        window = (0.0, 0.05) if boundary_type == "start" else (0.95, 1.0 + dt)
-        prob_array, _ = _prob_array([window], dt=dt)
+    def test_event_at_recording_boundary(self, run, expected_field, expected_sample):
+        """An event that runs to the recording's first or last sample is bounded
+        by that sample."""
+        prob_array, time = _sampled_prob([run])
 
         events = get_confident_times(
             prob_array, prob_threshold=0.8, minimum_duration=0.015
         )
 
         assert len(events) == 1
-        assert events.iloc[0][expected_field] == pytest.approx(
-            expected_value, abs=dt + 1e-9
-        )
+        assert events.iloc[0][expected_field] == time[expected_sample]
 
     def test_multiple_events_detected(self):
         """Multiple distinct events are all detected."""
@@ -185,29 +192,25 @@ class TestGetConfidentTimes:
 
     def test_custom_threshold(self):
         """Custom probability threshold is respected."""
-        time = np.arange(0, 1.0, 0.002)
-        prob = np.full(len(time), 0.7)  # Below 0.8 but above 0.6
-        prob[(time >= 0.1) & (time < 0.2)] = 0.7
+        # 0.7 on samples 50-99, 0.5 elsewhere
+        prob_array, time = _sampled_prob([(50, 99)], event_value=0.7, base_value=0.5)
 
-        prob_array = xr.DataArray(prob, coords={"time": time}, dims=["time"])
-
-        # With threshold 0.8 - should find nothing
         events_high = get_confident_times(
             prob_array, prob_threshold=0.8, minimum_duration=0.015
         )
-        assert len(events_high) == 0
-
-        # With threshold 0.6 - should find event
         events_low = get_confident_times(
             prob_array, prob_threshold=0.6, minimum_duration=0.015
         )
-        assert len(events_low) >= 1
+
+        assert len(events_high) == 0
+        assert events_low[["start_time", "end_time"]].to_numpy().tolist() == [
+            [time[50], time[99]]
+        ]
 
     def test_duration_accuracy(self):
         """Durations are calculated correctly (end - start)."""
-        dt = 0.001
-        # Event with known duration (exactly 100 ms).
-        prob_array, _ = _prob_array([(0.2, 0.3)], dt=dt)
+        # 100 samples at 1 kHz: first to last sample is 99 ms
+        prob_array, _ = _sampled_prob([(200, 299)], n_samples=1000, dt=0.001)
 
         events = get_confident_times(
             prob_array, prob_threshold=0.8, minimum_duration=0.015
@@ -215,7 +218,7 @@ class TestGetConfidentTimes:
 
         computed_duration = events.iloc[0]["end_time"] - events.iloc[0]["start_time"]
         assert events.iloc[0]["duration"] == pytest.approx(computed_duration, abs=1e-10)
-        assert events.iloc[0]["duration"] == pytest.approx(0.1, abs=dt + 1e-9)
+        assert events.iloc[0]["duration"] == pytest.approx(0.099, abs=1e-12)
 
 
 class TestGetOverlapTimes:
@@ -484,26 +487,18 @@ class TestEventDetectionEdgeCases:
 
     def test_all_ones_probability(self):
         """All time at high probability creates single event."""
-        # 0.1 s recording @ 1 kHz, prob=1.0 throughout (no event windows
-        # carved out — the base value carries the whole array).
-        prob_array, _ = _prob_array(
-            [],
-            dt=0.001,
-            duration=0.1,
-            base_value=1.0,
-        )
+        prob_array, time = _sampled_prob([], n_samples=100, dt=0.001, base_value=1.0)
 
         events = get_confident_times(
             prob_array, prob_threshold=0.8, minimum_duration=0.015
         )
 
         assert len(events) == 1
-        dt = 0.002  # matches the recording-boundary fixture above
-        assert events.iloc[0]["start_time"] == pytest.approx(0.0, abs=dt + 1e-9)
-        assert events.iloc[0]["end_time"] == pytest.approx(0.1, abs=dt + 1e-9)
+        assert events.iloc[0]["start_time"] == time[0]
+        assert events.iloc[0]["end_time"] == time[-1]
 
     def test_probability_exactly_at_threshold(self):
-        """Probability exactly at threshold is included (> not >=)."""
+        """Probability exactly at threshold is not above it (> not >=)."""
         # Window set to exactly the threshold value (0.8).
         prob_array, _ = _prob_array([(0.1, 0.2)], dt=0.002, event_value=0.8)
 
@@ -533,9 +528,12 @@ class TestSpeedCalculationBoundsFix:
     """Test fix for array indexing bounds in speed calculation."""
 
     def test_event_at_time_boundary_start(self):
-        """Events at the start of the time range should have valid speed."""
-        prob_array, time = _prob_array([(0.0, 0.05)], dt=0.002)
-        speed = np.full(len(time), 10.0)
+        """An event at the start of the time range takes its maximum speed over
+        its samples, the recording's first sample among them."""
+        prob_array, time = _sampled_prob([(0, 24)])
+        speed = np.full(len(time), 2.0)
+        speed[0] = 10.0
+        speed[25] = 99.0  # the sample after the event
 
         events = get_confident_times(
             prob_array,
@@ -546,15 +544,15 @@ class TestSpeedCalculationBoundsFix:
         )
 
         assert len(events) == 1
-        # Speed should be computed without index errors
-        assert np.isfinite(events.iloc[0]["animal_max_speed_cm_s"]), (
-            "Should have valid speed"
-        )
+        assert events.iloc[0]["animal_max_speed_cm_s"] == 10.0
 
     def test_event_at_time_boundary_end(self):
-        """Events at the end of the time range should have valid speed."""
-        prob_array, time = _prob_array([(0.95, 1.0)], dt=0.002)
-        speed = np.full(len(time), 10.0)
+        """An event at the end of the time range takes its maximum speed over
+        its samples, the recording's last sample among them."""
+        prob_array, time = _sampled_prob([(475, 499)])
+        speed = np.full(len(time), 2.0)
+        speed[-1] = 10.0
+        speed[474] = 99.0  # the sample before the event
 
         events = get_confident_times(
             prob_array,
@@ -565,10 +563,7 @@ class TestSpeedCalculationBoundsFix:
         )
 
         assert len(events) == 1
-        # Speed should be computed without index errors
-        assert np.isfinite(events.iloc[0]["animal_max_speed_cm_s"]), (
-            "Should have valid speed"
-        )
+        assert events.iloc[0]["animal_max_speed_cm_s"] == 10.0
 
     def test_event_within_data_bounds_detected(self):
         """When data starts after t=0 (offset position index), the detector
