@@ -1,345 +1,390 @@
 {
+  "figure": "supp_figure05",
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "c5a7b7f80e74",
-  "rate_series_run": "real-draft6__response-real",
-  "stretch": {
-    "animal": "chimi",
-    "session_date": "20200221",
-    "epoch": "04_r2",
-    "well_visit_ids": [
-      77,
-      78,
-      79,
-      80,
-      81
-    ],
-    "visit_indices": [
-      77,
-      78,
-      79,
-      80,
-      81
-    ],
-    "start_s": 1582316324.9095557,
-    "end_s": 1582316361.6490726,
-    "criteria": [
-      "5 to 7 consecutive visits of one session",
-      "every visit has an event of the content cohort, and its events agree on every arm covariate",
-      "at the first visit every leaf arm has an earlier visit",
-      "the familiarity strip takes at least 3 values over the other arms",
-      "the trials since an other arm's last visit span at least a factor of 5",
-      "every visit has a patch just left",
-      "30 to 40 s from the first poke-in to the last poke-out",
-      "at least 3 SWR events and 3 No SWR events",
-      "at least two wells and a change of patch",
-      "a rewarded and an unrewarded visit",
-      "at least 2 events with content on two or more arms (largest share below 0.9)",
-      "the events' columns fit in the drawn window after spreading"
-    ],
-    "relaxed": [],
-    "choice": "the most events with spread content, ties to the earliest",
-    "searched": "animal",
-    "n_candidates": 2,
-    "candidates": [
-      {
-        "animal": "chimi",
-        "session_date": "20200221",
-        "epoch": "04_r2",
-        "first_visit": 77,
-        "last_visit": 81,
-        "seconds": 36.73951697349548,
-        "n_swr": 8,
-        "n_no_swr": 18,
-        "n_spread": 4,
-        "familiarity_min": 3,
-        "familiarity_max": 10
-      },
-      {
-        "animal": "chimi",
-        "session_date": "20200217",
-        "epoch": "04_r2",
-        "first_visit": 141,
-        "last_visit": 145,
-        "seconds": 33.8952898979187,
-        "n_swr": 5,
-        "n_no_swr": 7,
-        "n_spread": 3,
-        "familiarity_min": 3,
-        "familiarity_max": 10
-      }
-    ],
-    "searched_first": "Figure S4a's animal, chimi"
-  },
-  "rate_series_cohorts": {
-    "chimi__swr.pkl": {
-      "sha256": "259d8d037d3996b05fd183bbe829bc3cd78c50ad1fc1b06f73cd8d5e0a37e93c"
-    },
-    "chimi__no_swr.pkl": {
-      "sha256": "d988126d0137abcc2fff7d9bdae19f44cef7238145d3e91079707c2837882c0b"
-    }
-  },
-  "content_rows": {
-    "event_arm_table": {
-      "path": "event_arm_table.parquet",
+  "git_commit": "71f1e4d3d4b4",
+  "draft": false,
+  "inputs": [
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_arm_table.parquet",
       "sha256": "08911a0cc0c65f401feb7fcea35aa982734e89af291b1bb1555dcc94f9c3eb31"
     },
-    "rate_tables": {
-      "stop_table": {
-        "path": "stop_table.parquet",
-        "sha256": "eb62aa45dd5e500c136ba16e84273245cd1b7c646a053af6129ca964ba0ff7ab"
-      },
-      "event_table": {
-        "path": "event_table.parquet",
-        "sha256": "89aaf25a64e7f2a9fd75e30ddb553f7afe67a227217a1090881753fd900661da"
-      },
-      "qvals_table": {
-        "path": "qvals_table.parquet",
-        "sha256": "48386b888a701bd684d55c12b47bd2dd329b1e9ac58c166b149808631ff5d257"
-      }
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/stop_table.parquet",
+      "sha256": "eb62aa45dd5e500c136ba16e84273245cd1b7c646a053af6129ca964ba0ff7ab"
     },
-    "source": {
-      "session_cache": {
-        "path": "/cumulus/edeno/continuum-swr-replay/Processed-Data/replay_content/_session_cache/comrie_photogate_trials_v4",
-        "n_files": 242,
-        "sha256": "1f996aac191e95570d8803ccd49cc1d2aed92405f44fa789ce8e2b018ff42035"
-      },
-      "analyzed_epochs_without_stop_rows": {
-        "sessions": [],
-        "n": 0
-      }
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
+      "sha256": "89aaf25a64e7f2a9fd75e30ddb553f7afe67a227217a1090881753fd900661da"
     },
-    "events": {
-      "SWR": [
-        4109690060323800713,
-        8012965820034406112,
-        8739364343916096193,
-        1674327969473705498,
-        8555397718048532668,
-        5129675706459435671,
-        6852432816562227205,
-        4473944356602095522
-      ],
-      "No SWR": [
-        5768685835148744853,
-        960824765424519284,
-        2365038397197855360,
-        6229322871256080968,
-        3067258427125182956,
-        7210161625631518716,
-        4566372292842365849,
-        6277999529229462267,
-        52643956413955724,
-        4024042842822006891,
-        4268197525974096972,
-        4402534635421735208,
-        4456068879601164344,
-        4495826647281272995,
-        5173581047187287090,
-        5394923780885670489,
-        6927196768215302998,
-        4815784212170394935
-      ]
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/qvals_table.parquet",
+      "sha256": "48386b888a701bd684d55c12b47bd2dd329b1e9ac58c166b149808631ff5d257"
     },
-    "spread_events": [
-      1674327969473705498,
-      4024042842822006891,
-      4566372292842365849,
-      6852432816562227205
-    ],
-    "n_rows": 234
-  },
-  "decode": {
-    "window_s": [
-      1582316323.9095557,
-      1582316362.6490726
-    ],
-    "decode_frame": {
-      "path": "chimi20200221_04_r2_HPC_80_data_over_time.pkl",
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/_session_cache/comrie_photogate_trials_v4",
+      "n_files": 242,
+      "sha256": "1f996aac191e95570d8803ccd49cc1d2aed92405f44fa789ce8e2b018ff42035"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/cohorts/chimi__swr.pkl",
+      "sha256": "259d8d037d3996b05fd183bbe829bc3cd78c50ad1fc1b06f73cd8d5e0a37e93c",
+      "git_hash": "e6cc3f528ac2efd2790885e6b2798821e518fc7e"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real/cohorts/chimi__no_swr.pkl",
+      "sha256": "d988126d0137abcc2fff7d9bdae19f44cef7238145d3e91079707c2837882c0b",
+      "git_hash": "e6cc3f528ac2efd2790885e6b2798821e518fc7e"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/chimi20200221_04_r2_HPC_80_data_over_time.pkl",
       "sha256": "0f77a5216254d4afd12569296841a78ce60230eaf48a033aec2011a22f886357"
     },
-    "decode_environment": {
-      "path": "chimi20200221_04_r2_HPC_environment.pkl",
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/chimi20200221_04_r2_HPC_environment.pkl",
       "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
     },
-    "decode_results": {
-      "path": "chimi20200221_04_r2_HPC_results.nc"
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/units.parquet",
+      "sha256": "42bd6b23b4f6b4fdf172b9330ce51750ec9991814dee0a4186674202ae475309",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
     },
-    "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
-  },
-  "page2": {
-    "content_series_run": "real-draft5__response-real",
-    "tables": {
-      "units": {
-        "sha256": "42bd6b23b4f6b4fdf172b9330ce51750ec9991814dee0a4186674202ae475309",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "values": {
-        "sha256": "27101cd14329508c0eabd2871302190296b4d038b3c960a6a7a0e17974c62e30",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "values__over_animals__animal__joint": {
-        "sha256": "040ffcfd24a88e6f7b8365919df5b08490adbf4e0c848901a5172158507d0225",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "values__over_animals__animal__Q-value": {
-        "sha256": "9562ac5276b53af013bcef58fab70b58b06a48455899c3c416bfcec79f6ad6c2",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "lag_curves": {
-        "sha256": "6718be73b25e5225a7177d49542e9407b7af792e188e5e1005b4998d4bce9d6f",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "lag_curves__over_animals__animal": {
-        "sha256": "f84c7bd8d7c337d484dff50f20cd17cab9b29f6277353d202fa1b536bf42cdd1",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "familiarity_curves": {
-        "sha256": "c1fba51fc4e91f8dc17e4b5e626c59d4e6b908c66458c8db6aa4d94d1477096e",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "familiarity_curves__over_animals__animal": {
-        "sha256": "380be982a1ff042b106768e55f00f9a5c2d1c9a9c1efdcbbc33cc03d6e00a495",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "drift_curves": {
-        "sha256": "85bf0ba0622463884897ef8764272a277d109755ebc0624443c9e84145f37d8d",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "drift_curves__over_animals__animal": {
-        "sha256": "3538723cb8cecaf7fcf4bf6e8a78fae79639481f2f49a11d208b5ad14966444f",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "count_effect_curves_visits_since_patch_entry": {
-        "sha256": "88fb64d40cafb5c5ae28618e0a7a7502295ca4fc489cc5e60068e9fecfdafba4",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "count_effect_curves_visits_since_patch_entry__over_animals__animal": {
-        "sha256": "de3cdfc885e5c075f16df1323f64327fce2f4f09cbe35f911723f077b86ba269",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "count_effect_curves_trials_since_block_change": {
-        "sha256": "e793094e3c1455ec29e6a8e1d8305f2de860bdd23f602834d27f9a24c92de54a",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "count_effect_curves_trials_since_block_change__over_animals__animal": {
-        "sha256": "31c04e005c86fee6595e3c220f7e8b650a4b546aad155eae898291810113530c",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "clock_curves": {
-        "sha256": "33e8aaccba21b41d91531d234d30488f1a32d9162970746507e338ad9f0d8b4e",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "clock_curves__over_animals__animal": {
-        "sha256": "ca477d8938826ab7cc74071d49f999d9a74a1eeee3f5b32aeb8ab9ae43074e5c",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "reward_effect_curves": {
-        "sha256": "0e68ae9a82d7f9d27c3f73bb16bc19e62e7ffa0fadcc2492f3a65558146bb96b",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "reward_effect_curves__over_animals__animal": {
-        "sha256": "9f9490c856d04941f5c914a6a91995924eda2d527256aa38531ddb03e391147b",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "recency_curves": {
-        "sha256": "5947c6f0644351951b7f4c3e160673e9793966d347ada79160ee87491284a363",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "recency_curves__over_animals__animal": {
-        "sha256": "5e04b397004742a7abb79c6261b76a30388f6727400aefabd84de5d4ea64d583",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      }
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/values.parquet",
+      "sha256": "27101cd14329508c0eabd2871302190296b4d038b3c960a6a7a0e17974c62e30",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
     },
-    "rates": {
-      "folder": "real-draft5__response-real",
-      "tables": {
-        "content_weighted_rates": {
-          "sha256": "c258184c099bf4fc88f18983da5e8f7b5ab2022f21d8e9179ff06698fe8418eb",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/values__over_animals__animal__joint.parquet",
+      "sha256": "040ffcfd24a88e6f7b8365919df5b08490adbf4e0c848901a5172158507d0225",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/values__over_animals__animal__Q-value.parquet",
+      "sha256": "9562ac5276b53af013bcef58fab70b58b06a48455899c3c416bfcec79f6ad6c2",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/lag_curves.parquet",
+      "sha256": "6718be73b25e5225a7177d49542e9407b7af792e188e5e1005b4998d4bce9d6f",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/lag_curves__over_animals__animal.parquet",
+      "sha256": "f84c7bd8d7c337d484dff50f20cd17cab9b29f6277353d202fa1b536bf42cdd1",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/familiarity_curves.parquet",
+      "sha256": "c1fba51fc4e91f8dc17e4b5e626c59d4e6b908c66458c8db6aa4d94d1477096e",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/familiarity_curves__over_animals__animal.parquet",
+      "sha256": "380be982a1ff042b106768e55f00f9a5c2d1c9a9c1efdcbbc33cc03d6e00a495",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/drift_curves.parquet",
+      "sha256": "85bf0ba0622463884897ef8764272a277d109755ebc0624443c9e84145f37d8d",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/drift_curves__over_animals__animal.parquet",
+      "sha256": "3538723cb8cecaf7fcf4bf6e8a78fae79639481f2f49a11d208b5ad14966444f",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/count_effect_curves_visits_since_patch_entry.parquet",
+      "sha256": "88fb64d40cafb5c5ae28618e0a7a7502295ca4fc489cc5e60068e9fecfdafba4",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/count_effect_curves_visits_since_patch_entry__over_animals__animal.parquet",
+      "sha256": "de3cdfc885e5c075f16df1323f64327fce2f4f09cbe35f911723f077b86ba269",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/count_effect_curves_trials_since_block_change.parquet",
+      "sha256": "e793094e3c1455ec29e6a8e1d8305f2de860bdd23f602834d27f9a24c92de54a",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/count_effect_curves_trials_since_block_change__over_animals__animal.parquet",
+      "sha256": "31c04e005c86fee6595e3c220f7e8b650a4b546aad155eae898291810113530c",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/clock_curves.parquet",
+      "sha256": "33e8aaccba21b41d91531d234d30488f1a32d9162970746507e338ad9f0d8b4e",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/clock_curves__over_animals__animal.parquet",
+      "sha256": "ca477d8938826ab7cc74071d49f999d9a74a1eeee3f5b32aeb8ab9ae43074e5c",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/reward_effect_curves.parquet",
+      "sha256": "0e68ae9a82d7f9d27c3f73bb16bc19e62e7ffa0fadcc2492f3a65558146bb96b",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/reward_effect_curves__over_animals__animal.parquet",
+      "sha256": "9f9490c856d04941f5c914a6a91995924eda2d527256aa38531ddb03e391147b",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/recency_curves.parquet",
+      "sha256": "5947c6f0644351951b7f4c3e160673e9793966d347ada79160ee87491284a363",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/recency_curves__over_animals__animal.parquet",
+      "sha256": "5e04b397004742a7abb79c6261b76a30388f6727400aefabd84de5d4ea64d583",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/content_weighted_rates.parquet",
+      "sha256": "c258184c099bf4fc88f18983da5e8f7b5ab2022f21d8e9179ff06698fe8418eb",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/content_weighted_rates__over_animals__animal.parquet",
+      "sha256": "9c33eb763eeb52f54d5668fb7858033a785aa93a64f1f51a2c97d875cfc31933",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/observed_shares.parquet",
+      "sha256": "cd45c5eee6e4939f59d3772e8f630396d1fa78138298b4691f8177106edd65d3",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/observed_shares__over_animals__animal.parquet",
+      "sha256": "2ccc123ce90258b72bb43c3f252e7ef97165f1edd66d1c3e38feb2962b58602f",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/previous_arm_ratio.parquet",
+      "sha256": "1811ca7cb96ca997e1a66b2f94403128612490a5428baf27f090b4f0161a0a42",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/previous_arm_ratio__over_animals__animal.parquet",
+      "sha256": "994cffd8b418e2f1d95f293e0a35041775465d15d072e750d9222c444f7f02fa",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/observed_shares_by_second.parquet",
+      "sha256": "7260bf96e7a6ad1e606793ded34f013dc613550ab8072c9020151e1091416430",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/observed_shares_by_second__over_animals__animal.parquet",
+      "sha256": "c37f2a3a42861d78c1c86107fae3400182a4fdab9c6161c4d081be4e71a86839",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/observed_recency_shares.parquet",
+      "sha256": "38df1c61a2fe6b818068377a8d96c9448099af1a50c994349a32aca57534782a",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/observed_recency_shares__over_animals__animal.parquet",
+      "sha256": "446d1e465c75a0cf92ef81a26a9d0e42907d2ef354b0b379fb88a20901a858ed",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/checks/summary/calibration.parquet",
+      "sha256": "e3eff1c8a64aef7b28b653d246430938fe93895439d822e087009dd887fee237",
+      "git_hash": "e6cc3f528ac2efd2790885e6b2798821e518fc7e"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gains.parquet",
+      "sha256": "9a0bf8ee6e0c9f7f26d389d989df6d0e0c25dcc3cadfda84171bd89e11060ddf",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet",
+      "sha256": "4523850f14d53c324429640e60187ecdcab706a52fa0d14954f21c600821cb0b",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/current_arm_clock_curves.parquet",
+      "sha256": "1101d00a853992ff385a820939bf4cfebae96010b092779a4d4e8d276bdef028",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/current_arm_clock_curves__over_animals__animal.parquet",
+      "sha256": "a740783b9c2f80b5ba521742baf35461fb5bf6408583b2a82f5a82f7d928d39c",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/fitted_shares_by_second.parquet",
+      "sha256": "5cc607fa95a12493bb6eb77c76aeff1d0ab84975fe5e24b59a5f360ffbc4b5cf",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/fitted_shares_by_second__over_animals__animal.parquet",
+      "sha256": "b9fc402cf2624280bc94942fe2896f176b791659e7f2aac040af213a6e733141",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/fitted_recency_shares.parquet",
+      "sha256": "4174ec8a9f65c66162d62a92b179f196ba246c901fe8227ec2f245146d8fab32",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real/summaries/fitted_recency_shares__over_animals__animal.parquet",
+      "sha256": "f43b91b8329d335597967b3cccb2e35d43d29d569e799ee3ac0c4630c5a1f120",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    }
+  ],
+  "details": {
+    "rate_series_run": "real-draft6__response-real",
+    "stretch": {
+      "animal": "chimi",
+      "session_date": "20200221",
+      "epoch": "04_r2",
+      "well_visit_ids": [
+        77,
+        78,
+        79,
+        80,
+        81
+      ],
+      "visit_indices": [
+        77,
+        78,
+        79,
+        80,
+        81
+      ],
+      "start_s": 1582316324.9095557,
+      "end_s": 1582316361.6490726,
+      "criteria": [
+        "5 to 7 consecutive visits of one session",
+        "every visit has an event of the content cohort, and its events agree on every arm covariate",
+        "at the first visit every leaf arm has an earlier visit",
+        "the familiarity strip takes at least 3 values over the other arms",
+        "the trials since an other arm's last visit span at least a factor of 5",
+        "every visit has a patch just left",
+        "30 to 40 s from the first poke-in to the last poke-out",
+        "at least 3 SWR events and 3 No SWR events",
+        "at least two wells and a change of patch",
+        "a rewarded and an unrewarded visit",
+        "at least 2 events with content on two or more arms (largest share below 0.9)",
+        "the events' columns fit in the drawn window after spreading"
+      ],
+      "relaxed": [],
+      "choice": "the most events with spread content, ties to the earliest",
+      "searched": "animal",
+      "n_candidates": 2,
+      "candidates": [
+        {
+          "animal": "chimi",
+          "session_date": "20200221",
+          "epoch": "04_r2",
+          "first_visit": 77,
+          "last_visit": 81,
+          "seconds": 36.73951697349548,
+          "n_swr": 8,
+          "n_no_swr": 18,
+          "n_spread": 4,
+          "familiarity_min": 3,
+          "familiarity_max": 10
         },
-        "content_weighted_rates__over_animals__animal": {
-          "sha256": "9c33eb763eeb52f54d5668fb7858033a785aa93a64f1f51a2c97d875cfc31933",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "observed_shares": {
-          "sha256": "cd45c5eee6e4939f59d3772e8f630396d1fa78138298b4691f8177106edd65d3",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "observed_shares__over_animals__animal": {
-          "sha256": "2ccc123ce90258b72bb43c3f252e7ef97165f1edd66d1c3e38feb2962b58602f",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "previous_arm_ratio": {
-          "sha256": "1811ca7cb96ca997e1a66b2f94403128612490a5428baf27f090b4f0161a0a42",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "previous_arm_ratio__over_animals__animal": {
-          "sha256": "994cffd8b418e2f1d95f293e0a35041775465d15d072e750d9222c444f7f02fa",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "observed_shares_by_second": {
-          "sha256": "7260bf96e7a6ad1e606793ded34f013dc613550ab8072c9020151e1091416430",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "observed_shares_by_second__over_animals__animal": {
-          "sha256": "c37f2a3a42861d78c1c86107fae3400182a4fdab9c6161c4d081be4e71a86839",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "observed_recency_shares": {
-          "sha256": "38df1c61a2fe6b818068377a8d96c9448099af1a50c994349a32aca57534782a",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-        },
-        "observed_recency_shares__over_animals__animal": {
-          "sha256": "446d1e465c75a0cf92ef81a26a9d0e42907d2ef354b0b379fb88a20901a858ed",
-          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+        {
+          "animal": "chimi",
+          "session_date": "20200217",
+          "epoch": "04_r2",
+          "first_visit": 141,
+          "last_visit": 145,
+          "seconds": 33.8952898979187,
+          "n_swr": 5,
+          "n_no_swr": 7,
+          "n_spread": 3,
+          "familiarity_min": 3,
+          "familiarity_max": 10
         }
-      }
+      ],
+      "searched_first": "Figure S4a's animal, chimi"
     },
-    "calibration": "e3eff1c8a64aef7b28b653d246430938fe93895439d822e087009dd887fee237"
-  },
-  "page3": {
+    "content_rows": {
+      "source": {
+        "analyzed_epochs_without_stop_rows": {
+          "sessions": [],
+          "n": 0
+        }
+      },
+      "events": {
+        "SWR": [
+          4109690060323800713,
+          8012965820034406112,
+          8739364343916096193,
+          1674327969473705498,
+          8555397718048532668,
+          5129675706459435671,
+          6852432816562227205,
+          4473944356602095522
+        ],
+        "No SWR": [
+          5768685835148744853,
+          960824765424519284,
+          2365038397197855360,
+          6229322871256080968,
+          3067258427125182956,
+          7210161625631518716,
+          4566372292842365849,
+          6277999529229462267,
+          52643956413955724,
+          4024042842822006891,
+          4268197525974096972,
+          4402534635421735208,
+          4456068879601164344,
+          4495826647281272995,
+          5173581047187287090,
+          5394923780885670489,
+          6927196768215302998,
+          4815784212170394935
+        ]
+      },
+      "spread_events": [
+        1674327969473705498,
+        4024042842822006891,
+        4566372292842365849,
+        6852432816562227205
+      ],
+      "n_rows": 234
+    },
+    "decode": {
+      "window_s": [
+        1582316323.9095557,
+        1582316362.6490726
+      ],
+      "decode_results": {
+        "path": "chimi20200221_04_r2_HPC_results.nc"
+      },
+      "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
+    },
     "content_series_run": "real-draft5__response-real",
-    "tables": {
-      "current_arm_clock_curves": {
-        "sha256": "1101d00a853992ff385a820939bf4cfebae96010b092779a4d4e8d276bdef028",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "current_arm_clock_curves__over_animals__animal": {
-        "sha256": "a740783b9c2f80b5ba521742baf35461fb5bf6408583b2a82f5a82f7d928d39c",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "reward_effect_curves": {
-        "sha256": "0e68ae9a82d7f9d27c3f73bb16bc19e62e7ffa0fadcc2492f3a65558146bb96b",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "reward_effect_curves__over_animals__animal": {
-        "sha256": "9f9490c856d04941f5c914a6a91995924eda2d527256aa38531ddb03e391147b",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "recency_curves": {
-        "sha256": "5947c6f0644351951b7f4c3e160673e9793966d347ada79160ee87491284a363",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "recency_curves__over_animals__animal": {
-        "sha256": "5e04b397004742a7abb79c6261b76a30388f6727400aefabd84de5d4ea64d583",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "fitted_shares_by_second": {
-        "sha256": "5cc607fa95a12493bb6eb77c76aeff1d0ab84975fe5e24b59a5f360ffbc4b5cf",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "fitted_shares_by_second__over_animals__animal": {
-        "sha256": "b9fc402cf2624280bc94942fe2896f176b791659e7f2aac040af213a6e733141",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "fitted_recency_shares": {
-        "sha256": "4174ec8a9f65c66162d62a92b179f196ba246c901fe8227ec2f245146d8fab32",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      },
-      "fitted_recency_shares__over_animals__animal": {
-        "sha256": "f43b91b8329d335597967b3cccb2e35d43d29d569e799ee3ac0c4630c5a1f120",
-        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
-      }
+    "rates": "$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real",
+    "heldout": {
+      "run": "real-draft5__response-real",
+      "settings": "folds5_block5_reml_models41d0fcb1"
+    },
+    "page3": {
+      "tables": [
+        "current_arm_clock_curves",
+        "current_arm_clock_curves__over_animals__animal",
+        "reward_effect_curves",
+        "reward_effect_curves__over_animals__animal",
+        "recency_curves",
+        "recency_curves__over_animals__animal",
+        "fitted_shares_by_second",
+        "fitted_shares_by_second__over_animals__animal",
+        "fitted_recency_shares",
+        "fitted_recency_shares__over_animals__animal"
+      ]
     }
   }
 }
