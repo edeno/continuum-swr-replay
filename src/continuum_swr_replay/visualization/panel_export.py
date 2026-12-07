@@ -63,6 +63,7 @@ from typing import Any
 import numpy as np
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
+from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.transforms import Bbox
 from PIL import Image
@@ -83,6 +84,7 @@ from continuum_swr_replay.visualization.presentation_style import (
 from continuum_swr_replay.visualization.publication_style import (
     PANEL_LETTER_GID,
     crowded_texts,
+    drawn_texts,
 )
 from continuum_swr_replay.visualization.slide_spec import (
     SIZE_KEYS,
@@ -102,12 +104,14 @@ __all__ = [
     "PANEL_PAD_PT",
     "FigureParts",
     "PanelExport",
+    "PanelRefused",
     "add_panel_options",
     "clipped_by_crop",
     "collect_slide_panels",
     "drawn_box",
     "figure_parts",
     "file_name",
+    "hidden_texts",
     "ink_at_edge",
     "neighbors_in_crop",
     "pins_in_record",
@@ -373,6 +377,73 @@ def ink_at_edge(image: Image.Image, edge_px: int = 2) -> bool:
     return bool(np.any((edge[:, 3] > 0) & (edge[:, :3].min(axis=1) < 250)))
 
 
+def hidden_texts(fig: Figure, crop: Bbox, tolerance_px: float = 0.5) -> list[str]:
+    """The texts ``fig`` draws now (its visible artists) that are not wholly
+    shown in ``crop`` (display pixels), each with why: a text reaching
+    outside the crop; a clipped text reaching outside its clip box or clip
+    path; a text of an axes under the frame of another visible axes drawn
+    after it (whose face covers it). :func:`clipped_by_crop` compares only the
+    whole drawing with the crop, and ``crowded_texts`` only texts with texts;
+    this finds a text cut where it stands."""
+    texts = drawn_texts(fig)
+    renderer = fig.canvas.get_renderer()  # type: ignore[attr-defined]
+    order = {
+        id(ax): k
+        for k, ax in enumerate(sorted(fig.axes, key=lambda ax: ax.get_zorder()))
+    }
+    covers = [
+        ax
+        for ax in fig.axes
+        if ax.get_visible()
+        and ax.patch.get_visible()
+        and to_rgba(ax.patch.get_facecolor())[3] > 0
+    ]
+
+    def outside(box: Bbox, frame: Bbox) -> bool:
+        return bool(
+            box.x0 < frame.x0 - tolerance_px
+            or box.y0 < frame.y0 - tolerance_px
+            or box.x1 > frame.x1 + tolerance_px
+            or box.y1 > frame.y1 + tolerance_px
+        )
+
+    found = []
+    for text in texts:
+        box = text.get_window_extent(renderer)
+        why = []
+        if outside(box, crop):
+            why.append("outside the crop")
+        if text.get_clip_on():
+            clip = text.get_clip_box()
+            path = text.get_clip_path()
+            if path is not None:
+                extent = path.get_fully_transformed_path().get_extents()
+                clip = extent if clip is None else Bbox.intersection(clip, extent)
+            if clip is not None and outside(box, clip):
+                why.append("outside its clip box")
+        own = text.axes
+        if own is not None and id(own) in order:
+            for ax in covers:
+                width = min(box.x1, ax.bbox.x1) - max(box.x0, ax.bbox.x0)
+                height = min(box.y1, ax.bbox.y1) - max(box.y0, ax.bbox.y0)
+                if (
+                    ax is not own
+                    and order[id(ax)] > order[id(own)]
+                    and width > tolerance_px
+                    and height > tolerance_px
+                ):
+                    why.append("under a later axes' frame")
+                    break
+        if why:
+            found.append(f"{text.get_text()!r} {' and '.join(why)}")
+    return found
+
+
+class PanelRefused(ValueError):
+    """A panel the export does not save: a presentation render lists it
+    (``refused_<label>.json``), a paper render stops."""
+
+
 @contextmanager
 def _only_visible(
     fig: Figure, keep: Sequence[Artist], every: Sequence[Artist]
@@ -554,7 +625,14 @@ class PanelExport:
                     + ", ".join(intruders)
                 )
             where = getattr(entry, "placement", None)
-            path, extra = self._save(fig, name, keep, every, box, file, where)
+            try:
+                path, extra = self._save(fig, name, keep, every, box, file, where)
+            except PanelRefused as refusal:
+                if self.scale is None:
+                    raise
+                self.refused.append({"file": file, "collisions": str(refusal)})
+                logging.warning(str(refusal))
+                continue
             width, height = extra.pop("width_px"), extra.pop("height_px")
             dpi = extra.pop("dpi")
             written.append(path)
@@ -646,6 +724,11 @@ class PanelExport:
         with _only_visible(fig, keep, every):
             if clipped_by_crop(fig, crop):
                 raise ValueError(f"{name}: the crop of {file} cuts its drawing")
+            cut = hidden_texts(fig, crop)
+            if cut:
+                raise PanelRefused(
+                    f"{name}: {file} hides part of a text: " + "; ".join(cut)
+                )
             if self.scale is not None:
                 extra |= measure(fig, keep, extra["enlargement"])
             fig.savefig(
@@ -704,9 +787,14 @@ class PanelExport:
                         self.refused.append({"file": file, "collisions": crowded})
                         logging.warning(f"{name}: {file} not exported: {crowded}")
                         continue
-                    _, extra = self._save(
-                        fig, name, column, every, drawn_box(column), file, None
-                    )
+                    try:
+                        _, extra = self._save(
+                            fig, name, column, every, drawn_box(column), file, None
+                        )
+                    except PanelRefused as refusal:
+                        self.refused.append({"file": file, "collisions": str(refusal)})
+                        logging.warning(str(refusal))
+                        continue
                 extra["dpi"] = round(extra["dpi"])
                 rows.append(
                     {

@@ -27,6 +27,7 @@ from continuum_swr_replay.visualization.panel_export import (
     clipped_by_crop,
     figure_parts,
     file_name,
+    hidden_texts,
     neighbors_in_crop,
     pins_in_record,
 )
@@ -324,3 +325,32 @@ def test_ink_at_a_panels_edge_is_found():
     assert panel_export.ink_at_edge(cut)
     clear = Image.new("RGBA", (20, 20), (0, 0, 0, 0))
     assert not panel_export.ink_at_edge(clear)
+
+
+def test_a_text_under_a_later_axes_or_outside_its_clip_box_is_found():
+    fig = plt.figure(figsize=(4, 2))
+    left = fig.add_axes((0.1, 0.2, 0.3, 0.7))
+    right = fig.add_axes((0.6, 0.2, 0.3, 0.7))
+    left.annotate(
+        "even", (1.0, 0.5), xycoords=left.get_yaxis_transform(),
+        xytext=(3, 0), textcoords="offset points",
+    )  # fmt: skip
+    fig.draw_without_rendering()
+    whole = fig.get_tightbbox().transformed(fig.dpi_scale_trans).padded(2)
+    assert not hidden_texts(fig, whole)  # the gap holds it
+    left.texts[0].set_text("evenly spread over the arms")
+    fig.draw_without_rendering()
+    whole = fig.get_tightbbox().transformed(fig.dpi_scale_trans).padded(2)
+    assert hidden_texts(fig, whole) == [
+        "'evenly spread over the arms' under a later axes' frame"
+    ]
+    right.set_visible(False)
+    assert not hidden_texts(fig, whole)
+    right.set_visible(True)
+    clipped = right.text(0.2, 0.5, "clipped", clip_on=True)
+    clipped.set_x(0.9)  # runs past the axes' right edge, inside the crop
+    assert hidden_texts(fig, fig.bbox) == [
+        "'evenly spread over the arms' under a later axes' frame",
+        "'clipped' outside its clip box",
+    ]
+    plt.close(fig)

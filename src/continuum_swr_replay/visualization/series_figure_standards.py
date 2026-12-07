@@ -72,6 +72,7 @@ from continuum_swr_replay.visualization.palettes import (
     REFERENCE_COLOR,
 )
 from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.presentation_style import presentation_scale
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     SMALL_SIZE,
@@ -1072,9 +1073,13 @@ def grid_figure(
         height_ratios=ratios,
     )
     group = {name: k for k, names in enumerate(joined) for name in names}
+    # a talk's text is larger (presentation_style): a row's gap between its
+    # panels, which holds their y labels and notes (Figure 5b's "even"),
+    # grows with it; a gap a figure names for two cells is kept
+    wider = presentation_scale() or 1.0
     axes = {}
     for r, row in enumerate(layout):
-        gap = (column_gaps or {}).get(r, COLUMN_GAP)
+        gap = (column_gaps or {}).get(r, COLUMN_GAP) * wider
         widths = list((cell_widths or {}).get(r, [1.0] * len(row)))
         named = any(
             (a, b) in (pair_gaps or {}) for a, b in zip(row[:-1], row[1:], strict=True)
