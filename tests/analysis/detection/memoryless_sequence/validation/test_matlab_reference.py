@@ -23,13 +23,13 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import 
 from continuum_swr_replay.analysis.detection.memoryless_sequence.validation import (
     matlab_reference as reference,
 )
+from continuum_swr_replay.analysis.detection.memoryless_sequence.validation.matlab_reference import (
+    fields_and_thresholds,
+    window_counts,
+)
 from continuum_swr_replay.analysis.detection.memoryless_sequence.window_statistics import (
     aggregate_windows,
     normalize_windows,
-)
-from scripts.checks.compare_memoryless_to_reference import (
-    fields_and_thresholds,
-    window_counts,
 )
 from tests.support._memoryless_clusterless_epoch import (
     SAMPLING_FREQUENCY,

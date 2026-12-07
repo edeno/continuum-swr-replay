@@ -188,24 +188,11 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
-from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths, pinned_runs
-from continuum_swr_replay.analysis.replay_models import (
-    content_cohort as cc,
-)
-from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
-    LENGTH_CELLS,
-)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    BY_ANIMAL,
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
     check_complete,
     heldout_paths,
     read_heldout,
@@ -214,7 +201,6 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     summary_paths,
 )
 from continuum_swr_replay.runs.io import rel
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
 )
@@ -223,90 +209,69 @@ from continuum_swr_replay.visualization import (
 )
 from continuum_swr_replay.visualization.content_series_panels import (
     BY_SECOND,
-    CLASS_LABELS,
-    CLOCK,
     CONTENT_RATES,
     CURRENT_ARM_CURVES,
     FITTED_BY_SECOND,
     FITTED_RECENCY_TABLES,
-    LEAVING_ODDS,
-    NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
     RECENCY_CURVES,
     RECENCY_SHARES,
     REWARD_CURVES,
     REWARD_SHARE_CELLS,
-    draw_content_rates,
-    draw_current_curve,
     draw_heldout_entries,
-    draw_kinds_over_cells,
-    draw_model_difference,
-    draw_observed_shares,
-    draw_recency,
-    draw_reward_curve,
     draw_reward_shares,
-    draw_stacked_rates,
     events_in_fits,
-    label_points,
-    leaves_cue,
     merged_share_tables,
-    name_time_once,
-    pair_title,
     pairs,
-    stored_terms,
-    supported_curve,
+)
+from continuum_swr_replay.visualization.content_supplement_panels import (
+    CALIBRATION,
+    CURRENT_CELLS,
+    LEAVING_CELLS,
+    PATCH_SWITCH,
+    PREVIOUS_RATIO,
+    RECENCY_CELLS,
+    REWARD_CELLS,
+    RULE_CHANGE,
+    VALUE_ALONE,
+    VALUE_CELLS,
+    draw_calibration,
+    draw_curves,
+    draw_history,
+    draw_moved,
+    draw_previous_ratio,
+    draw_slow,
+    draw_split,
+    draw_stacked,
+    draw_value,
+    draw_weighted_rates,
 )
 from continuum_swr_replay.visualization.covariate_stretch import (
-    read_content_stretch,
-    read_decode_frame,
-    read_stretch,
+    read_content_diagram,
 )
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_checked,
     save_figure,
 )
-from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
-    SMALL_SIZE,
     check_full_width,
     check_placement,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (
-    draw_drift,
-)
 from continuum_swr_replay.visualization.series_figure_standards import (
-    ANIMAL_ALPHA,
-    ANIMAL_LW,
-    CLOCK_LABELS,
     JOINT,
-    KINDS,
     ROW_WIDTH_IN,
     VALUE_CELL_WIDTH_IN,
-    animal_fits,
-    check_finite,
-    draw_both_kinds,
     draw_kind_legend,
-    draw_term_gains,
-    draw_value_cell,
-    fixed_ticks,
     grid_figure,
     letter_panels,
-    linear_axis,
-    observed_axis,
     over_animals,
-    planned_animals,
-    ratio_axis,
-    set_title,
-    share_left_y_axis,
-    state_key_handles,
     values_over_animals,
-    visit_time_axis,
 )
 
 #: The figure's size and panel a's place (in): its width, the room above the
@@ -322,131 +287,6 @@ HEIGHT = (
     + GAP_IN * (len(ccd.TRACKS) - 1)
     + BOTTOM_IN
 )
-
-#: The tolerance (s) within which an event's start from the rows (its
-#: visit's first poke-in plus its time since arrival) must equal the
-#: event-arm table's ``event_start_s``.
-START_TOLERANCE_S = 1e-3
-
-
-def _session_key(stretch: diagram.Stretch) -> tuple[str, str, str]:
-    first = stretch.visits.iloc[0]
-    return tuple(str(first[k]) for k in SESSION_COLUMNS)  # type: ignore[return-value]
-
-
-class ContentRows:
-    """Each session's content series rows, made from the inputs the runner's
-    cohort stage reads (``scripts/replay_models/content/fit_content_series.py``):
-    the event-arm table (``paths.table_path("event_arm_table")``), the rate
-    series' visit covariates of the session (the rate tables' ``visits``)
-    and the cached port experiences (``visit_tables.load_tables``); then
-    ``content_cohort.content_rows``. ``len`` is read against the session's
-    own median duration (the runner's is the cohort's); the figure does not
-    draw it. Nothing is fitted or written."""
-
-    def __init__(self) -> None:
-        from continuum_swr_replay.analysis.replay_models import visit_tables
-
-        self.rate = visit_tables.load_tables()
-        self.table_file, self.tables = visit_tables.read_event_arms()
-
-    def __call__(self, key: tuple[str, str, str]) -> pd.DataFrame | None:
-        """The session's rows (every kind), None for a session with no event
-        in the event-arm table."""
-        if key not in self.tables:
-            return None
-        experiences = self.rate.session(key)[2]
-        visits = self.rate.visits(key)
-        return cc.content_rows(self.tables[key], {key: experiences}, visits).rows
-
-    def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> tuple[list, dict]:
-        """What the stretch's rows were read from, after checking each
-        event's start against the event-arm table: the files (the event-arm
-        table, the rate tables and the session cache's entry, for the
-        figure's inputs) and what the record's details hold of the rows.
-
-        Raises
-        ------
-        ValueError
-            If an event's start from its visit's first poke-in and its time
-            since arrival is not the event-arm table's ``event_start_s``.
-        """
-        events = ccd.event_times(rows, stretch.visits)
-        table = self.tables[_session_key(stretch)]
-        recorded = table.groupby(cc.UNIT)["event_start_s"].first()
-        gap = np.abs(
-            events["start_s"].to_numpy() - recorded.loc[events[cc.UNIT]].to_numpy()
-        )
-        if (gap > START_TOLERANCE_S).any():
-            raise ValueError(
-                "an event's start from its visit and time since arrival is not "
-                f"the event-arm table's (largest gap {gap.max():.4f} s)"
-            )
-        spread = ccd.event_summary(rows).set_index(cc.UNIT)["spread"]
-        cache = self.rate.source["session_cache"]
-        inputs = [
-            self.table_file,
-            *self.rate.inputs.values(),
-            {**cache, "path": rel(Path(cache["path"]))},
-        ]
-        return inputs, {
-            "source": {
-                k: v for k, v in self.rate.source.items() if k != "session_cache"
-            },
-            "events": {
-                kind: [int(e) for e in events.loc[events[cc.KIND] == kind, cc.UNIT]]
-                for kind in ("SWR", "No SWR")
-            },
-            "spread_events": [int(e) for e in spread.index[spread.to_numpy()]],
-            "n_rows": len(rows),
-        }
-
-
-def read_decode(
-    stretch: diagram.Stretch,
-) -> tuple[diagram.Behavior, ccd.Posterior, dict, list[Path]]:
-    """The animal's position, the track and the decoded position over the
-    stretch's time window, a record of the window and the posterior read (its
-    ``results.nc`` named, not hashed: several gigabytes), and the decode
-    frame and environment read (the figure's inputs, hashed).
-
-    The position (``linear_position``) and the session's head in the room
-    are the epoch's decode frame's; the track its decode environment's; the
-    posterior the decode's ``results.nc`` (``acausal_posterior``, summed over
-    the states with a position, ``example_event_panels.summed_posterior``, as
-    Figure 2a). No database is read.
-    """
-    from continuum_swr_replay.decoding.results import open_results
-    from continuum_swr_replay.visualization.example_event_panels import (
-        summed_posterior,
-    )
-
-    files, _, frame, environment, record = read_decode_frame(stretch)
-    lo, hi = record["window_s"]
-    behavior = diagram.Behavior(
-        position=frame.loc[lo:hi, ["linear_position", "head_speed"]],
-        pokes=pd.DataFrame(columns=["start_time", "end_time", "well"]),
-        pumps=pd.DataFrame(columns=["start_time", "well"]),
-        track_graph=environment.track_graph,
-        edge_order=environment.edge_order,
-        edge_spacing=environment.edge_spacing,
-        head_position=frame[["head_position_x", "head_position_y"]],
-        decode=pd.DataFrame(),
-    )
-    results = open_results(files.results)
-    window = results.sel(time=slice(lo, hi))
-    posterior = ccd.Posterior(
-        time=window.time.to_numpy(),
-        position=np.asarray(environment.place_bin_centers_).ravel(),
-        probability=summed_posterior(window, environment),
-    )
-    results.close()
-    record["decode_results"] = {"path": files.results.name}
-    record["posterior"] = (
-        "acausal_posterior summed over Local, Non-Local Continuous "
-        "and Non-Local Fragmented"
-    )
-    return behavior, posterior, record, [files.data_over_time, files.environment]
 
 
 def generate_figure(
@@ -477,35 +317,6 @@ def generate_figure(
 
 # --- The second page: panels b to j ------------------------------------------
 
-PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
-RULE_CHANGE = "count_effect_curves_trials_since_block_change"
-
-#: The third page's panels k, l and m: the model's curves of the current arm
-#: by the time since arrival and by the time until leaving, and of the
-#: reward effect, each with its curve of SWR over No SWR (Figure 5b's and
-#: d's first cells before the lead's move, 2026-12-03).
-CURRENT_CELLS = ("current_curve", "current_difference")
-LEAVING_CELLS = ("leaving_curve", "leaving_difference")
-REWARD_CELLS = ("reward_curve", "reward_difference")
-#: Panel n, below k: the observed recency share with the model's fitted
-#: share (Figure 4g until the lead made 4g the model's recency curve,
-#: 2026-12-04), and the model curve's SWR over No SWR (too wide to sit with
-#: the curve in Figure 5d's cell).
-RECENCY_CELLS = ("recency_data", "recency_difference")
-#: Appended after n when the lead regrouped the figures by subject
-#: (2026-12-04): o, reward, the data, by class of arm (Figure 5c before;
-#: ``content_series_panels.draw_reward_shares``), and p, the held-out gains
-#: (Figure 5h before; ``draw_heldout_entries``), across the page's width.
-#: Panel q's cells and the model each reads: value alone on the base model
-#: (``Q-value``) and with every other term (``joint``), as the behavior
-#: summary's ``content_series_value_*`` values.
-VALUE_ALONE = "Q-value"
-VALUE_CELLS = {"value_alone": VALUE_ALONE, "value_joint": JOINT}
-VALUE_TITLES = {"value_alone": "Value alone", "value_joint": "With all terms"}
-VALUE_PANEL_TITLE = "Arm of a well of value 1 vs value 0"
-#: Panel q's odds axis: its limits and ticks (each animal's ratio of SWR to
-#: No SWR reaches about 5 with every other term, draft 5).
-VALUE_ODDS = (0.25, 8, [0.25, 0.5, 1, 2, 4, 8])
 
 HELDOUT_ENTRIES_CELL = "heldout_entries"
 #: q, value (the lead, 2026-12-04), its own row after p, two value cells at
@@ -542,9 +353,6 @@ CURVES_ROW_GAPS = {1: 0.9, 2: 0.75, 3: 0.85}
 #: within the journal's height.
 VALUE_AXES_HEIGHT = 0.62
 REWARD_PAIR_INNER_GAP, REWARD_PAIRS_GAP = 0.22, 0.6
-#: Panel n's x axis (trials: the end, as Figure 5d's, and the tick step,
-#: wider for the narrow cells).
-RECENCY_AXIS = (50.0, 25.0)
 #: The gap (in) between the third page's rows: room for k's x label above
 #: n's letter and titles.
 CURVES_ROW_GAP = 0.8
@@ -621,9 +429,6 @@ TABLES = (
 )
 """The summary tables of the run the second page reads."""
 
-#: Panel e's table (the rates stage's) and the room above its highest
-#: drawn value, as a share of it (as in Figure 5).
-PREVIOUS_RATIO, RATIO_HEADROOM = "previous_arm_ratio", 1.05
 
 RATE_TABLES = (
     CONTENT_RATES,
@@ -643,34 +448,13 @@ RATE_TABLES = (
 #: Panel o's fitted shares by the second, read when the run has them.
 FITTED_BY_SECOND_TABLES = (FITTED_BY_SECOND, over_animals(FITTED_BY_SECOND))
 
-#: Panel h's linear length axis (s): its end (the last closed cell's,
-#: ``plain_shares.LENGTH_CELLS``) and tick step.
-LENGTH_AXIS = (LENGTH_CELLS[0], 0.1)
-#: Panel g's odds ratio axis (limits and ticks).
-CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
-#: Panel b's classes, in the order stacked from the bottom.
-STACKED_CLASSES = (
-    "current",
-    "trunk_current_patch",
-    "previous",
-    "other_leaf_current_patch",
-    "leaf_other_patches",
-    "trunk_other_patches",
-)
-
-#: The table of panel g.
-CALIBRATION = "calibration"
-
-#: Panel f's linear axes (share): end and tick step.
-CALIBRATION_AXIS = (1.0, 0.5)
 #: The first row's cells' relative widths: b's two cells, the block of its
 #: class names, c's two cells.
 FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
 #: The room (in) h's slanted labels take below its axis: added to the gap
-#: after h's row; their slant (deg).
+#: after h's row (their slant: ``content_supplement_panels.SPLIT_LABEL_ROTATION``).
 SPLIT_LABELS_IN = 0.5
-SPLIT_LABEL_ROTATION = 40
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.72
 #: The gap (in) between the summary rows, and what the rows of b and of e
@@ -703,418 +487,6 @@ def read_summary_inputs(
     )
     check_complete(calibration, CALIBRATION)
     return tables | {CALIBRATION: calibration} | read_heldout(heldout)
-
-
-def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel b: each kind's stacked class rates on rewarded visits, one y
-    axis from 0, each band of the SWR cell named at its last point, in the
-    order of the stack, in the empty cell to its right (in the text's color:
-    the names are both kinds' bands)."""
-    cells = [axes["rates_no_swr"], axes["rates_swr"]]
-    for ax, kind in zip(cells, KINDS, strict=True):
-        means = draw_stacked_rates(
-            ax, tables, kind, "arrival", "rewarded", STACKED_CLASSES
-        )
-        visit_time_axis(ax, "arrival")
-        set_title(ax, f"{kind}, rewarded")
-    top = 1.08 * max(ax.get_ylim()[1] for ax in cells)
-    for ax in cells:
-        ax.set_ylim(0, top)
-    last = means.iloc[-1]
-    middles = last.cumsum() - last / 2
-    label_points(
-        cells[1],
-        [
-            (means.index[-1], middles[c], CLASS_LABELS[c].replace("\n", " "),
-             plt.rcParams["text.color"])
-            for c in STACKED_CLASSES
-        ],
-    )  # fmt: skip
-    cells[0].set_ylabel("Events per second")
-    cells[1].tick_params(labelleft=False)
-    cells[1].set_xlabel("")  # the clock named once, under the first cell
-
-
-def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel c: the reward history and the familiarity curves."""
-    for name, table, title, low, high, ticks, label in (
-        ("reward_history", "lag_curves", "Reward on earlier visits",
-         0.8, 1.3, [0.8, 0.9, 1, 1.1, 1.2], "Odds ratio\n(rewarded vs not)"),
-        ("familiarity", "familiarity_curves", "Earlier visit exists\n(other well arms)",
-         0.4, 1.6, [0.5, 0.75, 1, 1.5], "Odds ratio\n(visited vs not)"),
-    ):  # fmt: skip
-        ax = axes[name]
-        draw_both_kinds(ax, tables, table, "lag")
-        ax.set_xticks([1, 4, 7, 10])
-        ax.set_xlabel("Visits back")
-        ratio_axis(ax, low, high, ticks, label)
-        set_title(ax, title)
-
-
-def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel d: the drift, the stay after a patch switch, and after a rule
-    change."""
-    draw_drift(
-        axes["drift"], tables, "Visit number", (0.5, 2.5, [0.5, 1, 2]), "Odds ratio",
-        "Current arm,\nover the session",
-    )  # fmt: skip
-    ax = axes["patch_switch"]
-    draw_both_kinds(ax, tables, PATCH_SWITCH, "visits_since_patch_entry")
-    ax.set_xlabel("Visits since a patch switch")
-    ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
-    set_title(ax, "Arms of the\npatch just left")
-    ax = axes["rule_change"]
-    draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change")
-    ax.set_xlabel("Trials since a rule change")
-    ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
-    set_title(ax, "Current arm,\nafter a rule change")
-
-
-def draw_calibration(
-    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
-) -> None:
-    """Panel f: each animal's observed against predicted share, by kind."""
-    table = tables[CALIBRATION]
-    rows = table[
-        (table["model"] == JOINT)
-        & (table["fit_by"] == BY_ANIMAL)
-        & (table["rows"] == "all")
-        & (table["why_no_value"] == "")
-    ]
-    high, step = CALIBRATION_AXIS
-    for name, kind in (("calibration_no_swr", "No SWR"), ("calibration_swr", "SWR")):
-        ax = axes[name]
-        mine = rows[rows["kind"] == kind]
-        check_finite(mine, ["observed", "predicted"], CALIBRATION)
-        if mine.empty:
-            raise ValueError(f"The calibration has no {kind} row of {JOINT}.")
-        for animal, cells in mine.groupby("animal"):
-            cells = cells.sort_values("predicted")
-            ax.plot(
-                cells["predicted"], cells["observed"], color=KINDS[kind],
-                lw=ANIMAL_LW, alpha=ANIMAL_ALPHA, marker="o", ms=1.5, mew=0,
-                gid=f"{kind}|{animal}",
-            )  # fmt: skip
-        ax.plot([0, high], [0, high], color=REFERENCE_COLOR, lw=0.6, ls="--")
-        # linear, both axes alike (the identity line stays the diagonal)
-        linear_axis(ax, high, step, "Predicted share")
-        ax.set_ylim(0, high)
-        ax.set_yticks(ax.get_xticks())
-        set_title(ax, f"{kind} events")
-    axes["calibration_no_swr"].set_ylabel("Observed share")
-    axes["calibration_swr"].tick_params(labelleft=False)  # one y axis
-
-
-def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel g: the current arm's arrival and leaving curves (Figure 5e of
-    the second draft), over the range the stored curves give (as Figure 4's
-    curves; y limits fixed, a mean curve off the axis marked at its edge)."""
-    for name, clock, axis in (
-        ("clock_arrival", cc.ARRIVAL, "arrival"),
-        ("clock_leaving", cc.LEAVING, "leaving"),
-    ):
-        ax = axes[name]
-        draw_both_kinds(ax, tables, "clock_curves", "point", axis=clock)
-        visit_time_axis(ax, axis)
-        ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
-        set_title(ax, "Current arm, model")
-    axes["clock_leaving"].set_ylabel("")
-
-
-#: The room above panel h's highest mean, as a share of it.
-LENGTH_HEADROOM = 1.05
-
-
-def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel h: the observed share on the current arm by the event's length,
-    each kind, model-free (Figure 5f of the second draft)."""
-    for kind in KINDS:
-        draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
-    linear_axis(ax, *LENGTH_AXIS, "Event length (s)")
-    observed_axis([ax], LENGTH_HEADROOM)
-    ax.set_ylabel("Share on the\ncurrent arm")
-
-
-#: Panel j's states, its log y axis' lower limit (events per second; a cell
-#: whose rate is 0 is not drawn on it) and the room above its highest line
-#: (a factor), for the key. On a linear axis the SWR current-arm cells (about
-#: 0.1 per second) leave reward's doubling a hairline gap; on the log axis
-#: equal ratios are equal heights.
-RATE_STATES = ("rewarded", "unrewarded")
-RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
-
-
-def draw_weighted_rates(
-    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
-) -> None:
-    """Panel j (Figure 5a of the seventh draft): four cells close together,
-    each kind's rate of content about the current arm and about the remote
-    arms (``content_weighted_rates``: the events' summed share on the class
-    per at-risk second), rewarded and unrewarded, by the time since arrival,
-    on one log y axis from :data:`RATE_FLOOR`, labeled once; the states
-    named in the first cell."""
-    cells = []
-    for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
-        for content, name in (("current", "current arm"), ("remote", "remote arms")):
-            ax = axes[f"weighted_{stem}_{content}"]
-            draw_content_rates(
-                ax, tables, kind, "arrival", "two_way",
-                [(content, state) for state in RATE_STATES], tinted=False,
-            )  # fmt: skip
-            set_title(ax, f"{kind}, {name}")
-            cells.append(ax)
-    for ax in cells:
-        visit_time_axis(ax, "arrival")
-        ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
-        fixed_ticks(ax.yaxis, [0.01, 0.1, 1])
-    # from the floor to the means (a factor above them: room for the key)
-    observed_axis(cells, RATE_HEADROOM, low=RATE_FLOOR)
-    for ax in cells[1:]:
-        ax.tick_params(labelleft=False)
-        ax.set_xlabel("")
-    cells[0].set_ylabel("Rate of content\nabout the arm class\n(events per second)")
-    handles = state_key_handles()
-    cells[0].legend(
-        handles,
-        ["Rewarded", "Unrewarded"],
-        # in the corner the animals' curves leave empty, off their rise
-        loc="lower right",
-        frameon=False,
-        fontsize=SMALL_SIZE,
-        handlelength=1.6,
-        borderaxespad=0.2,
-    )
-
-
-def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panels g and h."""
-    draw_clocks(axes, tables)
-    draw_length(axes["length"], tables)
-
-
-#: Panel i's terms: each label and its comparisons, each with whether its
-#: dots are open: open, the term alone against its parent (the gain
-#: summary's ``reading`` "step", "group" for the reward level and curve, C4
-#: against C2, or "alone"); filled, the term with every other term of the
-#: model (``reading`` "adjusted", or "group" against ``joint``; a variant of
-#: the joint model against it). The recency curve and the patch switch are
-#: each here apart, their group after them (decision C12: Figure 5i shows
-#: the group). The uncertainty is not in the joint model (the lead,
-#: 2026-12-03): its filled readings are the variants ``joint:unc`` and
-#: ``joint:unc-visited`` against ``joint``; the two other variants
-#: (``joint:value-smooth``, ``joint:evidence``) are at the end. A comparison
-#: the summary does not hold is left out (:func:`split_terms`).
-#: The uncertainty's entries' labels.
-UNCERTAINTY = "Uncertainty"
-UNCERTAINTY_VISITED = "Uncertainty, visited arms"
-SPLIT_TERMS = (
-    ("Arm role", (("C1 against C0", True),)),
-    ("Since arrival", (("C2 against C1", True),)),
-    ("Reward on this visit", (("C4 against C2", True),)),
-    ("Until leaving", (("C5 against C4", True),)),
-    ("Familiarity", (("C6 against C5", True),)),
-    *(
-        (
-            label,
-            (
-                (f"{q} against {parent}", True),
-                (f"joint against joint without {q}", False),
-            ),
-        )
-        for label, q, parent in (
-            ("Reward history", "Q-history", "C6"),
-            ("Value", "Q-value", "C6"),
-            ("Recency", "Q-recency", "C6"),
-            ("Drift", "Q-drift", "C6"),
-        )
-    ),
-    (
-        UNCERTAINTY,
-        (("Q-uncertainty against Q-drift", True), ("joint:unc against joint", False)),
-    ),
-    (UNCERTAINTY_VISITED, (("joint:unc-visited against joint", False),)),
-    *(
-        (
-            label,
-            (
-                (f"{q} against {parent}", True),
-                (f"joint against joint without {q}", False),
-            ),
-        )
-        for label, q, parent in (
-            ("Patch switch", "Q-patch-switch", "C6"),
-            ("Rule change", "Q-rule-change", "C6"),
-        )
-    ),
-    ("Arms not visited recently", ((NOT_VISITED_RECENTLY[1], False),)),
-    ("Previous event", (("joint:prev against joint", False),)),
-    ("Event length", (("joint:len against joint", False),)),
-    ("Value as a smooth", (("joint:value-smooth against joint", False),)),
-    ("Evidence count", (("joint:evidence against joint", False),)),
-)
-
-
-def split_terms(summary: pd.DataFrame) -> tuple:
-    """:data:`SPLIT_TERMS` with the comparisons ``summary`` holds
-    (``content_series_panels.stored_terms``): an entry with none is drawn
-    empty, with its label."""
-    return stored_terms(summary, SPLIT_TERMS)
-
-
-def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel i: every question term's held-out gain alone (open) and with
-    every other term (filled), No SWR then SWR, a dot per animal and the
-    mean over the animals with its interval, the two readings named in a
-    key above the axes."""
-    ax = axes["heldout_split"]
-    gains, summary = (
-        animal_fits(tables[HELDOUT_GAINS]),
-        animal_fits(tables[HELDOUT_SUMMARY]),
-    )
-    draw_term_gains(
-        ax, gains, summary, split_terms(summary), planned_animals(gains),
-    )  # fmt: skip
-    # eighteen entries: each label on one line, slanted, so that none runs
-    # into the next
-    ax.set_xticklabels(
-        [label for label, _ in SPLIT_TERMS], rotation=SPLIT_LABEL_ROTATION,
-        ha="right", rotation_mode="anchor",
-    )  # fmt: skip
-    handles = [
-        Line2D([], [], ls="none", marker="o", ms=3, mfc="none", mec=REFERENCE_COLOR),
-        Line2D([], [], ls="none", marker="o", ms=3, mfc=REFERENCE_COLOR, mew=0),
-    ]
-    ax.legend(
-        handles, ["Alone (against its parent)", "With every other term"],
-        loc="lower right", bbox_to_anchor=(1.0, 1.0), frameon=False,
-        fontsize=SMALL_SIZE, ncol=2, handletextpad=0.2, columnspacing=1.0,
-        borderaxespad=0.1,
-    )  # fmt: skip
-    # the run's mark "partial" is for its day units, which are not drawn; an
-    # animal unit without its value is refused by draw_term_gains
-    ax.set_title(
-        "Prediction of held-out events, each term", fontsize=SMALL_SIZE,
-        pad=3, loc="left",
-    )  # fmt: skip
-
-
-#: Panel e's y axis floor: a value below it is marked at the axis' edge.
-RATIO_FLOOR = 0.05
-#: Panel e's x axis: its end (s) and tick step.
-RATIO_AXIS = (8.0, 2.0)
-
-
-def draw_previous_ratio(
-    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
-) -> None:
-    """Panel e (Figure 5c until the lead moved it here, 2026-12-03; drawn as
-    it was there): the share on the arm of the previous well against the share
-    per arm on another well arm, by the time since arrival, the two kinds
-    overlaid, a thin line per animal and the mean, on a log axis with the
-    dashed line at 1 (``plain_shares.previous_arm_ratio``); the y axis holds
-    every drawn value down to :data:`RATIO_FLOOR`, a value below it marked
-    by a triangle at the axis' edge in the kind's color."""
-    ax = axes["previous_ratio"]
-    animals, summary = tables[PREVIOUS_RATIO], tables[over_animals(PREVIOUS_RATIO)]
-    draw_kinds_over_cells(ax, animals, summary, "ratio", "ratio", PREVIOUS_RATIO)
-    end = RATIO_AXIS[0]
-    values = [
-        y
-        for line in ax.lines
-        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
-        if np.isfinite(y) and x <= end and y > 0
-    ]
-    ax.set_yscale("log", nonpositive="mask")
-    ax.set_ylim(RATIO_FLOOR, RATIO_HEADROOM * max(values))
-    for line in list(ax.lines):
-        x = np.asarray(line.get_xdata(), dtype=float)
-        y = np.asarray(line.get_ydata(), dtype=float)
-        low = np.isfinite(y) & (y < RATIO_FLOOR) & (x <= end)
-        if low.any():
-            ax.plot(
-                x[low], np.full(low.sum(), RATIO_FLOOR), marker="v", ls="none",
-                ms=3, color=line.get_color(), clip_on=False,
-                gid=f"{line.get_gid()}|below the floor",
-            )  # fmt: skip
-    ax.axhline(1, color=REFERENCE_COLOR, ls="--", lw=0.6)
-    fixed_ticks(ax.yaxis, [0.1, 0.3, 1, 3])
-    linear_axis(ax, *RATIO_AXIS, CLOCK_LABELS["arrival"])
-    ax.set_ylabel("Share relative to\nanother well arm")
-    set_title(ax, "Arm of the previous well,\nover the visit")
-
-
-def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panels k, l and m: each curve, then its curve of SWR over No SWR, the
-    two cells close on one odds axis, the y label once at the curve and the
-    time named once under the two; l on the reversed time until leaving, its
-    time named under the curve and the "leaves" cue under the difference."""
-    draw_current_curve(axes["current_curve"], tables)
-    draw_model_difference(
-        axes["current_difference"], tables, CURRENT_ARM_CURVES, "point",
-        **{CLOCK: cc.ARRIVAL},
-    )  # fmt: skip
-    draw_current_curve(axes["leaving_curve"], tables, "leaving", LEAVING_ODDS)
-    draw_model_difference(
-        axes["leaving_difference"], tables, CURRENT_ARM_CURVES, "point",
-        "leaving", LEAVING_ODDS, **{CLOCK: cc.LEAVING},
-    )  # fmt: skip
-    draw_reward_curve(axes["reward_curve"], tables)
-    draw_model_difference(
-        axes["reward_difference"], tables, REWARD_CURVES, "time_since_arrival_s"
-    )
-    draw_recency_panel(axes, tables)
-    for curve, difference in (CURRENT_CELLS, REWARD_CELLS):
-        name_time_once(axes[curve], axes[difference])
-    # l: the time named under its curve, the reversed axis' cue under its
-    # difference (the poke-out at the right), so the two do not meet
-    curve, difference = (axes[name] for name in LEAVING_CELLS)
-    difference.set_xlabel("")
-    leaves_cue(difference)
-
-
-def draw_recency_panel(
-    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
-) -> None:
-    """Panel n: the observed share on a visited other well arm by the trials
-    since its well's last visit, with the model's fitted share
-    (``content_series_panels.draw_recency``, Figure 4g until 2026-12-04), on
-    a linear axis to 50 trials; then the model's recency curve of SWR over No
-    SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
-    axis (the curve's odds are against its mean over the unit's visited
-    other-leaf rows, where it sums to zero), drawn from 3 trials, the first
-    point with rows (``content_series_panels.supported_curve``), the model's
-    curve itself being Figure 5d."""
-    data, difference = (axes[name] for name in RECENCY_CELLS)
-    draw_recency(data, tables, RECENCY_AXIS)
-    linear_axis(difference, *RECENCY_AXIS, "Trials since the\narm's last visit")
-    draw_model_difference(
-        difference,
-        supported_curve(tables, RECENCY_CURVES, "point"),
-        RECENCY_CURVES,
-        "point",
-        None,
-    )
-    difference.tick_params(labelleft=True)
-    difference.set_ylabel("Odds ratio")
-    set_title(difference, "Model ratio,\nSWR to No SWR")
-
-
-#: How far (pt) above q's cells' titles its panel title sits.
-VALUE_TITLE_PT = 14
-
-
-def draw_value(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel q: ``value_arm`` per raw unit, value alone (``Q-value``) then
-    with every other term (``joint``), each a value cell
-    (``series_figure_standards.draw_value_cell``) on :data:`VALUE_ODDS`, the two
-    on one y axis labeled once, the contrast over both."""
-    cells = [axes[name] for name in VALUE_CELLS]
-    for ax, (name, model) in zip(cells, VALUE_CELLS.items(), strict=True):
-        draw_value_cell(
-            ax, tables, "value_arm", model, VALUE_ODDS, "content", VALUE_TITLES[name]
-        )
-    share_left_y_axis(cells[1])
-    pair_title(cells, VALUE_PANEL_TITLE, "value|panel title", VALUE_TITLE_PT, False)
 
 
 def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
@@ -1242,14 +614,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     curves = generate_curves_figure(summary_tables)
     check_full_width(curves)
 
-    run_dir = paths.rate_series_run_dir()
-    near, _ = read_stretch(run_dir)
-    content = ContentRows()
-    stretch, rows, cohorts, choice = read_content_stretch(
-        run_dir, _session_key(near)[0], content
+    stretch, rows, behavior, posterior, diagram_inputs, diagram_details = (
+        read_content_diagram()
     )
-    rows_inputs, rows_record = content.record(stretch, rows)
-    behavior, posterior, decode_record, decode_files = read_decode(stretch)
     page3_tables = tuple(
         name
         for curve in (
@@ -1267,9 +634,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "supp_figure05",
         __file__,
         [
-            *rows_inputs,
-            *cohorts,
-            *decode_files,
+            *diagram_inputs,
             *summary_paths(content_run, TABLES),
             *summary_paths(rates_dir, RATE_TABLES),
             content_run / "checks" / "summary" / f"{CALIBRATION}.parquet",
@@ -1277,14 +642,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             *summary_paths(content_run, [n for n in page3_tables if n not in TABLES]),
         ],
         details={
-            "rate_series_run": pinned_runs.RATE_SERIES_RUN,
-            "stretch": {
-                **{k: v for k, v in stretch.record().items() if k != "criteria"},
-                **choice,
-                "searched_first": f"Figure S4a's animal, {_session_key(near)[0]}",
-            },
-            "content_rows": rows_record,
-            "decode": decode_record,
+            **diagram_details,
             "content_series_run": content_run.name,
             "rates": rel(rates_dir),
             "heldout": {"run": heldout.parents[1].name, "settings": heldout.name},

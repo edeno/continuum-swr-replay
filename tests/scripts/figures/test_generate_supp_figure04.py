@@ -378,7 +378,7 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     )
     monkeypatch.setattr(
         figure,
-        "read_behavior",
+        "read_behavior_with_dio",
         lambda stretch: (session_behavior(), {"made": "up"}, []),
     )
     with matplotlib.rc_context():

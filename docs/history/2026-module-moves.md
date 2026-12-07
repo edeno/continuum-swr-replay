@@ -2341,3 +2341,89 @@ moved into the package unchanged. Each script's verdict and output on the same i
 | the try/except, wall clock and peak-memory block of `run_epoch` in `scripts/detection/run_artifact_detection.py`, `run_carey_detection.py` and `run_swr_detection.py` | `runs/batch.epoch_record(run, clean_up)`: `run` makes the epoch's record and writes its outputs; on an exception `clean_up` removes them and the record is the failure. `run_epoch_task` stays the logging wrapper around the epoch; `run_event_features.py`, `run_inventory_comparison.py` and `run_state_evidence.py` keep their own blocks (they add the provenance, a refusal reason, the CPU time or another memory key) |
 
 Not merged, because they are not the same job: `run_state_evidence.py`'s `reuse_reason` and `canonical_epochs` beside `runs/epoch_records.same_run` and `epochs_to_run` (the state-evidence runner reuses an epoch only under the same code commit, clean trees and decode files by path, size and `mtime_ns`, and gives the reason; `epoch_records` compares the settings and the inputs' SHA-256 and ignores the code; `canonical_epochs` lists the analyzed epochs with a decode file, which neither function does); `measure_event_gamma.py`'s `epochs_to_measure` beside `runs/per_epoch_run.epochs_to_measure` (the first gives each epoch its SWR-inventory record and its events, the second each epoch's decode digest from the event features run); `compare_regression_to_neurospatial.py`'s `make_data` beside `mgcv_data_sets.make_data` (other data: place fields; the script runs under neurospatial's interpreter, which does not install this package).
+
+## Figure 1's drawing moved out of its script, 2026-12-06
+
+`scripts/figures/generate_figure01.py` keeps its docstring, the figure's height and the simulation's
+settings, the placing of panel a, the layout of the figure, the save and `main`. Every function keeps its
+body. Figure 1's `Example` and `plot_examples` are renamed: the memoryless comparison's
+`generate_supp_figure01.py` has its own `Example` and `plot_examples` (other columns, other arguments).
+
+| Old | New |
+|---|---|
+| `generate_figure01._colored_yticks`, `plot_state_diagram`, `plot_spike_scoring`, `plot_position_transitions` | `visualization/state_model_diagrams.py`, the same names (`_colored_yticks` stays private) |
+| `generate_figure01.STATE_DIAGRAM_HEIGHT` | `state_model_diagrams.STATE_DIAGRAM_HEIGHT` (the script's `place_state_diagram` imports it) |
+| `generate_figure01.Example`, `choose_examples`, `plot_examples` | `simulated_run_panels.StateExample`, `choose_state_examples`, `plot_state_examples` |
+| `generate_figure01.plot_simulated_run`, `_next_time_at_track_start` | `simulated_run_panels.plot_simulated_run`, `_next_time_at_track_start` |
+| `generate_figure01.LOCAL_EXAMPLE_LEAD_S`, `EXAMPLE_FLAG_SPREAD_S`, `THRESHOLD_LABEL_LAG_S` | `simulated_run_panels`, the same names |
+| `generate_figure01.LOCAL_COLOR`, `NO_SPIKE_COLOR`, `CONTINUOUS_COLOR`, `FRAGMENTED_COLOR` | `simulated_run_panels`, the same names (the four of `STATE_COLORS`) |
+
+## Thin drivers for Supplementary Figures S4 and S5 (2026-12-06)
+
+The two supplement scripts keep their docstrings, their layouts, the functions that lay out
+each page, their small readers of a page's tables and `main`. Their panel drawings and the
+readers of panel a's inputs moved into the package, each body unchanged. Branch `thin-supp05`.
+
+| Old place | New place |
+|---|---|
+| `scripts/figures/generate_supp_figure05.py`: `START_TOLERANCE_S`, `_session_key`, `ContentRows` | `visualization/covariate_stretch.py`, the same names |
+| `generate_supp_figure05.py`: `read_decode` | `covariate_stretch.read_behavior_with_posterior` |
+| `scripts/figures/generate_supp_figure04.py`: `read_behavior` | `covariate_stretch.read_behavior_with_dio` (not merged with the S5 reader: S4's reads the session's DIO events from the lab's database and the decode's states, S5's no DIO event and the decode's posterior) |
+| `generate_supp_figure05.py` `main`: the lines that read panel a's inputs and made the record's inputs and details of them (split) | `covariate_stretch.read_content_diagram` |
+| `generate_supp_figure05.py`: `PATCH_SWITCH`, `RULE_CHANGE`, `CURRENT_CELLS`, `LEAVING_CELLS`, `REWARD_CELLS`, `RECENCY_CELLS`, `VALUE_ALONE`, `VALUE_CELLS`, `VALUE_TITLES`, `VALUE_PANEL_TITLE`, `VALUE_ODDS`, `VALUE_TITLE_PT`, `RECENCY_AXIS`, `PREVIOUS_RATIO`, `RATIO_HEADROOM`, `RATIO_FLOOR`, `RATIO_AXIS`, `LENGTH_AXIS`, `LENGTH_HEADROOM`, `CLOCK_RATIO`, `STACKED_CLASSES`, `CALIBRATION`, `CALIBRATION_AXIS`, `SPLIT_LABEL_ROTATION`, `RATE_STATES`, `RATE_FLOOR`, `RATE_HEADROOM`, `UNCERTAINTY`, `UNCERTAINTY_VISITED`, `SPLIT_TERMS`, `split_terms`, `draw_stacked`, `draw_history`, `draw_slow`, `draw_calibration`, `draw_clocks`, `draw_length`, `draw_weighted_rates`, `draw_moved`, `draw_split`, `draw_previous_ratio`, `draw_curves`, `draw_recency_panel`, `draw_value` | `visualization/content_supplement_panels.py` (new: `content_series_panels.py` is about 1,500 lines), the same names |
+| `generate_supp_figure04.py`: `VALUE_ONLY`, `UNCERTAINTY_MODEL`, `RULE_CHANGE`, `PATCH_STAY`, `ARRIVAL_FLOOR`, `REWARD_TITLE_RAISE_PT`, `TERM_ROTATION`, `draw_reward`, `draw_arrival`, `draw_value`, `draw_uncertainty`, `draw_rule_change`, `draw_patch_stay`, `draw_well_levels` | `visualization/rate_series_panels.py`, the same names |
+| `generate_supp_figure04.py`: `draw_heldout` | `rate_series_panels.draw_variants_heldout` (the module's `draw_heldout` draws the terms of S4p) |
+
+The S5 tests read the moved names from `content_supplement_panels`; they stay with the script,
+since each draws a whole page. Left in the scripts: S4's `read_inputs`, `read_page3_inputs`,
+`draw_diagram` and `generate_raster_figure` (page 2's layout, whose drawings are
+`raster_panels`'), and S5's `read_summary_inputs`.
+
+## Two runners thinner: the memoryless detector's settings and the state evidence, 2026-12-06
+
+The memoryless runner's run settings, and the state-evidence runner's epoch and report,
+moved into the package with their bodies unchanged. Each runner's command line, outputs,
+manifest and printed lines are unchanged. Paths are under `src/continuum_swr_replay/analysis/`
+unless they start with `src/`, `scripts/` or `tests/`. Branch `thin-runners`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detection/run_memoryless_detection.py`: `KNOWN_LIMITS`, `run_settings` | `detection/memoryless_sequence/run_settings.py` (not `config.py`, which holds the detector's thresholds and leaves the encoding rule out on purpose) |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: the six `test_settings_*` tests that call `run_settings` alone | `tests/analysis/detection/memoryless_sequence/test_run_settings.py` |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: `DETERMINISTIC`, `TRITON_OFF`, `DUMP`, `XLA_FLAGS_CASES`, `set_xla_flags` | `tests/support/_xla_flags.py` |
+| `scripts/event_evidence/run_state_evidence.py`: `require_cpu`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `output_paths`, `run_settings`, `run_epoch` | `event_evidence/state_evidence/epoch.py` (not `io.py`: two of them read `epoch.decode_files`, and the package imports `io`) |
+| `scripts/event_evidence/run_state_evidence.py`: `CAVEATS`, `caveats`, `write_csv`, `readme` (now given the runner's name, `produced_by=`) | `event_evidence/state_evidence/report.py` (new; `summary.py` is past 1,500 lines) |
+| `scripts/event_evidence/run_state_evidence.py`: `summarize` (split) | `state_evidence/report.py`: `read_epoch_windows`, `write_summary_tables`; `src/continuum_swr_replay/visualization/state_evidence_panels.py`: `draw_summary_figures`; the script's `summarize` keeps the order, the timing and the printed table |
+| `tests/scripts/event_evidence/test_run_state_evidence.py`: the tests of one epoch, `reuse_reason`, `canonical_epochs` and the marks loader, with `ZONE_SIZE`, `give_exact_zero_occupancy`, `underflowing_copy` | `tests/analysis/event_evidence/state_evidence/test_run_epoch.py` |
+| `tests/scripts/event_evidence/test_run_state_evidence.py`: the synthetic decode (`EPOCH` ... `run`, the fixtures `source`, `short_blocks`, `simulated`) | `tests/support/_state_evidence_decode.py` |
+
+Left in the scripts: the memoryless runner's loop (`write_manifest`, `_counts`,
+`_failure_record`, `_run_one_logged`, `_describe`, `run_epochs`, `_logger`, and `main`'s
+serial and cluster paths) and its epoch's record in `run_one` (`recorded_epoch.py` says the
+runner writes the tables and records the epoch). The loop does not fit `runs/batch.py`'s
+`record_epochs` and `run_epochs_on_cluster` without changing what it prints, what `run.log`
+holds and what a failed record holds; that is left to the lead. The state-evidence runner's
+`_run_epoch_logged`, `run_epochs`, `resummarize` (the `--summary-only` mode) and `main`, and
+the two CPU environment lines before any JAX import.
+
+Not merged, because they are not the same rule: `state_evidence.epoch.require_cpu` beside
+`runs.device.cpu_is_pinned` (the first raises unless `JAX_PLATFORMS` is exactly `cpu`,
+`CUDA_VISIBLE_DEVICES` is empty and JAX's backend is the CPU; the second tells whether
+`JAX_PLATFORMS` names no CUDA platform); `run_epoch`'s timing and memory block beside
+`runs.batch.epoch_record` (it adds `cpu_s` and stamps a failed record with the code and the
+decode files).
+
+## Small pieces of script logic in the package, 2026-12-06
+
+Computations and checks that sat in a script moved into the package unchanged (bodies identical; a
+script keeps its name, command line, printed lines and exit codes); the tests of each moved with it.
+
+| Old | New |
+|---|---|
+| `scripts/figures/generate_supp_figure01.py`: `detection_grid`, `check_summary_claims` | `analysis/detection/memoryless_sequence/sweep_statistics.py`: the same names |
+| `scripts/checks/compare_memoryless_to_reference.py`: `window_counts`, `fields_and_thresholds` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py`: the same names (the script and the reference's tests read them there) |
+| `scripts/checks/simulate_interval_coverage.py`: `DAYS_PER_ANIMAL`, `SESSIONS_PER_DAY`, `STRUCTURE_SEED`, `SCHEMES`, `Setting`, `SETTINGS`, `cohort`, `_animal_day_session_weights`, `intervals`, `simulate`, `BandSetting`, `BAND_SETTINGS`, `BAND_HARD_SETTINGS`, `simulate_band` | `analysis/validation/interval_coverage.py` (new: a `validation` subpackage beside `shared_statistics.py`, which only `validation` code, the scripts under `scripts/checks/` and the tests import): the same names; the script keeps `main` |
+| `scripts/event_properties/sweep_event_rule.py`: `check_rule_counts` | `analysis/event_properties/rule_sweep.py`: the same name; its tests (`tests/scripts/event_properties/test_sweep_event_rule.py`, removed) are in `tests/analysis/event_properties/test_rule_sweep.py` |
+| `scripts/event_properties/measure_gamma_trigger_windows.py`: `measure`, `SIGNALS` | `analysis/event_properties/gamma_trigger_windows.py` (new; not `triggered_analysis.py`, which must stay free of `non_local_detector` and dask, `tests/repository/test_lazy_imports.py`): the same names; its tests are `tests/analysis/event_properties/test_gamma_trigger_windows.py` |
+| `scripts/tables/prepare_replay_content_data.py`: `populate_behavioral_context_cache`, `build_stop_table_scope`, `_refuse_to_clobber_complete_stop_table`, `_STOP_SPLIT_COLUMNS`, the guarded import `_DataJointError`, and the check of the stops' `n_selected_events` against the event rows inside `run_prepare_data` | `analysis/event_tables/table_runner.py`: `populate_behavioral_context_cache`, `build_stop_table_scope`, `refuse_to_clobber_complete_stop_table`, `_STOP_SPLIT_COLUMNS`, `DataJointError` (the script's session loop catches it too), and `check_selected_event_sum(event_table_all, stop_table_all)` (its body the block of `run_prepare_data`, which calls it); what the build validates, writes and refuses is unchanged |
+| `scripts/tables/write_regeneration_manifest.py`: `_require_one_swr_source`, `_release_files` | `analysis/event_definition/swr_source.require_one_swr_source` and `tables/io.release_files` (public names; the SWR-source check reads a release's files, which the script's file inventory also lists, so the lister went to the foundation both import); the two SWR-source tests are in `tests/analysis/event_definition/test_swr_source.py` |

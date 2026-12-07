@@ -133,7 +133,8 @@ layer above:
    `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
    reference cases, its mgcv data sets and its fits compared with mgcv's `gam` and `bam`, the memoryless detector's re-implementation of the published
    one; `replay_models/rate/validation/` and `replay_models/mpfc/validation/` are the same for the rate
-   series' validation measures and the mPFC series' synthetic days): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
+   series' validation measures and the mPFC series' synthetic days, and `analysis/validation/` for the
+   coverage of the shared statistics' interval and of the across-session band in simulation): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
    and the tests do; `literature_survey.py` computes the
    replay-study survey's numbers and needs no lab data.
 2. **`analysis/`**: one package per question, in the order below. In Part 1 and Part 2 each imports only the
@@ -166,8 +167,8 @@ allowlist: any violation fails.
 | Decode | `decoding/` | the loaded epoch | decode configs, the saved decode (`results.nc`) and its reader | `scripts/decoding/` |
 | Rule | `analysis/event_definition/` | a decode, the SWR inventory, the artifact mask | analyzed and excluded time, immobility, the non-local event rule, the canonical SWR source, the decode masks, the classified event table and the well-visit selection (`cohort_selection.py`) | none of its own |
 | Check | `analysis/decode_quality/` | a saved decode | whether the decode is trustworthy: decoding error, state fractions, calibration, raw-data flags, posterior summaries | `scripts/decoding/measure_decoder_quality.py` |
-| Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector and its run on a recorded epoch (`memoryless_sequence/recorded_epoch.py`), the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
-| Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state | `scripts/event_evidence/` |
+| Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector, its run on a recorded epoch (`memoryless_sequence/recorded_epoch.py`) and a run's settings (`memoryless_sequence/run_settings.py`), the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
+| Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state (one epoch of the state-evidence run, `state_evidence/epoch.py`; its report, `state_evidence/report.py`) | `scripts/event_evidence/` |
 | Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence, and the inventory comparison report's tables (`inventory_report.py`) | `scripts/detector_comparison/` |
 | Describe | `analysis/event_properties/` | the events and the signals around them | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | `scripts/event_properties/` |
 | Task | `analysis/behavior/` | the stored behavioral-model values (the `qvals_table`) | what the animal did and what the behavioral model says: covariates, an epoch's well-visit intervals from the session cache (`covariates/visit_intervals.py`), design constants, track lookups | `scripts/behavior/` |

@@ -238,7 +238,7 @@ def test_the_replay_tables_build_on_the_sources_labels(
 def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
     source, saved_decode, monkeypatch, tmp_path, offline
 ):
-    script = offline("scripts.tables.prepare_replay_content_data")
+    script = offline("continuum_swr_replay.analysis.event_tables.table_runner")
     seen: list = []
     monkeypatch.setattr(script, "validate_dot_event_contract", recorder(seen))
 
@@ -324,7 +324,7 @@ def test_the_replay_tables_are_published_with_the_sources_stamp(
 def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
     source, saved_decode, monkeypatch, tmp_path, offline
 ):
-    script = offline("scripts.tables.prepare_replay_content_data")
+    script = offline("continuum_swr_replay.analysis.event_tables.table_runner")
     monkeypatch.setattr(
         script,
         "load_behavioral_context",

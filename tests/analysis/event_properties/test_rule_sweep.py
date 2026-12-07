@@ -155,3 +155,40 @@ def test_criterion_agreement_is_each_epochs_share_then_the_animals():
         ]
     )  # fmt: skip
     assert sweep.criterion_agreement(counts) == pytest.approx((0.7 + 1.0) / 2)
+
+
+# The counts at the rule's settings against the canonical table (check_rule_counts)
+
+
+def _table_events() -> pd.DataFrame:
+    """Epoch a1 of animal a: 3 events, 1 with no SWR."""
+    return pd.DataFrame(
+        {
+            "animal": "a",
+            "session_date": 20200212,
+            "epoch": "02_r1",
+            "is_swr": [True, True, False],
+        }
+    )
+
+
+def _rule_counts(n_events: int, n_no_swr: int) -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "epoch_id": "a20200212_02_r1_HPC",
+            "setting": ["probability_threshold", "probability_threshold"],
+            "value": [0.8, 0.9],
+            "n_events": [n_events, 1],
+            "n_no_swr": [n_no_swr, 0],
+        }
+    )
+
+
+def test_counts_at_the_rule_equal_to_the_table_pass():
+    sweep.check_rule_counts(_rule_counts(3, 1), _table_events())
+
+
+@pytest.mark.parametrize(("n_events", "n_no_swr"), [(4, 1), (3, 2)])
+def test_counts_at_the_rule_that_differ_from_the_table_are_refused(n_events, n_no_swr):
+    with pytest.raises(ValueError, match="1 epochs' counts are not the canonical"):
+        sweep.check_rule_counts(_rule_counts(n_events, n_no_swr), _table_events())

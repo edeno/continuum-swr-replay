@@ -55,6 +55,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
 )
 from continuum_swr_replay.paths import artifact_intervals_root, swr_inventory_root
 from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.tables.io import write_table
 from tests.support._swr_inventory_fixtures import (
     ARTIFACT_RUN_ID,
     RUN_ID,
@@ -1373,3 +1374,41 @@ class TestTheVerifiedRead:
 
         with pytest.raises(ValueError, match="is not the run's"):
             read_verified_dot_with_swr_source(path, "0" * 64)
+
+
+# ---------------------------------------------------------------------------
+# One SWR source per release (require_one_swr_source)
+# ---------------------------------------------------------------------------
+def _stamped_table(path: Path, table: str, stamp: str | None) -> None:
+    frame = pd.DataFrame({"x": [1]})
+    frame.attrs["covariate_schema_table"] = table
+    if stamp is not None:
+        frame.attrs["swr_source"] = stamp
+    write_table(frame, path)
+
+
+def test_a_release_built_from_the_configured_swr_source_passes(tmp_path: Path):
+    roots = {"replay": tmp_path / "replay"}
+    _stamped_table(
+        roots["replay"] / "event_table.parquet", "event", swr_source.swr_source_name()
+    )
+    _stamped_table(
+        roots["replay"] / "stop_table.parquet", "stop", swr_source.swr_source_name()
+    )
+    _stamped_table(roots["replay"] / "qvals_table.parquet", "qvals", None)
+
+    assert swr_source.require_one_swr_source(roots) == swr_source.swr_source_name()
+
+
+@pytest.mark.parametrize("stamp", [None, "kay@earlier+artifacts@none"])
+def test_a_release_with_a_table_from_another_swr_source_is_refused(
+    tmp_path: Path, stamp
+):
+    roots = {"replay": tmp_path / "replay"}
+    _stamped_table(
+        roots["replay"] / "event_table.parquet", "event", swr_source.swr_source_name()
+    )
+    _stamped_table(roots["replay"] / "stop_table.parquet", "stop", stamp)
+
+    with pytest.raises(ValueError, match="stop_table"):
+        swr_source.require_one_swr_source(roots)

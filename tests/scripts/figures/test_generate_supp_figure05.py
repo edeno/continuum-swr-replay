@@ -15,6 +15,9 @@ from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
 )
+from continuum_swr_replay.visualization import (
+    content_supplement_panels as panels,
+)
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
 )
@@ -87,8 +90,8 @@ def summary_tables():
 
     return (
         tables()
-        | {figure.CALIBRATION: calibration()}
-        | heldout_tables(figure.SPLIT_TERMS)
+        | {panels.CALIBRATION: calibration()}
+        | heldout_tables(panels.SPLIT_TERMS)
     )
 
 
@@ -226,8 +229,8 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
     """Recency, uncertainty and patch switch each apart, open alone and
     filled with every other term (decision C12)."""
     ax = _cell(second_page, "heldout_split")
-    for label in ("Recency", figure.UNCERTAINTY, "Patch switch"):
-        entry = dict(figure.SPLIT_TERMS)[label]
+    for label in ("Recency", panels.UNCERTAINTY, "Patch switch"):
+        entry = dict(panels.SPLIT_TERMS)[label]
         assert [hollow for _, hollow in entry] == [True, False]
         for comparison, _ in entry:
             gid = f"{label}|SWR|{comparison}|animals"
@@ -238,8 +241,8 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
 #: them: the uncertainty (with its alone reading), on the visited arms, the
 #: value as a smooth and the evidence count (the lead, 2026-12-03).
 VARIANT_ENTRIES = {
-    "joint:unc against joint": figure.UNCERTAINTY,
-    "joint:unc-visited against joint": figure.UNCERTAINTY_VISITED,
+    "joint:unc against joint": panels.UNCERTAINTY,
+    "joint:unc-visited against joint": panels.UNCERTAINTY_VISITED,
     "joint:value-smooth against joint": "Value as a smooth",
     "joint:evidence against joint": "Evidence count",
 }
@@ -259,14 +262,14 @@ def test_panel_h_draws_each_variant_of_the_joint_model_filled(second_page):
         f"{name} against joint" for name in content_models.VARIANTS
     }
     for comparison, label in VARIANT_ENTRIES.items():
-        assert (comparison, False) in dict(figure.SPLIT_TERMS)[label]
+        assert (comparison, False) in dict(panels.SPLIT_TERMS)[label]
         for kind in ("No SWR", "SWR"):
             assert f"{label}|{kind}|{comparison}|animals" in gids
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
     at = labels.index("Rule change")
     assert labels[at + 1] == "Arms not visited recently"
     assert "joint against joint without Q-uncertainty" not in {
-        c for _, entry in figure.SPLIT_TERMS for c, _ in entry
+        c for _, entry in panels.SPLIT_TERMS for c, _ in entry
     }
 
 
@@ -292,11 +295,11 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
     try:
         ax = _cell(fig, "heldout_split")
         labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
-        assert labels == [label.replace("\n", " ") for label, _ in figure.SPLIT_TERMS]
+        assert labels == [label.replace("\n", " ") for label, _ in panels.SPLIT_TERMS]
         gids = [c.get_gid() or "" for c in ax.collections]
         for label in [*VARIANT_ENTRIES.values(), "Arms not visited recently"]:
             drawn = [g for g in gids if g.startswith(f"{label}|")]
-            if label == figure.UNCERTAINTY:
+            if label == panels.UNCERTAINTY:
                 assert {g.split("|")[2] for g in drawn} == {
                     "Q-uncertainty against Q-drift"
                 }
@@ -312,7 +315,7 @@ def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
     ax = _cell(second_page, "heldout_split")
     renderer = second_page.canvas.get_renderer()
     labels = ax.get_xticklabels()
-    assert {t.get_rotation() for t in labels} == {figure.SPLIT_LABEL_ROTATION}
+    assert {t.get_rotation() for t in labels} == {panels.SPLIT_LABEL_ROTATION}
     assert not any("\n" in t.get_text() for t in labels)
     boxes = [t.get_window_extent(renderer) for t in labels]
     # parallel slanted labels: each one's right end left of the next one's
@@ -357,8 +360,8 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
                 for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
                 if np.isfinite(y) and x <= ax.get_xlim()[1]
             )
-            headroom = figure.LENGTH_HEADROOM if letter == "g" else figure.RATE_HEADROOM
-            low = 0 if letter == "g" else figure.RATE_FLOOR
+            headroom = panels.LENGTH_HEADROOM if letter == "g" else panels.RATE_HEADROOM
+            low = 0 if letter == "g" else panels.RATE_FLOOR
             for ax in axes:
                 assert ax.get_ylim() == (low, pytest.approx(headroom * top)), letter
         gids = [line.get_gid() or "" for line in _cell(fig, "length").lines]
@@ -387,9 +390,9 @@ def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
         np.testing.assert_allclose(
             artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
         )
-    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == figure.RATIO_FLOOR
+    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == panels.RATIO_FLOOR
     marks = artist(ax, "SWR|a1|below the floor")
-    np.testing.assert_allclose(marks.get_ydata(), [figure.RATIO_FLOOR])
+    np.testing.assert_allclose(marks.get_ydata(), [panels.RATIO_FLOOR])
     assert ax.get_xlim() == (0, 8)
     assert ax.get_ylabel() == "Share relative to\nanother well arm"
     assert ax.get_title() == "Arm of the previous well,\nover the visit"
@@ -397,7 +400,7 @@ def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
         line.get_linestyle() == "--" and list(line.get_ydata()) == [1, 1]
         for line in ax.lines
     )
-    assert figure.PREVIOUS_RATIO in figure.RATE_TABLES
+    assert panels.PREVIOUS_RATIO in figure.RATE_TABLES
 
 
 # --- the third page: the model's curves Figure 5 b and d drew until the lead
@@ -531,7 +534,7 @@ def test_a_run_without_the_current_arm_curve_or_the_difference_draws_notes(
     with matplotlib.rc_context():
         fig = figure.generate_curves_figure(old)
     try:
-        for cell in (*figure.CURRENT_CELLS, *figure.LEAVING_CELLS, "reward_difference"):
+        for cell in (*panels.CURRENT_CELLS, *panels.LEAVING_CELLS, "reward_difference"):
             ax = _curve_cell(fig, cell)
             assert [
                 t.get_text() for t in ax.texts if t.get_gid() == "not in this run"
@@ -554,8 +557,8 @@ def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
     run_dir = write_run(tmp_path / "run", run)
     folder = run_dir / "checks" / "summary"
     folder.mkdir(parents=True)
-    summary_tables[figure.CALIBRATION].to_parquet(
-        folder / f"{figure.CALIBRATION}.parquet"
+    summary_tables[panels.CALIBRATION].to_parquet(
+        folder / f"{panels.CALIBRATION}.parquet"
     )
     held = run_dir / "heldout" / "settings" / "summary"
     held.mkdir(parents=True)
@@ -583,7 +586,7 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
 
     from tests.support._rate_series_summaries import artist
 
-    data, ratio = (_curve_cell(third_page, n) for n in figure.RECENCY_CELLS)
+    data, ratio = (_curve_cell(third_page, n) for n in panels.RECENCY_CELLS)
     over = summary_tables["observed_recency_shares__over_animals__animal"]
     for kind in ("No SWR", "SWR"):
         rows = over[
@@ -628,12 +631,12 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
     )
     from tests.support._rate_series_summaries import assert_values, errorbar
 
-    assert figure.VALUE_CELLS == {
+    assert panels.VALUE_CELLS == {
         "value_alone": reported.VALUE_ONLY,
         "value_joint": reported.JOINT,
     }
-    cells = [_curve_cell(third_page, name) for name in figure.VALUE_CELLS]
-    for ax, model in zip(cells, figure.VALUE_CELLS.values(), strict=True):
+    cells = [_curve_cell(third_page, name) for name in panels.VALUE_CELLS]
+    for ax, model in zip(cells, panels.VALUE_CELLS.values(), strict=True):
         assert_values(ax, summary_tables, "value_arm", reported.SCALE, model)
         over = summary_tables[reported.VALUE_TABLES[model]]
         for tested in ("No SWR", "SWR", "SWR minus No SWR"):

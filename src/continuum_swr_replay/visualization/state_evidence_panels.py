@@ -4,7 +4,8 @@ Bouts against matched windows (:func:`figure_bouts`), calibration curves
 (:func:`figure_calibration`) and coordinated silence (:func:`figure_silence`),
 from the pooled tables of ``state_evidence.summarize_state_evidence``;
 ``scripts/event_evidence/run_state_evidence.py`` saves them beside its summary
-CSVs. They are not paper figures.
+CSVs (:func:`draw_summary_figures`, the three into its output folder). They are
+not paper figures.
 """
 
 from pathlib import Path
@@ -289,3 +290,13 @@ def figure_silence(silence: pd.DataFrame, path: Path) -> None:
     )
     fig.savefig(path, dpi=150)
     plt.close(fig)
+
+
+def draw_summary_figures(
+    windows: pd.DataFrame, summary: dict[str, pd.DataFrame], output_dir: Path
+) -> None:
+    """Draw the three figures into ``output_dir``, from the pooled windows and the
+    tables of ``summarize_state_evidence``."""
+    figure_bouts(windows, summary["bouts"], output_dir / "fig_bouts_vs_matched.png")
+    figure_calibration(summary["calibration"], output_dir / "fig_calibration.png")
+    figure_silence(summary["silence"], output_dir / "fig_coordinated_silence.png")

@@ -52,6 +52,7 @@ from continuum_swr_replay.tables.covariate_registry import (
 __all__ = [
     "read_table",
     "read_attrs",
+    "release_files",
     "write_table",
     "publish_canonical",
     "SWR_SOURCE_ATTR",
@@ -348,3 +349,20 @@ def table_exists(path: str | Path) -> bool:
         If `path` ends in ``.pkl``.
     """
     return resolved_table_path(path).exists()
+
+
+def release_files(root: Path, pattern: str = "*") -> list[Path]:
+    """The files under `root` matching `pattern` that belong to its release.
+
+    A folder whose name starts with ``_`` below the root holds backups, golden
+    baselines, staging runs, caches or archives, not the release, so its files
+    are left out. So is a symlink: one left at an output's old path names a
+    file the release already holds at its real path.
+    """
+    return [
+        path
+        for path in sorted(root.rglob(pattern))
+        if path.is_file()
+        and not path.is_symlink()
+        and not any(part.startswith("_") for part in path.relative_to(root).parts[:-1])
+    ]
