@@ -197,7 +197,7 @@ Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 other, and the top-level modules (`series_form.py`, `series_readings.py`, `observed_cells.py`,
 `series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `series_io.py` (the
 store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step the three
-series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)
+series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), `stored_designs.py` (a stored fit's designs built again and checked, for the rate and content series), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
 series from `content/family.py`, the mPFC series from
