@@ -28,20 +28,13 @@ What this module fixes
   (:func:`ripple_power_inputs`) use the mask itself; every analysis consumer
   uses *excluded time*, the mask widened by ``eligibility.ARTIFACT_REACH_S``
   (``analyzed_time.excluded_intervals``).
-- **Which analysis-only intervals**: ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``
-  under ``paths.analysis_only_intervals_root()`` (:func:`analysis_only_intervals`;
-  ``event_definition.analysis_only_intervals``), unset until a run is made.
-  They join excluded time and nothing else: the inventory, the artifact mask,
-  :func:`ripple_power_inputs` and a decoder's own frame
-  (``epoch_source(..., analysis_only=False)``) never read them.
 - **The source's name** (:func:`swr_source_name`): the detector, the inventory
   run and the artifact run, ``kay@<inventory run>+artifacts@<artifact run>``
   (the pinned runs' name is in ``pinned_runs.SWR_INVENTORY_RUN``). Every table built
-  from these labels is stamped with it, and with the analysis-only run when
-  one is pinned (:func:`analyzed_source_name`,
-  ``analyzed_time.stamp_swr_source``), and a reader that combines a table's SWR
-  columns with this source's live labels refuses a table stamped with another
-  name (``analyzed_time.require_swr_source``).
+  from these labels is stamped with it (``analyzed_time.stamp_swr_source``),
+  and a reader that combines a table's SWR columns with this source's live
+  labels refuses a table stamped with another name
+  (``analyzed_time.require_swr_source``).
 - **Which epochs it serves**: one whose manifest status is ``ok``, or
   ``partial`` with the Kay inventory written. Anything else raises
   :class:`SwrSourceError`. The event and observed files are checked against
@@ -66,10 +59,6 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from continuum_swr_replay import pinned_runs
-from continuum_swr_replay.analysis.event_definition.analysis_only_intervals import (
-    AnalysisOnlyRunError,
-    epoch_analysis_only_intervals,
-)
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     ArtifactRunError,
     epoch_artifact_intervals,
@@ -85,11 +74,7 @@ from continuum_swr_replay.decoding.identifiers import (
 )
 from continuum_swr_replay.intervals import subtract_intervals
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
-from continuum_swr_replay.paths import (
-    analysis_only_intervals_root,
-    artifact_intervals_root,
-    swr_inventory_root,
-)
+from continuum_swr_replay.paths import artifact_intervals_root, swr_inventory_root
 from continuum_swr_replay.runs.io import read_manifest, recorded_output
 from continuum_swr_replay.tables.io import (
     SWR_SOURCE_ATTR,
@@ -103,9 +88,6 @@ __all__ = [
     "SWR_LABEL_COLUMN",
     "EpochSource",
     "SwrSourceError",
-    "analysis_only_intervals",
-    "analysis_only_intervals_dir",
-    "analyzed_source_name",
     "artifact_intervals",
     "artifact_intervals_dir",
     "classify",
@@ -186,14 +168,6 @@ def artifact_intervals_dir() -> Path | None:
     return artifact_intervals_root() / pinned_runs.ARTIFACT_INTERVALS_RUN
 
 
-def analysis_only_intervals_dir() -> Path | None:
-    """The run folder of analysis-only intervals, or None while
-    ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` is unset; read when called."""
-    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
-        return None
-    return analysis_only_intervals_root() / pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
-
-
 def swr_source_name() -> str:
     """The source as one string, the stamp of every table built from it.
 
@@ -204,22 +178,12 @@ def swr_source_name() -> str:
     return f"{SWR_DETECTOR}@{pinned_runs.SWR_INVENTORY_RUN}+artifacts@{artifacts}"
 
 
-def analyzed_source_name() -> str:
-    """The stamp of every table built from this source's analysis read:
-    :func:`swr_source_name`, then ``+analysis_only@<run id>`` when
-    ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` is set. With no run pinned it is
-    :func:`swr_source_name`. Read when called."""
-    run = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
-    name = swr_source_name()
-    return name if run is None else f"{name}+analysis_only@{run}"
-
-
 def require_one_swr_source(roots: Mapping[str, Path]) -> str:
     """Every SWR-bearing candidate table carries the configured SWR source's stamp.
 
     Every parquet release table under `roots` (``tables.io.release_files``) whose
     covariate-schema table is one of
-    ``tables.io.SWR_SOURCE_TABLES`` must be stamped ``analyzed_source_name()``:
+    ``tables.io.SWR_SOURCE_TABLES`` must be stamped ``swr_source_name()``:
     a release mixing SWR sources, or built from an earlier one, is refused.
 
     Returns
@@ -232,7 +196,7 @@ def require_one_swr_source(roots: Mapping[str, Path]) -> str:
     ValueError
         If a table is unstamped or carries another source's stamp.
     """
-    expected = analyzed_source_name()
+    expected = swr_source_name()
     wrong = {
         str(path): attrs.get(SWR_SOURCE_ATTR)
         for root in roots.values()
@@ -525,27 +489,6 @@ def artifact_intervals(epoch_id: str) -> pd.DataFrame:
         raise SwrSourceError(str(error)) from error
 
 
-def analysis_only_intervals(epoch_id: str) -> pd.DataFrame:
-    """The epoch's analysis-only intervals, from the pinned run.
-
-    Returns
-    -------
-    pd.DataFrame
-        ``start_time``, ``end_time`` (seconds, closed, not widened) and
-        ``reason``; no rows while ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` is
-        unset.
-
-    Raises
-    ------
-    SwrSourceError
-        If a run is pinned but cannot serve the epoch.
-    """
-    try:
-        return epoch_analysis_only_intervals(analysis_only_intervals_dir(), epoch_id)
-    except AnalysisOnlyRunError as error:
-        raise SwrSourceError(str(error)) from error
-
-
 @dataclass(frozen=True)
 class EpochSource:
     """What the source holds for one epoch, read with one manifest check."""
@@ -554,38 +497,17 @@ class EpochSource:
     observed: NDArray[np.float64]
     """The stored band's stretches less excluded time."""
     artifacts: pd.DataFrame
-    analysis_only: pd.DataFrame
-    """The analysis-only intervals (``start_time``, ``end_time``, ``reason``);
-    no rows for a decoder's own frame or while none is pinned."""
 
 
-def epoch_source(epoch_id: str, *, analysis_only: bool = True) -> EpochSource:
-    """The epoch's events, observed stretches, artifact mask and analysis-only
-    intervals.
-
-    Parameters
-    ----------
-    epoch_id : str
-    analysis_only : bool
-        True (every analysis read): the pinned analysis-only intervals join
-        excluded time. False (a decoder saving its own frame): only the
-        artifact mask makes excluded time, so the decode never reads them.
-    """
+def epoch_source(epoch_id: str) -> EpochSource:
     files = swr_source_files(epoch_id)
     artifacts = artifact_intervals(epoch_id)
-    analysis_intervals = (
-        analysis_only_intervals(epoch_id)
-        if analysis_only
-        else epoch_analysis_only_intervals(None, epoch_id)
-    )
     return EpochSource(
         events=_read_events(epoch_id, files["events"]["path"]),
         observed=subtract_intervals(
-            read_observed(files["observed"]["path"]),
-            excluded_time(artifacts, analysis_intervals),
+            read_observed(files["observed"]["path"]), excluded_time(artifacts)
         ),
         artifacts=artifacts,
-        analysis_only=analysis_intervals,
     )
 
 
@@ -619,9 +541,9 @@ def classify(
     and ``speed_eligible`` (the speed rule alone)."""
     events = source.events.copy()
     no_mask = source.artifacts.iloc[0:0]
-    for column, artifacts, analysis_only in (
-        ("speed_reason", no_mask, None),
-        ("drop_reason", source.artifacts, source.analysis_only),
+    for column, artifacts in (
+        ("speed_reason", no_mask),
+        ("drop_reason", source.artifacts),
     ):
         events[column] = event_drop_reasons(
             events[["start_time", "end_time"]],
@@ -629,7 +551,6 @@ def classify(
             time=speed.index.to_numpy(dtype=float),
             artifacts=artifacts,
             speed_threshold=speed_threshold,
-            analysis_only=analysis_only,
         )
     events["speed_eligible"] = events.pop("speed_reason").isna()
     return events
@@ -665,8 +586,7 @@ def swr_events(
         :func:`read_swr_inventory`'s rows and columns plus ``speed_eligible``
         (the immobility rule alone) and ``drop_reason``: an ``eligibility.DropReason``
         value, or None for a kept event. An event in the epoch's mask is
-        ``artifact``, one within the reach of it ``near_artifact``, one in an
-        analysis-only interval that interval's reason.
+        ``artifact``, one within the reach of it ``near_artifact``.
 
     Raises
     ------

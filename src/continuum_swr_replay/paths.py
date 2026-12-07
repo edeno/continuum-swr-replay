@@ -327,7 +327,7 @@ def artifact_intervals_root() -> Path:
 
 def analysis_only_intervals_root() -> Path:
     """Where the runs of analysis-only intervals go, one folder per run id
-    (``event_definition.analysis_only_intervals``)."""
+    (``event_definition.analysis_exclusions``)."""
     return processed_data_dir() / "analysis_only_intervals"
 
 

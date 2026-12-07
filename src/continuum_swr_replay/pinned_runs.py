@@ -76,20 +76,19 @@ file is an error, not an epoch without artifacts.
 """
 
 ANALYSIS_ONLY_INTERVALS_RUN: str | None = None
-"""The run of analysis-only intervals whose intervals leave analyzed time, under
-:func:`analysis_only_intervals_root`; None while no run is pinned, and then
-nothing changes anywhere.
+"""The run of analysis-only intervals whose reasons label the tables' rows and
+the in-visit time, under :func:`analysis_only_intervals_root`; None while no
+run is pinned, and then nothing changes anywhere (no interval, no label).
 
 Made by ``scripts/detection/run_analysis_only_intervals.py``: per analyzed
 epoch, lost tracking, camera gaps, time away from the well (on the present
 visits), the time before the first poke-in and after the last poke-out, and
-the noise rules REF and N2
-(``event_definition.analysis_only_intervals``). ``swr_source`` reads it, and
-through it ``analyzed_time.excluded_intervals`` and every analysis; the
-decoders, the decode masks, the SWR inventory and the other inputs never do
+the noise rule N2 (``event_definition.analysis_exclusions``). The labels drop
+no row; the selection of analyzed events and time leaves out the active
+reasons (``analysis_exclusions.DEFAULT_ACTIVE_REASONS``). The decoders, the
+decode masks and the detectors never read it
 (``tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py``).
-Pinning a run renames the SWR source's stamp
-(``swr_source.analyzed_source_name``), so the canonical tables are rebuilt
+With a run pinned the canonical tables must carry the labels: they are rebuilt
 with it, as one atomic set.
 """
 

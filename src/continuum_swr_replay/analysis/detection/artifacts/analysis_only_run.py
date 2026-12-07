@@ -2,7 +2,7 @@
 every analyzed epoch.
 
 For each analyzed epoch the run stores one table of intervals
-(``event_definition.analysis_only_intervals``): where the rules of
+(``event_definition.analysis_exclusions``): where the rules of
 ``event_definition.visit_rules`` (on the present visits of the session cache)
 and of ``noise_rules`` fire, each with its ``reason`` and the statistic values
 that made it fire, clipped to the epoch's analyzed span. Analyzed time reads
@@ -17,23 +17,23 @@ What it holds, by reason:
   upstream pipeline rejects, or the DeepLabCut frames below its likelihood),
   read :data:`TRACKING_MARGIN_S` beyond the analyzed span; camera gaps of the
   raw LED timestamps and, in a DeepLabCut epoch, of its frames and its video's.
-- ``excursion`` (``visit_rules.excursion_intervals``): time away from the well
+- ``time_away`` (``visit_rules.excursion_intervals``): time away from the well
   inside the present visits, on the decode frame's head position.
 - ``before_first_poke_in``, ``after_last_poke_out``
   (``visit_rules.outside_task_intervals``): the analyzed span before the first
-  poke-in and after the last poke-out of the present visits.
-- ``reference_noise`` and ``same_size_marks`` (``noise_rules``): the REF and N2
-  blocks, widened by the rules' own ``NOISE_WIDENING_S``.
+  poke-in and after the last poke-out of the present visits (stored and
+  labeled, not active by default).
+- ``noise_n2`` (``noise_rules.same_size_mark_blocks``): the N2 blocks, widened
+  by the rule's own ``NOISE_WIDENING_S``.
 
-Not here (the lead has not settled them): rule 1's change of the visits
-(turned-around beam breaks, ``visit_rules.turned_around_bouts``) and the cap on
-the time since a visit's first poke-in.
+Not here: rule 1's change of the visits (turned-around beam breaks, a task of
+its own in the session cache).
 
 Every input is read, never written: the decode frame (the head position, as
 the decoders saved it), the session cache's visits and track graph, the poke
-bouts from Spyglass's DIO, the raw LED frames and reference traces from the raw
-NWB file, the DeepLabCut position, the marks (``data_loaders``), and the
-artifact run's analyzed span (the noise rules' window grid starts there).
+bouts from Spyglass's DIO, the raw LED frames and the raw epoch's bounds from
+the raw NWB file, the DeepLabCut position, the marks (``data_loaders``), and
+the artifact run's analyzed span (the noise rule's window grid starts there).
 """
 
 from __future__ import annotations
@@ -54,11 +54,10 @@ from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.detection.artifacts import noise_rules
 from continuum_swr_replay.analysis.detection.artifacts.features import (
     same_size_marks,
-    spike_band_window_level,
     window_counts,
 )
 from continuum_swr_replay.analysis.event_definition import visit_rules
-from continuum_swr_replay.analysis.event_definition.analysis_only_intervals import (
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVALS_NAME,
     OUTPUT_KEY,
     intervals_path,
@@ -69,7 +68,6 @@ from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     read_manifest as read_artifact_manifest,
 )
 from continuum_swr_replay.data_loaders import tracking
-from continuum_swr_replay.data_loaders.raw_ephys import read_raw_epoch_channels
 from continuum_swr_replay.data_loaders.spikes import (
     get_hpc_marks,
     get_hpc_tetrode_references,
@@ -91,6 +89,7 @@ __all__ = [
     "TRACKING_MARGIN_S",
     "EpochPosition",
     "clip_to_span",
+    "REASON_OF_RULE",
     "day_noise_intervals",
     "epoch_table",
     "noise_rows",
@@ -109,6 +108,10 @@ vetting's window, 2026-12-07); its interval is then clipped to the span."""
 DIO_MARGIN_S = 5.0
 """Seconds of beam breaks read beyond the analyzed span on each side, so a bout
 at its edge is read whole."""
+
+REASON_OF_RULE = {"excursion": "time_away", "N2": "noise_n2"}
+"""The stored reason of a rule whose own name differs: ``visit_rules``'
+``excursion`` is ``time_away``, the noise rule ``N2`` is ``noise_n2``."""
 
 POSITION_COLUMNS = (
     "head_position_x",
@@ -369,15 +372,13 @@ def noise_window_edges(origin: float, start: float, stop: float) -> NDArray[np.f
 
 
 def noise_rows(blocks: pd.DataFrame) -> pd.DataFrame:
-    """A noise-rule block table as intervals: REF blocks are
-    ``reference_noise``, N2 blocks ``same_size_marks``; the interval is the
+    """An N2 block table as intervals of reason ``noise_n2``: the interval is the
     block widened by the rule's own widening, the evidence its columns."""
-    reasons = {"REF": "reference_noise", "N2": "same_size_marks"}
     return make_intervals(
         {
             "start_s": blocks["start_time"],
             "end_s": blocks["end_time"],
-            "reason": blocks["rule"].map(reasons),
+            "reason": blocks["rule"].map(REASON_OF_RULE),
             "block_start": blocks["block_start"],
             "block_end": blocks["block_end"],
             "n_windows": blocks["n_windows"],
@@ -391,9 +392,12 @@ def noise_rows(blocks: pd.DataFrame) -> pd.DataFrame:
 def epoch_table(
     parts: Iterable[pd.DataFrame], span: tuple[float, float]
 ) -> pd.DataFrame:
-    """One epoch's intervals table: the rules' rows, clipped to the analyzed
-    span, in time order."""
-    frames = [make_intervals(part) for part in parts]
+    """One epoch's intervals table: the rules' rows (their reasons as stored,
+    :data:`REASON_OF_RULE`), clipped to the analyzed span, in time order."""
+    frames = [
+        make_intervals(part.assign(reason=part["reason"].replace(REASON_OF_RULE)))
+        for part in parts
+    ]
     table = pd.concat(frames, ignore_index=True) if frames else make_intervals({})
     table = clip_to_span(make_intervals(table), span)
     return make_intervals(
@@ -401,12 +405,12 @@ def epoch_table(
     )
 
 
-# ---------------------------------------------------------------- the noise rules
+# ---------------------------------------------------------------- the noise rule
 
 
 @dataclass
 class DayNoise:
-    """A day's noise-rule blocks of its analyzed epochs, and what they cost."""
+    """A day's N2 blocks of its analyzed epochs, and what they cost."""
 
     blocks: dict[str, pd.DataFrame] = field(default_factory=dict)
     seconds: dict[str, float] = field(default_factory=dict)
@@ -415,76 +419,34 @@ class DayNoise:
 def day_noise_intervals(
     nwb_file_name: str,
     day_epochs: Mapping[str, tuple[float, float] | None],
-    analyzed: Iterable[str],
     *,
     read_references: Callable[[str], pd.DataFrame] = get_hpc_tetrode_references,
     read_marks: Callable[[str], tuple[list, list]] = get_hpc_marks,
-    read_channels: Callable[..., Any] = read_raw_epoch_channels,
+    read_bounds: Callable[[Path, str], tuple[float, float]] = (
+        tracking.read_raw_epoch_bounds
+    ),
     raw_path: Callable[[str], Path] = tracking.raw_nwb_path,
 ) -> DayNoise:
-    """REF and N2 on one day: the reference levels of every epoch of the day,
-    each reference's day median, and the blocks of each analyzed epoch.
+    """N2 on one day's analyzed epochs: the marks read once, counted on each
+    epoch's 1-s window grid over its whole raw epoch.
 
     Parameters
     ----------
     nwb_file_name : str
     day_epochs : mapping
-        Every epoch name of the epoch register in the file (analyzed or
-        excluded) -> the artifact run's analyzed span (the grid's origin), or
-        None for an epoch the run does not hold (the grid starts at the raw
-        epoch's start).
-    analyzed : iterable of str
-        The analyzed epoch names, whose blocks are returned.
+        Each analyzed epoch name -> the artifact run's analyzed span (the
+        grid's origin), or None (the grid starts at the raw epoch's start).
 
     Returns
     -------
     DayNoise
-        By epoch name: the REF and N2 blocks (``noise_rules.NOISE_BLOCK_COLUMNS``)
-        and the seconds each epoch's reads took.
+        By epoch name: the N2 blocks (``noise_rules.NOISE_BLOCK_COLUMNS``) and
+        the seconds each took.
     """
     references = read_references(nwb_file_name)
     tetrodes = references["sort_group_id"].to_numpy(dtype=np.int64)
     reference_of = references["reference_electrode_id"].to_numpy(dtype=np.int64)
-    reference_ids = sorted({int(r) for r in reference_of if r >= 0})
-    by_reference = {
-        r: [int(t) for t in tetrodes[reference_of == r]] for r in reference_ids
-    }
-    path = raw_path(nwb_file_name)
-    levels: dict[str, tuple[NDArray[np.float64], NDArray[np.float64]]] = {}
-    out = DayNoise()
-    for epoch_name, span in day_epochs.items():
-        started = clock.perf_counter()
-        raw = read_channels(path, epoch_name, reference_ids)
-        origin = raw.time[0] if span is None else span[0]
-        edges = noise_window_edges(origin, raw.time[0], raw.time[-1])
-        bounds = np.searchsorted(raw.time, edges)
-        levels[epoch_name] = (
-            edges,
-            np.array(
-                [
-                    spike_band_window_level(
-                        raw.traces[r],
-                        raw.sampling_frequency,
-                        bounds,
-                        band_hz=noise_rules.REF_BAND_HZ,
-                        filter_order=noise_rules.REF_FILTER_ORDER,
-                        min_fill=noise_rules.REF_MIN_FILL,
-                    )
-                    for r in reference_ids
-                ],
-                dtype=np.float64,
-            ).reshape(len(reference_ids), edges.size - 1),
-        )
-        del raw
-        out.seconds[epoch_name] = clock.perf_counter() - started
-    medians = np.array(
-        [
-            noise_rules.reference_day_median([level[k] for _, level in levels.values()])
-            for k in range(len(reference_ids))
-        ]
-    )
-    analyzed = list(analyzed)
-    spike_times, marks = read_marks(nwb_file_name) if analyzed else ([], [])
+    spike_times, marks = read_marks(nwb_file_name)
     if len(spike_times) != len(tetrodes):
         raise ValueError(
             f"{nwb_file_name}: {len(spike_times)} tetrodes of marks, "
@@ -494,16 +456,19 @@ def day_noise_intervals(
         times[same_size_marks(waveforms, min_ratio=noise_rules.N2_SAME_SIZE_RATIO)]
         for times, waveforms in zip(spike_times, marks, strict=True)
     ]
-    for epoch_name in analyzed:
-        edges, level = levels[epoch_name]
-        ref = noise_rules.reference_noise_blocks(
-            edges[:-1], level, medians, reference_ids, by_reference
+    path = raw_path(nwb_file_name)
+    out = DayNoise()
+    for epoch_name, span in day_epochs.items():
+        started = clock.perf_counter()
+        start, stop = read_bounds(path, epoch_name)
+        edges = noise_window_edges(start if span is None else span[0], start, stop)
+        counts = np.array([window_counts(times, edges) for times in same]).reshape(
+            len(same), edges.size - 1
         )
-        counts = np.array([window_counts(times, edges) for times in same])
-        n2 = noise_rules.same_size_mark_blocks(
+        out.blocks[epoch_name] = noise_rules.same_size_mark_blocks(
             edges[:-1], counts, tetrodes, reference_of
         )
-        out.blocks[epoch_name] = pd.concat([ref, n2], ignore_index=True)
+        out.seconds[epoch_name] = clock.perf_counter() - started
     return out
 
 
@@ -597,7 +562,7 @@ def run_day(
     statuses = {}
     try:
         noise: DayNoise | None = day_noise_intervals(
-            nwb_file_name, day_epochs, analyzed
+            nwb_file_name, {name: day_epochs.get(name) for name in analyzed}
         )
         noise_error = None
     except Exception as error:  # recorded per epoch
@@ -672,8 +637,8 @@ def run_header(run_id: str, produced_by: str, provenance: Mapping) -> dict[str, 
 def day_jobs(
     register: pd.DataFrame, epoch_ids: Iterable[str]
 ) -> list[tuple[str, list[str], dict[str, tuple[float, float] | None]]]:
-    """One job per NWB file: its analyzed epochs to run and every epoch of the
-    register in it, with the artifact run's span of each.
+    """One job per NWB file: its analyzed epochs to run, with the artifact run's
+    span of each.
 
     Parameters
     ----------
@@ -702,7 +667,7 @@ def day_jobs(
             continue
         day = {
             name: (tuple(spans[ids[name]]) if spans.get(ids[name]) else None)
-            for name in names
+            for name in run
         }
         jobs.append((str(nwb_file_name), run, day))
     return jobs

@@ -46,6 +46,12 @@ Quality metrics for hippocampal decoding analysis.
 
 `compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `animal_distance_by_local_probability`, `session_state_fractions`, `animal_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
 
+### `src/continuum_swr_replay/analysis/detection/artifacts/analysis_only_run.py`
+
+The run of analysis-only intervals: the visit, tracking and noise rules on every analyzed epoch.
+
+`run_settings`, `clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
+
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
 The artifact detector: its constants and its four rules.
@@ -54,9 +60,9 @@ The artifact detector: its constants and its four rules.
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/features.py`
 
-The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the two analysis-only noise rules' inputs (a spike-band level per window, same-size marks counted per window; ``noise_rules.py``).
+The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the analysis-only noise rule N2's input (same-size marks counted per window; ``noise_rules.py``).
 
-`robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`, `spike_band_window_level`, `same_size_marks`, `window_counts`
+`robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`, `same_size_marks`, `window_counts`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/lfp_inputs.py`
 
@@ -66,9 +72,9 @@ The reference electrodes' LFP the artifact detector reads.
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/noise_rules.py`
 
-Two analysis-only noise rules: a noisy reference electrode (REF) and same-size marks on many tetrodes (N2).
+An analysis-only noise rule: same-size marks on many tetrodes (N2).
 
-`noise_rule_constants`, `window_blocks`, `reference_day_median`, `reference_noise_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
+`noise_rule_constants`, `window_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
 
 ### `src/continuum_swr_replay/analysis/detection/carey_epoch.py`
 
@@ -111,6 +117,12 @@ The simulated run of Figure 1, decoded by the switching state-space model.
 One epoch's SWR detection: the four detectors on shared inputs.
 
 `observation_table`, `measured_rate`, `choose_zugaro_channel`, `detection_channels`, `filter_detected_events`, `detect_swr_epoch`
+
+### `src/continuum_swr_replay/analysis/event_definition/analysis_exclusions.py`
+
+Analysis exclusions: labels, not drops, for the rules the analyses apply.
+
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -188,7 +200,7 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 The well-visit and tracking rules: three measurement errors and the task's edges.
 
-`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
+`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
@@ -981,6 +993,12 @@ Generate the symbol-anchored regression pipeline code map.
 Write the shared regression fitter's reference outputs, the fixtures its tests compare it with.
 
 `group_text`, `main`
+
+### `scripts/detection/run_analysis_only_intervals.py`
+
+Build a run of analysis-only intervals for the analyzed epochs, on CPU.
+
+`build_parser`, `main`
 
 ### `scripts/detection/sweep_memoryless_controls.py`
 

@@ -1,5 +1,5 @@
 """The camera's own record of an epoch, read only: raw LED frames, DeepLabCut
-likelihoods, camera timestamps and the poke bouts.
+likelihoods, camera timestamps and the poke bouts; and the raw epoch's bounds.
 
 The analysis-only intervals of lost tracking, camera gaps and time away from the
 well (``analysis.event_definition.visit_rules``) are measured on these, not on
@@ -22,6 +22,9 @@ the position the decoders read, which fills lost frames in:
   ``DLCPosV1`` entry, the one ``position.get_position_info`` reads, and
   ``DLCPoseEstimation.BodyPart``), and the video's frame times
   (:func:`read_video_frame_times`).
+- **The raw epoch's bounds** (:func:`read_raw_epoch_bounds`): its start and
+  stop in the raw NWB file's ``intervals/epochs``, over which the noise rule
+  N2 lays its window grid.
 - **Poke bouts** (:func:`read_poke_bouts`): the beam breaks of the six ports,
   from Spyglass ``DIOEvents`` (``events._load_dio_event_type``), merged into
   physical bouts (``trials.get_poke_in_poke_out_times``).
@@ -55,6 +58,7 @@ __all__ = [
     "raw_nwb_path",
     "read_dlc_tracking",
     "read_poke_bouts",
+    "read_raw_epoch_bounds",
     "read_raw_led_frames",
     "read_video_frame_times",
     "rejected_led_frames",
@@ -108,6 +112,29 @@ def raw_nwb_path(nwb_file_name: str) -> Path:
     from spyglass.common import Nwbfile
 
     return Path(Nwbfile.get_abs_path(nwb_file_name))
+
+
+def read_raw_epoch_bounds(nwb_path: Path, epoch_name: str) -> tuple[float, float]:
+    """The epoch's start and stop (s) in the raw NWB file's ``intervals/epochs``,
+    found by its tag (``"02_r1"``, say); the file is opened read-only.
+
+    Raises
+    ------
+    ValueError
+        If the file has no epoch of that tag.
+    """
+    import h5py
+
+    with h5py.File(nwb_path, "r") as file:
+        epochs = file["intervals/epochs"]
+        tags = [
+            tag.decode() if isinstance(tag, bytes) else str(tag)
+            for tag in epochs["tags"][:]
+        ]
+        if epoch_name not in tags:
+            raise ValueError(f"no epoch {epoch_name!r} in {nwb_path.name}: {tags}")
+        row = tags.index(epoch_name)
+        return float(epochs["start_time"][row]), float(epochs["stop_time"][row])
 
 
 def led_columns(description: str, n_columns: int) -> tuple[list[int], list[int]]:

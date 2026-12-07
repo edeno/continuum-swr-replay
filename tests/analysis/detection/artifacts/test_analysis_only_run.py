@@ -14,11 +14,10 @@ from continuum_swr_replay.analysis.detection.artifacts import (
     analysis_only_run as run,
 )
 from continuum_swr_replay.analysis.detection.artifacts import noise_rules
-from continuum_swr_replay.analysis.event_definition.analysis_only_intervals import (
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVAL_COLUMNS,
     read_epoch_intervals,
 )
-from continuum_swr_replay.data_loaders.raw_ephys import RawChannels
 from continuum_swr_replay.data_loaders.tracking import DlcTracking, LedFrames
 
 SPAN = (100.0, 200.0)
@@ -159,70 +158,55 @@ def test_the_noise_window_grid_starts_at_the_origin_and_holds_whole_windows():
 
 def test_noise_blocks_become_intervals_with_their_evidence():
     blocks = pd.DataFrame(
-        [
-            ("REF", 10.0, 20.0, 9.0, 21.0, 10, 4.7, "17", "0,1"),
-            ("N2", 15.0, 18.0, 14.0, 19.0, 3, 40.0, "17,64", "1,2,3"),
-        ],
+        [("N2", 15.0, 18.0, 14.0, 19.0, 3, 40.0, "17,64", "1,2,3")],
         columns=noise_rules.NOISE_BLOCK_COLUMNS,
     )
     out = run.noise_rows(blocks)
     assert list(out.columns) == list(INTERVAL_COLUMNS)
-    assert out["reason"].tolist() == ["reference_noise", "same_size_marks"]
-    np.testing.assert_allclose(out[["start_s", "end_s"]], [[9, 21], [14, 19]])
-    assert out["tetrodes"].tolist() == ["0,1", "1,2,3"]
-    assert out["statistic_max"].tolist() == [4.7, 40.0]
+    assert out["reason"].tolist() == ["noise_n2"]
+    np.testing.assert_allclose(out[["start_s", "end_s"]], [[14, 19]])
+    assert out["tetrodes"].tolist() == ["1,2,3"]
+    assert out["statistic_max"].tolist() == [40.0]
 
 
-def _noisy_day():
-    """Two epochs of one day at 15 kHz; the reference is five times louder for
-    12 s of the first, and three tetrodes carry same-size marks then."""
-    rate = 15000.0
+def test_the_stored_reasons_are_the_analysis_exclusions_names():
+    rows = pd.DataFrame({"start_s": [110.0], "end_s": [120.0], "reason": ["excursion"]})
+    table = run.epoch_table([rows], SPAN)
+    assert table["reason"].tolist() == ["time_away"]
+
+
+def test_a_days_n2_finds_the_same_size_burst():
+    """Four tetrodes of background marks; three carry same-size marks at 40 per
+    second for 12 s of the first epoch."""
     rng = np.random.default_rng(20261207)
-    epochs = {"02_r1": (0.0, 60.0), "04_r2": (100.0, 160.0)}
-    raws = {}
-    for name, (start, stop) in epochs.items():
-        time = np.arange(start, stop, 1 / rate)
-        trace = rng.normal(0, 10.0, time.size).astype(np.float32)
-        if name == "02_r1":
-            trace[(time >= 20.0) & (time < 32.0)] *= 5.0
-        raws[name] = RawChannels(
-            time=time, sampling_frequency=rate, traces={17: trace}, n_gaps=0
-        )
     spike_times, marks = [], []
     for tetrode in range(4):
         background = np.sort(rng.uniform(0, 160, 2000))
         burst = np.arange(20.0, 32.0, 1 / 40) if tetrode < 3 else np.empty(0)
         times = np.sort(np.r_[background, burst])
         waveforms = np.tile([-50.0, -5.0, -5.0, -5.0], (times.size, 1))
-        waveforms[np.isin(times, burst)] = -60.0  # same size on every channel
+        waveforms[np.isin(times, burst)] = -60.0  # the same size on every channel
         spike_times.append(times)
         marks.append(waveforms)
     references = pd.DataFrame(
-        {"sort_group_id": [1, 2, 3, 4], "reference_electrode_id": [17, 17, 17, 17]}
+        {"sort_group_id": [1, 2, 3, 4], "reference_electrode_id": [17, 17, 17, 64]}
     )
-    return epochs, raws, (spike_times, marks), references
-
-
-def test_a_days_noise_rules_find_the_noisy_block():
-    epochs, raws, marks, references = _noisy_day()
+    bounds = {"02_r1": (0.0, 60.0), "04_r2": (100.0, 160.0)}
 
     noise = run.day_noise_intervals(
         "x_.nwb",
         {"02_r1": (0.5, 59.0), "04_r2": None},
-        ["02_r1", "04_r2"],
         read_references=lambda nwb: references,
-        read_marks=lambda nwb: marks,
-        read_channels=lambda path, name, ids: raws[name],
+        read_marks=lambda nwb: (spike_times, marks),
+        read_bounds=lambda path, name: bounds[name],
         raw_path=lambda nwb: "unused",
     )
 
     first = noise.blocks["02_r1"]
-    assert sorted(first["rule"]) == ["N2", "REF"]
-    ref = first.loc[first["rule"] == "REF"].iloc[0]
-    assert (ref.block_start, ref.block_end) == pytest.approx((19.5, 32.5))
-    assert ref.tetrodes == "1,2,3,4"
-    n2 = first.loc[first["rule"] == "N2"].iloc[0]
-    assert n2.tetrodes == "1,2,3"
+    assert len(first) == 1
+    row = first.iloc[0]
+    assert (row.block_start, row.block_end) == pytest.approx((19.5, 32.5))
+    assert (row.tetrodes, row.references) == ("1,2,3", "17")
     assert noise.blocks["04_r2"].empty
     assert set(noise.seconds) == {"02_r1", "04_r2"}
 
@@ -231,7 +215,7 @@ def test_a_day_writes_each_epochs_table_and_record(tmp_path, monkeypatch):
     noise = run.DayNoise(
         blocks={
             "02_r1": pd.DataFrame(
-                [("REF", 150.0, 160.0, 149.0, 161.0, 10, 3.0, "17", "1")],
+                [("N2", 150.0, 160.0, 149.0, 161.0, 10, 30.0, "17", "1,2,3")],
                 columns=noise_rules.NOISE_BLOCK_COLUMNS,
             ),
             "04_r2": pd.DataFrame(columns=noise_rules.NOISE_BLOCK_COLUMNS),
@@ -259,16 +243,16 @@ def test_a_day_writes_each_epochs_table_and_record(tmp_path, monkeypatch):
     assert statuses == {"x20200101_02_r1_HPC": "ok", "x20200101_04_r2_HPC": "failed"}
     assert run.failed_epochs(manifest) == ["x20200101_04_r2_HPC"]
     table = read_epoch_intervals(output, "x20200101_02_r1_HPC")
-    assert table["reason"].tolist() == ["before_first_poke_in", "reference_noise"]
+    assert table["reason"].tolist() == ["before_first_poke_in", "noise_n2"]
     np.testing.assert_allclose(table[["start_s", "end_s"]], [[100, 120], [149, 161]])
     record = json.loads(
         (output / "x20200101_02_r1_HPC_analysis_only_intervals.json").read_text()
     )
-    assert record["n_intervals"] == {"before_first_poke_in": 1, "reference_noise": 1}
+    assert record["n_intervals"] == {"before_first_poke_in": 1, "noise_n2": 1}
     assert not (output / "x20200101_04_r2_HPC_analysis_only_intervals.parquet").exists()
 
 
-def test_each_day_runs_its_analyzed_epochs_and_reads_all_of_its_epochs():
+def test_each_day_runs_its_analyzed_epochs():
     register = pd.DataFrame(
         {"status": ["analyzed", "excluded", "analyzed", "analyzed"]},
         index=pd.MultiIndex.from_tuples(
@@ -282,4 +266,4 @@ def test_each_day_runs_its_analyzed_epochs_and_reads_all_of_its_epochs():
         ),
     )
     jobs = run.day_jobs(register, ["a20200101_02_r1_HPC"])
-    assert jobs == [("a20200101_.nwb", ["02_r1"], {"02_r1": None, "04_r2": None})]
+    assert jobs == [("a20200101_.nwb", ["02_r1"], {"02_r1": None})]

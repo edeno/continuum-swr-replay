@@ -7,13 +7,11 @@ other detectors read the artifact mask alone, so no epoch is decoded or
 detected again when the run changes. This test fails when a module of
 ``decoding/``, ``analysis/detection/``, the decode masks
 (``analysis/event_definition/decode_masks.py``) or the decoding and detection
-scripts names the pin or a function that reads the pinned run. Writing a run
-(``detection.artifacts.analysis_only_run``, with the writer of
-``event_definition.analysis_only_intervals``) reads no pin and is allowed.
-
-``tests/analysis/event_definition/test_analysis_only_intervals.py`` checks the
-same at run time: with a run pinned, a decoder's own frame, the artifact mask
-and the ripple-power inputs are unchanged.
+scripts that run a decoder or a detector names the pin or a function that
+reads the pinned run. Writing a run (``detection.artifacts.analysis_only_run``,
+with the writer of ``event_definition.analysis_exclusions``) reads no pin and
+is allowed; so do the analyses of a decode (``measure_decoder_quality.py``),
+which select in-visit time like every analysis.
 """
 
 from __future__ import annotations
@@ -27,24 +25,21 @@ GUARDED = (
     SRC / "decoding",
     SRC / "analysis" / "detection",
     SRC / "analysis" / "event_definition" / "decode_masks.py",
-    REPO / "scripts" / "decoding",
+    REPO / "scripts" / "decoding" / "run_decoding_bandit.py",
     REPO / "scripts" / "detection",
 )
 
 READERS = frozenset(
     {
         "ANALYSIS_ONLY_INTERVALS_RUN",
-        "analysis_only_intervals_dir",
-        "epoch_analysis_only_intervals",
+        "analysis_only_run_dir",
+        "stored_intervals",
         "read_epoch_intervals",
-        "analyzed_source_name",
+        "epoch_exclusions",
+        "active_epoch_exclusions",
     }
 )
 """The pin and every function that reads the pinned run, or names it."""
-
-SOURCE_READER = "analysis_only_intervals"
-"""``swr_source.analysis_only_intervals``: a reader when taken from
-``swr_source`` (the module of the same name holds the writer too)."""
 
 
 def _files() -> list[Path]:
@@ -63,15 +58,9 @@ def _reads(path: Path) -> list[tuple[str, int, str]]:
             name = node.id
         elif isinstance(node, ast.Attribute):
             name = node.attr
-            if name == SOURCE_READER and ast.unparse(node.value).endswith("swr_source"):
-                found.append((str(path), node.lineno, name))
-                continue
         elif isinstance(node, ast.ImportFrom):
             for alias in node.names:
-                from_source = (node.module or "").endswith("swr_source")
-                if alias.name in READERS or (
-                    from_source and alias.name == SOURCE_READER
-                ):
+                if alias.name in READERS:
                     found.append((str(path), node.lineno, alias.name))
             continue
         if name in READERS:
@@ -97,13 +86,13 @@ def test_the_rule_finds_each_kind(tmp_path):
         "pin.py": "from continuum_swr_replay import pinned_runs\n"
         "x = lambda: pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN\n",
         "imported.py": "from continuum_swr_replay.analysis.event_definition."
-        "swr_source import analysis_only_intervals\n",
+        "analysis_exclusions import epoch_exclusions\n",
         "attribute.py": "from continuum_swr_replay.analysis.event_definition "
-        "import swr_source\nswr_source.analysis_only_intervals('e')\n",
+        "import analysis_exclusions as x\nx.active_epoch_exclusions('e')\n",
         "reader.py": "from continuum_swr_replay.analysis.event_definition."
-        "analysis_only_intervals import epoch_analysis_only_intervals\n",
+        "analysis_exclusions import stored_intervals\n",
         "writer.py": "from continuum_swr_replay.analysis.event_definition."
-        "analysis_only_intervals import write_intervals\n",
+        "analysis_exclusions import write_intervals\n",
     }
     hits = {}
     for name, text in cases.items():

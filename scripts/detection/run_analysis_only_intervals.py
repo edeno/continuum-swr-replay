@@ -4,13 +4,13 @@
 Per analyzed epoch, ``detection.artifacts.analysis_only_run`` reads its inputs
 (read only: the decode frame's head position, the session cache's visits and
 track graph, the poke bouts, the raw LED frames or the DeepLabCut position,
-the reference electrodes' raw traces of every epoch of its day, and the marks)
+the raw epoch's bounds, and the marks)
 and writes, under ``<output root>/<run id>/``,
 ``{epoch_id}_analysis_only_intervals.parquet`` (the intervals where the
 tracking, visit and noise rules fire, with their reasons and evidence) and its
 record ``{epoch_id}_analysis_only_intervals.json``; ``manifest.json`` is
-gathered from the records at the end. One process per NWB file (a day): the
-noise rule REF reads every epoch of the day for its reference's day median.
+gathered from the records at the end. One process per NWB file (a day), which
+reads its marks once.
 
 An epoch that fails is recorded with its error and the others run; the run
 then exits with an error naming them. A rerun under the same run id runs every
@@ -18,8 +18,8 @@ epoch asked for again. The run id is the code commit's first 12 characters
 (with ``-dirty`` when tracked files have uncommitted changes) unless
 ``--run-id`` is given.
 
-Analyzed time reads a run only once it is pinned
-(``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``).
+The tables carry a run's labels, and the analyses select by them, only once it
+is pinned (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``).
 
 Usage:
     python scripts/detection/run_analysis_only_intervals.py \\

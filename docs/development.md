@@ -297,22 +297,23 @@ the SWR detectors' normalization, and the ripple-power covariate
 (`SWR_zscore`, the Kay consensus over the tetrodes rule R-T keeps). With no
 artifact run configured, the rule changes nothing.
 
-**Analysis-only intervals** join excluded time once a run of them is pinned
-(`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`, None until then: nothing changes).
-Per analyzed epoch the run holds lost tracking, camera gaps, time away from the
-well, the time before the first poke-in and after the last poke-out
-(`analysis/event_definition/visit_rules.py`) and the noise rules REF and N2
-(`analysis/detection/artifacts/noise_rules.py`), each interval with its reason
-and the statistic values that made it fire
-(`analysis/event_definition/analysis_only_intervals.py`; made by
-`scripts/detection/run_analysis_only_intervals.py`). The noise rules' intervals
-are widened by the same 0.3 s as the mask, the others not
-(`eligibility.ANALYSIS_ONLY_REACH_S`), and an event dropped there keeps the
-interval's reason. They take time out of the analyses only: the decodes, the
-decode masks, the SWR inventory and the other inputs never read them
-(`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`). Pinning
-a run renames the stamp of the canonical tables
-(`swr_source.analyzed_source_name`), so they are rebuilt with it.
+**Analysis exclusions** are labels, not drops (the lead, 2026-12-07). A run of
+analysis-only intervals (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`; None until one
+is pinned, and then nothing changes) holds per analyzed epoch lost tracking, camera
+gaps, time away from the well (`analysis/event_definition/visit_rules.py`), the
+noise rule N2 (`analysis/detection/artifacts/noise_rules.py`) and the epoch's tails,
+each interval with its reason and the statistic values that made it fire (made by
+`scripts/detection/run_analysis_only_intervals.py`). Every event, event x arm,
+event x patch and stop row keeps its place and carries the reasons its window
+touches (`analysis_exclusions`, one rule, N2 widened by the same 0.3 s as the
+mask, the others not); the selection of analyzed events
+(`cohort_selection.select_analyzed_events`) and of analyzed visit time
+(`well_visits.in_analyzed_visit_time`, whose `exclusions` keyword every caller
+passes) leaves out the active reasons (`analysis_exclusions.DEFAULT_ACTIVE_REASONS`:
+every approved one; the tails are labeled but not active). The decodes, the decode
+masks, the SWR inventory and the other inputs never read them
+(`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`). With a run
+pinned, a table without the labels is refused until the tables are rebuilt.
 
 Event-level `is_swr` means strict positive-duration overlap, not the old
 inclusive `any SWR_event > 0`. (The stop-level `is_swr_stop` flag in

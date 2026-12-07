@@ -1,6 +1,6 @@
 """The read-only loaders of the camera's frames, the poke bouts and the raw
-traces (``data_loaders.tracking``, ``data_loaders.raw_ephys``), on small
-synthetic NWB-shaped files written with h5py. Offline: no Spyglass."""
+epoch's bounds (``data_loaders.tracking``), on small synthetic NWB-shaped files
+written with h5py. Offline: no Spyglass."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.data_loaders import raw_ephys, tracking
+from continuum_swr_replay.data_loaders import tracking
 
 FRAMES = np.arange(100.0, 110.0, 1 / 30)
 
@@ -149,49 +149,13 @@ def test_poke_bouts_merge_touching_fragments_and_name_their_well(monkeypatch):
     }
 
 
-def _raw_file(path, rate=1000.0):
-    time = np.arange(0.0, 10.0, 1 / rate)
+def test_the_raw_epochs_bounds_are_read_by_its_tag(tmp_path):
+    path = tmp_path / "raw.nwb"
     with h5py.File(path, "w") as file:
         epochs = file.create_group("intervals/epochs")
         epochs.create_dataset("tags", data=np.array([b"02_r1", b"04_r2"]))
         epochs.create_dataset("start_time", data=[1.0, 6.0])
         epochs.create_dataset("stop_time", data=[5.0, 9.5])
-        series = file.create_group(raw_ephys.SERIES)
-        series.create_dataset("timestamps", data=time)
-        data = np.column_stack(
-            [np.full(time.size, k, dtype=np.int16) for k in range(3)]
-        )
-        series.create_dataset("data", data=data).attrs["conversion"] = 1e-6
-        series.create_dataset("electrodes", data=[0, 1, 2])
-        file.create_dataset(
-            "general/extracellular_ephys/electrodes/id", data=[7, 17, 64]
-        )
-    return path
-
-
-def test_a_raw_epochs_channels_are_read_between_its_bounds(tmp_path):
-    path = _raw_file(tmp_path / "raw.nwb")
-
-    raw = raw_ephys.read_raw_epoch_channels(path, "04_r2", [64, 17])
-
-    assert raw.time[0] == pytest.approx(6.0) and raw.time[-1] < 9.5
-    assert raw.time.size == 3500
-    assert raw.sampling_frequency == 1000.0 and raw.n_gaps == 0
-    assert sorted(raw.traces) == [17, 64]
-    assert raw.traces[64].dtype == np.float32
-    np.testing.assert_allclose(raw.traces[64], 2.0)
-    np.testing.assert_allclose(raw.traces[17], 1.0)
-
-
-def test_an_epoch_or_electrode_the_file_lacks_is_refused(tmp_path):
-    path = _raw_file(tmp_path / "raw.nwb")
+    assert tracking.read_raw_epoch_bounds(path, "04_r2") == (6.0, 9.5)
     with pytest.raises(ValueError, match="no epoch"):
-        raw_ephys.read_raw_epoch_channels(path, "06_r3", [17])
-    with pytest.raises(ValueError, match="no column"):
-        raw_ephys.read_raw_epoch_channels(path, "02_r1", [99])
-
-
-def test_the_nominal_rate_ignores_jitter():
-    rng = np.random.default_rng(0)
-    time = np.arange(300_000) / 30_000 + rng.normal(0, 1e-6, 300_000)
-    assert raw_ephys.nominal_rate(np.sort(time)) == 30_000.0
+        tracking.read_raw_epoch_bounds(path, "06_r3")

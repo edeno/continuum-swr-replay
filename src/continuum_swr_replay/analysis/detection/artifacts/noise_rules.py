@@ -1,41 +1,41 @@
-"""Two analysis-only noise rules: a noisy reference electrode (REF) and
-same-size marks on many tetrodes (N2).
+"""An analysis-only noise rule: same-size marks on many tetrodes (N2).
 
-Both catch noise the artifact detector (``detect.py``) does not see: extra
+It catches noise the artifact detector (``detect.py``) does not see: extra
 marks just above the detection threshold with nothing in the LFP, as in the
-first 60 s of senor 2020-11-02 epoch 10_r5 (decision records D45, D47, D48).
+first 60 s of senor 2020-11-02 epoch 10_r5 (decision records D45, D47).
 
-- **REF** (:func:`reference_noise_blocks`): a tetrode's marks are detected on
-  its signal less a reference electrode, so a noisy reference puts marks on
-  every tetrode referenced to it. The rule reads the reference's own
-  spike-band level in 1-s windows over its median of the day.
 - **N2** (:func:`same_size_mark_blocks`): per tetrode and window, the count of
   marks that are the same size on every channel
   (``features.same_size_marks``), less the tetrode's median over the epoch,
   high on enough tetrodes at once.
 
-Both build blocks of 1-s windows the same way (:func:`window_blocks`): a core
+A second rule, REF (a noisy reference electrode's own spike-band level), was
+studied and not adopted (the lead, 2026-12-07; ``docs/history/``): on the 238
+analyzed epochs its one block lies inside an N2 block, and its threshold sits
+on a continuum.
+
+The rule builds blocks of 1-s windows (:func:`window_blocks`): a core
 of at least :data:`NOISE_CORE_RUN` windows at or above the rule's core level,
 extended while the statistic stays at or above its extension level, blocks at
 most :data:`NOISE_GAP` windows apart merged; the mask is the block widened by
 :data:`NOISE_WIDENING_S` on each side.
 
-**Analysis-only.** The lead decided on 2026-12-06 that these intervals leave the
-analyses (time and events) on the coming rebuild, but do not enter the artifact
-mask that the decoders, the SWR detectors and the multiunit detector read, and
+**Analysis-only.** The lead decided on 2026-12-06 and 2026-12-07 that these
+intervals label the analyses' rows and time (``event_definition.analysis_exclusions``,
+reason ``noise_n2``) on the coming rebuild, but do not enter the artifact mask that the decoders, the SWR detectors and the multiunit detector read, and
 that no epoch is decoded again. So no function here is called by
 ``detect.detect_artifacts``, and none of these constants is in
 ``detect.CONSTANT_NAMES``, which the stored artifact run records.
 
-**Where the numbers come from.** The rules and their values were set by the
-noise-rule study of 2026-12-01 (scratch ``noise_rules_cohort/``: ``ref_rule.py``,
-``n2_rule.py``, ``common.blocks``), a dated diagnostic over the register epochs
+**Where the numbers come from.** The rule and its values were set by the
+noise-rule study of 2026-12-01 (scratch ``noise_rules_cohort/``: ``n2_rule.py``,
+``common.blocks``), a dated diagnostic over the register epochs
 then read; no summary in ``paper/reported/`` holds them.
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 
 import numpy as np
 import pandas as pd
@@ -55,15 +55,8 @@ __all__ = [
     "NOISE_GAP",
     "NOISE_WIDENING_S",
     "NOISE_WINDOW_S",
-    "REF_BAND_HZ",
-    "REF_CORE",
-    "REF_EXT",
-    "REF_FILTER_ORDER",
-    "REF_MIN_FILL",
     "n2_tetrodes_needed",
     "noise_rule_constants",
-    "reference_day_median",
-    "reference_noise_blocks",
     "same_size_mark_blocks",
     "window_blocks",
 ]
@@ -82,25 +75,6 @@ fill as rule S (``detect.S_GAP``), set by the study."""
 NOISE_WIDENING_S = 1.0
 """Each block is widened by 1 s on each side into the mask (the study's
 ``common.PAD``): the window grid places an edge to within 1 s."""
-
-# --- REF: the reference electrode's own level ----------------------------------
-REF_BAND_HZ = (600.0, 6000.0)
-"""The spike band (Hz) of the marks' own detection: the spike pipeline's
-filter, which the study used."""
-REF_FILTER_ORDER = 5
-"""Butterworth order of the spike-band filter, zero-phase (the study's)."""
-REF_MIN_FILL = 0.9
-"""A window holding fewer than 0.9 s of samples (a recording gap) has no level
-(the study's)."""
-REF_CORE = 2.0
-"""Core level: the reference's window level at least 2 times its median of the
-day. The study's proposal from the distribution over 1.17 million windows of
-every register epoch (diagnostic of 2026-12-01: 99.9th percentile 1.82); the
-known case, electrode 17 of senor 2020-11-02 10_r5, reaches 4.7. Accepted by
-the lead on 2026-12-01 (D48)."""
-REF_EXT = 1.5
-"""Extension level: a block runs while the level is at least 1.5 times the day
-median (the study's, D48)."""
 
 # --- N2: same-size marks on several tetrodes -----------------------------------
 N2_SAME_SIZE_RATIO = 0.6
@@ -126,18 +100,13 @@ NOISE_CONSTANT_NAMES = (
     "NOISE_CORE_RUN",
     "NOISE_GAP",
     "NOISE_WIDENING_S",
-    "REF_BAND_HZ",
-    "REF_FILTER_ORDER",
-    "REF_MIN_FILL",
-    "REF_CORE",
-    "REF_EXT",
     "N2_SAME_SIZE_RATIO",
     "N2_CORE",
     "N2_EXT",
     "N2_FRAC",
     "N2_MIN_TETRODES",
 )
-"""Every constant the two rules read, in the order above; a run of them records
+"""Every constant the rule reads, in the order above; a run of them records
 these values (:func:`noise_rule_constants`)."""
 
 
@@ -160,20 +129,18 @@ NOISE_BLOCK_COLUMNS = [
 ]
 """A noise-rule block table, one row per block, in time order:
 
-- ``rule``: ``"REF"`` or ``"N2"``;
+- ``rule``: ``"N2"``;
 - ``block_start``, ``block_end`` (s): the block's first window's start and its
   last window's end;
 - ``start_time``, ``end_time`` (s): the mask, the block widened by
   :data:`NOISE_WIDENING_S` on each side;
 - ``n_windows``: the block's windows, gap windows included;
-- ``statistic_max``: the largest statistic over the block (REF: level over the
-  day median; N2: same-size marks per second above the epoch median on the
-  k-th tetrode);
-- ``references``: the reference electrode ids (REF: the one that fired; N2: the
-  references of the block's tetrodes), comma-joined;
-- ``tetrodes``: the tetrodes masked (REF: every tetrode on that reference) or
-  that carry the excess (N2: mean excess over the block above
-  :data:`N2_EXT`), comma-joined.
+- ``statistic_max``: the largest statistic over the block (same-size marks per
+  second above the epoch median on the k-th tetrode);
+- ``references``: the reference electrode ids of the block's tetrodes,
+  comma-joined;
+- ``tetrodes``: the tetrodes that carry the excess (mean excess over the block
+  above :data:`N2_EXT`), comma-joined.
 """
 
 _BLOCK_DTYPES = {
@@ -250,96 +217,6 @@ def window_blocks(
         [blocks[starts, 0], np.maximum.reduceat(blocks[:, 1], starts)]
     )
     return merged.astype(np.int64)
-
-
-def reference_day_median(levels: Sequence[NDArray[np.floating]]) -> float:
-    """A reference electrode's median spike-band level over its day.
-
-    Parameters
-    ----------
-    levels : sequence of ndarray, shape (n_windows_e,)
-        The reference's window levels (µV) in each epoch of the day that is
-        read: every epoch of the epoch register in that NWB file, analyzed or
-        excluded, over its whole raw epoch (the study's day). NaN windows are
-        left out.
-
-    Returns
-    -------
-    float
-        µV; NaN when no window has a level.
-    """
-    values = np.concatenate([np.asarray(x, dtype=np.float64) for x in levels])
-    finite = values[np.isfinite(values)]
-    return float(np.median(finite)) if finite.size else float("nan")
-
-
-def reference_noise_blocks(
-    window_start: NDArray[np.float64],
-    level: NDArray[np.floating],
-    day_median: NDArray[np.floating],
-    reference_ids: Sequence[int] | NDArray[np.integer],
-    tetrodes_by_reference: Mapping[int, Sequence[int]],
-) -> pd.DataFrame:
-    """Rule REF: blocks where a reference electrode's spike band is far above
-    its usual level, masked for every tetrode referenced to it.
-
-    The statistic is each window's level over the reference's day median;
-    blocks by :func:`window_blocks` at :data:`REF_CORE` and :data:`REF_EXT`.
-
-    Parameters
-    ----------
-    window_start : ndarray, shape (n_windows,)
-        Each 1-s window's start (s), consecutive.
-    level : ndarray, shape (n_references, n_windows)
-        Each reference's spike-band robust SD per window (µV), from
-        ``features.spike_band_window_level``; NaN never fires.
-    day_median : ndarray, shape (n_references,)
-        Each reference's :func:`reference_day_median` (µV).
-    reference_ids : sequence of int, length n_references
-        The electrode ids, in the rows' order.
-    tetrodes_by_reference : mapping of int to sequence of int
-        The tetrodes (sort-group ids) referenced to each electrode.
-
-    Returns
-    -------
-    pd.DataFrame
-        :data:`NOISE_BLOCK_COLUMNS`, rule ``"REF"``, in time order; no rows
-        when no reference fires.
-
-    Raises
-    ------
-    ValueError
-        If the shapes disagree.
-    """
-    start = np.asarray(window_start, dtype=np.float64)
-    levels = np.atleast_2d(np.asarray(level, dtype=np.float64))
-    medians = np.asarray(day_median, dtype=np.float64)
-    ids = [int(x) for x in reference_ids]
-    if levels.shape != (len(ids), start.size) or medians.shape != (len(ids),):
-        raise ValueError(
-            f"level has shape {levels.shape} and day_median {medians.shape}; they "
-            f"need ({len(ids)}, {start.size}) and ({len(ids)},)"
-        )
-    rows = []
-    for reference, row, median in zip(ids, levels, medians, strict=True):
-        ratio = row / median
-        for first, stop in window_blocks(ratio, core=REF_CORE, extension=REF_EXT):
-            block_start = start[first]
-            block_end = start[stop - 1] + NOISE_WINDOW_S
-            rows.append(
-                {
-                    "rule": "REF",
-                    "block_start": block_start,
-                    "block_end": block_end,
-                    "start_time": block_start - NOISE_WIDENING_S,
-                    "end_time": block_end + NOISE_WIDENING_S,
-                    "n_windows": stop - first,
-                    "statistic_max": np.nanmax(ratio[first:stop]),
-                    "references": str(reference),
-                    "tetrodes": _joined(tetrodes_by_reference[reference]),
-                }
-            )
-    return _block_table(rows)
 
 
 def n2_tetrodes_needed(n_tetrodes: int) -> int:
