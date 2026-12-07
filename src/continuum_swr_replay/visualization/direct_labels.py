@@ -64,6 +64,9 @@ class Group:
     its line style alone (Figure 4b's rewarded and unrewarded lines of both
     kinds)."""
     linestyle: object = None
+    shade: tuple[float, float, float, float] | None = None
+    """A neutral handle's own color: a line of exactly this color is the
+    group's before any line of its style (Figure 1e's gray No-Spike line)."""
 
 
 def groups_of(legend: Legend) -> list[Group]:
@@ -77,7 +80,12 @@ def groups_of(legend: Legend) -> list[Group]:
             color = to_rgba(handle.get_color())
             neutral = max(color[:3]) - min(color[:3]) < 0.06
             groups.append(
-                Group(name, None if neutral else color, handle.get_linestyle())
+                Group(
+                    name,
+                    None if neutral else color,
+                    handle.get_linestyle(),
+                    color if neutral else None,
+                )
             )
         elif isinstance(handle, Patch):
             face = to_rgba(handle.get_facecolor())
@@ -93,8 +101,8 @@ def _same(a: Sequence[float], b: Sequence[float] | None) -> bool:
 
 
 def _named(name: str, axes: Sequence[Axes]) -> bool:
-    """Whether a tick label or a title of ``axes`` names ``name`` (is it, or
-    starts with it and a space: "No SWR events")."""
+    """Whether a tick label, a title or a note of ``axes`` names ``name``
+    (is it, or starts with it and a space: "No SWR events")."""
     texts = [
         " ".join(t.get_text().split())
         for ax in axes
@@ -104,6 +112,7 @@ def _named(name: str, axes: Sequence[Axes]) -> bool:
             ax.title,
             ax._left_title,
             ax._right_title,
+            *(t for t in ax.texts if not str(t.get_gid()).startswith(DIRECT_LABEL_GID)),
         )
         if t.get_visible()
     ]
@@ -130,6 +139,13 @@ def _anchor(ax: Axes, group: Group) -> float | str | None:
         and (group.linestyle is None or line.get_linestyle() == group.linestyle)
         and line.get_linestyle() not in ("None", "", " ")
     ]
+    if group.shade is not None:
+        exact = [
+            line
+            for line in lines
+            if np.allclose(to_rgba(line.get_color())[:3], group.shade[:3], atol=0.02)
+        ]
+        lines = exact or lines
     if lines:
         line = max(lines, key=lambda line: line.get_linewidth())
         x = np.asarray(line.get_xdata(), dtype=float)
