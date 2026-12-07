@@ -281,8 +281,11 @@ An event of any kind (non-local, SWR, MUA, Widloski), an
 exposure second, a time bin with its history window, and a peri-event window
 are used only when they lie wholly outside excluded time. An event must also
 be immobile as a whole: every sampled speed finite and below 4 cm/s
-(`analysis/event_definition/immobility.py`). A kept event that overlaps a dropped SWR or MUA
-event is dropped too, because its overlap class is unknown.
+(`analysis/event_definition/immobility.py`). A kept event that overlaps an SWR or MUA
+event dropped for excluded time (one the speed rule keeps) is dropped too, because its
+overlap class is unknown. One pass is made: an event dropped by it drops no other. An SWR
+the speed rule drops is not in the comparison: an immobile event that overlaps it is kept,
+and is a non-SWR event.
 
 The rule is applied once, where a decode frame is read
 (`analysis/event_definition/analyzed_time.py:with_swr_source`), so every table

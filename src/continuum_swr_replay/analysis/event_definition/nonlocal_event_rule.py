@@ -11,19 +11,19 @@ Examples
 --------
 Apply the rule to decoding results:
 
->>> from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import get_confident_times
+>>> from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+...     detect_nonlocal_events,
+... )
 >>> # Combine non-local state probabilities
 >>> non_local_prob = (
 ...     results.acausal_state_probabilities.sel(states="Non-Local Continuous") +
 ...     results.acausal_state_probabilities.sel(states="Non-Local Fragmented")
 ... )
->>> # Detect confident events
->>> non_local_times = get_confident_times(
+>>> # Runs above the threshold during which the animal is immobile throughout
+>>> non_local_times, non_local_labels = detect_nonlocal_events(
 ...     non_local_prob,
 ...     speed=position_info.head_speed.to_numpy(),
 ...     time=position_info.index.to_numpy(),
-...     prob_threshold=0.8,
-...     minimum_duration=0.015  # 7 samples on the decode grid (see below)
 ... )
 >>> print(f"Detected {len(non_local_times)} non-local events")
 
@@ -122,12 +122,18 @@ def get_confident_times(
 ) -> pd.DataFrame:
     """Extract time intervals where probability exceeds threshold.
 
+    The threshold and duration part of the non-local event rule only: the
+    animal's speed is summarized per interval, not used to keep or drop one.
+    :func:`detect_nonlocal_events` adds the immobility rule.
+
     Parameters
     ----------
     prob : xr.DataArray, shape (n_time,)
         Probability of state over time.
     speed : np.ndarray, shape (n_time,), optional
-        Speed of animal at each time point, by default None.
+        Speed of animal at each time point (cm/s), by default None. Only
+        summarized, as ``animal_max_speed_cm_s`` (the maximum over an
+        interval's finite samples); no interval is dropped for it.
     time : np.ndarray, shape (n_time,), optional
         Time values in seconds, by default None.
     prob_threshold : float, optional
@@ -297,6 +303,22 @@ def event_strict_overlap_keys(
     Events whose labeled span covers a single timebin have zero duration
     and are excluded from both sides of the comparison.
 
+    Parameters
+    ----------
+    data_over_time : pd.DataFrame
+        Decode frames of one or more sessions, indexed by time (seconds) within
+        each session, carrying `session_cols`, `primary_col` and `other_col`.
+    primary_col, other_col : str
+        Integer label columns, 0 outside events.
+    session_cols : tuple of str
+        The columns that name a session.
+
+    Returns
+    -------
+    set of tuple
+        ``(*session_cols, primary_id)`` for each primary event that strictly
+        overlaps an event of `other_col` in its session.
+
     Why this exists: the inclusive timebin labels written by
     :func:`continuum_swr_replay.data_loaders.utils.get_labels` make a
     boundary timestamp visible to BOTH events when their intervals
@@ -353,6 +375,26 @@ def event_strict_overlap_mask(
     positive-duration overlap, all of its labeled bins are ``True``. This is
     deliberately different from a raw per-bin coincidence mask, which splits
     partially overlapping events across both comparison groups.
+
+    Parameters
+    ----------
+    data_over_time : pd.DataFrame
+        As :func:`event_strict_overlap_keys`.
+    primary_col, other_col : str
+        Integer label columns, 0 outside events.
+    session_cols : tuple of str
+        The columns that name a session.
+
+    Returns
+    -------
+    pd.Series of bool, shape (n_rows,)
+        On `data_over_time`'s index: True on every labeled bin of a primary
+        event that strictly overlaps an event of `other_col`.
+
+    Raises
+    ------
+    ValueError
+        If a column is absent.
     """
     require_columns(
         data_over_time, [*session_cols, primary_col, other_col], "data_over_time"
@@ -475,9 +517,8 @@ def classify_swr_overlap(
     Boundary semantics: overlap requires *positive-duration* intersection.
     A SWR ending exactly at the event's start time (or starting exactly
     at the event's end time) shares zero positive duration with the event
-    and is treated as ``non_swr``. The previous form used inclusive
-    inequality (``>=`` / ``<=``) and silently labeled back-to-back
-    intervals as ``swr_partial``, inflating SWR-coincident counts.
+    and is treated as ``non_swr``: an inclusive test would label
+    back-to-back intervals ``swr_partial``.
 
     """
     classes: list[str] = []
@@ -525,24 +566,29 @@ def classify_swr_overlap_geometry(
     breakdowns and for auditing what the coarser three-way split
     aggregates over.
 
-    Sub-class partition (mutually exclusive, collectively exhaustive):
+    Each event gets one subclass, the first of these that holds:
 
     - ``"no_overlap"`` — no SWR intersects the event
+    - ``"swr_contains_event"`` — a single SWR fully contains the event
+      (boundary equality allowed)
     - ``"event_contains_swr"`` — the event strictly contains at least
       one SWR (event extends past both boundaries of some overlapping
-      SWR)
-    - ``"single_swr_partial"`` — the event overlaps exactly one SWR,
-      and neither interval contains the other (partial overlap at one
-      boundary)
-    - ``"multi_swr_no_gap"`` — the event overlaps two or more SWRs and
-      every timebin of the event is inside some SWR (tiled by a
-      contiguous train of SWRs with no gaps). Expected to be very rare
-      because SWR detectors typically enforce a minimum inter-event
-      separation.
-    - ``"multi_swr_gap"`` — the event overlaps two or more SWRs and at
-      least one timebin of the event is outside every SWR (tiled with
-      gap(s))
-    - ``"swr_contains_event"`` — a single SWR fully contains the event
+      SWR), whatever other SWRs it overlaps
+    - ``"single_swr_partial"`` — the event overlaps exactly one SWR. This
+      includes an SWR that lies inside the event and shares one of its
+      boundaries, which is not strictly contained.
+    - ``"multi_swr_no_gap"`` — the event overlaps two or more SWRs whose
+      intervals, clipped to the event and merged, are as long as the event
+      (to within ``INTERVAL_TOLERANCE_SEC``).
+    - ``"multi_swr_gap"`` — the event overlaps two or more SWRs and the
+      merged intervals are shorter than the event.
+
+    The comparison is of interval lengths, not of labeled bins. With bounds
+    taken from per-bin labels (an event's first and last labeled sample, as
+    the classified event table gives them), two SWRs on adjacent bins leave
+    one sample step between the end of one and the start of the next, so an
+    event whose every bin carries an SWR label is ``multi_swr_gap``;
+    ``multi_swr_no_gap`` then needs the SWRs' bounds to meet or overlap.
 
     The three coarse classes are (in terms of subclasses above):
 

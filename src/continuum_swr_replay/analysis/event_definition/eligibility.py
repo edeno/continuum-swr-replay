@@ -20,8 +20,7 @@ follow the same rule: they are analyzed only outside excluded time. Inputs (the
 decoders' missing bins and encoding exclusion, the SWR detectors'
 normalization, the ripple-power covariate) use the mask itself, not this.
 
-A dropped event keeps its reason (:class:`DropReason`). Design note:
-``docs/design/2026-10-09-artifact-detection.md``.
+A dropped event keeps its reason (:class:`DropReason`).
 """
 
 from __future__ import annotations
@@ -57,7 +56,7 @@ __all__ = [
 ARTIFACT_REACH_S = 0.3
 """Seconds by which the artifact mask is widened into excluded time.
 
-Why 0.3 s: study C3 masked gaps in the decodes, and a gap changed analyzed
+Why 0.3 s: with gaps masked in the decodes, a gap changed analyzed
 NonLocal events within at most 0.21 s (and the retired ContFrag classifier's SWR
 labels within at most 0.19 s); the reach did not grow with the gap's length.
 The lead chose (2026-10-10) to apply it to every cohort, exposure, bin and window, not only to
@@ -123,8 +122,9 @@ def artifact_drop_reasons(
         The epoch's mask (not excluded time): ``start_time`` and ``end_time``,
         closed.
     dropped : pd.DataFrame, optional
-        The SWR and MUA events dropped for excluded time
-        (``analyzed_time.dropped_for_excluded_time``), for a cohort not read
+        The SWR and MUA events dropped for excluded time, at their sampled
+        bounds (``analyzed_time.dropped_on_grid``, the bounds the read's own
+        pass uses), for a cohort not read
         through the source (events re-detected from a posterior, Widloski
         events): an event every other rule keeps that overlaps one is
         ``overlaps_dropped_event``.

@@ -102,9 +102,10 @@ def level_outside_periods(
         ``in_excluded_time`` and ``column``.
     periods : pd.DataFrame
         :func:`no_spike_periods` of the epoch.
-    arrival_times, departure_times : np.ndarray
-        The epoch's well visits.
+    arrival_times, departure_times : np.ndarray, shape (n_visits,)
+        Each well visit's first poke-in and final poke-out (s), in time order.
     column : str
+        The signal's column.
 
     Returns
     -------

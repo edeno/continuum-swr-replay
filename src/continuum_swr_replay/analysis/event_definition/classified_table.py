@@ -13,7 +13,12 @@ takes a time-indexed ``data_over_time`` slice and emits, per event:
 
 - **Timing** — ``event_start``, ``event_end``, ``event_duration``,
   ``event_midpoint_time`` over the *full* set of timebins carrying the
-  event label.
+  event label. ``event_start`` and ``event_end`` are the times of the first
+  and last labeled bin. ``event_duration`` counts the bins: the span between
+  them plus one decode sample, so it is one sample longer than the
+  ``duration`` the event rule reports (``nonlocal_event_rule``, the
+  first-to-last span). ``event_midpoint_time`` is the time of the middle bin,
+  the later of the two middle bins when the event has an even number.
 - **Per-event speed summaries** — ``animal_max_speed_cm_s``,
   ``animal_mean_speed_cm_s``, ``animal_start_speed_cm_s``,
   ``animal_end_speed_cm_s``, the canonical
@@ -34,17 +39,19 @@ takes a time-indexed ``data_over_time`` slice and emits, per event:
   and the stable hash ``event_id``.
 
 SWR intervals are derived from ``SWR_event`` timebin labels after applying
-the same whole-event speed criterion used for Non-Local and MUA populations.
+the same whole-event speed criterion used for Non-Local and MUA populations:
+an SWR that criterion drops is not in the comparison, so an immobile event
+that overlaps no other SWR is ``non_swr``.
 The labels are the paper's SWR source's: callers read a decode's frame through
 :func:`~continuum_swr_replay.analysis.event_definition.analyzed_time.read_dot_with_swr_source`
 (or :func:`~continuum_swr_replay.analysis.event_definition.analyzed_time.with_swr_source`),
 which puts the direct Kay inventory's labels in ``SWR_event`` in place of the
-decode's stored ``RippleTimesV1`` ones. This is the same label source used by
-the Figure 2 bar / triggered-average / timing panels and by the replay-content
-tables, so a single population and overlap convention governs the whole figure.
+decode's stored ``RippleTimesV1`` ones. The figures and the replay-content
+tables read the same labels, so one population and one overlap convention
+govern them all.
 
-The replay-content tables in ``analysis/event_tables/tables_*.py`` build on top of
-this table: ``build_event_table`` computes aggregates over this same complete,
+The replay-content tables (``analysis/event_tables/event_table.py``) build on top
+of this table: ``build_event_table`` computes aggregates over this same complete,
 atomically validated label window and merges the classification columns here.
 """
 
@@ -128,11 +135,6 @@ def match_swr(
     swr_ends: np.ndarray,
 ) -> tuple[int | None, float, float]:
     """Pick the single SWR paired with one event.
-
-    Returns ``(label, start, end)``: the integer SWR label (``None`` when
-    unmatched) and its start/end times in seconds (``nan`` when unmatched).
-    The label is kept as a Python ``int``/``None`` — never round-tripped
-    through float — so the caller's nullable ``Int64`` cast is exact.
 
     - ``swr_contained`` : the containing SWR (``start <= event_start`` and
       ``end >= event_end``); earliest by ``start`` if several.
@@ -228,7 +230,7 @@ def build_classified_nonlocal_event_table(
         ``SWR_event``, ``head_speed``, ``Non-Local_Continuous_prob``,
         ``Non-Local_Fragmented_prob``.
     nonlocal_threshold : float
-        Minimum combined Non-Local posterior required at every labeled bin.
+        The combined Non-Local posterior every labeled bin is strictly above.
         This must match the threshold used to create or validate the primary
         Non-Local event cohort.
 

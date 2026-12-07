@@ -1,8 +1,9 @@
 """The HPC decode's masks, from the paper's SWR source.
 
 ``run_decoding_bandit.py`` (NonLocal 4-state detector) uses them:
-``is_missing`` (the artifact run's mask) and ``is_training`` (that mask and
-every event of the Kay inventory left out), both from the paper's SWR source
+``is_missing`` (the artifact run's mask) and ``is_training`` (that mask left
+out, and for the ``no_ripple`` training type every event of the Kay inventory
+too), both from the paper's SWR source
 (``analysis/event_definition/swr_source.py``). An HPC decode refuses to start unless
 the source names both runs (``require_hpc_decode_sources``). The decode's
 configuration, file names and results reader are in
@@ -37,7 +38,7 @@ def require_hpc_decode_sources() -> None:
     left unset would decode without the masks, so it is refused (fail closed).
     The inventory's manifest names the artifact run the SWR runner masked its
     events with (``settings.artifacts.run_id``; absent from a run made before
-    it masked artifacts, such as R3's). An inventory masked with no artifact
+    it masked artifacts). An inventory masked with no artifact
     run or another one is refused too: its events, which encoding leaves out,
     would not be the masked inventory's.
 
@@ -136,7 +137,8 @@ def hpc_artifact_intervals(nwb_file_name: str, epoch_name: str) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        If a run id is unset (``require_hpc_decode_sources``).
+        If a run id is unset, or the inventory was masked with another
+        artifact run or none (``require_hpc_decode_sources``).
     SwrSourceError
         If the artifact run cannot serve the epoch.
     """

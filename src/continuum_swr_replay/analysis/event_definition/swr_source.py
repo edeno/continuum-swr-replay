@@ -5,7 +5,7 @@ The project lead decided on 2026-10-05 that every SWR label of the paper
 comes from the Kay inventory that the SWR runner
 (``scripts/detection/run_swr_detection.py``) writes, not from Spyglass's stored ``RippleTimesV1``. The
 2.0 rule is the published Kay et al. (2016) definition: at least 15 ms
-continuously above z = 2. Design note: ``docs/design/2026-10-09-swr-source.md``.
+continuously above z = 2.
 
 This module reads the inventory. The read point that holds a decode frame to
 the one analyzed-time rule is ``analyzed_time``, which imports this module,
@@ -19,8 +19,8 @@ What this module fixes
   ``pinned_runs.SWR_INVENTORY_RUN`` and nothing else.
 - **Which artifacts**: ``pinned_runs.ARTIFACT_INTERVALS_RUN`` under
   ``paths.artifact_intervals_root()``, the artifact detector's run
-  (``scripts/detection/run_artifact_detection.py``). It is set (the pinned
-  run of 2026-10-10); None would mean no artifact is masked. Every function here resolves an
+  (``scripts/detection/run_artifact_detection.py``). None would mean no
+  artifact is masked. Every function here resolves an
   epoch's artifact intervals itself (:func:`artifact_intervals`), so no caller
   passes them and every caller gets the same ones: the one artifact mask, the
   detector's cores padded by ``artifact_masks.PADDING_S``. The SWR runner, MUA
@@ -520,6 +520,25 @@ class EpochSource:
 
 
 def epoch_source(epoch_id: str) -> EpochSource:
+    """One epoch's events, coverage and artifact mask, read with one manifest
+    check.
+
+    Parameters
+    ----------
+    epoch_id : str
+        Such as ``"chimi20200225_02_r1_HPC"``.
+
+    Returns
+    -------
+    EpochSource
+
+    Raises
+    ------
+    SwrSourceError
+        If the epoch cannot be served (:func:`swr_source_files`,
+        :func:`artifact_intervals`, :func:`read_observed`), or its events are
+        not numbered 1..n in time order with finite, ordered bounds.
+    """
     files = swr_source_files(epoch_id)
     artifacts = artifact_intervals(epoch_id)
     return EpochSource(
@@ -558,7 +577,24 @@ def classify(
     speed_threshold: float,
 ) -> pd.DataFrame:
     """The inventory's events with ``drop_reason`` (excluded time, then speed)
-    and ``speed_eligible`` (the speed rule alone)."""
+    and ``speed_eligible`` (the speed rule alone).
+
+    Parameters
+    ----------
+    source : EpochSource
+        The epoch's events and artifact mask (:func:`epoch_source`).
+    speed : pd.Series
+        Head speed (cm/s) indexed by time (seconds), the decode grid's.
+    speed_threshold : float
+        cm/s, strict.
+
+    Returns
+    -------
+    pd.DataFrame
+        A copy of ``source.events`` with ``drop_reason`` (an
+        ``eligibility.DropReason`` value, None for a kept event) and
+        ``speed_eligible`` (bool).
+    """
     events = source.events.copy()
     no_mask = source.artifacts.iloc[0:0]
     for column, artifacts in (

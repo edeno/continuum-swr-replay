@@ -13,8 +13,7 @@ convention: a time on an endpoint is masked. The generic closed-interval
 functions (merging, membership, subtraction, padding, overlap and coverage)
 live in :mod:`continuum_swr_replay.intervals`; ``intervals.pad_intervals``
 widens the mask into excluded time (``eligibility.excluded_time``), and
-excluded time by a peri-event window's half-width. Design note:
-``docs/design/2026-10-09-artifact-detection.md``.
+excluded time by a peri-event window's half-width.
 """
 
 from __future__ import annotations
@@ -43,24 +42,21 @@ S_SIGNATURE = "S"
 PADDING_S: Mapping[str, float] = MappingProxyType(
     {
         # Noise spikes on the affected tetrodes leak up to 1 s past some block
-        # edges (detector_report.md §5.1 s_pad, validation/S_edge_spike_rates.csv).
+        # edges.
         "S": 1.0,
         # The stored ripple FIR rings after a step: its half-length is 0.267 s,
         # and the ringing above 2 robust z around 425 cores has its 99th
-        # percentile at 316 ms; 0.3 s covers 96.8-100 % of held-out cores
-        # (followup/justification_report.md §1, c2_padding_heldout.csv). The
-        # burst of out-of-distribution spikes after a step reaches +269 ms
-        # (detector_report.md §2.3).
+        # percentile at 316 ms; 0.3 s covers 96.8-100 % of held-out cores. The
+        # burst of out-of-distribution spikes after a step reaches +269 ms.
         "T_lfp": 0.3,
         # 98.8 % of the out-of-distribution marks after a spike line lie within
-        # 100 ms (99th percentile 53 ms; justification_report.md §1).
+        # 100 ms (99th percentile 53 ms).
         "T_spike": 0.1,
     }
 )
 """Seconds of padding on each side of a core, by its row: ``S``, ``T_lfp`` (a T
 core with an LFP signature, ``ref`` or ``ca1``) and ``T_spike`` (a T core with
-the spike-line signature alone). No padding follows a step beyond 0.3 s: R8
-reruns the headline results with 1 s masked after each step instead."""
+the spike-line signature alone). No padding follows a step beyond 0.3 s."""
 
 
 def core_class(cores: pd.DataFrame) -> NDArray[np.str_]:

@@ -3,7 +3,7 @@
 :func:`select_visit_context` selects rows by their well-visit label
 (``visit_context``): by default the events and stops that start inside a well
 visit (``analysis.constants.STARTS_IN_WELL_VISIT``: ``in_visit`` and
-``spans_visit_end``), the one subset the analyses of Figures 2 to 5 read.
+``spans_visit_end``), the one subset the analyses read.
 :func:`count_visit_context`
 counts the rows per label, kept and dropped, for a summary to record.
 :func:`subset_staleness` says why an output's manifest does not record the
@@ -17,11 +17,6 @@ refuses a table whose labels disagree with the visits a time mask reads.
 carries ``event_id``) whose event is among those selected, so a table made over
 every event is read over the same events.
 :func:`events_in_stops` marks the events that start inside a set of stops.
-
-The older occupancy-state stop cohort (``select_stop_cohort``,
-``select_event_cohort``) and the retired ladders' complete-case selection
-(``freeze_common_cohort``) were here until 2026-12-05
-(``docs/history/2026-12-retired-model-families.md``).
 """
 
 from __future__ import annotations
@@ -170,8 +165,30 @@ def time_mask_staleness(
 ) -> str | None:
     """Why a time-masked output is not over the analyses' subset and the current
     well visits, or None: ``cohort_selection.subset_staleness`` and
-    ``session_cache.session_cache_staleness`` (in ``cache_dir``, default
-    ``session_cache_dir``), joined."""
+    ``session_cache.session_cache_staleness``, joined.
+
+    Parameters
+    ----------
+    manifest : Mapping
+        The output's manifest.
+    epoch_ids : iterable of str
+        The epochs the output holds.
+    what : str
+        The output, for the note.
+    cache_dir : Path, optional
+        The session-cache folder (default ``session_cache_dir``).
+
+    Returns
+    -------
+    str or None
+        The notes of the rules the output fails, the subset's first, joined by
+        ``"; "``; None when it fails neither.
+
+    Raises
+    ------
+    FileNotFoundError
+        If an epoch has no session-cache entry.
+    """
     notes = [
         subset_staleness(manifest, what),
         session_cache_staleness(manifest, epoch_ids, what, cache_dir=cache_dir),

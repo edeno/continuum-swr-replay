@@ -7,12 +7,11 @@ The strict comparison matches the repository's immobility-bout definition.
 *Atomic* throughout this module means an event is accepted or rejected as a
 whole — never clipped bin by bin.
 
-Caveats worth knowing before citing a filtered count:
-
-- Ineligibility has three causes that are not distinguished in the returned
-  mask: the animal was moving, the speed sample was non-finite, or the
-  interval covers no sample at all (a position-tracking gap, or an interval
-  past the position tail). All three yield ``False``.
+Ineligibility has three causes: the animal was moving, a speed sample was
+non-finite, or the interval covers no sample at all (a position-tracking gap,
+or an interval past the position tail). The masks and filters of this module
+do not tell them apart; ``eligibility.event_drop_reasons`` names which one
+dropped each event (``eligibility.DropReason``).
 """
 
 from __future__ import annotations
@@ -148,7 +147,27 @@ def event_speeds_are_immobile(
     *,
     speed_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
 ) -> bool:
-    """Return whether all samples in one event satisfy the canonical rule."""
+    """Return whether all samples in one event satisfy the canonical rule.
+
+    Parameters
+    ----------
+    speed : array-like, shape (n_samples,)
+        The speeds (cm/s) sampled in one event.
+    speed_threshold : float
+        cm/s.
+
+    Returns
+    -------
+    bool
+        True when there is at least one sample and every sample is finite and
+        strictly below `speed_threshold`.
+
+    Raises
+    ------
+    ValueError
+        If `speed` is not one-dimensional, or `speed_threshold` is not finite
+        and positive.
+    """
     threshold = _validate_speed_threshold(speed_threshold)
     values = np.asarray(speed, dtype=float)
     if values.ndim != 1:
@@ -171,6 +190,30 @@ def whole_event_immobility_mask(
     Positive event labels are grouped within each session. Every row of a
     qualifying event is ``True`` and every row of an ineligible event is
     ``False``; label-zero rows are always ``False``.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        One row per time bin, carrying `event_col`, `speed_col` and
+        `group_cols`.
+    event_col : str
+        The integer label column, 0 outside events.
+    speed_col : str
+        The speed column, cm/s.
+    speed_threshold : float
+        cm/s; strict.
+    group_cols : sequence of str
+        The columns that name a session; a label is one event within each.
+
+    Returns
+    -------
+    pd.Series of bool, shape (n_rows,)
+        On `data`'s index, named ``{event_col}_is_immobile``.
+
+    Raises
+    ------
+    ValueError
+        If a column is absent, or `speed_threshold` is not finite and positive.
     """
     threshold = _validate_speed_threshold(speed_threshold)
     key_cols = [*group_cols, event_col]
@@ -209,6 +252,32 @@ def filter_event_labels_by_speed(
     A frame read through ``analyzed_time.with_swr_source`` already holds only
     eligible events at the canonical threshold, so this is for a stricter
     threshold than the read's, or for a frame that was not read that way.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        One row per time bin, carrying `event_cols`, `speed_col` and
+        `group_cols`.
+    event_cols : sequence of str
+        The integer label columns to filter, each 0 outside events.
+    speed_col : str
+        The speed column, cm/s.
+    speed_threshold : float
+        cm/s; strict.
+    group_cols : sequence of str
+        The columns that name a session.
+
+    Returns
+    -------
+    pd.DataFrame
+        `data` with each of `event_cols` replaced by a new array. The other
+        columns are shared with `data`, not copied: do not write to them in
+        place.
+
+    Raises
+    ------
+    ValueError
+        As :func:`whole_event_immobility_mask`.
     """
     # Share untouched column blocks: pooled data-over-time frames can be many
     # gigabytes. Each event-label column is replaced with its own copied array,
@@ -293,6 +362,26 @@ def validate_nonlocal_event_probability_contract(
     every active label is therefore validated atomically, once, where the
     frame is read (``analyzed_time.with_swr_source``). Unlabeled bins are
     intentionally ignored.
+
+    Parameters
+    ----------
+    data : pd.DataFrame
+        One row per time bin, carrying `event_col` and, when it labels any
+        event, `probability_cols`.
+    event_col : str
+        The integer label column, 0 outside events.
+    probability_cols : sequence of str
+        The columns whose sum is the non-local probability.
+    probability_threshold : float
+        The probability every labeled bin is strictly above.
+
+    Raises
+    ------
+    ValueError
+        If `probability_threshold` is not finite, or a needed column is absent.
+    EventDefinitionError
+        If a labeled bin's summed probability is not finite and strictly above
+        `probability_threshold`.
     """
     threshold = float(probability_threshold)
     if not np.isfinite(threshold):
@@ -466,6 +555,20 @@ def intervals_from_labels(
     (:func:`require_time_index`: float, strictly increasing, no ``time``
     column). Bounds therefore describe the exact samples used by downstream
     tables, rather than the detector's continuous threshold-crossing bounds.
+
+    Parameters
+    ----------
+    session_df : pd.DataFrame
+        One epoch's frame, indexed by time (seconds), carrying `label_col`.
+    label_col : str
+        The integer label column, 0 outside events.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per positive label, in label order: `label_col`, and
+        ``start_time`` and ``end_time`` (seconds), the times of its first and
+        last labeled row. No rows when nothing is labeled.
 
     Raises
     ------

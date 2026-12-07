@@ -41,9 +41,7 @@ the rows in excluded time (a per-bin summary keeps the rows
 :func:`analyzed_bins` returns); every event cohort of the frame follows the one
 analyzed-time rule, and the frame's two epoch normalizers
 (``theta_power_zscore``, ``run_speed_baseline``) leave the artifact mask out,
-as the other inputs do. An HPC decode made by the
-decoders since 2026-10-09 (commit ``b66f9d28``, the code of the October 2026
-full re-decode; ``docs/design/2026-10-09-swr-source.md``) already holds the
+as the other inputs do. An HPC decode the decoders made already holds the
 source's SWR labels: its
 ``organize_results`` reads the frame through :func:`with_swr_source` (keeping
 every event it decoded, ``drop_masked_events=False``), so the decode's
@@ -133,8 +131,10 @@ __all__ = [
     "immobile_analyzed_bins",
     "read_artifact_event_drops",
     "read_dot_with_swr_source",
+    "read_verified_dot",
     "read_verified_dot_with_swr_source",
     "require_swr_source",
+    "rest_bins",
     "sampled_bounds",
     "stamp_swr_source",
     "swr_event_labels",
@@ -176,8 +176,7 @@ DECODE_EVENT_COUNT_COLUMNS = (
 )
 """The decode's other event counts in ``data_over_time`` (one number per epoch).
 They count every event the decode labeled, the ones the analyzed-time rule
-drops too, so they are dropped from every analysis frame as well. No reader in
-``src/`` or ``scripts/`` used them (checked 2026-10-11)."""
+drops too, so they are dropped from every analysis frame as well."""
 
 
 _THETA_COLUMN = "theta_power_zscore"
@@ -215,6 +214,17 @@ def stamp_swr_source(frame: pd.DataFrame) -> pd.DataFrame:
     Only a producer that built the frame from decode frames read through this
     source stamps it; :func:`publish_swr_table` and the table readers refuse a
     table of ``tables.io.SWR_SOURCE_TABLES`` without the current stamp.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        The frame or table to stamp; its ``attrs`` is written.
+
+    Returns
+    -------
+    pd.DataFrame
+        `frame` itself, with the current source's name
+        (``swr_source.swr_source_name``) in its ``attrs``.
     """
     frame.attrs[SWR_SOURCE_ATTR] = swr_source.swr_source_name()
     return frame
@@ -346,10 +356,20 @@ def swr_observed_stretches(epoch_id: str) -> NDArray[np.float64]:
     (or starts) at the float just outside it, so a time lies in a stretch
     exactly when it was observed and lies in no excluded interval.
 
+    Parameters
+    ----------
+    epoch_id : str
+        Such as ``"chimi20200225_02_r1_HPC"``.
+
     Returns
     -------
     ndarray, shape (n_stretches, 2)
         First and last time (seconds) of each stretch, closed.
+
+    Raises
+    ------
+    SwrSourceError
+        If the epoch cannot be served.
     """
     return swr_source.epoch_source(epoch_id).observed
 
@@ -664,7 +684,25 @@ def read_artifact_event_drops(
     """:func:`artifact_event_drops` of a decode's ``data_over_time`` pickle, as
     the decoder saved it: for a consumer that needs the dropped events
     themselves (an exposure count, a control window, a re-detected cohort).
-    `non_local_threshold` is the frame's, as for :func:`read_dot_with_swr_source`."""
+
+    Parameters
+    ----------
+    path : str or Path
+        A decode's ``data_over_time`` pickle.
+    non_local_threshold : float
+        The threshold the file was decoded at, as for
+        :func:`read_dot_with_swr_source`.
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`artifact_event_drops`.
+
+    Raises
+    ------
+    ValueError, EventDefinitionError, SwrSourceError
+        As :func:`artifact_event_drops`.
+    """
     frame: Any = pd.read_pickle(path)
     return artifact_event_drops(frame, non_local_threshold=non_local_threshold)
 
@@ -776,7 +814,9 @@ def with_swr_source(
     Returns
     -------
     pd.DataFrame
-        A new frame (`dot` is not changed) with the same rows: ``SWR_event``
+        A new frame with the same rows (`dot` is not changed; the columns
+        this function does not replace are shared with `dot`, not copied, so
+        do not write to them in place): ``SWR_event``
         holds the kept SWRs' labels on the frame's time axis and head speed
         (the inventory's numbers), ``swr_observed`` is
         :func:`swr_observed_mask` (excluded time unobserved), and ``attrs``
@@ -944,8 +984,24 @@ def read_dot_with_swr_source(
 
     :func:`with_swr_source` on the pickle: every analysis reader of a decode
     frame goes through here, so none sees the decode's stored-ripple labels.
-    `non_local_threshold` is the one the file was decoded at (its name's
-    ``_80_``), as :func:`with_swr_source`.
+
+    Parameters
+    ----------
+    path : str or Path
+        A decode's ``data_over_time`` pickle, as the decoder saved it.
+    non_local_threshold : float
+        The threshold the file was decoded at (its name's ``_80_`` is 0.8), as
+        :func:`with_swr_source`.
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`with_swr_source`.
+
+    Raises
+    ------
+    ValueError, EventDefinitionError, SwrSourceError
+        As :func:`with_swr_source`.
     """
     frame: Any = pd.read_pickle(path)
     return with_swr_source(frame, non_local_threshold=non_local_threshold)
@@ -1077,6 +1133,18 @@ def rest_bins(frame: pd.DataFrame, in_visit: NDArray[np.bool_]) -> NDArray[np.bo
     (:func:`immobile_analyzed_bins`) and inside a well visit (``in_visit``,
     ``event_definition.well_visits.in_well_visit`` on the frame's times): the
     time the counts by signal and by probability are over.
+
+    Parameters
+    ----------
+    frame : pd.DataFrame
+        A frame read through this source, with ``head_speed`` and
+        :data:`IN_EXCLUDED_TIME_COLUMN`.
+    in_visit : np.ndarray of bool, shape (n_rows,)
+        Whether each row's time is inside a well visit.
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_rows,)
 
     Raises
     ------

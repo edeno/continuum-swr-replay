@@ -12,8 +12,8 @@ and PFC analyses that use it:
   ``artifact_event_drops``).
 - ``eligibility``: excluded time and which events lie wholly outside it.
 - ``immobility``: the whole-event speed rule and labeled event intervals.
-- ``nonlocal_event_rule``: the non-local event rule (``get_confident_times``)
-  and SWR-overlap classification.
+- ``nonlocal_event_rule``: the non-local event rule
+  (``detect_nonlocal_events``) and SWR-overlap classification.
 - ``classified_table``: the canonical per-non-local-event table
   (``build_classified_nonlocal_event_table``).
 - ``epoch_normalizers``: an epoch's run-speed baseline, recomputed outside
@@ -23,8 +23,11 @@ and PFC analyses that use it:
   run manifest.
 - ``decode_masks``: which time the HPC decode trains on and treats as missing,
   from the paper's SWR source and artifact mask.
-- ``cohort_selection``: the well-visit selection (the events, stops and bins
-  that start inside a well visit) and the stop-interval masks.
+- ``well_visits``: which times lie inside a well visit (``in_well_visit``).
+- ``cohort_selection``: the well-visit selection (the events and stops that
+  start inside a well visit), why a stored output is stale for it, and the
+  stop-interval masks.
+- ``no_spike_periods``: the event rule applied to the No-Spike state.
 
 The package imports only the foundation modules, ``analysis.constants`` and
 itself (``tests/repository/test_import_layering.py``). Submodules are imported by
