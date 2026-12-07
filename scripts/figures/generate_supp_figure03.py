@@ -9,7 +9,7 @@ The immobile non-local events of the canonical event table that start inside
 a well visit (``cohort_selection.select_visit_context``), split by whether
 they overlap an SWR. The panels follow the text of Figure 3.
 
-a — Six example events of the example session (:data:`EXAMPLES`,
+a — Six example events of the example session (``events_figure_inputs.SUPP_FIGURE03_EXAMPLES``,
     ``parameters.EXAMPLE_EPOCH``), three with no SWR whose content stays at one
     remote place and three with an SWR whose content extends, each a column as
     in Figure 2b (``visualization.example_event_panels.draw_examples``): the
@@ -102,7 +102,7 @@ each input only (``visualization/draft_inputs.py``), carries the draft's
 mark, and records the mark's sentence, the epochs read and why an input is
 stale in ``supp_figure03.provenance.json`` (``figure_utilities.figure_record``),
 beside the commit that drew it and each input read with its sha256 or its
-manifest's (:data:`FIGURE_INPUTS`).
+manifest's (``events_figure_inputs.SUPP_FIGURE03_INPUTS``).
 
 The figure follows the standards of Figures 3 to 6 (``docs/figure-pipeline.md``):
 it is saved at the journal's full width (``panel_layout.fit_full_width``,
