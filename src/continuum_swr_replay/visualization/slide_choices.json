@@ -1,0 +1,428 @@
+{
+ "fig01": {
+  "fig01_a_model-states-and-transitions.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig01_b_how-states-score-spikes.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig01_c_position-transitions-by-state.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig01_d_simulated-run-and-decode.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": false
+  },
+  "fig01_e-1of5_example-spiking-at-animal.png": {
+   "scale": 2.0,
+   "height": 1.4,
+   "meets_slide_spec": true
+  },
+  "fig01_e-2of5_example-sweep.png": {
+   "scale": 2.0,
+   "height": 1.4,
+   "meets_slide_spec": true
+  },
+  "fig01_e-3of5_example-scattered-spiking.png": {
+   "scale": 2.0,
+   "height": 1.4,
+   "meets_slide_spec": true
+  },
+  "fig01_e-4of5_example-remote-spiking.png": {
+   "scale": 2.0,
+   "height": 1.4,
+   "meets_slide_spec": true
+  },
+  "fig01_e-5of5_example-no-spiking.png": {
+   "scale": 2.0,
+   "height": 1.4,
+   "meets_slide_spec": true
+  },
+  "fig01_e_simulated-examples-by-pattern.png": {
+   "scale": 1.1,
+   "height": null,
+   "meets_slide_spec": false
+  }
+ },
+ "fig02": {
+  "fig02_a_decode-run-and-rest-example.png": {
+   "scale": 1.1,
+   "height": null,
+   "meets_slide_spec": false
+  },
+  "fig02_b-1of6_example-event-inside-swr.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_b-2of6_example-event-starts-before-swr.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_b-3of6_example-event-ends-after-swr.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_b-4of6_example-no-swr-trajectory.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_b-5of6_example-no-swr-stationary.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_b-6of6_example-swr-mostly-local.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_b_example-events-by-swr-overlap.png": {
+   "scale": 1.1,
+   "height": null,
+   "meets_slide_spec": false
+  },
+  "fig02_c_swrs-by-content.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_d_nonlocal-events-by-swr-overlap.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_e_detector-overlap-with-nonlocal-events.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_f_event-bounds-vs-swr-bounds.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_g_signals-around-event-start.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_h_tetrode-participation.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_i_nonlocal-time-by-ripple-power.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_j_left-out-tetrode-test.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_k_restricted-vs-full-decoder.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig02_legend_event-kinds.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ },
+ "fig03": {
+  "fig03_a_event-duration.png": {
+   "scale": 1.1,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_b_spatial-extent.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_c_speed-of-represented-position.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_d_continuous-and-fragmented-probability.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_e_content-on-track-map.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_f_content-along-arms.png": {
+   "scale": 1.5,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_g_content-distance-from-animal.png": {
+   "scale": 1.7,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_key_median-marks.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig03_legend_event-kinds.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ },
+ "fig04": {
+  "fig04_a_event-rate-over-visit.png": {
+   "scale": 1.9,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig04_b_event-rate-rewarded-vs-unrewarded.png": {
+   "scale": 1.6,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig04_c_reward-effect-on-rate.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig04_d_heldout-gain-rate-terms.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig04_legend_event-kinds.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ },
+ "fig05": {
+  "fig05_a_content-share-by-arm-class-over-visit.png": {
+   "scale": 1.6,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig05_b_content-share-current-previous-other-arms.png": {
+   "scale": 1.6,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig05_c_current-arm-odds-model.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig05_d_recently-visited-arms-odds-model.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig05_e_reward-effect-on-content.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig05_f_heldout-gain-content-terms.png": {
+   "scale": 1.3,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig05_legend_event-kinds.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ },
+ "fig06": {
+  "fig06_a_rate-after-past-event.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig06_b_swr-odds-after-past-event.png": {
+   "scale": 1.2,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig06_c_content-overlap-with-previous-event.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig06_d_previous-event-arm-odds-model.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig06_e_heldout-gain-event-history-terms.png": {
+   "scale": 1.8,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig06_legend_event-kinds.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ },
+ "fig07": {
+  "fig07_a-1of7_unit-1-increases.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a-2of7_unit-2-increases.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a-3of7_unit-3-increases.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a-4of7_unit-4-decreases.png": {
+   "scale": 1.3,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a-5of7_unit-5-decreases.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a-6of7_unit-6-decreases.png": {
+   "scale": 1.2,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a-7of7_unit-7-not-to-swrs-alone.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_a_example-mpfc-units.png": {
+   "scale": 1.7,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_b_response-curves-all-units.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_c_swr-vs-no-swr-responses.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_d_population-spread-and-peak-times.png": {
+   "scale": 1.7,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_e_fraction-of-responding-units.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_f_heldout-gain-response-models.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_g_responses-depending-on-content-and-reward.png": {
+   "scale": 1.5,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_h_heldout-gain-content-and-reward-dependence.png": {
+   "scale": 2.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "fig07_legend_event-kinds.png": {
+   "scale": 2.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ },
+ "figS1": {
+  "figS1_a-1of7_example-distant.png": {
+   "scale": 1.8,
+   "height": 1.2,
+   "meets_slide_spec": false
+  },
+  "figS1_a-2of7_example-at-animal.png": {
+   "scale": 1.8,
+   "height": 1.2,
+   "meets_slide_spec": false
+  },
+  "figS1_a-3of7_example-brief.png": {
+   "scale": 1.2,
+   "height": 1.0,
+   "meets_slide_spec": false
+  },
+  "figS1_a-4of7_example-short-path.png": {
+   "scale": 1.8,
+   "height": 1.2,
+   "meets_slide_spec": false
+  },
+  "figS1_a-5of7_example-stationary.png": {
+   "scale": 1.8,
+   "height": 1.2,
+   "meets_slide_spec": false
+  },
+  "figS1_a-6of7_example-fast.png": {
+   "scale": 1.8,
+   "height": 1.2,
+   "meets_slide_spec": false
+  },
+  "figS1_a-7of7_example-random-order.png": {
+   "scale": 1.8,
+   "height": 1.2,
+   "meets_slide_spec": false
+  },
+  "figS1_a_simulated-events-two-detectors.png": {
+   "scale": 1.1,
+   "height": null,
+   "meets_slide_spec": false
+  },
+  "figS1_b_detection-by-path-length-and-duration.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "figS1_c_onset-and-offset-errors.png": {
+   "scale": 1.4,
+   "height": null,
+   "meets_slide_spec": true
+  },
+  "figS1_d_position-error-by-replay-speed.png": {
+   "scale": 1.0,
+   "height": null,
+   "meets_slide_spec": true
+  }
+ }
+}
