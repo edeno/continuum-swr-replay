@@ -17,7 +17,7 @@ tables it reads (:data:`SUMMARY_TABLES`), calls the package, and lays the
 figure out (the grid, sizes, letters, legend and checks). The mPFC run reader
 (``analysis/replay_models/mpfc/run_reader``, which the mpfc summary reads
 through too) reads the run's summaries and the held-out summary
-(``read_run``), each day's cohort file (rows, 2 ms spike counts and events)
+(``run_reader.read_run``), each day's cohort file (rows, 2 ms spike counts and events)
 and checks (goodness of fit; ``day_reader.read_days``) and the days of the units drawn
 (``day_reader.read_examples``, each unit's example made by ``event_rasters.make_example``);
 ``example_cells.select_examples`` chooses the units drawn (the figure's
@@ -280,15 +280,6 @@ SUMMARY_TABLES = {
 }
 
 
-def read_run(run_dir: Path, heldout_dir: Path | None) -> mrr.RunReading:
-    """The run's summary tables (:data:`SUMMARY_TABLES`, each checked whole)
-    and the held-out summary of ``heldout_dir``, through the run reader: the
-    summary is optional (panels f and h are placeholders without it); a
-    held-out stage that is read must have been made on the run's fits (the
-    reader's same-fits check, as the summary builder's reading)."""
-    return mrr.read_run(run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional")
-
-
 # --- The figure's inputs --------------------------------------------------------------
 
 
@@ -315,7 +306,10 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     """Read the run (``run_reader``: the summaries and the held-out summary,
     each day, the days of the units drawn) and choose the units it shows
     (``example_cells.select_examples``); nothing fitted."""
-    reading = read_run(run_dir, heldout_dir)
+    # the summary tables, each checked whole, and the held-out summary: optional
+    # (panels f and h are placeholders without it), and a stage that is read
+    # must have been made on the run's fits (the reader's same-fits check)
+    reading = mrr.read_run(run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional")
     summaries = {
         name: table.drop(columns=["response", "run_id"], errors="ignore")
         for name, table in reading.tables.items()
