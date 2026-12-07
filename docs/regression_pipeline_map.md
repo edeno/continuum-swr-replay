@@ -152,7 +152,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -1356,7 +1356,7 @@ The analysis-exclusion labels of the event, event x arm, event x patch and stop 
 
 The runner parts the table drivers share.
 
-`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `check_selected_event_sum`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_visit_end`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 

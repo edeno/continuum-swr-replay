@@ -55,7 +55,11 @@ from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
 from continuum_swr_replay.paths import processed_data_dir, table_path
-from continuum_swr_replay.session_cache import load_behavioral_context
+from continuum_swr_replay.session_cache import (
+    load_behavioral_context,
+    stamp_visit_end,
+    table_visit_end,
+)
 from continuum_swr_replay.tables.io import read_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, session_key_set
 
@@ -278,6 +282,7 @@ def build_stop_table_scope(
     output_dir.mkdir(parents=True, exist_ok=True)
     # Built above from decode frames read through the SWR source.
     stamp_swr_source(stop_table)
+    stamp_visit_end(stop_table, visit_end)
     path = publish_swr_table(
         stop_table,
         output_dir,
@@ -356,6 +361,25 @@ def read_disjoint_shards(
     return shards
 
 
+def shards_visit_end(shards: Sequence[Mapping[str, pd.DataFrame]]) -> str:
+    """The one visit end every table of the shards was built with
+    (``session_cache.table_visit_end``).
+
+    Raises
+    ------
+    ValueError
+        If the shards' tables were built with different ends.
+    """
+    ends = {
+        table_visit_end(frame.attrs) for shard in shards for frame in shard.values()
+    }
+    if len(ends) != 1:
+        raise ValueError(
+            f"the shards were built with different visit ends: {sorted(ends)}"
+        )
+    return ends.pop()
+
+
 def check_selected_event_sum(
     event_table_all: pd.DataFrame, stop_table_all: pd.DataFrame
 ) -> None:
@@ -389,20 +413,25 @@ def check_selected_event_sum(
 
 
 def publish_replay_tables(
-    frames: Iterable[tuple[str, str, pd.DataFrame | None]], output_dir: Path
+    frames: Iterable[tuple[str, str, pd.DataFrame | None]],
+    output_dir: Path,
+    *,
+    visit_end: str,
 ) -> None:
     """Atomically publish each (basename, table_key, frame) to `output_dir`.
 
     ``publish_canonical`` stamps the covariate schema and writes atomically, so
     the tables cannot land unstamped; the per-table key selects the row-key
     contract. Every frame was built from decode frames read through the SWR
-    source, so each is stamped with it.
+    source, so each is stamped with it, and with the end its visits used
+    (`visit_end`, ``session_cache.stamp_visit_end``).
     """
     for basename, table_key, frame in frames:
         if frame is None:
             logging.info("  %s: skipped (no data)", basename)
             continue
         stamp_swr_source(frame)
+        stamp_visit_end(frame, visit_end)
         path = publish_swr_table(
             frame,
             output_dir,

@@ -1061,7 +1061,9 @@ def read_figure03_inputs(reading: DraftReading | None = None) -> dict:
     # the speed run's manifest, as the events summary checks it
     reading.stale(
         output_staleness(
-            inputs.event_speed, event_table_sha256=sha256_file(inputs.event_table)
+            inputs.event_speed,
+            event_table_sha256=sha256_file(inputs.event_table),
+            event_table=inputs.event_table,
         )
     )
     return {"events": with_event_speed(events, speed_paths)}
@@ -1095,7 +1097,12 @@ def read_figure03_content_inputs(reading: DraftReading | None = None) -> dict:
     event_table_sha256 = sha256_file(inputs.event_table)
     # the content-mass run's manifest, as the events summary checks it
     reading.stale(
-        output_staleness(folder, event_table_sha256=event_table_sha256, subset=False)
+        output_staleness(
+            folder,
+            event_table_sha256=event_table_sha256,
+            event_table=inputs.event_table,
+            subset=False,
+        )
     )
     along = content_mass_along_arms(events, mass_paths)
     # panel g: the selected events, as the events summary reads them
@@ -1188,10 +1195,17 @@ def read_supp_figure03_inputs(reading: DraftReading | None = None) -> dict:
     # the per-epoch runs' manifests, as the events summary checks them (the
     # content-along-arms run, which it does not read, as its content-mass twin)
     reading.stale(
-        output_staleness(inputs.event_speed, event_table_sha256=event_table_sha256),
+        output_staleness(
+            inputs.event_speed,
+            event_table_sha256=event_table_sha256,
+            event_table=inputs.event_table,
+        ),
         *(
             output_staleness(
-                folder, event_table_sha256=event_table_sha256, subset=False
+                folder,
+                event_table_sha256=event_table_sha256,
+                event_table=inputs.event_table,
+                subset=False,
             )
             for folder in (inputs.content_mass_along_arms, inputs.content_along_arms)
         ),

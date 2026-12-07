@@ -139,3 +139,70 @@ def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
     # without the event table, the subset is the first reason; it can be left out
     assert "not made over the analyzed events" in output_staleness(other)
     assert output_staleness(other, subset=False) is None
+
+
+def _table(path, visit_end=None):
+    import pandas as pd
+
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.tables.io import write_table
+
+    frame = pd.DataFrame({"a": [1]})
+    if visit_end is not None:
+        session_cache.stamp_visit_end(frame, visit_end)
+    return write_table(frame, path)
+
+
+def test_a_table_built_with_the_other_visit_end_reads_stale(tmp_path, monkeypatch):
+    """Both directions: the present tables (no stamp) were built with the final
+    beam break, so they read stale under the default setting and fresh under
+    the final beam break; a table stamped with the last nose poke the other
+    way round."""
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        analyzed_subset,
+        table_visit_end_staleness,
+    )
+
+    present = _table(tmp_path / "present.parquet")
+    nose = _table(tmp_path / "nose.parquet", "last_nose_poke")
+    assert session_cache.VISIT_END == "last_nose_poke"
+    assert table_visit_end_staleness(nose) is None
+    assert table_visit_end_staleness(present).endswith(
+        "present.parquet was built with the visit ending at the final beam break "
+        "(no stamp: built before 2026-12-07); the setting is the last nose poke "
+        "(session_cache.VISIT_END); rebuild the tables before citing"
+    )
+    folder = _manifest_folder(
+        tmp_path,
+        {"event_table": {"path": "x", "sha256": CURRENT}, "subset": analyzed_subset()},
+    )
+    assert (
+        output_staleness(folder, event_table_sha256=CURRENT, event_table=nose) is None
+    )
+    assert output_staleness(
+        folder, event_table_sha256=CURRENT, event_table=present
+    ) == table_visit_end_staleness(present)
+
+    monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
+    assert table_visit_end_staleness(present) is None
+    assert table_visit_end_staleness(nose).endswith(
+        "nose.parquet was built with the visit ending at the last nose poke; the "
+        "setting is the final beam break (session_cache.VISIT_END); rebuild the "
+        "tables before citing"
+    )
+
+
+def test_shards_built_with_different_visit_ends_are_refused():
+    import pandas as pd
+    import pytest
+
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_tables.table_runner import (
+        shards_visit_end,
+    )
+
+    nose = session_cache.stamp_visit_end(pd.DataFrame(), "last_nose_poke")
+    assert shards_visit_end([{"stop_table": nose}]) == "last_nose_poke"
+    with pytest.raises(ValueError, match="different visit ends"):
+        shards_visit_end([{"stop_table": nose}, {"stop_table": pd.DataFrame()}])

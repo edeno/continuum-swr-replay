@@ -14,7 +14,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, session_cache
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     STATE_PROBABILITY_COLUMNS,
 )
@@ -566,7 +566,12 @@ def _write_event_table(events: pd.DataFrame) -> None:
     """``events`` as the canonical event table of the data root."""
     path = paths.default_inputs().event_table
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_table(analyzed_time.stamp_swr_source(events), path)
+    write_table(
+        session_cache.stamp_visit_end(
+            analyzed_time.stamp_swr_source(events), session_cache.VISIT_END
+        ),
+        path,
+    )
 
 
 def _stored_inputs(monkeypatch, frames: dict) -> None:
@@ -1081,7 +1086,12 @@ def _speed_inputs(monkeypatch, tmp_path):
     )
     from continuum_swr_replay.runs.io import sha256_file
 
-    (tmp_path / "events.parquet").write_bytes(b"the event table")
+    write_table(
+        session_cache.stamp_visit_end(
+            pd.DataFrame({"a": [1]}), session_cache.VISIT_END
+        ),
+        tmp_path / "events.parquet",
+    )
     (folder / "manifest.json").write_text(
         json.dumps(
             {
@@ -1148,7 +1158,12 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     (``cohort_selection.output_staleness``): made from another event table, it
     is refused without --draft; a draft reads it and records why it is stale."""
     events, analyzed = _speed_inputs(monkeypatch, tmp_path)
-    (tmp_path / "events.parquet").write_bytes(b"another event table")
+    write_table(
+        session_cache.stamp_visit_end(
+            pd.DataFrame({"a": [2]}), session_cache.VISIT_END
+        ),
+        tmp_path / "events.parquet",
+    )
     # every epoch analyzed: the folder holds the cohort, only the run is stale
     _analyze(
         monkeypatch,
@@ -1185,7 +1200,12 @@ def test_without_draft_other_epochs_content_files_are_refused(monkeypatch, tmp_p
     # the content-mass run was made from the current event table
     from continuum_swr_replay.runs.io import sha256_file
 
-    (tmp_path / "e.parquet").write_bytes(b"the event table")
+    write_table(
+        session_cache.stamp_visit_end(
+            pd.DataFrame({"a": [1]}), session_cache.VISIT_END
+        ),
+        tmp_path / "e.parquet",
+    )
     (folder / "manifest.json").write_text(
         json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
     )

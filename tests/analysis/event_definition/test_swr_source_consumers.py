@@ -317,12 +317,14 @@ def test_the_replay_tables_are_published_with_the_sources_stamp(
             ("event_table", "event", _stop_frame()),
         ),
         tmp_path,
+        visit_end="last_nose_poke",
     )
 
     assert {name: attrs["swr_source"] for name, attrs in published.items()} == {
         "stop_table": swr_source.swr_source_name(),
         "event_table": swr_source.swr_source_name(),
     }
+    assert {attrs["visit_end"] for attrs in published.values()} == {"last_nose_poke"}
 
 
 def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(

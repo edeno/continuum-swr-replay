@@ -56,6 +56,7 @@ from continuum_swr_replay.runs.staleness import (
     read_output_manifest,
 )
 from continuum_swr_replay.session_cache import session_cache_staleness
+from continuum_swr_replay.tables.io import read_attrs
 
 #: Column names a stop table carries for the absolute-time bounds of one
 #: immobility bout. Both are inclusive edges in seconds on the same clock as
@@ -218,10 +219,19 @@ def time_mask_staleness(
     return "; ".join(note for note in notes if note) or None
 
 
+def table_visit_end_staleness(table: Path) -> str | None:
+    """Why a canonical table was not built with the setting's visit end, or None
+    (``session_cache.table_visit_end_staleness`` of its stamp, read alone with
+    ``tables.io.read_attrs``): a table without the stamp was built with the
+    visit ending at the final beam break."""
+    return session_cache.table_visit_end_staleness(read_attrs(table), rel(table))
+
+
 def output_staleness(
     folder: Path,
     *,
     event_table_sha256: str | None = None,
+    event_table: Path | None = None,
     subset: bool = True,
     epoch_ids: Iterable[str] | None = None,
     visits_of: Iterable[str] | None = None,
@@ -231,7 +241,10 @@ def output_staleness(
     events summary's checks (``reported.events.common.SummaryReads``) and the
     figures' are this function.
 
-    In this order: it was not made from the current event table
+    In this order: the current event table (``event_table``, when given) was
+    built with the other visit end than the setting
+    (:func:`table_visit_end_staleness`), so every output made from it is too;
+    it was not made from the current event table
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
     for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
     not over the analyses' subset from the current well visits
@@ -246,6 +259,8 @@ def output_staleness(
         The output's folder, with its ``manifest.json``.
     event_table_sha256 : str, optional
         The current canonical event table's SHA-256.
+    event_table : Path, optional
+        The current canonical event table, whose visit-end stamp is checked.
     subset : bool, optional
         Check that it was made over the analyses' subset (the default).
     epoch_ids : iterable of str, optional
@@ -256,6 +271,7 @@ def output_staleness(
     manifest = read_output_manifest(folder)
     what = rel(folder)
     reasons = (
+        None if event_table is None else table_visit_end_staleness(event_table),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),

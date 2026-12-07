@@ -161,6 +161,7 @@ def refuse_stale_panel(
     reason = output_staleness(
         folder,
         event_table_sha256=None if event_table is None else sha256_file(event_table),
+        event_table=event_table,
         epoch_ids=epoch_ids,
     )
     if reason is None:

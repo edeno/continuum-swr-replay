@@ -269,11 +269,26 @@ def test_the_summary_reads_and_output_staleness_give_the_same_reasons(tmp_path):
     (folder / "manifest.json").write_text(
         json.dumps({"event_table": {"sha256": "b" * 64}})
     )
+    from types import SimpleNamespace
+
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.tables.io import write_table
+
+    table = write_table(
+        session_cache.stamp_visit_end(
+            pd.DataFrame({"a": [1]}), session_cache.VISIT_END
+        ),
+        tmp_path / "event_table.parquet",
+    )
     reads = SummaryReads(
-        *[None] * 9, current_sha256=CURRENT, source="s"
+        None,
+        SimpleNamespace(event_table=table),
+        *[None] * 7,
+        current_sha256=CURRENT,
+        source="s",
     )  # only the checks are used
     assert reads.stale(folder) == cohort_selection.output_staleness(
-        folder, event_table_sha256=CURRENT, subset=False
+        folder, event_table_sha256=CURRENT, event_table=table, subset=False
     )
     assert reads.off_subset(folder) == cohort_selection.output_staleness(folder)
     assert reads.stale(folder) is not None and reads.off_subset(folder) is not None

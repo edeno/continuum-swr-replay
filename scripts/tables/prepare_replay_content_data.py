@@ -299,6 +299,7 @@ def run_prepare_data(args: argparse.Namespace) -> None:
             ("event_sequence_table", "event_sequence", event_sequence_table_all),
         ),
         output_dir,
+        visit_end=args.visit_end,
     )
 
     logging.info("total time: %ds", int(time.time() - t0))
