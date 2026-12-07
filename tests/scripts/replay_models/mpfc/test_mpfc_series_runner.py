@@ -6,7 +6,6 @@ from __future__ import annotations
 import csv
 import dataclasses
 import json
-import pickle
 import re
 
 import numpy as np
@@ -255,15 +254,37 @@ def test_every_piece_of_the_run_is_ok(run):
                 assert _status(run, folder, piece.name)["status"] == "ok", piece.name
 
 
+def _fit_of(run_dir, animal, date, model):
+    """A stored fit, read with its day's stored cohort made ready."""
+    return mio.load_day_fit(
+        msf.fit_path(run_dir, animal, date, model),
+        msf.prepared_day(msf.cohort_path(run_dir, animal, date)),
+    )
+
+
+def test_the_verify_step_fully_checks_every_stored_fit(run):
+    """``verify_series_fits.py`` (``series_runner.verify_fits``) on the run:
+    every fit of ``fits/`` and of the held stage's ``full_fits/`` read with
+    its day's cohort and fully checked, the record in ``verified_fits.json``."""
+    from scripts.replay_models import verify_series_fits
+
+    assert verify_series_fits.main(["--run-dir", str(run)]) == 0
+    record = json.loads((run / rs.VERIFIED_FITS).read_text())
+    assert record["family"] == "mpfc" and record["all_passed"]
+    held = [f for f in record["fits"] if "/full_fits/" in f]
+    assert record["n_fits"] == len(DAYS) * len(MODELS) + len(held)
+    assert len(held) == len(DAYS)
+
+
 def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
     for (animal, date), fits in direct.items():
-        stored = pd.read_pickle(msf.cohort_path(run, animal, date))
+        stored = msf.cohort_file(msf.cohort_path(run, animal, date))
         np.testing.assert_array_equal(stored["day"].counts, fits["day"].day.counts)
         assert stored["counts"] == "drawn"
         for model in MODELS:
-            fit = mio.load_day_fit(msf.fit_path(run, animal, date, model))
+            fit = _fit_of(run, animal, date, model)
             want = fits[model]
-            assert fit.design.X.shape == (0, want.design.n_shared)
+            np.testing.assert_array_equal(fit.design.X, want.design.X)
             assert fit.status == want.status
             assert fit.search.start == want.search.start
             assert fit.search.choice == want.search.choice == mpfc_fit.PER_CELL
@@ -283,7 +304,7 @@ def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
 def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
     plan = rs.read_plan(run)
     for animal, date in DAYS:
-        child = mio.load_day_fit(msf.fit_path(run, animal, date, "Q-lfp-only on B0"))
+        child = _fit_of(run, animal, date, "Q-lfp-only on B0")
         assert child.search.start == "parent start"
         record = json.loads(
             fit_provenance_path(
@@ -305,22 +326,26 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
         )
         assert top["parent"] is None
         assert top["search"]["start"] == "initial start"
-    # the records beside each fit: one per cell, the covariance not repeated
-    lines = (
-        msf.fit_path(run, "a1", "20200101", "Q-kinds")
-        .with_name("a1__20200101__Q-kinds.records.jsonl")
-        .read_text()
-        .splitlines()
+    # the parts beside each fit's header, no pickle and no records file: the
+    # records are the read fit's, one per cell
+    path = msf.fit_path(run, "a1", "20200101", "Q-kinds")
+    assert sorted(
+        p.name for p in path.parent.glob("a1__20200101__Q-kinds.*")
+    ) == sorted(
+        [
+            path.name,
+            "a1__20200101__Q-kinds.fit.provenance.json",
+            *(f"a1__20200101__Q-kinds.{part}" for part in mio.FIT_PARTS),
+        ]
     )
-    assert len(lines) == N_CELLS
-    assert all(json.loads(line)["vcov"] == [] for line in lines)
+    assert len(_fit_of(run, "a1", "20200101", "Q-kinds").records()) == N_CELLS
 
 
 def test_the_readings_are_the_series_readings_of_the_stored_fit(run, direct):
     plan = rs.read_plan(run)
     folder = run / "readings" / "a1__Q-kinds__20200101"
     stored = sp.without_labels(pd.read_parquet(folder / "kernel_curves.parquet"))
-    fit = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds"))
+    fit = _fit_of(run, "a1", "20200101", "Q-kinds")
     pd.testing.assert_frame_equal(
         stored, mpfc_readings.kernel_curves(fit, seed=plan.seed)
     )
@@ -347,9 +372,7 @@ def test_the_readings_are_the_series_readings_of_the_stored_fit(run, direct):
 
 def test_the_summaries_are_the_statistics_of_the_readings(run, direct):
     plan = rs.read_plan(run)
-    fits = [
-        mio.load_day_fit(msf.fit_path(run, a, d, m)) for (a, d) in DAYS for m in MODELS
-    ]
+    fits = [_fit_of(run, a, d, m) for (a, d) in DAYS for m in MODELS]
     curves = pd.concat(
         [mpfc_readings.kernel_curves(f, seed=plan.seed) for f in fits],
         ignore_index=True,
@@ -449,16 +472,16 @@ def test_a_finished_piece_is_skipped(run):
 
 
 def _records(run_dir, animal, date, model):
-    path = msf.fit_path(run_dir, animal, date, model)
-    lines = path.with_name(f"{path.stem}.records.jsonl").read_text().splitlines()
-    return [json.loads(line) for line in lines]
+    return [
+        dataclasses.asdict(r) for r in _fit_of(run_dir, animal, date, model).records()
+    ]
 
 
 def test_the_fit_stage_records_the_days_collinearity_once_for_its_cells(run):
     for animal, date in DAYS:
-        fit = mio.load_day_fit(msf.fit_path(run, animal, date, "Q-kinds"))
+        fit = _fit_of(run, animal, date, "Q-kinds")
         prepared = mpfc_design.prepare_day(
-            pd.read_pickle(msf.cohort_path(run, animal, date))["day"]
+            msf.cohort_file(msf.cohort_path(run, animal, date))["day"]
         )
         want = mpfc_design.design_collinearity(
             mpfc_design.build_day_design("Q-kinds", prepared)
@@ -484,7 +507,7 @@ def test_a_fit_stage_run_with_collinearity_skip_leaves_the_records_empty(setup):
     _run(run_dir, fit_script, "cohort")
     _run(run_dir, fit_script, "fit", extra=["--collinearity", "skip"])
     for animal, date in DAYS:
-        fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "Q-kinds on B0"))
+        fit = _fit_of(run_dir, animal, date, "Q-kinds on B0")
         assert fit.collinearity is None
         assert all(
             r["collinearity"] == {}
@@ -789,14 +812,14 @@ def test_the_cells_per_day_are_chosen_once_seeded_and_kept_at_every_stage(
     for animal, date in DAYS:
         day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
         want = mio.choose_cells(day, 2, seed=5)
-        stored = pd.read_pickle(msf.cohort_path(run_dir, animal, date))
+        stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
         assert stored["cell_choice"] == want.record
         ids = want.cell_ids.tolist()
         assert stored["day"].cells[mr.CELL].tolist() == ids
         # one cell of the two slowest, one of the two fastest
         slowest = set(np.argsort(mio.cell_rates_hz(day))[:2].tolist())
         assert len(slowest & set(ids)) == 1
-        fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "B1"))
+        fit = _fit_of(run_dir, animal, date, "B1")
         assert fit.cell_ids.tolist() == ids
         read = pd.read_parquet(
             run_dir / "readings" / f"{animal}__B1__{date}" / "cells.parquet"
@@ -819,18 +842,18 @@ def test_the_cells_per_day_are_chosen_once_seeded_and_kept_at_every_stage(
         response="simulated:nothing:2",
     )
     _run(again, fit_script, "cohort")
-    stored = pd.read_pickle(msf.cohort_path(again, "a1", "20200101"))
-    first = pd.read_pickle(msf.cohort_path(run_dir, "a1", "20200101"))
+    stored = msf.cohort_file(msf.cohort_path(again, "a1", "20200101"))
+    first = msf.cohort_file(msf.cohort_path(run_dir, "a1", "20200101"))
     assert stored["cell_choice"] == first["cell_choice"]
 
 
 def test_the_cells_a_plan_names_are_fitted(setup, tmp_path):
     run_dir = _plan("--cells", "a120200101_.nwb:0,2", models=("B0",))
     _run(run_dir, fit_script, "cohort")
-    named = pd.read_pickle(msf.cohort_path(run_dir, "a1", "20200101"))
+    named = msf.cohort_file(msf.cohort_path(run_dir, "a1", "20200101"))
     assert named["day"].cells[mr.CELL].tolist() == [0, 2]
     assert named["cell_choice"]["rule"] == "the cells the plan names"
-    other = pd.read_pickle(msf.cohort_path(run_dir, "a2", "20200102"))
+    other = msf.cohort_file(msf.cohort_path(run_dir, "a2", "20200102"))
     assert other["day"].cells[mr.CELL].tolist() == list(range(N_CELLS))
     with pytest.raises(SystemExit, match="days not planned"):
         _plan(
@@ -849,7 +872,7 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
         _run(run_dir, fit_script, "cohort")
     assert not (run_dir / "pieces").exists()
     _run(run_dir, fit_script, "cohort", extra=[sp.ALLOW_REAL])
-    stored = pd.read_pickle(msf.cohort_path(run_dir, "a1", "20200101"))
+    stored = msf.cohort_file(msf.cohort_path(run_dir, "a1", "20200101"))
     assert stored["counts"] == "real"
     day, _ = synthetic_day([("a1", "20200101", e) for e in EPOCHS])
     np.testing.assert_array_equal(stored["day"].counts, day.counts)
@@ -861,22 +884,25 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     assert stored["day"].lead_in_counts.sum() > 0
 
 
-def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):
-    """Test 7 of M22: a cohort file of the earlier format (no ``format``; its
-    day has no lead-in) is refused by every stage that reads it, with what to
-    do."""
+def test_a_cohort_of_another_format_or_of_pickles_is_refused(setup, tmp_path):
+    """A stored cohort of another format (``mpfc_cohort_2``: the earlier
+    form), or a cohort of the store of pickles, is refused by every stage
+    that reads it, with what to do."""
     run_dir = _plan(models=("B0",))
     _run(run_dir, fit_script, "cohort")
     path = msf.cohort_path(run_dir, "a1", "20200101")
-    stored = pd.read_pickle(path)
-    assert stored["format"] == msf.COHORT_FORMAT
-    del stored["format"]
-    with open(path, "wb") as f:
-        pickle.dump(stored, f)
-    with pytest.raises(ValueError, match="run the cohort stage again"):
+    assert msf.cohort_file(path)["format"] == msf.COHORT_FORMAT
+    header = json.loads(path.read_text())
+    path.write_text(json.dumps({**header, "format": "mpfc_cohort_2"}))
+    with pytest.raises(ValueError, match=f"of format {msf.COHORT_FORMAT}"):
         msf.cohort_file(path)
-    with pytest.raises(ValueError, match="not mpfc_cohort_2"):
+    with pytest.raises(ValueError, match=f"of format {msf.COHORT_FORMAT}"):
         msf.prepared_day(path)
+    old = path.with_name("a1__20200101.pkl")
+    old.write_bytes(b"a pickle")
+    path.unlink()
+    with pytest.raises(ValueError, match="store of pickles.*cohort stage again"):
+        msf.cohort_file(path)
 
 
 def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
@@ -1005,10 +1031,11 @@ def test_held_heldout_scores_hold_the_full_day_fits_penalties(run, direct):
         pd.testing.assert_frame_equal(
             _fold_scores(folder, animal, date), want, rtol=1e-8
         )
-        full = pd.read_pickle(
-            folder / "full_fits" / f"{animal}__{date}__Q-event_on_B0.pkl"
+        full = mio.load_checked_day_fit(
+            folder / "full_fits" / f"{animal}__{date}__Q-event_on_B0.fit.json",
+            msf.prepared_day(msf.cohort_path(run, animal, date)),
         )
-        assert full.model.name == "Q-event on B0" and full.design.X.shape[0] == 0
+        assert full.model.name == "Q-event on B0"
         record = json.loads(
             fit_provenance_path(folder / f"{animal}__{date}__fold0.parquet").read_text()
         )
@@ -1177,14 +1204,11 @@ def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
         assert (run / "checks" / "summary" / f"{name}.parquet").exists()
 
 
-def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
-    fit = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds"))
-    prepared = mpfc_design.prepare_day(
-        pd.read_pickle(msf.cohort_path(run, "a2", "20200102"))["day"]
-    )
-    other = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds on B0"))
-    with pytest.raises(ValueError, match="other columns"):
-        stages.with_design(dataclasses.replace(fit, model=other.model), prepared)
+def test_a_stored_fit_read_with_another_day_is_refused(run):
+    path = msf.fit_path(run, "a1", "20200101", "Q-kinds")
+    other = msf.prepared_day(msf.cohort_path(run, "a2", "20200102"))
+    with pytest.raises(ValueError, match="the day"):
+        mio.load_day_fit(path, other)
 
 
 def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
@@ -1210,7 +1234,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     }
     _run(run_dir, fit_script, "cohort", "fit")
     for animal, date in DAYS:
-        fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "B1"))
+        fit = _fit_of(run_dir, animal, date, "B1")
         assert (fit.search.choice, fit.search.method) == (mpfc_fit.POOLED, "nested")
         # the pooled choice: one vector on every cell's row
         np.testing.assert_array_equal(fit.rho, np.tile(fit.rho[0], (len(fit.rho), 1)))
@@ -1234,7 +1258,7 @@ def test_the_plan_names_the_simulated_cells_nuisance_values(setup):
     _run(run_dir, fit_script, "cohort")
     for (animal, date), _ in DAYS.items():
         day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
-        stored = pd.read_pickle(msf.cohort_path(run_dir, animal, date))
+        stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
         assert stored["nuisance"] == "measured"
         want = sim.draw_response(day, "nothing", seed=2, nuisance=sim.MEASURED)
         np.testing.assert_array_equal(stored["day"].counts, want.day.counts)

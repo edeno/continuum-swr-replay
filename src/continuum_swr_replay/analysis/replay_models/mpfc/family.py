@@ -427,15 +427,17 @@ def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") ->
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
-    """A day and model's stored fit (``io.save_day_fit``)."""
-    return Path(run_dir) / "fits" / f"{sp.safe(animal)}__{date}__{sp.safe(model)}.pkl"
+    """A day and model's stored fit: its header file
+    ``fits/<animal>__<date>__<model>.fit.json`` (``io.save_day_fit``)."""
+    name = f"{sp.safe(animal)}__{date}__{sp.safe(model)}{sp.FIT_HEADER}"
+    return Path(run_dir) / "fits" / name
 
 
 def heldout_full_fit_path(run_dir: Path, tag: str, piece: sp.Piece) -> Path:
-    """Where a ``heldout`` full-fit piece stores its day fit:
-    ``heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl``."""
-    name = f"{sp.safe(piece.animal)}__{piece.fit_by}__{sp.safe(piece.model)}.pkl"
-    return Path(run_dir) / "heldout" / tag / "full_fits" / name
+    """Where a ``heldout`` full-fit piece stores its day fit (``io.save_day_fit``):
+    ``heldout/<settings>/full_fits/<animal>__<date>__<model>.fit.json``."""
+    name = f"{sp.safe(piece.animal)}__{piece.fit_by}__{sp.safe(piece.model)}"
+    return Path(run_dir) / "heldout" / tag / "full_fits" / f"{name}{sp.FIT_HEADER}"
 
 
 # --- The prepared day a worker keeps ------------------------------------------------
@@ -446,13 +448,21 @@ _PREPARED: dict = {}
 
 
 def prepared_day(path: Path) -> mpfc_design.PreparedDay:
-    """The day of a cohort file made ready (``design.prepare_day``),
+    """The day of a stored cohort made ready (``design.prepare_day``),
     kept for the next piece of the same day."""
     key = (str(path), Path(path).stat().st_mtime_ns)
     if key not in _PREPARED:
         _PREPARED.clear()
         _PREPARED[key] = mpfc_design.prepare_day(cohort_file(path)["day"])
     return _PREPARED[key]
+
+
+def read_cohort(path: Path) -> dict:
+    """A stored cohort as the shared runner reads it (``Family.read_cohort``,
+    ``series_runner.verify_fits``): :func:`cohort_file`'s contents and
+    ``cohort``, the day made ready (:func:`prepared_day`), which the fits'
+    readers take (``io.load_day_fit``, ``io.load_checked_day_fit``)."""
+    return {**cohort_file(path), "cohort": prepared_day(path)}
 
 
 # --- The real inputs -----------------------------------------------------------------------
@@ -1077,8 +1087,9 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
         source = sp.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
         parent_path = fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
         sp.require_source(run_dir, source, parent_path)
-        parent = mio.load_day_fit(parent_path)
     prepared = prepared_day(cohort)
+    if parent_path is not None:
+        parent = mio.load_day_fit(parent_path, prepared)
     clock = time.perf_counter()
     fit = mpfc_fit.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
     seconds = time.perf_counter() - clock
@@ -1090,7 +1101,7 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
         )
         measured = time.perf_counter() - clock
     path = fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
-    mio.save_day_fit(fit, path)
+    mio.save_day_fit(fit, path, prepared)
     rs.provenance(
         plan,
         piece,
@@ -1134,10 +1145,6 @@ def _mpfc_scenarios() -> Mapping:
     return sim.SCENARIOS
 
 
-def _mpfc_load_fit(path: Path) -> object:
-    return mio.load_day_fit(path)
-
-
 #: The mPFC series (the plan's ``family`` ``mpfc``).
 FAMILIES["mpfc"] = Family(
     "mpfc",
@@ -1162,7 +1169,11 @@ FAMILIES["mpfc"] = Family(
     # the base and the model with every term, Q-kinds and joint on both bases
     check_models=("B6", "Q-kinds", "Q-kinds on B0", "joint", "joint on B0"),
     pins_model_terms=True,
-    load_fit=_mpfc_load_fit,
+    # a fit read with its day's cohort made ready (read_cohort's "cohort"):
+    # a read checks the names and bases, the full check the rows' sums too
+    load_fit=mio.load_day_fit,
+    load_checked_fit=mio.load_checked_day_fit,
+    read_cohort=read_cohort,
     plan_script="fit_mpfc_series.py",
     # its stages are run by its own scripts' piece functions (a day's fit
     # holds every cell of the day), on this runner's pieces, claims,
