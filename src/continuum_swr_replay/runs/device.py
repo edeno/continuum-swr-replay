@@ -80,7 +80,7 @@ __all__ = [
 
 DETERMINISTIC_XLA_FLAG = "--xla_gpu_deterministic_ops=true"
 """Makes XLA's GPU operations deterministic, so two memoryless runs at identical
-settings are bit-for-bit equal (``run_memoryless_detection.KNOWN_LIMITS``). XLA
+settings are bit-for-bit equal (``memoryless_sequence.run_settings.KNOWN_LIMITS``). XLA
 reads ``XLA_FLAGS`` once in a process, when JAX starts its backend; importing
 this module does not start it."""
 
@@ -93,7 +93,7 @@ mechanism). With deterministic ops alone, R12 lost 3 of 242 epochs in the shuffl
 dimension.')``, raised at ``non_local_detector/likelihoods/clusterless_kde.py:89``
 (``spike_waveform_feature_distance.T @ position_distance``). With this flag as well,
 one of them, chimi20200224_08_r4_HPC, ran in the spike
-(``run_memoryless_detection.KNOWN_LIMITS``)."""
+(``memoryless_sequence.run_settings.KNOWN_LIMITS``)."""
 
 REQUIRED_XLA_FLAGS = (DETERMINISTIC_XLA_FLAG, TRITON_GEMM_OFF_XLA_FLAG)
 """The flags every process that runs the memoryless detector's JAX gets, in the
