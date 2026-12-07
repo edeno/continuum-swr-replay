@@ -84,7 +84,6 @@ from ..series_io import (
     _write_netcdf,  # shared helper, to be made public (requested)
     _write_text,  # shared helper, to be made public (requested)
 )
-from . import checks as chk
 from . import comparison as cmp
 from . import design as mpfc_design
 from . import fit as mpfc_fit
@@ -411,27 +410,63 @@ def write_counts_netcdf(path: Path, dataset: xr.Dataset) -> None:
     )
 
 
+def _own_epoch_sums(
+    prepared: mpfc_design.PreparedDay, constraint: np.ndarray | None
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each cell's own-history columns' sums and sums of absolute values over
+    the rows of each epoch of the day, shape ``(B, n_epochs, q)`` each, with
+    the own constraint ``constraint`` (``PreparedDay.own_history``). They
+    depend on the day and the constraint, not on the model, so they are made
+    once per prepared day and constraint (``PreparedDay.own_sums``), a chunk
+    of cells at a time."""
+    own = prepared.own_history(constraint)
+    key = (
+        None
+        if own is prepared.own_history()
+        else np.asarray(constraint, dtype=float).tobytes()
+    )
+    if key not in prepared.own_sums:
+        B, E, q = prepared.counts.shape[1], len(prepared.sessions), own.q
+        sums, sums_abs = np.zeros((B, E, q)), np.zeros((B, E, q))
+        epochs = [np.flatnonzero(prepared.session_index == e) for e in range(E)]
+        chunk = max(1, _OWN_CHUNK_BYTES // max(1, len(prepared.rows) * q * 8))
+        for start in range(0, B, chunk):
+            cells = np.arange(start, min(B, start + chunk))
+            columns = np.asarray(own(cells))
+            for e, rows in enumerate(epochs):
+                block = columns[:, rows]
+                sums[cells, e] = block.sum(axis=1)
+                sums_abs[cells, e] = np.abs(block).sum(axis=1)
+        prepared.own_sums[key] = (sums, sums_abs)
+    return prepared.own_sums[key]
+
+
 def own_column_sums(
     fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay
 ) -> tuple[np.ndarray, np.ndarray]:
     """Each cell's own-history columns' sums and sums of absolute values over
     the rows of its fit (``checks.cell_rows``: the day's rows less its silent
     epochs), shape ``(B, q)`` each; the columns of the fit's design's own
-    constraint (``PreparedDay.own_history``), a chunk of cells at a time."""
+    constraint. Each is the sum of the cell's epochs' sums
+    (:func:`_own_epoch_sums`, made once per day) over the epochs of its fit."""
     d = fit.design
     B, q = fit.cell_ids.size, d.n_own
-    sums, sums_abs = np.zeros((B, q)), np.zeros((B, q))
     if not q:
-        return sums, sums_abs
-    own = prepared.own_history(d.own_constraint)
-    chunk = max(1, _OWN_CHUNK_BYTES // max(1, len(prepared.rows) * q * 8))
-    for start in range(0, B, chunk):
-        cells = np.arange(start, min(B, start + chunk))
-        rows = np.stack([chk.cell_rows(fit, prepared, int(b)) for b in cells])
-        columns = np.where(rows[:, :, None], np.asarray(own(cells)), 0.0)
-        sums[cells] = columns.sum(axis=1)
-        sums_abs[cells] = np.abs(columns).sum(axis=1)
-    return sums, sums_abs
+        return np.zeros((B, q)), np.zeros((B, q))
+    by_epoch, by_epoch_abs = _own_epoch_sums(prepared, d.own_constraint)
+    if by_epoch.shape[0] != B:
+        raise ValueError(
+            f"the fit has {B} cells and the day {by_epoch.shape[0]}: not the fit's day"
+        )
+    names = ["/".join(s) for s in prepared.sessions]
+    in_fit = np.ones((B, len(names)))
+    for b, cell in enumerate(fit.cell_ids.tolist()):
+        for name in fit.silent_epochs.get(int(cell), {}):
+            in_fit[b, names.index(name)] = 0.0
+    return (
+        np.einsum("be,beq->bq", in_fit, by_epoch),
+        np.einsum("be,beq->bq", in_fit, by_epoch_abs),
+    )
 
 
 def _shared_sums(design: mpfc_design.DayDesign) -> tuple[np.ndarray, np.ndarray]:

@@ -734,6 +734,9 @@ class PreparedDay:
         Each kernel's columns, built once for the day.
     own : OwnHistory or None
         Made when a model first needs it.
+    own_sums : dict
+        Each cell's own-history columns' sums by epoch, made when a stored
+        fit first needs them (``io.own_column_sums``), by own constraint.
     """
 
     day: tuple[str, str]
@@ -753,6 +756,7 @@ class PreparedDay:
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
+    own_sums: dict = field(default_factory=dict)
 
     def kernel(
         self, term: KernelTerm, constraint: np.ndarray | None = None
