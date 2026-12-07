@@ -2341,3 +2341,12 @@ moved into the package unchanged. Each script's verdict and output on the same i
 | the try/except, wall clock and peak-memory block of `run_epoch` in `scripts/detection/run_artifact_detection.py`, `run_carey_detection.py` and `run_swr_detection.py` | `runs/batch.epoch_record(run, clean_up)`: `run` makes the epoch's record and writes its outputs; on an exception `clean_up` removes them and the record is the failure. `run_epoch_task` stays the logging wrapper around the epoch; `run_event_features.py`, `run_inventory_comparison.py` and `run_state_evidence.py` keep their own blocks (they add the provenance, a refusal reason, the CPU time or another memory key) |
 
 Not merged, because they are not the same job: `run_state_evidence.py`'s `reuse_reason` and `canonical_epochs` beside `runs/epoch_records.same_run` and `epochs_to_run` (the state-evidence runner reuses an epoch only under the same code commit, clean trees and decode files by path, size and `mtime_ns`, and gives the reason; `epoch_records` compares the settings and the inputs' SHA-256 and ignores the code; `canonical_epochs` lists the analyzed epochs with a decode file, which neither function does); `measure_event_gamma.py`'s `epochs_to_measure` beside `runs/per_epoch_run.epochs_to_measure` (the first gives each epoch its SWR-inventory record and its events, the second each epoch's decode digest from the event features run); `compare_regression_to_neurospatial.py`'s `make_data` beside `mgcv_data_sets.make_data` (other data: place fields; the script runs under neurospatial's interpreter, which does not install this package).
+
+## Small pieces of script logic in the package, 2026-12-06
+
+Computations and checks that sat in a script moved into the package unchanged (bodies identical; a
+script keeps its name, command line, printed lines and exit codes); the tests of each moved with it.
+
+| Old | New |
+|---|---|
+| `scripts/figures/generate_supp_figure01.py`: `detection_grid`, `check_summary_claims` | `analysis/detection/memoryless_sequence/sweep_statistics.py`: the same names |

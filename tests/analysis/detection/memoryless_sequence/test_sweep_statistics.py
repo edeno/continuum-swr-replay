@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -220,3 +222,34 @@ def test_position_by_speed_is_a_table_slowest_first():
 def test_position_by_speed_refuses_an_absent_or_incomplete_block(rows):
     with pytest.raises(ValueError, match="position_by_speed"):
         stats.sweep_position_by_speed(_by_speed(rows))
+
+
+# ---------------------------------------------------------------------------
+# The S1 figure's framing, checked against the committed sweep summary
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def committed_summary() -> pd.DataFrame:
+    """The committed sweep summary Supplementary Figure S1 reads."""
+    return pd.read_csv(
+        Path(__file__).resolve().parents[4]
+        / "paper/reported/inputs/detection/detection_sweep_summary.csv"
+    )
+
+
+def test_committed_sweep_summary_passes(committed_summary):
+    stats.check_summary_claims(committed_summary)
+
+
+def test_a_sliding_window_report_of_a_replay_held_still_is_refused(committed_summary):
+    held_still = (
+        (committed_summary["summary"] == "detection_rate_by_path_and_duration")
+        & (committed_summary["measure"] == "sliding_matches")
+        & (committed_summary["path_cm"] == 0.0)
+    )
+    assert held_still.sum() > 0
+    changed = committed_summary.copy()
+    changed.loc[held_still, "value"] = 0.1
+    with pytest.raises(RuntimeError, match="no replay held"):
+        stats.check_summary_claims(changed)
