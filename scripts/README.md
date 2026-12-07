@@ -17,9 +17,7 @@ is empty.
 
 **Importing a script changes no global state.** Logging, the matplotlib backend, the figure
 style and warning filters are set in `main()`, never at module level, and no script edits
-`sys.path` (`tests/repository/test_no_import_side_effects_in_scripts.py`). The mgcv comparisons
-(`checks/compare_*_to_mgcv.py`, `compare_interleaved_to_bam.py`) find their `Rscript` in
-`$CSR_MGCV_RSCRIPT`, else on `PATH`, or take `--rscript`.
+`sys.path` (`tests/repository/test_no_import_side_effects_in_scripts.py`).
 
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
@@ -162,6 +160,16 @@ A convenience over steps 1 to 5: it runs the table builders in dependency order.
 
 ## `checks/` — parity, audits, checks and doc writers
 Not on the path to a figure: it checks and audits the other steps and writes the generated documents.
+
+The mgcv comparisons (`compare_regression_to_mgcv.py`, `compare_interleaved_to_bam.py`,
+`compare_mpfc_series_to_mgcv.py`) run R through `find_rscript()`
+(`analysis/regression/validation/mgcv_data_sets.py`): the `Rscript` named by
+`$CSR_MGCV_RSCRIPT`, else the `Rscript` on `PATH`; `--rscript` overrides both. Each run
+records the R and mgcv versions in its output, as `r_version` and `mgcv_version`. The
+committed fixtures were made with `"R version 4.5.3 (2026-03-11)"` and mgcv `"1.9.4"`
+(for example `tests/analysis/regression/data/mgcv/poisson_one_smooth.json`; the `bam_*.json`
+files there and `tests/analysis/replay_models/mpfc/data/mgcv/mgcv_fits.json` record the same).
+
 - `check_data_availability.py` — tries to load each data component (position, spikes, LFP, events) of every session and epoch from the lab's database (read only) and writes which succeed to a CSV (`--output`, default `data_availability.csv` beside the script; `--animal`).
 - `compare_memoryless_to_reference.py` — the memoryless port beside an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic (`analysis/detection/memoryless_sequence/validation/matlab_reference.py`); writes `paper/reported/inputs/detection/reference_check_summary.csv`.
 - `check_fit_provenance.py` — which fitted artifacts under `models*/` are stale for the tables they read.
