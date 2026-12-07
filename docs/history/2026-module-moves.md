@@ -2427,3 +2427,23 @@ script keeps its name, command line, printed lines and exit codes); the tests of
 | `scripts/event_properties/measure_gamma_trigger_windows.py`: `measure`, `SIGNALS` | `analysis/event_properties/gamma_trigger_windows.py` (new; not `triggered_analysis.py`, which must stay free of `non_local_detector` and dask, `tests/repository/test_lazy_imports.py`): the same names; its tests are `tests/analysis/event_properties/test_gamma_trigger_windows.py` |
 | `scripts/tables/prepare_replay_content_data.py`: `populate_behavioral_context_cache`, `build_stop_table_scope`, `_refuse_to_clobber_complete_stop_table`, `_STOP_SPLIT_COLUMNS`, the guarded import `_DataJointError`, and the check of the stops' `n_selected_events` against the event rows inside `run_prepare_data` | `analysis/event_tables/table_runner.py`: `populate_behavioral_context_cache`, `build_stop_table_scope`, `refuse_to_clobber_complete_stop_table`, `_STOP_SPLIT_COLUMNS`, `DataJointError` (the script's session loop catches it too), and `check_selected_event_sum(event_table_all, stop_table_all)` (its body the block of `run_prepare_data`, which calls it); what the build validates, writes and refuses is unchanged |
 | `scripts/tables/write_regeneration_manifest.py`: `_require_one_swr_source`, `_release_files` | `analysis/event_definition/swr_source.require_one_swr_source` and `tables/io.release_files` (public names; the SWR-source check reads a release's files, which the script's file inventory also lists, so the lister went to the foundation both import); the two SWR-source tests are in `tests/analysis/event_definition/test_swr_source.py` |
+
+## The class-structure runner thinner, 2026-12-06
+
+`scripts/event_properties/measure_ripple_class_structure.py` keeps its two stages (`measure`,
+`analyze`), the reading of the analysis's inputs, the manifest and `main`. Its simulations, spot
+checks and figures moved into the package, each body unchanged; the files it writes, its figures,
+its printed lines and its command line are unchanged. Branch `thin-class-structure`.
+
+| Old | New |
+|---|---|
+| `measure_ripple_class_structure.SEED`, `SEPARATION_FACTORS`, `distribution_simulation`, `_matched_sample`, `step_simulation`, `_sim_row`, `spot_check_events` | `analysis/event_properties/class_or_continuum.py`, the same names |
+| the label-agreement table built inside `run_analyze` (`labels.csv`) | `class_or_continuum.label_agreement(events)`; the script writes and prints it |
+| `measure_ripple_class_structure.plot_distributions`, `plot_property` | `visualization/class_structure_panels.py` (new), the same names |
+| `measure_ripple_class_structure.plot_spot_checks` (split: it read decode frames while drawing) | the script's `read_spot_check_windows(spots)` (the reading) and `class_structure_panels.plot_spot_checks(spots, windows, path)` (the drawing); the four cases drawn are `class_or_continuum.SPOT_CHECK_TRACE_CASES` |
+
+Left in the script: `load_events` and `read_spot_check_windows`. Both read through
+`analysis.detector_comparison` (`schema.native_event_keys`, `inventory_run.decode_path`), and
+`event_properties` and `detector_comparison` may not import each other (the same rank in
+`tests/repository/test_import_layering.py`'s `event_packages_import_in_order`). `measure_epoch`
+and `run_measure` (the `measure` stage) are the driver.

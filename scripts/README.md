@@ -89,7 +89,7 @@ Each is over the events that start inside a well visit and the time inside one
 `cohort_selection.ANALYZED_SUBSET` in its manifest; `measure_content_along_arms.py`,
 `measure_content_place_rate.py` and the `measure` stage of
 `measure_ripple_class_structure.py` measure every event, and their readers select.
-- `measure_ripple_class_structure.py` — do SWR-coupled and non-SWR non-local events differ by kind or by degree of ripple power.
+- `measure_ripple_class_structure.py` — do SWR-coupled and non-SWR non-local events differ by kind or by degree of ripple power: the two stages, the reading of their inputs and the manifest; the tests, their simulations, the spot checks and the label agreement are `analysis/event_properties/class_or_continuum.py`'s, the diagnostic figures `visualization/class_structure_panels.py`'s.
 - `measure_brain_state_reference.py`, `measure_event_gamma.py`, `measure_event_start_and_rest_theta.py` — each epoch's running and rest reference levels, each event's gamma power, start distance and rest theta.
 - `measure_content_mass_along_arms.py` — each event's posterior mass at each place along the arms, the content of Figure 3's content along the arms (`analysis/event_properties/content_along_arms.py`), read by `analysis/event_properties/content_runs.py`.
 - `measure_event_speed.py` — each event's speed along the track, from its MAP positions and from its Continuous-state position distributions (`analysis/event_properties/event_speed.py`).
