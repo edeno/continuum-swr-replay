@@ -27,9 +27,6 @@ from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
     exclusion_label_columns,
 )
 from continuum_swr_replay.analysis.replay_models import series_form, series_readings
-from continuum_swr_replay.analysis.replay_models.visit_cohort import (
-    _in_active_exclusion,
-)
 from tests.support._swr_inventory_fixtures import (
     use_analysis_only_run,
     write_analysis_only_run,
@@ -118,23 +115,6 @@ def test_the_per_sample_selection_leaves_out_the_active_reasons(pinned):
     ) == [0, -1, -1, 0]
     with pytest.raises(TypeError):
         in_analyzed_visit_time(times, arrival, departure)  # type: ignore[call-arg]
-
-
-def test_a_rate_bin_touching_an_active_interval_is_left_out(pinned):
-    bins = pd.DataFrame(
-        {
-            **KEY,
-            "bin_start_s": [108.0, 109.9, 112.0, 113.0],
-            "bin_end_s": [109.0, 110.9, 113.0, 114.0],
-        }
-    )
-    assert _in_active_exclusion(bins, "bin_start_s", "bin_end_s", None).tolist() == [
-        False,
-        True,
-        True,  # touches the interval's end
-        False,
-    ]
-    assert not _in_active_exclusion(bins, "bin_start_s", "bin_end_s", ()).any()
 
 
 def test_the_series_setting_parses_and_keeps_the_settings_id_at_its_default():

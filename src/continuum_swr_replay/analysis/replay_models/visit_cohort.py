@@ -32,15 +32,21 @@ import pyarrow as pa
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+    excluded_intervals_by_session,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context_uncapped,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
+from continuum_swr_replay.analysis.event_definition.swr_source import (
+    swr_epoch_id_of_session,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     within_visit_time_cap,
 )
 from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
+from continuum_swr_replay.intervals import pad_intervals
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -309,12 +315,16 @@ def cohort_rows(
         the visit covariates are made before, so an event after the cap
         stays in every history and no visit's place in the session changes.
     active_exclusions : sequence of str, optional
-        The analysis exclusions whose bins leave the cohort, after the cap
-        (``analysis_exclusions.active_reasons``; None: the default set, the
-        run's ``VisitRateSettings.analysis_exclusions``): a bin whose
-        ``[bin_start_s, bin_end_s]`` touches an active reason's interval.
+        The active analysis exclusions (``analysis_exclusions.active_reasons``;
+        None: the default set, the run's
+        ``VisitRateSettings.analysis_exclusions``), applied as excluded time is
+        (:func:`_as_excluded_time`, one convention): their widened intervals are
+        cut out of the bins, and an event carrying one is not in the design
+        (no count, no history, no blocked exposure), so its start bin, when it
+        lies outside the interval, stays at risk with the event not counted.
         Applied only while a run of them is pinned; then ``counts`` also holds
-        ``bins_in_analysis_exclusion`` and ``events_in_analysis_exclusion``.
+        ``events_in_analysis_exclusion`` (the kind's events of the default set
+        left out).
 
     Returns
     -------
@@ -338,6 +348,10 @@ def cohort_rows(
         (``rate.fit.model_rows``).
     """
     _kind(kind)
+    labeled_counts = _labeled_counts(events, kind, active_exclusions)
+    events, excluded_intervals = _as_excluded_time(
+        stop_table, events, excluded_intervals, active_exclusions
+    )
     bins = visit_timebins(
         stop_table,
         events,
@@ -385,13 +399,7 @@ def cohort_rows(
     )
     counts |= bins_and_events(selected.loc[capped], "after_visit_time_cap")
     selected = selected.loc[~capped].reset_index(drop=True)
-    # the analysis exclusions, after the cap, while a run of them is pinned
-    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is not None:
-        excluded_bins = _in_active_exclusion(
-            selected, "bin_start_s", "bin_end_s", active_exclusions
-        )
-        counts |= bins_and_events(selected.loc[excluded_bins], "in_analysis_exclusion")
-        selected = selected.loc[~excluded_bins].reset_index(drop=True)
+    counts |= labeled_counts
     counts |= bins_and_events(selected, "selected")
     # bins whose at-risk time is in two pieces: history read at the first
     counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
@@ -434,6 +442,10 @@ def not_at_risk_starts(
         :func:`cohort_rows`' ``events_not_at_risk_in_default_set``.
     """
     _kind(kind)
+    labeled = _labeled_starts(events, kind, active_exclusions)
+    events, excluded_intervals = _as_excluded_time(
+        stop_table, events, excluded_intervals, active_exclusions
+    )
     bins = visit_timebins(
         stop_table,
         events,
@@ -453,22 +465,6 @@ def not_at_risk_starts(
     default = default["event_start_s"].to_numpy(dtype=float)
     near = np.abs(start[:, None] - default[None, :]) <= TIME_TOLERANCE_S
     late = default[capped & ~near.any(axis=0)]
-    labeled = np.empty(0, dtype=float)
-    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is not None:
-        analysis_exclusions.require_labels_when_pinned(events, "the events")
-        kind_events = select_visit_context_uncapped(
-            events[events["is_swr"] == EVENT_KINDS[kind]]
-        )
-        active = analysis_exclusions.carries_active(
-            kind_events[analysis_exclusions.LABEL_COLUMN], active_exclusions
-        )
-        labeled = kind_events["event_start_s"].to_numpy(dtype=float)[active]
-        listed = np.concatenate([start, late])
-        labeled = labeled[
-            ~(np.abs(labeled[:, None] - listed[None, :]) <= TIME_TOLERANCE_S).any(
-                axis=1
-            )
-        ]
     return pd.DataFrame(
         {
             "event_start_s": np.concatenate([start, late, labeled]),
@@ -490,28 +486,84 @@ def not_at_risk_starts(
     )
 
 
-def _in_active_exclusion(
-    table: pd.DataFrame,
-    start_column: str,
-    end_column: str,
-    active_exclusions: Sequence[str] | None,
-) -> np.ndarray:
-    """True for each row whose window touches an active analysis exclusion of
-    its epoch (``analysis_exclusions.exclusion_labels``)."""
-    if table.empty:
-        return np.zeros(0, dtype=bool)
-    epochs = event_epoch_ids(table)
-    exclusions = {
-        epoch_id: analysis_exclusions.epoch_exclusions(epoch_id)
-        for epoch_id in pd.unique(epochs)
-    }
-    labels = analysis_exclusions.with_exclusion_labels(
-        table[[*SESSION_COLUMNS, start_column, end_column]],
-        start_column,
-        end_column,
-        exclusions,
-        epochs,
-    )[analysis_exclusions.LABEL_COLUMN]
+def _active_labeled(events: pd.DataFrame, active_exclusions) -> np.ndarray:
+    """Which events carry an active analysis exclusion; none while no run is
+    pinned."""
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
+        return np.zeros(len(events), dtype=bool)
+    analysis_exclusions.require_labels_when_pinned(events, "the events")
     return np.asarray(
-        analysis_exclusions.carries_active(labels, active_exclusions), dtype=bool
+        analysis_exclusions.carries_active(
+            events[analysis_exclusions.LABEL_COLUMN], active_exclusions
+        ),
+        dtype=bool,
     )
+
+
+def _labeled_starts(events: pd.DataFrame, kind: str, active_exclusions) -> np.ndarray:
+    """The starts of the kind's events of the default set that carry an active
+    analysis exclusion."""
+    kind_events = select_visit_context_uncapped(
+        events[events["is_swr"] == EVENT_KINDS[kind]]
+    )
+    active = _active_labeled(kind_events, active_exclusions)
+    return kind_events["event_start_s"].to_numpy(dtype=float)[active]
+
+
+def _labeled_counts(events: pd.DataFrame, kind: str, active_exclusions) -> dict:
+    """``events_in_analysis_exclusion``: the kind's events of the default set
+    that carry an active reason (only while a run is pinned)."""
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
+        return {}
+    return {
+        "events_in_analysis_exclusion": int(
+            _labeled_starts(events, kind, active_exclusions).size
+        )
+    }
+
+
+def _as_excluded_time(
+    stop_table: pd.DataFrame,
+    events: pd.DataFrame,
+    excluded_intervals: pd.DataFrame | None,
+    active_exclusions,
+) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """The events and excluded time the rate design reads, with the active
+    analysis exclusions treated as excluded time is (one convention).
+
+    While a run is pinned: the events that carry an active reason leave
+    ``events`` (as an event the excluded-time rule drops is not in the event
+    table: no count, no history, no blocked exposure), and the active reasons'
+    widened intervals join the session's excluded time, so the bins are cut
+    there (as at excluded time). A start bin that lies outside the interval
+    stays at risk with the event not counted, exactly as at the edge of
+    excluded time. With no run pinned both are returned as given.
+    """
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
+        return events, excluded_intervals
+    if excluded_intervals is None:
+        excluded_intervals = excluded_intervals_by_session(stop_table)
+    keys = stop_table[list(SESSION_COLUMNS)].drop_duplicates()
+    parts = [excluded_intervals[[*SESSION_COLUMNS, "start_time", "end_time"]]]
+    chosen = analysis_exclusions.active_reasons(active_exclusions)
+    for key in keys.itertuples(index=False):
+        intervals = analysis_exclusions.epoch_exclusions(swr_epoch_id_of_session(*key))
+        intervals = intervals.loc[intervals["reason"].isin(chosen)]
+        parts.append(
+            intervals[["start_time", "end_time"]].assign(
+                **dict(zip(SESSION_COLUMNS, key, strict=True))
+            )[[*SESSION_COLUMNS, "start_time", "end_time"]]
+        )
+    combined = pd.concat(parts, ignore_index=True)
+    merged = []
+    for key, part in combined.groupby(list(SESSION_COLUMNS), sort=False):
+        whole = pad_intervals(part, 0.0)
+        merged.append(whole.assign(**dict(zip(SESSION_COLUMNS, key, strict=True))))
+    excluded = (
+        pd.concat(merged, ignore_index=True)[
+            [*SESSION_COLUMNS, "start_time", "end_time"]
+        ]
+        if merged
+        else combined
+    )
+    return events.loc[~_active_labeled(events, active_exclusions)], excluded
