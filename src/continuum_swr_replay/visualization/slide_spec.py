@@ -32,6 +32,7 @@ from matplotlib.text import Text
 from continuum_swr_replay.visualization.presentation_style import (
     contrast,
     is_line_marker,
+    text_contrast,
 )
 from continuum_swr_replay.visualization.publication_style import drawn_texts
 
@@ -174,7 +175,7 @@ def measure(fig: Figure, artists: Sequence[Artist], scale: float) -> dict[str, A
         "marker_min_pt": times(markers, min),
         "marker_max_pt": times(markers, max),
         "text_contrast_min": round(
-            min((contrast(t.get_color()) for t in texts), default=0), 2
+            min((text_contrast(t) for t in texts), default=0), 2
         ),
         "data_contrast_min": round(
             min((contrast(c) for c in data_colors), default=0), 2

@@ -180,3 +180,29 @@ def test_light_text_and_data_are_darkened_to_their_floors():
         assert thin.get_alpha() == 0.3
         """
     )
+
+
+def test_a_text_on_a_heatmaps_cell_keeps_its_color_and_is_measured_on_the_cell():
+    _run(
+        """
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from continuum_swr_replay.visualization.presentation_style import (
+            enforce_contrast, text_background, text_contrast,
+        )
+        fig, ax = plt.subplots()
+        ax.imshow([[0.0, 1.0]], cmap="gray", vmin=0, vmax=1)
+        dark = ax.text(0, 0, "0", color="white", ha="center", va="center")
+        light = ax.text(1, 0, "100", color="black", ha="center", va="center")
+        outside = ax.text(0.5, 1.2, "note", color="white", transform=ax.transAxes)
+        fig.draw_without_rendering()
+        assert text_background(dark)[:3] == (0.0, 0.0, 0.0)
+        assert text_background(light)[:3] == (1.0, 1.0, 1.0)
+        assert text_background(outside) is None
+        enforce_contrast(fig)
+        assert dark.get_color() == "white"  # not darkened against white
+        assert text_contrast(dark) == 21.0 and text_contrast(light) == 21.0
+        assert text_contrast(outside) < 4.5 or outside.get_color() != "white"
+        """
+    )

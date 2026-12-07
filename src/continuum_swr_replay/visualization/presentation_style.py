@@ -28,6 +28,7 @@ options, and nothing removes it.
 
 from __future__ import annotations
 
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -55,6 +56,8 @@ __all__ = [
     "enforce_contrast",
     "heading_place",
     "presentation_scale",
+    "text_background",
+    "text_contrast",
     "thicken_lines",
     "use_presentation_style",
 ]
@@ -261,9 +264,34 @@ def relative_luminance(color: Any) -> float:
     return float(linear @ [0.2126, 0.7152, 0.0722])
 
 
-def contrast(color: Any) -> float:
-    """WCAG 2 contrast ratio of ``color`` (blended over white) against white."""
-    return 1.05 / (relative_luminance(color) + 0.05)
+def contrast(color: Any, background: Any = "white") -> float:
+    """WCAG 2 contrast ratio of ``color`` (blended over white) against
+    ``background`` (white by default)."""
+    pair = sorted([relative_luminance(color), relative_luminance(background)])
+    return (pair[1] + 0.05) / (pair[0] + 0.05)
+
+
+def text_background(text: Text) -> tuple[float, float, float, float] | None:
+    """The color of the image cell under ``text``'s anchor when the text is
+    placed in its axes' data over an image (a heatmap's value, Supplementary
+    Figure S1b), else None: the text is on the white background."""
+    ax = text.axes
+    if ax is None or text.get_transform() is not ax.transData:
+        return None
+    x, y = ax.transData.transform(text.get_position())
+    for image in reversed(ax.images):
+        if not image.get_visible():
+            continue
+        event = SimpleNamespace(x=x, y=y, inaxes=ax)
+        value = image.get_cursor_data(event)  # type: ignore[arg-type]
+        if value is not None and np.ma.count(value):
+            return tuple(float(v) for v in image.to_rgba(value))  # type: ignore[return-value]
+    return None
+
+
+def text_contrast(text: Text) -> float:
+    """``text``'s contrast against what it is drawn on (:func:`text_background`)."""
+    return contrast(text.get_color(), text_background(text) or "white")
 
 
 def darkened(color: Any, target: float) -> tuple[float, float, float, float]:
@@ -297,15 +325,18 @@ def _data_lines(ax: Any) -> list[Line2D]:
 
 def enforce_contrast(fig: Figure) -> None:
     """Darken, along the same hue, every text and main data color of ``fig``
-    below its contrast floor against the white background: a text
-    :data:`TEXT_CONTRAST` (a gray text :data:`NEUTRAL_TEXT_CONTRAST`, so that
-    gray notes become dark gray); an opaque data line, marker, scatter or bar
-    :data:`DATA_CONTRAST`. A translucent line (an animal's thin line) keeps
-    its alpha unless, blended over white, it falls under
-    :data:`THIN_CONTRAST`, then its color is darkened until it passes. The
-    project's palette is not changed: only this figure's artists. Call it
-    once, after the figure is drawn, in presentation mode."""
+        below its contrast floor against the white background (a text on an image's
+    cell, a heatmap's value, keeps the color drawn for the cell): a text
+        :data:`TEXT_CONTRAST` (a gray text :data:`NEUTRAL_TEXT_CONTRAST`, so that
+        gray notes become dark gray); an opaque data line, marker, scatter or bar
+        :data:`DATA_CONTRAST`. A translucent line (an animal's thin line) keeps
+        its alpha unless, blended over white, it falls under
+        :data:`THIN_CONTRAST`, then its color is darkened until it passes. The
+        project's palette is not changed: only this figure's artists. Call it
+        once, after the figure is drawn, in presentation mode."""
     for text in fig.findobj(Text):
+        if text_background(text) is not None:
+            continue  # on an image's cell: its color was chosen for the cell
         if text.get_visible() and text.get_text().strip():
             color = text.get_color()
             target = NEUTRAL_TEXT_CONTRAST if _is_gray(color) else TEXT_CONTRAST
