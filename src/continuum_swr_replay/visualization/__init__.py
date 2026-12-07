@@ -122,19 +122,40 @@ Generate a movie of a replay event:
 
 """
 
-# Animation
-from .animation import make_non_local_movie
-from .plots import (
-    plot_graph_as_1D,
-    plot_ripple_consensus_trace_zscore,
-    plot_spike_times,
-)
+from __future__ import annotations
 
-__all__ = [
+import importlib
+from typing import TYPE_CHECKING
+
+# The exports are loaded lazily (PEP 562 ``__getattr__``), so importing a light
+# submodule such as ``palettes`` does not load the movie code
+# (``matplotlib.animation``, ``tqdm``) or the static plots (``xarray``).
+_LAZY_EXPORTS = {
     # Static plots
-    "plot_ripple_consensus_trace_zscore",
-    "plot_spike_times",
-    "plot_graph_as_1D",
+    "plot_ripple_consensus_trace_zscore": "continuum_swr_replay.visualization.plots",
+    "plot_spike_times": "continuum_swr_replay.visualization.plots",
+    "plot_graph_as_1D": "continuum_swr_replay.visualization.plots",
     # Animation
-    "make_non_local_movie",
-]
+    "make_non_local_movie": "continuum_swr_replay.visualization.animation",
+}
+
+__all__ = sorted(_LAZY_EXPORTS)
+
+
+def __getattr__(name: str) -> object:
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    module = importlib.import_module(target)
+    attr = getattr(module, name)
+    globals()[name] = attr
+    return attr
+
+
+if TYPE_CHECKING:  # pragma: no cover - types only
+    from .animation import make_non_local_movie  # noqa: F401
+    from .plots import (  # noqa: F401
+        plot_graph_as_1D,
+        plot_ripple_consensus_trace_zscore,
+        plot_spike_times,
+    )
