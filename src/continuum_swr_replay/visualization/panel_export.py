@@ -484,7 +484,8 @@ def _numbers_run_together(texts: Sequence[Any], renderer: Any) -> list[str]:
         for ax in text.figure.axes
         for t in (*ax.get_xticklabels(), *ax.get_yticklabels())
     }
-    ticks = [t for t in texts if id(t) in owner]
+    # a slanted label's box is not its letters' line (Figure 3d's)
+    ticks = [t for t in texts if id(t) in owner and t.get_rotation() % 180 == 0]
     boxes = [t.get_window_extent(renderer) for t in ticks]
     found = []
     for i, (a, box_a) in enumerate(zip(ticks, boxes, strict=True)):

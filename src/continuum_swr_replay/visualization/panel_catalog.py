@@ -290,6 +290,7 @@ PAGES: dict[str, CatalogPage] = {
                 "current-arm-odds-model",
                 "The model's odds of content on the current well's arm, and "
                 "the same odds by the time until leaving.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "d": _P(
                 "recently-visited-arms-odds-model",
@@ -333,6 +334,7 @@ PAGES: dict[str, CatalogPage] = {
                 "previous-event-arm-odds-model",
                 "The model's odds of content on the arm that held the previous "
                 "event's content, for a previous event of each kind.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "e": _P(
                 "heldout-gain-event-history-terms",
