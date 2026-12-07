@@ -56,7 +56,7 @@ import logging
 import re
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -742,7 +742,7 @@ class PanelExport:
                 }
             )
         if self.scale is not None:
-            rows += self._export_examples(fig, name, page, parts, every, record)
+            rows += self._export_examples(fig, name, page, parts, every, record, builds)
             written += [self.directory / row["file"] for row in rows[len(written) :]]
         fig.canvas.draw_idle()
         _write_manifest(self.directory, page.label, rows)
@@ -914,11 +914,13 @@ class PanelExport:
         parts: FigureParts,
         every: Sequence[Artist],
         record: Mapping[str, Any] | None,
+        builds: list[dict[str, Any]],
     ) -> list[dict[str, Any]]:
         """One file per example of a panel of examples
         (``panel_layout.PANEL_EXAMPLES``), each with the labels the paper
         shows once for the row made visible on it (:func:`shared_labels`),
-        checked alone for crowded texts (``publication_style.crowded_texts``)."""
+        checked alone for crowded texts (``publication_style.crowded_texts``), and
+        its build steps (its rows top to bottom) into ``builds``."""
         rows = []
         for letter, columns in PANEL_EXAMPLES.get(fig, {}).items():
             entry = page.panels[letter]
@@ -948,7 +950,11 @@ class PanelExport:
                         _, extra = self._save(
                             fig, name, column, every, drawn_box(column), file, None
                         )
-                        extra.pop("_render")
+                        render = extra.pop("_render")
+                        # an example's build: its rows top to bottom
+                        builds += self._save_builds(
+                            fig, column, every, file, replace(entry, build="rows"), render
+                        ) if entry.build != "off" else []  # fmt: skip
                     except PanelRefused as refusal:
                         self.refused.append({"file": file, "collisions": str(refusal)})
                         logging.warning(str(refusal))
