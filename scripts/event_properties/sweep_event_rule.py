@@ -49,12 +49,11 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_properties.rule_sweep import (
     RULE,
     SETTINGS,
+    check_rule_counts,
     epoch_sweep_counts,
-    rule_rows,
 )
 from continuum_swr_replay.paths import (
     EVENT_RULE_SWEEP_DIR,
@@ -91,36 +90,6 @@ def _epoch(job: tuple[str, str]) -> pd.DataFrame:
     counts.insert(0, "animal", str(animal))
     counts.insert(0, "epoch_id", identifier)
     return counts
-
-
-def check_rule_counts(counts: pd.DataFrame, events: pd.DataFrame) -> None:
-    """Refuse counts whose events at the rule's settings are not the canonical
-    table's, epoch by epoch (the events that start inside a well visit, and
-    those with no SWR).
-
-    Raises
-    ------
-    ValueError
-        If an epoch's counts differ.
-    """
-    rule = rule_rows(counts, "probability_threshold").set_index("epoch_id")[
-        ["n_events", "n_no_swr"]
-    ]
-    epochs = event_epoch_ids(events)
-    table = pd.DataFrame(
-        {
-            "n_events": events.groupby(epochs.to_numpy()).size(),
-            "n_no_swr": (~events["is_swr"].astype(bool))
-            .groupby(epochs.to_numpy())
-            .sum(),
-        }
-    ).reindex(rule.index, fill_value=0)
-    differ = rule.index[(rule != table).any(axis=1)]
-    if len(differ):
-        raise ValueError(
-            f"at the rule's settings, {len(differ)} epochs' counts are not the "
-            f"canonical event table's: {list(differ[:5])}"
-        )
 
 
 def main(argv: Sequence[str] | None = None) -> None:

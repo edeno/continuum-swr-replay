@@ -374,7 +374,7 @@ The share of events with no SWR among the events whose content is resolved.
 
 How the count of non-local events and the share with no SWR depend on the event rule's settings: a sensitivity check, not a change to the events.
 
-`detect_classified_events`, `epoch_sweep_counts`, `rule_rows`, `sweep_statistics`, `criterion_agreement`
+`detect_classified_events`, `epoch_sweep_counts`, `rule_rows`, `check_rule_counts`, `sweep_statistics`, `criterion_agreement`
 
 ### `src/continuum_swr_replay/analysis/event_properties/start_and_rest_theta.py`
 
@@ -1148,7 +1148,7 @@ Store each epoch's signal windows around event starts and No-Spike starts.
 
 Count the non-local events, and those with no SWR, at other settings of the event rule.
 
-`check_rule_counts`, `main`
+`main`
 
 ### `scripts/workflows/run_refits.py`
 
