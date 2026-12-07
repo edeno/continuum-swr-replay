@@ -1353,7 +1353,7 @@ def _independent_shares_day() -> mpfc_design.PreparedDay:
     are parts of one whole (with the reference class they sum to 1, as on a
     real day), so together they explain ``cur`` beyond ``MAX_EXPLAINED``;
     drawn apart they are the independent weights this test is about."""
-    day = _planted_day(31, lambda d: 0.0, n_cells=2)
+    day = md.planted_day(31, lambda d: 0.0, n_cells=2)
     events = {}
     for k, (name, frame) in enumerate(day.events.items()):
         if "cur" in frame:
