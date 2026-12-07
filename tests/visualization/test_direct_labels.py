@@ -8,8 +8,10 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import pytest
+from matplotlib.colors import to_rgba
 
 from continuum_swr_replay.visualization.direct_labels import (
+    Group,
     broken,
     groups_of,
     label_groups,
@@ -82,3 +84,13 @@ def test_a_name_in_breaks_is_shown_on_two_lines(two_lines):
     labels = label_groups([ax], groups_of(legend), breaks=("No SWR",))
     assert "No\nSWR" in [label.get_text() for label in labels]
     assert broken("SWR without a non-local event") == "SWR without a\nnon-local event"
+
+
+def test_a_label_at_a_line_of_no_width_gets_a_solid_sample():
+    fig, ax = plt.subplots()
+    ax.stairs([1, 3, 2], [0, 1, 2, 3], color="#882255", lw=2)
+    ax.plot([0, 3], [0, 3], color="#882255", lw=0)  # an invisible helper line
+    label_groups([ax], [Group("No SWR", to_rgba("#882255"), "-")], marks=True)
+    (mark,) = [line for line in ax.lines if str(line.get_gid()).endswith("|mark")]
+    assert mark.get_linewidth() > 0 and mark.get_linestyle() == "-"
+    plt.close(fig)

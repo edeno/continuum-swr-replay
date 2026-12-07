@@ -296,13 +296,16 @@ def _name_of(label: Annotation) -> str:
 
 def _sample(ax: Axes, group: Group, at_line: bool) -> Line2D | None:
     """What ``group``'s sample mark copies: the line whose end
-    :func:`_anchor` placed its label at, or, beside markers, bars or an area,
-    a solid line of the group's color at the paper's data width; None for a
-    neutral group not at a line."""
+    :func:`_anchor` placed its label at, or, beside markers, bars or an area
+    or at a line of no width, a solid line of the group's color at the paper's
+    data width; None for a neutral group not at a drawn line."""
+    solid = (
+        None
+        if group.color is None
+        else Line2D([], [], color=group.color, linewidth=rcParams["lines.linewidth"])
+    )
     if not at_line:
-        if group.color is None:
-            return None
-        return Line2D([], [], color=group.color, linewidth=rcParams["lines.linewidth"])
+        return solid
     lines = [
         line
         for line in ax.lines
@@ -317,7 +320,9 @@ def _sample(ax: Axes, group: Group, at_line: bool) -> Line2D | None:
             line for line in lines if _same(to_rgba(line.get_color()), group.shade)
         ]
         lines = exact or lines
-    return max(lines, key=lambda line: line.get_linewidth()) if lines else None
+    line = max(lines, key=lambda line: line.get_linewidth()) if lines else None
+    # a line of no width (a histogram's outline is its patch's): the solid line
+    return line if line is not None and line.get_linewidth() > 0 else solid
 
 
 def _add_mark(label: Annotation, line: Line2D, size: float) -> None:
