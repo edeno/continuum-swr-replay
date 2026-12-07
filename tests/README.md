@@ -131,7 +131,6 @@ tests/
 ├── scripts/                 # tests that mirror scripts/
 ├── integration/             # whole-runner and pipeline tests (marker: integration)
 ├── property/                # hypothesis-based invariants
-├── baselines/               # figure-baseline manifest (see its README)
 └── benchmarks/              # microbenchmarks (run manually)
 ```
 

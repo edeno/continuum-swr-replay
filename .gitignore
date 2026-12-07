@@ -187,10 +187,6 @@ test_outputs/
 # Processed data (large files, regenerated from decoding)
 Processed-Data/
 
-# Baseline figures (PDFs are large, generated artifacts)
-tests/baselines/**/*.pdf
-tests/baselines/**/*.log
-
 # Dask scratch space
 .local_scratch/
 
