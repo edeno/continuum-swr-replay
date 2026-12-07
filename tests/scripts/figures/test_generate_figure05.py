@@ -250,7 +250,8 @@ def test_main_records_the_content_run_it_read(
     assert (tmp_path / "out" / "figure05.png").is_file()
     record = json.loads((tmp_path / "out" / "figure05.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure05.py"
-    assert record["content_series_run"] == run.name
-    assert set(record["tables"]) == set(figure.TABLES)
-    assert set(record["rates"]["tables"]) == set(figure.RATE_TABLES)
-    assert record["heldout"]["settings"] == "settings"
+    assert record["details"]["content_series_run"] == run.name
+    assert record["details"]["heldout"]["settings"] == "settings"
+    read = {entry["path"].rsplit("/", 1)[1] for entry in record["inputs"]}
+    names = {*figure.TABLES, *figure.RATE_TABLES, "gains", "gain_summary"}
+    assert read == {f"{name}.parquet" for name in names}

@@ -43,10 +43,15 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     coverage_refusal,
     files_by_epoch,
 )
-from continuum_swr_replay.paths import repository_root
+from continuum_swr_replay.paths import (
+    PROCESSED_DATA_DIR_ENV,
+    processed_data_dir,
+    repository_root,
+)
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 __all__ = [
+    "DATA_ROOT_MARK",
     "analyzed_decodes",
     "analyzed_run_epochs",
     "array_sha256",
@@ -93,23 +98,45 @@ def files_sha256(paths: Iterable[str | Path]) -> str:
     return digest.hexdigest()
 
 
+DATA_ROOT_MARK = f"${PROCESSED_DATA_DIR_ENV}"
+"""How a shown path starts when it lies under the data root
+(``paths.processed_data_dir``) and not under the folder it is shown from: the
+rest of the path is relative to the data root."""
+
+
 def rel(path: Path) -> str:
-    """``path`` relative to the repository when it is under it: how a builder
-    names an input in a value's ``source``."""
-    root = repository_root()
-    return str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
+    """``path`` as a builder names an input in a value's ``source``, and as a
+    figure's record and a stale input's reason name it: relative to the
+    repository when it is under it, else relative to the data root after
+    :data:`DATA_ROOT_MARK` (``$CSR_PROCESSED_DATA_DIR/...``) when it is under
+    that (:func:`_shown`)."""
+    return _shown(Path(path), repository_root())
 
 
-def _shown(path: Path, root: Path) -> str:
+def _relative(path: Path, root: Path) -> str | None:
     """``path`` relative to ``root`` when it is under it, before or after
-    symlinks are followed (a worktree's ``Processed-Data`` is often a link)."""
+    symlinks are followed (a worktree's ``Processed-Data`` is often a link);
+    else None."""
     for candidate, base in (
         (path.absolute(), root.absolute()),
         (path.resolve(), root.resolve()),
     ):
         if candidate.is_relative_to(base):
             return str(candidate.relative_to(base))
-    return str(path)
+    return None
+
+
+def _shown(path: Path, root: Path) -> str:
+    """``path`` relative to ``root`` when it is under it; else relative to the
+    data root after :data:`DATA_ROOT_MARK` when it is under that; else as
+    given."""
+    shown = _relative(path, root)
+    if shown is not None:
+        return shown
+    data = _relative(path, processed_data_dir())
+    if data is None:
+        return str(path)
+    return DATA_ROOT_MARK if data == "." else f"{DATA_ROOT_MARK}/{data}"
 
 
 def file_record(path: Path, root: Path) -> dict[str, Any]:

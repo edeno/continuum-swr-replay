@@ -253,7 +253,12 @@ def test_the_inputs_count_each_kind_in_the_event_table():
 
 def _read(reading=None):
     """Made-up content inputs as ``read_content_inputs`` returns them."""
-    return _content() | {"record": {"event_table": {"path": "event_table.parquet"}}}
+    return _content() | {
+        "record": {
+            "inputs": [{"path": "event_table.parquet", "sha256": "s"}],
+            "details": {"track_epoch": "x_HPC"},
+        }
+    }
 
 
 def _stub_inputs(figure, monkeypatch):
@@ -268,10 +273,14 @@ def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure03.png").is_file()
     record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
+    assert record["figure"] == "figure03"
     assert record["produced_by"] == "scripts/figures/generate_figure03.py"
-    assert record["event_table"] == {"path": "event_table.parquet"}
-    assert record["event_speed"] == "event_speed"
-    assert "git_commit" in record and "draft" not in record
+    event_table, event_speed = record["inputs"]
+    assert event_table == {"path": "event_table.parquet", "sha256": "s"}
+    assert event_speed["path"].endswith("event_speed")
+    assert "manifest_sha256" in event_speed
+    assert record["details"] == {"track_epoch": "x_HPC"}
+    assert "git_commit" in record and record["draft"] is False
 
 
 # --- --draft: the event inputs made before the table rebuild ------------------
@@ -358,13 +367,11 @@ def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
     kept = events[event_epoch_ids(events).isin(analyzed).to_numpy()]
     assert sorted(inputs["events"]["event_id"]) == sorted(kept["event_id"])
     assert len(kept) < len(events)
-    record = {}
-    reading.finish(plt.figure(), record)
-    assert record == {
-        "draft": "Draft: event inputs made before the table rebuild "
+    assert reading.stale_reasons == []
+    assert reading.details() == {
+        "draft_note": "Draft: event inputs made before the table rebuild "
         "(the 7 analyzed epochs)",
         "epochs_read": analyzed,
-        "stale": [],
     }
     plt.close("all")
 
@@ -493,8 +500,9 @@ def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
     assert fig.get_tightbbox().y0 * fig.dpi <= box.y0 + 1
     check_full_width(fig)
     record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
-    assert record["draft"] == draft_note(1)
-    assert record["epochs_read"] == ["x_HPC"]
+    assert record["draft"] is True and record["stale"] == []
+    assert record["details"]["draft_note"] == draft_note(1)
+    assert record["details"]["epochs_read"] == ["x_HPC"]
     plt.close(fig)
 
 

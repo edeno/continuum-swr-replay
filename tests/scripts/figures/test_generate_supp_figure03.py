@@ -69,7 +69,7 @@ def _inputs(figure) -> dict:
         "examples": {},
         "gamma_levels": levels,
         "events_by_kind": COUNTS,
-        "record": {"inputs": {"event_table": {"path": "t", "sha256": "s"}}},
+        "record": {"inputs": [{"path": "t", "sha256": "s"}], "details": {}},
     }
     return inputs
 
@@ -144,11 +144,12 @@ def test_main_saves_the_record_and_a_draft_its_mark(figure, monkeypatch, tmp_pat
     figure.main(["--output-dir", str(tmp_path), "--draft"])
     record = json.loads((tmp_path / "supp_figure03.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_supp_figure03.py"
-    assert record["git_commit"] and record["inputs"]["event_table"]["sha256"] == "s"
-    assert record["draft"] == draft_note(1)
-    assert record["epochs_read"] == ["e_HPC"] and record["stale"] == []
+    assert record["git_commit"] and record["inputs"] == [{"path": "t", "sha256": "s"}]
+    assert record["draft"] is True and record["stale"] == []
+    assert record["details"]["draft_note"] == draft_note(1)
+    assert record["details"]["epochs_read"] == ["e_HPC"]
     fig = figure.generate_figure(_inputs(figure))
-    draft_inputs.DraftReading(True).finish(fig, {})
+    draft_inputs.DraftReading(True).finish(fig)
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
     renderer = fig.canvas.get_renderer()
     lowest = min(ax.get_tightbbox(renderer).y0 for ax in fig.axes)

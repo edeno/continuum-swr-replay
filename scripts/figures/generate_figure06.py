@@ -65,7 +65,7 @@ tables from ``--rates-dir``, by default the content run's). The figure refuses
 a run that was not read whole, or a summary that is not over every animal
 drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read
-(``figure06.provenance.json``). The rate's reward history and its drift over
+(``figure06.provenance.json``, ``figure_utilities.figure_record``). The rate's reward history and its drift over
 the session are the supplement S4's.
 
 Usage
@@ -97,22 +97,22 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     read_rate_heldout,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    figure_record,
-    heldout_files_record,
-    heldout_record,
-    rates_record,
+    heldout_paths,
     read_heldout,
     read_summaries,
     series_run,
-    summaries_record,
+    summary_paths,
 )
-from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization.content_series_panels import (
     draw_heldout_entries,
     draw_kinds_over_cells,
     name_time_once,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_checked
+from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
+    save_checked,
+)
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
@@ -388,14 +388,30 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = generate_figure(
         *read_inputs(rate_run, content_run, rates_dir, rate_heldout, content_heldout)
     )
-    record = figure_record(rate_run, RATE_TABLES, produced_by(__file__))
-    record["content_series_run"] = content_run.name
-    record["content_tables"] = summaries_record(content_run, CONTENT_TABLES)
-    record["content_rates"] = rates_record(
-        args.rates_dir, content_run, CONTENT_RATE_TABLES
+    record = figure_record(
+        "figure06",
+        __file__,
+        [
+            *summary_paths(rate_run, RATE_TABLES, require_provenance=True),
+            *summary_paths(content_run, CONTENT_TABLES),
+            *summary_paths(rates_dir, CONTENT_RATE_TABLES),
+            *heldout_paths(rate_heldout, ["scores"], require_provenance=True),
+            *heldout_paths(content_heldout, ["gains", "gain_summary"]),
+        ],
+        details={
+            "rate_series_run": rate_run.name,
+            "content_series_run": content_run.name,
+            "content_rates": rel(rates_dir),
+            "heldout": {
+                "run": rate_heldout.parents[1].name,
+                "settings": rate_heldout.name,
+            },
+            "content_heldout": {
+                "run": content_heldout.parents[1].name,
+                "settings": content_heldout.name,
+            },
+        },
     )
-    record["heldout"] = heldout_record(rate_heldout)
-    record["content_heldout"] = heldout_files_record(content_heldout)
     save_checked(fig, "figure06", args.output_dir, record)
     plt.close(fig)
 

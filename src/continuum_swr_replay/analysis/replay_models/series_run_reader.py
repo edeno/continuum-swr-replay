@@ -17,9 +17,8 @@ them). The pinned held-out stage of each family is
 ``paths.series_heldout_dir``; a run named on the command line has its one
 stage (:func:`only_heldout_dir`; :func:`series_run` gives a figure both).
 
-What a figure read is recorded beside it (:func:`figure_record`,
-:func:`summaries_record`, :func:`rates_record`, :func:`heldout_record`,
-:func:`heldout_files_record`). Nothing here draws: the figures' standards are
+The files a figure read, for its record (``figure_utilities.figure_record``),
+are :func:`summary_paths` and :func:`heldout_paths`. Nothing here draws: the figures' standards are
 ``visualization/series_figure_standards.py``.
 """
 
@@ -39,8 +38,6 @@ from continuum_swr_replay.paths import (
     series_heldout_dir,
 )
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
-from continuum_swr_replay.runs.io import sha256_file
-from continuum_swr_replay.runs.provenance import described_commit
 
 __all__ = [
     "BY_ANIMAL",
@@ -50,16 +47,13 @@ __all__ = [
     "SUMMARIES",
     "check_complete",
     "check_same_fits",
-    "figure_record",
-    "heldout_files_record",
-    "heldout_record",
+    "heldout_paths",
     "only_heldout_dir",
-    "rates_record",
     "read_heldout",
     "read_heldout_scores",
     "read_summaries",
     "series_run",
-    "summaries_record",
+    "summary_paths",
 ]
 
 
@@ -233,76 +227,33 @@ def check_complete(table: pd.DataFrame, name: str) -> None:
             )
 
 
-def figure_record(
-    run_dir: Path,
-    names: Iterable[str],
-    produced_by: str,
-    run_key: str = "rate_series_run",
-) -> dict:
-    """What a figure read, to save beside it: the script, the commit it ran
-    at, the run and, for each summary table, its sha256 and the commit its
-    summary step ran at (:func:`summaries_record`).
-
-    Parameters
-    ----------
-    run_dir : Path
-    names : iterable of str
-        The tables :func:`read_summaries` read.
-    produced_by : str
-        The script (``runs.provenance.produced_by``).
-    run_key : str
-        The key of the run folder's name (``content_series_run`` for a
-        content series run).
-
-    Returns
-    -------
-    dict
-        ``produced_by``, ``git_commit``, ``run_key`` (the run folder's name)
-        and ``tables``.
-    """
-    return {
-        "produced_by": produced_by,
-        "git_commit": described_commit(),
-        run_key: Path(run_dir).name,
-        "tables": summaries_record(run_dir, tuple(names), require_provenance=True),
-    }
-
-
-def summaries_record(
+def summary_paths(
     folder: Path, names: Sequence[str], require_provenance: bool = False
-) -> dict:
-    """Each summary table's sha256 (``<folder>/summaries/<name>.parquet``),
-    and the commit its summary step ran at where it has a provenance sidecar
-    (None where it has none: tables made outside a run's stages).
+) -> list[Path]:
+    """The summary tables ``names`` of ``folder``
+    (``<folder>/summaries/<name>.parquet``), for a figure's record
+    (``figure_utilities.figure_record``, which records each one's sha256 and
+    the commit its summary step ran at).
 
     Raises
     ------
     FileNotFoundError
-        If ``require_provenance`` and a table has no sidecar: a run's own
-        summary table is written by a stage, with one.
+        If ``require_provenance`` and a table has no provenance sidecar: a
+        run's own summary table is written by a stage, with one.
     """
-    out = {}
-    for name in names:
-        path = Path(folder) / SUMMARIES / f"{name}.parquet"
-        sidecar = fit_provenance_path(path)
-        out[name] = {
-            "sha256": sha256_file(path),
-            "git_hash": json.loads(sidecar.read_text())["git_hash"]
-            if require_provenance or sidecar.exists()
-            else None,
-        }
-    return out
+    paths = [Path(folder) / SUMMARIES / f"{name}.parquet" for name in names]
+    if require_provenance:
+        _require_sidecars(paths)
+    return paths
 
 
-def rates_record(rates_dir: Path | None, run_dir: Path, names: Sequence[str]) -> dict:
-    """What a figure read of a ``rates`` stage: its folder (``rates_dir``
-    as given, or the run folder's name where it is None: the run's own
-    stage) and its tables (:func:`summaries_record`)."""
-    folder = rates_dir or run_dir
-    return {
-        "folder": str(rates_dir) if rates_dir else Path(run_dir).name,
-        "tables": summaries_record(folder, names),
-    }
+def _require_sidecars(paths: Sequence[Path]) -> None:
+    """Refuse a table without its provenance sidecar."""
+    for path in paths:
+        if not fit_provenance_path(path).exists():
+            raise FileNotFoundError(
+                f"{path} has no provenance sidecar ({fit_provenance_path(path).name})"
+            )
 
 
 #: The tables of the held-out gains (``rate.comparison.heldout_tables``,
@@ -310,18 +261,17 @@ def rates_record(rates_dir: Path | None, run_dir: Path, names: Sequence[str]) ->
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 
 
-def heldout_record(heldout: Path) -> dict:
-    """What a figure read of a held-out stage: its run, its settings and its
-    scores' sha256 and commit."""
-    scores = Path(heldout) / "summary" / "scores.parquet"
-    return {
-        "run": Path(heldout).parents[1].name,
-        "settings": Path(heldout).name,
-        "scores": {
-            "sha256": sha256_file(scores),
-            "git_hash": json.loads(fit_provenance_path(scores).read_text())["git_hash"],
-        },
-    }
+def heldout_paths(
+    heldout: Path, names: Sequence[str], require_provenance: bool = False
+) -> list[Path]:
+    """The held-out stage ``heldout``'s summary files ``names``
+    (``<heldout>/summary/<name>.parquet``: ``scores`` for the rate family,
+    ``gains`` and ``gain_summary`` for the content family), for a figure's
+    record; with ``require_provenance`` each must have its sidecar."""
+    paths = [Path(heldout) / "summary" / f"{name}.parquet" for name in names]
+    if require_provenance:
+        _require_sidecars(paths)
+    return paths
 
 
 def read_heldout(heldout: Path) -> dict[str, pd.DataFrame]:
@@ -333,20 +283,6 @@ def read_heldout(heldout: Path) -> dict[str, pd.DataFrame]:
     return {
         HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
         HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
-    }
-
-
-def heldout_files_record(heldout: Path) -> dict:
-    """What a figure read of the held-out stage ``heldout``
-    (:func:`read_heldout`): its settings folder and its two summary files'
-    sha256."""
-    folder = Path(heldout)
-    return {
-        "settings": folder.name,
-        **{
-            name: sha256_file(folder / "summary" / f"{name}.parquet")
-            for name in ("gains", "gain_summary")
-        },
     }
 
 

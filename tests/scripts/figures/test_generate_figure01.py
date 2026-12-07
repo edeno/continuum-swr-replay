@@ -63,5 +63,6 @@ class TestFigure:
         record = json.loads((tmp_path / "figure01.provenance.json").read_text())
         assert record["produced_by"] == "scripts/figures/generate_figure01.py"
         assert record["git_commit"]
-        assert record["simulation"] == {"n_neurons": 30, "seed": 0}
+        assert record["inputs"] == [] and record["draft"] is False
+        assert record["details"] == {"simulation": {"n_neurons": 30, "seed": 0}}
         assert (tmp_path / "figure01.pdf").exists()

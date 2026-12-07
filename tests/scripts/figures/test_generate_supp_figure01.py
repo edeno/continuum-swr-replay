@@ -105,7 +105,7 @@ class TestFigure:
         )
         assert record["produced_by"] == "scripts/figures/generate_supp_figure01.py"
         assert record["git_commit"]
-        simulation = record["simulation"]
+        simulation = record["details"]["simulation"]
         assert simulation["n_neurons"] == figure.N_NEURONS
         assert simulation["seed"] == 0
         assert simulation["shuffle_seed"] == figure.SHUFFLE_RUN_SEED
@@ -113,8 +113,10 @@ class TestFigure:
             simulation["sliding_window"]["window_duration_s"]
             == figure.CONFIG.window_duration_s
         )
-        assert record["sweep_summary"] == {
-            "path": figure.SUMMARY_PATH.name,
-            "sha256": sha256_file(REPO / figure.SUMMARY_PATH),
-        }
+        assert record["inputs"] == [
+            {
+                "path": str(figure.SUMMARY_PATH),
+                "sha256": sha256_file(REPO / figure.SUMMARY_PATH),
+            }
+        ]
         assert numbers.exists() and (tmp_path / "out" / "supp_figure01.pdf").exists()

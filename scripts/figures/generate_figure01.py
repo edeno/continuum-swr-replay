@@ -25,8 +25,9 @@ chooses what to show of it and draws it.
 
 The figure is saved at the journal's full width (17.2 to 17.4 cm;
 ``panel_layout.fit_full_width``, ``publication_style.check_full_width``), as
-every paper figure is, and beside it ``figure01.provenance.json``: the commit
-it was drawn at and the simulated run's settings (:data:`SIMULATION`).
+every paper figure is, and beside it ``figure01.provenance.json``
+(``figure_utilities.figure_record``): the commit it was drawn at and, in its
+details, the simulated run's settings (:data:`SIMULATION`).
 
 Usage:
     python scripts/figures/generate_figure01.py
@@ -58,11 +59,11 @@ from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
-from continuum_swr_replay.runs.io import write_json
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
     save_figure,
     set_figure_defaults,
+    write_figure_record,
 )
 from continuum_swr_replay.visualization.palettes import (
     COLORS,
@@ -1023,24 +1024,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    # the commit is read before the figure's own files are overwritten
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
-        "simulation": SIMULATION,
-    }
     print("Simulating and decoding (EM)...")
     fig = generate_figure(simulate_and_decode(**SIMULATION))
+    # the commit is read before the figure's own files are overwritten
+    record = figure_record("figure01", __file__, [], details={"simulation": SIMULATION})
 
     print(f"Saving to {args.output_dir}...")
     check_full_width(fig)
     save_figure(fig, "figure01", base_dir=args.output_dir, dpi=args.dpi)
-    write_json(
-        args.output_dir / "figure01.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    write_figure_record(record, args.output_dir)
 
     if args.show:
         plt.show()

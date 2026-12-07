@@ -130,7 +130,9 @@ Figure 4d's model cell and 4h to j before), drawn by
         animals with its interval, read from the run's held-out stage.
 
 The figure saves beside itself what it read
-(``supp_figure04.provenance.json``; the third page's under ``page3``). With ``--run-dir`` it is drawn from that
+(``supp_figure04.provenance.json``, ``figure_utilities.figure_record``; the
+third page's tables are among its inputs, and named under ``page3`` in its
+details). With ``--run-dir`` it is drawn from that
 run and its one held-out stage, as Figures 4 and 6 are.
 
 Usage
@@ -140,7 +142,6 @@ Usage
 """
 
 import argparse
-import json
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -163,16 +164,12 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    figure_record,
-    heldout_record,
-    rates_record,
+    heldout_paths,
     read_summaries,
     series_run,
-    summaries_record,
+    summary_paths,
 )
-from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
-from continuum_swr_replay.runs.io import sha256_file, write_json
-from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.covariate_stretch import (
@@ -293,9 +290,12 @@ def read_inputs(run_dir: Path, heldout: Path) -> dict[str, pd.DataFrame]:
     return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
 
 
-def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
-    """The animal's behavior over the stretch's time window, and a record of
-    what was read.
+def read_behavior(
+    stretch: diagram.Stretch,
+) -> tuple[diagram.Behavior, dict, list[Path]]:
+    """The animal's behavior over the stretch's time window, a record of the
+    window and the DIO events read, and the two decode files read (the
+    figure's inputs).
 
     The position (``linear_position``, cm), speed (``head_speed``, cm/s),
     the session's head in the room (``head_position_x``, ``head_position_y``),
@@ -319,7 +319,7 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     from continuum_swr_replay.data_loaders.events import load_dios
     from continuum_swr_replay.data_loaders.trials import get_poke_in_poke_out_times
 
-    _, nwb_file_name, frame, environment, record = read_decode_frame(stretch)
+    files, nwb_file_name, frame, environment, record = read_decode_frame(stretch)
     lo, hi = record["window_s"]
     position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
     decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
@@ -345,7 +345,7 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
         "n_pokes": len(behavior.pokes),
         "n_pumps": len(behavior.pumps),
     }
-    return behavior, record
+    return behavior, record, [files.data_over_time, files.environment]
 
 
 def draw_diagram(
@@ -696,47 +696,50 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     run_dir, heldout = series_run("rate", args.run_dir)
     stretch, cohorts = read_stretch(run_dir)
-    behavior, behavior_record = read_behavior(stretch)
+    behavior, behavior_record, decode_files = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)
-    fig = generate_figure(tables, stretch, behavior)
-    save_checked(fig, "supp_figure04", args.output_dir)
+    page3_tables = read_page3_inputs(run_dir, heldout)
+    rates_dir = args.rates_dir or run_dir
+    raster_tables = read_summaries(rates_dir, RASTER_TABLES)
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     read = (*TABLES, *([uncertainty] if uncertainty in tables else []))
-    record = figure_record(run_dir, read, produced_by(__file__))
-    record["heldout"] = heldout_record(heldout) | {
-        "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"]))
-    }
-    record["stretch"] = stretch.record()
-    record["behavior"] = behavior_record
-    record["cohorts"] = {
-        path.name: {
-            "sha256": sha256_file(path),
-            "git_hash": json.loads(fit_provenance_path(path).read_text())["git_hash"],
-        }
-        for path in cohorts
-    }
-    page3_tables = read_page3_inputs(run_dir, heldout)
+    # the commit is read before the figure's own files are overwritten
+    record = figure_utilities.figure_record(
+        "supp_figure04",
+        __file__,
+        [
+            *summary_paths(run_dir, read, require_provenance=True),
+            *summary_paths(run_dir, [n for n in PAGE3_TABLES if n not in read]),
+            *summary_paths(rates_dir, RASTER_TABLES),
+            *heldout_paths(heldout, ["scores"], require_provenance=True),
+            *decode_files,
+            *cohorts,
+        ],
+        details={
+            "rate_series_run": run_dir.name,
+            "rates": rel(rates_dir),
+            "heldout": {
+                "run": heldout.parents[1].name,
+                "settings": heldout.name,
+                "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"])),
+            },
+            "stretch": stretch.record(),
+            "behavior": behavior_record,
+            "page3": {
+                "tables": list(PAGE3_TABLES),
+                "comparisons": sorted(set(page3_tables[HELDOUT_GAINS]["comparison"])),
+            },
+        },
+    )
+    fig = generate_figure(tables, stretch, behavior)
+    save_checked(fig, "supp_figure04", args.output_dir)
     page3 = generate_page3_figure(page3_tables)
     save_checked(page3, "supp_figure04_page3", args.output_dir)
     plt.close(page3)
-    # each table hashed once: the first page's record holds some of the third's
-    hashed = record["tables"]
-    unhashed = summaries_record(run_dir, [n for n in PAGE3_TABLES if n not in hashed])
-    record["page3"] = {
-        "tables": {name: hashed.get(name) or unhashed[name] for name in PAGE3_TABLES},
-        "comparisons": sorted(set(page3_tables[HELDOUT_GAINS]["comparison"])),
-    }
-    rates_dir = args.rates_dir or run_dir
-    page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
+    page2 = generate_raster_figure(raster_tables)
     save_checked(page2, "supp_figure04_page2", args.output_dir)
     plt.close(page2)
-    record["rates"] = rates_record(args.rates_dir, run_dir, RASTER_TABLES)
-    write_json(
-        args.output_dir / "supp_figure04.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    figure_utilities.write_figure_record(record, args.output_dir)
     plt.close(fig)
 
 

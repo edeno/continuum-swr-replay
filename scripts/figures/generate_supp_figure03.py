@@ -100,8 +100,9 @@ rebuild and hold epochs outside the cohort, which the script refuses without
 it. A draft reads the events of the analyzed epochs and those epochs' part of
 each input only (``visualization/draft_inputs.py``), carries the draft's
 mark, and records the mark's sentence, the epochs read and why an input is
-stale in ``supp_figure03.provenance.json``, beside the commit that drew it and
-each input read with its sha256 or its manifest's (:data:`FIGURE_INPUTS`).
+stale in ``supp_figure03.provenance.json`` (``figure_utilities.figure_record``),
+beside the commit that drew it and each input read with its sha256 or its
+manifest's (:data:`FIGURE_INPUTS`).
 
 The figure follows the standards of Figures 3 to 6 (``docs/figure-pipeline.md``):
 it is saved at the journal's full width (``panel_layout.fit_full_width``,
@@ -170,17 +171,18 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 from continuum_swr_replay.parameters import EXAMPLE_EPOCH, EXAMPLE_NWB_FILE
 from continuum_swr_replay.paths import EventsInputs, default_inputs
 from continuum_swr_replay.runs.io import sha256_file
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.distribution_panels import (
     draw_cumulative_by_animal,
 )
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
-    stored_input,
 )
 from continuum_swr_replay.visualization.example_event_panels import draw_examples
-from continuum_swr_replay.visualization.figure_utilities import save_checked
+from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
+    save_checked,
+)
 from continuum_swr_replay.visualization.palettes import (
     ANIMAL_LINE_COLOR,
     EVENT_KINDS,
@@ -294,12 +296,12 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
     gamma_levels = read_gamma_levels(inputs, reading)
     return {
         "record": {
-            "example_session": {
-                "nwb_file_name": EXAMPLE_NWB_FILE,
-                "epoch_name": EXAMPLE_EPOCH,
-            },
-            "inputs": {
-                name: stored_input(getattr(inputs, name)) for name in FIGURE_INPUTS
+            "inputs": [getattr(inputs, name) for name in FIGURE_INPUTS],
+            "details": {
+                "example_session": {
+                    "nwb_file_name": EXAMPLE_NWB_FILE,
+                    "epoch_name": EXAMPLE_EPOCH,
+                },
             },
         },
         "events_by_kind": events_in_table(events),
@@ -606,13 +608,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     reading = DraftReading(args.draft)
     inputs = read_inputs(reading)
     # the commit is read before the figure's own files are overwritten
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
-        **inputs["record"],
-    }
+    record = figure_record(
+        "supp_figure03",
+        __file__,
+        inputs["record"]["inputs"],
+        reading=reading,
+        details=inputs["record"]["details"],
+    )
     fig = generate_figure(inputs)
-    reading.finish(fig, record)
+    reading.finish(fig)
     save_checked(fig, "supp_figure03", args.output_dir, record)
     plt.close("all")
 

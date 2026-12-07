@@ -39,9 +39,10 @@ The figure follows the standards of the paper's figures
 again at each width; ``publication_style.check_full_width``); the two kinds
 are named once, above the panels, with their numbers of selected events
 (``series_figure_standards.draw_kind_legend``, ``events_in_table``), and no
-panel names them again; ``figure02.provenance.json`` records the commit, the
-example session and each input read with the sha256 of its file or of its
-folder's manifest (:func:`input_record`).
+panel names them again; ``figure02.provenance.json``
+(``figure_utilities.figure_record``) records the commit, each input read with
+the sha256 of its file or of its folder's manifest and, in its details, the
+example session (:func:`figure_inputs`).
 
 Usage
 -----
@@ -180,7 +181,6 @@ from continuum_swr_replay.runs.io import (
     rel,
     sha256_file,
 )
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import (
     event_table_staleness,
     read_output_manifest,
@@ -189,7 +189,6 @@ from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
     panel_refusal,
-    stored_input,
 )
 from continuum_swr_replay.visualization.evidence_drawings import (
     draw_left_out_test,
@@ -201,7 +200,10 @@ from continuum_swr_replay.visualization.example_event_panels import (
     draw_posterior,
     draw_state_stack,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_checked
+from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
+    save_checked,
+)
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     DIFFERENCE_LABELS,
     EQUAL_FIT,
@@ -496,7 +498,7 @@ def read_inputs(
         comparisons; ``decoder_comparison``, ``restriction_figure_statistics``;
         and ``events_by_kind``, each kind's number of selected events (the
         kinds' legend, ``series_figure_standards.events_in_table``), and
-        ``record``, what was read (:func:`input_record`).
+        ``record``, what was read (:func:`figure_inputs`).
 
     Raises
     ------
@@ -560,7 +562,7 @@ def read_inputs(
     )
     reading.stale(*participation_stale)
     return {
-        "record": input_record(nwb_file_name, epoch_name),
+        "record": figure_inputs(nwb_file_name, epoch_name),
         "events_by_kind": events_in_table(events),
         "session": session,
         "overview": session_events,
@@ -634,14 +636,20 @@ FIGURE_INPUTS = (
 the example session."""
 
 
-def input_record(nwb_file_name: str, epoch_name: str) -> dict:
-    """What the figure read, to save beside it (``figure02.provenance.json``):
-    the example session, and each of :data:`FIGURE_INPUTS` with the sha256 of
-    its file or of its folder's manifest (``draft_inputs.stored_input``)."""
+def figure_inputs(nwb_file_name: str, epoch_name: str) -> dict:
+    """What the figure read, for its record (``figure02.provenance.json``,
+    ``figure_utilities.figure_record``): each of :data:`FIGURE_INPUTS`
+    (``"inputs"``, recorded with the sha256 of its file or of its folder's
+    manifest) and the example session (``"details"``)."""
     inputs = default_inputs()
     return {
-        "example_session": {"nwb_file_name": nwb_file_name, "epoch_name": epoch_name},
-        "inputs": {name: stored_input(getattr(inputs, name)) for name in FIGURE_INPUTS},
+        "inputs": [getattr(inputs, name) for name in FIGURE_INPUTS],
+        "details": {
+            "example_session": {
+                "nwb_file_name": nwb_file_name,
+                "epoch_name": epoch_name,
+            }
+        },
     }
 
 
@@ -1684,13 +1692,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     reading = DraftReading(args.draft)
     inputs = read_inputs(args.nwb_file_name, args.epoch_name, reading)
     # the commit is read before the figure's own files are overwritten
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
-        **inputs["record"],
-    }
+    record = figure_record(
+        "figure02",
+        __file__,
+        inputs["record"]["inputs"],
+        reading=reading,
+        details=inputs["record"]["details"],
+    )
     fig = generate_figure(inputs)
-    reading.finish(fig, record)
+    reading.finish(fig)
     save_checked(fig, "figure02", args.output_dir, record)
     if args.show:
         plt.show()

@@ -71,7 +71,7 @@ stage, refused when its fits are not the run's). The
 figure refuses a run that was not read whole, or a summary that is not over
 every animal drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself the rate run's tables it
-read (``figure04.provenance.json``). It reads no per-epoch event input, so it
+read (``figure04.provenance.json``, ``figure_utilities.figure_record``). It reads no per-epoch event input, so it
 has no ``--draft`` option.
 
 Usage
@@ -96,17 +96,19 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     read_rate_heldout,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    figure_record,
-    heldout_record,
-    rates_record,
+    heldout_paths,
     read_summaries,
     series_run,
+    summary_paths,
 )
-from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization.content_series_panels import (
     name_time_once,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_checked
+from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
+    save_checked,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -278,9 +280,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     run_dir, heldout = series_run("rate", args.rate_run_dir)
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_rate_inputs(run_dir, rates_dir, heldout))
-    record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))
-    record["rates"] = rates_record(args.rates_dir, run_dir, OBSERVED_TABLES)
-    record["heldout"] = heldout_record(heldout)
+    record = figure_record(
+        "figure04",
+        __file__,
+        [
+            *summary_paths(run_dir, RATE_TABLES, require_provenance=True),
+            *summary_paths(rates_dir, OBSERVED_TABLES),
+            *heldout_paths(heldout, ["scores"], require_provenance=True),
+        ],
+        details={
+            "rate_series_run": run_dir.name,
+            "rates": rel(rates_dir),
+            "heldout": {"run": heldout.parents[1].name, "settings": heldout.name},
+        },
+    )
     save_checked(fig, "figure04", args.output_dir, record)
     if args.show:
         plt.show()

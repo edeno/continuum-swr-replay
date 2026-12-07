@@ -311,7 +311,7 @@ def _inputs(figure02) -> dict:
     session = _session(figure02)
     return {
         "events_by_kind": figure02.events_in_table(events),
-        "record": {"inputs": {}},
+        "record": {"inputs": [], "details": {}},
         "session": session,
         "overview": pd.DataFrame(
             {
@@ -452,9 +452,9 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
     assert asked == [False, True] and saved == [sentence]
     record = json.loads((tmp_path / "out" / "figure02.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure02.py"
-    assert "git_commit" in record and "inputs" in record
-    assert record["draft"] == sentence
-    assert record["epochs_read"] == ["e_HPC"] and record["stale"] == ["a reason"]
+    assert "git_commit" in record and record["inputs"] == []
+    assert record["draft"] is True and record["stale"] == ["a reason"]
+    assert record["details"] == {"draft_note": sentence, "epochs_read": ["e_HPC"]}
 
 
 def test_the_record_names_each_input_with_its_digest(figure02, processed_data_root):
@@ -467,17 +467,22 @@ def test_the_record_names_each_input_with_its_digest(figure02, processed_data_ro
     inputs.event_table.write_bytes(b"a table")
     inputs.trigger_windows.mkdir(parents=True)
     (inputs.trigger_windows / "manifest.json").write_text("{}")
-    record = figure02.input_record("x_.nwb", "02_r1")
-    assert record["example_session"] == {
+    from continuum_swr_replay.visualization.figure_utilities import figure_record
+
+    read = figure02.figure_inputs("x_.nwb", "02_r1")
+    assert read["details"]["example_session"] == {
         "nwb_file_name": "x_.nwb",
         "epoch_name": "02_r1",
     }
-    assert set(record["inputs"]) == set(figure02.FIGURE_INPUTS)
-    assert record["inputs"]["event_table"] == {
-        "path": "replay_content/event_table.parquet",
+    assert read["inputs"] == [getattr(inputs, n) for n in figure02.FIGURE_INPUTS]
+    record = figure_record("figure02", figure02.__file__, read["inputs"])
+    by_path = {entry["path"]: entry for entry in record["inputs"]}
+    assert by_path["$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet"] == {
+        "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
         "sha256": sha256_file(inputs.event_table),
     }
-    assert record["inputs"]["trigger_windows"]["manifest_sha256"] == sha256_file(
+    (windows,) = [p for p in by_path if p.endswith(inputs.trigger_windows.name)]
+    assert by_path[windows]["manifest_sha256"] == sha256_file(
         inputs.trigger_windows / "manifest.json"
     )
 
