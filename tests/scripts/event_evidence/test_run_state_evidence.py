@@ -25,6 +25,9 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.epoch import (
     require_cpu,
     run_epoch,
 )
+from continuum_swr_replay.analysis.event_evidence.state_evidence.report import (
+    CAVEATS,
+)
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.runs import batch
 from continuum_swr_replay.tables.io import read_table
@@ -221,7 +224,7 @@ def test_main_reuses_an_epoch_only_while_nothing_changed(
     assert (
         f"One spike costs {-np.log(rate * bin_s):.1f} nats (log({rate:g} Hz" in readme
     )
-    assert "1e-10 Hz x 2 ms" not in "\n".join(runner.CAVEATS)
+    assert "1e-10 Hz x 2 ms" not in "\n".join(CAVEATS)
 
     # the same commit, settings and decode files: reused, not rewritten
     windows = output_paths(EPOCH, output_dir)["windows"]
