@@ -11,10 +11,10 @@ Figures it covers (``FIGURE_SCRIPTS``):
   (simulated example)
 - figure02 (``generate_figure02.py``): Model works on real data (example +
   distributions + triggered avg)
-- figure03 (``generate_figure03.py``): what SWR and no-SWR events are, and
-  when they occur in a visit (the rate series run ``pinned_runs.RATE_SERIES_RUN``)
-- figure04 (``generate_figure04.py``): where the content of SWR and no-SWR
-  events lies on the track
+- figure03 (``generate_figure03.py``): what a single SWR or no-SWR event is,
+  its form and where its content lies on the track
+- figure04 (``generate_figure04.py``): when SWR and no-SWR events occur in a
+  visit (the rate series run ``pinned_runs.RATE_SERIES_RUN``)
 - figure05 (``generate_figure05.py``): how the content changes over a visit
   and with experience (the content series run ``pinned_runs.CONTENT_SERIES_RUN``)
 - figure06 (``generate_figure06.py``): from one event to the next (the rate
@@ -69,9 +69,6 @@ FIGURE_SCRIPTS = {
     "figure04": {
         "script": "scripts/figures/generate_figure04.py",
         "output_dir": "paper/figures/figure04",
-        # its event inputs were made before the table rebuild: without the
-        # option the script refuses them
-        "args": ["--draft"],
     },
     "figure05": {
         "script": "scripts/figures/generate_figure05.py",

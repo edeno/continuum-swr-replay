@@ -512,7 +512,7 @@ def test_the_run_s_epochs_are_named_as_the_register_names_them():
 
 def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     assert rate.HELDOUT_TERMS is rsc.HELDOUT_TERMS
-    # a word for each term of Figure 4j and each variant of Figure S4i, and
+    # a word for each term of S4p and each variant of Figure S4i, and
     # for no other comparison (the uncertainty's old adjusted reading left
     # with it, the lead's decision of 2026-12-03)
     assert set(rate.HELDOUT_WORDS) == {
@@ -680,7 +680,7 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
     assert got["rate_ratio_next_kind_after_swr_first_high"] == pytest.approx(6.0)
     assert got["rate_ratio_next_kind_after_swr_first_lag"] == pytest.approx(10.0)
     assert values["rate_ratio_next_kind_after_swr_first"].figures == ("6b",)
-    assert values["rate_observed_peak_swr"].figures == ("3e",)
+    assert values["rate_observed_peak_swr"].figures == ("4a",)
 
 
 def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(

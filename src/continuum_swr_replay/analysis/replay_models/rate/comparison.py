@@ -192,7 +192,7 @@ __all__ = [
     "heldout_tables",
     "read_rate_heldout",
     "COLUMNS",
-    "FIGURE3_HELDOUT_TERMS",
+    "FIGURE4_HELDOUT_TERMS",
     "FIGURE6_HELDOUT_TERMS",
     "COMPARISONS",
     "DROP_ONE",
@@ -326,10 +326,10 @@ form. The uncertainty is not among them (the lead's decision of 2026-12-03):
 it is in :data:`SUPPLEMENT_HELDOUT_TERMS`."""
 
 
-FIGURE3_HELDOUT_TERMS = select_terms(
+FIGURE4_HELDOUT_TERMS = select_terms(
     HELDOUT_TERMS, ("Time course of a visit", "Before leaving", "Reward on this visit")
 )
-"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 3h draws,
+"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 4d draws,
 those its paragraphs test, in the order the text makes its claims (the
 timing over the visit, then reward; the lead, 2026-12-04). The supplement
 (S4p) draws the full list."""

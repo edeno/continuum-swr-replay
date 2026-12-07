@@ -58,11 +58,11 @@ def test_content_occupancy_values_name_each_group_and_place():
         if value.figures and "_ci_" not in value.key and "difference" not in value.key
     }
     assert shown == {
-        "occupancy_epochs": ("4b",),
-        "non_swr_content_at_well_fraction": ("4b",),
-        "swr_content_at_well_fraction": ("4b",),
-        "animals_non_swr_more_at_well": ("4b",),
-        "even_content_at_well_fraction": ("4b",),
+        "occupancy_epochs": ("3f",),
+        "non_swr_content_at_well_fraction": ("3f",),
+        "swr_content_at_well_fraction": ("3f",),
+        "animals_non_swr_more_at_well": ("3f",),
+        "even_content_at_well_fraction": ("3f",),
         # the wells by the animal's side: the supplement's panel c
         "non_swr_content_remote_well_fraction": ("S3c",),
         "non_swr_content_own_well_fraction": ("S3c",),
@@ -79,7 +79,7 @@ def test_content_occupancy_values_name_each_group_and_place():
     # the difference is of an epoch's two shares: only a's e1 has both kinds
     # (no SWR all at a remote well, SWR none)
     assert extra["content_remote_well_fraction_difference"].value == pytest.approx(1.0)
-    assert extra["content_at_well_fraction_difference"].figures == ("4b",)
+    assert extra["content_at_well_fraction_difference"].figures == ("3f",)
     assert extra["non_swr_content_remote_well_fraction_ci_low"].figures == ("S3c",)
     low, high = (
         extra[f"non_swr_content_remote_well_fraction_ci_{b}"].value
@@ -151,6 +151,6 @@ def test_content_zone_values_read_each_zone_against_even():
     )
     assert values["content_zone_well_end_swr"].value == pytest.approx(1 / 9 * 117 / 12)
     assert values["content_zone_well_end_non_swr_animals_in_direction"].value == 2
-    assert values["content_zone_junction_swr"].figures == ("4a", "4b")
+    assert values["content_zone_junction_swr"].figures == ("3e", "3f")
     assert values["content_zone_junction_swr"].questions == ("2d.1",)
     assert len(values) == 7 * 3 * 5

@@ -23,7 +23,7 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   over the animals of the animal fits and of the day fits;
 - :func:`curve_values`: each curve the figures draw, over the animals of the
   animal fits, at the reading points :data:`CURVES` declares;
-- :func:`observed_values`: the observed rates of Figure 3e (every visit
+- :func:`observed_values`: the observed rates of Figure 4a (every visit
   together): the first second after arrival, the highest cell of the mean
   curve, the last drawn cell and each animal's drop before leaving
   (``plain_rates.window_rates``, ``cell_rate_ratios``;
@@ -579,11 +579,11 @@ VISITS_AT_RISK_S: dict[str, float] = {"three": 3.0, "five": 5.0, "seven": 7.0}
 risk is read (fixed settings), by their key word."""
 
 ARRIVAL_DRAWN_END_S = DRAWN_CLOCK_ENDS_S["arrival"]
-"""The end (s) of the time since arrival Figure 3e draws
+"""The end (s) of the time since arrival Figure 4a draws
 (``series_form.DRAWN_CLOCK_ENDS_S``): the highest cell of a mean curve is read
 over the cells drawn."""
 LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)
-"""The last cell Figure 3e draws after arrival (s)."""
+"""The last cell Figure 4a draws after arrival (s)."""
 LEAVING_CELL: tuple[float, float] = (0.0, 0.25)
 """The last cell before leaving (s until the final poke-out)."""
 LEAVING_REFERENCE: tuple[float, float] = (1.75, 2.0)
@@ -967,7 +967,7 @@ _OBSERVED_INTERVAL = "the t interval over the animals (95 %)"
 
 
 def observed_values(run: RateRun) -> list[Value]:
-    """The observed rates of each kind that the text reads off Figure 3e, every
+    """The observed rates of each kind that the text reads off Figure 4a, every
     visit together (``plain_rates.ALL_VISITS``): the rate in the first second
     after arrival, the highest cell of the mean curve after arrival within the
     drawn range and its time, the last drawn cell, and the lowest and highest

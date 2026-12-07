@@ -1,15 +1,13 @@
-"""What the two detection-comparison reports share.
+"""What the inventory comparison's report uses beside its tables.
 
-``scripts/detector_comparison/report_inventory_comparison.py`` and
-``report_event_features.py``: the pending marking of the memoryless
-inventories (and the † of a pending detector's label), the caption and quantile wording,
-and reading a run's tables. Sessions are pooled within an animal by
+What ``scripts/detector_comparison/report_inventory_comparison.py`` uses: the
+quantile wording and reading a run's tables. Sessions are pooled within an animal by
 ``analysis.detector_comparison.pooling``.
 """
 
 from __future__ import annotations
 
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from types import MappingProxyType
 
@@ -19,23 +17,13 @@ import pandas as pd
 from continuum_swr_replay.analysis.detector_comparison.pooling import (
     session_names,
 )
-from continuum_swr_replay.analysis.detector_comparison.schema import (
-    MEMORYLESS,
-    MEMORYLESS_CRITERIA,
-    typed_table,
-)
+from continuum_swr_replay.analysis.detector_comparison.schema import typed_table
 from continuum_swr_replay.runs.io import ok_table_paths, read_manifest
 from continuum_swr_replay.tables.io import read_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
 _SESSION = list(SESSION_COLUMNS_DAY)
 
-PENDING = "pending the Phase 2 pilot checks"
-PENDING_DETECTORS = frozenset({MEMORYLESS, MEMORYLESS_CRITERIA})
-PENDING_SENTENCE = (
-    "Every row or column with a memoryless or memoryless_criteria inventory is "
-    f"marked {PENDING} (in tables, the pending column; in figures, †)."
-)
 QUANTILES: Mapping[str, float] = MappingProxyType(
     {"q10": 0.1, "q25": 0.25, "median": 0.5, "q75": 0.75, "q90": 0.9}
 )
@@ -73,16 +61,6 @@ def distribution(
     return pd.DataFrame(parts).reset_index()
 
 
-def caption_with_pending(*sentences: str) -> str:
-    """The sentences as one caption, closed by :data:`PENDING_SENTENCE`."""
-    return " ".join((*sentences, PENDING_SENTENCE))
-
-
-def label(detector: str) -> str:
-    """The detector's name, marked † when its inventory is pending."""
-    return f"{detector}†" if detector in PENDING_DETECTORS else detector
-
-
 def read_run(
     run_dir: Path, table_dtypes: Mapping[str, Mapping[str, object]]
 ) -> tuple[dict, dict[str, pd.DataFrame]]:
@@ -110,36 +88,6 @@ def read_run(
         for name, dtypes in table_dtypes.items()
     }
     return manifest, tables
-
-
-def with_pending(
-    frame: pd.DataFrame,
-    columns: Sequence[str] = (),
-    groups: Mapping[str, Mapping[str, Collection[str]]] = MappingProxyType({}),
-) -> pd.DataFrame:
-    """``frame`` with ``pending``: :data:`PENDING` on rows a memoryless
-    inventory enters, else empty.
-
-    Parameters
-    ----------
-    frame : DataFrame
-    columns : sequence of str
-        Columns naming a detector or cohort.
-    groups : mapping
-        Column -> {value: the detectors it stands for}, for a column naming a
-        set of detectors, such as a comparison or a cell.
-    """
-    marked = np.zeros(len(frame), dtype=bool)
-    for column in columns:
-        marked |= frame[column].isin(PENDING_DETECTORS).to_numpy()
-    for column, members in groups.items():
-        pending = {
-            value
-            for value, detectors in members.items()
-            if PENDING_DETECTORS & set(detectors)
-        }
-        marked |= frame[column].isin(pending).to_numpy()
-    return frame.assign(pending=np.where(marked, PENDING, ""))
 
 
 def per_session(frame: pd.DataFrame) -> pd.DataFrame:

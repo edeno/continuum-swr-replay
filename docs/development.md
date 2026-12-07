@@ -144,6 +144,8 @@ tests/                     # pytest suite — see tests/README.md
 > docs live in `docs/` (incl. design specs in `docs/design/`); agent-process (plans and skills) under `.claude/`.
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
+> Code reads a pinned run when called, as `pinned_runs.<PIN>`, never by importing the name
+> or at import; `tests/repository/test_pins_read_when_called.py` fails otherwise.
 > **Each series' models are one table in its module**: the rate series'
 > `models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/models.py`,
 > mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content.models.MODELS`

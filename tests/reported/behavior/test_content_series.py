@@ -1,6 +1,6 @@
 """The behavior summary's content series values, read from a tiny made-up
 content series run: each odds ratio from its table, row and scale; each
-observed share in its cell, merged as Figure 4d merges it; a missing table or
+observed share in its cell, merged as Figure 5a merges it; a missing table or
 a partial run refuses; every value is pending as a draft."""
 
 from __future__ import annotations

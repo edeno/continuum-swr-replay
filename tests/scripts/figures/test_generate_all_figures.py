@@ -75,7 +75,7 @@ def test_the_figures_that_refuse_without_draft_are_run_with_it():
         for name, config in generate_all_figures.FIGURE_SCRIPTS.items()
         if '"--draft"' in (repo / config["script"]).read_text()
     }
-    assert with_draft == takes_draft == {"figure02", "figure03", "figure04"}
+    assert with_draft == takes_draft == {"figure02", "figure03"}
 
 
 def _names_run(monkeypatch, argv) -> list[str]:

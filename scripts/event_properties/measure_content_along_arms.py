@@ -28,6 +28,7 @@ from functools import partial
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
@@ -43,7 +44,6 @@ from continuum_swr_replay.paths import (
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import (
     remove_unanalyzed_epoch_files,
     sha256_file,
@@ -151,7 +151,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             {
                 "produced_by": produced_by(__file__),
                 "commit": described_commit(),
-                "event_features_run": STATE_SPACE_FEATURES_RUN,
+                "event_features_run": pinned_runs.STATE_SPACE_FEATURES_RUN,
                 "event_table": {
                     "path": str(event_table),
                     "sha256": sha256_file(event_table),

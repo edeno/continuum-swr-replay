@@ -7,11 +7,11 @@ from __future__ import annotations
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.decode_quality import nonlocal_probability
 from continuum_swr_replay.analysis.event_properties import rule_sweep
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import STATE_EVIDENCE_DIR, repository_root
-from continuum_swr_replay.pinned_runs import STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
@@ -329,7 +329,7 @@ def add_validation(reads: SummaryReads) -> None:
                     pd.read_csv(folder / names[1]),
                     f"{rel(folder)} (scripts/event_evidence/"
                     "summarize_state_calibration_in_visits.py, from the held-out "
-                    f"tetrode run {STATE_EVIDENCE_RUN}/{STATE_EVIDENCE_DIR})",
+                    f"tetrode run {pinned_runs.STATE_EVIDENCE_RUN}/{STATE_EVIDENCE_DIR})",
                 ),
                 off_time_mask(folder, calibration_epochs),
             ),

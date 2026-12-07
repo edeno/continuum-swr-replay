@@ -534,7 +534,7 @@ def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.n
         If an event set of ``rows.EVENT_SETS`` is missing.
     """
     near = np.zeros(len(rows), dtype=bool)
-    slices = mpfc_design._epoch_slices(rows)
+    slices = mpfc_design.epoch_slices(rows)
     for name in mr.EVENT_SETS:
         ev = events[name]
         start = ev[mpfc_models.start_column_of(name)].to_numpy(dtype=float)

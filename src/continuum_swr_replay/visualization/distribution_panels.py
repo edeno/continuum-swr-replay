@@ -1,7 +1,7 @@
 """Distribution panels: a cumulative distribution drawn for each group of events,
 a thin line per animal and the mean over the animals in bold.
 
-Figure 4c (the distance of the content) and Supplementary Figure S3b (the
+Figure 3g (the distance of the content) and Supplementary Figure S3b (the
 transport speed) draw their curves with :func:`draw_cumulative_by_animal`.
 """
 

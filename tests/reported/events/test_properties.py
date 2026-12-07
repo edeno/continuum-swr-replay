@@ -75,7 +75,7 @@ def test_content_distance_values_are_each_class_share_by_distance_band():
     assert values["content_distance_remote_cm"].value == 100.0
     for name, value in values.items():
         assert value.questions == ("2d.1",)
-        assert value.figures == ("4c",), name
+        assert value.figures == ("3g",), name
     assert "under 20 cm from the animal" in values[key].description
 
 
@@ -172,14 +172,14 @@ def test_rest_theta_values_name_each_class():
 
 def test_figure_3_values_are_tagged_to_the_panel_that_shows_them():
     """Spatial extent is panel b. The arm count answers the same question and is
-    in no panel. The share of content at a well is quoted on Figure 4b; the
+    in no panel. The share of content at a well is quoted on Figure 3f; the
     shares that depend on where the animal is (own and remote wells, remote
     paths, near the animal) are in no panel."""
     values = _by_key(property_values(_property_events(), "s"))
     assert values["extent_median_swr"].figures == ("3b",)
     assert values["arms_median_swr"].figures == ()
     assert values["arms_median_swr"].questions == values["extent_median_swr"].questions
-    assert common.TAGS["content_occupancy"].figures == ("4b",)
+    assert common.TAGS["content_occupancy"].figures == ("3f",)
     assert common.TAGS["content_by_animal"].figures == ()
     assert common.TAGS["content_well_side"].figures == ("S3c",)
     assert (

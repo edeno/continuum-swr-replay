@@ -1,6 +1,5 @@
-"""The content series' panels of Figure 4 and of the supplement S5
-(``content_series_panels``: Figure 5's until the lead regrouped the figures
-by subject, 2026-12-04) draw what the content series run's summary tables
+"""The content series' panels of Figures 5 and 6 and of the supplement S5
+(``content_series_panels``) draw what the content series run's summary tables
 hold, on made-up tables (``tests/support/_content_series_summaries.py``),
 in the paper style and the font of a machine without Arial. The panels are
 drawn on a gallery laid out as Figure 5 laid them out (``GALLERY``): Figure
@@ -191,8 +190,8 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
 
 
 def test_the_class_titles_are_the_same_in_b_c_and_d(drawn):
-    """Figure 4e's group titles and S5o's pair titles name the classes in the
-    same words (:data:`SHARE_CLASSES`; 4e's on one line, the other patches');
+    """Figure 5b's group titles and S5o's pair titles name the classes in the
+    same words (:data:`SHARE_CLASSES`; 5b's on one line, the other patches');
     each group's title in the class's color. (4f's titles state its
     contrasts, ``SUMMARY_TITLES``.)"""
     names = {k: v.replace("\n", " ") for k, v in figure.SHARE_CLASSES.items()}
@@ -598,7 +597,7 @@ def test_c_names_the_reward_states_once_off_the_data(drawn):
 
 
 def test_the_pairs_of_clocks_sit_close(drawn):
-    """Figure 4d's and 4e's pairs of clocks: the time since arrival wider than
+    """Figure 5a's and 5b's pairs of clocks: the time since arrival wider than
     until leaving, the two close (the leaving cell without a y axis of its
     own)."""
     for row in (figure.LAYOUT[0][:4], figure.LAYOUT[1]):
@@ -646,7 +645,7 @@ def test_c_draws_the_model_s_fitted_share_of_each_state(drawn, tables):
         if ax.get_legend()
         for t in ax.get_legend().get_texts()
     ]
-    assert texts.count("Model") == 1  # S5o's key; Figure 4e has none
+    assert texts.count("Model") == 1  # S5o's key; Figure 5b has none
 
 
 def test_a_run_without_the_fitted_shares_draws_the_data(tables):
@@ -689,7 +688,7 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
 
 
 def test_each_figures_subset_of_entries_is_in_the_full_list():
-    """Figure 4h's and 5e's entries are entries of ``HELDOUT_ENTRIES``
+    """Figure 5f's and 6e's entries are entries of ``HELDOUT_ENTRIES``
     (S5p's), with their comparisons, in the text's order."""
     full = dict(P.HELDOUT_ENTRIES)
     for subset, labels in (

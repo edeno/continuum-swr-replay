@@ -207,7 +207,7 @@ def test_the_moved_clock_curves_are_drawn_over_the_stored_range(
     second_page, summary_tables
 ):
     """g: each kind's leaving curve over every point the stored curve has,
-    as Figure 4 draws its curves (no clipping to the observed cells)."""
+    as Figure 5 draws its curves (no clipping to the observed cells)."""
     from continuum_swr_replay.analysis.replay_models import content_cohort
     from tests.support._rate_series_summaries import assert_curve
 
@@ -576,9 +576,9 @@ def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
 
 def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_tables):
     """n: the observed recency share with the model's fitted share (Figure
-    4g until the lead made 4g the model's curve, 2026-12-04), then the model
-    curve's SWR over No SWR on its own odds axis, labeled; the model's curve
-    itself is Figure 4g's."""
+    5d, then 4g, until the lead made it the model's curve, 2026-12-04), then
+    the model curve's SWR over No SWR on its own odds axis, labeled; the
+    model's curve itself is Figure 5d's."""
     import numpy as np
 
     from tests.support._rate_series_summaries import artist

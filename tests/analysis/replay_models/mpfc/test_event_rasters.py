@@ -228,7 +228,7 @@ def test_the_day_s_slices_passed_give_the_same_rasters_and_counts():
         ],
         ignore_index=True,
     )
-    day_slices = mpfc_design._epoch_slices(rows)
+    day_slices = mpfc_design.epoch_slices(rows)
     reaching = er.events_reaching_by_epoch(rows, events)
     pd.testing.assert_series_equal(
         er.events_reaching_by_epoch(rows, events, day_slices), reaching
@@ -238,7 +238,7 @@ def test_the_day_s_slices_passed_give_the_same_rasters_and_counts():
         keep = er.rows_in_cell_fit(rows, silent)
         fit_rows, fit_counts = rows.loc[keep], counts[keep]
         slices = er.cell_fit_slices(day_slices, silent)
-        assert slices == mpfc_design._epoch_slices(fit_rows.reset_index(drop=True))
+        assert slices == mpfc_design.epoch_slices(fit_rows.reset_index(drop=True))
         alone = er.event_raster(fit_rows, fit_counts, events)
         passed = er.event_raster(fit_rows, fit_counts, events, slices=slices)
         pd.testing.assert_frame_equal(passed.events, alone.events)

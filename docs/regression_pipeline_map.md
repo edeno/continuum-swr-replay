@@ -964,17 +964,11 @@ Measure each epoch's non-local detector exposure, and its part inside the well v
 
 `main`
 
-### `scripts/detector_comparison/report_event_features.py`
-
-Report one event features run: its features per session and per animal.
-
-`report_figure_root`, `write_report`, `main`
-
 ### `scripts/detector_comparison/report_inventory_comparison.py`
 
 Report one inventory comparison run: its counts per session and per animal.
 
-`report_figure_root`, `write_report`, `main`
+`write_report`, `main`
 
 ### `scripts/detector_comparison/run_event_features.py`
 
@@ -1422,7 +1416,7 @@ The held-out comparison of the mPFC series' models: per cell, on blocks of visit
 
 The mPFC series' design of a recording day and model.
 
-`KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`
+`KernelColumns`, `epoch_slices`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
 
@@ -1654,7 +1648,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 
-The one reader of a model series run (rate, content and mPFC): the figures (Figures 3 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
+The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
 `read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`, `only_heldout_dir`, `series_run`
 

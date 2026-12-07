@@ -97,6 +97,7 @@ __all__ = [
     "draw_raster",
     "image_norm",
     "lag_axis",
+    "label_below",
 ]
 
 #: The SWRs without a non-local event (``E_lfp_only``): their name and color.
@@ -642,10 +643,10 @@ def draw_images(axes: Sequence[Axes], inputs: PanelInputs) -> None:
     bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
     bar.set_label(BAR_LABEL, fontsize=SMALL_SIZE)
     bar.ax.tick_params(labelsize=SMALL_SIZE)
-    _label_below(axes[0], 1.14)
+    label_below(axes[0], 1.14)
 
 
-def _label_below(ax: Axes, x: float) -> None:
+def label_below(ax: Axes, x: float) -> None:
     """Place an x label shared by neighboring axes at ``x`` (axes fraction),
     as far below the axis as an x label's own place: the tick length, the
     tick pad, the tick label's size and the label pad (``rcParams``)."""
@@ -709,7 +710,7 @@ def draw_population_panel(axes: Sequence[Axes], inputs: PanelInputs) -> None:
     # one time label under the two curve cells
     axes[1].set_xlabel("")
     gap = axes[1].get_position().x0 - axes[0].get_position().x1
-    _label_below(axes[0], 1 + gap / 2 / axes[0].get_position().width)
+    label_below(axes[0], 1 + gap / 2 / axes[0].get_position().width)
     hist, medians = mss.peak_time_histogram(
         inputs.summaries["peak_times"], inputs.calls, PEAK_EDGES,
         terms=tuple(KERNELS.values()),
