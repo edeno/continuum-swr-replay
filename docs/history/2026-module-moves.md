@@ -2341,3 +2341,19 @@ moved into the package unchanged. Each script's verdict and output on the same i
 | the try/except, wall clock and peak-memory block of `run_epoch` in `scripts/detection/run_artifact_detection.py`, `run_carey_detection.py` and `run_swr_detection.py` | `runs/batch.epoch_record(run, clean_up)`: `run` makes the epoch's record and writes its outputs; on an exception `clean_up` removes them and the record is the failure. `run_epoch_task` stays the logging wrapper around the epoch; `run_event_features.py`, `run_inventory_comparison.py` and `run_state_evidence.py` keep their own blocks (they add the provenance, a refusal reason, the CPU time or another memory key) |
 
 Not merged, because they are not the same job: `run_state_evidence.py`'s `reuse_reason` and `canonical_epochs` beside `runs/epoch_records.same_run` and `epochs_to_run` (the state-evidence runner reuses an epoch only under the same code commit, clean trees and decode files by path, size and `mtime_ns`, and gives the reason; `epoch_records` compares the settings and the inputs' SHA-256 and ignores the code; `canonical_epochs` lists the analyzed epochs with a decode file, which neither function does); `measure_event_gamma.py`'s `epochs_to_measure` beside `runs/per_epoch_run.epochs_to_measure` (the first gives each epoch its SWR-inventory record and its events, the second each epoch's decode digest from the event features run); `compare_regression_to_neurospatial.py`'s `make_data` beside `mgcv_data_sets.make_data` (other data: place fields; the script runs under neurospatial's interpreter, which does not install this package).
+
+## Figure 1's drawing moved out of its script, 2026-12-06
+
+`scripts/figures/generate_figure01.py` keeps its docstring, the figure's height and the simulation's
+settings, the placing of panel a, the layout of the figure, the save and `main`. Every function keeps its
+body. Figure 1's `Example` and `plot_examples` are renamed: the memoryless comparison's
+`generate_supp_figure01.py` has its own `Example` and `plot_examples` (other columns, other arguments).
+
+| Old | New |
+|---|---|
+| `generate_figure01._colored_yticks`, `plot_state_diagram`, `plot_spike_scoring`, `plot_position_transitions` | `visualization/state_model_diagrams.py`, the same names (`_colored_yticks` stays private) |
+| `generate_figure01.STATE_DIAGRAM_HEIGHT` | `state_model_diagrams.STATE_DIAGRAM_HEIGHT` (the script's `place_state_diagram` imports it) |
+| `generate_figure01.Example`, `choose_examples`, `plot_examples` | `simulated_run_panels.StateExample`, `choose_state_examples`, `plot_state_examples` |
+| `generate_figure01.plot_simulated_run`, `_next_time_at_track_start` | `simulated_run_panels.plot_simulated_run`, `_next_time_at_track_start` |
+| `generate_figure01.LOCAL_EXAMPLE_LEAD_S`, `EXAMPLE_FLAG_SPREAD_S`, `THRESHOLD_LABEL_LAG_S` | `simulated_run_panels`, the same names |
+| `generate_figure01.LOCAL_COLOR`, `NO_SPIKE_COLOR`, `CONTINUOUS_COLOR`, `FRAGMENTED_COLOR` | `simulated_run_panels`, the same names (the four of `STATE_COLORS`) |

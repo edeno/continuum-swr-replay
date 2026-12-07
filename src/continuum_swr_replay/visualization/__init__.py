@@ -38,7 +38,11 @@ example_event_panels
     An example event drawn as a column: ripple trace, spike raster, decode,
     states
 simulated_run_panels
-    What the figures of the simulated run share: colors and drawing helpers
+    What the figures of the simulated run share: colors and drawing helpers,
+    and Figure 1's panels d and e
+state_model_diagrams
+    The schematics of Figure 1's panels a to c: the states, how each scores
+    spikes, how position moves
 evidence_drawings
     Small drawings of what Figure 2's evidence panels compare
 signal_share_panels
