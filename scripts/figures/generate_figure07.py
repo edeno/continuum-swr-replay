@@ -213,6 +213,7 @@ from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
+from continuum_swr_replay.visualization.presentation_style import presentation_scale
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     check_placement,
@@ -382,7 +383,8 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     if n % 2:
         middle, x = a[n // 2][EXAMPLE_ROWS[-1]], 0.5
     else:
-        middle, x = a[n // 2 - 1][EXAMPLE_ROWS[-1]], 1 + EXAMPLE_GAP / 2
+        middle = a[n // 2 - 1][EXAMPLE_ROWS[-1]]
+        x = 1 + EXAMPLE_GAP * (presentation_scale() or 1.0) / 2
     middle.set_xlabel("Time from event start (ms)")
     label_below(middle, x)
     row_b = grid[3].subgridspec(
@@ -397,8 +399,10 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     c = [fig.add_subplot(row_b[k]) for k in (6, 8, 10)]
     draw_images(b, inputs)
     draw_similarity(c, inputs)
+    # a talk's larger text: d's gaps (its cells' y labels) grow with it
+    wider = presentation_scale() or 1.0
     row_c = grid[5].subgridspec(
-        1, 5, wspace=0, width_ratios=[1.0, 0.75, 1.0, 1.0, 1.25],
+        1, 5, wspace=0, width_ratios=[1.0, 0.75 * wider, 1.0, 1.0 * wider, 1.25],
     )  # fmt: skip
     d = [fig.add_subplot(row_c[k]) for k in (0, 2, 4)]
     # rows e, f and g, h in three columns: e and g, the held-out panels' row

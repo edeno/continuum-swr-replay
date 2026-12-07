@@ -25,8 +25,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         "source", type=Path, help="A folder of presentation renders' panels"
     )
     parser.add_argument("output", type=Path, help="Where the chosen panels go")
+    parser.add_argument(
+        "builds",
+        type=Path,
+        nargs="?",
+        default=None,
+        help="Where the chosen panels' build steps go (default: OUTPUT/builds)",
+    )
     args = parser.parse_args(argv)
-    rows = collect_slide_panels(args.source, args.output)
+    rows = collect_slide_panels(args.source, args.output, args.builds)
     meeting = sum(bool(row.get("meets_slide_spec")) for row in rows)
     print(f"{len(rows)} panels to {args.output}; {meeting} meet the slide spec")
 

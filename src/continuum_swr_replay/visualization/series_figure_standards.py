@@ -1074,8 +1074,10 @@ def grid_figure(
     )
     group = {name: k for k, names in enumerate(joined) for name in names}
     # a talk's text is larger (presentation_style): a row's gap between its
-    # panels, which holds their y labels and notes (Figure 5b's "even"),
-    # grows with it; a gap a figure names for two cells is kept
+    # panels, which holds their y labels and notes (Figure 5b's "even"), and
+    # the gap between a panel's joined cells, which holds their neighboring
+    # tick labels (Figure 6a's "0.5" and "0", 5a's "8" and "3"), named or not,
+    # grow with it; a gap a figure names between two panels is kept
     wider = presentation_scale() or 1.0
     axes = {}
     for r, row in enumerate(layout):
@@ -1094,11 +1096,10 @@ def grid_figure(
         else:
             # each cell a column, a spacer column between neighbors
             spacers = [
-                (pair_gaps or {}).get(
-                    (left, right),
-                    JOINED_GAP
+                (
+                    (pair_gaps or {}).get((left, right), JOINED_GAP) * wider
                     if left in group and group[left] == group.get(right)
-                    else gap,
+                    else (pair_gaps or {}).get((left, right), gap)
                 )
                 for left, right in zip(row[:-1], row[1:], strict=True)
             ]

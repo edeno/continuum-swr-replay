@@ -55,6 +55,7 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_zero_line,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
+from continuum_swr_replay.visualization.presentation_style import presentation_scale
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.raster_panels import OUTSIDE_COLOR
 from continuum_swr_replay.visualization.series_figure_standards import (
@@ -607,7 +608,8 @@ def stack_height() -> float:
 
 def example_axes(fig: Figure, spec, n: int) -> list[dict[str, Axes]]:
     """``n`` example columns, each an axes per row of :data:`EXAMPLE_ROWS`."""
-    columns = spec.subgridspec(1, n, wspace=EXAMPLE_GAP)
+    # a talk's larger text: the gap (neighbors' tick labels) grows with it
+    columns = spec.subgridspec(1, n, wspace=EXAMPLE_GAP * (presentation_scale() or 1.0))
     ratios = []
     for k, row in enumerate(EXAMPLE_ROWS):
         ratios += [ROW_HEIGHTS[row]] + (

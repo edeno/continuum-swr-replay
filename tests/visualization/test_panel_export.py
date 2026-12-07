@@ -354,3 +354,19 @@ def test_a_text_under_a_later_axes_or_outside_its_clip_box_is_found():
         "'clipped' outside its clip box",
     ]
     plt.close(fig)
+
+
+def test_tick_labels_of_neighboring_axes_that_read_as_one_number_are_found():
+    fig = plt.figure(figsize=(4, 2))
+    left = fig.add_axes((0.1, 0.3, 0.4, 0.6))
+    right = fig.add_axes((0.505, 0.3, 0.4, 0.6))
+    for ax in (left, right):
+        ax.set_xlim(0, 0.5)
+        ax.set_xticks([0, 0.5], ["0", "0.5"])
+        ax.set_yticks([])
+    fig.draw_without_rendering()
+    assert hidden_texts(fig, fig.bbox) == ["'0.5' and '0' read as one number"]
+    right.set_position((0.65, 0.3, 0.3, 0.6))
+    fig.draw_without_rendering()
+    assert not hidden_texts(fig, fig.bbox)
+    plt.close(fig)

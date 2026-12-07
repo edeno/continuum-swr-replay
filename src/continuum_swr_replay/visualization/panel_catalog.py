@@ -29,6 +29,15 @@ class PanelEntry:
     ``slide_spec.placement``'s rule."""
     examples: tuple[str, ...] = ()
     """For a row of examples, each example's slug, in the panel's order."""
+    build: str | None = None
+    """The order of the panel's build steps in a presentation render
+    (``builds``): None by kind, ``"axes"`` by axes in reading order,
+    ``"rows"`` by axes top to bottom, ``"off"`` no build."""
+    labels: str | Mapping[str, float] | None = None
+    """The panel's direct labels in a presentation render
+    (``direct_labels``): None places them by the rule, ``"off"`` places none
+    (the legend stays), or each name's height by hand (a fraction of the
+    rightmost axes' height)."""
 
 
 @dataclass(frozen=True)
@@ -83,6 +92,7 @@ PAGES: dict[str, CatalogPage] = {
                 "model-states-and-transitions",
                 "The four states of the switching model (Local, Continuous, "
                 "Fragmented, No-Spike) and the transitions between them.",
+                build="off",  # a diagram: no data to add
             ),
             "b": _P(
                 "how-states-score-spikes",
@@ -99,6 +109,7 @@ PAGES: dict[str, CatalogPage] = {
                 "A simulated run with four inserted spiking patterns: spikes, "
                 "decoded position, state probabilities, non-local probability "
                 "and speed.",
+                build="rows",  # stacked rows of one time axis, top to bottom
             ),
             "e": _P(
                 "simulated-examples-by-pattern",
@@ -122,6 +133,7 @@ PAGES: dict[str, CatalogPage] = {
                 "decode-run-and-rest-example",
                 "The decoder on an example run and the stop at a well after it, "
                 "with the 2D track, ripple power, states and speed.",
+                build="rows",  # stacked rows of one time axis, top to bottom
             ),
             "b": _P(
                 "example-events-by-swr-overlap",
@@ -145,12 +157,14 @@ PAGES: dict[str, CatalogPage] = {
                 "nonlocal-events-by-swr-overlap",
                 "The share of non-local events inside an SWR, partly "
                 "overlapping one, or overlapping none.",
+                labels="off",  # groups named on its axes, or gray as another gray
             ),
             "e": _P(
                 "detector-overlap-with-nonlocal-events",
                 "For each SWR definition, MUA and the Widloski detector: the "
                 "share of its events with non-local activity and the share of "
                 "non-local events it finds.",
+                labels="off",  # groups named on its axes, or gray as another gray
             ),
             "f": _P(
                 "event-bounds-vs-swr-bounds",
@@ -357,6 +371,7 @@ PAGES: dict[str, CatalogPage] = {
                 "Each unit's largest change around SWR against no-SWR events, "
                 "with how often the signs agree and their rank correlation.",
                 placement="full",  # in the half box its texts stay under 16 pt
+                labels="off",  # groups named on its axes, or gray as another gray
             ),
             "d": _P(
                 "population-spread-and-peak-times",
@@ -374,6 +389,7 @@ PAGES: dict[str, CatalogPage] = {
                 "heldout-gain-response-models",
                 "Held-out spike prediction of models with and without responses "
                 "to each kind of event.",
+                labels="off",  # groups named on its axes, or gray as another gray
             ),
             "g": _P(
                 "responses-depending-on-content-and-reward",
@@ -384,6 +400,7 @@ PAGES: dict[str, CatalogPage] = {
                 "heldout-gain-content-and-reward-dependence",
                 "Held-out spike prediction of models whose response depends on "
                 "content or reward.",
+                labels="off",  # groups named on its axes, or gray as another gray
             ),
         },
         _kinds(

@@ -63,6 +63,7 @@ from typing import Any
 import numpy as np
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
+from matplotlib.axes._base import _TransformedBoundsLocator
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.transforms import Bbox
@@ -71,12 +72,25 @@ from PIL import Image
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.visualization.panel_catalog import PAGES, CatalogPage
+from continuum_swr_replay.visualization.builds import build_steps
+from continuum_swr_replay.visualization.direct_labels import (
+    Group,
+    every_label,
+    groups_of,
+    label_groups,
+)
+from continuum_swr_replay.visualization.panel_catalog import (
+    PAGES,
+    CatalogPage,
+    PanelEntry,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     LETTERED_PANELS,
     PANEL_EXAMPLES,
 )
 from continuum_swr_replay.visualization.presentation_style import (
+    TEXT_CONTRAST,
+    darkened,
     enforce_contrast,
     thicken_lines,
     use_presentation_style,
@@ -180,6 +194,7 @@ MANIFEST_COLUMNS = (
     "data_contrast_min",
     "meets_slide_spec",
     "fails",
+    "direct_labels",
 )
 """The manifest's columns: the file; the figure (``"Figure 5"``, ``"Figure
 S4"``) and its page (1 for a figure of one page); the panel's letter, or the
@@ -189,7 +204,9 @@ render; the date of the export; the pinned runs the figure's record names
 (:func:`pins_in_record`, ``;``-separated); whether the render was a draft
 (``--draft``); the presentation scale (empty for a paper render) and height
 factor (``--presentation-height``, empty when it is the scale); the
-resolution and the pixel size."""
+resolution and the pixel size; in presentation mode the placement, the
+measured sizes and contrasts, whether the panel meets the slide spec and
+what misses it, and the names its direct labels show (``direct_labels``)."""
 
 
 def add_panel_options(parser: argparse.ArgumentParser) -> None:
@@ -396,7 +413,8 @@ def hidden_texts(fig: Figure, crop: Bbox, tolerance_px: float = 0.5) -> list[str
     path; a text of an axes under the frame of another visible axes drawn
     after it (whose face covers it). :func:`clipped_by_crop` compares only the
     whole drawing with the crop, and ``crowded_texts`` only texts with texts;
-    this finds a text cut where it stands."""
+    this finds a text cut where it stands, and two numeric tick labels of
+    neighboring axes that read as one number."""
     texts = drawn_texts(fig)
     renderer = fig.canvas.get_renderer()  # type: ignore[attr-defined]
     order = {
@@ -448,6 +466,39 @@ def hidden_texts(fig: Figure, crop: Bbox, tolerance_px: float = 0.5) -> list[str
                     break
         if why:
             found.append(f"{text.get_text()!r} {' and '.join(why)}")
+    found += _numbers_run_together(texts, renderer)
+    return found
+
+
+_NUMBER = re.compile(r"[−-]?\d+([.,]\d+)?[×%]?")
+
+
+def _numbers_run_together(texts: Sequence[Any], renderer: Any) -> list[str]:
+    """Two numeric tick labels of different axes on one line, closer than a
+    digit's width (Figure 6a's "0.5" of one cell and "0" of the next read as
+    "0.50"), in words."""
+    owner = {
+        id(t): ax
+        for text in texts[:1]
+        for ax in text.figure.axes
+        for t in (*ax.get_xticklabels(), *ax.get_yticklabels())
+    }
+    ticks = [
+        t for t in texts if id(t) in owner and _NUMBER.fullmatch(t.get_text().strip())
+    ]
+    boxes = [t.get_window_extent(renderer) for t in ticks]
+    found = []
+    for i, (a, box_a) in enumerate(zip(ticks, boxes, strict=True)):
+        for b, box_b in zip(ticks[i + 1 :], boxes[i + 1 :], strict=True):
+            if owner[id(a)] is owner[id(b)]:
+                continue
+            overlap = min(box_a.y1, box_b.y1) - max(box_a.y0, box_b.y0)
+            gap = max(box_b.x0 - box_a.x1, box_a.x0 - box_b.x1)
+            digit = 0.6 * a.get_fontsize() * a.figure.dpi / 72
+            if overlap > 0.5 * min(box_a.height, box_b.height) and gap < digit:
+                found.append(
+                    f"{a.get_text()!r} and {b.get_text()!r} read as one number"
+                )
     return found
 
 
@@ -551,6 +602,8 @@ class PanelExport:
         if self.height is not None and self.scale is None:
             raise ValueError("--presentation-height needs --presentation.")
         self.refused: list[dict[str, str]] = []
+        self.groups: dict[str, list[Group]] = {}
+        """Each panel's groups named by direct labels (presentation mode)."""
         """The panels a presentation render did not export, and why."""
         if self.scale is not None:
             paper = (repository_root() / "paper").resolve()
@@ -590,6 +643,7 @@ class PanelExport:
             raise ValueError(f"{name} has no entry in panel_catalog.PAGES")
         page = PAGES[name]
         if self.scale is not None:
+            self.groups = _label_panels(fig, page)
             thicken_lines(fig, self.scale)
             enforce_contrast(fig)
         parts = figure_parts(fig, list(page.shared))
@@ -603,6 +657,7 @@ class PanelExport:
         }
         rows = []
         written = []
+        builds: list[dict[str, Any]] = []
         every = [*fig.axes, *_figure_artists(fig), *parts.hidden]
         for key, keep in [
             *parts.panels.items(),
@@ -648,6 +703,9 @@ class PanelExport:
                 self.refused.append({"file": file, "collisions": str(refusal)})
                 logging.warning(str(refusal))
                 continue
+            render = extra.pop("_render")
+            if self.scale is not None and key in parts.panels:
+                builds += self._save_builds(fig, keep, every, file, entry, render)
             width, height = extra.pop("width_px"), extra.pop("height_px")
             dpi = extra.pop("dpi")
             written.append(path)
@@ -658,7 +716,8 @@ class PanelExport:
                     "page": page.page,
                     "panel": panel,
                     "slug": entry.slug,
-                    "description": entry.description,
+                    "description": entry.description
+                    + (_kind_counts(page, key, parts) if self.scale else ""),
                     "needs": ";".join(needs),
                     "script": self.script,
                     "git_commit": (record or {}).get("git_commit", described_commit()),
@@ -667,6 +726,7 @@ class PanelExport:
                     "draft": bool((record or {}).get("draft", False)),
                     "presentation_scale": "" if self.scale is None else self.scale,
                     "presentation_height": self.height or "",
+                    "direct_labels": ";".join(LABELED.get((id(fig), key), [])),
                     "dpi": round(dpi),
                     "width_px": width,
                     "height_px": height,
@@ -678,6 +738,10 @@ class PanelExport:
             written += [self.directory / row["file"] for row in rows[len(written) :]]
         fig.canvas.draw_idle()
         _write_manifest(self.directory, page.label, rows)
+        if self.scale is not None:
+            _write_manifest(
+                self.directory / "builds", page.label, builds, BUILD_COLUMNS
+            )
         if self.scale is not None:
             refused = self.directory / f"refused_{page.label}.json"
             refused.write_text(json.dumps(self.refused, indent=2) + "\n")
@@ -759,6 +823,7 @@ class PanelExport:
             if ink_at_edge(image):
                 raise ValueError(f"{name}: {file} has ink at its edge: cut")
             extra |= {"width_px": image.size[0], "height_px": image.size[1], "dpi": dpi}
+            extra["_render"] = (crop, dpi, placed_dpi, image.size)
             if placed_dpi is not None:
                 # inserted on a slide at its placed size
                 image.save(path, dpi=(placed_dpi, placed_dpi))
@@ -770,6 +835,68 @@ class PanelExport:
                 "fails": "; ".join(failures),
             }
         return path, extra
+
+    def _save_builds(
+        self,
+        fig: Figure,
+        keep: Sequence[Artist],
+        every: Sequence[Artist],
+        file: str,
+        entry: PanelEntry,
+        render: tuple[Bbox, float, float | None, tuple[int, int]],
+    ) -> list[dict[str, Any]]:
+        """Save the panel ``file`` in steps (``builds.build_steps``, in the
+        order of the catalog's ``build``) into the panels' ``builds/``
+        folder, each with the panel's crop, resolution and pixel size (from
+        ``render``: the crop, the render's dpi, the placed dpi and the size),
+        the last equal to the panel; return their manifest rows."""
+        if entry.build == "off":
+            return []
+        axes = [a for a in keep if isinstance(a, Axes)]
+        steps = build_steps(axes, entry.build)
+        if len(steps) < 2:
+            return []
+        crop, dpi, placed_dpi, size = render
+        folder = self.directory / "builds"  # type: ignore[operator]
+        folder.mkdir(exist_ok=True)
+        data = [artist for _, artists in steps for artist in artists]
+        rows = []
+        with _only_visible(fig, keep, every):
+            for artist in data:
+                artist.set_visible(False)
+            try:
+                for k, (words, artists) in enumerate(steps, start=1):
+                    for artist in artists:
+                        artist.set_visible(True)
+                    name = file.replace(".png", f"_build{k}of{len(steps)}.png")
+                    fig.savefig(
+                        folder / name,
+                        dpi=dpi,
+                        bbox_inches=Bbox(np.asarray(crop.get_points()) / fig.dpi),
+                        facecolor="none" if self.transparent else "white",
+                        transparent=self.transparent,
+                    )
+                    with Image.open(folder / name) as image:
+                        image.load()
+                        if image.size != size:
+                            raise ValueError(
+                                f"{name} is {image.size} px, its panel {size}"
+                            )
+                        if placed_dpi is not None:
+                            image.save(folder / name, dpi=(placed_dpi, placed_dpi))
+                    rows.append(
+                        {
+                            "file": name,
+                            "panel_file": file,
+                            "step": k,
+                            "steps": len(steps),
+                            "adds": words,
+                        }
+                    )
+            finally:
+                for artist in data:
+                    artist.set_visible(True)
+        return rows
 
     def _export_examples(
         self,
@@ -796,7 +923,12 @@ class PanelExport:
                 zip(columns, entry.examples, strict=True)
             ):
                 file = file_name(page.label, f"{letter}-{k + 1}of{len(columns)}", slug)
-                with shared_labels(columns, k):
+                with (
+                    shared_labels(columns, k),
+                    _example_labels(
+                        column, self.groups.get(letter, []), page.panels[letter]
+                    ),
+                ):
                     fig.draw_without_rendering()
                     crowded = self._crowded_alone(fig, column, every)
                     if crowded:
@@ -807,6 +939,7 @@ class PanelExport:
                         _, extra = self._save(
                             fig, name, column, every, drawn_box(column), file, None
                         )
+                        extra.pop("_render")
                     except PanelRefused as refusal:
                         self.refused.append({"file": file, "collisions": str(refusal)})
                         logging.warning(str(refusal))
@@ -843,7 +976,8 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
     example's axes top to bottom, one per row) what the paper shows once for
     the row: each row's y label and y tick labels as the first example's, and
     the x label of the bottom row as the example that has one (a label the
-    drawing code placed keeps its place and alignment in its axes), and
+    drawing code placed keeps its place and alignment in its axes), an inset
+    key of the first example's axes (a track strip) moved to the example, and
     hide a legend drawn under the example; restored on leaving."""
     undo = []
     first = columns[0]
@@ -866,6 +1000,23 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
             if not ref.yaxis._autolabelpos:  # placed by the drawing code
                 ax.yaxis.set_label_coords(*label.get_position())
             undo.append(lambda ax=ax: ax.set_ylabel(""))
+        for child in list(ref.child_axes) if k else []:
+            # an inset key on the first example (Figure 2b's track strip and
+            # its position scale) moves to this example, and back
+            locator = child.get_axes_locator()
+            bounds = getattr(locator, "_bounds", None)
+            if bounds is None or not child.get_visible():
+                continue
+            child.set_axes_locator(_TransformedBoundsLocator(bounds, ax.transAxes))
+            ref.child_axes.remove(child)
+            ax.child_axes.append(child)
+
+            def back(child=child, ax=ax, ref=ref, locator=locator) -> None:
+                ax.child_axes.remove(child)
+                ref.child_axes.append(child)
+                child.set_axes_locator(locator)
+
+            undo.append(back)
         shown = any(t.get_visible() for t in ref.yaxis.get_ticklabels())
         if shown and ax.yaxis.get_tick_params().get("labelleft") is False:
             ax.tick_params(labelleft=True)
@@ -895,6 +1046,82 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
             step()
 
 
+def _label_panels(fig: Figure, page: CatalogPage) -> dict[str, list[Group]]:
+    """Name each panel's groups on the panel (``direct_labels``), in place of
+    the legends that tell them apart: the kinds' legend a panel needs and
+    its axes' legends, which are hidden (a catalog entry's ``labels`` turns
+    this off or places a label by hand). Returns each panel's groups."""
+    shared = {legend.get_gid(): legend for legend in fig.legends}
+    found = {}
+    for letter, axes in LETTERED_PANELS[fig].items():
+        entry = page.panels[letter]
+        if entry.labels == "off":
+            continue
+        groups = [
+            group
+            for gid, part in page.shared.items()
+            if letter in part.needed_by and gid in shared
+            for group in groups_of(shared[gid])
+        ]
+        for ax in axes:
+            legend = ax.get_legend()
+            if legend is not None and legend.get_visible():
+                groups += groups_of(legend)
+                legend.set_visible(False)
+        places = entry.labels if isinstance(entry.labels, Mapping) else None
+        labels = label_groups(axes, groups, places)
+        found[letter] = groups
+        LABELED[id(fig), letter] = [label.get_text() for label in labels]
+    return found
+
+
+LABELED: dict[tuple[int, str], list[str]] = {}
+"""The names each panel's direct labels show, by figure and letter."""
+
+
+@contextmanager
+def _example_labels(
+    column: Sequence[Axes], groups: Sequence[Group], entry: PanelEntry
+) -> Iterator[None]:
+    """On one example's file, its own direct labels: the panel's (placed on
+    its rightmost example) hidden, ``groups`` named on this example, darkened
+    for text as the figure's texts were; restored on leaving."""
+    fig = column[0].figure
+    panel = every_label(fig.axes)
+    for label in panel:
+        label.set_visible(False)
+    places = entry.labels if isinstance(entry.labels, Mapping) else None
+    added = label_groups(column, groups, places)
+    for label in added:
+        label.set_color(darkened(label.get_color(), TEXT_CONTRAST))
+    try:
+        yield
+    finally:
+        for label in added:
+            label.remove()
+        for label in panel:
+            label.set_visible(True)
+
+
+def _kind_counts(page: CatalogPage, letter: str, parts: FigureParts) -> str:
+    """The counts of the shared legends a panel needs (" No SWR (n = 36,710
+    events); SWR (n = 29,787 events)."), for its description: a slide names
+    the kinds without them."""
+    texts = [
+        "; ".join(t.get_text() for t in parts.shared[gid].get_texts())
+        for gid, part in page.shared.items()
+        if letter in part.needed_by
+        and gid in parts.shared
+        and hasattr(parts.shared[gid], "get_texts")
+    ]
+    return "".join(f" {text}." for text in texts)
+
+
+BUILD_COLUMNS = ("file", "panel_file", "step", "steps", "adds")
+"""The builds' manifest's columns: the step's file, its panel's file, its
+number, the number of steps, and what it adds, in words a speaker could say."""
+
+
 def _check_catalog(name: str, page: CatalogPage, parts: FigureParts) -> None:
     """Refuse a page whose letters or shared parts are not its catalog's."""
     problems = []
@@ -911,10 +1138,16 @@ def _check_catalog(name: str, page: CatalogPage, parts: FigureParts) -> None:
         raise ValueError(f"{name}: " + "; ".join(problems))
 
 
-def _write_manifest(directory: Path, label: str, rows: list[dict[str, Any]]) -> None:
+def _write_manifest(
+    directory: Path,
+    label: str,
+    rows: list[dict[str, Any]],
+    columns: Sequence[str] = MANIFEST_COLUMNS,
+) -> None:
     """Replace the page's rows (its files start with ``label_``) in
     ``manifest.json`` and ``manifest.csv`` of ``directory``, every row sorted
     by file."""
+    directory.mkdir(parents=True, exist_ok=True)
     path = directory / "manifest.json"
     kept = []
     if path.is_file():
@@ -926,30 +1159,50 @@ def _write_manifest(directory: Path, label: str, rows: list[dict[str, Any]]) -> 
     every = sorted([*kept, *rows], key=lambda row: row["file"])
     path.write_text(json.dumps(every, indent=2) + "\n")
     with open(directory / "manifest.csv", "w", newline="") as handle:
-        writer = csv.DictWriter(handle, fieldnames=MANIFEST_COLUMNS)
+        writer = csv.DictWriter(handle, fieldnames=columns)
         writer.writeheader()
         writer.writerows(every)
 
 
-def collect_slide_panels(source: Path, output: Path) -> list[dict[str, Any]]:
+def collect_slide_panels(
+    source: Path, output: Path, builds: Path | None = None
+) -> list[dict[str, Any]]:
     """Gather into ``output`` each panel's PNG from the presentation render
     that suits it best (``slide_spec.choose_render``), from the renders of
     ``source`` (each a panels folder with its ``manifest.json``, at any depth),
-    with the PNG's dpi set to its placed size, and write the manifests there.
+    with the PNG's dpi set to its placed size, and write the manifests there;
+    and into ``builds`` (by default ``output/builds``) the build steps of the
+    chosen render of each panel, with the same dpi, and their manifests.
     Returns the rows."""
+    builds = Path(output) / "builds" if builds is None else Path(builds)
     candidates: dict[str, list[dict[str, Any]]] = {}
     for manifest in sorted(Path(source).rglob("manifest.json")):
+        if manifest.parent.name == "builds":
+            continue
         for row in json.loads(manifest.read_text()):
             if row.get("presentation_scale") not in (None, ""):
                 row["source"] = str(manifest.parent / row["file"])
                 candidates.setdefault(row["file"], []).append(row)
     output.mkdir(parents=True, exist_ok=True)
     rows = []
+    steps: list[dict[str, Any]] = []
     for file, group in sorted(candidates.items()):
         row = choose_render(group)
-        with Image.open(row.pop("source")) as image:
+        chosen = Path(row.pop("source"))
+        with Image.open(chosen) as image:
             image.save(output / file, dpi=(row["dpi"], row["dpi"]))
         rows.append(row)
+        steps_manifest = chosen.parent / "builds" / "manifest.json"
+        if steps_manifest.is_file():
+            for step in json.loads(steps_manifest.read_text()):
+                if step["panel_file"] != file:
+                    continue
+                builds.mkdir(parents=True, exist_ok=True)
+                with Image.open(chosen.parent / "builds" / step["file"]) as image:
+                    image.save(builds / step["file"], dpi=(row["dpi"], row["dpi"]))
+                steps.append(step)
+    if steps:
+        _write_manifest(builds, "", steps, BUILD_COLUMNS)
     (output / "manifest.json").write_text(json.dumps(rows, indent=2) + "\n")
     with open(output / "manifest.csv", "w", newline="") as handle:
         writer = csv.DictWriter(
