@@ -609,6 +609,7 @@ def build_content_design(
     settings: sf.VisitRateSettings,
     references: Mapping[SessionKey, int] | None = None,
     cache: DesignCache | None = None,
+    stored_basis: Mapping[str, Mapping] | None = None,
 ) -> Design:
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
@@ -626,7 +627,9 @@ def build_content_design(
     content in a session loses its rows there and the other arms keep theirs
     (module docstring); without it every session's reference is arm 0.
     ``cache`` (``design.DesignCache``): the pieces of designs built before,
-    read again where they are the same (the design is the same, to the bit)."""
+    read again where they are the same (the design is the same, to the bit).
+    ``stored_basis`` (a ``FitRecord.basis``): the curves' constraints read
+    from it, not computed (``design.build_design``)."""
     terms = model_terms(model, settings)
     if references:
         first = next(iter(references.values()))
@@ -639,7 +642,13 @@ def build_content_design(
     categories = {t.column for t in terms if isinstance(t, Category)}
     per_day = [c for c in PER_DAY if c in categories]
     design = build_design(
-        terms, rows, intercept=False, baseline=BASELINE, per_day=per_day, cache=cache
+        terms,
+        rows,
+        intercept=False,
+        baseline=BASELINE,
+        per_day=per_day,
+        cache=cache,
+        stored_basis=stored_basis,
     )
     if references:
         design = design.with_baseline_references(ARM, references)

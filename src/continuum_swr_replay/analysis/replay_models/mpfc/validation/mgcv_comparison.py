@@ -235,7 +235,7 @@ def linear_predictor(
     beta = np.where(np.isfinite(fit.beta), fit.beta, 0.0)
     out = d.X @ beta[:, : d.n_shared].T
     if d.n_own:
-        own = prepared.own_history()
+        own = prepared.own_history(d.own_constraint)
         for b in range(fit.cell_ids.size):
             out[:, b] += own.columns(b) @ beta[b, d.n_shared :]
     out = (out + prepared.offset[:, None]).T
@@ -280,7 +280,9 @@ def scores_at(
         prepared.offset,
         design.blocks,
         rho,
-        own_block=prepared.own_history() if design.n_own else None,
+        own_block=(
+            prepared.own_history(design.own_constraint) if design.n_own else None
+        ),
         n_own=design.n_own,
     )
     return fits.score + gammaln(prepared.counts.T + 1.0).sum(axis=1)

@@ -905,6 +905,30 @@ models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 A stored fit of another format than the current one (`io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
 
+**A design built with stored transforms.** Three transforms of this package decide the basis a day design's coefficients
+are in, and each is computed by a complete QR or an eigen-decomposition, which give one basis of a space
+among many: the kernels' constraint (`models.kernel_basis`), each clock curve's rotation into the
+eigenbasis of its penalty (`models.penalty_eigenbasis`, `DayDesign.rotations`) and the own history's
+constraint (`models.own_basis`). `design.design_transforms(design)` returns them as a
+`design.DayTransforms` (a curve's rotation with its penalty's eigenvalues, read from its blocks; the
+design records the kernel and own constraints it was built with, `DayDesign.kernel_constraint` and
+`own_constraint`), and `build_day_design(model, prepared, transforms=...)` takes them in place of
+computing them, after checking that the design has each one's piece and that each belongs to it (its
+shape; orthonormal columns; a kernel zero at its ends and an own history zero at its largest lag; a
+rotation or own constraint that makes its penalty the stored eigenvalues' diagonal, the null space
+first, within `models.STORED_TRANSFORM_ATOL`), so a design built
+again is in the basis of the stored coefficients
+([the stored-fits design](design/2026-12-06-stored-fits-without-pickles.md)). Each cell's own columns
+are then `PreparedDay.own_history(design.own_constraint)`'s, which the fit, the checks, the held-out
+comparison and the mgcv comparison call (the computed constraint, or a design made before the
+constraint was recorded, gives the day's own history itself, so a fit without `transforms` is unchanged). Without `transforms` the design is built
+as before. A fourth is the shared fitter's: the sum-to-zero constraint of each clock curve (from the
+day's rows), with which a curve's rotation fixes the basis (the columns are `B Z V`). It is carried as
+`DayTransforms.base`, the pooled design's `basis_record()` as it is, and given to
+`regression.design.build_design` as its `stored_basis`, which takes each constraint and refuses a
+missing or unknown one. The fits of `draft1` were stored before the kernel and own constraints were
+recorded.
+
 ## The run the figures read
 
 Two run folders under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) are

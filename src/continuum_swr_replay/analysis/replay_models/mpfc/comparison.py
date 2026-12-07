@@ -664,7 +664,8 @@ class _HeldOut:
     rows and visits, the rows scored (those of an epoch in the training
     fit), the shared columns' rows (``design.RowsAt``) and each cell's
     own-history columns there (the day's, ``prepared.own_history()`` at those
-    rows: they depend neither on the model nor on the fold); and what does not
+    rows, with the training design's own constraint: they depend neither on
+    the model nor on the fold); and what does not
     depend on the model: each epoch's rows in and out of the event window,
     each cell's counts of rows, spikes and seconds there (``entries``) and
     the likelihood's ``log y!`` by count (``log_factorial``)."""
@@ -707,7 +708,7 @@ class _HeldOut:
         # the scored rows' places among the day's rows
         self.scored_index = np.flatnonzero(held)[self.scored_rows]
         self._at: mpfc_design.RowsAt | None = None
-        self._own_columns: dict[int, np.ndarray] = {}
+        self._own_columns: dict[bytes | None, dict[int, np.ndarray]] = {}
         self.inside = {e: self.window[w] for e, w in self.where.items()}
         self.outside = {e: ~inside for e, inside in self.inside.items()}
         self.offsets = {e: self.offset[w] for e, w in self.where.items()}
@@ -758,13 +759,21 @@ class _HeldOut:
             self._at = mpfc_design.RowsAt(self.train, self.scored)
         return self._at
 
-    def own_columns(self, b: int) -> np.ndarray:
+    def own_columns(self, b: int, constraint: np.ndarray | None = None) -> np.ndarray:
         """Cell position ``b``'s own-history columns on the scored rows: the
-        day's (``OwnHistory`` of the day at those rows), made once per fold
-        for every cell, on the device a chunk of cells at a time (at most
+        day's (``OwnHistory`` of the day at those rows) with the training
+        design's own constraint (``DayDesign.own_constraint``; the computed
+        one when None), made once per fold and constraint for every cell, on
+        the device a chunk of cells at a time (at most
         :data:`_OWN_CHUNK_BYTES` of columns each)."""
-        if not self._own_columns:
-            own = self.prepared.own_history()
+        own = self.prepared.own_history(constraint)
+        key = (
+            None
+            if own is self.prepared.own_history()
+            else np.asarray(constraint, dtype=float).tobytes()
+        )
+        if key not in self._own_columns:
+            columns = self._own_columns[key] = {}
             n = self.cells.size
             size = max(
                 1, _OWN_CHUNK_BYTES // (8 * own.q * max(1, self.scored_index.size))
@@ -773,8 +782,8 @@ class _HeldOut:
                 indices = np.arange(start, min(start + size, n))
                 block = np.asarray(own(indices, self.scored_index))
                 for i, c in enumerate(indices.tolist()):
-                    self._own_columns[c] = block[i]
-        return self._own_columns[b]
+                    columns[c] = block[i]
+        return self._own_columns[key][b]
 
 
 def _score_fold(
@@ -814,7 +823,7 @@ def _score_fold(
                 if fit.design.n_own:
                     values = (
                         values
-                        + held.own_columns(b)[held.local[e]]
+                        + held.own_columns(b, fit.design.own_constraint)[held.local[e]]
                         @ fit.beta[b, fit.design.n_shared :]
                     )
                 counts = held.counts[where, b]

@@ -113,8 +113,9 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 ## Artifacts and SWR detection
 
-- [ ] **Revisit the artifact rule before the next artifact run or rebuild of the tables** (the lead,
-  2026-12-06). The rule ([docs/design/2026-10-09-artifact-detection.md](docs/design/2026-10-09-artifact-detection.md))
+- [ ] **Revisit the artifact rule** (the lead, 2026-12-06). For the rebuild of December 2026 the lead
+  decided to keep the rule as it is ("lets also keep the current artifact rule this round (but we will
+  still consider changing it to something more justifiable in the future)"), so this item is for later. The rule ([docs/design/2026-10-09-artifact-detection.md](docs/design/2026-10-09-artifact-detection.md))
   masks on four signatures (sustained noise, a step on the reference, a step on several CA1 channels, a
   spike line) with thresholds 1.5 times the largest value a calibration set of SWRs reaches. What to look
   at again: the labels the signatures were tested on come from one AI reviewer, with no human and no
@@ -127,8 +128,7 @@ Work that is deferred on purpose. Each item says when it should be done.
   events our Kay inventory does not match are inside the mask for senor and peanut but not for j16 (the
   tetrode rule drops 3 of 22 tetrodes in every epoch) or for three chimi epochs (chimi20200213 06_r3,
   chimi20200214 04_r2 and 06_r3), which are not explained.
-  *When:* before the next run of `scripts/detection/run_artifact_detection.py` or the rebuild of the
-  canonical tables, whichever is first.
+  *When:* after the rebuild of December 2026, before the artifact detector is run again.
 
 - [ ] **Threshold robustness of the detection comparison.** Not assessed: the comparison reports every
   detector at its retained setting only, so do not call its results robust to threshold choice. Start with
