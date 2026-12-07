@@ -141,7 +141,6 @@ def analyzed_rows(table: pd.DataFrame, reading: DraftReading) -> pd.DataFrame:
     return table[table["epoch_id"].isin(analyzed_epoch_ids())]
 
 
-
 def refuse_stale_panel(
     reading: DraftReading,
     folder: Path,
