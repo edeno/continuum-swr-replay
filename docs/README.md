@@ -17,7 +17,7 @@ it stops drifting; add new docs to the matching home.
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
 | **design spec** (scientific/methodological) | **`docs/design/`** | analysis designs — human-discoverable for collaborators/reviewers |
 | history | `docs/history/` | where moved code and data went, the dated reference comparison and its audit, the values removed from the docs on 2026-10-26, and the dated audits the docs once cited (no longer in the repository); not current instruction |
-| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (one folder is left, `replay_detection_comparison/`, the plan of the detection comparison; the assistant's skill files in `.claude/skills/` are not in the repository) |
+| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (no plan is tracked: the last, `replay_detection_comparison/`, was removed and its open phases are in `TODO.md`; the assistant's skill files in `.claude/skills/` are not in the repository) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
 | model tables (code) | `rate.models.MODELS`, `content.models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 

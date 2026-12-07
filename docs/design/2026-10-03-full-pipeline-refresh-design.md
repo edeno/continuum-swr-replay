@@ -767,7 +767,7 @@ that imports Spyglass at import time is stubbed in `sys.modules`, as
   - spec 02: the runner's spike source and its parallel mode;
   - spec 01: the package's current parameter names (`zscore_per_channel`) and the direct
     path, now covering Kay and Zugaro.
-- **The re-decode.** `.claude/docs/plans/replay_detection_comparison/PLAN.md` and a new
+- **The re-decode.** `.claude/docs/plans/replay_detection_comparison/PLAN.md` (removed 2026-12-06; in the git history before `757ab3273`) and a new
   `docs/known_issues/` note record:
   - when the canonical decodes were replaced, and where the backup is;
   - what changed.

@@ -232,6 +232,6 @@ plus offset.
 ## Out of scope
 
 Sorted spikes on a linear track only, as the sweep: clusterless decoding, the
-encoding-pair shuffle and branched-track jumps are the real-data pilot's (PLAN.md
-"Phase 2 pilot"), as is running the held-out rule on recorded tetrodes. No threshold of
+encoding-pair shuffle and branched-track jumps are the real-data pilot's (the removed plan's
+"Phase 2 pilot", `.claude/docs/plans/replay_detection_comparison/PLAN.md`, in the git history before `757ab3273`), as is running the held-out rule on recorded tetrodes. No threshold of
 either detector, and neither held-out parameter, is tuned against these results.

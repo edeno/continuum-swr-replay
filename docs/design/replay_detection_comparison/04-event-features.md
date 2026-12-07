@@ -92,7 +92,7 @@ If trajectory-specific likelihood is also reported, evaluate each named trajecto
 all intervals where it is defined. Do not compare a remote maximum for SWRs against a
 trajectory-constrained score for our events as if they were the same statistic.
 
-*Dropped from the initial report by the lead on 2026-10-18, and left for a later design matched on spike count (see PLAN.md, D8). The paragraph below is the original text.*
+*Dropped from the initial report by the lead on 2026-10-18, and left for a later design matched on spike count (see the removed plan's D8, `.claude/docs/plans/replay_detection_comparison/PLAN.md`, in the git history before `757ab3273`). The paragraph below is the original text.*
 
 Score baseline windows with the same rule. Select them outside the union of the default
 inventories within all seven detectors' shared observation exposure during eligible
