@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "729599b4121c",
+ "commit": "4a297b9f47e9",
  "code": {
-  "head": "729599b4121c29113f3d079fe7c034c67eca55ba",
+  "head": "4a297b9f47e977e5def224168ea4dabc5153fa02",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -131,8 +131,8 @@
     "code_sha256": "2b07d85ae489d08888cc09807941846fb4d122c1cf80d06a0522d783f9fd0e07"
    },
    "src/continuum_swr_replay/analysis/event_definition/swr_source.py": {
-    "sha256": "02d71e70cd894ad673a1a98f758ca8edf1a612e6e5d24824e5087e0071eb7869",
-    "code_sha256": "69bc32a4911c39acb0b5f1ffac91632a436c0ef7fb85096d251e0237af8362c0"
+    "sha256": "c83768d90c49a695944a09dd3a7062f510ec4db72930bd186a28bff1142540e8",
+    "code_sha256": "a323395d2745933521bd62d3951429f6e955b6059968750576004d453205259b"
    },
    "src/continuum_swr_replay/analysis/event_definition/well_visits.py": {
     "sha256": "c1b31c4e10b8585ef0a01d341bdd4a075dc31f90e35790fcf57f9567ee5564c4",
@@ -435,7 +435,7 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/runs/device.py": {
-    "sha256": "5a88e6808c3771b65d3a1fc91d210f160c209ab7c1e1e4a350ccc3d0f4a5ad4a",
+    "sha256": "31438caf30fe3956a9f8d7b68931b42b7caca7833f09860792ae00d2fcfc1c6b",
     "code_sha256": "cf5e6b7c2e9b2911b49f029c7f00190058c63b47b49365a6d91fe39e57354029"
    },
    "src/continuum_swr_replay/runs/epoch_records.py": {
@@ -471,8 +471,8 @@
     "code_sha256": "56ea89b261821c3895e447d21d9c01315e76d2ac147fccf37848555142f0aa2c"
    },
    "src/continuum_swr_replay/tables/io.py": {
-    "sha256": "e8ce814110bc6b1c5df2d6f18636bdb2cb98d25dc6b16a7001fc6ce16943041c",
-    "code_sha256": "d29e5d54172efa688eb85912e9cb95784cf6d0c7246d2e37cfc4f6d85a74d563"
+    "sha256": "74b1c407705c9021dec90b791f30a70511ad236e5ece3cd5a0a8e022da7f103a",
+    "code_sha256": "77cfc1dc8e3689f0c94eeef0449ed985e8c9d912cbce8e84a4ec93842cc57a92"
    },
    "src/continuum_swr_replay/tables/session_keys.py": {
     "sha256": "6dddd91f46b24dc060c513a8e77b82723c226204e2ab83639e0b6b7bcbdc2014",
