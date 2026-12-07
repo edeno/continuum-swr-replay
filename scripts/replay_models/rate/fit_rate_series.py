@@ -24,9 +24,15 @@ Commands:
   rows are made from events drawn on the real visits
   (``simulation.simulated_cohort``) and the planted truth is stored.
   Also each bin's room to its limit and the events' durations (the event
-  rule's drop, ``event_rule_drop``). Stored as
-  ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
-  ``CohortRows``), ``rooms`` and ``durations``.
+  rule's drop, ``event_rule_drop``). Stored without pickles
+  (``rate.io.save_cohort``, ``series_io.save_cohort``) as
+  ``cohorts/<animal>__<kind>.cohort.json`` (the header: the counts, each
+  session's lengths and the parts' sha256) with ``.rows.parquet`` (the
+  ``CohortRows`` rows), for the kind model ``.design_rows.parquet``, and for
+  a rate kind ``.rooms.parquet`` and ``.arrays.nc`` (the durations); read
+  back as a dict with ``cohort`` (session key -> ``CohortRows``), ``rooms``
+  and ``durations`` (``rate.io.read_cohort``). With a simulated response the
+  drawn events are ``truth/<animal>.events.parquet``.
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the penalties of the animal fit of the same run
@@ -35,10 +41,13 @@ Commands:
   (``fit.PreparedCohort``, both rate kinds,
   ``family.design_cohort``): the pieces of one animal that it takes
   one after another compute each design column once, with the same numbers.
-  One worker per animal shares the most. Stored as
-  ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (``rate.io.save_fit``:
-  the ``VisitRateFit`` whole, with its designs) and its records as JSON lines
-  beside it. ``--collinearity skip`` (synthetic responses only) leaves the
+  One worker per animal shares the most. Stored without pickles as
+  ``fits/<animal>__<kind>__<model>__<unit>.fit.json`` (``rate.io.save_fit``,
+  ``series_io.save_fit``: the header names the family and its digest, the
+  model, the kind, the settings and a day fit's animal fit) with
+  ``.units.parquet``, ``.records.jsonl`` and ``.arrays.nc`` (the
+  coefficients and covariances); the designs are not stored, but built again
+  from the cohort and checked when the fit is read (``rate.io.load_fit``). ``--collinearity skip`` (synthetic responses only) leaves the
   records' collinearity out (each term's entry says it was not computed); the
   piece status (``options``) and the provenance say so.
 - ``manifest``: what ran (``manifest.json``).

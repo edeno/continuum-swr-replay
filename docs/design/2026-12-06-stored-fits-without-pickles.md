@@ -1,6 +1,10 @@
-# Stored fits without pickles (design, not implemented)
+# Stored fits without pickles (design; rate and content implemented)
 
-Status: design (approved by the lead on 2026-12-06). Stage 1 (each unit's design built again with the stored constraints, and checked) is implemented; the stored format is not
+Status: design (approved by the lead on 2026-12-06). Stage 1 (each unit's
+design built again with the stored constraints, and checked) is implemented.
+Stage 2 (the store of the rate and content series, on branch
+`stored-format-stage2`, 2026-12-07) is implemented: see "Implemented in stage
+2" at the end of "What changes in code". The mPFC series' part is not.
 
 The rate, content and mPFC series store their cohorts and fits as pickles. The
 lead wants no pickles at the next refit, and asked whether parquet is a good
@@ -139,14 +143,14 @@ models_rate_series/<run>/
 │   ├── chimi__swr.rooms.parquet
 │   ├── chimi__swr.arrays.nc            # durations(session, event)
 │   ├── chimi__kind.design_rows.parquet # the rate rows again (the simple form)
-│   └── chimi__swr.provenance.json
+│   └── chimi__swr.cohort.provenance.json
 └── fits/
     ├── chimi__swr__B1__animal.fit.json      # format, family and digest, model entry, kind,
-    │                                        # settings, design checks, file digests
+    │                                        # settings, file digests
     ├── chimi__swr__B1__animal.units.parquet # one row per unit: scalar record fields
     ├── chimi__swr__B1__animal.records.jsonl # nested record fields, no coef or vcov
     ├── chimi__swr__B1__animal.arrays.nc     # coef(unit, coef), vcov(unit, coef, coef_2), coef_name
-    ├── chimi__swr__B1__animal.provenance.json
+    ├── chimi__swr__B1__animal.fit.provenance.json
     └── chimi__swr__B1__day.fit.json         # names chimi__swr__B1__animal.fit.json and its sha256
 ```
 
@@ -240,7 +244,8 @@ series), before any reading. Each step refuses on a mismatch, except step 4:
    names and the own basis's knots.
 3. The design's column sums match sums stored at the fit: exactly for every
    integer-valued sum (counts, 0/1 columns, each kernel's event counts,
-   `kernel_counts`), within a relative 1e-9 for float sums. For a rate or
+   `kernel_counts`), for float sums within 1e-9 times the column's sum of
+   absolute values (stage 2; see "Implemented in stage 2"). For a rate or
    content unit, the sums are over the unit's fitted rows. For the mPFC
    series the rows are the day's, shared by its cells, and a cell leaves out
    the epochs where it is silent. So the shared columns' sums are checked once
@@ -347,6 +352,60 @@ with `tests/runs/data/stored_addresses.json`,
 `tests/repository/test_stored_objects_read_by_the_loader.py` (it becomes a
 test that no module of the series writes or reads a pickle), and
 `tests/analysis/replay_models/rate/test_io.py`.
+
+**Implemented in stage 2 (2026-12-07).** The rate and content series store
+no pickle; there is one writer and one reader of each, and no second reader
+of the pickles beside them.
+
+- `regression/record.py`: `FitRecord.column_sums`, each column's `sum` and
+  `sum_abs` (the sum of its absolute values) over the rows the fit kept,
+  written by the fit (`sessions.column_sums_of`, in `sessions._record`; the
+  coefficients of a fit are unchanged, shown on the simulated rate and content
+  fits). `regression/stored_design.py` reads them from the record. A 0/1
+  column's sum is compared exactly; another column's within `1e-9 * sum_abs`
+  (not a relative 1e-9 of the sum: a curve's column sums are near zero by
+  its constraint, so a tolerance relative to the sum means nothing there); a
+  column whose `sum_abs` is 0 must sum to exactly its stored value.
+- `analysis/replay_models/series_io.py`: `save_cohort`, `load_cohort`
+  (`StoredCohort`: tables by session, ragged float64 arrays by session,
+  JSON fields; `COHORT_FORMAT` 1), `save_fit`, `read_fit`, `load_fit`
+  (`FIT_FORMAT` 3), every part checked by its sha256 before it is read. A
+  record's nested fields are in `records.jsonl` with `NaN` and `Infinity`
+  written as Python's `json` writes them, so that a record reads back equal.
+  A day fit's header names its animal fit (file and sha256); `save_fit`
+  refuses a day fit whose animal fit is not stored first, and the `fit`
+  stage of a plan without the animal unit stores the animal fit the day fit
+  made. The provenance sidecar is `<stem>.fit.provenance.json`
+  (`fit_provenance_path` of the header).
+- `stored_designs.checked_designs`: every unit of a stored fit rebuilt and
+  checked; `rate/io.py:load_fit(path, cohort)` and
+  `content/family.py:load_content_fit(path, cohort)` read a fit only this
+  way. `Family.load_fit` takes the cohort; `Family.read_cohort` is new
+  (`rate.io.read_cohort`, `content.family.read_content_cohort`), and the
+  cache of the last cohort read moved from `series_pieces` to
+  `series_runner.read_cohort`.
+- `runs/series_pieces.py`: `cohort_path` and `fit_path` name the headers
+  (`.cohort.json`, `.fit.json`), `part_path` and `animal_fit_path`;
+  `_owned_files` removes a header's parts (`STORED_PARTS`). `write_pickle`
+  and `records_path` stay for the mPFC series only.
+- `visit_cohort.py`: `cohort_rows_tables`, `cohort_rows_from_tables`.
+- `rate/io.py:_qualified` reads a function's module and name as the code
+  defines them now, not its stored address: the `rate` family's digest
+  changed once (`event kind`'s did not), pinned in
+  `tests/analysis/replay_models/rate/test_io.py`.
+- `rate/family.py`: the drawn events of a simulated run are
+  `truth/<animal>.events.parquet`. `tables/io.py:read_table` reads a column
+  of an arrow type (the history lags' lists) back as that type.
+- `visualization/covariate_stretch.py` reads the new cohort.
+- Tests: `tests/analysis/replay_models/test_series_store.py` (the round
+  trip, the rotated constraint, the refusals) and
+  `tests/repository/test_rate_and_content_series_store_no_pickle.py`.
+
+The pinned draft runs are pickles and are not readable by this code; they
+are replaced at the refit (Migration). `runs/stored_objects.py`,
+`scripts/checks/list_stored_classes.py`, the stored-address test and
+`tests/repository/test_stored_objects_read_by_the_loader.py` stay for the
+mPFC series and the pinned runs.
 
 Not in scope: the decodes' `data_over_time` pickles, which
 `mpfc/family.py` and `visualization/covariate_stretch.py` read with
