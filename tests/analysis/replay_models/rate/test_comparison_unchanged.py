@@ -14,6 +14,15 @@ each, two visits without a value), the models B0, B1, B4 and the value on
 B4, at the animal and the day, under held and REML penalties, and a day of
 one visit (a session-fold without training rows).
 
+Re-pinned on 2026-12-06 by the same command, on the branch visit-time-cap,
+for the clamp of a held-out row's time since arrival at its unit's training
+largest (``series_comparison.clamp_arrival_to_training``): the scores gain
+the columns ``n_arrival_clamped`` and ``max_arrival_clamp_s``, and only the
+rows the clamp moved changed (18 of the 400 score rows, all clamped, by at
+most 4.3e-4 nats; no unclamped row differed, to :data:`TOLERANCE`), with the
+gains read from them. The arrival basis is that of the code before the cap
+(``arrival_range_s`` 20 s), as the tables were made.
+
 Under REML penalties the folds of the expected tables started their search
 at the full-data fit's log penalties; a fold now takes nothing from the full
 fit. The rows agree to :data:`TOLERANCE`, which is also the evidence that
@@ -124,9 +133,6 @@ def test_the_held_out_tables_are_those_of_the_code_before_the_shared_harness(
         # the same round trip as the expected tables
         got[name].to_parquet(tmp_path / f"{name}.parquet")
         made = pd.read_parquet(tmp_path / f"{name}.parquet")
-        if name == "scores":
-            # the clamp's counts are new columns (2026-12-06)
-            made = made.drop(columns=list(sc.ARRIVAL_CLAMP_COLUMNS))
         assert made["penalties"].tolist() == expected["penalties"].tolist()
         for penalties, atol in TOLERANCE.items():
             rows = expected["penalties"] == penalties
