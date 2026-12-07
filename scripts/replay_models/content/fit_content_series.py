@@ -43,9 +43,11 @@ Commands:
   two families analyze the same events) and counted per session, by reason
   (``content_cohort.leave_out_not_at_risk``; stored under
   ``events_not_at_risk_left_out``); they stay earlier events of their visits
-  for the previous event's columns. Stored as
-  ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
-  rows), ``counts``, ``reference_log_duration`` and
+  for the previous event's columns. Stored without pickles
+  (``content.family.save_content_cohort``) as
+  ``cohorts/<animal>__<kind>.cohort.json`` with ``.rows.parquet``; read back
+  as a dict with ``cohort`` (session key -> rows), ``counts``,
+  ``reference_log_duration``, ``events_not_at_risk_left_out`` and
   ``sessions_without_events`` (the animal's planned sessions with no event of
   the kind, those with no row of the event-arm table among them; not an
   error), the last also, with its count, in the provenance.
@@ -53,10 +55,12 @@ Commands:
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the curves' penalties of the animal fit of the same run
   (``content.fit.fit_content_series`` with ``animal_fit``,
-  ``content.family.content_fit``). Stored as
-  ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (the ``ContentSeriesFit``
-  whole after ``series_io``'s header, ``content.family.save_content_fit``)
-  and its records as JSON lines beside it.
+  ``content.family.content_fit``). Stored without pickles as
+  ``fits/<animal>__<kind>__<model>__<unit>.fit.json`` with
+  ``.units.parquet``, ``.records.jsonl`` and ``.arrays.nc``
+  (``content.family.save_content_fit``, ``series_io.save_fit``); each unit's
+  design is built again from the cohort and its terms checked when the fit is read
+  (``content.family.load_content_fit``).
 - ``manifest``, ``clear-claims``: as the rate series runner's.
 
 The real response is refused unless ``--allow-real-response`` is given too.

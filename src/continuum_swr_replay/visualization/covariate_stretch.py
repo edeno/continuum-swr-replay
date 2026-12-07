@@ -25,8 +25,9 @@ import pandas as pd
 
 from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models import content_cohort
-from continuum_swr_replay.runs import stored_objects
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.runs.io import rel
+from continuum_swr_replay.runs.series_pieces import COHORT_HEADER, cohort_path
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
@@ -56,20 +57,20 @@ def _choose_content_stretch(*args) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _cohort(run_dir: Path, animal: str, kind: str) -> Path:
-    return Path(run_dir) / COHORTS / f"{animal}__{kind}.pkl"
+    return cohort_path(run_dir, animal, kind)
 
 
 def _animals(run_dir: Path) -> list[str]:
     """The animals of the run's cohort rows, in name order."""
+    end = f"__swr{COHORT_HEADER}"
     return sorted(
-        p.name.removesuffix("__swr.pkl")
-        for p in (Path(run_dir) / COHORTS).glob("*__swr.pkl")
+        p.name.removesuffix(end) for p in (Path(run_dir) / COHORTS).glob(f"*{end}")
     )
 
 
 @cache
 def _read_cohort_file(path: Path, mtime_ns: int) -> dict:
-    return stored_objects.load(path)["cohort"]
+    return rate_io.read_cohort(path)["cohort"]
 
 
 def _read_cohort(path: Path) -> dict:

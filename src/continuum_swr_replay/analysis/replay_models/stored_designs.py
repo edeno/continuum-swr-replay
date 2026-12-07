@@ -7,11 +7,25 @@ series' own unit builder (``rate.fit.build_unit_design``,
 ``content.fit.build_unit_design``), from the model's entry, the settings, the
 cohort rows and each record's stored constraints (``FitRecord.basis``), and
 sets the penalties the unit was fitted with (its held and start penalties,
-read from the record). :func:`check_unit` then refuses a design that is not
-the fit's: the terms the unit step left out and its constants
-(``model_settings``), then the shared check of ``regression.stored_design``.
-Each series' ``rebuild_designs`` calls :func:`rebuild_units` (``rate.fit``,
-``content.fit``).
+read from the record). Each series' ``rebuild_designs`` calls
+:func:`rebuild_units` (``rate.fit``, ``content.fit``).
+
+A rebuilt unit is then checked against its record at one of two levels (the
+lead's decision of 2026-12-07, B: check where the matrix exists, not at every
+read), each owned by one function; a caller chooses the level by the
+function it calls:
+
+- :func:`rebuilt_designs` (a read: ``rate.io.load_fit``,
+  ``content.family.load_content_fit``): the terms the unit step left out and
+  its constants (``model_settings``), then
+  ``regression.stored_design.check_rebuilt_terms`` (names, bases,
+  standardizations). No matrix of the rows is built.
+- :func:`checked_designs` (the full check: ``rate.io.load_checked_fit``,
+  ``content.family.load_checked_content_fit``, which the checks and
+  held-out stages and the verify step read with): the same, then
+  ``regression.stored_design.check_rebuilt_design`` (the support, the
+  columns left out and the column sums, on the matrix of the rows the fit
+  kept).
 """
 
 from __future__ import annotations
@@ -35,6 +49,7 @@ from continuum_swr_replay.analysis.regression.stored_design import (
     FLOAT_RTOL,
     RebuiltDesignMismatch,
     check_rebuilt_design,
+    check_rebuilt_terms,
 )
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
@@ -42,6 +57,9 @@ __all__ = [
     "RebuiltUnit",
     "UnitBuilder",
     "check_unit",
+    "check_unit_terms",
+    "checked_designs",
+    "rebuilt_designs",
     "rebuild_units",
     "unit_penalties",
 ]
@@ -195,7 +213,6 @@ def _scale_equal(stored: Any, rebuilt: Any) -> bool:
 def check_unit(
     rebuilt: RebuiltUnit,
     record: FitRecord,
-    column_sums: Mapping[str, float],
     *,
     lik: Likelihood,
     response: str,
@@ -212,8 +229,8 @@ def check_unit(
     ----------
     rebuilt : RebuiltUnit
     record : FitRecord
-    column_sums : mapping of str to float
-        The column sums stored at the fit (``stored_design.column_sums_of``).
+        The unit's stored record, with the column sums stored at the fit
+        (``FitRecord.column_sums``).
     lik : Likelihood
     response, unit : str
         The fit's response and unit columns.
@@ -230,6 +247,23 @@ def check_unit(
     ------
     RebuiltDesignMismatch
     """
+    _check_unit_step(rebuilt, record, fit)
+    return check_rebuilt_design(
+        rebuilt.design,
+        record,
+        rebuilt.sessions,
+        lik,
+        response=response,
+        unit=unit,
+        fit=fit,
+        recomputed_constraints=recomputed_constraints,
+    )
+
+
+def _check_unit_step(rebuilt: RebuiltUnit, record: FitRecord, fit: str) -> None:
+    """The terms the unit's design leaves out (exactly) and the unit step's
+    constants (floats within a relative ``FLOAT_RTOL``) against the record's
+    ``model_settings``."""
     settings = record.model_settings
     if dict(rebuilt.left) != dict(settings.get("terms_left_out", {})):
         raise _refusal(
@@ -248,14 +282,98 @@ def check_unit(
             raise _refusal(
                 fit, record, f"covariate_scale {name!r}: stored {a!r}, rebuilt {b!r}"
             )
-    return check_rebuilt_design(
-        rebuilt.design,
-        record,
-        rebuilt.sessions,
-        lik,
-        response=response,
-        unit=unit,
-        column_sums=column_sums,
-        fit=fit,
-        recomputed_constraints=recomputed_constraints,
-    )
+
+
+def check_unit_terms(rebuilt: RebuiltUnit, record: FitRecord, *, fit: str) -> None:
+    """Refuse, at a read, a rebuilt unit design whose terms are not the
+    stored fit's: the unit step's part (as :func:`check_unit`), then
+    ``stored_design.check_rebuilt_terms``. No matrix of the rows is built.
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+    """
+    _check_unit_step(rebuilt, record, fit)
+    check_rebuilt_terms(rebuilt.design, record, rebuilt.sessions, fit=fit)
+
+
+def rebuilt_designs(
+    rebuilt: Mapping[tuple, RebuiltUnit | None],
+    records: Sequence[FitRecord],
+    *,
+    fit: str,
+) -> dict[tuple, Design | None]:
+    """Each unit's rebuilt design, its terms checked against its record
+    (:func:`check_unit_terms`): what a stored fit's ``designs`` hold at a
+    read. The support, the columns left out and the column sums are not
+    compared here (:func:`checked_designs` does).
+
+    Parameters
+    ----------
+    rebuilt : mapping of tuple to RebuiltUnit or None
+        A series' ``rebuild_designs`` of the fit.
+    records : sequence of FitRecord
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    dict of tuple to Design or None
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        At the first unit whose rebuilt terms are not the fit's.
+    """
+    out: dict[tuple, Design | None] = {}
+    for record in records:
+        again = rebuilt[record.unit_key]
+        if again is not None:
+            check_unit_terms(again, record, fit=fit)
+        out[record.unit_key] = None if again is None else again.design
+    return out
+
+
+def checked_designs(
+    rebuilt: Mapping[tuple, RebuiltUnit | None],
+    records: Sequence[FitRecord],
+    *,
+    lik: Likelihood,
+    response: str,
+    unit: str,
+    fit: str,
+) -> dict[tuple, Design | None]:
+    """Each unit's rebuilt design, fully checked against its record
+    (:func:`check_unit`: the matrix of the rows the fit kept is built): what
+    a stored fit's ``designs`` hold where the full check runs.
+
+    Parameters
+    ----------
+    rebuilt : mapping of tuple to RebuiltUnit or None
+        A series' ``rebuild_designs`` of the fit.
+    records : sequence of FitRecord
+        The stored fit's records.
+    lik : Likelihood
+    response, unit : str
+        The fit's response and unit columns.
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    dict of tuple to Design or None
+        Unit key -> its design at the penalties it was fitted with; None for
+        a unit not fitted.
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        At the first unit whose rebuilt design is not the fit's.
+    """
+    out: dict[tuple, Design | None] = {}
+    for record in records:
+        again = rebuilt[record.unit_key]
+        if again is not None:
+            check_unit(again, record, lik=lik, response=response, unit=unit, fit=fit)
+        out[record.unit_key] = None if again is None else again.design
+    return out

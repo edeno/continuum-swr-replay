@@ -1,8 +1,8 @@
 """Sidecar records tying a fitted artifact to the tables it was fit on.
 
-A fitted model pickle is a snapshot of tables that keep moving: the stop table
+A fitted artifact is a snapshot of tables that keep moving: the stop table
 gains a column, the event tables are regenerated on a new cohort, and the
-pickle on disk still looks fine. Nothing in the pickle says which bytes it came
+artifact on disk still looks fine. Nothing in it says which bytes it came
 from, so a summary or a figure built from a stale fit is indistinguishable from
 a current one.
 
@@ -23,8 +23,9 @@ carries its own ``hashed_at``, and the sidecar's ``written_at`` is the write
 time, so a reader can see the window the two bracket.
 
 The hashed file is the file that was read: a table input is its ``.parquet``
-path (the readers refuse ``.pkl``); a ``.pkl`` input is a fitted bundle, hashed
-as it is.
+path (the readers refuse ``.pkl``); a ``.pkl`` input is a pickled fitted bundle
+(the mPFC series' fits, the retired model families'), hashed as it is. The rate
+and content series' fits are not pickles (``replay_models.series_io``).
 """
 
 from __future__ import annotations
@@ -141,8 +142,9 @@ def git_hash() -> str:
 def _resolve_input(path: str | Path) -> Path:
     """Return the file a fit read for input `path`.
 
-    A ``.pkl`` input is a fitted bundle an aggregate-only run read (fitted
-    models stay pickled), hashed as it is; any other input is a table, hashed
+    A ``.pkl`` input is a pickled fitted bundle an aggregate-only run read
+    (the mPFC series' and the retired families' fits are pickles), hashed as
+    it is; any other input is a table, hashed
     at its parquet file (``tables.io.resolved_table_path``).
 
     Raises
