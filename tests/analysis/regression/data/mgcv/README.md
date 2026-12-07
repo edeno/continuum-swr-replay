@@ -24,8 +24,9 @@ repository root:
 uv run --frozen python scripts/checks/compare_regression_to_mgcv.py
 ```
 
-which runs `scripts/checks/compare_regression_to_mgcv.R` with
-`/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript` (`--rscript` to change it), writes
+which runs `scripts/checks/compare_regression_to_mgcv.R` with the `Rscript` that
+`find_rscript()` finds (`$CSR_MGCV_RSCRIPT`, else the one on `PATH`; `--rscript` to change
+it), writes
 these files and prints the agreement. The R script tightens mgcv's convergence control
 (`gam.control(epsilon = 1e-12, newton = list(conv.tol = 1e-10))`): with the defaults
 mgcv's outer search stops early, and on these data sets its log penalty and edf move by

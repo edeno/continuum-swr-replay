@@ -28,7 +28,7 @@ once and blocks every run after it.
 
 The prerequisites, not run here (GPUs or hours each), are listed in order in
 ``PREREQUISITES``: artifact detection, SWR detection, pinning both run IDs in
-``paths.py``, then the HPC decodes.
+``pinned_runs.py``, then the HPC decodes.
 
 Before a table run starts, a preflight checks they are on disk: both pinned run
 folders, the inventory masked with the pinned artifact run
@@ -158,7 +158,7 @@ PREREQUISITES = (
     ),
     (
         "pin ARTIFACT_INTERVALS_RUN and SWR_INVENTORY_RUN",
-        "in src/continuum_swr_replay/paths.py",
+        "in src/continuum_swr_replay/pinned_runs.py",
     ),
     ("scripts/decoding/run_decoding_bandit.py", "the HPC non-local decodes"),
 )

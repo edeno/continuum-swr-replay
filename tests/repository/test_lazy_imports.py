@@ -303,3 +303,44 @@ def test_a_lazy_export_is_an_import_edge_and_a_bad_one_is_caught(tmp_path):
         ("k", "continuum_swr_replay.pkg.mod", "k"),
         ("m", "continuum_swr_replay.pkg.gone", "m"),
     ]
+
+
+def test_light_visualization_modules_do_not_load_the_movie_code():
+    """Importing a light ``visualization`` module, such as the palettes, does not
+    load the movie code (``visualization.animation``, ``matplotlib.animation``)
+    or the static plots: the package re-exports them lazily."""
+    _assert_imports_avoid(
+        (
+            ["import continuum_swr_replay.visualization.palettes"],
+            (
+                "continuum_swr_replay.visualization.animation",
+                "continuum_swr_replay.visualization.plots",
+                "matplotlib.animation",
+            ),
+        )
+    )
+
+
+def test_every_visualization_export_resolves():
+    """Each name in ``visualization.__all__`` imports from the package."""
+    names = (
+        "make_non_local_movie",
+        "plot_graph_as_1D",
+        "plot_ripple_consensus_trace_zscore",
+        "plot_spike_times",
+    )
+    code = textwrap.dedent(
+        f"""
+        import continuum_swr_replay.visualization as v
+        assert sorted(v.__all__) == sorted({names!r}), v.__all__
+        for name in v.__all__:
+            exec(f"from continuum_swr_replay.visualization import {{name}}", {{}})
+            assert callable(getattr(v, name)), name
+        print("OK")
+        """
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=180
+    )
+    assert result.returncode == 0, f"stdout: {result.stdout}\nstderr: {result.stderr}"
+    assert "OK" in result.stdout
