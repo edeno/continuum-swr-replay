@@ -176,7 +176,7 @@ The non-local event rule and the SWR-overlap classification of those events.
 
 The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
-`SwrSourceError`, `swr_inventory_dir`, `artifact_intervals_dir`, `swr_source_name`, `swr_epoch_id`, `swr_inventory_paths`, `inventory_manifest`, `swr_epoch_id_of_session`, `event_epoch_ids`, `event_table_epochs`, `swr_source_files`, `swr_inventory_record`, `ripple_power_inputs`, `read_observed`, `artifact_intervals`, `EpochSource`, `epoch_source`, `read_swr_inventory`, `classify`, `swr_events`
+`SwrSourceError`, `swr_inventory_dir`, `artifact_intervals_dir`, `swr_source_name`, `require_one_swr_source`, `swr_epoch_id`, `swr_inventory_paths`, `inventory_manifest`, `swr_epoch_id_of_session`, `event_epoch_ids`, `event_table_epochs`, `swr_source_files`, `swr_inventory_record`, `ripple_power_inputs`, `read_observed`, `artifact_intervals`, `EpochSource`, `epoch_source`, `read_swr_inventory`, `classify`, `swr_events`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
@@ -1220,7 +1220,7 @@ The one reader of a decode's ``{epoch_identifier}_results.nc``, and of the clust
 
 On-disk format for the canonical analysis tables.
 
-`umask_file_mode`, `publish_canonical`, `parquet_path`, `resolved_table_path`, `write_table`, `write_atomically`, `write_parquet_atomically`, `read_table`, `read_attrs`, `table_exists`
+`umask_file_mode`, `publish_canonical`, `parquet_path`, `resolved_table_path`, `write_table`, `write_atomically`, `write_parquet_atomically`, `read_table`, `read_attrs`, `table_exists`, `release_files`
 
 ### `src/continuum_swr_replay/tables/parity.py`
 
