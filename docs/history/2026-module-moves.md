@@ -2447,3 +2447,10 @@ Left in the script: `load_events` and `read_spot_check_windows`. Both read throu
 `event_properties` and `detector_comparison` may not import each other (the same rank in
 `tests/repository/test_import_layering.py`'s `event_packages_import_in_order`). `measure_epoch`
 and `run_measure` (the `measure` stage) are the driver.
+
+Two names given one definition on the same branch (the strings unchanged):
+
+| Old | New |
+|---|---|
+| the table names `"count_effect_curves_<count>"` spelled out in `rate/family.py`, `content/readings.py`, `rate/simulation.py`, `rate/validation/measures.py`, `visualization/rate_series_panels.py` (`RULE_CHANGE`, `PATCH_STAY`), `visualization/content_supplement_panels.py` (`PATCH_SWITCH`, `RULE_CHANGE`) and `reported/behavior/rate.py` | `analysis/replay_models/series_readings.count_effect_table(count)`, with `visit_covariates.SINCE_RULE_CHANGE` and `SINCE_PATCH_SWITCH`; the panel modules' constants keep their names |
+| `reported/behavior/rate.UNCERTAINTY_MODEL` and `visualization/rate_series_panels.UNCERTAINTY_MODEL` (`"joint:unc"`) | `analysis/replay_models/rate/models.UNCERTAINTY_MODEL`; `generate_supp_figure04.py` imports it from there |
