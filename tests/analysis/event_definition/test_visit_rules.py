@@ -159,6 +159,31 @@ def test_short_or_beam_broken_far_time_is_not_an_excursion():
     assert out.empty
 
 
+def test_one_unknown_sample_does_not_end_a_time_away_run():
+    # 6c: 1.2 s beyond 50 cm with one unknown-segment (NaN) sample in it.
+    bouts = _bouts([(10, 11, 0), (20, 21, 0)])
+    d = _distance({(12, 13.2): 60.0})
+    d[np.flatnonzero(np.isclose(TIME, 12.6)), 0] = np.nan
+    out = vr.excursion_intervals(
+        TIME, d, bouts, np.ones(2, bool), _visits([(0, 10, 21)])
+    )
+    assert len(out) == 1
+    assert (out.iloc[0].start_s, out.iloc[0].end_s) == pytest.approx((12.0, 13.2))
+    assert out.iloc[0].far_duration_s == pytest.approx(1.2)
+
+
+def test_unknown_samples_at_a_runs_edge_are_not_far():
+    # Unknown samples bridge a run only between two far samples: 0.9 s far and
+    # then unknown is not 1 s far.
+    bouts = _bouts([(10, 11, 0), (20, 21, 0)])
+    d = _distance({(12, 12.9): 60.0})
+    d[(TIME >= 12.9) & (TIME < 13.5), 0] = np.nan
+    out = vr.excursion_intervals(
+        TIME, d, bouts, np.ones(2, bool), _visits([(0, 10, 21)])
+    )
+    assert out.empty
+
+
 # ---------------------------------------------------------------- rule 3
 
 
@@ -183,25 +208,60 @@ def _stretches(rows):
     )
 
 
+NO_GAPS = vr.camera_gaps(np.array([0.0]))
+
+
 def test_lost_stretch_across_a_first_poke_in_is_masked_at_any_length():
     s = _stretches([(9.9, 10.2, 0.3, 1.0)])
-    out = vr.tracking_intervals(s, vr.camera_gaps(np.array([0.0])), np.array([10.0]))
+    out = vr.tracking_intervals(s, NO_GAPS, np.array([10.0]), np.array([25.0]))
     assert list(out.reason) == ["lost_tracking_at_first_poke"]
     assert out.iloc[0].first_poke_in_s == 10.0
+    assert out.iloc[0].head_distance_cm == 25.0
+
+
+def test_lost_stretch_at_a_first_poke_with_the_head_at_the_well_is_left_alone():
+    # 6a: the head test. A stretch holding a first poke-in is masked only when
+    # the head is more than LOST_AT_POKE_MIN_HEAD_DISTANCE_CM from the well.
+    s = _stretches([(9.9, 10.2, 0.3, 1.0), (19.9, 20.2, 0.3, 1.0)])
+    limit = vr.LOST_AT_POKE_MIN_HEAD_DISTANCE_CM
+    out = vr.tracking_intervals(
+        s, NO_GAPS, np.array([10.0, 20.0]), np.array([limit, limit + 0.1])
+    )
+    np.testing.assert_allclose(out.start_s, [19.9])
+    assert list(out.reason) == ["lost_tracking_at_first_poke"]
+
+
+def test_head_distance_at_first_pokes_reads_the_sample_at_or_after_the_poke():
+    time = np.array([0.0, 1.0, 2.0])
+    x, y = np.array([0.0, 3.0, 40.0]), np.array([0.0, 4.0, 0.0])
+    well_xy = np.zeros((6, 2))
+    out = vr.head_distance_at_pokes(
+        time, x, y, np.array([0.5, 2.0, 9.0]), np.array([0, 0, 0]), well_xy
+    )
+    np.testing.assert_allclose(out, [5.0, 40.0, 40.0])
 
 
 def test_long_lost_stretch_with_ends_far_apart_is_masked():
     s = _stretches([(30.0, 33.0, 3.0, 15.0)])
-    out = vr.tracking_intervals(s, vr.camera_gaps(np.array([0.0])), np.array([10.0]))
+    out = vr.tracking_intervals(s, NO_GAPS, np.array([10.0]), np.array([0.0]))
     assert list(out.reason) == ["lost_tracking_moved"]
 
 
 def test_short_or_unmoved_lost_stretch_is_left_alone():
     s = _stretches(
-        [(30.0, 31.0, 1.0, 50.0), (40.0, 45.0, 5.0, 5.0), (50, 53, 3.0, np.nan)]
+        [(30.0, 31.0, 1.0, 50.0), (40.0, 45.0, 5.0, 5.0), (50, 51, 1.0, np.nan)]
     )
-    out = vr.tracking_intervals(s, vr.camera_gaps(np.array([0.0])), np.array([10.0]))
+    out = vr.tracking_intervals(s, NO_GAPS, np.array([10.0]), np.array([0.0]))
     assert out.empty
+
+
+def test_long_lost_stretch_at_an_edge_is_masked_as_moved():
+    # 6b: at the recording's edge a stretch has no displacement (NaN); a long
+    # one is masked, as one whose ends are far apart: its position is unknown.
+    s = _stretches([(0.0, 3.0, 3.0, np.nan)])
+    out = vr.tracking_intervals(s, NO_GAPS, np.array([10.0]), np.array([0.0]))
+    assert list(out.reason) == ["lost_tracking_moved"]
+    assert np.isnan(out.iloc[0].displacement_cm)
 
 
 def test_camera_gap_is_masked():
@@ -210,7 +270,7 @@ def test_camera_gap_is_masked():
     ]
     gaps = vr.camera_gaps(frames)
     assert len(gaps) == 1  # the 0.4 s step is not a gap
-    out = vr.tracking_intervals(_stretches([]), gaps, np.array([]))
+    out = vr.tracking_intervals(_stretches([]), gaps, np.array([]), np.array([]))
     assert list(out.reason) == ["camera_gap"]
     assert out.iloc[0].duration_s == pytest.approx(5.6 - frames[frames < 5][-1])
 
@@ -266,14 +326,15 @@ def test_into_port_angles_and_track_distance():
 
 def test_apply_visit_rules_in_order():
     # Visit 0 at port 0: real bout, an excursion, a real bout, a turned-around
-    # bout. Visit 1 at port 1, its first poke-in inside a lost stretch.
+    # bout. Visit 1 at port 1, its first poke-in inside a lost stretch, the
+    # tracked head 25 cm from the well there.
     bouts = _bouts([(10, 11, 0), (20, 21, 0), (25, 26, 0), (40, 41, 1)])
     x, y, d = _head(
         {
             (10, 11): REAL,
             (20, 21): REAL,
             (25, 26): TURNED,
-            (40, 41): (202.0, 0.0, np.pi),
+            (40, 41): (225.0, 0.0, np.pi),
         }
     )
     distance = _distance({(12, 17): 60.0})
@@ -321,3 +382,26 @@ def test_apply_visit_rules_in_order():
         "excursion",
         "lost_tracking_at_first_poke",
     ]
+
+
+def test_apply_visit_rules_without_bouts_masks_the_whole_epoch():
+    # 6d: an epoch with no bouts is all before its first poke-in.
+    x, y, d = _head({})
+    out = vr.apply_visit_rules(
+        _bouts([]),
+        np.array([], bool),
+        TIME,
+        x,
+        y,
+        d,
+        _distance({}),
+        WELL_XY,
+        INTO_PORT,
+        _stretches([]),
+        vr.camera_gaps(np.array([0.0])),
+    )
+    assert out.visits.empty
+    assert list(out.masked_intervals.reason) == ["before_first_poke_in"]
+    np.testing.assert_allclose(
+        out.masked_intervals[["start_s", "end_s"]], [[TIME[0], TIME[-1]]]
+    )

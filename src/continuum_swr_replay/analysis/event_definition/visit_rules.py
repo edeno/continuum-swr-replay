@@ -22,10 +22,12 @@ this order by :func:`apply_visit_rules`:
    visit stays one visit: it is not split and not ended at leaving.
 3. **Lost position tracking is masked** (:func:`tracking_intervals`). A lost
    stretch (frames the tracker could not place, filled in by a straight line)
-   is masked whole when a visit's first poke-in falls inside it, or when it
-   lasts :data:`LOST_STRETCH_MIN_DURATION_S` or more and the positions at its
-   two ends are :data:`LOST_STRETCH_MIN_DISPLACEMENT_CM` or more apart. Camera
-   gaps of :data:`CAMERA_GAP_MIN_S` or more are masked too.
+   is masked whole when a visit's first poke-in falls inside it with the
+   tracked head more than :data:`LOST_AT_POKE_MIN_HEAD_DISTANCE_CM` from the
+   well, or when it lasts :data:`LOST_STRETCH_MIN_DURATION_S` or more and the
+   positions at its two ends are :data:`LOST_STRETCH_MIN_DISPLACEMENT_CM` or
+   more apart (or one end is not known: a stretch at the recording's edge).
+   Camera gaps of :data:`CAMERA_GAP_MIN_S` or more are masked too.
 4. **The time outside the task** (:func:`outside_task_intervals`): before the
    first poke-in and after the last poke-out. Its own switch.
 
@@ -33,8 +35,11 @@ The rules make no decode gap: the decoder is not trained or run again. A
 masked interval leaves analyzed time; the visit table keeps every visit, so the
 reward history built from the visits does not change.
 
-Nothing here is applied yet (2026-12-06): no table, cache entry or reader
-calls this module. The thresholds come from the studies on the branch
+Rule 1 is not applied yet (it changes the visits; it belongs in a new
+session-cache version). Rules 2 to 4, on the present visits, are stored as the
+run of analysis-only intervals
+(``detection.artifacts.analysis_only_run``), which analyzed time reads
+(``analyzed_time.excluded_intervals``) once it is pinned. The thresholds come from the studies on the branch
 ``visit-and-tracking-rules`` (``.claude/research/2026-12-04-*``); the numbers
 in the docstrings below are dated diagnostics of those studies.
 """
@@ -58,6 +63,7 @@ __all__ = [
     "EXCURSION_DISTANCE_CM",
     "EXCURSION_MIN_DURATION_S",
     "EXCURSION_RETURN_RADIUS_CM",
+    "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
     "LOST_STRETCH_MIN_DISPLACEMENT_CM",
     "LOST_STRETCH_MIN_DURATION_S",
     "MASK_REASONS",
@@ -71,6 +77,7 @@ __all__ = [
     "camera_gaps",
     "dlc_lost_frames",
     "excursion_intervals",
+    "head_distance_at_pokes",
     "into_port_angles",
     "lost_stretches",
     "outside_task_intervals",
@@ -126,6 +133,14 @@ distance (cm along the track) of the well to the first time it is within it
 again: the radius that places an animal at a well outside a visit
 (``constants.VISIT_WELL_RADIUS_CM``)."""
 
+LOST_AT_POKE_MIN_HEAD_DISTANCE_CM = 10.0
+"""How far (cm) the tracked head must be from the well node at a visit's first
+poke-in for the lost stretch that holds the poke to be masked: the beam says
+the nose is at the port, so a head farther than this is a wrong position. The
+lead's decision of 2026-12-07; of 27 stretches holding a first poke-in, 25 have
+the head 14 to 91 cm away and 2 at 5.5 and 6.2 cm (diagnostic, tracking-rule
+vetting, 2026-12-07)."""
+
 LOST_STRETCH_MIN_DURATION_S = 2.0
 """How long (s) a lost stretch must last to be masked for the distance its
 straight line covers (tracking-quality study, 2026-12-04: the lead accepted the
@@ -166,6 +181,7 @@ _MASK_COLUMNS = [
     "duration_s",
     "displacement_cm",
     "first_poke_in_s",
+    "head_distance_cm",
 ]
 
 
@@ -320,7 +336,16 @@ def bout_geometry(
                 "n_samples": int(ok.sum()),
             }
         )
-    return pd.DataFrame(rows, index=bouts.index)
+    return pd.DataFrame(rows, index=bouts.index, columns=_GEOMETRY_COLUMNS)
+
+
+_GEOMETRY_COLUMNS = [
+    "head_x_median",
+    "head_y_median",
+    "angle_from_port_deg",
+    "filled_in",
+    "n_samples",
+]
 
 
 def port_points(
@@ -359,10 +384,10 @@ def port_points(
         raise ValueError(
             f"{len(visit_is_reward)} reward flags for {len(visits)} visits"
         )
-    first = visits["first_bout"].to_numpy()
+    first = visits["first_bout"].to_numpy(dtype=np.int64)
     first_x = geometry["head_x_median"].to_numpy(dtype=float)[first]
     first_y = geometry["head_y_median"].to_numpy(dtype=float)[first]
-    ports = visits["port"].to_numpy()
+    ports = visits["port"].to_numpy(dtype=np.int64)
     rewarded = np.asarray(visit_is_reward, dtype=bool)
     points = np.asarray(well_xy, dtype=float).copy()
     for port in range(6):
@@ -509,7 +534,10 @@ def excursion_intervals(
 
     Inside a visit, a far stretch is a run of samples more than
     :data:`EXCURSION_DISTANCE_CM` along the track from the visit's well with
-    that port's beam off, lasting :data:`EXCURSION_MIN_DURATION_S` or more. The
+    that port's beam off, lasting :data:`EXCURSION_MIN_DURATION_S` or more
+    (durations count samples). A sample whose distance is unknown (no track
+    segment) does not end a run: unknown samples between two samples of a run
+    belong to it, at its edges they do not. The
     masked time away runs from the first sample of the enclosing run beyond
     :data:`EXCURSION_RETURN_RADIUS_CM` to the first sample back within it (or
     the visit's end). It is masked only when a poke at the same port starts
@@ -548,14 +576,20 @@ def excursion_intervals(
         if hi <= lo:
             continue
         t = time[lo:hi]
-        distance = np.nan_to_num(distance_from_wells[lo:hi, visit.port], nan=-1.0)
-        far = (distance > EXCURSION_DISTANCE_CM) & ~_beam_on(t, bouts, visit.port)
+        raw = distance_from_wells[lo:hi, visit.port]
+        unknown = ~np.isfinite(raw)
+        distance = np.nan_to_num(raw, nan=-1.0)
+        beam_off = ~_beam_on(t, bouts, visit.port)
+        far = _bridged(
+            (distance > EXCURSION_DISTANCE_CM) & beam_off, unknown & beam_off
+        )
         cores = contiguous_true_runs(far)
         cores = cores[(cores[:, 1] - cores[:, 0]) >= min_samples]
         if not len(cores):
             continue
         later_pokes = poke_starts[poke_ports == visit.port]
-        for o0, o1 in contiguous_true_runs(distance > EXCURSION_RETURN_RADIUS_CM):
+        away = _bridged(distance > EXCURSION_RETURN_RADIUS_CM, unknown)
+        for o0, o1 in contiguous_true_runs(away):
             inside = cores[(cores[:, 0] >= o0) & (cores[:, 1] <= o1)]
             if not len(inside):
                 continue
@@ -577,6 +611,16 @@ def excursion_intervals(
                 }
             )
     return _mask_frame(rows)
+
+
+def _bridged(flags: NDArray[np.bool_], unknown: NDArray[np.bool_]) -> NDArray[np.bool_]:
+    """``flags`` with each run of ``unknown`` samples set when the samples on
+    both sides of it are set: an unknown sample does not end a run."""
+    out = np.asarray(flags, dtype=bool).copy()
+    for a, b in contiguous_true_runs(np.asarray(unknown, dtype=bool)):
+        if a > 0 and b < len(out) and out[a - 1] and out[b]:
+            out[a:b] = True
+    return out
 
 
 # ---------------------------------------------------------------- rule 4
@@ -674,15 +718,65 @@ def camera_gaps(frame_times: NDArray[np.float64]) -> pd.DataFrame:
     )
 
 
+def head_distance_at_pokes(
+    time: NDArray[np.float64],
+    head_x: NDArray[np.float64],
+    head_y: NDArray[np.float64],
+    poke_times: NDArray[np.float64],
+    ports: NDArray[np.integer],
+    well_xy: NDArray[np.float64],
+) -> NDArray[np.float64]:
+    """How far the tracked head is from each poke's well node at the poke.
+
+    The head at the first sample of ``time`` at or after the poke (the last
+    sample for a poke after the grid).
+
+    Parameters
+    ----------
+    time : NDArray, shape (n_time,)
+        The position's time grid (s), ascending.
+    head_x, head_y : NDArray, shape (n_time,)
+        Head position (cm).
+    poke_times : NDArray, shape (n_pokes,)
+        Each poke-in (s), such as each visit's first.
+    ports : NDArray of int, shape (n_pokes,)
+        Each poke's well (0 to 5).
+    well_xy : NDArray, shape (6, 2)
+        The well nodes (cm).
+
+    Returns
+    -------
+    NDArray of float, shape (n_pokes,)
+        Cm; NaN where the head position is not finite.
+    """
+    time = np.asarray(time, dtype=float)
+    at = np.clip(
+        np.searchsorted(time, np.asarray(poke_times, dtype=float)), 0, len(time) - 1
+    )
+    wells = np.asarray(well_xy, dtype=float)[np.asarray(ports, dtype=np.int64)]
+    distance: NDArray[np.float64] = np.hypot(
+        np.asarray(head_x, dtype=float)[at] - wells[:, 0],
+        np.asarray(head_y, dtype=float)[at] - wells[:, 1],
+    )
+    return distance
+
+
 def tracking_intervals(
-    stretches: pd.DataFrame, gaps: pd.DataFrame, first_poke_in_times: NDArray
+    stretches: pd.DataFrame,
+    gaps: pd.DataFrame,
+    first_poke_in_times: NDArray,
+    head_distance_at_poke: NDArray,
 ) -> pd.DataFrame:
     """Rule 3: the lost stretches and camera gaps that are masked.
 
     A lost stretch is masked whole when a visit's first poke-in falls inside it
-    (start and end included), or when it lasts
-    :data:`LOST_STRETCH_MIN_DURATION_S` or more and its ends are
-    :data:`LOST_STRETCH_MIN_DISPLACEMENT_CM` or more apart. Every camera gap of
+    (start and end included) with the tracked head more than
+    :data:`LOST_AT_POKE_MIN_HEAD_DISTANCE_CM` from the well there, or when it
+    lasts :data:`LOST_STRETCH_MIN_DURATION_S` or more and its ends are
+    :data:`LOST_STRETCH_MIN_DISPLACEMENT_CM` or more apart. A stretch whose
+    displacement is not known (it touches the recording's edge, so one end has
+    no position) is masked when it lasts that long: where the animal went is
+    unknown, so the filled-in position cannot be trusted. Every camera gap of
     :func:`camera_gaps` is masked.
 
     Parameters
@@ -693,32 +787,49 @@ def tracking_intervals(
         :func:`camera_gaps`.
     first_poke_in_times : NDArray, shape (n_visits,)
         Each visit's first poke-in (s).
+    head_distance_at_poke : NDArray, shape (n_visits,)
+        The tracked head's distance (cm) from the visit's well node at its
+        first poke-in (:func:`head_distance_at_pokes`); NaN is not far.
 
     Returns
     -------
     pd.DataFrame
-        The masked-interval columns; ``first_poke_in_s`` is the first poke-in
-        that a stretch holds (NaN if none).
+        The masked-interval columns; ``first_poke_in_s`` and
+        ``head_distance_cm`` are the first poke-in with the head far from its
+        well that a stretch holds, and the head's distance there (NaN if
+        none).
     """
-    pokes = np.sort(np.asarray(first_poke_in_times, dtype=float))
+    pokes = np.asarray(first_poke_in_times, dtype=float)
+    heads = np.asarray(head_distance_at_poke, dtype=float)
+    if pokes.shape != heads.shape:
+        raise ValueError(f"{heads.size} head distances for {pokes.size} first poke-ins")
+    order = np.argsort(pokes, kind="stable")
+    pokes, heads = pokes[order], heads[order]
+    with np.errstate(invalid="ignore"):
+        far = heads > LOST_AT_POKE_MIN_HEAD_DISTANCE_CM
+    pokes, heads = pokes[far], heads[far]
     rows: list[dict[str, Any]] = []
     for s in stretches.itertuples(index=False):
-        held = pokes[(pokes >= s.start_s) & (pokes <= s.end_s)]
+        held = (pokes >= s.start_s) & (pokes <= s.end_s)
+        displacement = float(s.displacement_cm)
         moved = (s.duration_s >= LOST_STRETCH_MIN_DURATION_S) and (
-            s.displacement_cm >= LOST_STRETCH_MIN_DISPLACEMENT_CM
+            not np.isfinite(displacement)
+            or displacement >= LOST_STRETCH_MIN_DISPLACEMENT_CM
         )
-        if not (len(held) or moved):
+        if not (held.any() or moved):
             continue
+        first = int(np.flatnonzero(held)[0]) if held.any() else -1
         rows.append(
             {
                 "start_s": s.start_s,
                 "end_s": s.end_s,
                 "reason": "lost_tracking_at_first_poke"
-                if len(held)
+                if held.any()
                 else "lost_tracking_moved",
                 "duration_s": s.duration_s,
-                "displacement_cm": s.displacement_cm,
-                "first_poke_in_s": float(held[0]) if len(held) else np.nan,
+                "displacement_cm": displacement,
+                "first_poke_in_s": float(pokes[first]) if first >= 0 else np.nan,
+                "head_distance_cm": float(heads[first]) if first >= 0 else np.nan,
             }
         )
     for g in gaps.itertuples(index=False):
@@ -890,7 +1001,19 @@ def apply_visit_rules(
 
     masks = [
         excursion_intervals(time, distance_from_wells, bouts, is_poke, visits),
-        tracking_intervals(stretches, gaps, visits["arrival_time"].to_numpy()),
+        tracking_intervals(
+            stretches,
+            gaps,
+            visits["arrival_time"].to_numpy(dtype=float),
+            head_distance_at_pokes(
+                time,
+                head_x,
+                head_y,
+                visits["arrival_time"].to_numpy(dtype=float),
+                visits["port"].to_numpy(dtype=np.int64),
+                well_xy,
+            ),
+        ),
     ]
     if mask_outside_task:
         masks.append(outside_task_intervals(float(time[0]), float(time[-1]), visits))
