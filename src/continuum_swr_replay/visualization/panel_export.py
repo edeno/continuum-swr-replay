@@ -826,7 +826,8 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
     example's axes top to bottom, one per row) what the paper shows once for
     the row: each row's y label and y tick labels as the first example's, and
     the x label of the bottom row as the example that has one (a label the
-    drawing code placed keeps its place in its axes); restored on leaving."""
+    drawing code placed keeps its place and alignment in its axes); restored
+    on leaving."""
     undo = []
     first = columns[0]
     for ax, ref in zip(columns[k], first, strict=True):
@@ -839,6 +840,12 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
                 color=label.get_color(),
                 labelpad=ref.yaxis.labelpad,
             )
+            # its alignment as the first example's (Figure 2b's labels rise
+            # from, center on or hang from their rows' places)
+            ax.yaxis.label.set(
+                ha=label.get_ha(), va=label.get_va(), rotation=label.get_rotation()
+            )
+            ax.yaxis.label._multialignment = label._multialignment  # no getter
             if not ref.yaxis._autolabelpos:  # placed by the drawing code
                 ax.yaxis.set_label_coords(*label.get_position())
             undo.append(lambda ax=ax: ax.set_ylabel(""))
