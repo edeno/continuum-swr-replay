@@ -42,6 +42,11 @@ ALLOWED: dict[tuple[str, str], str] = {
         "read_decode_frame",
     ): "reads a decode's environment (a non_local_detector object), not a "
     "series' stored object",
+    (
+        "visualization/events_figure_inputs.py",
+        "read_figure03_content_inputs",
+    ): "reads a decode's environment (the track Figure 3e draws), not a "
+    "series' stored object",
 }
 
 

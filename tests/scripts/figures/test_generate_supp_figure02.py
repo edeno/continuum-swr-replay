@@ -6,7 +6,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from pathlib import Path
 
 import matplotlib.collections
 import matplotlib.pyplot as plt
@@ -14,28 +13,49 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_evidence import heldout_runs
-from continuum_swr_replay.paths import default_inputs
+from continuum_swr_replay.analysis.detector_comparison.agreement_matrix import (
+    MATRIX_DETECTORS,
+)
+from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
+    SWR_ALLOWED_FIGURE_DECODERS,
+    SWR_ALLOWED_FIGURE_DIFFERENCES,
+)
+from continuum_swr_replay.analysis.event_properties.event_statistics import (
+    HPD_BIN_EDGES_CM,
+    HPD_TIGHT_CM,
+)
+from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
+    MUA_LEVEL_Z,
+)
+from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
+    TRIGGERED_SIGNALS,
+    WINDOW_KINDS,
+)
 from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization import (
+    decoder_quality_panels,
+    detector_overlap_panels,
+    heldout_gain_panels,
+    rule_sweep_panels,
+)
+from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     check_journal_limits,
     drawn_extent,
 )
 from scripts.figures import generate_supp_figure02 as figure
+from tests.support._event_property_tables import hpd_events
 from tests.support._figure02_tables import (
     GAIN_SPLIT,
     OUTSIDE,
     assert_spread_about,
-    figure02_events,
     gain_statistics,
     means_at,
     measure_rows,
     outside_rows,
 )
-from tests.support._tetrode_holdout_tables import run_table
 
-TRIAL_FOLD_SETTINGS = {"n_folds": 5, "fold_design": "trials"}
 MARGINS = {0.1: [0.022, 0.019, 0.026, 0.030, 0.021]}
 MARGINS[0.25] = list(np.asarray(MARGINS[0.1]) - 0.001)
 MARGINS[0.5] = list(np.asarray(MARGINS[0.1]) - 0.002)
@@ -113,9 +133,8 @@ def _hpd() -> pd.DataFrame:
     from continuum_swr_replay.analysis.event_properties.event_statistics import (
         hpd_distribution,
     )
-    from tests.analysis.event_properties.test_event_statistics import _hpd_events
 
-    return hpd_distribution(_hpd_events())
+    return hpd_distribution(hpd_events())
 
 
 def _probability() -> pd.DataFrame:
@@ -229,7 +248,7 @@ def _four_decoders():
 def _agreement() -> pd.DataFrame:
     """Panel m's matrix: for the i-th source and the j-th target of the
     detectors' order, a share of ``(10 i + j) / 100``, so every cell differs."""
-    detectors = figure.MATRIX_DETECTORS
+    detectors = MATRIX_DETECTORS
     pairs = [
         (source, target, (10 * i + j) / 100)
         for i, source in enumerate(detectors)
@@ -440,7 +459,7 @@ def test_the_hpd_panel_draws_the_distribution_of_each_class(drawn):
 
     distribution = _hpd()
     (ax,) = figure.panel_axes(drawn, "hpd")
-    n_bins = len(figure.HPD_BIN_EDGES_CM) - 1
+    n_bins = len(HPD_BIN_EDGES_CM) - 1
     curves = [line for line in ax.lines if len(line.get_xdata()) == n_bins]
     assert len(curves) == 2 * (2 + 1)  # two animals and their mean, per class
     for group, color in panels.GROUP_COLORS.items():
@@ -457,7 +476,7 @@ def test_the_hpd_panel_draws_the_distribution_of_each_class(drawn):
         "10", "25", "50", "100", "400",
     ]  # fmt: skip
     (cut,) = [line for line in ax.lines if line.get_linestyle() == ":"]
-    np.testing.assert_allclose(cut.get_xdata(), figure.HPD_TIGHT_CM)
+    np.testing.assert_allclose(cut.get_xdata(), HPD_TIGHT_CM)
     # the kinds are named in the figure's legend, not in the panel
     assert {t.get_text() for t in ax.texts} == {"50 cm"}
     assert ax.get_ylim()[0] == 0
@@ -512,7 +531,11 @@ def test_the_timing_panel_draws_a_row_per_case_with_its_drawing(drawn):
     ax_cases, ax = figure.panel_axes(drawn, "boundary_timing")
     names = [t.get_text() for t in ax_cases.texts]
     # each row's name, then the two bars' names over the drawings
-    assert names == [*(name for name, _, _ in figure.TIMING_CASES), "SWR", "event"]
+    assert names == [
+        *(name for name, _, _ in detector_overlap_panels.TIMING_CASES),
+        "SWR",
+        "event",
+    ]
     assert names[0] == "Same start and end"
     # one bound apart, each case beside its opposite; then both apart
     assert names[1:5] == [
@@ -533,7 +556,7 @@ def test_the_timing_panel_draws_a_row_per_case_with_its_drawing(drawn):
     texts = [t.get_text() for t in ax.texts]
     assert texts[:9] == ["70%", "10%", "5%", "5%", "15%", "5%", "5%", "5%", "5%"]
     assert ax.get_xlim() == (0.0, 80.0)  # the largest animal's 71 and room
-    assert figure.TIMING_NOTE in texts
+    assert detector_overlap_panels.TIMING_NOTE in texts
     dots = [
         c for c in ax.collections
         if isinstance(c, matplotlib.collections.PathCollection)
@@ -552,7 +575,7 @@ def test_the_distance_panel_draws_the_outside_swr_gain_then_away_from_swrs(drawn
     "full better". The gain at well-sampled places is not drawn."""
     fig = drawn
     (ax,) = figure.panel_axes(fig, "outside_distance")
-    xs = [0.0, *(figure.SERIES_START + k for k in range(len(MARGINS)))]
+    xs = [0.0, *(heldout_gain_panels.SERIES_START + k for k in range(len(MARGINS)))]
     for x, values in zip(xs, [OUTSIDE, *MARGINS.values()], strict=True):
         (dots,) = [
             c
@@ -588,7 +611,7 @@ def test_the_mua_panel_draws_where_the_nonlocal_time_sits_in_mua(drawn):
     assert len(ax_share.lines) == 2 + 2  # two animals, their mean, the level
     for ax in (ax_spread, ax_share):
         (level,) = [line for line in ax.lines if line.get_linestyle() == "--"]
-        np.testing.assert_allclose(level.get_xdata(), figure.MUA_LEVEL_Z)
+        np.testing.assert_allclose(level.get_xdata(), MUA_LEVEL_Z)
     local, nonlocal_ = ax_spread.lines[:2]
     assert local.get_xdata()[np.argmax(local.get_ydata())] == pytest.approx(-0.875)
     assert nonlocal_.get_xdata()[np.argmax(nonlocal_.get_ydata())] == pytest.approx(
@@ -633,7 +656,7 @@ def test_the_sweep_panel_draws_the_share_with_no_swr_at_each_setting(drawn):
         shares, counts, SETTINGS.items(), strict=True
     ):
         mine = sweep[sweep["setting"] == setting]
-        scale = figure.SWEEP_SCALES[setting]
+        scale = rule_sweep_panels.SWEEP_SCALES[setting]
         lines = [line for line in ax.lines if len(line.get_xdata()) == len(values)]
         assert len(lines) == 2 + 1  # two animals and their mean
         np.testing.assert_allclose(lines[-1].get_xdata(), scale * np.asarray(values))
@@ -651,7 +674,9 @@ def test_the_sweep_panel_draws_the_share_with_no_swr_at_each_setting(drawn):
         np.testing.assert_allclose(rule.get_xdata(), scale * RULE[setting])
         assert ax.get_shared_y_axes().joined(ax, shares[0])
         assert ax_count.get_shared_x_axes().joined(ax_count, ax)
-    assert figure.SWEEP_SCALES["minimum_samples"] == pytest.approx(2.0, rel=1e-3)
+    assert rule_sweep_panels.SWEEP_SCALES["minimum_samples"] == pytest.approx(
+        2.0, rel=1e-3
+    )
     assert shares[0].get_ylabel() == "No SWR (%)"
     assert counts[0].get_ylabel() == "Events\n(1000s)"
     # one heading over the event rule's two axes, one over the detector's; the
@@ -660,7 +685,9 @@ def test_the_sweep_panel_draws_the_share_with_no_swr_at_each_setting(drawn):
     assert "SWR detector" in [t.get_text() for t in shares[2].texts]
     for ax in shares:
         assert " used" in [t.get_text() for t in ax.texts]
-    assert [ax.get_xlabel() for ax in counts] == list(figure.SWEEP_XLABELS.values())
+    assert [ax.get_xlabel() for ax in counts] == list(
+        rule_sweep_panels.SWEEP_XLABELS.values()
+    )
 
 
 def test_the_calibration_panel_draws_each_states_evidence_by_its_probability(drawn):
@@ -676,21 +703,23 @@ def test_the_calibration_panel_draws_each_states_evidence_by_its_probability(dra
     curves = [line for line in ax.lines if len(line.get_xdata()) == 5]
     assert len(curves) == 3
     for k, (curve, state) in enumerate(
-        zip(curves, figure.CALIBRATION_COLORS, strict=True)
+        zip(curves, decoder_quality_panels.CALIBRATION_COLORS, strict=True)
     ):
         np.testing.assert_allclose(
-            curve.get_xdata(), centers + (k - 1) * figure.CALIBRATION_DODGE
+            curve.get_xdata(),
+            centers + (k - 1) * decoder_quality_panels.CALIBRATION_DODGE,
         )
         np.testing.assert_allclose(curve.get_ydata(), k + np.arange(5))
         np.testing.assert_allclose(
-            to_rgba(curve.get_color()), to_rgba(figure.CALIBRATION_COLORS[state])
+            to_rgba(curve.get_color()),
+            to_rgba(decoder_quality_panels.CALIBRATION_COLORS[state]),
         )
     assert [t.get_text() for t in ax.texts] == ["Local", "Continuous", "Fragmented"]
     assert any(
         line.get_linestyle() == "--" and np.allclose(line.get_ydata(), 0)
         for line in ax.lines
     )
-    assert ax.get_ylabel() == figure.CALIBRATION_YLABEL
+    assert ax.get_ylabel() == decoder_quality_panels.CALIBRATION_YLABEL
     assert "mismatched place" in ax.get_ylabel() and "nats/spike" in ax.get_ylabel()
     assert ax.get_xlabel() == "State probability"
 
@@ -718,37 +747,6 @@ def test_the_no_spike_panel_draws_the_mua_around_no_spike_starts(drawn):
     assert ax.get_title() == "No-Spike state"
 
 
-def test_the_traces_are_read_from_the_stored_windows(monkeypatch):
-    """The No-Spike trace and the traces panel's lines come from the stored
-    windows (the selected events' windows, every period's); stored windows
-    that are not current are refused, naming the panel and the runner."""
-    from tests.analysis.event_properties.test_triggered_analysis import _stored_rows
-
-    rows = _stored_rows()
-    epochs = pd.DataFrame({"animal": ["a", "b"], "no_spike_level": [0.0, 2.0]})
-    monkeypatch.setattr(
-        figure, "read_trigger_windows", lambda folder, draft: (rows, epochs)
-    )
-    events = pd.DataFrame(
-        {"animal": ["a"], "session_date": 1, "epoch": "02_r1", "non_local_event": [3]}
-    )
-    traces = figure.read_traces(Path("windows"), events)
-    np.testing.assert_allclose(traces["no_spike_mua"]["median"], [3.0, 1.0, -1.0])
-    assert traces["no_spike_mua"]["level"] == pytest.approx(1.0)
-    # only a's SWR event 3 is selected
-    assert list(traces["event_traces"]["overlap"]["MUA_zscore"].columns) == ["a"]
-
-    def stale(folder, draft):
-        raise ValueError("the trigger windows were made from other visits")
-
-    monkeypatch.setattr(figure, "read_trigger_windows", stale)
-    with pytest.raises(
-        ValueError, match="panel b is not drawn: the trigger"
-    ) as refused:
-        figure.read_traces(Path("windows"), events)
-    assert "measure_trigger_windows.py" in str(refused.value)
-
-
 def test_the_traces_panel_draws_each_animals_median_per_class(drawn):
     """One axis per Figure 2g signal, a thin line per animal and class in the
     class's color, the start dotted, the classes named."""
@@ -762,9 +760,9 @@ def test_the_traces_panel_draws_each_animals_median_per_class(drawn):
         "Theta (z)",
         "Speed (cm/s)",
     ]
-    for ax, signal in zip(axes, figure.TRIGGERED_SIGNALS, strict=True):
-        for kind, is_swr in figure.WINDOW_KINDS.items():
-            color = figure.EVENT_KINDS[is_swr][1]
+    for ax, signal in zip(axes, TRIGGERED_SIGNALS, strict=True):
+        for kind, is_swr in WINDOW_KINDS.items():
+            color = EVENT_KINDS[is_swr][1]
             mine = [
                 line for line in ax.lines
                 if len(line.get_xdata()) == TRACE_TIME.size
@@ -784,12 +782,11 @@ def test_the_agreement_panel_writes_each_pairs_share_in_its_cell(drawn):
     ``MATRIX_DETECTORS``' order with Figure 2e's names; each cell holds the
     percent of the row's events that the column's overlap and is shaded by
     it, a detector against itself a dash; the columns named above."""
-    from scripts.figures import generate_figure02 as figure02
 
     (ax,) = figure.panel_axes(drawn, "detector_agreement")
-    names = [figure.AGREEMENT_LABELS[d] for d in figure.MATRIX_DETECTORS]
+    names = [detector_overlap_panels.AGREEMENT_LABELS[d] for d in MATRIX_DETECTORS]
     assert names[0] == "Non-local"
-    assert names[1:] == list(figure02.DETECTOR_LABELS.values())
+    assert names[1:] == list(detector_overlap_panels.DETECTOR_LABELS.values())
     assert [t.get_text() for t in ax.get_yticklabels()] == names
     assert [t.get_text() for t in ax.get_xticklabels()] == names
     assert ax.xaxis.get_ticks_position() == "top"
@@ -814,226 +811,10 @@ def test_the_agreement_panel_writes_each_pairs_share_in_its_cell(drawn):
     assert ax.get_title() == "% overlapped by an event of"
 
 
-def test_the_agreement_panel_reads_the_features_run_as_figure_2e_does(monkeypatch):
-    """The matrix is of the event features run's memberships, over the selected
-    non-local events and each ok epoch's visits from the session cache."""
-    seen = {}
-    monkeypatch.setattr(
-        figure, "read_manifest", lambda run: {"epochs": {"e": {"status": "ok"}}}
-    )
-    monkeypatch.setattr(figure, "ok_epochs", lambda manifest: list(manifest["epochs"]))
-    monkeypatch.setattr(figure, "well_visit_times", lambda epoch: ("in", "out"))
-    monkeypatch.setattr(figure, "read_directional", lambda run: "directional")
-    monkeypatch.setattr(
-        figure,
-        "read_memberships",
-        lambda *args: seen.setdefault("read", args) and "memberships",
-    )
-    monkeypatch.setattr(figure, "agreement_matrix", lambda memberships: memberships)
-    events = pd.DataFrame({"event_id": [3, 4]})
-    assert figure.read_detector_agreement("run", events) == "memberships"
-    run, directional, visits, event_ids = seen["read"]
-    assert (run, directional, visits) == ("run", "directional", {"e": ("in", "out")})
-    assert list(event_ids) == [3, 4]
-
-
 def test_the_figure_is_the_question_lists_s2_figure():
     """Values tagged ``S2`` (by panel) name this script."""
     assert FIGURES["S2"].panels == "abcdefghijklmn"
     assert FIGURES["S2"].script == ("scripts/figures/generate_supp_figure02.py")
-
-
-class _HeldoutRestriction:
-    """What ``read_heldout_restriction`` gives, with every note None but those
-    given."""
-
-    def __init__(self, **notes):
-        self.events = pd.DataFrame({"heldout_event_id": [0, 1]})
-        self.time_sums = pd.DataFrame({"n": range(3)})
-        self.bin_s = pd.Series({"e": 0.002})
-        for name in (
-            "restriction_run",
-            "bin_facts_run",
-            "session_cache",
-            "event_table",
-        ):
-            setattr(self, name, notes.get(name))
-
-
-def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
-    for name, value in {
-        "read_output_manifest": lambda folder: {"settings": TRIAL_FOLD_SETTINGS},
-        "read_swr_table": lambda path: stored["table"],
-        "sha256_file": lambda path: "sha",
-        "events_in_table": lambda events: {"No SWR": len(events), "SWR": 0},
-        "event_table_epochs": lambda table, source: ["e"],
-        "window_scores": lambda table: seen.setdefault("tetrode", []).append(table)
-        or table,
-        "holdout_statistics": lambda windows, kind, column: seen.setdefault(
-            "split", windows
-        ),
-        "read_nonlocal_probability": lambda folder, reading: "probability",
-        "read_decoded_distance": lambda folder, reading: "distance",
-        "read_state_fractions": lambda folder, reading: "fractions",
-        "outside_swr_statistics": lambda sums, bin_s, events: seen.setdefault(
-            "restriction", (sums, bin_s, events)
-        ),
-        "read_traces": lambda folder, events, draft: {
-            "no_spike_mua": "trace",
-            "event_traces": "traces",
-        },
-        "hpd_distribution": lambda events: seen.setdefault("hpd", events),
-        "read_mua_shares": lambda folder, draft: "mua",
-        "read_mua_states": lambda folder, draft: "mua_states",
-        "read_rule_sweep": lambda folder, table, reading: "sweep",
-        "read_state_calibration": lambda folder, reading: "calibration",
-        "read_detector_agreement": lambda run, events, draft: seen.setdefault(
-            "agreement", events
-        ),
-        "swr_allowed_statistics": lambda events, sums, bin_s: seen.setdefault(
-            "four_decoders", (events, sums, bin_s)
-        ),
-        "outside_swr_subset_statistics": lambda sums, bin_s, subsets: pd.DataFrame(
-            {
-                "subset": ["beyond_swr_margin"],
-                "threshold_s": [0.1],
-                "family": ["filter"],
-                "measure": ["gain_per_spike"],
-            }
-        ),
-    }.items():
-        monkeypatch.setattr(figure, name, value)
-    # the held-out event run is read by the shared reader
-    for name, value in {
-        "sha256_file": lambda path: "0" * 64,
-        "read_heldout_restriction": lambda *args, **kwargs: heldout
-        or _HeldoutRestriction(),
-        "restriction_inputs_note": lambda folder, epochs: note,
-    }.items():
-        monkeypatch.setattr(heldout_runs, name, value)
-    # the held-out tetrode run is read by its own reader: every column the
-    # runner writes, the stored events' rows
-    monkeypatch.setattr(
-        heldout_runs,
-        "read_output_manifest",
-        lambda folder: {"settings": TRIAL_FOLD_SETTINGS},
-    )
-    monkeypatch.setattr(
-        heldout_runs,
-        "read_complete_run",
-        lambda folder, name, epochs, **kwargs: run_table(
-            event_id=stored["scores"]["event_id"],
-            kind=stored["scores"].get("kind", "event"),
-        ),
-    )
-
-
-def test_the_figure_reads_the_held_out_runs_over_the_events_that_start_in_a_visit(
-    monkeypatch,
-):
-    """The stored held-out tetrode run (held out in
-    folds of whole trials) scores every event; the figure, like the events
-    summary, reads the rows (every tetrode's) of the events that start inside a
-    well visit (panel h, the events alone), and the held-out event run's
-    events and time sums by the summary's reader."""
-    inside = figure02_events().assign(event_id=range(8))
-    outside = inside.iloc[[3]].assign(event_id=99, visit_context="track_leaf_arm")
-    stored = {
-        "table": pd.concat([inside, outside]),
-        "scores": pd.DataFrame(
-            {"event_id": [0, 0, *range(1, 8), 99, 99], "kind": "event"}
-        ),
-    }
-    seen = {}
-    _patch_reading(monkeypatch, stored, seen)
-    inputs = figure.read_inputs()
-    # the held-out tetrode run (panel h)
-    assert [list(t["event_id"]) for t in seen["tetrode"]] == [[0, 0, *range(1, 8)]]
-    assert list(seen["split"]["event_id"]) == [0, 0, *range(1, 8)]
-    sums, bin_s, events = seen["restriction"]
-    assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
-    assert seen["hpd"]["event_id"].tolist() == list(range(8))
-    assert seen["agreement"]["event_id"].tolist() == list(range(8))
-    assert list(inputs) == [*figure.PANELS, "events_by_kind", "record"]
-    # the legend's counts are of the selected events
-    assert sum(inputs["events_by_kind"].values()) == 8
-    defaults = default_inputs()
-    assert inputs["record"] == [
-        defaults.event_table,
-        *(getattr(defaults, name) for name in figure.RECORDED_INPUTS),
-    ]
-    events, sums, bin_s = seen["four_decoders"]
-    assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
-
-
-@pytest.mark.parametrize(
-    ("notes", "inputs_note", "rerun"),
-    [
-        ({}, "the restriction run records another SWR source", "score_nonlocal"),
-        ({"restriction_run": "made from another restriction run"}, None, "detect"),
-        ({"bin_facts_run": "made from another bin_facts run"}, None, "detect"),
-        ({"session_cache": "other well visits than the current"}, None, "measure_bin"),
-    ],
-    ids=["decodes or SWR source", "restriction run", "bin facts", "session cache"],
-)
-def test_the_figure_refuses_a_held_out_event_run_that_is_not_current(
-    monkeypatch, notes, inputs_note, rerun
-):
-    """Panel i is refused as Figure 2k is: from a restriction run off
-    the current decodes or SWR source, or a held-out event run not made from
-    the current restriction run, per-bin facts run or session cache."""
-    stored = {
-        "table": figure02_events().assign(event_id=range(8)),
-        "scores": pd.DataFrame({"event_id": [0]}),
-    }
-
-    def refuse(*args):
-        raise AssertionError("drawn from inputs that are not current")
-
-    _patch_reading(
-        monkeypatch, stored, {}, heldout=_HeldoutRestriction(**notes), note=inputs_note
-    )
-    monkeypatch.setattr(figure, "outside_swr_statistics", refuse)
-    with pytest.raises(ValueError, match="panel j is not drawn") as refused:
-        figure.read_inputs()
-    assert rerun in str(refused.value)
-
-
-@pytest.mark.parametrize(
-    ("settings", "message"),
-    [
-        ({"n_folds": 5, "margin_bins": 2}, "fold_design None, not 'trials'"),
-        (
-            {"n_folds": 5, "fold_design": "contiguous"},
-            "fold_design 'contiguous', not 'trials'",
-        ),
-    ],
-    ids=["no fold design", "another design"],
-)
-def test_the_figure_refuses_a_held_out_run_not_on_trial_folds(
-    monkeypatch, settings, message
-):
-    """A held-out tetrode run of an older fold design is refused by the
-    reader, as the events summary refuses it, and panel i is not drawn."""
-    stored = {
-        "table": figure02_events().assign(event_id=range(8)),
-        "scores": pd.DataFrame({"event_id": [0]}),
-    }
-    _patch_reading(monkeypatch, stored, {})
-    monkeypatch.setattr(
-        heldout_runs, "read_output_manifest", lambda folder: {"settings": settings}
-    )
-
-    def drawn(*args):
-        raise AssertionError("panel i was computed from a run off trial folds")
-
-    monkeypatch.setattr(figure, "window_scores", drawn)
-    monkeypatch.setattr(figure, "holdout_statistics", drawn)
-    with pytest.raises(ValueError, match=message) as refused:
-        figure.read_inputs()
-    assert "event_tetrode_holdout is not held out in folds of whole trials" in str(
-        refused.value
-    )
 
 
 def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
@@ -1061,7 +842,7 @@ def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
     assert [t.get_text() for t in ax_decoders.get_xticklabels()] == [
         "SWR-\nonly", "SWR-\nallowed", "Full",
     ]  # fmt: skip
-    for x, measure in enumerate(figure.SWR_ALLOWED_FIGURE_DECODERS):
+    for x, measure in enumerate(SWR_ALLOWED_FIGURE_DECODERS):
         dots = dots_at(ax_decoders, float(x))
         np.testing.assert_allclose(
             sorted(dots.get_offsets()[:, 1]), sorted(animals("immobile", measure))
@@ -1070,14 +851,18 @@ def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
     assert len(dots_at(ax_decoders, 1.0).get_facecolors()) == 0
     np.testing.assert_allclose(
         dots_at(ax_decoders, 1.0).get_edgecolors()[0],
-        to_rgba(figure.NEUTRAL_DOTS),
+        to_rgba(heldout_gain_panels.NEUTRAL_DOTS),
     )
     np.testing.assert_allclose(
-        dots_at(ax_decoders, 0.0).get_facecolors()[0], to_rgba(figure.NEUTRAL_DOTS)
+        dots_at(ax_decoders, 0.0).get_facecolors()[0],
+        to_rgba(heldout_gain_panels.NEUTRAL_DOTS),
     )
-    for k, time in enumerate(figure.FOUR_DECODER_TIMES):
-        for j, measure in enumerate(figure.SWR_ALLOWED_FIGURE_DIFFERENCES):
-            x = k * figure.FOUR_DECODER_GROUP + j * figure.FOUR_DECODER_STEP
+    for k, time in enumerate(heldout_gain_panels.FOUR_DECODER_TIMES):
+        for j, measure in enumerate(SWR_ALLOWED_FIGURE_DIFFERENCES):
+            x = (
+                k * heldout_gain_panels.FOUR_DECODER_GROUP
+                + j * heldout_gain_panels.FOUR_DECODER_STEP
+            )
             dots = dots_at(ax_difference, x)
             np.testing.assert_allclose(
                 sorted(dots.get_offsets()[:, 1]), sorted(animals(time, measure))
@@ -1103,79 +888,6 @@ def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
     )
 
 
-def test_a_draft_keeps_why_an_input_is_stale_instead_of_refusing_it(monkeypatch):
-    """With the draft reading, a held-out event run that is not current is
-    drawn and its reason kept for the record; a stale stored output is kept
-    the same way, and refused, naming its panel, in full."""
-    from continuum_swr_replay.analysis.event_definition.swr_source import (
-        event_epoch_ids,
-    )
-    from continuum_swr_replay.visualization.draft_inputs import DraftReading
-
-    stored = {
-        "table": figure02_events().assign(event_id=range(8)),
-        "scores": pd.DataFrame({"event_id": range(8)}),
-    }
-    _patch_reading(
-        monkeypatch,
-        stored,
-        {},
-        heldout=_HeldoutRestriction(session_cache="other well visits"),
-    )
-    monkeypatch.setattr(
-        "continuum_swr_replay.visualization.draft_inputs.analyzed_epoch_ids",
-        lambda: sorted(set(event_epoch_ids(stored["table"]))),
-    )
-    reading = DraftReading(draft=True)
-    inputs = figure.read_inputs(reading)
-    assert list(inputs) == [*figure.PANELS, "events_by_kind", "record"]
-    assert reading.stale_reasons == ["other well visits"]
-
-    monkeypatch.setattr(figure, "output_staleness", lambda folder, **kwargs: "stale")
-    figure._refuse_stale(reading, Path("sweep"), "rule_sweep", "sweep.py")
-    assert reading.stale_reasons[-1] == "stale"
-    with pytest.raises(ValueError, match="panel f is not drawn: stale"):
-        figure._refuse_stale(DraftReading(), Path("sweep"), "rule_sweep", "sweep.py")
-
-
-def test_a_draft_reads_the_analyzed_epochs_part_of_each_table(monkeypatch):
-    """A per-epoch table is read over the analyzed epochs; the calibration
-    bins, a summary over their epochs, are read as stored, the epochs outside
-    the cohort kept as a reason, and a missing analyzed epoch refused."""
-    from continuum_swr_replay.visualization.draft_inputs import DraftReading
-
-    monkeypatch.setattr(figure, "analyzed_epoch_ids", lambda: ["a", "b"])
-    table = pd.DataFrame({"epoch_id": ["a", "b", "c"]})
-    reading = DraftReading(draft=True)
-    assert list(figure._analyzed_rows(table, reading)["epoch_id"]) == ["a", "b"]
-    assert len(figure._analyzed_rows(table, DraftReading())) == 3
-
-    held = {"epochs": {"a": {}, "b": {}, "c": {}}}
-    monkeypatch.setattr(figure, "read_output_manifest", lambda folder: held)
-    monkeypatch.setattr(figure, "output_staleness", lambda folder, **kwargs: None)
-    monkeypatch.setattr(
-        figure,
-        "coverage_refusal",
-        lambda epochs, source, ignore_outside=False: next(
-            (
-                reason
-                for reason, applies in (
-                    ("an epoch missing", set(epochs) < {"a", "b"}),
-                    ("an epoch outside", not ignore_outside and "c" in epochs),
-                )
-                if applies
-            ),
-            None,
-        ),
-    )
-    monkeypatch.setattr(pd, "read_csv", lambda path: "bins")
-    assert figure.read_state_calibration(Path("calibration"), reading) == "bins"
-    assert reading.stale_reasons == ["an epoch outside"]
-    held["epochs"] = {"a": {}}
-    with pytest.raises(ValueError, match="an epoch missing"):
-        figure.read_state_calibration(Path("calibration"), reading)
-
-
 def test_main_refuses_inputs_outside_the_cohort_without_draft(monkeypatch, tmp_path):
     """Without ``--draft`` the inputs are read in full; with it the draft
     reading is asked for, and the figure carries the mark under its panels
@@ -1187,7 +899,8 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(monkeypatch, tmp_p
 
     asked = []
 
-    def read(reading):
+    def read(letters, reading):
+        assert letters == figure.LETTERS
         asked.append(reading.draft)
         if not reading.draft:
             raise ValueError("holds 242 epochs, not the 238 analyzed ones")
@@ -1203,7 +916,7 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(monkeypatch, tmp_p
         assert mark.get_window_extent(renderer).y1 < lowest
         saved.append(mark.get_text())
 
-    monkeypatch.setattr(figure, "read_inputs", read)
+    monkeypatch.setattr(figure, "read_supp_figure02_inputs", read)
     monkeypatch.setattr(figure, "save_figure", save)
     monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     with pytest.raises(ValueError, match="not the 238 analyzed"):
@@ -1243,38 +956,3 @@ def test_the_state_fractions_panel_draws_each_animals_time_in_each_state(drawn):
         "moving", "still, at a well",
     ]  # fmt: skip
     assert ax.get_ylabel() == "% of time"
-
-
-def test_the_state_fractions_are_read_as_the_summary_reads_them(monkeypatch, tmp_path):
-    """The decoder-quality run's sessions, over the analyzed epochs: a stale
-    run is refused in full and kept as a reason in a draft, and a missing
-    analyzed epoch is refused."""
-    from continuum_swr_replay.visualization.draft_inputs import DraftReading
-
-    sessions = pd.DataFrame(
-        {
-            "animal": ["a", "a", "b"],
-            "day": [1, 1, 1],
-            "epoch": ["02_r1", "04_r2", "02_r1"],
-            "epoch_id": ["a1", "a2", "b1"],
-        }
-    )
-    for movement in ("moving", "immobile"):
-        for column in figure.STATE_PROBABILITY_COLUMNS:
-            sessions[f"{movement}_{column}"] = 0.0
-    sessions["moving_Local_prob"] = [1.0, 0.5, 0.2]
-    sessions.to_parquet(tmp_path / "sessions.parquet")
-    monkeypatch.setattr(figure, "analyzed_epoch_ids", lambda: ["a1", "b1"])
-    seen = {}
-    monkeypatch.setattr(
-        figure,
-        "require_analyzed_epochs",
-        lambda epochs, source: seen.setdefault("epochs", list(epochs)),
-    )
-    monkeypatch.setattr(figure, "output_staleness", lambda folder, **kwargs: "stale")
-    with pytest.raises(ValueError, match="panel e is not drawn: stale"):
-        figure.read_state_fractions(tmp_path, DraftReading())
-    reading = DraftReading(draft=True)
-    animals = figure.read_state_fractions(tmp_path, reading)
-    assert seen["epochs"] == ["a1", "b1"] and reading.stale_reasons == ["stale"]
-    np.testing.assert_allclose(animals[("moving", "Local_prob")], [1.0, 0.2])

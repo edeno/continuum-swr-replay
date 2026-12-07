@@ -156,10 +156,11 @@ KNOWN_ATOMS = frozenset(COVARIATE_DEFINITIONS)
 # availability-derived classes must cover the whole catalog. POST_OUTCOME also
 # folds in POST_CHOICE_COVARIATES (availability POST_CHOICE, gated as
 # post-outcome by default), so it can only add names already inside KNOWN_ATOMS.
-assert (PRE_OUTCOME_SAFE | POST_OUTCOME | FUTURE_REFERENCING) == KNOWN_ATOMS, (
-    "covariate timing classes do not partition the definition catalog: "
-    f"unclassified={sorted(KNOWN_ATOMS - (PRE_OUTCOME_SAFE | POST_OUTCOME | FUTURE_REFERENCING))}"
-)
+if (PRE_OUTCOME_SAFE | POST_OUTCOME | FUTURE_REFERENCING) != KNOWN_ATOMS:
+    raise ValueError(
+        "covariate timing classes do not partition the definition catalog: "
+        f"unclassified={sorted(KNOWN_ATOMS - (PRE_OUTCOME_SAFE | POST_OUTCOME | FUTURE_REFERENCING))}"
+    )
 
 
 def _column_sources(column: str) -> list[str]:

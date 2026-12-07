@@ -122,7 +122,8 @@ def read_example_decode(nwb_file_name: str, epoch_name: str) -> dict:
     ``scripts/decoding/store_example_session.py``
     (:func:`read_example_session`). ``results``, ``detector`` and ``env``: the
     decode's (``load_results``). Figure 2's panels a and b read it too
-    (``read_session`` there gives its own refusal).
+    (``visualization.events_figure_inputs.read_session`` gives its own
+    refusal).
 
     Raises
     ------

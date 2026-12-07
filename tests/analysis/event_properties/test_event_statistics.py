@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_properties import event_statistics as stats
+from tests.support._event_property_tables import distance_events, hpd_events
 
 
 def _events(rows: list[tuple]) -> pd.DataFrame:
@@ -834,22 +835,6 @@ def test_animal_class_medians_give_each_animal_s_median_of_each_class():
     assert np.isnan(stats.animal_class_medians(no_swr, "extent").loc["c", "swr"])
 
 
-def _hpd_events() -> pd.DataFrame:
-    """Animal a: epoch 1 no-SWR 10, 20, 300 cm and SWR 400; epoch 2 no-SWR 30
-    and SWR 20, 300. Animal b: one epoch, no-SWR 300, 400 and SWR 10, NaN."""
-    return pd.DataFrame(
-        {
-            "animal": ["a"] * 7 + ["b"] * 4,
-            "session_date": [1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1],
-            "epoch": "02_r1",
-            "is_swr": [False, False, False, True, False, True, True,
-                       False, False, True, True],
-            "hpd_coverage_cm": [10.0, 20.0, 300.0, 400.0, 30.0, 20.0, 300.0,
-                                300.0, 400.0, 10.0, np.nan],
-        }
-    )  # fmt: skip
-
-
 def test_hpd_distribution_takes_each_animal_over_its_epochs():
     """Per animal and class, the mean over its epochs of each epoch's percent
     of its events (with a value) in each bin. a, no SWR: epoch 1 holds 10, 20,
@@ -862,8 +847,8 @@ def test_hpd_distribution_takes_each_animal_over_its_epochs():
     edges = np.array([5.0, 50.0, 500.0])
     events = pd.concat(
         [
-            _hpd_events(),
-            _hpd_events().iloc[[7]].assign(hpd_coverage_cm=600.0),
+            hpd_events(),
+            hpd_events().iloc[[7]].assign(hpd_coverage_cm=600.0),
         ],
         ignore_index=True,
     )
@@ -880,17 +865,12 @@ def test_hpd_distribution_takes_each_animal_over_its_epochs():
     assert len(table) == 2 * 2 * 2
 
 
-def _distance_events() -> pd.DataFrame:
-    """:func:`_hpd_events` with its values as the content's distance."""
-    return _hpd_events().rename(columns={"hpd_coverage_cm": stats.DISTANCE_COLUMN})
-
-
 def test_content_distance_distribution_gives_each_animals_percent_per_bin():
     """As the HPD distribution: per animal and class, the percent of its
     events in each bin."""
     edges = np.array([5.0, 50.0, 500.0])
-    table = stats.content_distance_distribution(_distance_events(), edges)
-    expected = stats.hpd_distribution(_hpd_events(), edges)
+    table = stats.content_distance_distribution(distance_events(), edges)
+    expected = stats.hpd_distribution(hpd_events(), edges)
     pd.testing.assert_frame_equal(table, expected)
     assert (stats.DISTANCE_BIN_EDGES_CM[[0, -1]] == (2.0, 256.0)).all()
 
@@ -900,7 +880,7 @@ def test_content_distance_band_statistics_take_each_animal_over_its_epochs():
     400. Under 20 cm: a (1/3 + 0) / 2, b 0, so the mean over animals is 1/12
     (pooled, 1 of 6); 20 to 100 cm: a (1/3 + 1) / 2, b 0; 100 cm or more: a
     (1/3 + 0) / 2, b 1. SWR: a's 400 and 20, 300; b's 10 (a NaN left out)."""
-    table = stats.content_distance_band_statistics(_distance_events())
+    table = stats.content_distance_band_statistics(distance_events())
     assert list(table.index) == [
         (group, band) for group in ("no SWR", "SWR") for band in stats.DISTANCE_BANDS_CM
     ]
@@ -918,7 +898,7 @@ def test_hpd_tight_share_statistics_reduce_each_epochs_share():
     its epochs, the mean over animals with its interval
     (``shared_statistics.session_value_statistics``), and the animals whose
     no-SWR share is the higher."""
-    result = stats.hpd_tight_share_statistics(_hpd_events(), cut_cm=50.0, n_boot=200)
+    result = stats.hpd_tight_share_statistics(hpd_events(), cut_cm=50.0, n_boot=200)
     rows = result["rows"]
     # no SWR: a's epochs 2/3 and 1 -> mean 5/6; b 0
     np.testing.assert_allclose(rows.loc["no SWR", "animals"], [5 / 6, 0.0])

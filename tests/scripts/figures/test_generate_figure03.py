@@ -7,7 +7,6 @@ without Arial. The panels' drawings are tested where they live
 from __future__ import annotations
 
 import json
-from types import SimpleNamespace
 
 import matplotlib
 
@@ -19,11 +18,14 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.reported.questions import FIGURES
-from continuum_swr_replay.visualization import draft_inputs, figure_utilities
+from continuum_swr_replay.visualization import (
+    draft_inputs,
+    event_property_panels,
+    figure_utilities,
+)
 from continuum_swr_replay.visualization.content_along_arms_panels import (
     N_SEGMENTS,
 )
-from continuum_swr_replay.visualization.draft_inputs import DraftReading
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     draft_note,
@@ -31,26 +33,16 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.series_figure_standards import (
     events_in_table,
 )
-from tests.scripts.figures.test_figure_script_fixes import (
-    _distance,
-    _figure03_events,
-    _spider_track,
+from tests.support._figure03_tables import (
+    content_distance,
+    figure03_state_events,
+    spider_track,
 )
 
 
-def _events():
-    """Made-up events with each one's mean state probabilities."""
-    events = _figure03_events(n=800)
-    rng = np.random.default_rng(1)
-    return events.assign(
-        continuous_prob_mean=rng.uniform(0.5, 0.9, len(events)),
-        fragmented_prob_mean=rng.uniform(0.0, 0.3, len(events)),
-    )
-
-
 def _content():
-    """Made-up inputs of panels e to g, over the events of :func:`_events`."""
-    graph, edge_order = _spider_track()
+    """Made-up inputs of panels e to g, over the events of ``figure03_state_events``."""
+    graph, edge_order = spider_track()
     against = pd.Series(
         np.linspace(-3, 3, 2 * 9 * N_SEGMENTS),
         index=pd.MultiIndex.from_product(
@@ -67,8 +59,8 @@ def _content():
         dict.fromkeys(("a", "b"), profiles), names=["animal"]
     ).reorder_levels(["is_swr", "animal", "arm_type", "segment"])
     return {
-        "events_by_kind": events_in_table(_events()),
-        "distance": _distance(),
+        "events_by_kind": events_in_table(figure03_state_events()),
+        "distance": content_distance(),
         "place_shares": pd.DataFrame({"at_well": [0.5, 0.2]}, index=[False, True]),
         "profiles": profiles,
         "animal_profiles": animals,
@@ -120,7 +112,7 @@ def drawn(figure):
     (``check_placement``)."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure({"events": _events()}, _content())
+        fig = figure.generate_figure({"events": figure03_state_events()}, _content())
         yield fig
     plt.close(fig)
 
@@ -218,14 +210,14 @@ def test_the_median_marks_are_keyed_once(figure, drawn):
     keyed once, in the legend strip, not over a panel."""
     kinds, medians = drawn.legends
     assert [t.get_text() for t in medians.get_texts()] == [
-        label for _, label in figure.MEDIAN_KEY
+        label for _, label in event_property_panels.MEDIAN_KEY
     ]
 
 
 def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
     """The legend counts each kind's events in the event table, which every
     panel reads."""
-    events = _events()
+    events = figure03_state_events()
     n = {
         kind: int((events["is_swr"] == (kind == "SWR")).sum())
         for kind in ("No SWR", "SWR")
@@ -242,7 +234,7 @@ def test_rows_that_do_not_count_the_same_events_are_refused(figure):
     events than a to d's are refused, not drawn under one legend."""
     content = _content() | {"events_by_kind": {"No SWR": 1, "SWR": 2}}
     with pytest.raises(ValueError, match="one selection is drawn"):
-        figure.generate_figure({"events": _events()}, content)
+        figure.generate_figure({"events": figure03_state_events()}, content)
     plt.close("all")
 
 
@@ -263,8 +255,12 @@ def _read(reading=None):
 
 def _stub_inputs(figure, monkeypatch):
     """Both readers return the made-up inputs."""
-    monkeypatch.setattr(figure, "read_inputs", lambda reading: {"events": _events()})
-    monkeypatch.setattr(figure, "read_content_inputs", _read)
+    monkeypatch.setattr(
+        figure,
+        "read_figure03_inputs",
+        lambda reading: {"events": figure03_state_events()},
+    )
+    monkeypatch.setattr(figure, "read_figure03_content_inputs", _read)
 
 
 def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
@@ -286,178 +282,6 @@ def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
 # --- --draft: the event inputs made before the table rebuild ------------------
 
 
-def _speed_inputs(figure, monkeypatch, tmp_path):
-    """Events of eight epochs (two animals, two days, two epochs), a speed
-    file for each in one folder, and a register that analyzes seven of them:
-    the folder holds an epoch more."""
-    events = _events().assign(epoch=lambda e: np.where(e.index % 4 < 2, "e1", "e2"))
-    events["event_id"] = [f"ev{k}" for k in range(len(events))]
-    events["session_date"] = np.where(events.index % 3 == 0, "d2", "d1")
-    folder = tmp_path / "event_speed"
-    folder.mkdir()
-    ids = []
-    for (animal, date, epoch), rows in events.groupby(
-        ["animal", "session_date", "epoch"]
-    ):
-        epoch_id = f"{animal}{date}_{epoch}_HPC"
-        ids.append(epoch_id)
-        rows[["event_id", "map_line_fit_speed_cm_s"]].assign(
-            transport_slope_speed_cm_s=1.0
-        ).to_parquet(folder / f"{epoch_id}.parquet")
-    analyzed = sorted(ids)[:-1]
-    speeds = events.drop(columns="map_line_fit_speed_cm_s")
-    # the speed run was made from the current event table, over the subset
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-    )
-    from continuum_swr_replay.runs.io import sha256_file
-
-    (tmp_path / "events.parquet").write_bytes(b"the event table")
-    (folder / "manifest.json").write_text(
-        json.dumps(
-            {
-                "event_table": {"sha256": sha256_file(tmp_path / "events.parquet")},
-                "subset": ANALYZED_SUBSET,
-            }
-        )
-    )
-    monkeypatch.setattr(
-        figure,
-        "default_inputs",
-        lambda: SimpleNamespace(
-            event_table=tmp_path / "events.parquet", event_speed=folder
-        ),
-    )
-    monkeypatch.setattr(figure, "read_swr_table", lambda path: speeds)
-    # every event starts in a visit
-    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
-    _analyze(monkeypatch, analyzed)
-    return events, analyzed
-
-
-def _analyze(monkeypatch, analyzed):
-    """The register analyzes ``analyzed``."""
-    from continuum_swr_replay.data_loaders import epoch_register
-    from continuum_swr_replay.visualization import draft_inputs
-
-    for module in (epoch_register, draft_inputs):
-        monkeypatch.setattr(module, "analyzed_epoch_ids", lambda: analyzed)
-
-
-def test_without_draft_inputs_of_other_epochs_are_refused(
-    figure, monkeypatch, tmp_path
-):
-    _speed_inputs(figure, monkeypatch, tmp_path)
-    with pytest.raises(ValueError, match="holds 8 epochs, not the 7 analyzed ones"):
-        figure.read_inputs()
-
-
-def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
-    figure, monkeypatch, tmp_path
-):
-    """With --draft the events and the speed files of the register's epochs
-    only are read; the record names the mark's sentence and the epochs."""
-    from continuum_swr_replay.analysis.event_definition.swr_source import (
-        event_epoch_ids,
-    )
-
-    events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
-    reading = DraftReading(True)
-    inputs = figure.read_inputs(reading)
-    kept = events[event_epoch_ids(events).isin(analyzed).to_numpy()]
-    assert sorted(inputs["events"]["event_id"]) == sorted(kept["event_id"])
-    assert len(kept) < len(events)
-    assert reading.stale_reasons == []
-    assert reading.details() == {
-        "draft_note": "Draft: event inputs made before the table rebuild "
-        "(the 7 analyzed epochs)",
-        "epochs_read": analyzed,
-    }
-    plt.close("all")
-
-
-def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
-    figure, monkeypatch, tmp_path
-):
-    """The speed run's manifest is checked as the events summary checks it
-    (``cohort_selection.output_staleness``): made from another event table, it
-    is refused without --draft; a draft reads it and records why it is stale."""
-    events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
-    (tmp_path / "events.parquet").write_bytes(b"another event table")
-    # every epoch analyzed: the folder holds the cohort, only the run is stale
-    _analyze(
-        monkeypatch,
-        sorted(p.stem for p in (tmp_path / "event_speed").glob("*.parquet")),
-    )
-    with pytest.raises(ValueError, match="made from another event table.*--draft"):
-        figure.read_inputs()
-    reading = DraftReading(True)
-    figure.read_inputs(reading)
-    stale = reading.stale_reasons
-    assert len(stale) == 1 and "made from another event table" in stale[0]
-
-
-def test_without_draft_other_epochs_content_files_are_refused(
-    figure, monkeypatch, tmp_path
-):
-    """The content-mass folder holds an epoch the register does not analyze:
-    refused without --draft; with it, only the analyzed epochs' files are
-    handed to the reader."""
-    folder = tmp_path / "content_mass_along_arms"
-    folder.mkdir()
-    for epoch_id in ("ad1_e1_HPC", "ad1_e2_HPC", "bd1_e1_HPC"):
-        pd.DataFrame({"event_id": ["x"]}).to_parquet(folder / f"{epoch_id}.parquet")
-    events = pd.DataFrame(
-        {"animal": ["a", "a", "b"], "session_date": ["d1"] * 3,
-         "epoch": ["e1", "e2", "e1"], "is_swr": [True, False, True]}
-    )  # fmt: skip
-    monkeypatch.setattr(
-        figure,
-        "default_inputs",
-        lambda: SimpleNamespace(
-            event_table=tmp_path / "e.parquet", content_mass_along_arms=folder
-        ),
-    )
-    monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
-    # the content-mass run was made from the current event table
-    from continuum_swr_replay.runs.io import sha256_file
-
-    (tmp_path / "e.parquet").write_bytes(b"the event table")
-    (folder / "manifest.json").write_text(
-        json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
-    )
-    from continuum_swr_replay.data_loaders import epoch_register
-
-    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
-    for module in (epoch_register, draft_inputs):
-        monkeypatch.setattr(
-            module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
-        )
-    with pytest.raises(ValueError, match="holds 3 epochs, not the 2 analyzed ones"):
-        figure.read_content_inputs()
-    # the event table of the analyzed epochs: the folder's extra file is refused
-    monkeypatch.setattr(figure, "read_swr_table", lambda path: events.iloc[:2])
-    with pytest.raises(
-        ValueError, match=r"content_mass_along_arms/\*\.parquet holds 3 epochs"
-    ):
-        figure.read_content_inputs()
-    monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
-
-    class Read(Exception):
-        pass
-
-    def reader(selected, paths):
-        raise Read(sorted(p.name for p in paths), sorted(selected["animal"]))
-
-    monkeypatch.setattr(figure, "content_mass_along_arms", reader)
-    with pytest.raises(Read) as read:
-        figure.read_content_inputs(DraftReading(True))
-    assert read.value.args == (
-        ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
-        ["a", "a"],
-    )
-
-
 def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
     """The figure of a draft carries the sentence small and gray under
     everything it draws, inside the saved page; its provenance records the
@@ -471,14 +295,14 @@ def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
 
     def read_inputs(reading):
         seen.append(reading)
-        return {"events": _events()}
+        return {"events": figure03_state_events()}
 
     def read_content_inputs(reading):
         seen.append(reading)
         return _read()
 
-    monkeypatch.setattr(figure, "read_inputs", read_inputs)
-    monkeypatch.setattr(figure, "read_content_inputs", read_content_inputs)
+    monkeypatch.setattr(figure, "read_figure03_inputs", read_inputs)
+    monkeypatch.setattr(figure, "read_figure03_content_inputs", read_content_inputs)
     monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     saved = {}
     monkeypatch.setattr(
@@ -512,5 +336,8 @@ def test_the_kinds_legend_and_the_median_key_do_not_touch(figure, drawn):
     kinds, medians = drawn.legends
     drawn.draw_without_rendering()
     left, right = kinds.get_window_extent(), medians.get_window_extent()
-    assert right.x0 - left.x1 >= figure.MEDIAN_KEY_GAP_PT * drawn.dpi / 72 - 0.5
+    assert (
+        right.x0 - left.x1
+        >= event_property_panels.MEDIAN_KEY_GAP_PT * drawn.dpi / 72 - 0.5
+    )
     assert left.y0 < (right.y0 + right.y1) / 2 < left.y1

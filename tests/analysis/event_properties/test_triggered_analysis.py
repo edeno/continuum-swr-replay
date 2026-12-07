@@ -14,6 +14,7 @@ from continuum_swr_replay.analysis.event_properties import triggered_analysis as
 from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     get_signal_windows,
 )
+from tests.support._event_property_tables import stored_window_rows
 
 
 class TestGetSignalWindows:
@@ -552,37 +553,6 @@ def test_an_epochs_trigger_windows_are_stored_a_row_per_window_and_signal(
     }
 
 
-def _stored_rows() -> pd.DataFrame:
-    """Stored windows of two animals: a's events 1 and 2 (no SWR) and 3 (SWR)
-    in one epoch, b's event 1 (no SWR); and a No-Spike window of each."""
-    from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
-        NO_SPIKE_KIND,
-        NO_SPIKE_SIGNAL,
-        TRIGGERED_SIGNALS,
-    )
-
-    rows = []
-    for animal, kind, label, values in (
-        ("a", "no_overlap", 1, [1.0, 2.0, 3.0]),
-        ("a", "no_overlap", 2, [3.0, 4.0, 5.0]),
-        ("a", "overlap", 3, [9.0, 9.0, 9.0]),
-        ("b", "no_overlap", 1, [5.0, 6.0, 7.0]),
-        ("b", "overlap", 2, [1.0, 1.0, 1.0]),
-    ):
-        for signal in TRIGGERED_SIGNALS:
-            rows.append((animal, kind, signal, label, *values))
-    rows.append(("a", NO_SPIKE_KIND, NO_SPIKE_SIGNAL, 0, 2.0, 0.0, -2.0))
-    rows.append(("b", NO_SPIKE_KIND, NO_SPIKE_SIGNAL, 0, 4.0, 2.0, 0.0))
-    table = pd.DataFrame(
-        rows,
-        columns=[
-            "animal", "kind", "signal", "non_local_event",
-            "lag-001", "lag+000", "lag+001",
-        ],
-    )  # fmt: skip
-    return table.assign(session_date=1, epoch="02_r1")
-
-
 def test_the_stored_windows_give_figure_2gs_curves_and_the_supplements_traces():
     """Figure 2g's quartiles are the animal-balanced quartiles of the stored
     windows (no SWR: a's median of 1, 3 and b's 5 -> mean (2 + 5) / 2 = 3.5 at
@@ -590,7 +560,7 @@ def test_the_stored_windows_give_figure_2gs_curves_and_the_supplements_traces():
     axis the offsets over the sampling frequency."""
     from continuum_swr_replay.parameters import SAMPLING_FREQUENCY
 
-    rows = _stored_rows()
+    rows = stored_window_rows()
     curves = ta.stored_triggered_curves(rows)
     curve = curves["MUA_zscore"]
     np.testing.assert_allclose(curve["no_overlap_median"], [3.5, 4.5, 5.5])
@@ -614,7 +584,7 @@ def test_the_stored_windows_are_reduced_epoch_by_epoch():
     events it would be 5); with b's 5 the mean is 4.5. A No-Spike window of a
     third day is one more of a's epochs."""
 
-    rows = _stored_rows()
+    rows = stored_window_rows()
     a_two = (rows["animal"] == "a") & (rows["non_local_event"] == 2)
     rows.loc[a_two, "session_date"] = 2
     extra = rows[a_two & (rows["kind"] == "no_overlap")].copy()
@@ -647,7 +617,7 @@ def test_the_stored_windows_are_reduced_epoch_by_epoch():
 
 
 def test_the_stored_windows_of_the_selected_events_are_kept_with_every_period():
-    rows = _stored_rows()
+    rows = stored_window_rows()
     events = pd.DataFrame(
         {"animal": ["a", "b"], "session_date": 1, "epoch": "02_r1",
          "non_local_event": [3, 1]}

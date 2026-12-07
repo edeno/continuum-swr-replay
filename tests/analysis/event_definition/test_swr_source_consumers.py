@@ -25,6 +25,7 @@ that import ``load_data`` are imported with ``spyglass`` stubbed.
 
 from __future__ import annotations
 
+import ast
 import importlib
 import re
 import sys
@@ -393,19 +394,31 @@ def test_the_widloski_runner_stamps_its_table(source):
 # --------------------------------------------------------------------------
 
 
-#: Each figure script, the file that builds its ``data``, and the call there.
+#: Each figure's reading (the file and its functions that read the figure's
+#: ``data``), the file that builds its ``data``, and the call there.
 FIGURE_SCRIPTS = (
     (
-        "scripts/figures/generate_figure02.py",
+        "src/continuum_swr_replay/visualization/events_figure_inputs.py",
+        ("read_figure02_inputs", "read_session", "overlap_example_windows"),
         "src/continuum_swr_replay/analysis/detector_comparison/example_session.py",
         "read_example_decode(",
     ),
 )
 
 
-@pytest.mark.parametrize(("script", "builder", "call"), FIGURE_SCRIPTS)
-def test_the_figures_draw_the_sources_intervals(script, builder, call):
-    text = (REPO / script).read_text()
+def _function_sources(path: Path, names: tuple[str, ...]) -> str:
+    """The source of the top-level functions ``names`` of the file ``path``."""
+    source = path.read_text()
+    return "\n".join(
+        ast.get_source_segment(source, node)
+        for node in ast.parse(source).body
+        if isinstance(node, ast.FunctionDef) and node.name in names
+    )
+
+
+@pytest.mark.parametrize(("script", "functions", "builder", "call"), FIGURE_SCRIPTS)
+def test_the_figures_draw_the_sources_intervals(script, functions, builder, call):
+    text = _function_sources(REPO / script, functions)
     built = (REPO / builder).read_text()
 
     # The plotted ``data["ripple_times"]`` is the session's source intervals from
@@ -460,9 +473,16 @@ STORED_RIPPLE_READERS = {
     "src/continuum_swr_replay/visualization/__init__.py": "docstring example",
     "scripts/detection/run_swr_detection.py": "the Kay version check against it",
     "scripts/checks/check_data_availability.py": "which decode inputs load",
-    # The figures set ``data["ripple_times"]`` from the source before drawing
-    # (test_the_figures_draw_the_sources_intervals pins that).
-    "scripts/figures/generate_figure02.py": "replaced by swr_intervals",
+    # Figure 2a's overview draws ``data["ripple_times"]``, set from the source
+    # before drawing (test_the_figures_draw_the_sources_intervals pins that).
+    "src/continuum_swr_replay/visualization/example_event_panels.py": (
+        "replaced by swr_intervals"
+    ),
+    # Figure 2's reading: panel b's Local SWR is one of the example session's
+    # ``ripple_times``, ``swr_intervals`` of the source-read frame
+    "src/continuum_swr_replay/visualization/events_figure_inputs.py": (
+        "replaced by swr_intervals"
+    ),
     # the example session of the example-event columns (Figure 3's supplement):
     # its ``ripple_times`` is ``swr_intervals`` of the source-read frame
     "src/continuum_swr_replay/analysis/detector_comparison/example_session.py": (

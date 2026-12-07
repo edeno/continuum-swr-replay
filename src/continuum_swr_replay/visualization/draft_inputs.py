@@ -12,7 +12,10 @@ events of those epochs (:meth:`DraftReading.rows`) and those epochs' files
 which its record holds (``figure_utilities.figure_record``, from
 :meth:`DraftReading.details`). A stored input
 that is stale (the events summary's checks, ``cohort_selection.output_staleness``)
-is refused without ``--draft`` and recorded with it (:meth:`DraftReading.stale`).
+is refused without ``--draft`` and recorded with it (:meth:`DraftReading.stale`;
+:func:`refuse_stale_panel` refuses it as a panel, Supplementary Figure S2's
+readers). A per-epoch table is read over the analyzed epochs with
+:func:`analyzed_rows`.
 What a figure records of each input it read is
 ``figure_utilities.input_record``'s, and why a panel is not drawn is
 :func:`panel_refusal`'s sentence.
@@ -21,12 +24,15 @@ Nothing is written.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import pandas as pd
 from matplotlib.figure import Figure
 
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
+)
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
     event_table_epochs,
@@ -35,6 +41,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_files,
     analyzed_epoch_ids,
 )
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.publication_style import (
     draft_note,
     draw_draft_mark,
@@ -124,3 +131,40 @@ def panel_refusal(figure: str, letter: str, cause: str, rerun: str) -> str:
     """Why a figure's panel is not drawn: ``"<figure>: panel <letter> is not
     drawn: <cause>. Rerun <rerun>."``"""
     return f"{figure}: panel {letter} is not drawn: {cause}. Rerun {rerun}."
+
+
+def analyzed_rows(table: pd.DataFrame, reading: DraftReading) -> pd.DataFrame:
+    """The rows of a per-epoch table (``epoch_id``) the figure reads: with the
+    draft reading, those of the analyzed epochs; in full, every row."""
+    if not reading.draft:
+        return table
+    return table[table["epoch_id"].isin(analyzed_epoch_ids())]
+
+
+def refuse_stale_panel(
+    reading: DraftReading,
+    folder: Path,
+    figure: str,
+    letter: str,
+    rerun: str,
+    *,
+    event_table: Path | None = None,
+    epoch_ids: Iterable[str] | None = None,
+) -> None:
+    """Refuse an output the events summary marks pending
+    (``cohort_selection.output_staleness``): not made from the current event
+    table (when ``event_table`` is given), not over the analyses' subset, or,
+    for a time-masked output (``epoch_ids`` given), not from the current well
+    visits; the refusal names the figure ``figure`` and its panel's letter
+    ``letter`` (:func:`panel_refusal`). A draft keeps the reason for its
+    record instead (``DraftReading.stale``)."""
+    reason = output_staleness(
+        folder,
+        event_table_sha256=None if event_table is None else sha256_file(event_table),
+        epoch_ids=epoch_ids,
+    )
+    if reason is None:
+        return
+    if not reading.draft:
+        raise ValueError(panel_refusal(figure, letter, reason, rerun))
+    reading.stale(reason)
