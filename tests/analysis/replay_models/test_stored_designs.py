@@ -162,10 +162,10 @@ def _passes_the_check(fit, rebuilt) -> None:
     lik, response, unit = _likelihood(fit)
     for record in fit.records:
         again = rebuilt[record.unit_key]
+        assert record.column_sums == _stored_sums(fit, record, again)
         sd.check_unit(
             again,
             record,
-            _stored_sums(fit, record, again),
             lik=lik,
             response=response,
             unit=unit,
@@ -209,7 +209,6 @@ def test_the_check_refuses_other_terms_left_out_and_other_unit_constants(rate_ca
     lik, response, unit = _likelihood(fit)
     record = fit.records[0]
     again = rebuilt[record.unit_key]
-    sums = _stored_sums(fit, record, again)
     where = f"the test fit, unit {'/'.join(record.unit_key)}"
     left = dataclasses.replace(
         record,
@@ -233,7 +232,6 @@ def test_the_check_refuses_other_terms_left_out_and_other_unit_constants(rate_ca
             sd.check_unit(
                 again,
                 changed,
-                sums,
                 lik=lik,
                 response=response,
                 unit=unit,
@@ -265,7 +263,8 @@ def test_a_rebuild_refuses_other_units_and_another_refusal(content_case):
 
 def test_the_column_sums_of_a_rebuilt_unit_are_the_fits(content_case):
     """``column_sums_of`` on the rebuilt design at its kept rows gives the
-    sums of the fit's own design: the values a reader compares."""
+    sums of the fit's own design, which the record stores: the values a
+    reader compares."""
     _, fit, rebuilt = content_case
     lik, response, unit = _likelihood(fit)
     for record in fit.records:
@@ -273,6 +272,5 @@ def test_the_column_sums_of_a_rebuilt_unit_are_the_fits(content_case):
         replay = replay_unit(
             again.design, again.sessions, lik, record, response=response, unit=unit
         )
-        assert column_sums_of(replay.design.coef_names, replay.X) == _stored_sums(
-            fit, record, again
-        )
+        sums = column_sums_of(replay.design.coef_names, replay.X)
+        assert sums == _stored_sums(fit, record, again) == record.column_sums

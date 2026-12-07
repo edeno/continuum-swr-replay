@@ -16,9 +16,13 @@ with, in this order (``docs/design/2026-12-06-stored-fits-without-pickles.md``,
    record's exactly; the standardizations equal the record's, each SD and
    reference within a relative :data:`FLOAT_RTOL`.
 3. Each column's sum over the rows the fit kept (:func:`column_sums_of`) equals
-   the sum stored at the fit: exactly for a 0/1 column (the intercept, a
-   level, a 0/1 slope: :data:`EXACT_KINDS`), within a relative
-   :data:`FLOAT_RTOL` for any other.
+   the sum stored at the fit (``FitRecord.column_sums``): exactly for a 0/1
+   column (the intercept, a level, a 0/1 slope: :data:`EXACT_KINDS`), whose
+   sum is an integer; for any other within :data:`FLOAT_RTOL` times the
+   column's stored sum of absolute values (``sum_abs``), so that a column of
+   a curve whose sum is near zero by its constraint is compared at the scale
+   of its values, not of its sum. A column whose ``sum_abs`` is 0 must sum
+   to exactly 0.
 4. Given the constraints computed again on the pooled rows
    (``design.pooled_constraints``), a warning names each curve whose
    recomputed constraint spans another space than the stored one
@@ -45,7 +49,7 @@ from continuum_swr_replay.tables.session_keys import SessionKey
 from .design import Design, DesignCache
 from .likelihoods import Likelihood
 from .record import FitRecord
-from .sessions import UnitReplay, replay_unit
+from .sessions import UnitReplay, column_sums_of, replay_unit
 
 __all__ = [
     "EXACT_KINDS",
@@ -58,8 +62,9 @@ __all__ = [
 ]
 
 #: The relative tolerance of a float compared across machines: a column's sum
-#: that is not integer-valued, an SD or a reference of a standardization (the
-#: lead's decision 3, 2026-12-06).
+#: that is not integer-valued (relative to the column's sum of absolute
+#: values), an SD or a reference of a standardization (the lead's decision 3,
+#: 2026-12-06).
 FLOAT_RTOL = 1e-9
 
 #: The design terms whose columns are 0/1, so that their sums are integers and
@@ -75,28 +80,6 @@ _ADVICE = "read it with the code of its commit (its provenance), or fit it again
 
 class RebuiltDesignMismatch(ValueError):
     """A rebuilt design is not the design a stored fit was made with."""
-
-
-def column_sums_of(coef_names: list[str] | tuple[str, ...], X: np.ndarray) -> dict:
-    """Each design column's sum over the rows a fit kept: what the fit stores
-    for :func:`check_rebuilt_design` to compare.
-
-    Parameters
-    ----------
-    coef_names : sequence of str, length p
-        The design's coefficient names (``Design.coef_names`` of the design
-        with its copies, as the record names them).
-    X : np.ndarray, shape (n_kept, p)
-        The design at the rows the fit kept (``UnitReplay.X``).
-
-    Returns
-    -------
-    dict of str to float
-        Coefficient name -> its column's sum, in column order.
-    """
-    if X.shape[1] != len(coef_names):
-        raise ValueError(f"{X.shape[1]} columns for {len(coef_names)} names")
-    return dict(zip(coef_names, np.sum(X, axis=0).tolist(), strict=True))
 
 
 def constraint_spans(
@@ -179,7 +162,6 @@ def check_rebuilt_design(
     *,
     response: str,
     unit: str,
-    column_sums: Mapping[str, float],
     fit: str,
     recomputed_constraints: Mapping[str, np.ndarray] | None = None,
     cache: DesignCache | None = None,
@@ -199,9 +181,6 @@ def check_rebuilt_design(
     lik : Likelihood
     response, unit : str
         The response and unit columns, as the fit read them.
-    column_sums : mapping of str to float
-        The sums stored at the fit (:func:`column_sums_of` of the fit's kept
-        design): coefficient name -> its column's sum.
     fit : str
         The stored fit's name in a refusal (its file, or model, kind and unit
         of the fit).
@@ -284,12 +263,13 @@ def check_rebuilt_design(
         if term.kind in EXACT_KINDS
     }
 
-    def sum_equal(name: str, stored: float, rebuilt: float) -> bool:
+    def sum_equal(name: str, stored: Mapping, rebuilt: Mapping) -> bool:
+        a, b = float(stored["sum"]), float(rebuilt["sum"])
         if name in exact:
-            return float(stored) == float(rebuilt)
-        return _floats_close(stored, rebuilt)
+            return a == b
+        return abs(a - b) <= FLOAT_RTOL * float(stored["sum_abs"])
 
-    difference = _first_key_difference(column_sums, sums, sum_equal)
+    difference = _first_key_difference(record.column_sums, sums, sum_equal)
     if difference is not None:
         raise refuse(f"column sum {difference}")
     # 4. the span of each recomputed constraint, at most a warning

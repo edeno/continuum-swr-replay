@@ -195,7 +195,6 @@ def _scale_equal(stored: Any, rebuilt: Any) -> bool:
 def check_unit(
     rebuilt: RebuiltUnit,
     record: FitRecord,
-    column_sums: Mapping[str, float],
     *,
     lik: Likelihood,
     response: str,
@@ -212,8 +211,8 @@ def check_unit(
     ----------
     rebuilt : RebuiltUnit
     record : FitRecord
-    column_sums : mapping of str to float
-        The column sums stored at the fit (``stored_design.column_sums_of``).
+        The unit's stored record, with the column sums stored at the fit
+        (``FitRecord.column_sums``).
     lik : Likelihood
     response, unit : str
         The fit's response and unit columns.
@@ -255,7 +254,6 @@ def check_unit(
         lik,
         response=response,
         unit=unit,
-        column_sums=column_sums,
         fit=fit,
         recomputed_constraints=recomputed_constraints,
     )
