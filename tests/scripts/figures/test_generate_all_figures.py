@@ -7,6 +7,8 @@ import logging
 import sys
 from pathlib import Path
 
+import pytest
+
 from scripts.figures import generate_all_figures
 
 
@@ -82,7 +84,7 @@ def _names_run(monkeypatch, argv) -> list[str]:
     """The figures ``main`` runs for ``argv``, in order, with no script run."""
     ran = []
 
-    def record(name, config, data_dir):
+    def record(name, config, data_dir, extra_args=()):
         ran.append(name)
         return True, 0.0
 
@@ -123,3 +125,37 @@ def test_each_supplement_is_given_only_the_options_its_script_takes():
         if '"--draft"' in (repo / config["script"]).read_text()
     }
     assert with_draft == takes_draft == {"supp_figure02", "supp_figure03"}
+
+
+def test_the_panel_options_are_given_to_every_script(monkeypatch, tmp_path):
+    """``--panels-dir`` and the other export options reach every script;
+    ``--output-root`` moves each figure and S1's recording numbers there."""
+    seen = {}
+
+    def record(name, config, data_dir, extra_args=()):
+        seen[name] = (config, list(extra_args))
+        return True, 0.0
+
+    monkeypatch.setattr(generate_all_figures, "run_figure_script", record)
+    generate_all_figures.main(
+        [
+            "--include-supp", "--output-root", str(tmp_path), "--panels-dir",
+            str(tmp_path / "panels"), "--panels-transparent", "--presentation", "1.3",
+        ]
+    )  # fmt: skip
+    for name, (config, extra) in seen.items():
+        assert config["output_dir"] == str(tmp_path / name)
+        assert extra == [
+            "--panels-dir", str(tmp_path / "panels"), "--panels-transparent",
+            "--presentation", "1.3",
+        ]  # fmt: skip
+    numbers = str(tmp_path / "supp_figure01" / "recording_numbers.csv")
+    assert seen["supp_figure01"][0]["args"] == ["--recording-numbers", numbers]
+    assert (
+        "args" not in generate_all_figures.SUPPLEMENTARY_FIGURE_SCRIPTS["supp_figure01"]
+    )
+
+
+def test_a_presentation_render_needs_another_output_root():
+    with pytest.raises(SystemExit):
+        generate_all_figures.main(["--presentation", "1.3"])

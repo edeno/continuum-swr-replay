@@ -109,6 +109,10 @@ from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_checked,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -275,7 +279,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         "(default: the rate run's own).",
     )
     parser.add_argument("--show", action="store_true")
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     run_dir, heldout = series_run("rate", args.rate_run_dir)
     rates_dir = args.rates_dir or run_dir
@@ -295,6 +301,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         },
     )
     save_checked(fig, "figure04", args.output_dir, record)
+    exporter.export(fig, "figure04", record)
     if args.show:
         plt.show()
     else:

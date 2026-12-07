@@ -167,6 +167,10 @@ from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_checked,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -340,7 +344,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     parser.add_argument("--show", action="store_true")
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     reading = DraftReading(args.draft)
     inputs = read_figure03_inputs(reading)
@@ -356,6 +362,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = generate_figure(inputs, content)
     reading.finish(fig)
     save_checked(fig, "figure03", args.output_dir, record)
+    exporter.export(fig, "figure03", record)
     if args.show:
         plt.show()
     else:

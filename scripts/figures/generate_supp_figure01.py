@@ -95,6 +95,10 @@ from continuum_swr_replay.visualization.memoryless_comparison_panels import (
     plot_examples,
     plot_sweep,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -237,7 +241,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--recording-numbers", type=Path, default=RECORDING_NUMBERS_PATH
     )
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
 
     if not args.summary.exists():
         raise FileNotFoundError(
@@ -258,6 +264,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_full_width(fig)
     save_figure(fig, "supp_figure01", base_dir=args.output_dir)
     write_figure_record(record, args.output_dir)
+    exporter.export(fig, "supp_figure01", record)
     plt.close(fig)
     write_recording_numbers(
         recording_numbers(decoded),

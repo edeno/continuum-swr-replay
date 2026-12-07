@@ -172,6 +172,10 @@ from continuum_swr_replay.visualization.covariate_stretch import (
     read_stretch,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_checked
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -469,7 +473,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="A folder whose summaries/ hold the second page's tables "
         "(default: the run's own).",
     )
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     run_dir, heldout = series_run("rate", args.run_dir)
@@ -511,11 +517,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     fig = generate_figure(tables, stretch, behavior)
     save_checked(fig, "supp_figure04", args.output_dir)
+    exporter.export(fig, "supp_figure04", record)
     page3 = generate_page3_figure(page3_tables)
     save_checked(page3, "supp_figure04_page3", args.output_dir)
+    exporter.export(page3, "supp_figure04_page3", record)
     plt.close(page3)
     page2 = generate_raster_figure(raster_tables)
     save_checked(page2, "supp_figure04_page2", args.output_dir)
+    exporter.export(page2, "supp_figure04_page2", record)
     plt.close(page2)
     figure_utilities.write_figure_record(record, args.output_dir)
     plt.close(fig)

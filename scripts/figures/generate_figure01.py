@@ -55,6 +55,10 @@ from continuum_swr_replay.visualization.figure_utilities import (
     set_figure_defaults,
     write_figure_record,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -212,7 +216,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--dpi", type=int, default=450)
     parser.add_argument("--show", action="store_true")
 
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     print("Simulating and decoding (EM)...")
@@ -224,6 +230,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_full_width(fig)
     save_figure(fig, "figure01", base_dir=args.output_dir, dpi=args.dpi)
     write_figure_record(record, args.output_dir)
+    exporter.export(fig, "figure01", record)
 
     if args.show:
         plt.show()

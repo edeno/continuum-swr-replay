@@ -95,6 +95,10 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_left_out_split,
     draw_outside_swr_series,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     fit_panel,
@@ -335,7 +339,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure02")
     )
     parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
@@ -357,6 +363,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure02", base_dir=args.output_dir)
     figure_utilities.write_figure_record(record, args.output_dir)
+    exporter.export(fig, "supp_figure02", record)
     plt.close("all")
 
 

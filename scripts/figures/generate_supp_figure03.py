@@ -143,7 +143,12 @@ from continuum_swr_replay.visualization.figure_utilities import (
 from continuum_swr_replay.visualization.palettes import (
     REFERENCE_COLOR,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
+    add_panel_axes,
     fit_full_width,
     place_letters,
 )
@@ -195,7 +200,8 @@ def generate_figure(inputs: dict):
     )  # fmt: skip
     session = inputs["session"]
     max_pos = float(np.ceil(session["data"]["position_info"].linear_position.max()))
-    ax_a = draw_examples(fig, outer[0], session, inputs["examples"], max_pos)[0][0]
+    examples = draw_examples(fig, outer[0], session, inputs["examples"], max_pos)
+    ax_a = examples[0][0]
     rows = [outer[k].subgridspec(1, 3, wspace=0.5) for k in (1, 2, 3)]
     ax_b, ax_c, ax_d, ax_e, ax_f, ax_g, ax_h, ax_i, ax_j = (
         fig.add_subplot(row[k]) for row in rows for k in range(3)
@@ -228,6 +234,8 @@ def generate_figure(inputs: dict):
         fig, panels, rows=["a", "bcd", "efg", "hij"], columns=["abeh", "cfi", "dgj"]
     )
     check_placement(fig, panels)
+    # the rest of what panel a draws, for its export on its own
+    add_panel_axes(fig, {"a": [ax for column in examples for ax in column]})
     draw_kind_legend(fig, inputs["events_by_kind"])
     return fig
 
@@ -247,7 +255,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure03")
     )
     parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     reading = DraftReading(args.draft)
     inputs = read_supp_figure03_inputs(reading)
@@ -262,6 +272,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = generate_figure(inputs)
     reading.finish(fig)
     save_checked(fig, "supp_figure03", args.output_dir, record)
+    exporter.export(fig, "supp_figure03", record)
     plt.close("all")
 
 

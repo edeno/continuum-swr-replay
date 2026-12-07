@@ -204,6 +204,10 @@ from continuum_swr_replay.visualization.mpfc_series_panels import (
     label_below,
     stack_height,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
@@ -432,10 +436,12 @@ def save(
     output_dir: Path,
     run_dir: Path,
     gallery_dir: Path | None = None,
+    exporter: PanelExport | None = None,
 ) -> None:
     """The figure (``save_checked``, as Figure 5's) and its provenance in
-    ``output_dir``; with ``gallery_dir``, the gallery and the examples table
-    in it (``mpfc_example_gallery``, ``example_cells.mark_in_figure``)."""
+    ``output_dir``, and with ``exporter`` its panels (``panel_export``); with
+    ``gallery_dir``, the gallery and the examples table in it
+    (``mpfc_example_gallery``, ``example_cells.mark_in_figure``)."""
     output_dir.mkdir(parents=True, exist_ok=True)
     fig, _ = generate_figure(inputs)
     # the commit is read before the figure's own files are overwritten
@@ -462,6 +468,8 @@ def save(
         },
     )
     save_checked(fig, FIGURE, output_dir, record)
+    if exporter is not None:
+        exporter.export(fig, FIGURE, record)
     plt.close(fig)
     if gallery_dir is not None:
         save_gallery_pages(gallery_pages(inputs.gallery), gallery_dir, GALLERY)
@@ -495,10 +503,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="Also write the gallery of candidate example units and the table of "
         "the chosen units into this folder (default: neither is written).",
     )
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     logging.basicConfig(level=logging.INFO)
     inputs = read_inputs(args.run_dir, args.heldout_dir)
-    save(inputs, args.output_dir, args.run_dir, args.gallery_dir)
+    save(inputs, args.output_dir, args.run_dir, args.gallery_dir, exporter)
 
 
 if __name__ == "__main__":

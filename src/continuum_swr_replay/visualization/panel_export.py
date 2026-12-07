@@ -1,0 +1,559 @@
+"""Each panel of a paper figure saved as its own PNG, for a talk.
+
+A figure script given ``--panels-dir DIR`` (:func:`add_panel_options`) saves
+the figure as it always does and then, from the same drawn figure, one PNG per
+lettered panel into ``DIR`` (:class:`PanelExport`). Without the option nothing
+changes.
+
+Which axes make each panel is what the figure gave ``panel_layout.place_letters``
+(``panel_layout.LETTERED_PANELS``). Everything else the figure draws is one of
+three things (:func:`figure_parts`): a panel letter or the draft mark, which
+are never exported; a part several panels share, named by its ``gid`` in the
+figure's catalog (the kinds' legend, ``series_figure_standards.KIND_LEGEND_GID``),
+saved as its own PNG and listed beside the panels that need it; or an artist
+of one panel (a twin axes, a heading drawn on the figure) whose middle lies in
+that panel's drawing, saved with it. Anything else stops the export.
+
+A panel is saved alone: every other artist is hidden, the letters among them,
+and the file is cropped to what the panel draws (its axes with their labels,
+ticks, titles, legends and notes, :func:`drawn_box`) with
+:data:`PANEL_PAD_PT` around it, the pad cut short where it would reach another
+panel's or a shared part's drawing. :func:`neighbors_in_crop` checks by
+geometry that no other part's drawing lies in a crop, and :func:`clipped_by_crop`
+that the panel's drawing lies wholly inside it; either stops the export.
+
+Names (:func:`file_name`) follow one pattern, lower case but for the ``S`` of
+a supplement, ASCII, no spaces, sortable: ``fig03_c_<slug>.png``,
+``figS4-p2_b_<slug>.png`` (the page when a figure has more than one),
+``fig05_legend_event-kinds.png``. The slugs and the one-sentence descriptions
+are the figure's catalog's (``panel_catalog``). ``manifest.csv`` and
+``manifest.json`` in ``DIR`` list every file written there, one row each
+(:data:`MANIFEST_COLUMNS`); a figure exported again replaces its rows.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import datetime
+import json
+import logging
+import re
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+from matplotlib.artist import Artist
+from matplotlib.figure import Figure
+from matplotlib.transforms import Bbox
+from PIL import Image
+
+from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.paths import repository_root
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.visualization.panel_catalog import PAGES, CatalogPage
+from continuum_swr_replay.visualization.panel_layout import LETTERED_PANELS
+from continuum_swr_replay.visualization.presentation_style import (
+    thicken_lines,
+    use_presentation_style,
+)
+from continuum_swr_replay.visualization.publication_style import PANEL_LETTER_GID
+
+__all__ = [
+    "DRAFT_MARK_GID",
+    "MANIFEST_COLUMNS",
+    "MAX_LONG_SIDE_PX",
+    "PANEL_DPI",
+    "panel_dpi",
+    "PANEL_PAD_PT",
+    "FigureParts",
+    "PanelExport",
+    "add_panel_options",
+    "clipped_by_crop",
+    "drawn_box",
+    "figure_parts",
+    "file_name",
+    "neighbors_in_crop",
+    "pins_in_record",
+]
+
+PANEL_DPI = 1600
+"""The highest resolution of an exported PNG (dots per inch of the figure as
+drawn; ``--panels-dpi``): the smallest panel of the paper's figures, about
+1.05 in at its longest side (Supplementary Figure S2c), is then about 1,700 px
+long. A panel is saved at this resolution unless that makes its long side
+longer than :data:`MAX_LONG_SIDE_PX` (:func:`panel_dpi`)."""
+MAX_LONG_SIDE_PX = 4000
+"""The longest side of an exported PNG (pixels): a full-width panel (about
+6.6 in) at :data:`PANEL_DPI` would be over 10,000 px long and, with an image
+in it (a decoded posterior), tens of megabytes; at 4,000 px it is about 600
+dpi, twice a 1,920 px wide slide's resolution."""
+
+
+def panel_dpi(long_side_in: float, highest: float = PANEL_DPI) -> float:
+    """The resolution of a panel whose crop is ``long_side_in`` inches at its
+    longest side: ``highest``, or less where that would make the PNG longer
+    than :data:`MAX_LONG_SIDE_PX`."""
+    return min(highest, MAX_LONG_SIDE_PX / long_side_in)
+PANEL_PAD_PT = 4.0
+"""The white margin around a panel's drawing in its PNG (points), cut short
+where it would reach another part's drawing."""
+DRAFT_MARK_GID = "draft mark"
+"""The ``gid`` of the draft mark (``publication_style.draw_draft_mark``),
+never exported."""
+_NEVER_EXPORTED = (PANEL_LETTER_GID, DRAFT_MARK_GID)
+
+MANIFEST_COLUMNS = (
+    "file",
+    "figure",
+    "page",
+    "panel",
+    "slug",
+    "description",
+    "needs",
+    "script",
+    "git_commit",
+    "date",
+    "pinned_runs",
+    "draft",
+    "presentation_scale",
+    "dpi",
+    "width_px",
+    "height_px",
+)
+"""The manifest's columns: the file; the figure (``"Figure 5"``, ``"Figure
+S4"``) and its page (1 for a figure of one page); the panel's letter, or the
+shared part's role (``legend``); the slug and the description; the shared
+parts' files the panel needs (``;``-separated); the script; the commit of the
+render; the date of the export; the pinned runs the figure's record names
+(:func:`pins_in_record`, ``;``-separated); whether the render was a draft
+(``--draft``); the presentation scale (empty for a paper render); the
+resolution and the pixel size."""
+
+
+def add_panel_options(parser: argparse.ArgumentParser) -> None:
+    """The panel export's options of a figure script: ``--panels-dir``,
+    ``--panels-transparent``, ``--panels-dpi`` and ``--presentation``."""
+    group = parser.add_argument_group("panels for a talk")
+    group.add_argument(
+        "--panels-dir",
+        type=Path,
+        default=None,
+        help="Also save each lettered panel as its own PNG, without its letter, "
+        "into this folder, with manifest.csv and manifest.json "
+        "(default: none is saved).",
+    )
+    group.add_argument(
+        "--panels-transparent",
+        action="store_true",
+        help="Save the panels' PNGs with a transparent background (default: white).",
+    )
+    group.add_argument(
+        "--panels-dpi",
+        type=int,
+        default=PANEL_DPI,
+        help=f"The panels' highest resolution (default: {PANEL_DPI}; a "
+        f"panel's long side is at most {MAX_LONG_SIDE_PX} px).",
+    )
+    group.add_argument(
+        "--presentation",
+        type=float,
+        default=None,
+        metavar="SCALE",
+        help="Draw the figure for a talk: every text and line SCALE times "
+        "larger relative to the panels (for example 1.3), the journal's limits "
+        "not checked. Needs --output-dir outside paper/ "
+        "(default: the paper's style).",
+    )
+
+
+def drawn_box(artists: Sequence[Artist]) -> Bbox:
+    """What ``artists`` draw together, labels included, in display pixels
+    (each one's ``get_tightbbox``). The figure is drawn."""
+    boxes = [artist.get_tightbbox() for artist in artists]
+    return Bbox.union([box for box in boxes if box is not None and box.width > 0])
+
+
+@dataclass
+class FigureParts:
+    """What a drawn figure holds, for its panels' export (:func:`figure_parts`)."""
+
+    panels: dict[str, list[Artist]]
+    """Each letter's artists: its axes and the figure's artists that belong to
+    it."""
+    shared: dict[str, Artist]
+    """Each shared part, by its ``gid``."""
+    hidden: list[Artist] = field(default_factory=list)
+    """The letters and the draft mark."""
+
+    def everything(self) -> list[Artist]:
+        """Every part, the hidden ones too."""
+        return [
+            *(a for artists in self.panels.values() for a in artists),
+            *self.shared.values(),
+            *self.hidden,
+        ]
+
+
+def _figure_artists(fig: Figure) -> list[Artist]:
+    """The figure's own visible artists other than its axes."""
+    return [
+        artist
+        for artist in (
+            *fig.texts,
+            *fig.legends,
+            *fig.artists,
+            *fig.patches,
+            *fig.lines,
+            *fig.images,
+        )
+        if artist.get_visible()
+    ]
+
+
+def figure_parts(fig: Figure, shared_gids: Sequence[str] = ()) -> FigureParts:
+    """Sort what ``fig`` draws into its lettered panels, its shared parts (the
+    artists whose ``gid`` is one of ``shared_gids``) and the artists never
+    exported (the letters and the draft mark). Any other axes or figure
+    artist belongs to the panel whose drawing holds its middle. The figure is
+    drawn.
+
+    Raises
+    ------
+    ValueError
+        If the figure's letters were not placed by ``place_letters``, or an
+        artist belongs to no panel, or to two.
+    """
+    if fig not in LETTERED_PANELS:
+        raise ValueError(
+            "The figure has no lettered panels: its letters were not placed by "
+            "panel_layout.place_letters."
+        )
+    fig.draw_without_rendering()
+    panels: dict[str, list[Artist]] = {
+        letter: list(axes) for letter, axes in LETTERED_PANELS[fig].items()
+    }
+    lettered = {id(ax) for axes in panels.values() for ax in axes}
+    extents = {letter: drawn_box(artists) for letter, artists in panels.items()}
+    parts = FigureParts(panels, {})
+    others = [ax for ax in fig.axes if id(ax) not in lettered and ax.get_visible()]
+    for artist in [*others, *_figure_artists(fig)]:
+        gid = artist.get_gid()
+        if gid in _NEVER_EXPORTED:
+            parts.hidden.append(artist)
+            continue
+        if gid in shared_gids:
+            parts.shared[gid] = artist
+            continue
+        box = artist.get_tightbbox()
+        if box is None or box.width <= 0 or box.height <= 0:
+            continue  # draws nothing
+        x, y = 0.5 * (box.x0 + box.x1), 0.5 * (box.y0 + box.y1)
+        holders = [
+            letter for letter, extent in extents.items() if extent.contains(x, y)
+        ]
+        if len(holders) != 1:
+            raise ValueError(
+                f"{_describe(artist)} belongs to {len(holders)} panels "
+                f"({', '.join(holders) or 'none'}): name it by a gid in the "
+                "figure's catalog (panel_catalog) as a shared part"
+            )
+        panels[holders[0]].append(artist)
+    return parts
+
+
+def _describe(artist: Artist) -> str:
+    """An artist's kind, gid and text, for a message."""
+    text = getattr(artist, "get_text", lambda: "")()
+    label = f" {text!r}" if isinstance(text, str) and text else ""
+    return f"the {type(artist).__name__}{label} (gid {artist.get_gid()!r})"
+
+
+def _crop(box: Bbox, others: Sequence[Bbox], pad: float) -> Bbox:
+    """``box`` widened by ``pad`` on each side, each side's pad cut short where
+    it would reach a box of ``others`` that lies beside that side."""
+    x0, y0, x1, y1 = box.x0 - pad, box.y0 - pad, box.x1 + pad, box.y1 + pad
+    for other in others:
+        across_x = other.y0 < box.y1 + pad and other.y1 > box.y0 - pad
+        across_y = other.x0 < box.x1 + pad and other.x1 > box.x0 - pad
+        if across_x and other.x1 <= box.x0:
+            x0 = max(x0, min(other.x1, box.x0))
+        if across_x and other.x0 >= box.x1:
+            x1 = min(x1, max(other.x0, box.x1))
+        if across_y and other.y1 <= box.y0:
+            y0 = max(y0, min(other.y1, box.y0))
+        if across_y and other.y0 >= box.y1:
+            y1 = min(y1, max(other.y0, box.y1))
+    return Bbox.from_extents(x0, y0, x1, y1)
+
+
+def neighbors_in_crop(crop: Bbox, others: Mapping[str, Bbox]) -> list[str]:
+    """The names of the parts of ``others`` whose drawing lies partly inside
+    ``crop`` (an overlap of positive area; display pixels)."""
+    inside = []
+    for name, other in others.items():
+        width = min(crop.x1, other.x1) - max(crop.x0, other.x0)
+        height = min(crop.y1, other.y1) - max(crop.y0, other.y0)
+        if width > 0 and height > 0:
+            inside.append(name)
+    return inside
+
+
+def clipped_by_crop(fig: Figure, crop: Bbox, tolerance_px: float = 0.5) -> bool:
+    """Whether what ``fig`` draws now (its visible artists) reaches outside
+    ``crop`` (display pixels) by more than ``tolerance_px``."""
+    fig.draw_without_rendering()
+    ink = fig.get_tightbbox().transformed(fig.dpi_scale_trans)
+    return bool(
+        ink.x0 < crop.x0 - tolerance_px
+        or ink.y0 < crop.y0 - tolerance_px
+        or ink.x1 > crop.x1 + tolerance_px
+        or ink.y1 > crop.y1 + tolerance_px
+    )
+
+
+@contextmanager
+def _only_visible(
+    fig: Figure, keep: Sequence[Artist], every: Sequence[Artist]
+) -> Iterator[None]:
+    """Hide every artist of ``every`` not in ``keep``, and restore them."""
+    kept = {id(artist) for artist in keep}
+    hidden = [a for a in every if id(a) not in kept and a.get_visible()]
+    for artist in hidden:
+        artist.set_visible(False)
+    try:
+        yield
+    finally:
+        for artist in hidden:
+            artist.set_visible(True)
+
+
+def file_name(label: str, panel: str, slug: str) -> str:
+    """``<label>_<panel>_<slug>.png`` (``fig03_c_event-rate.png``).
+
+    Raises
+    ------
+    ValueError
+        If a part breaks the pattern: the label ``figNN`` or ``figSN`` with
+        ``-pN`` for a page, the panel a lower-case letter or a role
+        (``legend``, ``colorbar``), the slug lower-case words of ASCII letters
+        and digits joined by ``-``.
+    """
+    name = f"{label}_{panel}_{slug}.png"
+    if not (
+        re.fullmatch(r"fig(\d\d|S\d)(-p\d)?", label)
+        and re.fullmatch(r"[a-z]|legend|colorbar|key", panel)
+        and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug)
+    ):
+        raise ValueError(f"{name!r} does not follow the panels' name pattern")
+    return name
+
+
+def pins_in_record(record: Mapping[str, Any] | None) -> list[str]:
+    """The pins of ``pinned_runs`` whose runs a figure's record names: a pin
+    whose run folder (each part of a held-out pin) appears in the record as a
+    whole path part or value."""
+    if record is None:
+        return []
+    text = json.dumps(record)
+
+    def named(value: str) -> bool:
+        return re.search(rf"(?<![\w.-]){re.escape(value)}(?![\w.-])", text) is not None
+
+    found = []
+    for pin in pinned_runs.__all__:
+        value = getattr(pinned_runs, pin)
+        values = value if isinstance(value, tuple) else (value,)
+        if value is not None and all(named(str(v)) for v in values):
+            found.append(pin)
+    return found
+
+
+def _figure_title(name: str) -> str:
+    """``"Figure 5"`` or ``"Figure S4"`` for a figure's saved name."""
+    number = int(re.search(r"figure(\d+)", name).group(1))  # type: ignore[union-attr]
+    return f"Figure {'S' if name.startswith('supp_') else ''}{number}"
+
+
+class PanelExport:
+    """A figure script's export of its panels (:func:`add_panel_options`).
+
+    Made from the script's options right after they are read, before the
+    figure is drawn: with ``--presentation`` it installs the presentation
+    style then. Then :meth:`export` saves each drawn page's panels.
+
+    Parameters
+    ----------
+    args : argparse.Namespace
+        The script's options, with :func:`add_panel_options`' and
+        ``output_dir``.
+    script : str or Path
+        The script's ``__file__``.
+
+    Raises
+    ------
+    ValueError
+        With ``--presentation``, if the figure would be saved under the
+        repository's ``paper/``.
+    """
+
+    def __init__(self, args: argparse.Namespace, script: str | Path) -> None:
+        self.directory: Path | None = args.panels_dir
+        self.transparent: bool = args.panels_transparent
+        self.dpi: int = args.panels_dpi
+        self.script = produced_by(script)
+        self.scale: float | None = args.presentation
+        if self.scale is not None:
+            paper = (repository_root() / "paper").resolve()
+            output = Path(args.output_dir).resolve()
+            if output == paper or paper in output.parents:
+                raise ValueError(
+                    "A presentation render is not saved under paper/: give "
+                    "--output-dir another folder."
+                )
+            use_presentation_style(self.scale)
+
+    def export(
+        self, fig: Figure, name: str, record: Mapping[str, Any] | None = None
+    ) -> list[Path]:
+        """Save each panel and shared part of the page ``fig``, saved as
+        ``name`` (``"figure05"``, ``"supp_figure04_page2"``), into the panels'
+        folder, and its rows in the manifests. ``record`` is the figure's
+        record (``figure_utilities.figure_record``): its commit, draft and
+        runs go into the manifest. Nothing is done without ``--panels-dir``.
+
+        Returns
+        -------
+        list of Path
+            The files written.
+
+        Raises
+        ------
+        ValueError
+            If the page has no catalog entry or its letters are not the
+            catalog's, an artist belongs to no part, another part's drawing
+            lies in a crop, or a crop cuts its part's drawing.
+        """
+        if self.directory is None:
+            return []
+        if name not in PAGES:
+            raise ValueError(f"{name} has no entry in panel_catalog.PAGES")
+        page = PAGES[name]
+        if self.scale is not None:
+            thicken_lines(fig, self.scale)
+        parts = figure_parts(fig, list(page.shared))
+        _check_catalog(name, page, parts)
+        self.directory.mkdir(parents=True, exist_ok=True)
+        boxes = {letter: drawn_box(artists) for letter, artists in parts.panels.items()}
+        boxes |= {gid: drawn_box([artist]) for gid, artist in parts.shared.items()}
+        shared_files = {
+            gid: file_name(page.label, entry.role, entry.slug)
+            for gid, entry in page.shared.items()
+        }
+        rows = []
+        written = []
+        every = [*fig.axes, *_figure_artists(fig), *parts.hidden]
+        for key, keep in [
+            *parts.panels.items(),
+            *((gid, [artist]) for gid, artist in parts.shared.items()),
+        ]:
+            if key in parts.panels:
+                entry = page.panels[key]
+                file = file_name(page.label, key, entry.slug)
+                needs = [
+                    shared_files[g]
+                    for g, e in page.shared.items()
+                    if key in e.needed_by
+                ]
+                panel = key
+            else:
+                entry = page.shared[key]
+                file, needs, panel = shared_files[key], [], entry.role
+            box = boxes[key]
+            others = {other: b for other, b in boxes.items() if other != key}
+            pad = PANEL_PAD_PT * fig.dpi / 72
+            crop = _crop(box, list(others.values()), pad)
+            intruders = neighbors_in_crop(crop, others)
+            if intruders:
+                raise ValueError(
+                    f"{name}: the crop of {key} holds the drawing of "
+                    + ", ".join(intruders)
+                )
+            dpi = panel_dpi(max(crop.width, crop.height) / fig.dpi, self.dpi)
+            with _only_visible(fig, keep, every):
+                if clipped_by_crop(fig, crop):
+                    raise ValueError(f"{name}: the crop of {key} cuts its drawing")
+                path = self.directory / file
+                fig.savefig(
+                    path,
+                    dpi=dpi,
+                    bbox_inches=Bbox(np.asarray(crop.get_points()) / fig.dpi),
+                    facecolor="none" if self.transparent else "white",
+                    transparent=self.transparent,
+                )
+            with Image.open(path) as image:
+                width, height = image.size
+            written.append(path)
+            rows.append(
+                {
+                    "file": file,
+                    "figure": _figure_title(name),
+                    "page": page.page,
+                    "panel": panel,
+                    "slug": entry.slug,
+                    "description": entry.description,
+                    "needs": ";".join(needs),
+                    "script": self.script,
+                    "git_commit": (record or {}).get("git_commit", described_commit()),
+                    "date": datetime.date.today().isoformat(),
+                    "pinned_runs": ";".join(pins_in_record(record)),
+                    "draft": bool((record or {}).get("draft", False)),
+                    "presentation_scale": "" if self.scale is None else self.scale,
+                    "dpi": round(dpi),
+                    "width_px": width,
+                    "height_px": height,
+                }
+            )
+        fig.canvas.draw_idle()
+        _write_manifest(self.directory, page.label, rows)
+        logging.info(f"Saved {len(written)} panels of {name} to {self.directory}")
+        return written
+
+
+def _check_catalog(name: str, page: CatalogPage, parts: FigureParts) -> None:
+    """Refuse a page whose letters or shared parts are not its catalog's."""
+    problems = []
+    if set(parts.panels) != set(page.panels):
+        problems.append(
+            f"letters drawn {sorted(parts.panels)}, in the catalog {sorted(page.panels)}"
+        )
+    if set(parts.shared) != set(page.shared):
+        problems.append(
+            f"shared parts drawn {sorted(parts.shared)}, in the catalog "
+            f"{sorted(page.shared)}"
+        )
+    if problems:
+        raise ValueError(f"{name}: " + "; ".join(problems))
+
+
+def _write_manifest(directory: Path, label: str, rows: list[dict[str, Any]]) -> None:
+    """Replace the page's rows (its files start with ``label_``) in
+    ``manifest.json`` and ``manifest.csv`` of ``directory``, every row sorted
+    by file."""
+    path = directory / "manifest.json"
+    kept = []
+    if path.is_file():
+        kept = [
+            row
+            for row in json.loads(path.read_text())
+            if not row["file"].startswith(f"{label}_")
+        ]
+    every = sorted([*kept, *rows], key=lambda row: row["file"])
+    path.write_text(json.dumps(every, indent=2) + "\n")
+    with open(directory / "manifest.csv", "w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=MANIFEST_COLUMNS)
+        writer.writeheader()
+        writer.writerows(every)

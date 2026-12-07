@@ -28,11 +28,21 @@ With ``--include-supp`` it then draws the supplementary figures S1 to S5
 It does not run ``generate_supp_literature_table.py`` (Supplementary Table
 S1); run it directly.
 
+The panel export's options (``visualization/panel_export.py``) are passed to
+every script: ``--panels-dir`` (each lettered panel also saved as its own PNG,
+for a talk), ``--panels-transparent``, ``--panels-dpi`` and ``--presentation``.
+``--output-root`` draws the figures into another folder than
+``paper/figures`` (each in its own subfolder; Supplementary Figure S1's
+recording numbers go there too, not into ``paper/reported/inputs``); a
+presentation render needs it.
+
 Usage:
     uv run python scripts/figures/generate_all_figures.py
     uv run python scripts/figures/generate_all_figures.py --skip figure01 figure07
     uv run python scripts/figures/generate_all_figures.py --only figure02 figure03
     uv run python scripts/figures/generate_all_figures.py --include-supp
+    uv run python scripts/figures/generate_all_figures.py --include-supp \
+        --output-root /tmp/talk --panels-dir /tmp/talk/panels
 """
 
 import argparse
@@ -118,6 +128,7 @@ def run_figure_script(
     script_name: str,
     script_config: dict,
     data_dir: Path | None,
+    extra_args: Sequence[str] = (),
 ) -> tuple[bool, float]:
     """Run a single figure generation script.
 
@@ -131,6 +142,8 @@ def run_figure_script(
     data_dir : Path | None
         The data root the script reads (``$CSR_PROCESSED_DATA_DIR``), when not
         the caller's.
+    extra_args : sequence of str, optional
+        Options given to every script (the panel export's).
 
     Returns
     -------
@@ -142,6 +155,7 @@ def run_figure_script(
     cmd = [sys.executable, script_config["script"]]
     cmd.extend(["--output-dir", script_config["output_dir"]])
     cmd.extend(script_config.get("args", ()))
+    cmd.extend(extra_args)
 
     # the data root of every script ($CSR_PROCESSED_DATA_DIR, read through paths)
     env = dict(os.environ)
@@ -202,11 +216,59 @@ def main(argv: Sequence[str] | None = None) -> None:
         "(names supp_figure01 to supp_figure05 for --skip and --only)",
     )
 
+    parser.add_argument(
+        "--output-root",
+        type=Path,
+        default=None,
+        help="Draw each figure into <root>/<figure> instead of paper/figures "
+        "(Supplementary Figure S1's recording numbers into its folder too)",
+    )
+    parser.add_argument(
+        "--panels-dir",
+        type=Path,
+        default=None,
+        help="Also save each figure's lettered panels as PNGs into this folder",
+    )
+    parser.add_argument("--panels-transparent", action="store_true")
+    parser.add_argument("--panels-dpi", type=int, default=None)
+    parser.add_argument(
+        "--presentation",
+        type=float,
+        default=None,
+        metavar="SCALE",
+        help="Draw the figures for a talk, text and lines SCALE times larger "
+        "(needs --output-root)",
+    )
+
     args = parser.parse_args(argv)
+    if args.presentation is not None and args.output_root is None:
+        parser.error("--presentation needs --output-root")
 
     scripts = dict(FIGURE_SCRIPTS)
     if args.include_supp:
         scripts.update(SUPPLEMENTARY_FIGURE_SCRIPTS)
+    if args.output_root is not None:
+        scripts = {
+            name: {**config, "output_dir": str(args.output_root / name)}
+            for name, config in scripts.items()
+        }
+        if "supp_figure01" in scripts:
+            numbers = args.output_root / "supp_figure01" / "recording_numbers.csv"
+            config = scripts["supp_figure01"]
+            config["args"] = [
+                *config.get("args", ()),
+                "--recording-numbers",
+                str(numbers),
+            ]
+    extra: list[str] = []
+    if args.panels_dir is not None:
+        extra += ["--panels-dir", str(args.panels_dir)]
+    if args.panels_transparent:
+        extra.append("--panels-transparent")
+    if args.panels_dpi is not None:
+        extra += ["--panels-dpi", str(args.panels_dpi)]
+    if args.presentation is not None:
+        extra += ["--presentation", str(args.presentation)]
 
     # Determine which figures to generate
     if args.only:
@@ -235,7 +297,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     total_start = time.time()
 
     for name, config in figures_to_generate.items():
-        success, elapsed = run_figure_script(name, config, args.data_dir)
+        success, elapsed = run_figure_script(name, config, args.data_dir, extra)
         results[name] = {"success": success, "time": elapsed}
 
     total_elapsed = time.time() - total_start

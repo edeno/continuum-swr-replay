@@ -104,7 +104,12 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_decoder_need,
     draw_left_out_fit,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import (
+    add_panel_axes,
     center_heading,
     fit_full_width,
     fit_panel,
@@ -441,6 +446,14 @@ def generate_figure(inputs: dict) -> Figure:
         },
     )
     check_placement(fig, lettered)
+    # the rest of what panels a and b draw, for their export on their own
+    add_panel_axes(
+        fig,
+        {
+            LETTERS["overview"]: decode_axes,
+            LETTERS["examples"]: [ax for column in examples for ax in column],
+        },
+    )
     draw_kind_legend(fig, inputs["events_by_kind"])
     return fig
 
@@ -464,7 +477,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--epoch-name", type=str, default=EXAMPLE_EPOCH)
     parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     parser.add_argument("--show", action="store_true")
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     reading = DraftReading(args.draft)
@@ -480,6 +495,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = generate_figure(inputs)
     reading.finish(fig)
     save_checked(fig, "figure02", args.output_dir, record)
+    exporter.export(fig, "figure02", record)
     if args.show:
         plt.show()
     else:

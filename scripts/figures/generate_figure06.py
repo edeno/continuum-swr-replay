@@ -110,6 +110,10 @@ from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_checked,
 )
+from continuum_swr_replay.visualization.panel_export import (
+    PanelExport,
+    add_panel_options,
+)
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import set_publication_style
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -276,7 +280,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure06")
     )
+    add_panel_options(parser)
     args = parser.parse_args(argv)
+    exporter = PanelExport(args, __file__)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     rate_run, rate_heldout = series_run("rate", args.rate_run_dir)
     content_run, content_heldout = series_run("content", args.content_run_dir)
@@ -309,6 +315,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         },
     )
     save_checked(fig, "figure06", args.output_dir, record)
+    exporter.export(fig, "figure06", record)
     plt.close(fig)
 
 
