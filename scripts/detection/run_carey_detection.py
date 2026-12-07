@@ -59,10 +59,7 @@ Usage:
 
 import argparse
 import functools
-import resource
 import sys
-import time as clock
-import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -92,6 +89,7 @@ from continuum_swr_replay.data_loaders.position import (
 from continuum_swr_replay.paths import carey_root, repository_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    epoch_record,
     failed_detection,
     raise_open_file_limit,
     run_epoch_task,
@@ -233,9 +231,9 @@ def run_epoch(
         the detector's ``error``, or any other ``error`` with its
         ``traceback``. A failed epoch's outputs are removed.
     """
-    started = clock.perf_counter()
     identifier = swr_source.swr_epoch_id(nwb_file_name, epoch_name)
-    try:
+
+    def run() -> dict:
         record, tables = _detect(
             nwb_file_name,
             epoch_name,
@@ -249,20 +247,11 @@ def run_epoch(
         record["outputs"] = replace_outputs(
             carey_output_paths(identifier, output_dir), tables
         )
-    except Exception as error:  # recorded; the run goes on
-        replace_outputs(carey_output_paths(identifier, output_dir), {})
-        record = {
-            "status": "failed",
-            "error": repr(error),
-            "traceback": traceback.format_exc(),
-        }
-    record["wall_clock_s"] = clock.perf_counter() - started
-    # the worker's peak resident set over its life so far (KiB on Linux)
-    record["worker_peak_rss_gib"] = (
-        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
+        return record
+
+    return epoch_record(
+        run, lambda: replace_outputs(carey_output_paths(identifier, output_dir), {})
     )
-    ready: dict = json_ready(record)
-    return ready
 
 
 def summary(record: dict) -> str:
