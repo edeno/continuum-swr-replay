@@ -202,6 +202,12 @@ Non-local events chosen from held-out data: the canonical event rule applied to 
 
 `labeled_frame`, `label_bins`, `event_rows`, `shared_bin_events`, `found_again_statistics`
 
+### `src/continuum_swr_replay/analysis/event_evidence/heldout_events_epoch.py`
+
+One epoch's held-out non-local events: the tables, the checks and the record.
+
+`read_raw_frame`, `run_epoch`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/heldout_runs.py`
 
 The checks of the stored held-out runs, and the readers of the held-out tetrode run and the held-out event run.
@@ -219,6 +225,12 @@ Spike likelihood at decoded and actual positions, over each whole non-local even
 Is the non-local activity of rest the activity of sharp-wave ripples? Three decoders that differ only in when the non-local states may be occupied, scored by how well each predicts each bin's spikes.
 
 `bin_categories`, `allowed_states`, `restricted_discrete_transitions`, `continuous_block_deviation`, `filter_identity_deviation`, `smoothed_summary`, `predictive_log_scores`, `model_scores`, `check_failures`, `em_settings`, `fresh_detector`, `em_record`, `fit_fold_detector`, `fold_detector_from_record`, `stored_fold_fit`, `stored_score_differences`, `fold_log_likelihood`, `check_place_grid`, `fold_fit_scores`, `fold_check_failures`
+
+### `src/continuum_swr_replay/analysis/event_evidence/nonlocal_restriction_epoch.py`
+
+One epoch of the non-local restriction run: the scores, the sums and the record.
+
+`current_epoch_inputs`, `stored_record`, `run_epoch`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/participation.py`
 
@@ -248,7 +260,7 @@ The non-local restriction contrasts over all immobile time, and outside SWRs.
 
 The non-local restriction models summed over event windows.
 
-`bin_fact_columns`, `outside_swr_bins`, `not_observed_outside_swr_bins`, `restriction_window_sums`, `window_bin_fact_sums`, `window_table`, `window_bounds`, `check_facts_time`, `outside_swr_window_counts`, `window_spike_counts`, `contrast_column`, `window_contrasts`, `restriction_window_statistics`
+`bin_fact_columns`, `outside_swr_bins`, `not_observed_outside_swr_bins`, `restriction_window_sums`, `window_bin_fact_sums`, `window_table`, `window_bounds`, `check_facts_time`, `outside_swr_window_counts`, `window_spike_counts`, `contrast_column`, `window_contrasts`, `restriction_window_statistics`, `run_epoch`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/shared_content.py`
 
@@ -998,7 +1010,7 @@ Spike-evidence reality analysis for non-SWR non-local events.
 
 Non-local events detected from held-out data, for Figure 2's panel j.
 
-`read_raw_frame`, `run_epoch`, `main`
+`main`
 
 ### `scripts/event_evidence/measure_bin_facts.py`
 
@@ -1028,7 +1040,7 @@ Spike likelihood at decoded and actual positions, for every canonical non-local 
 
 Per-bin scores of the four non-local restriction models on every analyzed epoch.
 
-`fit_settings`, `current_epoch_inputs`, `stored_record`, `run_epoch`, `main`
+`fit_settings`, `main`
 
 ### `scripts/event_evidence/score_tetrode_holdout.py`
 
@@ -1046,7 +1058,7 @@ Held-out spike evidence of Non-Local bouts, split by SWR coupling.
 
 The non-local restriction scores summed over the canonical events and their controls.
 
-`run_epoch`, `check_holdout_inputs`, `event_table_note`, `main`
+`check_holdout_inputs`, `event_table_note`, `main`
 
 ### `scripts/event_evidence/summarize_state_calibration_in_visits.py`
 
