@@ -48,6 +48,7 @@ from continuum_swr_replay.tables.io import write_table
 __all__ = [
     "INTERVALS_NAME",
     "INTERVAL_COLUMNS",
+    "OUTPUT_KEY",
     "AnalysisOnlyRunError",
     "empty_intervals",
     "epoch_analysis_only_intervals",
