@@ -411,10 +411,35 @@ def plot_position_error(ax: Axes, summary: pd.DataFrame) -> None:
     ax.set_ylabel("Position\nerror (cm)", fontsize=LABEL_SIZE, labelpad=3)
 
 
+SWEEP_WIDTHS = (0.91, 0.91, 0.035, 0.5, 1.9)
+"""The widths of the sweep row's parts: b's two grids, its color bar, the gap
+before c and d, and c with d."""
+PRESENTATION_SWEEP_WIDTHS = (1.15, 1.15, 0.035, 0.12, 2.3)
+"""In a talk's render the grids and c's cells take room from the gap and from
+d, so that their numeric tick labels stay a digit apart as the text grows."""
+
+
+def sweep_widths() -> tuple[float, ...]:
+    """:data:`SWEEP_WIDTHS`, or in a presentation render
+    :data:`PRESENTATION_SWEEP_WIDTHS`."""
+    return SWEEP_WIDTHS if presentation_scale() is None else PRESENTATION_SWEEP_WIDTHS
+
+
+TIMING_WIDTHS = (2.0, 1.0)
+"""The widths of c (onset and offset) and d in the sweep row's last part."""
+PRESENTATION_TIMING_WIDTHS = (3.4, 1.0)
+
+
+def timing_widths() -> tuple[float, ...]:
+    """:data:`TIMING_WIDTHS`, or in a presentation render
+    :data:`PRESENTATION_TIMING_WIDTHS`."""
+    return TIMING_WIDTHS if presentation_scale() is None else PRESENTATION_TIMING_WIDTHS
+
+
 def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
     """Panels b-d: detection by path and duration, how far off onset and offset
     are, and how far off the decoded position is."""
-    gs = slot.subgridspec(1, 5, width_ratios=[0.91, 0.91, 0.035, 0.5, 1.9], wspace=0.11)
+    gs = slot.subgridspec(1, 5, width_ratios=sweep_widths(), wspace=0.11)
     ax_sliding = fig.add_subplot(gs[0])
     ax_state_space = fig.add_subplot(gs[1])
     image = plot_detection(
@@ -438,7 +463,7 @@ def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
     colorbar.outline.set_linewidth(0.5)
 
     # onset and offset are one panel in two parts: they share a y axis and a letter
-    right = gs[4].subgridspec(1, 2, width_ratios=[2.0, 1.0], wspace=0.62)
+    right = gs[4].subgridspec(1, 2, width_ratios=timing_widths(), wspace=0.62)
     timing = right[0].subgridspec(1, 2, wspace=0.25)
     ax_onset = fig.add_subplot(timing[0])
     ax_offset = fig.add_subplot(timing[1])

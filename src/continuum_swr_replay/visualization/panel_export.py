@@ -480,9 +480,10 @@ _NUMBER = re.compile(r"[−-]?\d+([.,]\d+)?[×%]?")
 
 
 def _numbers_run_together(texts: Sequence[Any], renderer: Any) -> list[str]:
-    """Two numeric tick labels of different axes on one line, closer than a
-    digit's width (Figure 6a's "0.5" of one cell and "0" of the next read as
-    "0.50"), and two word tick labels of one axes as close (Figure 5c's
+    """Two numeric tick labels on one line, of one axes or of two, closer
+    than a digit's width (Figure 6a's "0.5" of one cell and "0" of the next
+    read as "0.50"; Supplementary Figure S1c's "10" and "100" of one axis as
+    "10100"), and two word tick labels of one axes as close (Figure 5c's
     "SWR" and "Ratio," read as one phrase), in words."""
     owner = {
         id(t): ax
@@ -497,8 +498,8 @@ def _numbers_run_together(texts: Sequence[Any], renderer: Any) -> list[str]:
     for i, (a, box_a) in enumerate(zip(ticks, boxes, strict=True)):
         for b, box_b in zip(ticks[i + 1 :], boxes[i + 1 :], strict=True):
             numbers = all(_NUMBER.fullmatch(t.get_text().strip()) for t in (a, b))
-            if (owner[id(a)] is owner[id(b)]) == bool(numbers):
-                continue  # numbers of one axes, or words of two
+            if not numbers and owner[id(a)] is not owner[id(b)]:
+                continue  # words of two axes
             overlap = min(box_a.y1, box_b.y1) - max(box_a.y0, box_b.y0)
             gap = max(box_b.x0 - box_a.x1, box_a.x0 - box_b.x1)
             digit = 0.6 * a.get_fontsize() * a.figure.dpi / 72
