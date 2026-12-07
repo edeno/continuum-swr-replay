@@ -232,6 +232,8 @@ def label_groups(
     shown on two lines (:func:`broken`). Returns the labels added; the
     figure is drawn afterward."""
     places = places or {}
+    # the labels' size in points (a presentation render's scale applied once:
+    # the annotation is given the rc value, not this number)
     size = FontProperties(size=rcParams["axes.labelsize"]).get_size_in_points()
     lines: dict[int, Line2D] = {}
     by_right = sorted(axes, key=lambda ax: (ax.bbox.x1, ax.bbox.y1), reverse=True)
@@ -258,7 +260,7 @@ def label_groups(
                 textcoords="offset points",
                 ha="left",
                 va="center",
-                fontsize=size,
+                fontsize=rcParams["axes.labelsize"],
                 color="0.15" if group.color is None else group.color[:3],
                 annotation_clip=False,
                 gid=f"{DIRECT_LABEL_GID}|{group.name}"
