@@ -476,28 +476,29 @@ _NUMBER = re.compile(r"[−-]?\d+([.,]\d+)?[×%]?")
 def _numbers_run_together(texts: Sequence[Any], renderer: Any) -> list[str]:
     """Two numeric tick labels of different axes on one line, closer than a
     digit's width (Figure 6a's "0.5" of one cell and "0" of the next read as
-    "0.50"), in words."""
+    "0.50"), and two word tick labels of one axes as close (Figure 5c's
+    "SWR" and "Ratio," read as one phrase), in words."""
     owner = {
         id(t): ax
         for text in texts[:1]
         for ax in text.figure.axes
         for t in (*ax.get_xticklabels(), *ax.get_yticklabels())
     }
-    ticks = [
-        t for t in texts if id(t) in owner and _NUMBER.fullmatch(t.get_text().strip())
-    ]
+    ticks = [t for t in texts if id(t) in owner]
     boxes = [t.get_window_extent(renderer) for t in ticks]
     found = []
     for i, (a, box_a) in enumerate(zip(ticks, boxes, strict=True)):
         for b, box_b in zip(ticks[i + 1 :], boxes[i + 1 :], strict=True):
-            if owner[id(a)] is owner[id(b)]:
-                continue
+            numbers = all(_NUMBER.fullmatch(t.get_text().strip()) for t in (a, b))
+            if (owner[id(a)] is owner[id(b)]) == bool(numbers):
+                continue  # numbers of one axes, or words of two
             overlap = min(box_a.y1, box_b.y1) - max(box_a.y0, box_b.y0)
             gap = max(box_b.x0 - box_a.x1, box_a.x0 - box_b.x1)
             digit = 0.6 * a.get_fontsize() * a.figure.dpi / 72
             if overlap > 0.5 * min(box_a.height, box_b.height) and gap < digit:
                 found.append(
-                    f"{a.get_text()!r} and {b.get_text()!r} read as one number"
+                    f"{a.get_text()!r} and {b.get_text()!r} read as one "
+                    + ("number" if numbers else "phrase")
                 )
     return found
 
@@ -1066,7 +1067,14 @@ def _label_panels(fig: Figure, page: CatalogPage) -> dict[str, list[Group]]:
         for ax in axes:
             legend = ax.get_legend()
             if legend is not None and legend.get_visible():
-                groups += groups_of(legend)
+                entries = groups_of(legend)
+                if all(group.color is None for group in entries):
+                    # line styles of every kind (Figure 4b's rewarded and
+                    # unrewarded): the legend's sample lines, once above the
+                    # cells, read for all of them; a label beside one cell
+                    # would read as that cell's
+                    continue
+                groups += entries
                 legend.set_visible(False)
         places = entry.labels if isinstance(entry.labels, Mapping) else None
         labels = label_groups(axes, groups, places)

@@ -370,3 +370,15 @@ def test_tick_labels_of_neighboring_axes_that_read_as_one_number_are_found():
     fig.draw_without_rendering()
     assert not hidden_texts(fig, fig.bbox)
     plt.close(fig)
+
+
+def test_word_tick_labels_of_one_axes_that_read_as_one_phrase_are_found():
+    fig, ax = plt.subplots(figsize=(1.2, 1.5))
+    ax.set_xticks([0, 1, 2], ["No SWR", "SWR", "Ratio"])
+    ax.set_yticks([])
+    fig.draw_without_rendering()
+    assert any("read as one phrase" in t for t in hidden_texts(fig, fig.bbox))
+    fig.set_size_inches(6, 1.5)
+    fig.draw_without_rendering()
+    assert not any("phrase" in t for t in hidden_texts(fig, fig.bbox))
+    plt.close(fig)

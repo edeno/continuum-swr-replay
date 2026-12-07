@@ -145,6 +145,10 @@ height (an ``axvspan``, Figure 1e's non-local shading): its label goes at the
 axes' middle."""
 
 
+class _LineEnd(float):
+    """A label's height at the end of its group's line (:func:`_anchor`)."""
+
+
 def _anchor(ax: Axes, group: Group) -> float | str | None:
     """The data height in ``ax`` where ``group``'s label goes, or None when
     ``ax`` draws nothing of the group: a line's end, an area's right end, the
@@ -170,7 +174,7 @@ def _anchor(ax: Axes, group: Group) -> float | str | None:
         y = np.asarray(line.get_ydata(), dtype=float)
         keep = np.isfinite(x) & np.isfinite(y) & (x >= x0) & (x <= x1)
         if keep.any():
-            return float(y[keep][np.argmax(x[keep])])
+            return _LineEnd(y[keep][np.argmax(x[keep])])
     for collection in ax.collections:
         if not collection.get_visible() or not len(collection.get_facecolors()):
             continue
@@ -237,13 +241,35 @@ def label_groups(
                 fontsize=rcParams["axes.labelsize"],
                 color="0.15" if group.color is None else group.color[:3],
                 annotation_clip=False,
-                gid=f"{DIRECT_LABEL_GID}|{group.name}",
+                gid=f"{DIRECT_LABEL_GID}|{group.name}"
+                + ("|line" if isinstance(y, _LineEnd) else ""),
             )
             labels.append(label)
             break
     if labels:
         _push_apart(labels)
+        _in_kind_order(labels, [g.name for g in groups])
     return labels
+
+
+def _in_kind_order(labels: list[Annotation], names: Sequence[str]) -> None:
+    """Labels that sit beside markers or bars (no line or area of theirs
+    ends at their height: Figure 4d's held-out gains) take the legend's
+    order down the edge (No SWR, then SWR), in the places they were pushed
+    to; labels at their own lines keep their heights."""
+    if len({id(label.axes) for label in labels}) > 1 or any(
+        str(label.get_gid()).endswith("|line") for label in labels
+    ):
+        return
+    renderer = labels[0].figure.canvas.get_renderer()  # type: ignore[union-attr]
+    heights = {id(label): label.get_window_extent(renderer).y0 for label in labels}
+    places = [
+        (label.xy, label.xyann)
+        for label in sorted(labels, key=lambda label: -heights[id(label)])
+    ]
+    order = sorted(labels, key=lambda label: names.index(label.get_text()))
+    for label, (xy, xyann) in zip(order, places, strict=True):
+        label.xy, label.xyann = xy, xyann
 
 
 def _right_of(ax: Axes, axes: Sequence[Axes]) -> bool:
