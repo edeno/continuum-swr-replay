@@ -22,6 +22,7 @@ several panels use.
 
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
+from weakref import WeakKeyDictionary
 
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
@@ -39,6 +40,8 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 
 __all__ = [
+    "LETTERED_PANELS",
+    "add_panel_axes",
     "FIT_PASSES",
     "FIT_TOLERANCE_PT",
     "WIDTH_FIT_PASSES",
@@ -241,6 +244,23 @@ LETTER_LEFT_PT = 2.0
 extents: from that edge to the letters' left edge (points), in every figure."""
 
 
+LETTERED_PANELS: WeakKeyDictionary[Figure, dict[str, list[Axes]]] = WeakKeyDictionary()
+"""By figure, each letter's axes as :func:`place_letters` was given them: the
+one record of which axes make each lettered panel, read by
+``panel_export`` to save each panel on its own."""
+
+
+def add_panel_axes(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
+    """Add axes to lettered panels of ``fig`` in :data:`LETTERED_PANELS`
+    without changing where their letters sit: for a panel whose letter is
+    placed by some of its axes only (Figure 2a by its track, 2b by its first
+    example), the rest of what it draws. Call it after :func:`place_letters`."""
+    for name, axes in panels.items():
+        LETTERED_PANELS[fig][name] += [
+            ax for ax in axes if ax not in LETTERED_PANELS[fig][name]
+        ]
+
+
 def place_letters(
     fig: Figure,
     panels: Mapping[str, Sequence[Axes]],
@@ -282,8 +302,12 @@ def place_letters(
     Returns
     -------
     dict[str, matplotlib.text.Text]
-        Each letter's text, in the order of ``panels``.
+        Each letter's text, in the order of ``panels``; ``panels`` is kept in
+        :data:`LETTERED_PANELS`.
     """
+    LETTERED_PANELS.setdefault(fig, {}).update(
+        {name: list(axes) for name, axes in panels.items()}
+    )
     heights = heights or {}
     width_in, height_in = fig.get_size_inches()
     gap = LETTER_GAP_PT / 72 / height_in

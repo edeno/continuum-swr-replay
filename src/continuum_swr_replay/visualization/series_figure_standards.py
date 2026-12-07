@@ -939,6 +939,9 @@ def events_by_kind(plain_rates: pd.DataFrame) -> dict[str, int]:
 #: legend (its first row's titles and letters) and the legend's bottom: the
 #: same in every figure (:func:`draw_kind_legend`).
 KIND_LEGEND_GAP_PT = 6.0
+#: The ``gid`` of the kinds' legend (:func:`draw_kind_legend`), by which a
+#: figure's panels are saved apart from it (``panel_export``).
+KIND_LEGEND_GID = "kinds legend"
 
 
 def draw_kind_legend(
@@ -984,6 +987,7 @@ def draw_kind_legend(
         ncol=len(colors), handlelength=0.8, columnspacing=1.5, borderpad=0,
         borderaxespad=0,
     )  # fmt: skip
+    legend.set_gid(KIND_LEGEND_GID)
     fig.draw_without_rendering()
     if legend.get_window_extent(renderer).transformed(to_figure).y1 > 1:
         raise ValueError(

@@ -108,6 +108,11 @@ def draw_histogram(ax, events: pd.DataFrame, key: str) -> None:
 MEDIAN_KEY = (("v", "mean of the animals' medians"), ("|", "each animal's median"))
 
 
+#: The ``gid`` of :data:`MEDIAN_KEY`'s legend (``panel_export`` saves it
+#: apart from the panels).
+MEDIAN_KEY_GID = "median key"
+
+
 #: The least gap (pt) between the kinds' legend and :data:`MEDIAN_KEY`.
 MEDIAN_KEY_GAP_PT = 8.0
 
@@ -132,6 +137,7 @@ def median_key(fig, kinds) -> None:
         fontsize=SMALL_SIZE, handlelength=0.8, handletextpad=0.4,
         columnspacing=1.0, borderaxespad=0.0, borderpad=0.0,
     )  # fmt: skip
+    key.set_gid(MEDIAN_KEY_GID)
     fig.draw_without_rendering()
     key_left = key.get_window_extent().transformed(to_figure).x0
     over = box.x1 + MEDIAN_KEY_GAP_PT / 72 / fig.get_figwidth() - key_left
