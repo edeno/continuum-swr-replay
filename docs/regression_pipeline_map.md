@@ -626,7 +626,7 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
 
-`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `pooled_constraints`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
@@ -722,7 +722,13 @@ How the fitter's JAX code runs: float64 for each call, one device, float64 kerne
 
 The fitting loop: one design, one fit for each unit of the fit.
 
-`UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
+`UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`, `UnitReplay`, `replay_unit`
+
+### `src/continuum_swr_replay/analysis/regression/stored_design.py`
+
+The check of a design rebuilt for a stored fit against the fit's record.
+
+`RebuiltDesignMismatch`, `column_sums_of`, `constraint_spans`, `check_rebuilt_design`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 

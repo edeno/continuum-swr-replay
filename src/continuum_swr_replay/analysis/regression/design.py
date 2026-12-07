@@ -148,6 +148,7 @@ __all__ = [
     "UnitFitRefused",
     "build_design",
     "copy_name",
+    "pooled_constraints",
     "smooth_basis",
     "standardization",
 ]
@@ -607,25 +608,81 @@ def smooth_basis(term: Smooth, x: np.ndarray) -> np.ndarray:
     return PSplineBasis(term.lo, term.hi, term.n_basis).constrained(x).design
 
 
+def pooled_constraints(
+    terms: Sequence[Term], pooled_rows: pd.DataFrame
+) -> dict[str, np.ndarray]:
+    """Each smooth's sum-to-zero constraint computed on the pooled rows, as
+    :func:`build_design` computes it without a stored basis: smooth name
+    (one per level of a ``by``) -> ``Z``, shape ``(n_basis, n_basis - 1)``.
+    A smooth sum's point constraint depends on no row and is not listed.
+
+    A complete QR gives any orthonormal basis of the constraint's space, so
+    another machine may give another ``Z`` of the same span: this is for
+    comparing spans with a stored one (``stored_design.constraint_spans``),
+    never for reading a stored fit.
+    """
+    levels = _Levels(pooled_rows)
+    return {
+        term_name(term, level): _pooled_constraint(term, level, pooled_rows, levels)
+        for term in terms
+        if isinstance(term, Smooth)
+        for level in (term.levels if term.by is not None else (None,))
+    }
+
+
 def _build_term(
     term: Term,
     pooled: pd.DataFrame,
     scales: dict[str, Standardization | None],
     levels: _Levels,
     cache: DesignCache | None = None,
+    stored_basis: Mapping[str, Mapping] | None = None,
 ) -> list[_Built]:
     """The built pieces of one term (one per level of a ``by``), their design
     terms' columns numbered from 0 within the piece."""
     if isinstance(term, Category):
         return [_build_category(term, levels)]
     if isinstance(term, LinearFunctional | SmoothSum):
-        return [_build_lag(term)]
+        return [_build_lag(term, stored_basis)]
     by_levels = term.levels if term.by is not None else (None,)
     if isinstance(term, Smooth):
         return [
-            _build_smooth(term, level, pooled, levels, cache) for level in by_levels
+            _build_smooth(term, level, pooled, levels, cache, stored_basis)
+            for level in by_levels
         ]
     return [_build_slope(term, level, scales) for level in by_levels]
+
+
+def _stored_constraint(
+    stored_basis: Mapping[str, Mapping], name: str, n_basis: int
+) -> np.ndarray | None:
+    """A curve's constraint read from a stored basis record (a
+    ``FitRecord.basis``, :meth:`Design.basis_record`): ``None`` where the
+    record has none, else the matrix, shape ``(n_basis, n_basis - 1)``,
+    read-only.
+
+    Raises
+    ------
+    ValueError
+        If the record has no entry for the curve, or its constraint is not of
+        the shape the curve's basis needs.
+    """
+    entry = stored_basis.get(name)
+    if entry is None:
+        raise ValueError(
+            f"{name}: the stored basis has no entry for this curve (its entries: "
+            f"{sorted(stored_basis)})"
+        )
+    if entry["constraint"] is None:
+        return None
+    Z = np.array(entry["constraint"], dtype=float)
+    if Z.shape != (n_basis, n_basis - 1):
+        raise ValueError(
+            f"{name}: the stored constraint has shape {Z.shape}, not "
+            f"{(n_basis, n_basis - 1)}"
+        )
+    Z.setflags(write=False)
+    return Z
 
 
 def _build_category(term: Category, levels: _Levels) -> _Built:
@@ -644,14 +701,26 @@ def _build_category(term: Category, levels: _Levels) -> _Built:
     return _Built(term.column, term, kinds, penalty=_identity(term))
 
 
-def _build_lag(term: LinearFunctional | SmoothSum) -> _Built:
+def _build_lag(
+    term: LinearFunctional | SmoothSum,
+    stored_basis: Mapping[str, Mapping] | None = None,
+) -> _Built:
     """A lag functional: its basis over the log lags (a smooth sum: over its
-    variable)."""
+    variable). With ``stored_basis``, a smooth sum's point constraint is read
+    from it, not computed."""
     name = term_name(term)
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
     Z = None
     if isinstance(term, SmoothSum) and term.zero_at is not None:
-        Z = point_constraint(basis, term.zero_at)
+        if stored_basis is None:
+            Z = point_constraint(basis, term.zero_at)
+        else:
+            Z = _stored_constraint(stored_basis, name, term.n_basis)
+            if Z is None:
+                raise ValueError(
+                    f"{name}: the stored basis has no constraint, and the curve "
+                    "is zero at a point"
+                )
     n_columns = term.n_basis if Z is None else Z.shape[1]
     kind = DesignTerm(name, name, "lag", np.arange(n_columns))
     penalty = None
@@ -666,31 +735,20 @@ def _build_smooth(
     pooled: pd.DataFrame,
     levels: _Levels,
     cache: DesignCache | None = None,
+    stored_basis: Mapping[str, Mapping] | None = None,
 ) -> _Built:
     """A smooth, or its piece on one level of its ``by``: the sum-to-zero
-    constraint on the pooled rows (of the level; with ``cache``, read again
-    when made before on rows of the same values), and the penalty ``Z' P Z``."""
+    constraint on the pooled rows (:func:`_pooled_constraint`; with
+    ``stored_basis``, read from it and not computed), and the penalty
+    ``Z' P Z``."""
     name = term_name(term, level)
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
-    key = None
-    if cache is not None:
-        key = (
-            "constraint",
-            with_penalty(term, "none"),
-            level,
-            levels.digest(columns_read(term)),
-        )
-    if key is not None and key in cache._constraints:
-        Z = cache._constraints[key]
+    if stored_basis is None:
+        Z = _pooled_constraint(term, level, pooled, levels, cache)
     else:
-        x = pooled[term.column].to_numpy(dtype=float)
-        if level is not None:
-            x = x[levels.rows(term.by, level)]
-        x = _finite(x, name)
-        Z = sum_to_zero_constraint(basis.design(x))
-        if key is not None:
-            Z.setflags(write=False)
-            cache._constraints[key] = Z
+        Z = _stored_constraint(stored_basis, name, term.n_basis)
+        if Z is None:
+            raise ValueError(f"{name}: the stored basis has no constraint")
     level_key = None if level is None else (term.by.column, level)
     kind = DesignTerm(
         name,
@@ -704,6 +762,40 @@ def _build_smooth(
     return _Built(
         name, term, (kind,), level_key, basis=basis, constraint=Z, penalty=penalty
     )
+
+
+def _pooled_constraint(
+    term: Smooth,
+    level: object,
+    pooled: pd.DataFrame,
+    levels: _Levels,
+    cache: DesignCache | None = None,
+) -> np.ndarray:
+    """A smooth's (or its piece's on one level of its ``by``) sum-to-zero
+    constraint on the pooled rows (of the level), shape
+    ``(n_basis, n_basis - 1)``; with ``cache``, read again when made before
+    on rows of the same values."""
+    name = term_name(term, level)
+    basis = PSplineBasis(term.lo, term.hi, term.n_basis)
+    key = None
+    if cache is not None:
+        key = (
+            "constraint",
+            with_penalty(term, "none"),
+            level,
+            levels.digest(columns_read(term)),
+        )
+    if key is not None and key in cache._constraints:
+        return cache._constraints[key]
+    x = pooled[term.column].to_numpy(dtype=float)
+    if level is not None:
+        x = x[levels.rows(term.by, level)]
+    x = _finite(x, name)
+    Z = sum_to_zero_constraint(basis.design(x))
+    if key is not None:
+        Z.setflags(write=False)
+        cache._constraints[key] = Z
+    return Z
 
 
 def _build_slope(
@@ -1702,6 +1794,7 @@ def build_design(
     baseline: Sequence[str] = (),
     cache: DesignCache | None = None,
     per_day: Sequence[str] = (),
+    stored_basis: Mapping[str, Mapping] | None = None,
 ) -> Design:
     """Build a model's terms on its pooled rows.
 
@@ -1728,6 +1821,15 @@ def build_design(
         The columns of penalized :class:`Category` terms, not baselines,
         whose coded levels are copied for each day in a fit of several days
         (module docstring, "Day copies"; :meth:`Design.with_per_day`).
+    stored_basis : mapping of str to mapping, optional
+        A stored basis record (``FitRecord.basis``, :meth:`Design.basis_record`
+        of the design a fit was made with): each curve's constraint (a
+        smooth's sum-to-zero constraint, a smooth sum's point constraint) is
+        read from its entry and not computed, so the design is in the basis
+        the fit's coefficients are in. None computes each one (on the pooled
+        rows, or from ``cache``). The other parts of an entry are not read
+        here: the check of a rebuilt design compares them
+        (``stored_design.check_rebuilt_design``).
 
     Returns
     -------
@@ -1739,7 +1841,8 @@ def build_design(
         If a term fails the design check on the pooled rows that are not
         missing (a units problem), naming it; if a baseline is not the
         intercept or a category term of the design; if ``per_day`` is not
-        what :meth:`Design.with_per_day` takes.
+        what :meth:`Design.with_per_day` takes; if ``stored_basis`` has no
+        entry, or an entry of another shape, for a curve with a constraint.
     """
     offsets = [term for term in terms if isinstance(term, Offset)]
     if len(offsets) > 1:
@@ -1750,7 +1853,7 @@ def build_design(
         piece
         for term in terms
         if not isinstance(term, Offset)
-        for piece in _build_term(term, pooled_rows, scales, levels, cache)
+        for piece in _build_term(term, pooled_rows, scales, levels, cache, stored_basis)
     ]
     names = [b.name for b in built]
     if len(set(names)) != len(names):
