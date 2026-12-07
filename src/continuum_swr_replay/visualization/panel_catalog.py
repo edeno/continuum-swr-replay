@@ -88,6 +88,7 @@ PAGES: dict[str, CatalogPage] = {
                 "how-states-score-spikes",
                 "How each state scores spikes at the animal's position, at "
                 "another position and no spikes, as relative evidence per state.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "c": _P(
                 "position-transitions-by-state",
@@ -159,6 +160,7 @@ PAGES: dict[str, CatalogPage] = {
                 "signals-around-event-start",
                 "Ripple power, MUA, theta power and speed around the start of "
                 "SWR and no-SWR events.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "h": _P(
                 "tetrode-participation",
@@ -174,6 +176,7 @@ PAGES: dict[str, CatalogPage] = {
                 "left-out-tetrode-test",
                 "The left-out tetrode test: how well a tetrode's spikes fit the "
                 "position decoded from the others, for no-SWR and SWR events.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "k": _P(
                 "restricted-vs-full-decoder",
@@ -278,6 +281,7 @@ PAGES: dict[str, CatalogPage] = {
                 "recently-visited-arms-odds-model",
                 "The model's odds of content on the previous well's arm, and "
                 "by the trials since a well was last visited.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "e": _P(
                 "reward-effect-on-content",
@@ -346,11 +350,13 @@ PAGES: dict[str, CatalogPage] = {
                 "response-curves-all-units",
                 "Every unit's response curve around no-SWR and SWR events, the "
                 "units in one order.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "c": _P(
                 "swr-vs-no-swr-responses",
                 "Each unit's largest change around SWR against no-SWR events, "
                 "with how often the signs agree and their rank correlation.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "d": _P(
                 "population-spread-and-peak-times",
@@ -362,6 +368,7 @@ PAGES: dict[str, CatalogPage] = {
                 "The fraction of units responding to each kind, differing "
                 "between kinds, and responding to SWRs without a non-local "
                 "event.",
+                placement="full",  # in the half box its texts stay under 16 pt
             ),
             "f": _P(
                 "heldout-gain-response-models",

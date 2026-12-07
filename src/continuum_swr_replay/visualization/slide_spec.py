@@ -226,7 +226,9 @@ def choose_render(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
     all, the one whose scale times enlargement is nearest
     :data:`TARGET_ENLARGED_SCALE`; a row whose scale times enlargement is
     over the target is placed smaller (:func:`placed_smaller`), so that a
-    small panel does not need text smaller than the paper's."""
+    small panel does not need text smaller than the paper's, and a row whose
+    only miss is a data line over 4 pt is placed as much smaller as brings
+    the line to 4 pt when that meets the spec."""
     meeting = [row for row in candidates if row.get("meets_slide_spec")]
     pool = meeting or list(candidates)
 
@@ -240,6 +242,13 @@ def choose_render(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
     product = float(best["presentation_scale"]) * best["enlargement"]
     if product > TARGET_ENLARGED_SCALE * 1.1:
         best = placed_smaller(best, TARGET_ENLARGED_SCALE / product)
+    line = best.get("line_main_pt")
+    if not best["meets_slide_spec"] and line is not None and line > 4.05:
+        # a panel whose data line the paper draws thick (Figure 2j's): placed
+        # as much smaller as brings the line to 4 pt, if the rest still meets
+        smaller = placed_smaller(best, 4.0 / line)
+        if smaller["meets_slide_spec"]:
+            best = smaller
     return best
 
 

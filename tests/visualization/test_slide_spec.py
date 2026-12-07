@@ -77,3 +77,15 @@ def test_the_render_nearest_the_target_is_chosen_and_a_small_panel_placed_smalle
     assert chosen["placed_width_in"] == pytest.approx(4.5)
     assert chosen["text_min_pt"] == pytest.approx(18.0)
     assert chosen["dpi"] == 400
+
+
+def test_a_panel_whose_only_miss_is_a_thick_line_is_placed_smaller():
+    row = {
+        "presentation_scale": 1.0, "enlargement": 3.0, "dpi": 300,
+        "text_min_pt": 18.0, "line_main_pt": 4.2, "placed_width_in": 6.0,
+        "placed_height_in": 3.0, "meets_slide_spec": False,
+    }  # fmt: skip
+    chosen = choose_render([row])
+    assert chosen["meets_slide_spec"]
+    assert chosen["line_main_pt"] == pytest.approx(4.0)
+    assert chosen["text_min_pt"] == pytest.approx(18 * 4 / 4.2, abs=0.01)
