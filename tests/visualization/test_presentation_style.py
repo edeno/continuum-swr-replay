@@ -108,3 +108,19 @@ def test_the_journal_limits_are_not_checked_in_a_presentation_render_only():
         assert any("presentation" in str(w.message) for w in caught)
         """
     )
+
+
+def test_a_figure_is_made_taller_by_the_scale_and_only_in_the_style():
+    _run(
+        """
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from continuum_swr_replay.visualization.presentation_style import (
+            use_presentation_style,
+        )
+        assert tuple(plt.figure(figsize=(4, 3)).get_size_inches()) == (4, 3)
+        use_presentation_style(1.5)
+        assert tuple(plt.figure(figsize=(4, 3)).get_size_inches()) == (4, 4.5)
+        """
+    )

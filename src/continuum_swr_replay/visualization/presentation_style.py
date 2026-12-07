@@ -11,9 +11,12 @@ tick and marker made thicker by the same scale (:func:`thicken_lines`, after
 the layout, so that the paper's identification of a line by its width, as
 ``series_figure_standards.animal_lines``, still holds while drawing).
 
-The figure's sizes in inches and its layout's gaps do not change, so text that
-no longer fits runs into another and the placement check
-(``publication_style.check_placement``) refuses the figure, naming what
+Every figure is made ``scale`` times taller (``Figure.__init__``'s height):
+the figures lay their rows out in shares of the figure's height, so every
+vertical distance, the rows' gaps among them, grows with the text, and the
+text grows only against the panels' widths, which the full-width fit keeps.
+Text that no longer fits side by side runs into another, and the placement
+check (``publication_style.check_placement``) refuses the figure, naming what
 collides. The journal's limits on text size and line width do not apply to a
 presentation render (``publication_style.check_journal_limits`` and
 ``check_full_width`` skip them in this mode only); a paper render, without
@@ -24,6 +27,8 @@ options, and nothing removes it.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 import numpy as np
 from matplotlib import rcParams
@@ -87,6 +92,18 @@ def use_presentation_style(scale: float) -> None:
         self._size *= scale  # type: ignore[attr-defined]
 
     FontProperties.set_size = scaled_set_size  # type: ignore[method-assign]
+    init = Figure.__init__
+
+    def taller_init(self: Figure, *args: Any, **kwargs: Any) -> None:
+        if "figsize" in kwargs and kwargs["figsize"] is not None:
+            width, height = kwargs["figsize"]
+            kwargs["figsize"] = (width, height * scale)
+        elif args and args[0] is not None:
+            width, height = args[0]
+            args = ((width, height * scale), *args[1:])
+        init(self, *args, **kwargs)
+
+    Figure.__init__ = taller_init  # type: ignore[method-assign]
     for key in TICK_RC_KEYS:
         rcParams[key] = float(rcParams[key]) * scale
 
