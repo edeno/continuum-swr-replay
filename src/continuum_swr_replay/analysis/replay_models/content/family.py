@@ -81,18 +81,22 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     response = plan.parsed_response
     outputs, truths = [], []
     contexts = {}
+    arrival_range_s = plan.visit_settings(plan.fit_bys[0]).arrival_range_s
 
     def draw(kind: str, rows: dict) -> dict:
         # every kind is drawn (each from its own random streams, so a kind's
         # draw does not depend on which kinds are planned): the previous
         # event's columns read both kinds' fitted shares; the draw's context,
         # of every event, is kept (the truth reads it below)
-        contexts[kind] = sim.animal_context(rows, seed=response.seed)
+        contexts[kind] = sim.animal_context(
+            rows, seed=response.seed, arrival_range_s=arrival_range_s
+        )
         return sim.draw_response(
             rows,
             response.scenario,
             seed=response.seed,
             reference_log_duration=reference,
+            arrival_range_s=arrival_range_s,
         )
 
     cap = plan.visit_settings(plan.fit_bys[0]).visit_time_cap_s

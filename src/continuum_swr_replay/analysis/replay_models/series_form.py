@@ -14,7 +14,7 @@ each other.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 from typing import Any, Literal
 
 import numpy as np
@@ -406,6 +406,26 @@ class VisitRateSettings:
                 check_log_penalty(value, f"{name}[{curve!r}]")
             # a read-only copy: the caller's mapping can change after this
             object.__setattr__(self, name, _ReadOnly(given))
+
+    def __setstate__(self, state: dict) -> None:
+        """Read back a pickled copy, refusing one written before a setting
+        existed: its missing field would otherwise read as the class default
+        (the cap and the arrival range of 2026-12-06 among them), silently.
+
+        Raises
+        ------
+        ValueError
+            Naming the settings the stored copy lacks.
+        """
+        missing = sorted({f.name for f in fields(self)} - set(state))
+        if missing:
+            raise ValueError(
+                f"stored series settings lack the settings {missing}: they were "
+                "written before these existed (the fit was made with other rows or "
+                "another basis); read it with the code of its commit (its "
+                "provenance), or fit it again"
+            )
+        self.__dict__.update(state)
 
     @property
     def weak_log_penalty(self) -> float:

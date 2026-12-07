@@ -1218,3 +1218,39 @@ def test_the_linear_predictor_reads_its_sessions_baselines_and_its_days_deviatio
         )
     # the sessions' baselines differ: a session read with another's fails
     assert np.abs(baselines[0] - baselines[1]).max() > 0.1
+
+
+def test_the_planted_arrival_curves_are_flat_beyond_the_runs_range(cohort, monkeypatch):
+    """The planted curves over the time since arrival are clamped at the
+    run's arrival range (``VisitRateSettings.arrival_range_s``), as the
+    model's basis is, not at ``CLOCK_BASES``' (a planted line so that the
+    clamp shows)."""
+    monkeypatch.setattr(sim, "arrival_curve", lambda t: np.asarray(t, float) / 10)
+    sessions = cohort.kind_rows("No SWR")
+    key = next(iter(sessions))
+    rows = sessions[key].copy()
+    current = (rows[cc.CUR] == 1).to_numpy()
+    rows.loc[current, cc.ARRIVAL] = np.where(
+        np.arange(current.sum()) % 2 == 0, 30.0, 50.0
+    )
+    short = sim.animal_context({key: rows}, seed=0, arrival_range_s=20.0)
+    part = sim.term_values(rows, sim.SCENARIOS["nothing"], short)["arrival"]
+    assert short.curve_center["arrival"] == pytest.approx(2.0)
+    np.testing.assert_allclose(part[current], 0.0, atol=1e-12)
+    wide = sim.animal_context({key: rows}, seed=0)
+    part = sim.term_values(rows, sim.SCENARIOS["nothing"], wide)["arrival"]
+    assert np.unique(np.round(part[current], 9)).size == 2
+
+
+def test_the_truth_refuses_a_context_of_another_arrival_range(cohort):
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0, arrival_range_s=20.0)
+    with pytest.raises(ValueError, match="arrival range"):
+        sim.truth_table(
+            sessions,
+            sim.SCENARIOS["nothing"],
+            seed=0,
+            settings=SETTINGS,
+            fit_bys=("animal",),
+            context=context,
+        )
