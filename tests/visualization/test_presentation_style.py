@@ -86,9 +86,9 @@ def test_lines_are_thickened_and_ticks_left_alone():
         # an axes of thin data lines is brought up to the paper's data line
         assert abs(thin.get_linewidth() - 0.9 * 2) < 1e-9
         assert abs(thinner.get_linewidth() - 0.45 * 2) < 1e-9
-        # dots held within MARKER_RANGE_PT before the scale (3 * 1.6 > 3.8)
-        assert abs(line.get_markersize() - 3.8 * 2) < 1e-9
-        assert abs(dots.get_sizes()[0] - (3.8 * 2) ** 2) < 1e-9
+        # dots held within MARKER_RANGE_PT before the scale (3 * 1.6 > 3.6)
+        assert abs(line.get_markersize() - 3.6 * 2) < 1e-9
+        assert abs(dots.get_sizes()[0] - (3.6 * 2) ** 2) < 1e-9
         assert dots.get_linewidths()[0] == 1.0
         assert abs(ax.spines["left"].get_linewidth() - 2 * spine * AXIS_WIDTH_RATIO) < 1e-9
         assert tick.get_markeredgewidth() == tick_width

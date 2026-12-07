@@ -70,7 +70,7 @@ MARKER_RATIO = 1.6
 (an animal's dot, a scatter's) would be 5 to 7.5 pt on a slide (scale times
 enlargement about 3), under the spec's 8 to 12 pt; at 1.6 they are 8 to
 12 pt."""
-MARKER_RANGE_PT = (2.8, 3.8)
+MARKER_RANGE_PT = (3.0, 3.6)
 """A marker's size before the scale is held within this (pt), so that on a
 slide (scale times enlargement about 3) it is 8 to 12 pt; a line-shaped
 marker (a raster's tick, ``is_line_marker``) keeps its size."""
@@ -214,9 +214,15 @@ def thicken_lines(fig: Figure, scale: float) -> None:
             else:
                 diameters = [_marker_size(float(np.sqrt(v))) for v in sizes]
                 collection.set_sizes((np.asarray(diameters) * scale) ** 2)
+    axis_width = float(rcParams["axes.linewidth"])  # the paper's axes
     for patch in fig.findobj(Patch):
-        ratio = AXIS_WIDTH_RATIO if id(patch) in spines else 1.0
-        patch.set_linewidth(patch.get_linewidth() * scale * ratio)
+        if id(patch) in spines:
+            # every spine as thin as the paper's axes (a schematic's frame
+            # drawn thicker would be thicker than the data on a slide)
+            width = min(patch.get_linewidth(), axis_width)
+            patch.set_linewidth(width * scale * AXIS_WIDTH_RATIO)
+        else:
+            patch.set_linewidth(patch.get_linewidth() * scale)
 
 
 def _line_paths(collection: PathCollection) -> bool:
