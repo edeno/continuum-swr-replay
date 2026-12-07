@@ -1036,7 +1036,8 @@ def successive_overlap(
     (the events of a visit in the order of their start; the pair at lag 1 of
     :func:`event_dependence`): the overlap ``sum_k y_ik y_jk`` of the two
     events' shares over the nine arms, in cells of the time from the earlier
-    event's end to this event's start (``series_form.even_cells`` over
+    event's end (its last sample) to this event's start
+    (``series_form.even_cells`` over
     ``cells``). The reference is the same overlap's mean over every ordered
     pair of events of different visits of the same session at the same well
     (``event_dependence``'s, by its :func:`_cross_visit`), per animal and

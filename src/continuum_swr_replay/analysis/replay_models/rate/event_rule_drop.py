@@ -144,6 +144,12 @@ def event_durations(events: pd.DataFrame, kind: str) -> np.ndarray:
     """The durations (s, end less start) of the analyzed events of a kind:
     those that start inside a visit (``cohort_selection.select_analyzed_events``).
 
+    The span from the first to the last sample, not ``event_duration_s`` (one
+    sample longer): the question is whether the event's last sample comes
+    before the bin's limit. The time an event takes out of the at-risk time is
+    another quantity, ``[start, end + dead time)``, the span plus the dead
+    time (``visit_design.visit_timebins``).
+
     Parameters
     ----------
     events : pd.DataFrame

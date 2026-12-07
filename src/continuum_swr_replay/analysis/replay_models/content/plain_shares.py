@@ -53,8 +53,9 @@ whose clock has no value is in no cell and is counted
 (``events_without_clock``). Nothing is dropped.
 
 The same table is read over the event's length (:data:`LENGTH`): its
-duration, end less start, in equal cells on a linear axis
-(:data:`LENGTH_CELLS`; the event rule's shortest event is 7 samples, 12 ms),
+duration, the number of its samples times the sample interval (the event
+table's ``event_duration_s``), in equal cells on a linear axis
+(:data:`LENGTH_CELLS`; the event rule's shortest event is 7 samples, 14 ms),
 with an open cell beyond the last. It shows how an event's content
 changes with its length, beside the length terms of the content series'
 ``:len`` variants, with nothing modeled.
@@ -92,6 +93,7 @@ from .. import content_cohort as cc
 from .. import observed_cells
 from .. import series_form as sf
 from .. import series_readings as sr
+from ..visit_design import TIME_TOLERANCE_S
 
 __all__ = [
     "ARM_CLASSES",
@@ -139,13 +141,13 @@ ARM_CLASSES: tuple[str, ...] = (
 #: The axes: name -> the clock column (``series_form.CLOCK_BASES``).
 AXES: dict[str, str] = {"arrival": cc.ARRIVAL, "leaving": cc.LEAVING}
 
-#: The event's length axis (module docstring), its column (s, end less start)
-#: and its cells: the range's end and the cells' width (s), equal cells on a
+#: The event's length axis (module docstring), its column (s, the event's
+#: duration, ``content_cohort.EVENT_DURATION``) and its cells: the range's end and the cells' width (s), equal cells on a
 #: linear axis from 0 (``series_form.even_cells``), the last cell open. The
 #: lead, 2026-12-02 ("show me everything linear"); past 0.4 s an animal has
 #: a few events of a kind or none in a cell of 25 ms.
 LENGTH = "length"
-EVENT_DURATION = "event_duration_s"
+EVENT_DURATION = cc.EVENT_DURATION
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
 #: The width (s) of the wider cells of the time since arrival, for the
 #: comparison of rewarded and unrewarded visits (S5o; the rates stage's
@@ -270,8 +272,7 @@ def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataF
             cc.CUR,
             cc.KIND,
             share,
-            cc.EVENT_START,
-            cc.EVENT_END,
+            EVENT_DURATION,
             *AXES.values(),
         ],
         "the content rows",
@@ -308,9 +309,7 @@ def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataF
             cc.VISIT: current[cc.VISIT].to_numpy(),
             "kind": current[cc.KIND].astype(str).to_numpy(),
             **{c: current[c].to_numpy(dtype=float) for c in AXES.values()},
-            EVENT_DURATION: (current[cc.EVENT_END] - current[cc.EVENT_START]).to_numpy(
-                dtype=float
-            ),
+            EVENT_DURATION: current[EVENT_DURATION].to_numpy(dtype=float),
             "state": sf.state_index(current),
         }
     )
@@ -412,6 +411,13 @@ def observed_shares(
         parts.append(events)
     events = pd.concat(parts, ignore_index=True)
     value = events[clock].to_numpy(dtype=float)
+    if axis == LENGTH:
+        # A length is whole samples (2 ms) made on epoch seconds, so one on a
+        # cell's lower edge (a multiple of 12.5 samples) can fall a float step
+        # below it: a length within TIME_TOLERANCE_S below an edge is in the
+        # cell that starts there. A length off an edge is at least 1 ms from
+        # one. Not for the clocks, which are not on the sample grid.
+        value = value + TIME_TOLERANCE_S
     known = np.isfinite(value)
     unclocked = events.loc[~known]
     events = events.loc[known].reset_index(drop=True)

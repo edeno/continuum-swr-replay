@@ -12,6 +12,7 @@ from continuum_swr_replay.analysis.replay_models import covariate_timing
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import (
     event_arm_rows,
     port_experiences,
@@ -212,6 +213,25 @@ def test_an_event_that_crosses_its_final_poke_out_takes_its_visits_values():
     assert rows.loc[current, cc.ARM].tolist() == [2]
     assert rows.loc[current, cc.RULE_CHANGE_APPLIES].tolist() == [1.0]
     assert (rows.loc[~current, cc.RULE_CHANGE_APPLIES] == 0).all()
+
+
+def test_the_rows_carry_the_tables_event_end_and_duration():
+    """An event's end is its last sample (the table's ``event_end_s``) and its
+    duration the table's ``event_duration_s``: a one-sample event ends where
+    it starts and lasts one sample interval."""
+    table, pe, visits = _hand_session(
+        [(1, 11.2, 0.05, False), (1, 12.0, DECODE_SAMPLE_S, True)]
+    )
+    rows = cc.content_rows(table, pe, visits).rows
+    got = rows.groupby(cc.UNIT)[[cc.EVENT_START, cc.EVENT_END, cc.EVENT_DURATION]]
+    want = table.groupby("event_id")[
+        ["event_start_s", "event_end_s", "event_duration_s"]
+    ]
+    np.testing.assert_array_equal(got.first().to_numpy(), want.first().to_numpy())
+    assert (got.nunique() == 1).all(axis=None)
+    one_sample = rows[rows[cc.UNIT] == 2]
+    np.testing.assert_array_equal(one_sample[cc.EVENT_END], 12.0)
+    np.testing.assert_array_equal(one_sample[cc.EVENT_DURATION], DECODE_SAMPLE_S)
 
 
 def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():

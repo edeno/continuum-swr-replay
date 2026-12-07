@@ -126,8 +126,9 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
     """Each row's share of its arm in the visit's most recent earlier event
     of the same kind and of the other kind.
 
-    An earlier event ended at or before this event's start; events of one
-    visit must not overlap (non-local events do not), whatever their kinds.
+    An earlier event ended at or before this event's start (an event's end is
+    its last sample, :data:`EVENT_END`); events of one visit must not overlap
+    (non-local events do not), whatever their kinds.
     Only the events of the same visit (``well_visit_id``) count: a visit's
     first event of a kind has no earlier one, and nothing carries over from
     another visit.
@@ -146,7 +147,7 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
         On ``rows``' index: :data:`PREV_SELF` and :data:`PREV_OTHER` (the
         earlier event's share on the row's arm; 0 with none), and
         :data:`PREV_SELF_LAG` and :data:`PREV_OTHER_LAG` (s from that event's
-        end to this event's start; NaN with none).
+        end, its last sample, to this event's start; NaN with none).
 
     Raises
     ------

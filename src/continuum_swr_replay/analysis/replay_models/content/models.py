@@ -282,8 +282,9 @@ VALUE_WITHIN_EVENT = "value_arm_within_event"
 #: none (:func:`design.previous_event_shares`).
 PREV_SELF = "prev_self_arm"
 PREV_OTHER = "prev_other_arm"
-#: The time (s) from that earlier event's end to this event's start, NaN with
-#: none; recorded, not modeled.
+#: The time (s) from that earlier event's end (its last sample) to this
+#: event's start (its first sample), the rate series' lag from an event's end
+#: (``visit_design``), NaN with none; recorded, not modeled.
 PREV_SELF_LAG = "prev_self_lag_s"
 PREV_OTHER_LAG = "prev_other_lag_s"
 #: 1 on the rows of an event whose visit has an earlier event of the kind

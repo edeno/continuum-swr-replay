@@ -9,6 +9,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.visit_design import TIME_TOLERANCE_S
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import event_arm_rows, visit_table
 from tests.support._event_history_simulation import simulate_session
 
@@ -43,7 +44,8 @@ def _session(seed: int = 0, on_stop_start: bool = True):
         (
             int(e.well_visit_id),
             float(e.event_start_s),
-            float(e.event_end_s - e.event_start_s),
+            # the duration: the span plus one sample (the event table's)
+            float(e.event_end_s - e.event_start_s) + DECODE_SAMPLE_S,
             bool(e.is_swr),
         )
         for e in default.itertuples()
