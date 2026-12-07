@@ -27,16 +27,22 @@ measures how far along the track each one is from the nearest well;
 every arm, the animals' mean, :func:`distance_from_animal_shares` each kind's content time by
 distance from the animal, at a well and elsewhere, and
 :func:`content_place_shares` and :func:`place_share_statistics` where content
-sits against the animal and the wells.
+sits against the animal and the wells. :func:`sequence_bins_by_epoch` gives the
+two content-along-arms runners their epochs and each epoch's event time bins.
 """
 
 from __future__ import annotations
+
+from collections.abc import Sequence
+from pathlib import Path
 
 import networkx as nx
 import numpy as np
 import pandas as pd
 from numpy.typing import ArrayLike
 
+from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
+from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
     FAR_CM,
@@ -51,6 +57,7 @@ from continuum_swr_replay.data_loaders.constants import (
     LEAF_ARMS,
     TRACK_SEGMENT_TO_PATCH,
 )
+from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
 
 CENTER_NODE = 9
 """The track graph's center junction."""
@@ -84,6 +91,54 @@ patch junction zone takes both sides of the junction."""
 WEIGHT = "weight"
 """The column of a content table that holds each row's content time (posterior
 mass summed over time bins); a table without it has one time bin per row."""
+
+
+def sequence_bins_by_epoch(
+    event_table: Path, sequence_table: Path, requested: Sequence[str] | None = None
+) -> tuple[pd.DataFrame, list[tuple[str, str, pd.DataFrame]]]:
+    """The event time bins of the event sequence table, and the epochs to measure
+    with each one's bins: the input of the content-along-arms runners
+    (``measure_content_along_arms.py``, ``measure_content_mass_along_arms.py``).
+
+    Parameters
+    ----------
+    event_table, sequence_table : Path
+        The canonical event table (read as the SWR source serves it,
+        ``analyzed_time.read_swr_table``) and the event sequence table.
+    requested : sequence of str, optional
+        A partial run's epochs (``--epochs``); all analyzed epochs by default.
+
+    Returns
+    -------
+    bins : pd.DataFrame, shape (n_bins, 6)
+        Every time bin of the sequence table: the session keys, ``event_id``,
+        ``time`` and ``epoch_id``.
+    jobs : list of (str, str, pd.DataFrame)
+        ``(epoch_id, the decode's SHA-256, the epoch's rows of bins)`` for each
+        epoch ``runs.per_epoch_run.epochs_to_measure`` gives, in its order.
+
+    Raises
+    ------
+    ValueError
+        If the sequence table's events are not the event table's, or as
+        ``epochs_to_measure`` raises.
+    """
+    events = read_swr_table(event_table, columns=["event_id"])
+    bins = pd.read_parquet(
+        sequence_table, columns=["animal", "session_date", "epoch", "event_id", "time"]
+    )
+    if set(bins["event_id"].unique()) != set(events["event_id"]):
+        raise ValueError("the sequence table's events are not the event table's")
+    sessions = bins[["animal", "session_date", "epoch"]].drop_duplicates()
+    sessions["epoch_id"] = event_epoch_ids(sessions)
+    bins = bins.merge(sessions, on=["animal", "session_date", "epoch"], validate="m:1")
+    by_epoch = dict(tuple(bins.groupby("epoch_id")))
+    jobs = []
+    for identifier, decode_sha256 in epochs_to_measure(
+        sessions["epoch_id"], str(sequence_table), requested
+    ):
+        jobs.append((identifier, decode_sha256, by_epoch[identifier]))
+    return bins, jobs
 
 
 def _weights(bins: pd.DataFrame) -> pd.Series:

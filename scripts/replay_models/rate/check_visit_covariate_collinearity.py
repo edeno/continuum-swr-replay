@@ -54,11 +54,9 @@ from __future__ import annotations
 import argparse
 import logging
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-
-import pandas as pd
 
 from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
@@ -66,27 +64,23 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
-    select_visit_context,
 )
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
-    DAY,
+    CURVES,
+    LINEAR,
+    add_products,
     check_in_visit_timing,
-    collinearity_gate,
+    gate_tables,
+    missing_by_reason,
     missing_counts,
-    model_curve_bases,
-    recording_day_index,
     scale_reference,
+    session_visits,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-    SINCE_PATCH_SWITCH,
-    SINCE_RULE_CHANGE,
-    UNCERTAINTY,
     VALUE,
     VISIT_COVARIATES,
-    visit_covariates,
 )
-from continuum_swr_replay.analysis.replay_models.visit_design import visit_timebins
 from continuum_swr_replay.analysis.replay_models.visit_tables import (
     cached_experiences,
     epoch_id,
@@ -107,37 +101,6 @@ from continuum_swr_replay.tables.session_keys import (
 
 logger = logging.getLogger(__name__)
 
-#: This visit's outcome (1 rewarded, 0 not), the model's column.
-OUTCOME = rate_models.VISIT_REWARDED
-#: The outcome times the raw value.
-OUTCOME_X_VALUE = f"{OUTCOME}:{VALUE}"
-#: The outcome times the value centered on the animal's mean over its visits.
-OUTCOME_X_VALUE_CENTERED = rate_models.REW_X_VALUE
-#: The two parameterizations of the product, by name.
-PRODUCTS: dict[str, str] = {
-    "model": OUTCOME_X_VALUE_CENTERED,
-    "raw_product": OUTCOME_X_VALUE,
-}
-#: The covariates entered as one column, the product left out.
-LINEAR: tuple[str, ...] = (
-    VALUE,
-    UNCERTAINTY,
-    OUTCOME,
-    *rate_models.PAST_OUTCOME_COLUMNS,
-    DAY,
-)
-#: The covariates of the curve terms.
-CURVES: tuple[str, ...] = (rate_models.TRIAL, SINCE_RULE_CHANGE, SINCE_PATCH_SWITCH)
-
-_EVENT_COLUMNS = (
-    "event_start_s",
-    "event_end_s",
-    "visit_context",
-    "well_visit_id",
-    "time_since_visit_start_s",
-    "time_until_visit_end_s",
-)
-
 
 def input_paths() -> dict[str, Path]:
     """The tables the gate reads, under ``paths.replay_content_dir()``."""
@@ -155,156 +118,6 @@ def output_paths(smoke: bool) -> dict[str, Path]:
         name: folder / f"visit_covariate_gate_{name}{suffix}.parquet"
         for name in ("terms", "pairs")
     }
-
-
-def _no_events() -> pd.DataFrame:
-    """An event frame with no rows: the bins of the behavior only."""
-    frame = pd.DataFrame({column: pd.Series(dtype=float) for column in _EVENT_COLUMNS})
-    for column in (*SESSION_COLUMNS, "visit_context"):
-        frame[column] = pd.Series(dtype=object)
-    return frame
-
-
-def session_visits(
-    stops: pd.DataFrame,
-    qvals: pd.DataFrame,
-    excluded: pd.DataFrame,
-    experiences_of: Callable[[tuple], pd.DataFrame] = cached_experiences,
-) -> tuple[pd.DataFrame, list[dict]]:
-    """The analyzed visits of every session with their covariates.
-
-    Parameters
-    ----------
-    stops : pd.DataFrame
-        The stop table (string session columns).
-    qvals : pd.DataFrame
-        ``qvals_table``.
-    excluded : pd.DataFrame
-        The excluded time of the sessions (``excluded_intervals_by_session``).
-        A session without artifacts has no row, so it has no excluded time;
-        a row whose session is not one of `stops` is refused.
-    experiences_of : callable
-        Session key -> its port experiences (default: the session cache).
-
-    Returns
-    -------
-    visits : pd.DataFrame
-        One row per analyzed visit: ``visit_covariates``' columns and
-        ``series_form.outcome_columns``' at the visit's first bin.
-    counts : list of dict
-        Per session: ``visit_covariates``' ``attrs["counts"]`` and
-        ``n_excluded_intervals``, the session's rows of `excluded` (0 for a
-        session with no excluded time).
-
-    Raises
-    ------
-    ValueError
-        If a session of `excluded` is not a session of `stops` (another key or
-        another dtype), so that its excluded time would be lost.
-    """
-    keys = list(SESSION_COLUMNS)
-    excluded_by_session = dict(tuple(excluded.groupby(keys, sort=False, observed=True)))
-    stop_sessions = set(
-        stops[keys].drop_duplicates().itertuples(index=False, name=None)
-    )
-    unmatched = sorted(map(str, set(excluded_by_session) - stop_sessions))
-    if unmatched:
-        raise ValueError(
-            f"{len(unmatched)} sessions of the excluded-time table are no session "
-            f"of the stop table (a key or dtype mismatch): {unmatched[:5]}"
-        )
-    events = _no_events()
-    parts, counts = [], []
-    for key, session_stops in stops.groupby(keys, sort=True, observed=True):
-        experiences = experiences_of(key)
-        bins = select_visit_context(
-            visit_timebins(
-                session_stops,
-                events,
-                experiences,
-                kind=None,
-                excluded_intervals=excluded_by_session.get(key, excluded.iloc[:0]),
-            )
-        )
-        n_excluded = len(excluded_by_session.get(key, excluded.iloc[:0]))
-        visits = visit_covariates(bins, experiences, qvals)
-        first_bins = (
-            bins.sort_values("bin_start_s", kind="stable")
-            .drop_duplicates("well_visit_id")
-            .sort_values("well_visit_id")
-            .reset_index(drop=True)
-        )
-        outcomes = rate_models.outcome_columns(first_bins, experiences)
-        if not (
-            first_bins["well_visit_id"].to_numpy() == visits["well_visit_id"].to_numpy()
-        ).all():
-            raise ValueError("the visits and their first bins are not one to one")
-        columns = [OUTCOME, *rate_models.PAST_OUTCOME_COLUMNS, rate_models.TRIAL]
-        counts.append(
-            {
-                **dict(zip(keys, key, strict=True)),
-                **visits.attrs["counts"],
-                "n_excluded_intervals": n_excluded,
-            }
-        )
-        parts.append(pd.concat([visits, outcomes[columns]], axis=1))
-    return pd.concat(parts, ignore_index=True), counts
-
-
-def add_products(visits: pd.DataFrame) -> pd.DataFrame:
-    """The two products of the outcome and the value, and the recording day:
-    the model's centers the value on the animal's mean over its visits."""
-    out = visits.copy()
-    center = out.groupby("animal")[VALUE].transform("mean")
-    out[OUTCOME_X_VALUE] = out[OUTCOME] * out[VALUE]
-    out[OUTCOME_X_VALUE_CENTERED] = out[OUTCOME] * (out[VALUE] - center)
-    out[DAY] = recording_day_index(out)
-    return out
-
-
-def missing_by_reason(visits: pd.DataFrame) -> list[dict]:
-    """Per animal and reason: the visits with no qvals row and their rewarded
-    share, beside every visit's rewarded share."""
-    rows = []
-    for animal, part in [*visits.groupby("animal"), ("all", visits)]:
-        rows.append(
-            {
-                "animal": animal,
-                "reason": "every analyzed visit",
-                "n_visits": len(part),
-                "rewarded_share": float(part[OUTCOME].mean()),
-            }
-        )
-        for reason, group in part.groupby("qvals_missing_reason"):
-            rows.append(
-                {
-                    "animal": animal,
-                    "reason": reason,
-                    "n_visits": len(group),
-                    "rewarded_share": float(group[OUTCOME].mean()),
-                }
-            )
-    return rows
-
-
-def gate_tables(visits: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]:
-    """The gate in each parameterization (:data:`PRODUCTS`), as one table of
-    terms and one of pairs with a ``parameterization`` column."""
-    terms, pairs, counts = [], [], {}
-    for name, product in PRODUCTS.items():
-        result = collinearity_gate(
-            visits,
-            linear=[*LINEAR[:3], product, *LINEAR[3:]],
-            curves={c: model_curve_bases()[c] for c in CURVES},
-        )
-        terms.append(result.terms.assign(parameterization=name))
-        pairs.append(result.pairs.assign(parameterization=name))
-        counts[name] = result.counts
-    return (
-        pd.concat(terms, ignore_index=True),
-        pd.concat(pairs, ignore_index=True),
-        counts,
-    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:

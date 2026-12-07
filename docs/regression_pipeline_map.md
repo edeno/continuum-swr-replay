@@ -302,7 +302,7 @@ One class or two: do SWR-coupled and non-SWR non-local events differ by kind or 
 
 Where along the track event content sits: each time bin's arm and place on it.
 
-`event_place_mass`, `check_arm_orientation`, `arm_positions`, `distance_to_nearest_well`, `arm_lengths_cm`, `even_content`, `content_density_along_arms`, `leaf_and_trunk_profiles`, `log2_density_against_even`, `distance_from_animal_shares`, `content_place_shares`, `epoch_place_shares`, `place_share_intervals`, `place_share_statistics`, `event_place_shares`, `event_well_counts`, `well_count_shares`, `event_patch_counts`, `patch_count_shares`, `patch_content_shares`, `event_start_end`, `start_end_shares`, `remote_well_share_by_extent`, `zone_density_statistics`
+`sequence_bins_by_epoch`, `event_place_mass`, `check_arm_orientation`, `arm_positions`, `distance_to_nearest_well`, `arm_lengths_cm`, `even_content`, `content_density_along_arms`, `leaf_and_trunk_profiles`, `log2_density_against_even`, `distance_from_animal_shares`, `content_place_shares`, `epoch_place_shares`, `place_share_intervals`, `place_share_statistics`, `event_place_shares`, `event_well_counts`, `well_count_shares`, `event_patch_counts`, `patch_count_shares`, `patch_content_shares`, `event_start_end`, `start_end_shares`, `remote_well_share_by_extent`, `zone_density_statistics`
 
 ### `src/continuum_swr_replay/analysis/event_properties/content_place_rate.py`
 
@@ -860,7 +860,7 @@ Check that the held-out runs' stored folds are the fold rule's folds.
 
 Compare the interleaved search of the responses fitter with mgcv's ``bam``.
 
-`fixture_path`, `fit_interleaved`, `agreement`, `run_bam`, `main`
+`fixture_path`, `run_bam`, `main`
 
 ### `scripts/checks/compare_memoryless_to_reference.py`
 
@@ -884,7 +884,7 @@ Fit a real slice with the shared regression fitter, and compare it with a stored
 
 Compare the shared regression fitter with mgcv on small synthetic data sets.
 
-`fit_ours`, `agreement`, `run_mgcv`, `main`
+`run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_to_neurospatial.py`
 
@@ -932,7 +932,7 @@ Coverage of the animal-balanced interval under three ways to resample.
 
 Regenerate the canonical tables into a scratch root and diff two roots.
 
-`regen`, `frame_problems`, `diff`, `main`
+`regen`, `diff`, `main`
 
 ### `scripts/checks/time_regression_fitter.py`
 
@@ -1220,7 +1220,7 @@ On-disk format for the canonical analysis tables.
 
 Keyed table-to-table parity checks shared across the pipeline.
 
-`diff_table`, `compare_table_roots`
+`diff_table`, `TableParity`, `table_problems`, `compare_table_roots`
 
 ### `src/continuum_swr_replay/tables/versions.py`
 
@@ -1278,7 +1278,7 @@ Assess the stored fits of a rate series run: the held-out comparison and the goo
 
 The collinearity gate of the rate series' covariates, on the analyzed visits.
 
-`input_paths`, `output_paths`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
+`input_paths`, `output_paths`, `main`
 
 ### `scripts/replay_models/rate/fit_rate_series.py`
 
@@ -1310,11 +1310,23 @@ Where an event or a stop lies relative to the well visits.
 
 `window_visit_context`, `visit_context_of_samples`, `visit_intervals`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
 
+### `src/continuum_swr_replay/analysis/regression/validation/bam_comparison.py`
+
+The interleaved iteration's fit of the mgcv comparison's Poisson data sets, and its agreement with ``bam`` (``scripts/checks/compare_interleaved_to_bam.py`` runs mgcv and prints the agreement; ``tests/analysis/regression/test_interleaved.py`` and ``test_per_response.py`` compare with the stored fits).
+
+`fit_interleaved`, `agreement`
+
+### `src/continuum_swr_replay/analysis/regression/validation/gam_comparison.py`
+
+The shared fitter's fit of the mgcv comparison's data sets, and its agreement with ``gam`` (``scripts/checks/compare_regression_to_mgcv.py`` runs mgcv and prints the agreement; ``tests/analysis/regression/test_reml.py`` compares with the stored fits).
+
+`fit_ours`, `agreement`
+
 ### `src/continuum_swr_replay/analysis/regression/validation/mgcv_data_sets.py`
 
-The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
+The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`), and the shared fitter fits it on one design (:func:`smooth_design`).
 
-`find_rscript`, `stop_bins`, `bins_of`, `make_data`
+`find_rscript`, `stop_bins`, `bins_of`, `make_data`, `smooth_design`
 
 ### `src/continuum_swr_replay/analysis/regression/validation/reference_cases.py`
 
@@ -1632,7 +1644,7 @@ The measures of the rate series' validation, read from stored data sets.
 
 The collinearity gate of the rate series: the covariates alone, before a fit.
 
-`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
+`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 

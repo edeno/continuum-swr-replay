@@ -9,7 +9,7 @@ stop bootstrap -> qvals -> one replay shard per animal -> assemble. (The
 event-onset table, built beside the shards, and the ContFrag SWR and MUA tables,
 built last, went when their code was retired on 2026-12-05.) ``diff`` compares
 two roots table by table: values exactly on each table's row key
-(``tables.parity.diff_table`` with ``atol=0``), and also the column list and order, every dtype, the on-disk row order and the attrs. It
+(``tables.parity.compare_table_roots`` with ``atol=0``), and also the column list and order, every dtype, the on-disk row order and the attrs. It
 reports every missing, extra or differing table before failing.
 
 ``--sessions`` restricts ``regen`` to a few epochs. Every builder takes its
@@ -299,44 +299,6 @@ def _session_restriction(candidate: Path, reference: Path):
     return keep
 
 
-def frame_problems(
-    cand: pd.DataFrame, ref: pd.DataFrame, *, keys: list[str], label: str
-) -> list[str]:
-    """Every way `cand` differs from `ref`; empty when they are the same table.
-
-    ``tables.parity.diff_table`` compares values on the sorted row key. On top of
-    it this requires the same columns in the same order, the same dtype per
-    column, and the same rows in the same on-disk order, so a refactor that
-    turns an int column into float, reorders columns or rows, or casts to
-    category is a difference too.
-    """
-    from continuum_swr_replay.tables.parity import diff_table
-
-    problems = []
-    if list(cand.columns) != list(ref.columns):
-        problems.append(
-            f"column list/order differs: candidate {list(cand.columns)} "
-            f"vs reference {list(ref.columns)}"
-        )
-    dtypes = [
-        f"{c}: {cand[c].dtype} vs {ref[c].dtype}"
-        for c in cand.columns
-        if c in ref.columns and cand[c].dtype != ref[c].dtype
-    ]
-    if dtypes:
-        problems.append(f"dtype differs: {dtypes}")
-    try:
-        diff_table(cand, ref, keys=keys, label=label, atol=0.0)
-    except ValueError as error:
-        problems.append(str(error))
-    else:
-        cand_keys = cand[keys].reset_index(drop=True)
-        ref_keys = ref[keys].reset_index(drop=True)
-        if not cand_keys.astype(object).equals(ref_keys.astype(object)):
-            problems.append(f"row order differs on {keys}")
-    return problems
-
-
 def _root_files(root: Path) -> set[str]:
     """The table and reference files at the top of a root's table folder."""
     return {
@@ -354,46 +316,45 @@ def diff(candidate: Path, reference: Path, restrict: bool) -> int:
     set does not, and any table whose columns, dtypes, row order, values or
     attrs differ each count once.
     """
-    from continuum_swr_replay.paths import BASENAME_TO_TABLE, CANONICAL_TABLE_BASENAMES
-    from continuum_swr_replay.tables.covariate_registry import row_keys
-    from continuum_swr_replay.tables.io import read_table
+    from continuum_swr_replay.paths import CANONICAL_TABLE_BASENAMES
+    from continuum_swr_replay.tables.parity import compare_table_roots
 
-    keep = _session_restriction(candidate, reference) if restrict else (lambda f: f)
-    tables = [
-        (f"{RC}/{name}", BASENAME_TO_TABLE[name]) for name in CANONICAL_TABLE_BASENAMES
-    ]
-    expected = {f"{relative}.parquet" for relative, _ in tables} | set(REFERENCE_FILES)
+    keep = _session_restriction(candidate, reference) if restrict else None
+    expected = {f"{RC}/{name}.parquet" for name in CANONICAL_TABLE_BASENAMES} | set(
+        REFERENCE_FILES
+    )
     n_bad = 0
     for extra in sorted(_root_files(candidate) - expected):
         n_bad += 1
         print(f"EXTRA    {extra} (not a canonical table or reference)", flush=True)
-    for relative, table in tables:
-        try:
-            cand = read_table(candidate / relative)
-            ref_all = read_table(reference / relative)
-        except FileNotFoundError as error:
+    report = compare_table_roots(
+        candidate / RC,
+        reference / RC,
+        CANONICAL_TABLE_BASENAMES,
+        atol=0.0,
+        layout=True,
+        attrs=True,
+        restrict=keep,
+        label_prefix=f"{RC}/",
+        collect=True,
+    )
+    for name, result in report.items():
+        relative = f"{RC}/{name}"
+        if result.missing is not None:
             n_bad += 1
-            print(f"MISSING  {relative}: {error}", flush=True)
+            print(f"MISSING  {relative}: {result.missing}", flush=True)
             continue
-        ref = keep(ref_all).reset_index(drop=True)
-        problems = frame_problems(
-            cand, ref, keys=list(row_keys(table=table)), label=relative
-        )
-        if problems:
+        if result.problems:
             n_bad += 1
-            print(f"DIFFERS  {relative}: " + "; ".join(problems), flush=True)
+            print(f"DIFFERS  {relative}: " + "; ".join(result.problems), flush=True)
             continue
         # The attrs (schema stamp, SWR source, cohort sums) must match too; a
         # restricted reference's cohort sums are the full cohort's, so there
         # an attrs difference is shown, not counted.
-        moved = sorted(
-            k
-            for k in set(cand.attrs) | set(ref_all.attrs)
-            if cand.attrs.get(k) != ref_all.attrs.get(k)
-        )
+        moved = list(result.attrs_moved)
         n_bad += bool(moved) and not restrict
         attrs = f"attrs DIFFER {moved}" if moved else "attrs equal"
-        print(f"same     {relative} ({len(cand)} rows, {attrs})", flush=True)
+        print(f"same     {relative} ({result.n_rows} rows, {attrs})", flush=True)
     for relative in REFERENCE_FILES:
         if not ((candidate / relative).exists() and (reference / relative).exists()):
             n_bad += 1

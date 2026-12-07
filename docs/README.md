@@ -131,7 +131,7 @@ layer above:
    [design/regression_fitter.md](design/regression_fitter.md)), which knows nothing of the task and
    which any `analysis/` package may import; `regression/validation/` and
    `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
-   reference cases and its mgcv data sets, the memoryless detector's re-implementation of the published
+   reference cases, its mgcv data sets and its fits compared with mgcv's `gam` and `bam`, the memoryless detector's re-implementation of the published
    one; `replay_models/rate/validation/` and `replay_models/mpfc/validation/` are the same for the rate
    series' validation measures and the mPFC series' synthetic days): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
    and the tests do; `literature_survey.py` computes the

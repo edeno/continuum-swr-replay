@@ -30,15 +30,15 @@ from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
 )
-from scripts.checks.compare_regression_to_mgcv import (
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
     DATA_SETS,
-    FIXTURE_DIR,
     HI,
     LO,
     N_BASIS,
     SMOOTHS,
     make_data,
 )
+from scripts.checks.compare_regression_to_mgcv import FIXTURE_DIR
 
 from .conftest import draw_response, family_kernel
 

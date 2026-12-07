@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     place_share_intervals,
     place_share_statistics,
     remote_well_share_by_extent,
+    sequence_bins_by_epoch,
     start_end_shares,
     well_count_shares,
 )
@@ -629,3 +630,82 @@ def test_zone_density_is_the_zone_s_share_of_content_over_its_share_of_track():
     assert center.loc["swr", "ci_high"] == pytest.approx(1.0 + half, rel=0.1)
     with pytest.raises(ValueError, match="beyond 2"):
         zone_density_statistics(bins, 2, {"far": (("leaf", (2,)),)}, n_draws=10)
+
+
+# --- the runners' input: the sequence table's bins by epoch
+def _sequence_tables(tmp_path, sequence_events=(1, 2, 3)):
+    """An event table of three events in two epochs and a sequence table of
+    their time bins (two for event 1), with `sequence_events` the events the
+    sequence table holds."""
+    events = pd.DataFrame(
+        {
+            "animal": "j16",
+            "session_date": 20210706,
+            "epoch": ["02_r1", "02_r1", "04_r2"],
+            "event_id": pd.Series([1, 2, 3], dtype="uint64"),
+        }
+    )
+    bins = events.loc[events.index.repeat([2, 1, 1])].assign(time=[0.1, 0.2, 0.5, 0.9])
+    bins = bins[bins["event_id"].isin(sequence_events)]
+    event_table, sequence_table = tmp_path / "events.parquet", tmp_path / "seq.parquet"
+    events.to_parquet(event_table)
+    bins.to_parquet(sequence_table)
+    return event_table, sequence_table
+
+
+@pytest.fixture
+def stub_inputs(monkeypatch):
+    """The SWR source's reader as a plain read, and the epochs to measure as
+    every epoch held, or the requested ones, with a made-up decode digest."""
+    import continuum_swr_replay.analysis.event_properties.content_along_arms as mod
+
+    monkeypatch.setattr(
+        mod,
+        "read_swr_table",
+        lambda path, columns=None: pd.read_parquet(path, columns=columns),
+    )
+    calls = []
+
+    def epochs(held, source, requested=None):
+        calls.append((sorted(held), source, requested))
+        return [
+            (e, f"sha_{e}")
+            for e in sorted(set(held))
+            if not requested or e in requested
+        ]
+
+    monkeypatch.setattr(mod, "epochs_to_measure", epochs)
+    return calls
+
+
+def test_sequence_bins_by_epoch_gives_each_epoch_its_bins(tmp_path, stub_inputs):
+    event_table, sequence_table = _sequence_tables(tmp_path)
+    bins, jobs = sequence_bins_by_epoch(event_table, sequence_table)
+    assert len(bins) == 4
+    assert list(bins.columns) == [
+        "animal",
+        "session_date",
+        "epoch",
+        "event_id",
+        "time",
+        "epoch_id",
+    ]
+    assert [(e, sha) for e, sha, _ in jobs] == [
+        ("j1620210706_02_r1_HPC", "sha_j1620210706_02_r1_HPC"),
+        ("j1620210706_04_r2_HPC", "sha_j1620210706_04_r2_HPC"),
+    ]
+    assert jobs[0][2]["time"].tolist() == [0.1, 0.2, 0.5]
+    assert jobs[1][2]["event_id"].tolist() == [3]
+    assert stub_inputs[0][1:] == (str(sequence_table), None)
+    _, jobs = sequence_bins_by_epoch(
+        event_table, sequence_table, ["j1620210706_04_r2_HPC"]
+    )
+    assert [e for e, *_ in jobs] == ["j1620210706_04_r2_HPC"]
+
+
+def test_sequence_bins_by_epoch_refuses_events_the_tables_do_not_share(
+    tmp_path, stub_inputs
+):
+    event_table, sequence_table = _sequence_tables(tmp_path, sequence_events=(1, 2))
+    with pytest.raises(ValueError, match="not the event table's"):
+        sequence_bins_by_epoch(event_table, sequence_table)

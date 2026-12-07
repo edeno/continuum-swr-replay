@@ -95,10 +95,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         expected_added_columns=expected_added_columns,
         atol=args.atol,
     )
-    # Undeclared drift already raised inside diff_table (uncaught -> nonzero
+    # Undeclared drift already raised inside compare_table_roots (uncaught -> nonzero
     # exit). Anything left in the report is drift the caller explicitly allowed
     # via --expected-drift-columns, so it passes with an informational log.
-    declared = {name: cols for name, cols in report.items() if cols}
+    declared = {name: table.drift for name, table in report.items() if table.drift}
     if declared:
         logger.info("matches baseline except in declared drift column(s): %s", declared)
     elif expected_added_columns:

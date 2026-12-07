@@ -36,14 +36,16 @@ from continuum_swr_replay.analysis.regression.reml import (
     pooled_reml,
     reml_and_derivatives,
 )
-from scripts.checks.compare_regression_to_mgcv import (
-    DATA_SETS,
-    FIXTURE_DIR,
+from continuum_swr_replay.analysis.regression.validation.gam_comparison import (
     agreement,
     fit_ours,
+)
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    DATA_SETS,
     make_data,
     stop_bins,
 )
+from scripts.checks.compare_regression_to_mgcv import FIXTURE_DIR
 
 from .conftest import (
     draw_response,
