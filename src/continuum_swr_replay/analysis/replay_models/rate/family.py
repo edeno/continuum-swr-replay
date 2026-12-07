@@ -3,9 +3,10 @@ family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its
 own stages, which its scripts (``scripts/replay_models/rate/``) run.
 
 - the cohort stage (:func:`cohort_piece`): every kind's cohort rows of one
-  animal, the bins' rooms and the events' durations; with a simulated
-  response, made from events drawn on the real visits
-  (:func:`simulated_cohort_piece`), with the planted truth;
+  animal, the bins' rooms and the events' durations (``rate.io.save_cohort``);
+  with a simulated response, made from events drawn on the real visits
+  (:func:`simulated_cohort_piece`), with the planted truth and the drawn
+  events (:func:`save_drawn_events`, :func:`read_drawn_events`);
 - the fit (:func:`rate_fit`): one model's fit of one kind at one unit, with
   the animal's design cache (:func:`design_cohort`);
 - the readings of a stored fit (:func:`reading_tables`, the curve tables of
@@ -26,6 +27,7 @@ import pandas as pd
 from continuum_swr_replay.paths import rate_series_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
+from continuum_swr_replay.tables.io import read_table, write_table
 from continuum_swr_replay.tables.session_keys import unit_fields, unit_key
 
 from .. import observed_cells, series_readings
@@ -155,8 +157,7 @@ def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> lis
         settings=plan.visit_settings("animal"),
     )
     path = sp.truth_path(run_dir, piece.animal)
-    events_path = path.with_suffix(".events.pkl")
-    sp.write_pickle(events_path, events)
+    events_path = save_drawn_events(path.with_suffix(".events.parquet"), events)
     sp.record_output(events_path)
     rs.write_parquet(
         path, truth.assign(scenario=response.scenario, seed=response.seed), plan=plan
@@ -184,6 +185,37 @@ def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> lis
     ]
 
 
+#: The index level of :func:`save_drawn_events`' table that names each
+#: event's session (``animal/session_date/epoch``).
+SESSION_LEVEL = "session_key"
+
+
+def save_drawn_events(path: Path, events: Mapping[tuple, pd.DataFrame]) -> Path:
+    """Store the events a simulated cohort drew (session key -> table, each
+    with its counts in ``attrs``) as one parquet table: indexed by
+    :data:`SESSION_LEVEL` (``animal/session_date/epoch``) and each table's own
+    index, with each session's ``attrs`` in the table's ``attrs`` by that
+    name. Returns the file."""
+    table = pd.concat(
+        {"/".join(key): frame for key, frame in events.items()},
+        names=[SESSION_LEVEL],
+    )
+    table.attrs = {"/".join(key): dict(frame.attrs) for key, frame in events.items()}
+    return write_table(table, path)
+
+
+def read_drawn_events(path: Path) -> dict[tuple, pd.DataFrame]:
+    """The drawn events :func:`save_drawn_events` stored: session key ->
+    table, each with its ``attrs``, in the stored order."""
+    table = read_table(path)
+    out = {}
+    for name, frame in table.groupby(level=SESSION_LEVEL, sort=False):
+        events = frame.droplevel(SESSION_LEVEL)
+        events.attrs = dict(table.attrs[name])
+        out[tuple(str(name).split("/"))] = events
+    return out
+
+
 def write_cohorts(
     plan: rs.Plan,
     piece: sp.Piece,
@@ -207,17 +239,21 @@ def write_cohorts(
     }
     outputs = []
     for kind in plan.kinds:
-        stored = {"cohort": by_kind[kind]}
+        given: dict = {}
         if kind in rs.RATE_KINDS:
-            stored |= {
+            given = {
                 "rooms": rooms,
                 "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
             }
+
+        def write(path: Path, cohort: dict = by_kind[kind], given: dict = given):
+            return rate_io.save_cohort(path, cohort, **given)
+
         extra = {
             "n_sessions": len(by_kind[kind]),
             "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
         }
-        outputs.append(rs.write_cohort(plan, piece, run_dir, kind, stored, extra))
+        outputs.append(rs.write_cohort(plan, piece, run_dir, kind, write, extra))
     return outputs
 
 
@@ -318,7 +354,7 @@ def drop_table(
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     path = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
-    stored = sp.read_cohort(run_dir, piece.animal, piece.kind)
+    stored = rs.read_cohort(plan, run_dir, piece.animal, piece.kind)
     folder = Path(run_dir) / "readings" / piece.name
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
@@ -410,6 +446,8 @@ FAMILIES["rate"] = Family(
     plan_models=lambda: rate_models.ALL_MODELS,
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
+    load_checked_fit=rate_io.load_checked_fit,
+    read_cohort=rate_io.read_cohort,
     scripts=stage_scripts("rate"),
     compared_models=lambda: rsc.RATE.compared_models(),
     fit=rate_fit,

@@ -3,10 +3,17 @@
 A stored fit keeps its records, not its designs. A reader builds each unit's
 design again from the model, the settings and the cohort rows, with the
 curves' constraints read from the record (``design.build_design(...,
-stored_basis=record.basis)``), and runs :func:`check_rebuilt_design` before any
-reading. The check refuses a design that is not the one the fit was made
-with, in this order (``docs/design/2026-12-06-stored-fits-without-pickles.md``,
-"The check a reader runs"):
+stored_basis=record.basis)``), and checks it before any reading
+(``docs/design/2026-12-06-stored-fits-without-pickles.md``, "The check a
+reader runs"; the lead's decision of 2026-12-07, B: check where the matrix
+exists, not at every read). Two levels, one function each:
+
+- :func:`check_rebuilt_terms`, at a read: the comparisons that need no matrix
+  of the data's rows, the sessions in order and step 2 below, on the design
+  with its copies (``Design.for_sessions``).
+- :func:`check_rebuilt_design`, the full check, where the design's matrix is
+  built anyway (the checks and held-out stages, the verify step): steps 1 to
+  4, in this order.
 
 1. The fit's sessions, in order, then ``left_out`` and ``support``, found
    again on the rebuilt design without a fit (``sessions.replay_unit``),
@@ -16,9 +23,13 @@ with, in this order (``docs/design/2026-12-06-stored-fits-without-pickles.md``,
    record's exactly; the standardizations equal the record's, each SD and
    reference within a relative :data:`FLOAT_RTOL`.
 3. Each column's sum over the rows the fit kept (:func:`column_sums_of`) equals
-   the sum stored at the fit: exactly for a 0/1 column (the intercept, a
-   level, a 0/1 slope: :data:`EXACT_KINDS`), within a relative
-   :data:`FLOAT_RTOL` for any other.
+   the sum stored at the fit (``FitRecord.column_sums``): exactly for a 0/1
+   column (the intercept, a level, a 0/1 slope: :data:`EXACT_KINDS`), whose
+   sum is an integer; for any other within :data:`FLOAT_RTOL` times the
+   column's stored sum of absolute values (``sum_abs``), so that a column of
+   a curve whose sum is near zero by its constraint is compared at the scale
+   of its values, not of its sum. A column whose ``sum_abs`` is 0 must sum
+   to exactly 0.
 4. Given the constraints computed again on the pooled rows
    (``design.pooled_constraints``), a warning names each curve whose
    recomputed constraint spans another space than the stored one
@@ -45,7 +56,7 @@ from continuum_swr_replay.tables.session_keys import SessionKey
 from .design import Design, DesignCache
 from .likelihoods import Likelihood
 from .record import FitRecord
-from .sessions import UnitReplay, replay_unit
+from .sessions import UnitReplay, column_sums_of, replay_unit
 
 __all__ = [
     "EXACT_KINDS",
@@ -53,13 +64,15 @@ __all__ = [
     "SPAN_ATOL",
     "RebuiltDesignMismatch",
     "check_rebuilt_design",
+    "check_rebuilt_terms",
     "column_sums_of",
     "constraint_spans",
 ]
 
 #: The relative tolerance of a float compared across machines: a column's sum
-#: that is not integer-valued, an SD or a reference of a standardization (the
-#: lead's decision 3, 2026-12-06).
+#: that is not integer-valued (relative to the column's sum of absolute
+#: values), an SD or a reference of a standardization (the lead's decision 3,
+#: 2026-12-06).
 FLOAT_RTOL = 1e-9
 
 #: The design terms whose columns are 0/1, so that their sums are integers and
@@ -75,28 +88,6 @@ _ADVICE = "read it with the code of its commit (its provenance), or fit it again
 
 class RebuiltDesignMismatch(ValueError):
     """A rebuilt design is not the design a stored fit was made with."""
-
-
-def column_sums_of(coef_names: list[str] | tuple[str, ...], X: np.ndarray) -> dict:
-    """Each design column's sum over the rows a fit kept: what the fit stores
-    for :func:`check_rebuilt_design` to compare.
-
-    Parameters
-    ----------
-    coef_names : sequence of str, length p
-        The design's coefficient names (``Design.coef_names`` of the design
-        with its copies, as the record names them).
-    X : np.ndarray, shape (n_kept, p)
-        The design at the rows the fit kept (``UnitReplay.X``).
-
-    Returns
-    -------
-    dict of str to float
-        Coefficient name -> its column's sum, in column order.
-    """
-    if X.shape[1] != len(coef_names):
-        raise ValueError(f"{X.shape[1]} columns for {len(coef_names)} names")
-    return dict(zip(coef_names, np.sum(X, axis=0).tolist(), strict=True))
 
 
 def constraint_spans(
@@ -171,6 +162,104 @@ def _standardization_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
     )
 
 
+def _terms_difference(rebuilt: Design, record: FitRecord) -> str | None:
+    """Step 2 (module docstring) on the design with its copies: the first
+    value that differs, described; None when none does."""
+    names = list(rebuilt.coef_names)
+    if names != list(record.coef_names):
+        first = next(
+            (
+                j
+                for j, (a, b) in enumerate(zip(record.coef_names, names, strict=False))
+                if a != b
+            ),
+            min(len(names), len(record.coef_names)),
+        )
+        stored = record.coef_names[first] if first < len(record.coef_names) else None
+        again = names[first] if first < len(names) else None
+        return (
+            f"coefficient {first}: stored {stored!r}, rebuilt {again!r} "
+            f"({len(record.coef_names)} stored, {len(names)} rebuilt)"
+        )
+    for name, stored_entries, rebuilt_entries, equal in (
+        ("basis", record.basis, rebuilt.basis_record(), _basis_equal),
+        (
+            "standardization",
+            record.standardization,
+            rebuilt.standardization_record(),
+            _standardization_equal,
+        ),
+    ):
+        difference = _first_key_difference(stored_entries, rebuilt_entries, equal)
+        if difference is not None:
+            return f"{name} {difference}"
+    return None
+
+
+def _refusal(fit: str, record: FitRecord, what: str) -> RebuiltDesignMismatch:
+    where = f"{fit}, unit {'/'.join(record.unit_key) or '(all)'}"
+    return RebuiltDesignMismatch(
+        f"{where}: the design rebuilt from the cohort rows is not the stored "
+        f"fit's: {what}; {_ADVICE}"
+    )
+
+
+def _sessions_difference(
+    sessions: Mapping[SessionKey, pd.DataFrame], record: FitRecord
+) -> str | None:
+    keys = [tuple(k) for k in sessions]
+    if keys != [tuple(k) for k in record.session_keys]:
+        return (
+            f"its sessions {['/'.join(k) for k in keys]} are not the fit's "
+            f"{['/'.join(k) for k in record.session_keys]}"
+        )
+    return None
+
+
+def check_rebuilt_terms(
+    design: Design,
+    record: FitRecord,
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    *,
+    fit: str,
+) -> Design:
+    """Refuse, at a read, a rebuilt design whose terms are not the stored
+    fit's: the sessions in order, the coefficient names in order, each
+    curve's basis exactly, each standardization (module docstring, step 2).
+    No matrix of the rows is built: the support, the columns left out and
+    the column sums are compared by :func:`check_rebuilt_design` only.
+
+    Parameters
+    ----------
+    design : Design
+        The unit's rebuilt design, as its builder gives it.
+    record : FitRecord
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The rows the unit's fit read, rebuilt, by session (their keys only
+        are read).
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    Design
+        The design with its copies (``design.for_sessions``).
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        As :func:`check_rebuilt_design`, at the first value that differs.
+    """
+    difference = _sessions_difference(sessions, record)
+    if difference is not None:
+        raise _refusal(fit, record, difference)
+    copied = design.for_sessions(record.session_keys)
+    difference = _terms_difference(copied, record)
+    if difference is not None:
+        raise _refusal(fit, record, difference)
+    return copied
+
+
 def check_rebuilt_design(
     design: Design,
     record: FitRecord,
@@ -179,7 +268,6 @@ def check_rebuilt_design(
     *,
     response: str,
     unit: str,
-    column_sums: Mapping[str, float],
     fit: str,
     recomputed_constraints: Mapping[str, np.ndarray] | None = None,
     cache: DesignCache | None = None,
@@ -199,9 +287,6 @@ def check_rebuilt_design(
     lik : Likelihood
     response, unit : str
         The response and unit columns, as the fit read them.
-    column_sums : mapping of str to float
-        The sums stored at the fit (:func:`column_sums_of` of the fit's kept
-        design): coefficient name -> its column's sum.
     fit : str
         The stored fit's name in a refusal (its file, or model, kind and unit
         of the fit).
@@ -225,18 +310,12 @@ def check_rebuilt_design(
     where = f"{fit}, unit {'/'.join(record.unit_key) or '(all)'}"
 
     def refuse(what: str) -> RebuiltDesignMismatch:
-        return RebuiltDesignMismatch(
-            f"{where}: the design rebuilt from the cohort rows is not the stored "
-            f"fit's: {what}; {_ADVICE}"
-        )
+        return _refusal(fit, record, what)
 
     # 1. the sessions, the columns left out and the support
-    keys = [tuple(k) for k in sessions]
-    if keys != [tuple(k) for k in record.session_keys]:
-        raise refuse(
-            f"its sessions {['/'.join(k) for k in keys]} are not the fit's "
-            f"{['/'.join(k) for k in record.session_keys]}"
-        )
+    difference = _sessions_difference(sessions, record)
+    if difference is not None:
+        raise refuse(difference)
     replay = replay_unit(
         design, sessions, lik, record, response=response, unit=unit, cache=cache
     )
@@ -248,34 +327,10 @@ def check_rebuilt_design(
         if difference is not None:
             raise refuse(f"{name} {difference}")
     # 2. the coefficient names, the bases and the standardizations
+    difference = _terms_difference(replay.design, record)
+    if difference is not None:
+        raise refuse(difference)
     names = list(replay.design.coef_names)
-    if names != list(record.coef_names):
-        first = next(
-            (
-                j
-                for j, (a, b) in enumerate(zip(record.coef_names, names, strict=False))
-                if a != b
-            ),
-            min(len(names), len(record.coef_names)),
-        )
-        stored = record.coef_names[first] if first < len(record.coef_names) else None
-        rebuilt = names[first] if first < len(names) else None
-        raise refuse(
-            f"coefficient {first}: stored {stored!r}, rebuilt {rebuilt!r} "
-            f"({len(record.coef_names)} stored, {len(names)} rebuilt)"
-        )
-    for name, stored, rebuilt, equal in (
-        ("basis", record.basis, replay.design.basis_record(), _basis_equal),
-        (
-            "standardization",
-            record.standardization,
-            replay.design.standardization_record(),
-            _standardization_equal,
-        ),
-    ):
-        difference = _first_key_difference(stored, rebuilt, equal)
-        if difference is not None:
-            raise refuse(f"{name} {difference}")
     # 3. the column sums on the rows the fit kept
     sums = column_sums_of(names, replay.X)
     exact = {
@@ -284,12 +339,13 @@ def check_rebuilt_design(
         if term.kind in EXACT_KINDS
     }
 
-    def sum_equal(name: str, stored: float, rebuilt: float) -> bool:
+    def sum_equal(name: str, stored: Mapping, rebuilt: Mapping) -> bool:
+        a, b = float(stored["sum"]), float(rebuilt["sum"])
         if name in exact:
-            return float(stored) == float(rebuilt)
-        return _floats_close(stored, rebuilt)
+            return a == b
+        return abs(a - b) <= FLOAT_RTOL * float(stored["sum_abs"])
 
-    difference = _first_key_difference(column_sums, sums, sum_equal)
+    difference = _first_key_difference(record.column_sums, sums, sum_equal)
     if difference is not None:
         raise refuse(f"column sum {difference}")
     # 4. the span of each recomputed constraint, at most a warning

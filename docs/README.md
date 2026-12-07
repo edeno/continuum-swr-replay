@@ -78,7 +78,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [2026-11-12-paper-question-outline.md](design/2026-11-12-paper-question-outline.md) — proposed questions and subquestions of the paper.
   - [2026-11-24-unit-of-fit.md](design/2026-11-24-unit-of-fit.md) — the unit of the fit of the behavior models: one fit for each recording day and for each animal, a baseline for each session (design C), with the lead's decision and the simulation evidence.
   - [2026-12-05-joint-models-of-replay-and-leaving.md](design/2026-12-05-joint-models-of-replay-and-leaving.md) — a shared-frailty model of replay and leaving, a latent-state model of rate, content, leaving and choice, and models of the sequence of events' content (proposed, not implemented).
-  - [2026-12-06-stored-fits-without-pickles.md](design/2026-12-06-stored-fits-without-pickles.md) — the model series' cohorts and fits stored as parquet, netCDF and JSON in place of pickles, each design rebuilt and checked at reading (design approved on 2026-12-06, not implemented).
+  - [2026-12-06-stored-fits-without-pickles.md](design/2026-12-06-stored-fits-without-pickles.md) — the model series' cohorts and fits stored as parquet, netCDF and JSON in place of pickles, each design rebuilt and checked at reading (design approved on 2026-12-06; the rate and content series' part implemented, the mPFC series' not).
   - [regression_fitter.md](design/regression_fitter.md) — the shared regression fitter: its likelihoods, convergence and penalty rules, its cost, and its agreement with mgcv, neurospatial and the current fitters.
   - [replay_detection_comparison/](design/replay_detection_comparison/) — published detectors run on the same recordings; start at [overview.md](design/replay_detection_comparison/overview.md).
     - [01](design/replay_detection_comparison/01-yu-swr-detector.md) Yu SWR detector;
@@ -121,8 +121,8 @@ layer above:
    `intervals.py`, `columns.py` (`require_columns`), `session_cache.py` (the behavioral session
    cache: where it is, reading an entry, the record of what a run read),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
-   loops, and `stored_objects.py`, the one loader of the model series' stored pickles with its table of
-   moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
+   loops, and `stored_objects.py`, the one loader of the stored pickles of the mPFC series and of the
+   pinned draft runs, with its table of moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced
@@ -197,7 +197,7 @@ Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/` and `mpfc/` do not import each
 other, and the top-level modules (`series_form.py`, `series_readings.py`, `observed_cells.py`,
 `series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `series_io.py` (the
-store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step the three
+store of the rate and content series' cohorts and fits, without pickles), `visit_design.py`, `visit_cohort.py` (the cohort step the three
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), `stored_designs.py` (a stored fit's designs built again and checked, for the rate and content series), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
@@ -253,8 +253,8 @@ Three tiers:
    |---|---|---|
    | `models/`, `models_patch/`, `models_swr_{T,F}/`, `models_patch_swr_{T,F}/`, `models_dm/`, `models_swr_contrast/`, `models_leaf_*/`, `models_per_bin_rate/`, `models_per_event_swr_power/`, `models_convention/descriptive/`, `content_estimator_comparison/`, `event_source_comparison/`, `uncertainty_content/`, `stop_replay_summary.pkl`, `stage5b_*.pkl`, `stage6_*.pkl` | the runners of the retired model families ([history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md)) | their outputs, kept on disk and read by nothing supported |
    | `models_convention/checks/` | `scripts/replay_models/rate/check_visit_covariate_collinearity.py` | the collinearity gate of the rate series' covariates on the analyzed visits, per animal and for all, the product of the outcome and the value in the model's form and raw (`visit_covariate_gate_terms.parquet`, `visit_covariate_gate_pairs.parquet`, each with its `.provenance.json`); no event is read |
-   | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/`, `fits/` (each fit whole and its records), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
-   | `models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/fit_mpfc_series.py`, `read_mpfc_series.py`, `assess_mpfc_series.py` | one run of the mPFC series ([mpfc_series.md](mpfc_series.md#how-to-run)), in the rate series' run layout |
+   | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/` (each cohort a header `<animal>__<kind>.cohort.json` with its parts: `.rows.parquet`, the kind model's `.design_rows.parquet`, `.rooms.parquet`, `.arrays.nc`), `fits/` (each fit a header `<stem>.fit.json` with its parts: `.units.parquet`, `.records.jsonl`, `.arrays.nc`; no pickle, `series_io.py`), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
+   | `models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/fit_mpfc_series.py`, `read_mpfc_series.py`, `assess_mpfc_series.py` | one run of the mPFC series ([mpfc_series.md](mpfc_series.md#how-to-run)), in the rate series' run layout, its cohorts and fits still pickles (`<stem>.pkl`) |
 
    The series select the events and bins that start inside a well visit, no later
    than the cap on the time since its first poke-in (`cohort_selection.select_analyzed_events`,

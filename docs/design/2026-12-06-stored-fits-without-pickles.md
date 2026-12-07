@@ -1,6 +1,10 @@
-# Stored fits without pickles (design, not implemented)
+# Stored fits without pickles (design; rate and content implemented)
 
-Status: design (approved by the lead on 2026-12-06). Stage 1 (each unit's design built again with the stored constraints, and checked) is implemented; the stored format is not
+Status: design (approved by the lead on 2026-12-06). Stage 1 (each unit's
+design built again with the stored constraints, and checked) is implemented.
+Stage 2 (the store of the rate and content series, on branch
+`stored-format-stage2`, 2026-12-07) is implemented: see "Implemented in stage
+2" at the end of "What changes in code". The mPFC series' part is not.
 
 The rate, content and mPFC series store their cohorts and fits as pickles. The
 lead wants no pickles at the next refit, and asked whether parquet is a good
@@ -99,7 +103,7 @@ Store each kind of content in one open format. No file names a Python class.
 | | netCDF (`h5netcdf`) | `.npz` | parquet list columns |
 |---|---|---|---|
 | New dependency | none (`xarray`, `h5netcdf`, `netcdf4` are in `pyproject.toml`; the decodes use it: `decoding/results.py`) | none | none |
-| Names | named dimensions (`unit`, `cell`, `coef`, `coef_2`) and coordinates (the coefficient names) | array names only | column names only; a 3-D array becomes nested lists |
+| Names | named dimensions (`unit`, `cell`, `column`, `column_2`) and coordinates (the coefficient names) | array names only | column names only; a 3-D array becomes nested lists |
 | Partial read | one unit's or one cell's covariance, by chunk | one whole array | one column, whole |
 | Compression | per variable (zlib) | whole archive or none | per column |
 | Outside reader | xarray, h5py, R `ncdf4`, MATLAB `ncread` | numpy | any parquet reader, shape lost |
@@ -107,9 +111,14 @@ Store each kind of content in one open format. No file names a Python class.
 netCDF is the recommendation: it keeps names and shapes, it reads part of a
 large covariance, and an outside scientist opens it without this package.
 The rate and content fits are ragged: units have different numbers of
-coefficients. The file pads `coef` and `vcov` to the largest unit with NaN and
-stores `coef_name` as `(unit, coef)` with an empty name in the padding, and
-`n_coef` per unit. The reader checks the names against the record. The
+coefficients. The file pads `coef(unit, column)` and
+`vcov(unit, column, column_2)` to the largest unit with NaN and stores
+`coef_name` as `(unit, column)` with an empty name in the padding, and
+`n_coef` per unit. The reader checks the names against the record. No
+variable takes the name of a dimension: netCDF would store such a variable
+under an internal name (`_nc4_non_coord_coef`) and xarray would read it as a
+coordinate (the first names of this document, `coef(unit, coef)`, did so; corrected in
+stage 2). The
 mPFC counts are stored dense, uint8, compressed and chunked by unit:
 `counts(row, cell)` and `lead_in_counts(lead_in_row, cell)`. They are 1 %
 non-zero, so compression keeps them small; a long `(row, cell, count)` table is
@@ -127,7 +136,13 @@ fit first in the same piece, so the file is always there.
 
 **File layout.** The sidecars stay beside a stem, as `.records.jsonl` and
 `.provenance.json` are today, so that `series_pieces._owned_files` and
-`remove_outputs` keep one rule. The header file is the piece's recorded output
+`remove_outputs` keep one rule. The provenance sidecar of a header
+`<stem>.fit.json` is `<stem>.fit.provenance.json`, not `<stem>.provenance.json`:
+every output of every series, a header, a table or an mPFC pickle, takes its
+sidecar from the one rule `fit_provenance_path(output)` (the output's name
+less its last suffix, then `.provenance.json`), which the writers, the
+staleness readers, `_owned_files` and `remove_outputs` share; a special name
+for headers would be a second rule. The header file is the piece's recorded output
 (`record_output`, `require_source`). It holds the sha256 of each other part,
 and the reader checks them.
 
@@ -139,21 +154,21 @@ models_rate_series/<run>/
 │   ├── chimi__swr.rooms.parquet
 │   ├── chimi__swr.arrays.nc            # durations(session, event)
 │   ├── chimi__kind.design_rows.parquet # the rate rows again (the simple form)
-│   └── chimi__swr.provenance.json
+│   └── chimi__swr.cohort.provenance.json
 └── fits/
     ├── chimi__swr__B1__animal.fit.json      # format, family and digest, model entry, kind,
-    │                                        # settings, design checks, file digests
+    │                                        # settings, file digests
     ├── chimi__swr__B1__animal.units.parquet # one row per unit: scalar record fields
     ├── chimi__swr__B1__animal.records.jsonl # nested record fields, no coef or vcov
-    ├── chimi__swr__B1__animal.arrays.nc     # coef(unit, coef), vcov(unit, coef, coef_2), coef_name
-    ├── chimi__swr__B1__animal.provenance.json
+    ├── chimi__swr__B1__animal.arrays.nc     # coef(unit, column), vcov(unit, column, column_2), coef_name
+    ├── chimi__swr__B1__animal.fit.provenance.json
     └── chimi__swr__B1__day.fit.json         # names chimi__swr__B1__animal.fit.json and its sha256
 ```
 
 An mPFC fit has the same parts, and more per unit than the arrays
 (`mpfc/fit.py:DayFit`, `DaySearch`):
 
-- `arrays.nc`: `beta(cell, coef)`, `covariance(cell, coef, coef_2)`,
+- `arrays.nc`: `beta(cell, column)`, `covariance(cell, column, column_2)`,
   `rho(cell, block)`, `edf`, `at_boundary`, `in_null_space`, `n_iter`,
   `newton_decrement`, `n_spikes`, the search's per-cell arrays (`converged`,
   `n_steps`, `n_evaluations`, `n_iterations`), and the design's transforms
@@ -240,7 +255,8 @@ series), before any reading. Each step refuses on a mismatch, except step 4:
    names and the own basis's knots.
 3. The design's column sums match sums stored at the fit: exactly for every
    integer-valued sum (counts, 0/1 columns, each kernel's event counts,
-   `kernel_counts`), within a relative 1e-9 for float sums. For a rate or
+   `kernel_counts`), for float sums within 1e-9 times the column's sum of
+   absolute values (stage 2; see "Implemented in stage 2"). For a rate or
    content unit, the sums are over the unit's fitted rows. For the mPFC
    series the rows are the day's, shared by its cells, and a cell leaves out
    the epochs where it is silent. So the shared columns' sums are checked once
@@ -249,6 +265,28 @@ series), before any reading. Each step refuses on a mismatch, except step 4:
 4. At most a warning: the recomputed transform spans the same space as the
    stored one. It shows that the rows give the same constraint, but the
    reading does not depend on it.
+
+**Two levels, where the matrix exists (the lead's decision of 2026-12-07,
+B).** Steps 1 and 3 need the matrix of the rows the fit kept, with the
+session copies; step 2 does not. So the check runs at two levels, each owned
+by one function, and a caller chooses the level by the function it calls (no
+flag turns a check off):
+
+- A read (the `read` stage, the figures' readers: `rate.io.load_fit`,
+  `content.family.load_content_fit`) rebuilds each unit's design with the
+  stored transforms and runs the comparisons that need no matrix:
+  the sessions in order, the coefficient names in order, each curve's knots,
+  degree, range and constraint, the standardizations, the terms the unit
+  step left out and its constants (`stored_designs.rebuilt_designs`,
+  `regression/stored_design.py:check_rebuilt_terms`).
+- The full check, steps 1 to 3 as well, runs where the matrix is built
+  anyway, before any use of the design there: the `checks` stage and the
+  held-out stage's full-data fits (`rate.io.load_checked_fit`,
+  `content.family.load_checked_content_fit`; `stored_designs.checked_designs`,
+  `check_rebuilt_design`), and the verify step of a finished run
+  (`scripts/replay_models/verify_series_fits.py`,
+  `series_runner.verify_fits`), which records per fit that it passed in
+  `<run>/verified_fits.json`. A refusal has the same wording at both levels.
 
 On a refusal the reader names the fit, the unit and the first value that
 differs, and says "read it with the code of its commit (its provenance), or
@@ -348,6 +386,71 @@ with `tests/runs/data/stored_addresses.json`,
 test that no module of the series writes or reads a pickle), and
 `tests/analysis/replay_models/rate/test_io.py`.
 
+**Implemented in stage 2 (2026-12-07).** The rate and content series store
+no pickle; there is one writer and one reader of each, and no second reader
+of the pickles beside them.
+
+- `regression/record.py`: `FitRecord.column_sums`, each column's `sum` and
+  `sum_abs` (the sum of its absolute values) over the rows the fit kept,
+  written by the fit (`sessions.column_sums_of`, in `sessions._record`; the
+  coefficients of a fit are unchanged, shown on the simulated rate and content
+  fits). `regression/stored_design.py` reads them from the record. A 0/1
+  column's sum is compared exactly; another column's within `1e-9 * sum_abs`
+  (not a relative 1e-9 of the sum: a curve's column sums are near zero by
+  its constraint, so a tolerance relative to the sum means nothing there); a
+  column whose `sum_abs` is 0 must sum to exactly its stored value.
+- `analysis/replay_models/series_io.py`: `save_cohort`, `load_cohort`
+  (`StoredCohort`: tables by session, ragged float64 arrays by session,
+  JSON fields; `COHORT_FORMAT` 1), `save_fit`, `read_fit`, `load_fit`
+  (`FIT_FORMAT` 3), every part checked by its sha256 before it is read. Every
+  JSON part (the headers, the cohort's fields, `records.jsonl`) is standard
+  JSON: a float that is not finite is written as the string `"NaN"`,
+  `"Infinity"` or `"-Infinity"` (`series_io.NON_FINITE`, as the regression
+  references write it) and read back as that float, so a record reads back
+  equal; a field holding one of those three strings as a string is refused
+  at writing, so the strings are not ambiguous. An outside reader maps the
+  three strings to floats.
+  A day fit's header names its animal fit (file and sha256); `save_fit`
+  refuses a day fit whose animal fit is not stored first, and the `fit`
+  stage of a plan without the animal unit stores the animal fit the day fit
+  made. The provenance sidecar is `<stem>.fit.provenance.json`
+  (`fit_provenance_path` of the header; "File layout" says why).
+- `stored_designs.rebuilt_designs` (a read) and
+  `stored_designs.checked_designs` (the full check): every unit of a stored
+  fit rebuilt and checked at one of the two levels ("Two levels, where the
+  matrix exists"); `rate/io.py:load_fit` and `load_checked_fit`,
+  `content/family.py:load_content_fit` and `load_checked_content_fit`
+  (each `(path, cohort)`) read a fit only these ways. `Family.load_fit`
+  and `Family.load_checked_fit` take the cohort; `Family.read_cohort` is new
+  (`rate.io.read_cohort`, `content.family.read_content_cohort`), and the
+  cache of the last cohort read moved from `series_pieces` to
+  `series_runner.read_cohort`.
+- `runs/series_pieces.py`: `cohort_path` and `fit_path` name the headers
+  (`.cohort.json`, `.fit.json`), `part_path` and `animal_fit_path`;
+  `_owned_files` removes a header's provenance sidecar and every file
+  its `parts` names (a family's part names are not listed in advance; a cohort
+  header lists its tables and arrays under `parts` too). `write_pickle` and
+  `records_path` stay until the mPFC store (branch `mpfc-stored-format`) is
+  merged, after which nothing uses them.
+- `visit_cohort.py`: `cohort_rows_tables`, `cohort_rows_from_tables`.
+- `rate/io.py:_qualified` reads a function's module and name as the code
+  defines them now, not its stored address: the `rate` family's digest
+  changed once (`event kind`'s did not), pinned in
+  `tests/analysis/replay_models/rate/test_io.py`.
+- `rate/family.py`: the drawn events of a simulated run are
+  `truth/<animal>.events.parquet`. `tables/io.py:read_table` reads a column
+  of an arrow type (the history lags' lists) back as that type.
+- `visualization/covariate_stretch.py` reads the new cohort.
+- Tests: `tests/analysis/replay_models/test_series_store.py` (the round
+  trip, the rotated constraint, the refusals) and
+  `tests/repository/test_rate_and_content_series_store_no_pickle.py`.
+
+The pinned draft runs are pickles and are not readable by this code; they
+are replaced at the refit (Migration). `runs/stored_objects.py`,
+`scripts/checks/list_stored_classes.py`, the stored-address test and
+`tests/repository/test_stored_objects_read_by_the_loader.py` stay for the
+mPFC series and the pinned runs.
+
 Not in scope: the decodes' `data_over_time` pickles, which
 `mpfc/family.py` and `visualization/covariate_stretch.py` read with
 `pd.read_pickle`, and the environment pickles.
@@ -434,3 +537,17 @@ The lead answered the five questions this proposal asked.
    and are replaced at the refit.
 
 Still open, and not decided: whether the mPFC covariance is stored in float32.
+
+## The lead's decision (2026-12-07)
+
+B: "check where the matrix exists, not at every read" (06:34). The full
+check at every read cost, on wilbur's largest rate fit
+(`swr__joint_value-smooth__day`, 1.47 million rows, 264 coefficients),
+37 s and 10.7 GB to read one fit, about 11 s and 5 GB of it to build the
+design and 9 s and 4 GB more to build the matrix with the session copies
+for the support, left-out and column-sum comparisons; 1,934 s for wilbur's
+112 rate fits. The pinned rate run's `read` stage took 0.65 h summed over
+560 pieces, at most 2.0 GB a process, with pickles. A read now checks what
+needs no matrix ("Two levels, where the matrix exists"); the full check runs
+in the checks and held-out stages and in the verify step. Not chosen: a read
+that builds no design from the rows at all (option C).

@@ -188,6 +188,7 @@ __all__ = [
     "UnitFitRefused",
     "UnitNotFitted",
     "UnitReplay",
+    "column_sums_of",
     "fit_sessions",
     "fit_units",
     "held_from",
@@ -962,6 +963,37 @@ def _session_copies(
     ]
 
 
+def column_sums_of(
+    coef_names: list[str] | tuple[str, ...], X: np.ndarray
+) -> dict[str, dict[str, float]]:
+    """Each design column's sum, and the sum of its absolute values, over the
+    rows a fit kept: what a fit's record stores (``FitRecord.column_sums``)
+    for ``stored_design.check_rebuilt_design`` to compare.
+
+    Parameters
+    ----------
+    coef_names : sequence of str, length p
+        The design's coefficient names (``Design.coef_names`` of the design
+        with its copies, as the record names them).
+    X : np.ndarray, shape (n_kept, p)
+        The design at the rows the fit kept.
+
+    Returns
+    -------
+    dict of str to dict
+        Coefficient name -> ``{"sum": float, "sum_abs": float}``, in column
+        order.
+    """
+    if X.shape[1] != len(coef_names):
+        raise ValueError(f"{X.shape[1]} columns for {len(coef_names)} names")
+    sums = np.sum(X, axis=0).tolist()
+    absolute = np.sum(np.abs(X), axis=0).tolist()
+    return {
+        name: {"sum": total, "sum_abs": size}
+        for name, total, size in zip(coef_names, sums, absolute, strict=True)
+    }
+
+
 def _record(
     session: _Session,
     identity: _Identity,
@@ -972,6 +1004,7 @@ def _record(
     or, with no ``refit``, of a fit that was not tried."""
     design = session.design
     kept = session.kept
+    column_sums = column_sums_of(design.coef_names, session._kept_design(kept))
     session.X = session.X_kept = None  # the record reads the fit's own design
     p = len(design.coef_names)
     beta, vcov = np.full(p, np.nan), np.full((p, p), np.nan)  # no fit tried
@@ -1035,6 +1068,7 @@ def _record(
         no_fit=no_fit,
         fit_by=identity.fit_by,
         sessions=session.session_entries(),
+        column_sums=column_sums,
     )
 
 

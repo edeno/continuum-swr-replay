@@ -76,6 +76,20 @@ def test_object_bool_column_keeps_object_dtype(tmp_path):
     assert loaded["at_well"].eq(True).tolist() == df["at_well"].eq(True).tolist()
 
 
+def test_a_column_of_an_arrow_type_reads_back_as_that_type(tmp_path):
+    """A column of lists (``pd.ArrowDtype``, as the history lags of the
+    series' cohort rows) reads back as lists, not refused by arrow's pandas
+    metadata; the other columns as before."""
+    import pyarrow as pa
+
+    lists = pd.Series(pd.arrays.ArrowExtensionArray(pa.array([[], [0.5, 1.0], [2.0]])))
+    frame = pd.DataFrame({"x": [1.0, 2.0, 3.0], "lags": lists})
+    path = write_table(frame, tmp_path / "lists")
+    back = read_table(path)
+    assert isinstance(back["lags"].dtype, pd.ArrowDtype)
+    pd.testing.assert_frame_equal(back, frame, check_exact=True)
+
+
 def test_non_default_index_is_preserved(tmp_path):
     """Some callers index by ``stop_id``; a dropped index would misalign joins."""
     df = _mixed_frame().set_index("string")
