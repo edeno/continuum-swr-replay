@@ -23,6 +23,11 @@ Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
   cells (a peri-event histogram).
 - :func:`fitted_lag_rate`: the model's smooth rate around a kind's events, a
   baseline times the kernel's rate change.
+- :func:`make_example`: one cell as panel a draws it (:class:`Example`), of
+  the two kinds (:data:`EVENT_SETS`, :data:`KERNELS`) or of the three with
+  the SWRs without a non-local event (:data:`RIPPLE_SETS`,
+  :data:`RIPPLE_KERNELS`); :func:`kinds_reaching_by_epoch`: each kind's
+  events reaching a row of a day, per epoch.
 
 Nothing here is fitted.
 """
@@ -39,6 +44,7 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import summaries as mss
 from continuum_swr_replay.analysis.replay_models.mpfc.checks import (
     OUT_OF_REACH,
 )
@@ -46,14 +52,24 @@ from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 __all__ = [
+    "DIFFERENCE",
+    "EVENT_SETS",
+    "HISTOGRAM_CELLS",
+    "KERNELS",
     "OUT_OF_REACH",
+    "RIPPLE_KERNELS",
+    "RIPPLE_ONLY",
+    "RIPPLE_SETS",
     "EventRaster",
+    "Example",
     "cell_fit_slices",
     "event_raster",
     "events_reaching_by_epoch",
     "fitted_lag_rate",
     "joined_lag_rates",
+    "kinds_reaching_by_epoch",
     "lag_rates",
+    "make_example",
     "rows_in_cell_fit",
     "silent_epochs",
 ]
@@ -417,3 +433,104 @@ def joined_lag_rates(rates: pd.DataFrame, n: int) -> pd.DataFrame:
     with np.errstate(invalid="ignore", divide="ignore"):
         hz = np.where(seconds > 0, joined["observed"] / seconds, np.nan)
     return joined.assign(observed_hz=hz).reset_index(drop=True)
+
+
+# --- Figure 7's examples ---------------------------------------------------------------
+
+#: The SWRs without a non-local event (``E_lfp_only``): their name among the
+#: kinds Figure 7 draws.
+RIPPLE_ONLY = "SWR without a non-local event"
+#: Each kind's kernel term, and the kinds' difference (``summaries``' terms).
+KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
+DIFFERENCE = mss.KIND_DIFFERENCE
+#: Each kind's event set.
+EVENT_SETS = {"No SWR": "E_noswr", "SWR": "E_swr"}
+#: The three kinds of the ripple-only examples (model ``joint``): each one's
+#: event set and kernel.
+RIPPLE_SETS = {**EVENT_SETS, RIPPLE_ONLY: "E_lfp_only"}
+RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: mss.LFP_ONLY_KERNEL}
+#: Lag cells of the checks (10 ms) joined into one bin of panel a's
+#: histogram: 20 ms bins (at 10 ms the low-rate cells' bins hold 0 to 3
+#: spikes and swing widely).
+HISTOGRAM_CELLS = 2
+
+
+@dataclass
+class Example:
+    """One cell as panel a draws it."""
+
+    animal: str
+    session_date: str
+    cell_id: int
+    pattern: str
+    n_spikes: int
+    rasters: dict[str, EventRaster]
+    observed: dict[str, pd.DataFrame]
+    rates: dict[str, pd.DataFrame]
+    curves: dict[str, pd.DataFrame]
+
+
+def kinds_reaching_by_epoch(day: mpfc_design.PreparedDay) -> dict[str, pd.Series]:
+    """Each kind's events that reach a row of the day, per epoch
+    (``event_rasters.events_reaching_by_epoch``)."""
+    return {
+        kind: events_reaching_by_epoch(day.rows, day.events[s], day.slices)
+        for kind, s in RIPPLE_SETS.items()
+    }
+
+
+def make_example(
+    day: mpfc_design.PreparedDay,
+    row: pd.Series,
+    summaries: Mapping[str, pd.DataFrame],
+    residuals: pd.DataFrame,
+    ripple: bool = False,
+) -> Example:
+    """One cell's rasters, rates and kernels (:class:`Example`): of the two
+    kinds and ``Q-kinds``, or with ``ripple`` of the three kinds and
+    ``joint`` (its cells, kernels and checks), one model for every row."""
+    cell = int(row["cell_id"])
+    sets = RIPPLE_SETS if ripple else EVENT_SETS
+    kernels = RIPPLE_KERNELS if ripple else KERNELS
+    cells = summaries["joint_cells" if ripple else "cells"]
+    info = cells[
+        (cells["animal"] == row["animal"])
+        & (cells["session_date"] == row["session_date"])
+        & (cells["cell_id"] == cell)
+    ].iloc[0]
+    silent = silent_epochs(info["silent_epochs"])
+    if silent:
+        keep = rows_in_cell_fit(day.rows, silent)
+        rows, counts = day.rows.loc[keep], np.asarray(day.counts)[keep, cell]
+    else:  # every row of the day: no copy
+        rows, counts = day.rows, np.asarray(day.counts)[:, cell]
+    slices = cell_fit_slices(day.slices, silent)
+    curves = summaries["joint_kernel_curves" if ripple else "kernel_curves"]
+    mine = curves[
+        (curves["animal"] == row["animal"])
+        & (curves["session_date"] == row["session_date"])
+        & (curves["cell_id"] == cell)
+    ]
+    cell_residuals = residuals[residuals["cell_id"] == cell]
+    return Example(
+        animal=row["animal"],
+        session_date=row["session_date"],
+        cell_id=cell,
+        pattern=row["pattern"],
+        n_spikes=int(info["n_spikes"]),
+        rasters={
+            kind: event_raster(rows, counts, day.events[s], slices=slices)
+            for kind, s in sets.items()
+        },
+        observed={
+            kind: joined_lag_rates(lag_rates(cell_residuals, s), HISTOGRAM_CELLS)
+            for kind, s in sets.items()
+        },
+        rates={
+            kind: fitted_lag_rate(
+                lag_rates(cell_residuals, s), mine[mine["term"] == kernels[kind]]
+            )
+            for kind, s in sets.items()
+        },
+        curves={kind: mine[mine["term"] == t] for kind, t in kernels.items()},
+    )

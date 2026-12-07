@@ -177,7 +177,7 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
         )
         for kind in msp.KINDS
     }
-    observed = {k: er.joined_lag_rates(cells, fig6.HISTOGRAM_CELLS) for k in msp.KINDS}
+    observed = {k: er.joined_lag_rates(cells, er.HISTOGRAM_CELLS) for k in msp.KINDS}
     rates = {k: er.fitted_lag_rate(cells, curves[k]) for k in msp.KINDS}
     return fig6.Example(
         "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves

@@ -58,6 +58,7 @@ __all__ = [
     "FIT_FORMAT",
     "HELDOUT_BASE",
     "HELDOUT_TABLES",
+    "KERNEL_TABLES",
     "READING_OF",
     "UNITS_BELOW_RATE",
     "cell_rates_hz",
@@ -74,6 +75,7 @@ __all__ = [
     "plain_summary_tables",
     "population_truth",
     "reading_tables",
+    "responding_cells_of",
     "response_truth",
     "save_day_fit",
     "stored_fit",
@@ -108,6 +110,20 @@ READING_OF: dict[str, str] = {
     "clock_curves": "clock",
     "simple_values": "simple",
 }
+
+#: The kernel tables whose cells' responses are called (:func:`responding_cells_of`).
+KERNEL_TABLES: tuple[str, ...] = ("kernel_curves", "kernel_difference_curves")
+
+
+def responding_cells_of(
+    tables: Mapping[str, pd.DataFrame], names: Sequence[str] = KERNEL_TABLES
+) -> pd.DataFrame:
+    """``summaries.responding_cells`` of each table ``names`` of ``tables``, in
+    one table (the summary's ``responding_cells``, :func:`summary_tables`;
+    Figure 7's response calls)."""
+    return pd.concat(
+        [mss.responding_cells(tables[n]) for n in names], ignore_index=True
+    )
 
 
 # --- The cells of a run ------------------------------------------------------------
@@ -645,14 +661,9 @@ def summary_tables(
                 ),
                 mss.curves_over_animals,
             )
-    kernels = [n for n in ("kernel_curves", "kernel_difference_curves") if present(n)]
+    kernels = [n for n in KERNEL_TABLES if present(n)]
     if kernels:
-        attempt(
-            "responding_cells",
-            lambda: pd.concat(
-                [mss.responding_cells(tables[n]) for n in kernels], ignore_index=True
-            ),
-        )
+        attempt("responding_cells", lambda: responding_cells_of(tables, kernels))
     if "responding_cells" in out:
         responding = out["responding_cells"]
         reduce(

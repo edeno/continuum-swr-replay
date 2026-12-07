@@ -73,6 +73,14 @@ that show strong effect, not too low of firing on average";
    columns from them is the cut widened, one unit at a time
    (:func:`strong_examples`).
 
+Figure 7's script calls :func:`select_examples` on the tables it reads
+(``day_reader.read_days``): the units' tables of the three rules
+(:func:`example_table`, :func:`ripple_table`, :func:`strong_table`), the
+candidates of each and the figure's seven columns, in an
+:class:`ExampleSelection` that says which units to read
+(:meth:`ExampleSelection.wanted`), puts the examples read in the gallery's and
+the figure's order and writes its part of the figure's record.
+
 The order of the images (:func:`image_order`): the cells with a positive SWR
 peak first, then those with a negative one, each by the lag of its SWR peak.
 The No SWR image takes the same order, so the SWR image's diagonal is made by
@@ -81,12 +89,24 @@ the ordering, and the No SWR image in that order is the comparison.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
+
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.columns import require_columns
 
+from . import event_rasters as er
+from . import summaries as mss
+from .event_rasters import DIFFERENCE, KERNELS, RIPPLE_KERNELS, RIPPLE_ONLY
+
 __all__ = [
+    "ALL_PATTERNS",
+    "KEY",
+    "PER_PATTERN",
+    "STRONG_PER_GROUP",
+    "ExampleSelection",
     "MIN_EVENTS",
     "MIN_RATE_HZ",
     "MIN_STRONG_EVENTS",
@@ -97,15 +117,21 @@ __all__ = [
     "PATTERNS",
     "SIMILAR_RATIO",
     "candidates",
+    "cell_event_counts",
     "cell_patterns",
+    "example_table",
     "image_order",
     "ripple_candidates",
     "ripple_pattern_counts",
+    "pattern_order",
     "ripple_patterns",
+    "ripple_table",
     "response_strength",
+    "select_examples",
     "strong_columns",
     "strong_eligibility",
     "strong_groups",
+    "strong_table",
 ]
 
 #: The fewest spikes on the rows of a cell's fit for an example.
@@ -138,7 +164,9 @@ PATTERNS = (
 )
 
 _RESPONDS = ("above", "below", "both")
-_KEY = ["animal", "session_date", "cell_id"]
+#: A unit's key in the summary tables.
+KEY = ["animal", "session_date", "cell_id"]
+_KEY = KEY
 _COLUMNS = [
     *_KEY,
     "n_spikes",
@@ -588,3 +616,360 @@ def strong_examples(
             break
         cut += 1
     return ranked[ranked["rank"] <= per_group].reset_index(drop=True), columns
+
+
+# --- Figure 7's tables of units ---------------------------------------------------------
+
+#: Candidates per pattern in the gallery, and per group of the figure's
+#: strongest examples (pages of :data:`PER_PATTERN`).
+PER_PATTERN, STRONG_PER_GROUP = 5, 10
+#: Every pattern of the gallery, in its pages' order: the strongest units'
+#: groups, the patterns, the ripple-only patterns.
+ALL_PATTERNS = (
+    *(f"strongest: {g}" for g in STRONG_GROUPS),
+    *PATTERNS,
+    *RIPPLE_PATTERNS,
+)
+
+
+def pattern_order(column: pd.Series) -> pd.Series:
+    if column.name == "pattern":
+        return column.map({p: k for k, p in enumerate(ALL_PATTERNS)})
+    return column
+
+
+def cell_event_counts(
+    by_epoch: Mapping[str, pd.Series], cells: pd.DataFrame
+) -> pd.DataFrame:
+    """Each cell's events of each kind that reach a row of its fit: the
+    events reaching a row per epoch (``event_rasters.kinds_reaching_by_epoch``), summed over
+    the epochs the cell is not silent in."""
+    out = []
+    for _, cell in cells.iterrows():
+        silent = set(er.silent_epochs(cell["silent_epochs"]))
+        counts = {
+            kind: int(sum(n for epoch, n in series.items() if epoch not in silent))
+            for kind, series in by_epoch.items()
+        }
+        out.append(
+            {
+                "cell_id": int(cell["cell_id"]),
+                "n_events_swr": counts["SWR"],
+                "n_events_noswr": counts["No SWR"],
+                "n_events_lfp_only": counts[RIPPLE_ONLY],
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def _by_term(table: pd.DataFrame, value: str, **pivot: object) -> pd.DataFrame:
+    """``table``'s ``value`` with a column per term, a row per unit
+    (``pivot_table`` with ``pivot``)."""
+    return table.pivot_table(index=KEY, columns="term", values=value, **pivot)
+
+
+def _with_terms(
+    table: pd.DataFrame, wide: pd.DataFrame, names: Mapping[str, str]
+) -> pd.DataFrame:
+    """``table`` with the terms ``names`` of ``wide`` (:func:`_by_term`), each
+    renamed (term -> column), joined on the unit (a unit without one: NaN)."""
+    columns = wide[list(names)].rename(columns=names).reset_index()
+    return table.merge(columns, on=KEY, how="left")
+
+
+def _fit_kept(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` with ``fit_kept`` (its ``why_no_value`` empty) in place of
+    ``why_no_value``."""
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
+    )
+
+
+def example_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell of the days with checks, in ``example_cells``' columns."""
+    peaks = _by_term(summaries["peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
+    )
+    table = _with_terms(
+        table, peaks, {KERNELS["SWR"]: "peak_swr", KERNELS["No SWR"]: "peak_noswr"}
+    )
+    table = _with_terms(
+        table,
+        wide,
+        {
+            KERNELS["SWR"]: "call_swr",
+            KERNELS["No SWR"]: "call_noswr",
+            DIFFERENCE: "call_difference",
+        },
+    )
+    return _fit_kept(table)
+
+
+def ripple_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell, in ``example_cells.ripple_patterns``' columns, from
+    the ``joint`` fits."""
+    names = {"No SWR": "noswr", "SWR": "swr", RIPPLE_ONLY: "lfp_only"}
+    peaks = _by_term(summaries["joint_peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["joint_cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
+    )
+    for kind, term in RIPPLE_KERNELS.items():
+        table = _with_terms(table, peaks, {term: f"peak_{names[kind]}"})
+        table = _with_terms(table, wide, {term: f"call_{names[kind]}"})
+    called = [c for c in table if c.startswith("call_")]
+    table[called] = table[called].fillna("")
+    return _fit_kept(table)
+
+
+def strong_table(
+    summaries: Mapping[str, pd.DataFrame],
+    event_counts: pd.DataFrame,
+    rates: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per unit in ``example_cells.strong_eligibility``' columns, from
+    the ``Q-kinds`` fits: the mean rate over the rows of its fit (the checks'
+    spikes over seconds), its events of each kind, each kernel's strength and
+    sign (``example_cells.response_strength`` of the stored kernel curves)."""
+    strength = response_strength(summaries["kernel_curves"])
+    strengths = _by_term(strength, "strength", dropna=False)
+    signs = _by_term(strength, "strength_sign", dropna=False)
+    table = (
+        summaries["cells"][[*KEY, "why_no_value"]]
+        .merge(rates, on=KEY, how="left", validate="one_to_one")
+        .merge(event_counts, on=KEY, how="inner", validate="one_to_one")
+    )
+    for kind, name in (("SWR", "swr"), ("No SWR", "noswr")):
+        table = _with_terms(table, strengths, {KERNELS[kind]: f"strength_{name}"})
+        table = _with_terms(table, signs, {KERNELS[kind]: f"sign_{name}"})
+    return _fit_kept(table)
+
+
+# --- Figure 7's examples and gallery ---------------------------------------------------
+
+
+@dataclass(frozen=True)
+class ExampleSelection:
+    """Which units Figure 7 shows (:func:`select_examples`).
+
+    Attributes
+    ----------
+    table : pd.DataFrame
+        :func:`example_table`, the gallery's rule's table.
+    chosen : pd.DataFrame
+        :func:`candidates` of ``table``: the gallery's patterns.
+    ripples : pd.DataFrame
+        :func:`ripple_table` with each unit's ``joint`` rate (``rate_hz``).
+    ripple_chosen : pd.DataFrame
+        :func:`ripple_candidates` of ``ripples``.
+    strong : pd.DataFrame
+        :func:`strong_table`, the figure's examples' rule's table.
+    groups, columns : pd.DataFrame
+        :func:`strong_examples` of ``strong``: the gallery's strongest units
+        and the figure's six columns, each with ``pattern``
+        (``"strongest: <group>"``).
+    ripple_figure : pd.DataFrame
+        The seventh column: the top "non-local only" unit.
+    rates : pd.DataFrame
+        The units' rates per model (``day_reader.DaysReading.rates``).
+    """
+
+    table: pd.DataFrame
+    chosen: pd.DataFrame
+    ripples: pd.DataFrame
+    ripple_chosen: pd.DataFrame
+    strong: pd.DataFrame
+    groups: pd.DataFrame
+    columns: pd.DataFrame
+    ripple_figure: pd.DataFrame
+    rates: pd.DataFrame
+
+    def rate(self, model: str) -> pd.DataFrame:
+        """Each unit's rate (``rate_hz``) of ``model``."""
+        return _model_rate(self.rates, model)
+
+    @property
+    def candidates(self) -> pd.DataFrame:
+        """Every candidate of the gallery: the strongest units, the patterns',
+        the ripple-only patterns'."""
+        return pd.concat(
+            [self.groups, self.chosen, self.ripple_chosen], ignore_index=True
+        )
+
+    @property
+    def figure_units(self) -> pd.DataFrame:
+        """The figure's units: its six columns and the seventh."""
+        return pd.concat([self.columns, self.ripple_figure], ignore_index=True)
+
+    def wanted(self) -> pd.DataFrame:
+        """Every unit drawn, in the figure or the gallery, once each: its key,
+        ``pattern`` and ``_ripple`` (whether a ripple-only example, of
+        ``joint``)."""
+        return pd.concat(
+            [
+                self.chosen.assign(_ripple=False),
+                self.groups.assign(_ripple=False),
+                self.columns.assign(_ripple=False),
+                self.ripple_chosen.assign(_ripple=True),
+            ],
+            ignore_index=True,
+        ).drop_duplicates(["_ripple", *KEY])
+
+    def gallery(self, examples: Mapping[tuple, er.Example]) -> list[er.Example]:
+        """The gallery's examples in its order (:data:`ALL_PATTERNS`, then
+        rank), from ``examples`` (``day_reader.read_examples``)."""
+        order = self.chosen.sort_values(["pattern", "rank"], key=pattern_order)
+        ripple_order = self.ripple_chosen.sort_values(
+            ["pattern", "rank"], key=pattern_order
+        )
+        return (
+            _pick(examples, self.groups, False)
+            + _pick(examples, order, False)
+            + _pick(examples, ripple_order, True)
+        )
+
+    def figure(self, examples: Mapping[tuple, er.Example]) -> list[er.Example]:
+        """The figure's examples: the six columns, then the seventh."""
+        return _pick(examples, self.columns, False) + _pick(
+            examples, self.ripple_figure, True
+        )
+
+    def record(self) -> dict:
+        """The rules and the units chosen, to save beside the figure."""
+        return {
+            "n_cells_in_example_table": int(len(self.table)),
+            "n_cells_eligible": int(cell_patterns(self.table)["eligible"].sum()),
+            "rule": {
+                "min_spikes": MIN_SPIKES,
+                "min_events_each_kind": MIN_EVENTS,
+                "similar_ratio": SIMILAR_RATIO,
+                "patterns": list(PATTERNS),
+                "per_pattern": PER_PATTERN,
+            },
+            "ripple_rule": {
+                "model": mss.JOINT,
+                "min_spikes": MIN_SPIKES,
+                "min_ripple_only_events": MIN_RIPPLE_EVENTS,
+                "patterns": list(RIPPLE_PATTERNS),
+            },
+            "ripple_pattern_counts": ripple_pattern_counts(self.ripples).to_dict(
+                "records"
+            ),
+            "n_cells_ripple_eligible": int(
+                ripple_patterns(self.ripples)["eligible"].sum()
+            ),
+            "strong_rule": {
+                "model": mss.KINDS_MODEL,
+                "min_rate_hz": MIN_RATE_HZ,
+                "min_events_each_kind": MIN_STRONG_EVENTS,
+                "strength": "largest |log rate change| over the band's half-width "
+                "where the simultaneous band excludes zero; the smaller of the "
+                "two kinds'",
+                "groups": list(STRONG_GROUPS),
+                "columns_per_group": COLUMNS_PER_GROUP,
+                "max_columns_per_animal": MAX_COLUMNS_PER_ANIMAL,
+            },
+            "n_units_strong_eligible_by_animal": (
+                strong_eligibility(self.strong)
+                .groupby("animal")["eligible"]
+                .sum()
+                .astype(int)
+                .to_dict()
+            ),
+            "figure_units": self.columns[
+                [
+                    "group",
+                    "rank",
+                    *KEY,
+                    "rate_hz",
+                    "n_events_swr",
+                    "n_events_noswr",
+                    "strength_swr",
+                    "strength_noswr",
+                    "strength",
+                ]
+            ].to_dict("records"),
+            "seventh_column": self.ripple_figure[[*KEY, "score"]]
+            .merge(self.rate(mss.JOINT), on=KEY, how="left")
+            .to_dict("records"),
+        }
+
+
+def _model_rate(rates: pd.DataFrame, model: str) -> pd.DataFrame:
+    """Each unit's rate (``rate_hz``) of ``model`` in ``rates``."""
+    return rates.loc[rates["model"] == model, [*KEY, "rate_hz"]]
+
+
+def _pick(
+    examples: Mapping[tuple, er.Example], rows: pd.DataFrame, ripple: bool
+) -> list[er.Example]:
+    """The examples of ``rows``, each with its row's pattern."""
+    return [
+        replace(
+            examples[(ripple, r.animal, r.session_date, int(r.cell_id))],
+            pattern=r.pattern,
+        )
+        for r in rows.itertuples()
+    ]
+
+
+def select_examples(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+    rates: pd.DataFrame,
+) -> ExampleSelection:
+    """Which units Figure 7 shows (module docstring): the gallery's candidates
+    of each pattern (:func:`candidates`, :data:`PER_PATTERN`), the ripple-only
+    candidates (``joint``), the strongest units and the figure's six columns
+    (:func:`strong_examples`, :data:`STRONG_PER_GROUP`) and the seventh, the
+    top "non-local only" unit.
+
+    Parameters
+    ----------
+    summaries : mapping of str to pd.DataFrame
+        The run's summary tables, by Figure 7's names.
+    calls : pd.DataFrame
+        The ``Q-kinds`` response calls (``io.responding_cells_of``).
+    event_counts, rates : pd.DataFrame
+        ``day_reader.DaysReading``'s.
+
+    Returns
+    -------
+    ExampleSelection
+    """
+    table = example_table(summaries, calls, event_counts)
+    chosen = candidates(table, per_pattern=PER_PATTERN)
+    joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
+    ripples = ripple_table(summaries, joint_calls, event_counts).merge(
+        _model_rate(rates, mss.JOINT), on=KEY, how="left", validate="one_to_one"
+    )
+    ripple_chosen = ripple_candidates(ripples, per_pattern=PER_PATTERN)
+    strong = strong_table(summaries, event_counts, _model_rate(rates, mss.KINDS_MODEL))
+    groups, columns = strong_examples(strong, per_group=STRONG_PER_GROUP)
+    groups = groups.assign(pattern="strongest: " + groups["group"])
+    columns = columns.assign(pattern="strongest: " + columns["group"])
+    ripple_figure = ripple_chosen[
+        (ripple_chosen["pattern"] == "non-local only") & (ripple_chosen["rank"] == 1)
+    ]
+    return ExampleSelection(
+        table=table,
+        chosen=chosen,
+        ripples=ripples,
+        ripple_chosen=ripple_chosen,
+        strong=strong,
+        groups=groups,
+        columns=columns,
+        ripple_figure=ripple_figure,
+        rates=rates,
+    )

@@ -331,3 +331,30 @@ def test_the_plain_summary_is_the_statistics_of_the_plain_curves():
         made["plain_curves__spread_over_days"], mss.spread_of_days(by_day)
     )
     assert len(made["plain_window_counts"]) == len(windows.counts)
+
+
+def test_the_response_calls_of_the_kernel_tables_are_one_table_in_their_order():
+    """``responding_cells_of``: the summary's ``responding_cells`` and Figure
+    7's response calls, each kernel table's calls in the order named."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import summaries as mss
+    from tests.analysis.replay_models.mpfc.test_mpfc_series_statistics import (
+        _cell,
+        _curves,
+    )
+
+    cells = [_cell("a", "d1", 0, 1.0), _cell("a", "d1", 1, 0.0)]
+    tables = {
+        "kernel_curves": _curves(cells),
+        "kernel_difference_curves": _curves(cells, term="k(E_swr) - k(E_noswr)"),
+    }
+    calls = mio.responding_cells_of(tables)
+    pd.testing.assert_frame_equal(
+        calls,
+        pd.concat(
+            [mss.responding_cells(tables[n]) for n in mio.KERNEL_TABLES],
+            ignore_index=True,
+        ),
+    )
+    assert calls["term"].tolist() == ["k(E_swr)"] * 2 + ["k(E_swr) - k(E_noswr)"] * 2
+    only = mio.responding_cells_of(tables, ["kernel_difference_curves"])
+    assert only["term"].unique().tolist() == ["k(E_swr) - k(E_noswr)"]
