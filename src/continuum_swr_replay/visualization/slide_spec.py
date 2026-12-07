@@ -29,7 +29,10 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.text import Text
 
-from continuum_swr_replay.visualization.presentation_style import contrast
+from continuum_swr_replay.visualization.presentation_style import (
+    contrast,
+    is_line_marker,
+)
 from continuum_swr_replay.visualization.publication_style import drawn_texts
 
 __all__ = [
@@ -100,11 +103,18 @@ def _markers(ax: Axes) -> list[float]:
         line.get_markersize()
         for line in ax.lines
         if line.get_visible()
-        and line.get_marker() not in (None, "None", "", " ", "|", "_", *range(12))
+        and line.get_marker() not in (None, "None", "", " ")
+        and not is_line_marker(line.get_marker())
         and line.get_markersize() > 0
     ]
     for collection in ax.collections:
-        if isinstance(collection, PathCollection) and collection.get_visible():
+        paths = collection.get_paths() if isinstance(collection, PathCollection) else []
+        lines = bool(paths) and all(len(path.vertices) <= 2 for path in paths)
+        if (
+            isinstance(collection, PathCollection)
+            and collection.get_visible()
+            and not lines
+        ):
             sizes += [float(np.sqrt(size)) for size in collection.get_sizes()]
     return sizes
 

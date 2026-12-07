@@ -47,7 +47,9 @@ __all__ = [
     "NEUTRAL_TEXT_CONTRAST",
     "TEXT_CONTRAST",
     "THIN_CONTRAST",
+    "MARKER_RANGE_PT",
     "TICK_RC_KEYS",
+    "is_line_marker",
     "contrast",
     "darkened",
     "enforce_contrast",
@@ -68,6 +70,24 @@ MARKER_RATIO = 1.6
 (an animal's dot, a scatter's) would be 5 to 7.5 pt on a slide (scale times
 enlargement about 3), under the spec's 8 to 12 pt; at 1.6 they are 8 to
 12 pt."""
+MARKER_RANGE_PT = (2.8, 3.8)
+"""A marker's size before the scale is held within this (pt), so that on a
+slide (scale times enlargement about 3) it is 8 to 12 pt; a line-shaped
+marker (a raster's tick, ``is_line_marker``) keeps its size."""
+
+
+def is_line_marker(marker: Any) -> bool:
+    """Whether a marker is a line (a raster's tick, ``"|"``, ``"_"``, a tick
+    marker), not a dot."""
+    return marker in ("|", "_", *range(12))
+
+
+def _marker_size(size: float) -> float:
+    """A dot marker's size before the scale (:data:`MARKER_RANGE_PT`)."""
+    low, high = MARKER_RANGE_PT
+    return float(np.clip(size * MARKER_RATIO, low, high)) if size > 0 else size
+
+
 TEXT_CONTRAST = 4.5
 """The least WCAG contrast of a text against white (WCAG AA)."""
 NEUTRAL_TEXT_CONTRAST = 7.0
@@ -176,20 +196,34 @@ def thicken_lines(fig: Figure, scale: float) -> None:
         if 0 < thickest < floor:
             for line in lines:
                 line.set_linewidth(line.get_linewidth() * floor / thickest)
-    marker = scale * MARKER_RATIO
     for line in fig.findobj(Line2D):
         if id(line) in ticks:
             continue
         line.set_linewidth(line.get_linewidth() * scale)
-        line.set_markersize(line.get_markersize() * marker)
+        if is_line_marker(line.get_marker()):
+            line.set_markersize(line.get_markersize() * scale)
+        else:
+            line.set_markersize(_marker_size(line.get_markersize()) * scale)
         line.set_markeredgewidth(line.get_markeredgewidth() * scale)
     for collection in fig.findobj(Collection):
         collection.set_linewidth(np.asarray(collection.get_linewidth()) * scale)
         if isinstance(collection, PathCollection):
-            collection.set_sizes(np.asarray(collection.get_sizes()) * marker**2)
+            sizes = np.asarray(collection.get_sizes(), dtype=float)
+            if _line_paths(collection):
+                collection.set_sizes(sizes * scale**2)
+            else:
+                diameters = [_marker_size(float(np.sqrt(v))) for v in sizes]
+                collection.set_sizes((np.asarray(diameters) * scale) ** 2)
     for patch in fig.findobj(Patch):
         ratio = AXIS_WIDTH_RATIO if id(patch) in spines else 1.0
         patch.set_linewidth(patch.get_linewidth() * scale * ratio)
+
+
+def _line_paths(collection: PathCollection) -> bool:
+    """Whether a scatter's markers are lines (each path of two points: a
+    raster drawn with ``marker="|"``)."""
+    paths = collection.get_paths()
+    return bool(paths) and all(len(path.vertices) <= 2 for path in paths)
 
 
 def relative_luminance(color: Any) -> float:

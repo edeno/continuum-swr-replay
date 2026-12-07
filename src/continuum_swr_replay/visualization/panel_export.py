@@ -744,9 +744,10 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
     for ax, ref in zip(columns[k], first, strict=True):
         if ref.get_ylabel() and not ax.get_ylabel():
             label = ref.yaxis.label
+            # the label's own font: a size given anew would be scaled again
             ax.set_ylabel(
                 label.get_text(),
-                fontsize=label.get_fontsize(),
+                fontproperties=label.get_fontproperties(),
                 color=label.get_color(),
                 labelpad=ref.yaxis.labelpad,
             )
@@ -760,7 +761,9 @@ def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
     if source is not None and not bottom.get_xlabel():
         label = source.xaxis.label
         bottom.set_xlabel(
-            label.get_text(), fontsize=label.get_fontsize(), color=label.get_color()
+            label.get_text(),
+            fontproperties=label.get_fontproperties(),
+            color=label.get_color(),
         )
         undo.append(lambda: bottom.set_xlabel(""))
     try:
