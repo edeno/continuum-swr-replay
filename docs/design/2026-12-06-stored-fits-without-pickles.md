@@ -1,6 +1,6 @@
 # Stored fits without pickles (design, not implemented)
 
-Status: design (approved by the lead on 2026-12-06; not yet implemented)
+Status: design (approved by the lead on 2026-12-06). Stage 1 (each unit's design built again with the stored constraints, and checked) is implemented; the stored format is not
 
 The rate, content and mPFC series store their cohorts and fits as pickles. The
 lead wants no pickles at the next refit, and asked whether parquet is a good
@@ -304,20 +304,26 @@ the work measures it on the largest pinned fit.
 - `analysis/replay_models/visit_cohort.py`: `CohortRows` to and from tables.
 - `analysis/regression/design.py` (or `record.py`): `build_design` takes the
   stored constraints as an optional input; the check of a rebuilt design
-  against a record; the column sums written at the fit.
+  against a record; the column sums written at the fit. Done in stage 1 as
+  `build_design(..., stored_basis=record.basis)`; the check is
+  `regression/stored_design.py:check_rebuilt_design`, which finds the fit's
+  rows, `left_out` and `support` again with `sessions.replay_unit`; the sums are
+  `stored_design.column_sums_of` (not yet written at the fit); the series'
+  part (the terms left out, the unit step's constants) and the rebuild of every
+  unit are `analysis/replay_models/stored_designs.py`.
 - `tables/io.py` and `runs/fit_provenance.py`: the docstrings that say fitted
   models stay pickled. Whether any caller still passes a `.pkl` input to
   `fit_provenance._resolve_input` is not checked.
 
 **Rate:** `rate/fit.py` (the unit builder out of `fit_visit_rate`, a function
-that rebuilds a fit's designs), `rate/io.py` (`save_fit`, `load_fit`;
+that rebuilds a fit's designs; stage 1: `build_unit_design`, `rebuild_designs`), `rate/io.py` (`save_fit`, `load_fit`;
 `_qualified` without `stored_address`, which changes the digest once),
 `rate/family.py` (`write_cohorts`; the simulation's `.events.pkl`),
 `visualization/covariate_stretch.py` (`_read_cohort_file`) and the docstring
 of `scripts/figures/generate_supp_figure04.py`.
 
 **Content:** `content/fit.py` (the unit builder out of
-`fit_content_series`), `content/family.py` (`save_content_fit`,
+`fit_content_series`; stage 1: `build_unit_design`, `rebuild_designs`), `content/family.py` (`save_content_fit`,
 `load_content_fit`, the cohort writer).
 
 **mPFC (owned by the mPFC session; listed here so that the formats agree):**

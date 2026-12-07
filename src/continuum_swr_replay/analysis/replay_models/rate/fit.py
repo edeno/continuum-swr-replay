@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from typing import NamedTuple
 
 import numpy as np
@@ -63,6 +64,7 @@ from ..series_form import (
     curve_terms,
     state_index,
 )
+from ..stored_designs import RebuiltUnit, rebuild_units
 from ..visit_cohort import EXPOSURE, RESPONSE, CohortRows, bins_and_events
 from ..visit_covariates import (
     UNCERTAINTY,
@@ -114,8 +116,10 @@ __all__ = [
     "SeriesFamily",
     "VisitRateFit",
     "axis_counts",
+    "build_unit_design",
     "fit_visit_rate",
     "model_reads",
+    "rebuild_designs",
     "model_rows",
     "unit_rows",
 ]
@@ -983,6 +987,91 @@ def _prepared_unit(
     return dict(own), dict(design_own), prepared
 
 
+def build_unit_design(
+    own: Mapping[SessionKey, pd.DataFrame],
+    *,
+    spec: SeriesModel,
+    settings: VisitRateSettings,
+    family: SeriesFamily,
+    counts: Mapping[SessionKey, dict],
+    design_sessions: Mapping[SessionKey, pd.DataFrame],
+    built: dict[tuple, tuple[dict, dict, dict]],
+    cache: DesignCache | None = None,
+    stored_basis: Mapping[str, Mapping] | None = None,
+) -> UnitDesign:
+    """One unit's rows prepared and its design built on them, the builder
+    :func:`fit_visit_rate` gives ``sessions.fit_units``; the unit step's
+    record kept in ``built``.
+
+    Parameters
+    ----------
+    own : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The unit's model rows of each session (:func:`model_rows`).
+    spec : SeriesModel
+    settings : VisitRateSettings
+    family : SeriesFamily
+    counts : mapping of (animal, session_date, epoch) to dict
+        Each session's counts (``_session_rows``).
+    design_sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        Each session's design rows (``CohortRows.design_rows``); empty when
+        the design is built on the rows fitted.
+    built : dict
+        Unit key -> ``(unit counts, the unit step's record, the terms left
+        out)``, written here.
+    cache : DesignCache, optional
+    stored_basis : mapping, optional
+        The unit's stored basis record (``FitRecord.basis``): its curves'
+        constraints are read from it, not computed (``design.build_design``).
+
+    Returns
+    -------
+    UnitDesign
+        The design (at the design's penalties) and the rows fitted.
+
+    Raises
+    ------
+    UnitNotFitted
+        If the unit step, the family's check or the reward-history curve
+        refuses the unit (:func:`_prepared_unit`).
+    ValueError
+        If the unit has no rows of the model.
+    """
+    plain = settings.plain()
+    keys = list(own)
+    unit = unit_key(keys[0], settings.fit_by)
+    unit_counts = _summed([counts[key] for key in keys])
+    built[unit] = (unit_counts, {}, {})
+    if not any(len(part) for part in own.values()):
+        raise ValueError(
+            f"unit {'/'.join(unit)}: no rows of model {spec.name} (every bin of "
+            "its sessions lacks a column the model reads, or none is given)"
+        )
+    own, design_own, prepared = _prepared_unit(
+        own,
+        {key: design_sessions[key] for key in keys} if design_sessions else None,
+        spec,
+        settings,
+        family,
+        unit_counts,
+    )
+    keys_of_unit, left = sf.unit_keys(spec, list(design_own.values()), _UNIT_KEY_RULES)
+    built[unit] = (unit_counts, prepared, left)
+    terms = terms_of(keys_of_unit, plain, offset=family.offset)
+    # the columns the design reads, of every session of the unit
+    reads = list(term_reads(terms))
+    on = pd.concat([rows[reads] for rows in design_own.values()], ignore_index=True)
+    design = build_design(
+        terms,
+        on,
+        intercept=True,
+        baseline=BASELINE,
+        cache=cache,
+        stored_basis=stored_basis,
+    )
+    require_weak_penalty(design)
+    return UnitDesign(design, own)
+
+
 def fit_visit_rate(
     cohort: Mapping[SessionKey, CohortRows],
     *,
@@ -1082,38 +1171,16 @@ def fit_visit_rate(
     )
     plain = settings.plain()
     built: dict[tuple, tuple[dict, dict, dict]] = {}
-
-    def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:
-        """The unit's rows prepared and its design built on them; the unit
-        step's record kept in ``built``."""
-        keys = list(own)
-        unit = unit_key(keys[0], settings.fit_by)
-        unit_counts = _summed([counts[key] for key in keys])
-        built[unit] = (unit_counts, {}, {})
-        if not any(len(part) for part in own.values()):
-            raise ValueError(
-                f"unit {'/'.join(unit)}: no rows of model {spec.name} (every bin of "
-                "its sessions lacks a column the model reads, or none is given)"
-            )
-        own, design_own, prepared = _prepared_unit(
-            own,
-            {key: design_sessions[key] for key in keys} if design_sessions else None,
-            spec,
-            settings,
-            family,
-            unit_counts,
-        )
-        keys_of_unit, left = sf.unit_keys(
-            spec, list(design_own.values()), _UNIT_KEY_RULES
-        )
-        built[unit] = (unit_counts, prepared, left)
-        terms = terms_of(keys_of_unit, plain, offset=family.offset)
-        # the columns the design reads, of every session of the unit
-        reads = list(term_reads(terms))
-        on = pd.concat([rows[reads] for rows in design_own.values()], ignore_index=True)
-        design = build_design(terms, on, intercept=True, baseline=BASELINE, cache=cache)
-        require_weak_penalty(design)
-        return UnitDesign(design, own)
+    unit_design = partial(
+        build_unit_design,
+        spec=spec,
+        settings=settings,
+        family=family,
+        counts=counts,
+        design_sessions=design_sessions,
+        built=built,
+        cache=cache,
+    )
 
     fits = fit_units(
         unit_design,
@@ -1172,3 +1239,70 @@ def fit_visit_rate(
         designs[record.unit_key] = fit.design
         records.append(record)
     return VisitRateFit(spec, kind, settings, designs, records, animal_fit, family)
+
+
+def rebuild_designs(
+    cohort: Mapping[SessionKey, CohortRows],
+    *,
+    spec: SeriesModel,
+    kind: str,
+    settings: VisitRateSettings,
+    records: Sequence[FitRecord],
+    family: SeriesFamily = RATE_FAMILY,
+    fit: str = "the stored fit",
+) -> dict[tuple, RebuiltUnit | None]:
+    """Every unit's design of a stored fit, built again: from the model's
+    entry, the settings, the cohort rows and each record's stored
+    constraints (``stored_designs.rebuild_units``, with
+    :func:`build_unit_design`), at the penalties each unit was fitted with.
+    ``stored_designs.check_unit`` checks each against its record.
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        The stored cohort rows of the kind, as the fit was given them.
+    spec : SeriesModel
+        The model fitted (``VisitRateFit.spec``).
+    kind : str
+    settings : VisitRateSettings
+        The fit's settings (``VisitRateFit.settings``).
+    records : sequence of FitRecord
+        The stored fit's records.
+    family : SeriesFamily
+        What the fit models (``VisitRateFit.family``).
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    dict of tuple to RebuiltUnit or None
+        Unit key -> its rebuilt design (None for a unit the unit step
+        refuses, as it refused it at the fit).
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        If the units, or a unit's refusal, are not the stored fit's.
+    """
+    sessions, design_sessions, counts = _session_rows(
+        cohort, spec, kind, settings, family
+    )
+    built: dict[tuple, tuple[dict, dict, dict]] = {}
+
+    def build(
+        own: Mapping[SessionKey, pd.DataFrame], stored_basis: Mapping[str, Mapping]
+    ) -> tuple[UnitDesign, dict, dict]:
+        given = build_unit_design(
+            own,
+            spec=spec,
+            settings=settings,
+            family=family,
+            counts=counts,
+            design_sessions=design_sessions,
+            built=built,
+            stored_basis=stored_basis,
+        )
+        _, prepared, left = built[unit_key(next(iter(own)), settings.fit_by)]
+        return given, left, prepared["covariate_scale"]
+
+    return rebuild_units(sessions, records, build, fit_by=settings.fit_by, fit=fit)

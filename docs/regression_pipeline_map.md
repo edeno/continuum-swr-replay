@@ -626,7 +626,7 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
 
-`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `pooled_constraints`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
@@ -722,7 +722,13 @@ How the fitter's JAX code runs: float64 for each call, one device, float64 kerne
 
 The fitting loop: one design, one fit for each unit of the fit.
 
-`UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
+`UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`, `UnitReplay`, `replay_unit`
+
+### `src/continuum_swr_replay/analysis/regression/stored_design.py`
+
+The check of a design rebuilt for a stored fit against the fit's record.
+
+`RebuiltDesignMismatch`, `column_sums_of`, `constraint_spans`, `check_rebuilt_design`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 
@@ -1380,7 +1386,7 @@ The content series' part of the series' runner (``series_runner``): its family (
 
 The content series' fit: one model of one kind in every unit of the fit (:func:`fit_content_series`, :class:`ContentSeriesFit`), by the shared fitter.
 
-`ContentSeriesFit`, `fit_content_series`
+`ContentSeriesFit`, `build_unit_design`, `fit_content_series`, `rebuild_designs`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/models.py`
 
@@ -1602,7 +1608,7 @@ The rate series' part of the series' runner (``series_runner``): its family (:da
 
 The fit of the visit rate series: one model of one kind in every unit of the fit.
 
-`axis_counts`, `SeriesFamily`, `model_reads`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
+`axis_counts`, `SeriesFamily`, `model_reads`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `build_unit_design`, `fit_visit_rate`, `rebuild_designs`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
 
@@ -1699,6 +1705,12 @@ The one reader of a model series run (rate, content and mPFC): the figures (Figu
 The runner of the model series (rate, content and mPFC): the plan of a run, the families, and the stages every family shares.
 
 `Response`, `require_response_allowed`, `models_of`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `Plan`, `run_folder`, `write_plan`, `read_plan`, `require_code`, `pieces`, `summarize_checks`, `write_parquet`, `input_hashes`, `check_inputs`, `provenance`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`
+
+### `src/continuum_swr_replay/analysis/replay_models/stored_designs.py`
+
+The designs of a stored fit of the rate or content series, built again and checked.
+
+`RebuiltUnit`, `unit_penalties`, `rebuild_units`, `check_unit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_cohort.py`
 

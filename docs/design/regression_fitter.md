@@ -26,6 +26,7 @@ is `docs/design/2026-11-20-regression-convention-and-figure04.md`
 | `collinearity.py` | how well the other terms explain each term, on the weighted design |
 | `support.py` | the support rule (the row rule for an inactive level is applied in `sessions.py`) and the guard that a tested coefficient carries a penalty |
 | `sessions.py` | the fitting loop, one fit for each unit of the fit, and the row rule for an inactive level |
+| `stored_design.py` | the check of a design built again for a stored fit against its record (`check_rebuilt_design`), and the column sums a fit stores for it (`column_sums_of`) |
 | `calibration.py` | the declared log penalty of a smooth: the one at which its median edf over the units of the fit (`fit_by`) is a target |
 | `record.py` | the fit-row record (one per unit of the fit, with its sessions) and the closed set of causes of a fit not kept |
 | `contrasts.py` | scalar estimands as linear functionals of a fit, with their exact variance |
@@ -441,8 +442,11 @@ A model is a list of terms (`terms.py`: `Smooth`, `LinearFunctional`, `Category`
 from the pooled rows of the model and kind, what every session shares: the knots, the
 sum-to-zero constraints, the penalty blocks and the standardizations. `Design.build`
 maps a set of rows to its design matrix and offset, with NaN where a value read is
-missing. The module docstring states what each term builds and the rule that names every
-term and coefficient:
+missing. Given a stored basis record (`build_design(..., stored_basis=record.basis)`,
+the `basis` of a fit's record), the builder reads each curve's constraint from it and
+computes none: the design of a stored fit built again is in the basis its coefficients
+are in (below, "A stored fit's design built again"). The module docstring states what
+each term builds and the rule that names every term and coefficient:
 
 | Term | Term name | Coefficient names |
 | --- | --- | --- |
@@ -537,6 +541,48 @@ visits; `test_sessions.py`):
   `gam(..., paraPen = list(flag = list(diag(1), sp = exp(rho))))` at the same fixed
   strength to 1e-8, in four cases (`test_a_penalized_binary_slope_matches_mgcv`; mgcv's
   `sp b**2` on the deviance is the fitter's `exp(rho) b**2 / 2` on the log-likelihood).
+
+## A stored fit's design built again
+
+A stored fit keeps its records; a reader builds each unit's design again from the
+model, the settings and the cohort rows, by the series' own unit builder
+(`rate.fit.build_unit_design`, `content.fit.build_unit_design`; every design of a fit:
+each series' `rebuild_designs`, through `replay_models/stored_designs.py`), and checks it
+before any reading (`docs/design/2026-12-06-stored-fits-without-pickles.md`, "The
+design question").
+
+The constraints are read, not computed. A smooth's sum-to-zero constraint and a smooth
+sum's point constraint come from a complete QR (`pspline._orthogonal_complement`), whose
+last columns are any orthonormal basis of the constraint's space: another machine may
+give another basis of the same space, and a design in it misreads the stored
+coefficients with no error. `build_design(..., stored_basis=...)` reads each one from
+the record's `basis`; a design built so is the design that computed them, to the bit
+(`test_stored_design.py::test_a_design_built_with_its_stored_basis_is_the_design`), and
+with a constraint rotated inside its space a curve read through it is unchanged
+(`::test_a_rotated_recomputed_constraint_does_not_change_a_reading`). Without it the
+builder computes each one, as before. A stored basis given is used whole: a curve
+without an entry, an entry of another shape, an entry for no curve of the design and a
+constraint for a curve without one are each refused by name, and nothing is computed
+again. A `DesignCache` is not read for a constraint given.
+
+`sessions.replay_unit` finds again, on the rebuilt design and the unit's rows, what the
+fit had before it fitted: the rows kept, the columns left out and the support counts.
+It runs the loop's steps 1 to 3 and reads the refits from the record: each level the
+record leaves out for no finite maximum is removed after the support step before it, in
+the order of `left_out_round`, and the steps run again; the other terms left out so are
+removed at the end. It fits nothing.
+
+`stored_design.check_rebuilt_design` refuses a rebuilt design that is not the fit's, in
+this order: the fit's sessions, `left_out` and `support` exactly (they decide which
+columns exist); the coefficient names in order and each curve's basis (kind, knots,
+degree, range, clamp, point, constraint) exactly, each standardization's SD and
+reference within a relative `FLOAT_RTOL` (1e-9); each column's sum over the rows the fit
+kept (`column_sums_of`) against the sum stored at the fit, exactly for a 0/1 column (the
+intercept, a level, a 0/1 slope), within a relative 1e-9 for any other. A constraint
+computed again whose span differs from the stored one is a warning, not a refusal. A
+refusal names the fit, the unit and the first value that differs, and says to read the
+fit with the code of its commit or to fit it again. Today's records do not store the
+column sums; the check takes them as an argument.
 
 ## Standardization
 
