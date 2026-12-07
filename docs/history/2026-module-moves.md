@@ -2269,3 +2269,5 @@ visit (Figure 4), the rules of content (Figure 5), from one event to the next
 | `rate.comparison.FIGURE3_HELDOUT_TERMS` | `rate.comparison.FIGURE4_HELDOUT_TERMS` |
 | figure ids `3e`, `3f`, `3g`, `3h` (`reported/questions.py`, `reported/behavior/common.py`) | `4a`, `4b`, `4c`, `4d` |
 | figure ids `4a`, `4b`, `4c` (`reported/questions.py`, `reported/events/common.py`) | `3e`, `3f`, `3g` |
+
+The last plan folder, `.claude/docs/plans/replay_detection_comparison/`, was removed on 2026-12-06 (in the git history before `757ab3273`). Its carried-out phases 0 to 4 are in the design docs; its three open phases (threshold robustness, validation for a performance claim, registering the Yu detector in Spyglass) are items of the "Artifacts and SWR detection" section of `TODO.md`. No plan is tracked now.
