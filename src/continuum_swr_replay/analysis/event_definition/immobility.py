@@ -321,22 +321,48 @@ def validate_nonlocal_event_probability_contract(
         )
 
 
-def filter_event_intervals_by_speed(
+def event_speed_samples(
     event_times: pd.DataFrame,
     *,
     speed: Sequence[float] | np.ndarray,
     time: Sequence[float] | np.ndarray,
     speed_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-) -> pd.DataFrame:
-    """Filter interval rows using the canonical whole-event speed rule.
+) -> tuple[float, np.ndarray, np.ndarray, np.ndarray]:
+    """The checked inputs of the whole-event speed rule, and each event's samples.
 
-    Samples in the closed interval ``[start_time, end_time]`` are evaluated,
-    matching :func:`continuum_swr_replay.data_loaders.utils.get_labels`.
-    The input row order, index, and all columns are preserved.
+    The one check of what the rule is applied to, shared by its two forms
+    (:func:`filter_event_intervals_by_speed`, which keeps or drops, and
+    ``eligibility.event_drop_reasons``, which names why).
 
-    How many intervals this removed is logged at INFO, so a caller reporting
-    ``n_SWR`` / ``n_MUA`` leaves a record of the drop rather than only the
-    surviving count.
+    Parameters
+    ----------
+    event_times : pd.DataFrame
+        ``start_time`` and ``end_time`` (seconds), one row per event.
+    speed : array-like, shape (n_time,)
+        Speed (cm/s) on `time`.
+    time : array-like, shape (n_time,)
+        Seconds, strictly increasing.
+    speed_threshold : float
+        cm/s.
+
+    Returns
+    -------
+    threshold : float
+        `speed_threshold` as a float.
+    speed_values : np.ndarray, shape (n_time,)
+        `speed` as floats.
+    first, stop : np.ndarray of int, shape (n_events,)
+        The samples of `time` in an event's closed interval
+        ``[start_time, end_time]`` are ``first`` to ``stop - 1``; ``stop <=
+        first`` for an event that holds none.
+
+    Raises
+    ------
+    ValueError
+        If `speed_threshold` is not finite and positive; `time` and `speed`
+        are not one-dimensional or differ in length; `time` is not finite or
+        not strictly increasing; ``start_time`` or ``end_time`` is absent or
+        not finite; or an event ends before it starts.
     """
     threshold = _validate_speed_threshold(speed_threshold)
     require_columns(event_times, ["start_time", "end_time"], "event_times")
@@ -352,7 +378,7 @@ def filter_event_intervals_by_speed(
         )
     if not np.isfinite(time_values).all():
         raise ValueError("time must contain only finite values")
-    if len(time_values) > 1 and not (np.diff(time_values) > 0).all():
+    if not (np.diff(time_values) > 0).all():
         raise ValueError("time must be strictly increasing")
 
     starts = event_times["start_time"].to_numpy(dtype=float)
@@ -362,8 +388,53 @@ def filter_event_intervals_by_speed(
     if (ends < starts).any():
         raise ValueError("event end_time must be greater than or equal to start_time")
 
-    start_indices = np.searchsorted(time_values, starts, side="left")
-    end_indices = np.searchsorted(time_values, ends, side="right")
+    first = np.searchsorted(time_values, starts, side="left")
+    stop = np.searchsorted(time_values, ends, side="right")
+    return threshold, speed_values, first, stop
+
+
+def filter_event_intervals_by_speed(
+    event_times: pd.DataFrame,
+    *,
+    speed: Sequence[float] | np.ndarray,
+    time: Sequence[float] | np.ndarray,
+    speed_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+) -> pd.DataFrame:
+    """Filter interval rows using the canonical whole-event speed rule.
+
+    Samples in the closed interval ``[start_time, end_time]`` are evaluated,
+    matching :func:`continuum_swr_replay.data_loaders.utils.get_labels`.
+
+    How many intervals this removed is logged at INFO, so a caller reporting
+    ``n_SWR`` / ``n_MUA`` leaves a record of the drop rather than only the
+    surviving count.
+
+    Parameters
+    ----------
+    event_times : pd.DataFrame
+        ``start_time`` and ``end_time`` (seconds), one row per event.
+    speed : array-like, shape (n_time,)
+        Speed (cm/s) on `time`.
+    time : array-like, shape (n_time,)
+        Seconds, strictly increasing.
+    speed_threshold : float
+        cm/s; an event is kept when it holds at least one sample and every
+        sample is finite and strictly below it.
+
+    Returns
+    -------
+    pd.DataFrame
+        A copy of the kept rows, in their order, with their index and every
+        column.
+
+    Raises
+    ------
+    ValueError
+        As :func:`event_speed_samples`.
+    """
+    threshold, speed_values, start_indices, end_indices = event_speed_samples(
+        event_times, speed=speed, time=time, speed_threshold=speed_threshold
+    )
     keep = np.fromiter(
         (
             event_speeds_are_immobile(
@@ -435,12 +506,38 @@ def build_speed_eligible_event_cohort(
     also makes it impossible for small decoder/position time drift to leave an
     unchecked speed sample inside a labeled event.
 
+    Parameters
+    ----------
+    event_times : pd.DataFrame
+        One source's events in detector order: ``start_time`` and ``end_time``
+        (seconds).
+    speed : array-like, shape (n_time,)
+        Speed (cm/s) on `time`.
+    time : array-like or pd.Index, shape (n_time,)
+        The one time axis (seconds), strictly increasing.
+    event_col : str
+        The name of the label column to write.
+    speed_threshold : float
+        cm/s; strict.
+    preserve_source_ids : bool
+        Label each kept event by its row ordinal in `event_times` (see Notes).
+
     Returns
     -------
     canonical_intervals : pd.DataFrame
-        Columns ``event_col``, ``start_time``, ``end_time``, and ``duration``.
-    labels : pd.Series
+        Columns ``event_col``, ``start_time``, ``end_time``, and ``duration``
+        (``end_time - start_time``: the span from the first to the last
+        labeled sample, seconds).
+    labels : pd.Series, shape (n_time,)
         Integer event labels aligned to ``time`` and named ``event_col``.
+
+    Raises
+    ------
+    ValueError
+        As :func:`event_speed_samples`.
+    EventDefinitionError
+        If two events of `event_times` claim one sample of `time`, a shared
+        endpoint sample included.
 
     Notes
     -----
@@ -531,6 +628,7 @@ __all__ = [
     "DEFAULT_EVENT_GROUP_COLS",
     "EventDefinitionError",
     "build_speed_eligible_event_cohort",
+    "event_speed_samples",
     "event_speeds_are_immobile",
     "filter_event_labels_by_speed",
     "filter_event_intervals_by_speed",

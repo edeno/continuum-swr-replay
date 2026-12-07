@@ -33,6 +33,7 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.event_definition.immobility import (
+    event_speed_samples,
     intervals_from_labels,
 )
 from continuum_swr_replay.intervals import (
@@ -207,7 +208,8 @@ def event_drop_reasons(
     """The rule on events given as intervals: each one's reason, or None.
 
     The speed part is the canonical whole-event immobility rule (as
-    ``immobility.filter_event_intervals_by_speed``): the samples in the closed
+    ``immobility.filter_event_intervals_by_speed``, on the samples
+    ``immobility.event_speed_samples`` gives both): the samples in the closed
     interval, every one finite and strictly below `speed_threshold`, counted
     here for every event at once. An event that fails it is named by why.
     Excluded time's reasons come first. The pass for ``overlaps_dropped_event``
@@ -235,36 +237,12 @@ def event_drop_reasons(
     Raises
     ------
     ValueError
-        As ``filter_event_intervals_by_speed``: `speed_threshold` not finite
-        and positive; `time` and `speed` not one-dimensional or of unequal
-        length; `time` not finite or not strictly increasing; an event bound
-        not finite, or an event ending before it starts.
+        As ``immobility.event_speed_samples``, the one check of the rule's
+        inputs.
     """
-    threshold = float(speed_threshold)
-    if not np.isfinite(threshold) or threshold <= 0:
-        raise ValueError(
-            f"speed_threshold must be finite and positive, got {speed_threshold!r}"
-        )
-    time = np.asarray(time, dtype=np.float64)
-    values = np.asarray(speed, dtype=np.float64)
-    if time.ndim != 1 or values.ndim != 1:
-        raise ValueError("time and speed must be one-dimensional")
-    if len(time) != len(values):
-        raise ValueError(
-            f"time and speed must have equal length, got {len(time)} and {len(values)}"
-        )
-    if not np.isfinite(time).all():
-        raise ValueError("time must contain only finite values")
-    if not (np.diff(time) > 0).all():
-        raise ValueError("time must be strictly increasing")
-    starts = events["start_time"].to_numpy(dtype=np.float64)
-    ends = events["end_time"].to_numpy(dtype=np.float64)
-    if not (np.isfinite(starts).all() and np.isfinite(ends).all()):
-        raise ValueError("event start_time and end_time must be finite")
-    if (ends < starts).any():
-        raise ValueError("event end_time must be greater than or equal to start_time")
-    first = np.searchsorted(time, starts, side="left")
-    stop = np.searchsorted(time, ends, side="right")
+    threshold, values, first, stop = event_speed_samples(
+        events, speed=speed, time=time, speed_threshold=speed_threshold
+    )
     finite = np.isfinite(values)
     fast = finite & (values >= threshold)
 
@@ -277,7 +255,11 @@ def event_drop_reasons(
     reasons[_in_event(~finite) > 0] = DropReason.SPEED_UNKNOWN.value
     reasons[_in_event(fast) > 0] = DropReason.MOVING.value
     reasons[stop <= first] = DropReason.NO_SPEED_SAMPLE.value
-    excluded = artifact_drop_reasons(starts, ends, artifacts)
+    excluded = artifact_drop_reasons(
+        events["start_time"].to_numpy(dtype=np.float64),
+        events["end_time"].to_numpy(dtype=np.float64),
+        artifacts,
+    )
     in_excluded = ~pd.isna(excluded)
     reasons[in_excluded] = excluded[in_excluded]
     return reasons

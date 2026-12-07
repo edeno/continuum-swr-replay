@@ -282,3 +282,16 @@ def test_speed_filter_logs_how_many_intervals_it_removed(caplog):
 
     assert len(kept) == 1
     assert "removed 1 of 2 intervals" in caplog.text
+
+
+def test_two_events_that_share_only_an_endpoint_sample_are_refused():
+    """Events (0, 1) and (1, 2) both claim the sample at t = 1."""
+    events = pd.DataFrame({"start_time": [0.0, 1.0], "end_time": [1.0, 2.0]})
+
+    with pytest.raises(EventDefinitionError, match=r"t=1; source event IDs \[1, 2\]"):
+        build_speed_eligible_event_cohort(
+            events,
+            speed=np.zeros(3),
+            time=np.array([0.0, 1.0, 2.0]),
+            event_col="SWR_event",
+        )
