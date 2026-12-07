@@ -2454,3 +2454,35 @@ Two names given one definition on the same branch (the strings unchanged):
 |---|---|
 | the table names `"count_effect_curves_<count>"` spelled out in `rate/family.py`, `content/readings.py`, `rate/simulation.py`, `rate/validation/measures.py`, `visualization/rate_series_panels.py` (`RULE_CHANGE`, `PATCH_STAY`), `visualization/content_supplement_panels.py` (`PATCH_SWITCH`, `RULE_CHANGE`) and `reported/behavior/rate.py` | `analysis/replay_models/series_readings.count_effect_table(count)`, with `visit_covariates.SINCE_RULE_CHANGE` and `SINCE_PATCH_SWITCH`; the panel modules' constants keep their names |
 | `reported/behavior/rate.UNCERTAINTY_MODEL` and `visualization/rate_series_panels.UNCERTAINTY_MODEL` (`"joint:unc"`) | `analysis/replay_models/rate/models.UNCERTAINTY_MODEL`; `generate_supp_figure04.py` imports it from there |
+
+## The event figures' readers, and Figures 3 and S3's panels, out of their scripts (2026-12-06)
+
+Figures 2 and 3 and Supplementary Figures S2 and S3 read their inputs through one module,
+`visualization/events_figure_inputs.py` (the readers take the figure's draft reading, so they are
+`visualization/`'s). Figure 3 and S3 keep their docstrings, layouts, the functions that make the
+figures, the record and `main`; their panels moved to panel modules. Figure 2 and S2 keep their
+panel drawings for now. A reader that names a panel in its refusal takes the letter from the script
+(`LETTERS`, the layout's); each figure's `read_*_inputs` takes the script's `LETTERS`. Bodies are
+unchanged but for that, the one held-out reading Figure 2 and S2 shared (`read_heldout_runs`), S3's
+gamma levels reading their rows with `draft_inputs.analyzed_rows`, and Figure 3's track row taking
+its percent formatter (`visualization/` does not import `reported/`). Branch `thin-event-figures`.
+
+| Old | New |
+|---|---|
+| `generate_supp_figure02._analyzed_rows`, `_refuse_stale` | `visualization/draft_inputs.py`: `analyzed_rows`, `refuse_stale_panel` (it takes the figure and the letter) |
+| `generate_supp_figure02.FIGURE`, `RECORDED_INPUTS`, `read_inputs` | `events_figure_inputs.SUPP_FIGURE02`, `SUPP_FIGURE02_INPUTS`, `read_supp_figure02_inputs` |
+| `generate_supp_figure02.read_state_calibration`, `read_traces`, `read_nonlocal_probability`, `read_decoded_distance`, `read_state_fractions`, `read_rule_sweep`, `read_mua_shares`, `read_detector_agreement`, `read_mua_states` | `events_figure_inputs`, the same names |
+| `generate_figure02.FIGURE`, `EXAMPLES`, `read_inputs`, `FIGURE_INPUTS`, `figure_inputs`, `example_windows` | `events_figure_inputs.FIGURE02`, `FIGURE02_EXAMPLES`, `read_figure02_inputs`, `FIGURE02_INPUTS`, `figure02_inputs`, `overlap_example_windows` |
+| `generate_figure02.PARTIAL_SIDE`, `LOCAL_SWR_START_S`, `read_participation`, `check_table_against_frames`, `read_windows`, `read_session`, `detector_comparison` | `events_figure_inputs`, the same names |
+| the held-out tetrode and held-out event runs' reading in Figure 2's and S2's `read_inputs` | `events_figure_inputs.read_heldout_runs` |
+| `generate_figure03.read_inputs`, `TRACK_EPOCH`, `read_content_inputs` | `events_figure_inputs.read_figure03_inputs`, `TRACK_EPOCH`, `read_figure03_content_inputs` |
+| `generate_supp_figure03.FIGURE_INPUTS`, `read_gamma_levels`, `read_inputs`, `EXAMPLES`, `example_windows` | `events_figure_inputs.SUPP_FIGURE03_INPUTS`, `read_gamma_levels`, `read_supp_figure03_inputs`, `SUPP_FIGURE03_EXAMPLES`, `kind_example_windows` (not merged with Figure 2's: that one checks each example's overlap subclass and the Local SWR, this one each example's kind) |
+| `generate_figure03.HISTOGRAMS`, `draw_histogram`, `MEDIAN_KEY`, `MEDIAN_KEY_GAP_PT`, `median_key`, `_mean_percent`, `draw_cumulative`, `draw_state_composition`; `generate_supp_figure03.SPEED_TICKS_CM_S`, `draw_transport_speed` | `visualization/event_property_panels.py` (new), the same names |
+| `generate_figure03.TRACK_COLUMN_IN`, `TRACK_WSPACE`, `F_G_WIDTHS`, `F_G_WSPACE`, `draw_track_row` | `visualization/content_along_arms_panels.py`, the same names (`draw_track_row` takes `percent_text`) |
+| `generate_supp_figure03.WELL_PLACES`, `draw_well_shares`, `draw_remote_well_by_extent`, `draw_class_bars` | `content_along_arms_panels`, the same names but `draw_kind_class_bars` (Figure 2's `draw_class_bars` draws other bars: one kind, horizontal) |
+| `generate_supp_figure03.SIGNALS`, `draw_gamma` | `visualization/triggered_panels.py` (new), the same names |
+
+The tests of the moved readers are in `tests/visualization/test_events_figure_inputs.py`, and
+those of the moved panels in `tests/visualization/test_event_property_panels.py`,
+`test_triggered_panels.py` and `test_content_along_arms_panels.py`; the Figure 3 events they share
+are in `tests/support/_figure03_tables.py`.

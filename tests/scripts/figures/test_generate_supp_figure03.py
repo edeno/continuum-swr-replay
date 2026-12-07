@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_properties.gamma_power import GAMMA_BANDS
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     GROUP_COLORS,
 )
@@ -46,7 +47,7 @@ def figure(offline, monkeypatch):
     for name in (
         "draw_transport_speed",
         "draw_well_shares",
-        "draw_class_bars",
+        "draw_kind_class_bars",
         "draw_remote_well_by_extent",
     ):
         monkeypatch.setattr(module, name, _label)
@@ -57,9 +58,9 @@ def figure(offline, monkeypatch):
 
 
 def _inputs(figure) -> dict:
-    """What ``read_inputs`` gives, with the stubbed panels' inputs empty."""
+    """What ``events_figure_inputs.read_supp_figure03_inputs`` gives, with the stubbed panels' inputs empty."""
     levels = pd.DataFrame(
-        {"rest": [0.3, 0.35], "running": [0.7, 0.75]}, index=list(figure.GAMMA_BANDS)
+        {"rest": [0.3, 0.35], "running": [0.7, 0.75]}, index=list(GAMMA_BANDS)
     )
     position = pd.DataFrame({"linear_position": np.linspace(0, 300, 5)})
     inputs = dict.fromkeys(("gamma", "speed", "places", "place_intervals", "by_extent"))
@@ -139,7 +140,9 @@ def test_main_saves_the_record_and_a_draft_its_mark(figure, monkeypatch, tmp_pat
     from continuum_swr_replay.visualization import draft_inputs
     from continuum_swr_replay.visualization.publication_style import draft_note
 
-    monkeypatch.setattr(figure, "read_inputs", lambda reading: _inputs(figure))
+    monkeypatch.setattr(
+        figure, "read_supp_figure03_inputs", lambda reading: _inputs(figure)
+    )
     monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     figure.main(["--output-dir", str(tmp_path), "--draft"])
     record = json.loads((tmp_path / "supp_figure03.provenance.json").read_text())

@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
 import matplotlib
@@ -19,8 +18,8 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.reported.formatting import format_number
+from continuum_swr_replay.visualization import content_along_arms_panels
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
-from tests.support._figure02_tables import figure02_events
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -28,148 +27,6 @@ REPO = Path(__file__).resolve().parents[3]
 # ---------------------------------------------------------------------------
 # Figure 3: what a reader can read off the axes
 # ---------------------------------------------------------------------------
-
-
-def _figure03_events(n: int = 400) -> pd.DataFrame:
-    """Events of both kinds, of two animals with two epochs each, whose
-    durations pass the duration axis and whose speeds pass the speed axis, as
-    the real ones do."""
-    rng = np.random.default_rng(0)
-    return pd.DataFrame(
-        {
-            "animal": np.where(np.arange(n) < n // 2, "a", "b"),
-            "session_date": "d1",
-            "epoch": np.where(np.arange(n) % 4 < 2, "e1", "e2"),
-            "is_swr": np.arange(n) % 2 == 0,
-            "event_duration_s": np.r_[rng.uniform(0.02, 0.3, n - 2), 0.45, 0.6],
-            "spatial_extent_cm": rng.uniform(0, 220, n),
-            "map_line_fit_speed_cm_s": np.r_[
-                np.zeros(4), rng.lognormal(6, 2, n - 4)
-            ].clip(0, 9e4),
-        }
-    )
-
-
-def _tick_labels(fig, ax):
-    """The drawn x tick labels of an axis, left to right, with their extents."""
-    fig.draw_without_rendering()
-    labels = [
-        label
-        for label in ax.get_xticklabels()
-        if label.get_visible() and label.get_text()
-    ]
-    labels.sort(key=lambda label: label.get_window_extent().x0)
-    return labels
-
-
-@pytest.mark.parametrize("key", ["duration", "extent", "speed"])
-def test_figure03_histogram_tick_labels_do_not_collide(offline, key):
-    """At the panel's printed width, no x tick label runs into the next one."""
-    import matplotlib.pyplot as plt
-
-    figure03 = offline("scripts.figures.generate_figure03")
-    fig = plt.figure(figsize=(6.5, 4.3))  # as wide as Figure 3
-    ax = fig.add_axes([0.1, 0.6, 0.12, 0.2])  # a row-1 panel's size
-    figure03.draw_histogram(ax, _figure03_events(), key)
-    extents = [label.get_window_extent() for label in _tick_labels(fig, ax)]
-    assert len(extents) >= 2
-    for left, right in zip(extents[:-1], extents[1:], strict=True):
-        assert left.x1 < right.x0
-    plt.close(fig)
-
-
-def test_figure03_histogram_labels_the_ends_that_hold_clipped_events(offline):
-    """An end bin that holds the events beyond the axis says so on its tick; an
-    end with no such label holds none, and the panel is not drawn if it would."""
-    import matplotlib.pyplot as plt
-
-    figure03 = offline("scripts.figures.generate_figure03")
-    events = _figure03_events()
-    fig, (ax_duration, ax_speed, ax_extent) = plt.subplots(1, 3)
-    figure03.draw_histogram(ax_duration, events, "duration")
-    assert _tick_labels(fig, ax_duration)[-1].get_text() == "≥400"
-    figure03.draw_histogram(ax_speed, events, "speed")
-    assert _tick_labels(fig, ax_speed)[-1].get_text() == "≥1500"
-
-    too_wide = events.assign(spatial_extent_cm=300.0)
-    with pytest.raises(ValueError, match="beyond the axis, unmarked"):
-        figure03.draw_histogram(ax_extent, too_wide, "extent")
-    plt.close(fig)
-
-
-def test_figure03_histogram_marks_each_animal_s_median(offline):
-    """Under each kind's median, one tick per animal at the animal's own median
-    (``event_statistics.animal_class_medians``), in the kind's color."""
-    import matplotlib.pyplot as plt
-    from matplotlib.collections import LineCollection
-    from matplotlib.colors import to_rgba
-
-    from continuum_swr_replay.analysis.event_properties.event_statistics import (
-        animal_class_medians,
-    )
-
-    figure03 = offline("scripts.figures.generate_figure03")
-    events = _figure03_events()
-    fig, ax = plt.subplots()
-    figure03.draw_histogram(ax, events, "extent")
-    expected = animal_class_medians(events, "spatial_extent_cm")
-    ticks = [c for c in ax.collections if isinstance(c, LineCollection)]
-    assert len(ticks) == 2
-    for (_, color), word, drawn in zip(
-        EVENT_KINDS.values(), ("non_swr", "swr"), ticks, strict=True
-    ):
-        x = [segment[0, 0] for segment in drawn.get_segments()]
-        np.testing.assert_allclose(x, expected[word])
-        np.testing.assert_allclose(drawn.get_colors()[0], to_rgba(color))
-    plt.close(fig)
-
-
-def test_figure03_cumulative_is_the_share_of_events_at_or_below(offline):
-    """Panel d's lower axis: each kind's curve is the share of its events at or
-    below each speed, so it crosses 50 % at the kind's median and ends short of
-    100 % by the share of events beyond the axis; an event without a value
-    raises, as in the histogram above it."""
-    import matplotlib.pyplot as plt
-
-    figure03 = offline("scripts.figures.generate_figure03")
-    events = _figure03_events(n=2400)
-    column, _, _, edges, _ = figure03.HISTOGRAMS["speed"]
-    fig, ax = plt.subplots()
-    figure03.draw_cumulative(ax, events, "speed")
-    curves = [line for line in ax.lines if len(line.get_xdata()) > 2]
-    assert len(curves) == 2
-    for is_swr, curve in zip(EVENT_KINDS, curves, strict=True):
-        speed, share = curve.get_xdata(), curve.get_ydata()
-        values = events.loc[events["is_swr"] == is_swr, column].to_numpy()
-        assert (np.diff(share) >= 0).all()
-        assert share[-1] == pytest.approx(100 * (values <= edges[-1]).mean())
-        assert share[-1] < 100  # some events lie beyond the axis
-        median = np.median(values)
-        assert share[speed <= median][-1] <= 50 <= share[speed >= median][0]
-    assert ax.get_xlim() == (edges[0], edges[-1])
-
-    missing = events.assign(
-        map_line_fit_speed_cm_s=events[column].where(events.index > 0)
-    )
-    with pytest.raises(ValueError, match="an event has no value"):
-        figure03.draw_cumulative(ax, missing, "speed")
-    plt.close(fig)
-
-
-def test_figure03_histograms_refuse_an_event_without_a_value(offline):
-    """A histogram is not drawn from fewer events than the caption counts:
-    an event without a value raises."""
-    import matplotlib.pyplot as plt
-
-    figure03 = offline("scripts.figures.generate_figure03")
-    events = _figure03_events(n=2400)
-    fig, ax = plt.subplots()
-    missing = events.assign(
-        spatial_extent_cm=events["spatial_extent_cm"].where(events.index > 0)
-    )
-    with pytest.raises(ValueError, match="an event has no value"):
-        figure03.draw_histogram(ax, missing, "extent")
-    plt.close(fig)
 
 
 def _spider_track():
@@ -400,154 +257,6 @@ def test_figure03_draws_seven_panels_and_figure04_four(offline):
     assert not hasattr(figure04, "draw_histogram")
 
 
-def test_the_gamma_panels_draw_each_kind_s_trace_and_the_two_levels(offline):
-    """The supplement's gamma panels: per band, each kind's median trace
-    around event starts in the kind's color over its quartile band, and the
-    band's quiet-rest and running levels as dashed lines."""
-    import matplotlib.pyplot as plt
-    from matplotlib.colors import to_rgba
-
-    figure = offline("scripts.figures.generate_supp_figure03")
-    time = np.array([-0.002, 0.0, 0.002])
-    curves, levels = {}, {}
-    for k, (band, _) in enumerate(figure.SIGNALS):
-        curves[f"{band}_z"] = {"time": time}
-        for j, kind in enumerate(figure.WINDOW_KINDS):
-            for i, label in enumerate(("q25", "median", "q75")):
-                curves[f"{band}_z"][f"{kind}_{label}"] = np.full(3, k + j + 0.1 * i)
-        levels[band] = {"rest": -1.0 - k, "running": 3.0 + k}
-    levels = pd.DataFrame(levels).T
-
-    fig, axes = plt.subplots(1, 2)
-    figure.draw_gamma(axes, curves, levels)
-    assert [ax.get_title() for ax in axes] == [
-        "Slow gamma (25–55 Hz)",
-        "Fast gamma (65–100 Hz)",
-    ]
-    for k, ax in enumerate(axes):
-        traces = [line for line in ax.lines if len(line.get_xdata()) == 3]
-        assert len(traces) == 2 and len(ax.collections) == 2
-        for (kind, is_swr), line in zip(
-            figure.WINDOW_KINDS.items(), traces, strict=True
-        ):
-            band = figure.SIGNALS[k][0]
-            np.testing.assert_allclose(line.get_xdata(), [-2.0, 0.0, 2.0])
-            np.testing.assert_allclose(
-                line.get_ydata(), curves[f"{band}_z"][f"{kind}_median"]
-            )
-            assert to_rgba(line.get_color()) == to_rgba(EVENT_KINDS[is_swr][1])
-        dashed = sorted(
-            line.get_ydata()[0] for line in ax.lines if line.get_linestyle() == "--"
-        )
-        assert dashed == [-1.0 - k, 3.0 + k]
-    plt.close(fig)
-
-
-@pytest.mark.parametrize(
-    ("module", "read", "reader"),
-    [
-        ("scripts.figures.generate_figure03", "read_inputs", "with_event_speed"),
-        (
-            "scripts.figures.generate_figure03",
-            "read_content_inputs",
-            "content_mass_along_arms",
-        ),
-        ("scripts.figures.generate_supp_figure03", "read_inputs", "with_event_speed"),
-    ],
-)
-def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
-    offline, monkeypatch, module, read, reader
-):
-    """An event between two visits is in the table and in no panel: the first
-    function given the events sees only those that start inside a visit."""
-    figure = offline(module)
-    outside = figure02_events().iloc[[3]].assign(visit_context="after_visit_at_well")
-    table = pd.concat([figure02_events(), outside], ignore_index=True)
-    seen = []
-
-    class Read(Exception):
-        pass
-
-    def stop(events, *args):
-        seen.append(events)
-        raise Read
-
-    monkeypatch.setattr(figure, "read_swr_table", lambda path: table)
-    monkeypatch.setattr(figure, reader, stop)
-    # the register analyzes the table's epochs, and each holds a file
-    from continuum_swr_replay.analysis.event_definition.swr_source import (
-        event_epoch_ids,
-    )
-    from continuum_swr_replay.data_loaders import epoch_register
-    from continuum_swr_replay.visualization import draft_inputs
-
-    epochs = sorted(set(event_epoch_ids(table)))
-    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
-    monkeypatch.setattr(
-        draft_inputs,
-        "analyzed_epoch_files",
-        lambda folder, pattern="*.parquet", draft=False: [folder] * len(epochs),
-    )
-    # (the stored runs' staleness is tested with each figure)
-    monkeypatch.setattr(figure, "output_staleness", lambda *args, **kwargs: None)
-    monkeypatch.setattr(figure, "sha256_file", lambda path: "0" * 64)
-    with pytest.raises(Read):
-        getattr(figure, read)()
-    assert len(seen[0]) == len(table) - 1
-    assert set(seen[0]["visit_context"]) == {"in_visit"}
-
-
-@pytest.mark.parametrize("problem", ["subset", "session_cache"])
-def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
-    offline, monkeypatch, tmp_path, processed_data_root, problem
-):
-    """Quiet rest is the rest inside a well visit: a gamma reference whose
-    manifest records another subset, or none, or another session cache's
-    visits than the current one, is refused."""
-    import dataclasses
-
-    from continuum_swr_replay import session_cache
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-    )
-    from tests.support._analyzed_epochs import analyze
-
-    figure = offline("scripts.figures.generate_supp_figure03")
-    analyze(monkeypatch, ["e"])
-    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
-    entry.parent.mkdir(parents=True)
-    entry.write_bytes(b"the visits")
-    current = session_cache.session_cache_record(["e"])
-    folder = tmp_path / "event_gamma"
-    folder.mkdir()
-    inputs = dataclasses.replace(figure.default_inputs(), event_gamma=folder)
-    pd.DataFrame({"epoch_id": ["e"]}).to_parquet(folder / "reference.parquet")
-    monkeypatch.setattr(figure, "reference_medians", lambda table, signals: table)
-
-    def record(**manifest):
-        (folder / "manifest.json").write_text(json.dumps(manifest))
-
-    manifest = {"subset": ANALYZED_SUBSET, "session_cache": current}
-    record(**{k: v for k, v in manifest.items() if k != problem})
-    note = "was not made over" if problem == "subset" else "records no session-cache"
-    with pytest.raises(ValueError, match=f"event_gamma.* {note}"):
-        figure.read_gamma_levels(inputs)
-    # a draft accepts it and says why it is stale
-    reading = figure.DraftReading(True)
-    levels = figure.read_gamma_levels(inputs, reading)
-    assert levels["epoch_id"].tolist() == ["e"]
-    stale = reading.stale_reasons
-    assert len(stale) == 1 and note in stale[0]
-    record(**manifest)
-    reading = figure.DraftReading()
-    levels = figure.read_gamma_levels(inputs, reading)
-    assert levels["epoch_id"].tolist() == ["e"] and reading.stale_reasons == []
-    # a cache refreshed since the reference was made is refused too
-    entry.write_bytes(b"other visits")
-    with pytest.raises(ValueError, match="other well visits than the current"):
-        figure.read_gamma_levels(inputs)
-
-
 def _distance() -> pd.DataFrame:
     """``content_distance_distribution`` of the distance test's events."""
     from continuum_swr_replay.analysis.event_properties.event_statistics import (
@@ -600,74 +309,6 @@ def test_the_figure03_distance_panel_draws_the_content_distance_of_each_class(
     plt.close(fig)
 
 
-def test_supp_figure03_draws_the_shares_at_a_remote_and_at_the_own_well(offline):
-    """Panel d: per place, each animal's no-SWR and SWR share joined by a line,
-    dots in the kinds' colors, and the animals' mean as a bar."""
-    import matplotlib.pyplot as plt
-
-    figure = offline("scripts.figures.generate_supp_figure03")
-    index = pd.MultiIndex.from_product(
-        [[False, True], ["a", "b", "c"]], names=["is_swr", "animal"]
-    )
-    shares = pd.DataFrame(
-        {
-            "remote_well": [0.4, 0.3, 0.5, 0.2, 0.1, 0.3],
-            "own_well": [0.1, 0.1, 0.1, 0.05, 0.05, 0.05],
-        },
-        index=index,
-    )
-    fig, ax = plt.subplots()
-    figure.draw_well_shares(ax, shares)
-    joined = [line for line in ax.lines if len(line.get_xdata()) == 2]
-    # three animals and two mean bars, per place
-    assert len(joined) == 2 * (3 + 2)
-    means = sorted(
-        round(float(line.get_ydata()[0]), 6)
-        for line in joined
-        if line.get_linewidth() == 1.5
-    )
-    assert means == [5.0, 10.0, 20.0, 40.0]
-    assert [t.get_text() for t in ax.get_xticklabels()] == ["remote well", "own well"]
-    # with the intervals: one line per place and kind, from low to high
-    intervals = pd.DataFrame(
-        {"ci_low": 0.1, "ci_high": 0.6},
-        index=pd.MultiIndex.from_product(
-            [["non_swr", "swr"], ["remote_well", "own_well"]], names=["group", "place"]
-        ),
-    )
-    figure.draw_well_shares(ax, shares, intervals)
-    drawn = [line for line in ax.lines if line.get_gid() == "interval"]
-    assert len(drawn) == 4
-    np.testing.assert_allclose(drawn[0].get_ydata(), [10.0, 60.0])
-    plt.close(fig)
-
-
-def test_supp_figure03_draws_the_remote_well_share_by_extent(offline):
-    """Panel e: per kind a thin line per animal and their mean in bold, over
-    the extent classes; a class an animal has no event in leaves a gap."""
-    import matplotlib.pyplot as plt
-
-    figure = offline("scripts.figures.generate_supp_figure03")
-    rows = [
-        (is_swr, animal, k, 0.1 * (k + 1) + 0.1 * (animal == "b"))
-        for is_swr in (False, True)
-        for animal in ("a", "b")
-        for k in range(5)
-        if not (animal == "b" and k == 4)
-    ]
-    by_extent = pd.DataFrame(
-        rows, columns=["is_swr", "animal", "extent_class", "remote_well"]
-    ).set_index(["is_swr", "animal", "extent_class"])
-    fig, ax = plt.subplots()
-    figure.draw_remote_well_by_extent(ax, by_extent)
-    bold = [line for line in ax.lines if line.get_linewidth() == 1.2]
-    assert len(bold) == 2 and len(ax.lines) == 2 * (2 + 1)
-    np.testing.assert_allclose(bold[0].get_ydata(), [15, 25, 35, 45, 50])
-    labels = [t.get_text() for t in ax.get_xticklabels()]
-    assert labels == ["<10", "10–20", "20–50", "50–100", "≥100"]
-    plt.close(fig)
-
-
 def test_supp_figure03_draws_how_many_wells_an_event_represents(offline):
     """Panel f: per class (none, one, two or more) a bar per kind at the
     animals' mean, in the kind's color, with a dot per animal."""
@@ -689,7 +330,9 @@ def test_supp_figure03_draws_how_many_wells_an_event_represents(offline):
         index=index,
     )
     fig, ax = plt.subplots()
-    figure.draw_class_bars(ax, shares, *figure.CLASS_PANELS["d"][1:])
+    content_along_arms_panels.draw_kind_class_bars(
+        ax, shares, *figure.CLASS_PANELS["d"][1:]
+    )
     heights = [round(bar.get_height(), 6) for bar in ax.patches]
     assert heights == [45.0, 47.5, 7.5, 65.0, 31.5, 3.5]
     colors = {to_rgba(bar.get_facecolor()) for bar in ax.patches[:3]}
@@ -697,33 +340,6 @@ def test_supp_figure03_draws_how_many_wells_an_event_represents(offline):
     assert sum(len(c.get_offsets()) for c in ax.collections) == 2 * 3 * 2
     assert ax.get_ylim() == (0, 100)
     plt.close(fig)
-
-
-def test_supp_figure03_examples_are_checked_against_the_event_table(offline):
-    """Panel a's examples: three events with no SWR, then three with one, each
-    titled with its kind and duration and drawn over its own start and end; an
-    example missing from the table, or of the other kind, is refused."""
-    figure = offline("scripts.figures.generate_supp_figure03")
-    ids = [*figure.EXAMPLES[False], *figure.EXAMPLES[True]]
-    events = pd.DataFrame(
-        {
-            "event_id": ids,
-            "is_swr": [False] * 3 + [True] * 3,
-            "event_start_s": np.arange(6, dtype=float),
-            "event_duration_s": 0.05 + 0.01 * np.arange(6),
-        }
-    )
-    events["event_end_s"] = events["event_start_s"] + events["event_duration_s"]
-    windows = figure.example_windows(events)
-    assert list(windows) == [
-        "No SWR, 50 ms", "No SWR, 60 ms", "No SWR, 70 ms",
-        "SWR, 80 ms", "SWR, 90 ms", "SWR, 100 ms",
-    ]  # fmt: skip
-    assert windows["SWR, 80 ms"] == (3.0, 3.08)
-    with pytest.raises(AssertionError, match="matches 0 rows"):
-        figure.example_windows(events.iloc[1:])
-    with pytest.raises(AssertionError, match="not of its kind"):
-        figure.example_windows(events.assign(is_swr=True))
 
 
 @pytest.mark.parametrize(
@@ -770,29 +386,12 @@ def test_supp_figure03_class_panels_draw_a_bar_per_class_and_kind(
     )
     labels = figure.CLASS_PANELS[panel][1]
     fig, ax = plt.subplots()
-    figure.draw_class_bars(ax, shares, *figure.CLASS_PANELS[panel][1:])
+    content_along_arms_panels.draw_kind_class_bars(
+        ax, shares, *figure.CLASS_PANELS[panel][1:]
+    )
     assert [t.get_text() for t in ax.texts] == groups
     assert len(ax.patches) == 2 * len(classes)
     assert ax.patches[0].get_height() == pytest.approx(100 * values[:2].mean())
     assert [t.get_text() for t in ax.get_xticklabels()] == labels
     assert sum(len(c.get_offsets()) for c in ax.collections) == 2 * 2 * len(classes)
     plt.close(fig)
-
-
-def test_figure03_histograms_are_the_mean_of_the_animals_distributions(offline):
-    """Animal a has one epoch with 9 no-SWR events at 10 ms and 1 at 30 ms;
-    animal b one epoch with 1 event at 30 ms. Pooled, 82 % lie in the first
-    bin; each animal weighing the same, (90 + 0) / 2 = 45 %."""
-    figure = offline("scripts.figures.generate_figure03")
-    events = pd.DataFrame(
-        {
-            "animal": ["a"] * 11 + ["b"] * 2,
-            "session_date": "d",
-            "epoch": "e",
-            "is_swr": [False] * 10 + [True] + [False, True],
-            "duration": [10.0] * 9 + [30.0, 10.0, 30.0, 30.0],
-        }
-    )
-    percent = figure._mean_percent(events, "duration", [0.0, 20.0, 40.0])
-    assert percent["No SWR"].tolist() == pytest.approx([45.0, 55.0])
-    assert percent["SWR"].tolist() == pytest.approx([50.0, 50.0])
