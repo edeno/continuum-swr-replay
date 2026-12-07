@@ -317,7 +317,7 @@ def _hand_rows() -> list[pd.DataFrame]:
     Session 1: visit 1 rewarded, three rows at arrival point 0 (before the
     pump: ``rew`` 0, 0.1 s), point 0 (after it, 0.1 s) and point 3 (after
     it, 0.05 s), all at leaving point 20; visit 2 not rewarded, at arrival
-    point 3 (leaving point 5) and at 25 s, beyond the arrival range (leaving
+    point 3 (leaving point 5) and at 75 s, beyond the arrival range (leaving
     point 0), 0.1 s each. Session 2: visit 1 (the same id, another visit)
     rewarded after its pump, at arrival point 0 (leaving point 29) and point
     5 (3.5 s before leaving, beyond the range), 0.1 s each. Lag 1 of the
@@ -338,7 +338,7 @@ def _hand_rows() -> list[pd.DataFrame]:
             (1, POINTS[0], L_POINTS[20], 1.0, 1.0, 0.1),
             (1, POINTS[3], L_POINTS[20], 1.0, 1.0, 0.05),
             (2, POINTS[3], L_POINTS[5], 0.0, 0.0, 0.1),
-            (2, 25.0, L_POINTS[0], 0.0, 0.0, 0.1),
+            (2, 75.0, L_POINTS[0], 0.0, 0.0, 0.1),
         ],
         columns=columns,
     )

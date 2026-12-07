@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.data_loaders.epoch_register import Status, read_register
 from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,
@@ -125,15 +126,22 @@ class Tables:
 
     def visits(self, key: tuple) -> pd.DataFrame:
         """A session's visit covariates: those of its in-visit bins with no
-        event counted (every analyzed visit, whatever the kind). The content
-        series' rows and Figure S5a read them."""
+        event counted (every analyzed visit, whatever the kind), with no cap
+        on the time since arrival (the cap leaves out rows, not visits: a
+        visit's place among the session's visits stays). The content series'
+        rows and Figure S5a read them."""
         from continuum_swr_replay.analysis.replay_models.visit_covariates import (
             visit_covariates,
         )
 
         stops, events, experiences, excluded = self.session(key)
         bins = vc.cohort_rows(
-            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
+            stops,
+            events.iloc[:0],
+            experiences,
+            kind="SWR",
+            excluded_intervals=excluded,
+            visit_time_cap_s=None,
         ).rows
         return visit_covariates(bins, experiences, self.qvals)
 
@@ -213,8 +221,9 @@ class ContentTables:
         Session key -> the rate series' visit covariates of the session
         (``visit_covariates.visit_covariates``).
     not_at_risk_of : callable
-        (session key, kind) -> the event starts of the kind that the rate
-        design does not count, with the design's reason
+        (session key, kind, cap) -> the event starts of the kind that the
+        rate design does not count with the cap on the time since arrival
+        ``cap`` (s or None), with the design's reason
         (``visit_cohort.not_at_risk_starts``; :func:`session_not_at_risk`).
     inputs : dict of str to Path
         The table files read (hashed into the plan).
@@ -245,13 +254,24 @@ class ContentTables:
         }
 
 
-def session_not_at_risk(tables: Tables, key: tuple, kind: str) -> pd.DataFrame:
+def session_not_at_risk(
+    tables: Tables,
+    key: tuple,
+    kind: str,
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
+) -> pd.DataFrame:
     """A session's event starts of ``kind`` that the rate design does not
     count (``visit_cohort.not_at_risk_starts`` on the rate series' tables of the
-    session, as its cohort step reads them)."""
+    session, as its cohort step reads them, with the run's cap on the time
+    since arrival)."""
     stops, events, experiences, excluded = tables.session(key)
     return vc.not_at_risk_starts(
-        stops, events, experiences, kind=kind, excluded_intervals=excluded
+        stops,
+        events,
+        experiences,
+        kind=kind,
+        excluded_intervals=excluded,
+        visit_time_cap_s=visit_time_cap_s,
     )
 
 

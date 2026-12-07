@@ -83,7 +83,10 @@ def baseline_tables() -> dict[str, pd.DataFrame]:
                 family=rc.RATE,
                 models=models,
                 kind="SWR",
-                settings=rate_models.VisitRateSettings(fit_by=fit_by),
+                # the arrival basis of the code before the cap
+                settings=rate_models.VisitRateSettings(
+                    fit_by=fit_by, arrival_range_s=20.0
+                ),
                 heldout=rc.HeldoutSettings(penalties=penalties),
             )
             for fit_by in ("animal", "day")
@@ -121,6 +124,9 @@ def test_the_held_out_tables_are_those_of_the_code_before_the_shared_harness(
         # the same round trip as the expected tables
         got[name].to_parquet(tmp_path / f"{name}.parquet")
         made = pd.read_parquet(tmp_path / f"{name}.parquet")
+        if name == "scores":
+            # the clamp's counts are new columns (2026-12-06)
+            made = made.drop(columns=list(sc.ARRIVAL_CLAMP_COLUMNS))
         assert made["penalties"].tolist() == expected["penalties"].tolist()
         for penalties, atol in TOLERANCE.items():
             rows = expected["penalties"] == penalties

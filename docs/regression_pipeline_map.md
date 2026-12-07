@@ -182,7 +182,7 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 Which times lie inside a well visit.
 
-`well_visit_index`, `in_well_visit`
+`well_visit_index`, `in_well_visit`, `within_visit_time_cap`, `check_visit_time_cap`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/bin_facts.py`
 
@@ -1668,13 +1668,13 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `select_terms`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `clamp_arrival_to_training`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `select_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
 The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.models``).
 
-`VisitRateSettings`, `TermDefinition`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`arrival_n_basis`, `VisitRateSettings`, `optional_seconds`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_io.py`
 

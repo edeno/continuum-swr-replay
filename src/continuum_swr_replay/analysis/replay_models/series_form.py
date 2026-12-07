@@ -26,6 +26,10 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
 from continuum_swr_replay.analysis.behavior.design_constants import (
     REWARD_HISTORY_N_LAGS,
 )
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    check_visit_time_cap,
+)
 from continuum_swr_replay.analysis.regression.constants import (
     REML_GRID_CENTER,
     check_log_penalty,
@@ -58,6 +62,7 @@ from .visit_covariates import TRIAL as _VISIT_INDEX
 
 __all__ = [
     "ARRIVAL",
+    "arrival_n_basis",
     "AXIS_CONSTANT_S",
     "AXIS_CONSTANT_SENSITIVITY_S",
     "AXIS_COUNTS",
@@ -65,6 +70,7 @@ __all__ = [
     "category_cells",
     "cell_index",
     "CLOCK_BASES",
+    "clock_basis",
     "clock_cells",
     "clock_smooth",
     "count_smooth",
@@ -109,6 +115,7 @@ __all__ = [
     "NO_VISIT_SD",
     "N_QUANTILE_CELLS",
     "NOT_IN_MODEL",
+    "optional_seconds",
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
@@ -118,6 +125,7 @@ __all__ = [
     "RESIDUAL_BAND",
     "REWARD",
     "series_models",
+    "SETTING_TYPES",
     "START_LOG_PENALTY",
     "STATES",
     "state_index",
@@ -196,11 +204,43 @@ AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.05, 0.25)
 
 #: Each clock's range (s) and number of basis functions. The knots are evenly
 #: spaced on the log axis between ``log(lo + c)`` and ``log(hi + c)``; beyond
-#: ``hi`` a clock is clamped (the curve is flat there).
+#: ``hi`` a clock is clamped (the curve is flat there). The arrival clock's
+#: range is the cap on the time since arrival (the lead's decision of
+#: 2026-12-06: 60 s, ``analysis.constants.VISIT_TIME_CAP_S``); its 51 basis
+#: functions keep the knots as far apart on the log axis (at ``c`` =
+#: :data:`AXIS_CONSTANT_S`) as the 43 over 0 to 20 s before it (0.1333
+#: against 0.1326; :func:`arrival_n_basis`). A run's settings may give the
+#: arrival clock another range (``VisitRateSettings.arrival_range_s``, a
+#: sensitivity check): :func:`clock_basis` is the basis of a run.
 CLOCK_BASES: dict[str, tuple[float, float, int]] = {
-    ARRIVAL: (0.0, 20.0, 43),
+    ARRIVAL: (0.0, 60.0, 51),
     LEAVING: (0.0, 3.0, 33),
 }
+
+#: The degree of the clocks' P-splines (``regression.pspline.PSplineBasis``):
+#: a basis of ``n`` functions has ``n - 3`` intervals between its knots.
+_DEGREE = 3
+
+
+def arrival_n_basis(hi: float) -> int:
+    """The number of basis functions of the arrival clock over ``[0, hi]``
+    (s): the one whose knots are nearest, on the log axis at ``c`` =
+    :data:`AXIS_CONSTANT_S`, to the spacing of :data:`CLOCK_BASES`' arrival
+    basis (``log(60.1 / 0.1) / 48``). 51 at 60 s; 43 at 20 s, the basis of the
+    series before the cap.
+
+    Raises
+    ------
+    ValueError
+        If ``hi`` is not positive and finite.
+    """
+    if not (np.isfinite(hi) and hi > 0):
+        raise ValueError(f"the arrival range must be positive: {hi!r}")
+    lo, hi0, n0 = CLOCK_BASES[ARRIVAL]
+    c = AXIS_CONSTANT_S
+    spacing = np.log((hi0 + c) / (lo + c)) / (n0 - _DEGREE)
+    return int(round(np.log((hi + c) / (lo + c)) / spacing)) + _DEGREE
+
 
 #: The reward-history curve over the last ten outcomes: basis functions over
 #: ``[log 1, log 10]``.
@@ -327,6 +367,17 @@ class VisitRateSettings:
         for example the value another fit chose); REML still chooses it. A
         held curve is held. None: every search starts from the default. As
         ``held_log_penalties``, a checked read-only copy.
+    visit_time_cap_s : float or None
+        The cap on the time since a visit's first poke-in (s): the rows and
+        events later than it are not analyzed (the cohort step,
+        ``visit_cohort.cohort_rows``); None: no cap. Default
+        ``analysis.constants.VISIT_TIME_CAP_S`` (60 s).
+    arrival_range_s : float
+        The end of the arrival clock's basis (s; :func:`clock_basis`): beyond
+        it the clock is clamped. Default the end of :data:`CLOCK_BASES`'
+        (60 s). The two sensitivity checks of the cap set both: a cap of 20 s
+        with a range of 20 s, and no cap with a range of 20 s (the series
+        before the cap: the rows past 20 s clamped onto its end).
     """
 
     weak_prior_sd: float = WEAK_PRIOR_SD
@@ -335,11 +386,14 @@ class VisitRateSettings:
     fit_by: FitBy = BEHAVIOR_FIT_BY[0]
     held_log_penalties: Mapping[str, float] | None = None
     start_log_penalties: Mapping[str, float] | None = None
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S
+    arrival_range_s: float = CLOCK_BASES[ARRIVAL][1]
 
     def __post_init__(self) -> None:
         if not (np.isfinite(self.weak_prior_sd) and self.weak_prior_sd > 0):
             raise ValueError(f"weak_prior_sd must be positive: {self.weak_prior_sd}")
-        for name in ("axis_constant_s", "history_axis_constant_s"):
+        check_visit_time_cap(self.visit_time_cap_s)
+        for name in ("axis_constant_s", "history_axis_constant_s", "arrival_range_s"):
             value = getattr(self, name)
             if not (np.isfinite(value) and value > 0):
                 raise ValueError(f"{name} must be positive: {value}")
@@ -366,6 +420,19 @@ class VisitRateSettings:
         """These settings without held or start log penalties (they change
         no term's name or columns)."""
         return replace(self, held_log_penalties=None, start_log_penalties=None)
+
+
+def optional_seconds(text: str) -> float | None:
+    """A setting in seconds on the command line, or ``none`` for None (no
+    cap: ``VisitRateSettings.visit_time_cap_s``)."""
+    return None if text.strip().lower() == "none" else float(text)
+
+
+#: How a plan's command line reads a setting that is not a plain number
+#: (``series_runner.plan_parser``), by its field of :class:`VisitRateSettings`.
+SETTING_TYPES: dict[str, Callable[[str], float | None]] = {
+    "visit_time_cap_s": optional_seconds,
+}
 
 
 # --- The terms -----------------------------------------------------------------
@@ -414,11 +481,21 @@ LAYERS: tuple[str, ...] = ("base", "question", "joint")
 START_LOG_PENALTY = REML_GRID_CENTER
 
 
+def clock_basis(clock: str, settings: VisitRateSettings) -> tuple[float, float, int]:
+    """A clock's range (s) and number of basis functions in a run of
+    ``settings``: :data:`CLOCK_BASES`, the arrival clock's range
+    ``settings.arrival_range_s`` with :func:`arrival_n_basis` functions."""
+    if clock != ARRIVAL:
+        return CLOCK_BASES[clock]
+    hi = float(settings.arrival_range_s)
+    return CLOCK_BASES[ARRIVAL][0], hi, arrival_n_basis(hi)
+
+
 def clock_smooth(clock: str, settings: VisitRateSettings, **by: Any) -> Smooth:
     """A clock's smooth on the log axis ``settings.axis``, its basis and
-    range :data:`CLOCK_BASES`, at :data:`START_LOG_PENALTY`; ``by`` (a
+    range :func:`clock_basis`, at :data:`START_LOG_PENALTY`; ``by`` (a
     ``by`` and its ``levels``) passed to ``terms.Smooth``."""
-    lo, hi, n_basis = CLOCK_BASES[clock]
+    lo, hi, n_basis = clock_basis(clock, settings)
     lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
     return Smooth(
         LOG_CLOCK[clock],
@@ -727,8 +804,12 @@ def curve_terms(terms: Sequence[Term]) -> tuple[str, ...]:
 
 
 #: The number of points of each clock's grid (:func:`clock_cells`): even on
-#: the log axis, so dense in the first second.
-CLOCK_GRID_POINTS: dict[str, int] = {ARRIVAL: 40, LEAVING: 30}
+#: the log axis, so dense in the first second; one point for each interval
+#: between the knots of the clock's basis (:data:`CLOCK_BASES`; in a run, of
+#: :func:`clock_basis`): 48 and 30.
+CLOCK_GRID_POINTS: dict[str, int] = {
+    clock: n - _DEGREE for clock, (_, _, n) in CLOCK_BASES.items()
+}
 
 #: The step of the drift's grid (visits).
 DRIFT_GRID_STEP = 10
@@ -771,9 +852,11 @@ def state_index(rows: pd.DataFrame) -> np.ndarray:
 def clock_cells(
     clock: str, settings: VisitRateSettings
 ) -> tuple[np.ndarray, np.ndarray]:
-    """A clock's grid and cells (s): :data:`CLOCK_GRID_POINTS` cells even on
-    the log axis ``log(t + c)`` from the clock's range's start to its end
-    (:data:`CLOCK_BASES`), each point the cell's middle on that axis.
+    """A clock's grid and cells (s): one cell for each interval of the
+    clock's basis in a run of ``settings`` (:data:`CLOCK_GRID_POINTS` at the
+    default range), even on the log axis ``log(t + c)`` from the clock's
+    range's start to its end (:func:`clock_basis`), each point the cell's
+    middle on that axis.
 
     Returns
     -------
@@ -784,9 +867,9 @@ def clock_cells(
         last cell also holds the rows beyond the range (where the clock is
         clamped and the curve is flat).
     """
-    lo, hi, _ = CLOCK_BASES[clock]
+    lo, hi, n_basis = clock_basis(clock, settings)
     c = settings.axis_constant_s
-    on_axis = np.linspace(np.log(lo + c), np.log(hi + c), CLOCK_GRID_POINTS[clock] + 1)
+    on_axis = np.linspace(np.log(lo + c), np.log(hi + c), n_basis - _DEGREE + 1)
     edges = np.exp(on_axis) - c
     edges[0], edges[-1] = lo, hi
     points = np.exp((on_axis[:-1] + on_axis[1:]) / 2) - c

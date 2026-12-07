@@ -113,6 +113,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
         return simulated_cohort_piece(plan, piece, run_dir)
     rate: dict[str, dict] = {"SWR": {}, "No SWR": {}}
     rooms, durations = {}, {}
+    cap = plan.visit_settings(plan.fit_bys[0]).visit_time_cap_s
     for key in plan.session_keys(piece.animal):
         stops, events, experiences, excluded = tables.session(key)
         for kind in rate:
@@ -123,6 +124,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
                 kind=kind,
                 excluded_intervals=excluded,
                 qvals=tables.qvals,
+                visit_time_cap_s=cap,
             )
         rooms[key] = erd.bin_rooms(rate["SWR"][key].rows, stops, excluded)
         durations[key] = {kind: erd.event_durations(events, kind) for kind in rate}
@@ -390,7 +392,13 @@ FAMILIES["rate"] = Family(
     "visit_rate_series",
     "simulation.draw_session",
     "events drawn forward on the real visits from a planted truth (simulation)",
-    ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
+    (
+        "weak_prior_sd",
+        "axis_constant_s",
+        "history_axis_constant_s",
+        "visit_time_cap_s",
+        "arrival_range_s",
+    ),
     # the rate's table and the variants of its joint model; the kind model
     # has the table's models only
     kind_models=lambda kind: ekm.KIND_MODELS

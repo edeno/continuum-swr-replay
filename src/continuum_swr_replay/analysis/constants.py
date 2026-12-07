@@ -70,6 +70,22 @@ the rate models would undercount the event starts at the end of a visit (a
 counting artifact), and the rate and the content models must analyze the same
 events."""
 
+VISIT_TIME_CAP_S: float | None = 60.0
+"""The cap on the time since a visit's first poke-in (s): a time bin or an
+event later than this after its visit's first poke-in is not analyzed. None
+means no cap. ``event_definition.well_visits.within_visit_time_cap`` is the
+one rule that reads it: a time since arrival ``t`` is analyzed when ``t <=
+cap`` (a time exactly at the cap is in; strictly later is out).
+
+The project lead's decision of 2026-12-06 ("Lets try 60 to start"). A few
+visits last 6 to 21 minutes, and their late time would weigh on every curve.
+The cap is on the time since arrival, not on the visit's length: it uses only
+the past of each row, while dropping long visits would select on an outcome
+(how long the animal stays). Time until leaving is still read from the
+visit's true final poke-out, and an event after the cap still happened: it
+stays in the history of the rows after it. 20 s and no cap are the
+sensitivity checks (``replay_models.series_form.VisitRateSettings``)."""
+
 VISIT_WELL_RADIUS_CM = 10.0
 """How near (cm, projected position to the well node) the animal must be to be
 next to a well when it is outside a visit (``visit_context``)."""

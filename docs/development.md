@@ -348,6 +348,22 @@ most `mixed` stops start inside a visit and run past its final poke-out
 inside a visit and crosses its final poke-out takes the visit's well as its current
 arm, patch and `is_stay` (`visit_context.assign_visit_current_arm`), in every table.
 
+**The cap on the time since arrival.** The model series analyze a visit only up to
+60 s after its first poke-in (`analysis/constants.py:VISIT_TIME_CAP_S`, the lead's
+decision of 2026-12-06, "Lets try 60 to start"). A time since arrival `t` is analyzed
+when `t <= 60 s`; strictly later is out. One function states the rule:
+`analysis/event_definition/well_visits.py:within_visit_time_cap`. The cap is on the time
+since arrival, not on the visit's length: it uses only the past of each row, and dropping
+long visits would select on an outcome. The rate rows take it in the cohort step
+(`visit_cohort.cohort_rows`, last, after the history and the visit covariates are made),
+and the content rows through the rate design's list of the starts it does not count
+(`visit_cohort.not_at_risk_starts`, reason `after_visit_time_cap`). The time until
+leaving is still read from the true final poke-out, and an event after the cap still
+happened. A run's settings carry the cap and the arrival basis's range together
+(`VisitRateSettings.visit_time_cap_s`, `arrival_range_s`): 20 s and no cap are the
+sensitivity checks. The events summary, the event figures and the quantities summed
+over time (`in_well_visit`) do not apply the cap yet: that is open with the lead.
+
 A quantity summed over time (seconds, SWRs, per-bin scores) is restricted to the
 visits with `analysis/event_definition/well_visits.py:in_well_visit` on its own time
 grid: a time is inside a visit from the first poke-in (included) to the final poke-out
@@ -402,7 +418,9 @@ B0 to B7, one model for each question, and the joint model; every model builds, 
 figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
-each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
+each curve's stiffness by REML, and a day's fit holds its animal's. The bins and events
+later than 60 s after the visit's first poke-in are not analyzed (the cap above), and the
+arrival curve's basis covers 0 to 60 s. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks

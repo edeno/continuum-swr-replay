@@ -1082,7 +1082,9 @@ def simulated_cohort(
     fit_bys : sequence of str
         The run's units (the truth is made for each).
     settings : VisitRateSettings
-        The run's settings (the grids of the truth).
+        The run's settings (the grids of the truth, and the cap on the time
+        since arrival of the rows: the events are drawn over the whole
+        visit, and the rows after the cap are left out as real ones are).
 
     Returns
     -------
@@ -1095,6 +1097,8 @@ def simulated_cohort(
         :func:`truth_table`.
     """
     planted = SCENARIOS[scenario]
+    # the draw runs over the whole visit (no cap): an event after the cap
+    # happens, and the cohort step below leaves out the rows after it
     free = {
         key: vc.cohort_rows(
             stops,
@@ -1103,6 +1107,7 @@ def simulated_cohort(
             kind="SWR",
             excluded_intervals=excluded,
             qvals=qvals,
+            visit_time_cap_s=None,
         ).rows
         for key, (stops, experiences, excluded) in sessions.items()
     }
@@ -1129,6 +1134,7 @@ def simulated_cohort(
                 kind=kind,
                 excluded_intervals=excluded,
                 qvals=qvals,
+                visit_time_cap_s=settings.visit_time_cap_s,
             )
     truth = truth_table(
         {key: rows.rows for key, rows in rate["SWR"].items()},

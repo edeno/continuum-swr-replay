@@ -13,13 +13,24 @@ per-sample states; a quantity summed over time (seconds, SWRs, per-bin scores)
 is restricted to the visits with :func:`in_well_visit` on its own time grid.
 Immobility and excluded time are separate rules (``immobility``,
 ``analyzed_time``).
+
+Inside a visit, a time is analyzed only up to the cap on the time since the
+visit's first poke-in (``analysis.constants.VISIT_TIME_CAP_S``):
+:func:`within_visit_time_cap` is the one statement of that rule.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["in_well_visit", "well_visit_index"]
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+
+__all__ = [
+    "check_visit_time_cap",
+    "in_well_visit",
+    "well_visit_index",
+    "within_visit_time_cap",
+]
 
 
 def well_visit_index(
@@ -82,3 +93,49 @@ def in_well_visit(
     np.ndarray of bool, shape (n_times,)
     """
     return well_visit_index(times, arrival_times, departure_times) >= 0
+
+
+def within_visit_time_cap(
+    time_since_arrival_s: np.ndarray, cap_s: float | None = VISIT_TIME_CAP_S
+) -> np.ndarray:
+    """True where a time since a visit's first poke-in is analyzed: at most
+    the cap (``t <= cap_s``; a time exactly at the cap is in, a time strictly
+    later is out). The one rule of the cap
+    (``analysis.constants.VISIT_TIME_CAP_S``, the lead's decision of
+    2026-12-06).
+
+    Parameters
+    ----------
+    time_since_arrival_s : np.ndarray, shape (n_times,)
+        Each time's seconds since its visit's first poke-in (finite, >= 0).
+    cap_s : float or None
+        The cap (s, positive and finite); None: no cap (every time is
+        analyzed).
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_times,)
+
+    Raises
+    ------
+    ValueError
+        If ``cap_s`` is not None and not positive and finite, or a time is
+        not finite or is negative (a time outside every visit has no time
+        since arrival: select the visits first).
+    """
+    t = np.asarray(time_since_arrival_s, dtype=float)
+    if not np.isfinite(t).all() or (t < 0).any():
+        raise ValueError(
+            "a time since arrival is missing, infinite or negative: the cap reads "
+            "the times inside a visit"
+        )
+    check_visit_time_cap(cap_s)
+    if cap_s is None:
+        return np.ones(t.shape, dtype=bool)
+    return t <= cap_s
+
+
+def check_visit_time_cap(cap_s: float | None) -> None:
+    """Refuse a cap that is not None and not positive and finite (s)."""
+    if cap_s is not None and not (np.isfinite(cap_s) and cap_s > 0):
+        raise ValueError(f"the visit time cap must be None or positive: {cap_s!r}")

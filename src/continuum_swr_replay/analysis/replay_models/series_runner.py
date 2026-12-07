@@ -58,6 +58,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.series_form import (
+    SETTING_TYPES,
     BaseSeriesModel,
     VisitRateSettings,
 )
@@ -1099,7 +1100,9 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
     defaults = VisitRateSettings()
     for name in spec.settings:
         parser.add_argument(
-            f"--{name.replace('_', '-')}", type=float, default=getattr(defaults, name)
+            f"--{name.replace('_', '-')}",
+            type=SETTING_TYPES.get(name, float),
+            default=getattr(defaults, name),
         )
     parser.add_argument(
         "--seed",

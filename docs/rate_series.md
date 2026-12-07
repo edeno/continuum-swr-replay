@@ -37,6 +37,37 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   Curves and counts are given in seconds at
   points even on the same axis (dense in the first second; no point at 0, where no bin is); each point's
   count cell is the window around it on the axis.
+- The cap on the time since arrival (the lead's decision of 2026-12-06, "Lets try 60 to start";
+  `analysis.constants.VISIT_TIME_CAP_S`): a bin or an event later than 60 s after the visit's first
+  poke-in is not analyzed. A time at the cap is in, a later one out
+  (`event_definition.well_visits.within_visit_time_cap`, the one rule). The design cuts each visit's
+  analyzed time at the cap, so no bin lies across it; an event that starts exactly at the cap is counted
+  in the bin that ends there (`visit_design.visit_timebins`). The cohort step leaves out the bins after
+  the cap last (`visit_cohort.cohort_rows`, counted as `bins_after_visit_time_cap` and
+  `events_after_visit_time_cap`): the history, the reward history, the trial counter and the visit
+  covariates are made before, so an event after the cap still happened, and no visit's place among the
+  session's visits changes. `t_leave` is read from the true final poke-out, so the kept rows of a long
+  visit stay on the leaving curve's far plateau. The cap is on the time since arrival, not on the
+  visit's length: it uses only the past of each row, while dropping long visits would select on an
+  outcome. The reason, from a diagnostic of 2026-12-06 on the session cache (in no summary file): visits
+  of 20 to 30 s poke as often as visits of 10 to 20 s, poking fades from 30 s on, and the leaving rate
+  drops past 60 s. A count of 2026-12-06 on the pinned draft cohorts (`real-draft6`, which had no cap;
+  in no summary file): 18 of the 42 recording days have no bin past 20 s; past 60 s lie 11 % of
+  chimi's bins and about 17 % of its SWR and 19 % of its No SWR starts, 3 % of j16's bins and 6 % of
+  its starts, under 1 % of peanut's and senor's, and none of wilbur's.
+- The arrival curve's basis covers 0 to 60 s with 51 basis functions (`series_form.CLOCK_BASES`): the
+  knots are 0.1333 apart on the log axis, as near as a whole number of intervals gives to the 0.1326 of
+  the 43 functions over 0 to 20 s before the cap; only the knot at 0 s is where it was. Its grid has 48
+  points (`CLOCK_GRID_POINTS`, one per interval). A run's settings carry the cap and the range together
+  (`VisitRateSettings.visit_time_cap_s`, `arrival_range_s`; on the plan's command line
+  `--visit-time-cap-s` and `--arrival-range-s`, `none` for no cap), and `series_form.clock_basis` gives
+  the basis of a range with the same spacing (43 functions at 20 s). The two sensitivity checks are a cap
+  of 20 s with a range of 20 s, and no cap with a range of 20 s (the series before the cap: the rows past
+  20 s clamped onto the basis's end). Many days have no visit longer than 20 s, and a day's fit holds its
+  animal's penalty: past a unit's last row the curve is the straight line of the penalty's null space on
+  the log axis, and its band widens with the distance from that row; the fit converges and no basis
+  function is left out (`tests/analysis/replay_models/rate/test_unsupported_arrival_basis.py`, on
+  simulated data). The figures draw the arrival clock to 8 s (`series_form.DRAWN_CLOCK_ENDS_S`).
 - `rew`: 1 from the pump onset of this visit on, 0 before it and 0 on a visit with no reward.
 - `s(t_arr, by = rew)`: the reward-effect curve, zero where `rew` is 0 and summing to zero over the
   unit's bins where `rew` is 1 (each bin once, not weighted by its at-risk seconds), so that the
@@ -586,6 +617,14 @@ question's own term:
   rule change and the curve over a stay in a patch; D41), in two forms: the base with the three curves
   against the base, and the joint model against the joint model without them. Each curve's own gain can
   be small while the three together predict better, because each can stand in for the others.
+
+A held-out row's time since arrival is clamped at the largest time since arrival of its unit's training
+rows in the fold, before any model reads it, for every compared model alike
+(`series_comparison.clamp_arrival_to_training`): past a unit's last training row the arrival curve is held
+only by its penalty, so a held-out row there would score an extrapolation. The score rows count, per
+session and fold, the rows clamped and the largest clamp (`n_arrival_clamped`, `max_arrival_clamp_s`: new
+columns of the scores table since 2026-12-06). With the cap and the basis both at 60 s the clamp fires
+only where a unit's training rows in the fold end before its held-out rows do.
 
 How to read the two (the independent review of 2026-12-01):
 
