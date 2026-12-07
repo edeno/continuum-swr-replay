@@ -5,7 +5,7 @@ Conditions (exact definitions in the report):
 - A camera_gap: camera (raw LED) timestamps missing >= 0.5 s; the gap itself.
 - Filled-in stretch: LED epochs (225): a run of raw frames the upstream rule rejected
   (missing, LEDs >= 9 cm apart, or LED speed > 300 cm/s) and filled with a straight line
-  (per_epoch raw_runs kind 'rejected'). DLC epochs (13 of the 238; dlc_stretches.py): a run of frames
+  (per_epoch raw_runs kind 'rejected'). DLC epochs (17 of the analyzed epochs, `tables/dlc_epochs.csv`; dlc_stretches.py): a run of frames
   with either LED likelihood < 0.95 or a NaN final position. Bounds: first to last filled frame
   (+ one frame), clipped to the decode frame.
 - B1: a filled-in stretch of >= 2 s whose ends are >= 10 cm apart; the whole stretch.

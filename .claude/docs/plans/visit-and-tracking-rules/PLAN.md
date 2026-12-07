@@ -9,8 +9,9 @@ code, table or fit has changed. The rate, content and mPFC series merge with the
 stop and time-bin tables and every fit after them. The reader of the visits and the tables are shared code
 owned by the session `continuum-swr-regression`; that session is told before any of it is touched.
 
-**Every number in this file is a diagnostic** of the present tables (238 epochs; 44,592 visits; 301,373
-analyzed seconds), not a reported value. The studies are on this branch under `.claude/research/` (scripts
+**Every number in this file is a diagnostic** of the tables as the studies read them (242 epochs; 44,592 visits; 301,373
+analyzed seconds), not a reported value. The 238 epochs analyzed now hold fewer visits (43,791 in the
+regression session's reproduction of 2026-12-06, branch `visit-rules-stage1`; not recounted here). The studies are on this branch under `.claude/research/` (scripts
 and tables; the workers' reports were returned as text and are summarized here).
 
 ## What the lead has decided
@@ -40,8 +41,13 @@ A poke bout is ignored when the head is more than 12 cm from the port point, the
 away from the port, the position is not filled in, and the visit already has an earlier real bout.
 
 - Real pokes have the head within 2.2 to 3.8 cm of the port point (99th percentile, by epoch).
-- Blind video check: of 51 bouts the rule calls turned-around, 43 are, 0 are nose pokes, 8 unclear; of 55 it
-  calls real, 49 are nose pokes, 0 turned-around.
+- Blind video check, two rounds (`tables/video_judgments_blind.csv`, `video_judgments_blind_2.csv`). The rule
+  was changed after round 1 (its first version called 14 nose pokes turned-around), so only round 2 is a clean
+  test of the final rule: of its 25 bouts the rule calls turned-around, 21 are, 0 are nose pokes, 4 unclear
+  (the split by the rule's call is the regression session's item-by-item count of 2026-12-06; round 2 holds 45
+  judged bouts: 21 turned, 19 nose pokes, 5 unclear). Over both rounds: of 51 bouts called turned-around, 43
+  are, 0 nose pokes, 8 unclear; of 55 called real, 49 are nose pokes, 0 turned-around. Do not quote the
+  two-round count as the test of the final rule.
 - Effect: 221 bouts, 282 s of beam time (0.20 %), in 106 visits. 96 visits end earlier, 881 s leave in-visit
   time (0.55 %), 311 events (66 SWR, 245 No SWR). No visit start changes.
 - It does not shorten the long sits. Table: `tables/flagged_bouts.csv`.
@@ -81,7 +87,9 @@ A "lost stretch" is a run of frames where the tracker lost the LEDs (frames the 
 straight line in LED epochs; likelihood under 0.95 or missing in DeepLabCut epochs). Mask the whole stretch
 when either holds:
 
-1. a visit's first poke-in falls inside it; or
+1. a visit's first poke-in falls inside it, with the head more than 10 cm from that well at the poke (the
+   test the study's code applies, `rule_v2.py`, and the rule the videos judged: 30 stretches; without the
+   distance test 32); or
 2. it lasts 2 s or more and the positions at its two ends are 10 cm or more apart.
 
 Camera gaps (timestamps missing for 0.5 s or more) are masked as well.
@@ -94,7 +102,7 @@ Camera gaps (timestamps missing for 0.5 s or more) are masked as well.
 | Every lost stretch of 2 s or more | 53 | 252 s | 53 / 26.8 | 20 / 2 |
 | Every lost stretch of 5 s or more | 20 | 160 s | 38 / 18.3 | 13 / 1 |
 
-- A lost stretch that spans a first poke is wrong in 26 of 27 cases, at every length, so no distance test is
+- A lost stretch that spans a first poke is wrong in 25 of 27 cases (`tables/opt_calibration.csv`), at every length, so no distance test is
   needed there.
 - Stretches the rule leaves alone: 59 No SWR events against 49 expected (p = 0.09).
 - The decoder agrees without using pokes (immobile time in visits): inside the mask it is in the Local state
