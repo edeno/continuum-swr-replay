@@ -926,7 +926,7 @@ Objective AST mutation check for value-critical builder logic.
 
 Coverage of the animal-balanced interval under three ways to resample.
 
-`Setting`, `cohort`, `intervals`, `simulate`, `BandSetting`, `simulate_band`, `main`
+`main`
 
 ### `scripts/checks/table_parity.py`
 
