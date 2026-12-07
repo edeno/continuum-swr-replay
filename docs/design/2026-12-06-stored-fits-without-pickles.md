@@ -53,20 +53,13 @@ Sizes, measured on 2026-12-06:
 | content `real-draft5` | 680, 3.08 GB, 12 MB | 4.43 GB | 10, 0.30 GB; 55 MB |
 | mPFC `draft1` | 308, 13.27 GB, 446 MB | 0.82 GB | 11, 9.94 GB; 1.5 GB |
 
-Where the bytes are (measured with `pickle.dumps` of each field):
-
-- In a rate or content fit, the records hold most of the bytes, and in a
-  record the `vcov` holds most (about 450 kB of a record with 220
-  coefficients). The rate and content `.records.jsonl` repeat `vcov` as text,
-  so every covariance is stored twice. A day fit also holds its whole animal
-  fit, which is stored again in the animal's own file.
-- In an mPFC fit, `covariance` is almost all of the file (63.7 MB of the 66 MB
-  file `j16__20210710__joint.pkl`). The mPFC records are written without
-  `vcov`.
-- An mPFC cohort is mostly `rows` and `counts`. The counts are sparse: in
-  `chimi__20200223` 1.1 % of the entries are not zero.
-- A rate `kind` cohort holds, for each session, `design_rows`: the rate rows
-  that the `swr` and `no_swr` cohorts hold too.
+Where the bytes are (`pickle.dumps` of each field): in a rate or content fit,
+the records' `vcov` (about 450 kB of a record with 220 coefficients), stored
+again as text in `.records.jsonl`; a day fit also holds a copy of its animal
+fit. In an mPFC fit, `covariance` (63.7 MB of the 66 MB
+`j16__20210710__joint.pkl`). In an mPFC cohort, `rows` and `counts` (1.1 % of
+the counts in `chimi__20200223` are not zero). A rate `kind` cohort repeats the
+rate rows as `design_rows`.
 
 ## Why pickles are a problem here
 
@@ -86,13 +79,9 @@ Where the bytes are (measured with `pickle.dumps` of each field):
 4. **An outside reader cannot open the files.** A pickle needs this package, at
    a commit whose classes match, and a compatible numpy and pandas. A reviewer
    with Python, R or MATLAB and no checkout cannot read a coefficient.
-5. **A pickle runs code when it loads.** This is a small risk on the lab's
-   disk. It is a reason not to share the files.
 
-`tables/io.py` already says why the canonical tables left pickles: a pickle
-is readable only by the library versions that wrote it. Its docstring says
-that fitted models "stay pickled". This proposal ends that exception for the
-model series.
+`tables/io.py` says why the canonical tables left pickles, but that fitted
+models "stay pickled". This proposal ends that exception for the series.
 
 ## The proposal
 
@@ -121,8 +110,10 @@ The rate and content fits are ragged: units have different numbers of
 coefficients. The file pads `coef` and `vcov` to the largest unit with NaN and
 stores `coef_name` as `(unit, coef)` with an empty name in the padding, and
 `n_coef` per unit. The reader checks the names against the record. The
-mPFC counts can stay dense and compressed (uint8, 1 % non-zero), or become a
-long parquet table `(row, cell, count)`; the dense form is simpler to read.
+mPFC counts are stored dense, uint8, compressed and chunked by unit:
+`counts(row, cell)` and `lead_in_counts(lead_in_row, cell)`. They are 1 %
+non-zero, so compression keeps them small; a long `(row, cell, count)` table is
+not proposed, because every fit and score reads whole columns of a day.
 
 **Records.** `units.parquet` holds the scalar fields of each `FitRecord`
 (model, kind, animal, session date, epoch, likelihood, counts, status,
@@ -159,12 +150,32 @@ models_rate_series/<run>/
     └── chimi__swr__B1__day.fit.json         # names chimi__swr__B1__animal.fit.json and its sha256
 ```
 
-An mPFC fit has the same parts. Its `arrays.nc` holds `beta(cell, coef)`,
-`covariance(cell, coef, coef_2)`, `rho(cell, block)`, `edf`, `at_boundary`,
-`in_null_space`, `n_iter`, `newton_decrement`, `n_spikes`, and the design's
-`rotations` and kernel constraint (next section). An mPFC cohort is
-`cells`, `rows`, `lead_in` and one parquet file per event set, plus
-`arrays.nc` with `counts(row, cell)` and `lead_in_counts(lead_in_row, cell)`.
+An mPFC fit has the same parts, and more per unit than the arrays
+(`mpfc/fit.py:DayFit`, `DaySearch`):
+
+- `arrays.nc`: `beta(cell, coef)`, `covariance(cell, coef, coef_2)`,
+  `rho(cell, block)`, `edf`, `at_boundary`, `in_null_space`, `n_iter`,
+  `newton_decrement`, `n_spikes`, the search's per-cell arrays (`converged`,
+  `n_steps`, `n_evaluations`, `n_iterations`), and the design's transforms
+  (next section).
+- `units.parquet`: one row per cell with its status and the reason texts
+  (`why_not_fitted`, `set_aside`, the search's `reason` and
+  `interleaved_stop`), whether it is in the choice (`in_choice`) and on the
+  grid (`grid_cells`), and its silent epochs (`silent_epochs`). The readings
+  and the held-out reasons read these. `kept` is not stored: it is computed
+  from the status (`DayFit.kept`).
+- `search.json`: the search's scalars (`choice`, `method`, `finish`, `start`,
+  `n_rounds`); the penalty blocks (below); `cell_terms_left_out`,
+  `rows_dropped`, `sessions`, `settings`.
+
+An mPFC cohort holds `format`, `day` (`DayRows`), `cell_choice` (a
+`CellChoice`), the `read` record and, where the cohort stage wrote it,
+`dropped_reach` (`mpfc/family.py:dropped_reach_of`). Its parts: `cells`,
+`rows`, `lead_in` and `dropped_windows` as parquet; one parquet file per event
+set; `arrays.nc` with the counts; and `cohort.json` with the rest. The event
+sets are listed in an index in `cohort.json`, not fixed as file names: the
+unmerged branch `origin/mpfc-next-run` adds `recency_center` and further event
+sets, and the reader takes whatever the index lists.
 
 ## The design question
 
@@ -185,71 +196,98 @@ classes, each with a writer and a reader that must change with every field
 added. It is a second definition of the classes' layout, which is the same
 coupling that pickles have, made by hand.
 
-**Option B: rebuild the design, and check it.** The reader builds each unit's
-design again from the model's entry, the settings and the stored cohort rows,
-by the code that built it for the fit. The file stores only what the reader
-needs to check the rebuilt design, or cannot rebuild:
+**Option B: rebuild the design with the stored transforms, and check it.**
+The reader builds each unit's design again from the model's entry, the
+settings and the stored cohort rows, by the code that built it for the fit.
+It does not recompute the transforms: it passes the stored ones to the
+builder. The file stores those transforms and the values the reader checks:
 
-| What | Rebuilt from | Stored today, where |
-|---|---|---|
-| Terms of the unit (terms left out by `sf.unit_keys`) | rows, model | `model_settings` (`left`) |
-| Unit step's covariate scale (`unit_rows`) | rows | `model_settings` (`covariate_scale`) |
-| Basis range, knots, degree | term settings | `basis` |
-| Sum-to-zero constraint `Z` (`pspline.sum_to_zero_constraint`, a complete QR of the basis's column sums on the pooled rows) | rows | `basis` (`constraint`) |
-| Standardization SD and reference (`_covariate_scales`) | rows | `standardization` |
-| Held and start log penalties (`with_log_penalties(start | held)` in `sessions.fit_units`) | the animal fit, settings | `log_penalty`, `model_settings` |
-| Support decisions, left-out columns | rows, design | `support`, `left_out`, `left_out_round` |
-| mPFC epochs' baselines judged by support (`mpfc/design.py:prepare_day`) | rows, model | `DayDesign.left_out`, `support` |
-| mPFC curve rotations `V` (`penalty_eigenbasis`) and kernel constraint (`kernel_basis`, a complete QR) | penalty, constants | `DayDesign.rotations`, inside the pickled `base` |
+| What | Decided by | Stored today, where | At reading |
+|---|---|---|---|
+| Terms of the unit (terms left out by `sf.unit_keys`) | rows, model | `model_settings` (`left`) | rebuilt, compared exactly |
+| Support decisions, left-out columns | rows, design | `support`, `left_out`, `left_out_round` | rebuilt, compared exactly |
+| mPFC epochs' baselines judged by support (`mpfc/design.py:prepare_day`) | rows, model | `DayDesign.left_out`, `support` | rebuilt, compared exactly |
+| Basis range, knots, degree | term settings | `basis` | rebuilt, compared exactly |
+| Unit step's covariate scale (`unit_rows`), standardization (`_covariate_scales`) | rows | `model_settings` (`covariate_scale`), `standardization` | rebuilt, compared (tolerance below) |
+| Sum-to-zero constraint `Z` (`pspline.sum_to_zero_constraint`), the smooth sums' point constraint (`design._build_lag`) | rows (a complete QR) | `basis` (`constraint`) | read, passed to the builder |
+| mPFC kernel constraint (`models.kernel_basis`, a complete QR), curve rotations `V` (`penalty_eigenbasis`), own-history constraint (`own_basis`) | constants, penalty | `DayDesign.rotations`, inside the pickled `base` | read, passed to the builder |
+| Penalty blocks: name, term, columns, whether a weak-prior block, held, log penalty | design, settings | `DayDesign.blocks`, `block_names`, `held`; `log_penalty` | stored as a list; each block's `S` rebuilt |
 
-For the rate and content series, every check value is in the record already.
-For the mPFC series, the arrays file must add the rotations and the kernel
-constraint.
-
-**Bit for bit is not guaranteed.** Three steps are defined only up to the
-algorithm that computes them: the complete QR of the shared sum-to-zero
-constraint (`pspline._orthogonal_complement`), the complete QR of the mPFC
-kernel constraint (`mpfc/models.py:kernel_basis`), and the eigenvectors of
-`mpfc/models.py:penalty_eigenbasis` (its signs are fixed; a rotation inside
-equal eigenvalues is not). The constraint is also computed from sums over the
-pooled rows, whose last bits can depend on the order of summation. Another
-LAPACK build or thread count can give another basis of the same space. The
-coefficients are in the stored basis, so a design in another basis misreads
-them with no error: the names still match. `with_design` has this gap today:
-it checks names only, and pairs the rebuilt `X` with the stored rotations.
+**Why the transforms are passed in, not recomputed.** Three steps are defined
+only up to the algorithm that computes them: the complete QR of the shared
+sum-to-zero constraint (`pspline._orthogonal_complement`), the complete QR of
+the mPFC kernel constraint (`mpfc/models.py:kernel_basis`), and the
+eigenvectors of `mpfc/models.py:penalty_eigenbasis` (its signs are fixed; a
+rotation inside equal eigenvalues is not). A complete QR's last columns are
+any orthonormal basis of the complement. Another LAPACK build or thread count
+can give another basis of the same space: a free rotation, not a last-bit
+difference, so no tolerance would accept it. The coefficients are in the
+stored basis, so a design in another basis misreads them with no error: the
+names still match. `mpfc/stages.py:with_design` has this gap today: it checks
+names only, and pairs the rebuilt `X` with the stored rotations. With the
+stored transforms passed in, the basis is fixed by construction, and a fit
+made on one machine reads the same on another.
 
 **The check a reader runs** (a function of `regression/`, shared by the three
-series), before any reading:
+series), before any reading. Each step refuses on a mismatch, except step 4:
 
-1. The coefficient names equal the record's, in order.
-2. Each curve's knots, degree and range equal the record's exactly.
-3. Each constraint matrix, each rotation and each standardization match the
-   stored numbers within a stated tolerance (an open question below).
-4. The design's column sums on the unit's fitted rows match sums stored at the
-   fit, within the same tolerance. This catches what 1 to 3 miss: other rows,
-   a sign flip, a changed term.
+1. `left_out` and `support` equal the stored ones exactly. They decide which
+   columns exist, so they are compared first.
+2. The coefficient names equal the record's, in order. Each curve's knots,
+   degree and range equal the record's exactly. For the mPFC series this
+   covers the own-history columns, which are not in the shared `X` (`n_own`;
+   each cell's own columns come from its counts and lead-in counts): their
+   names and the own basis's knots.
+3. The design's column sums match sums stored at the fit: exactly for every
+   integer-valued sum (counts, 0/1 columns, each kernel's event counts,
+   `kernel_counts`), within a relative 1e-9 for float sums. For a rate or
+   content unit, the sums are over the unit's fitted rows. For the mPFC
+   series the rows are the day's, shared by its cells, and a cell leaves out
+   the epochs where it is silent. So the shared columns' sums are checked once
+   per day and model on the day's rows, and each cell's own columns only over
+   its kept epochs (the mask from `DayFit.silent_epochs`).
+4. At most a warning: the recomputed transform spans the same space as the
+   stored one. It shows that the rows give the same constraint, but the
+   reading does not depend on it.
 
-On a mismatch the reader refuses, with a message that names the fit, the unit
-and the first value that differs, and says "read it with the code of its
-commit (its provenance), or fit it again", as `series_io.load_fit` says
-today. A later code change that changes a design is therefore a refusal, as a
-stale output is today, not a silent misreading.
+On a refusal the reader names the fit, the unit and the first value that
+differs, and says "read it with the code of its commit (its provenance), or
+fit it again", as `series_io.load_fit` says today. A later code change that
+changes a design is therefore a refusal, as a stale output is today, not a
+silent misreading.
 
-**Recommendation: Option B, with the stored transforms (the coordinator's
-"a") and the column-sum check ("b") together.** The stored matrices make the
-file readable without the package (an outside reader can evaluate a curve
-from the knots, the constraint and the coefficients). The column-sum check
-catches every cause of a different design. A hash of `X` in float64 is not
-proposed: last-bit differences across machines would refuse a correct design.
+**Recommendation: Option B with the stored transforms passed in, and the
+exact and column-sum checks.** The stored transforms fix the basis and make
+the file readable without the package: an outside reader can evaluate a curve
+from the knots, the constraint and the coefficients. The checks catch what
+the rows decide: other rows, a changed term, a changed support rule. A hash of
+`X` in float64 is not proposed: last-bit differences across machines would
+refuse a correct design.
 
-Option B has two costs. The reader needs the cohort rows: every reader of a
-fit in `series_runner.py` loads the cohort already (`_stored_fit_and_cohort`,
-`heldout_piece`, `heldout_full_fit_piece`). And the rate and content unit
-builders must become functions a reader can call: today each is a closure,
-`unit_design`, inside `rate/fit.py:fit_visit_rate` and
-`content/fit.py:fit_content_series`. The time to rebuild every design of a
-fit is not measured; the first step of the work measures it on the largest
-pinned fit.
+The session that owns the mPFC series states that a rebuilt `base` and
+`pooled` design is enough for every mPFC reading. The readings use `beta`,
+`covariance`, the coefficient names, the term columns, the rotations and the
+kernel grid; the checks and held-out stages rebuild `X` already.
+
+Option B has three costs:
+
+- The reader needs the cohort rows. Every reader of a fit in
+  `series_runner.py` loads the cohort already (`_stored_fit_and_cohort`,
+  `heldout_piece`, `heldout_full_fit_piece`).
+- The rate and content unit builders must become functions a reader can call.
+  Today each is a closure, `unit_design`, inside `rate/fit.py:fit_visit_rate`
+  and `content/fit.py:fit_content_series`.
+- The builders must take the stored transforms as an optional input:
+  `regression/design.py:build_design` (through `_build_smooth` and
+  `_build_lag`, which compute `Z` today) and
+  `mpfc/design.py:build_day_design` (the kernel constraint, the rotations, the
+  own basis). For the rate and content series the record's `basis` already
+  holds each constraint. Today a `DesignCache` can hand a smooth a constraint
+  made before, but it is keyed by a digest of the rows; an explicit argument
+  is clearer.
+
+The time to rebuild every design of a fit is not measured; the first step of
+the work measures it on the largest pinned fit.
 
 ## What changes in code
 
@@ -264,8 +302,9 @@ pinned fit.
   (`load_fit=stored_objects.load`, `save_fit=write_pickle`), `write_cohort`,
   `_stored_fit_and_cohort`, `heldout_full_fits`, `heldout_full_fit_path`.
 - `analysis/replay_models/visit_cohort.py`: `CohortRows` to and from tables.
-- `analysis/regression/design.py` (or `record.py`): the check of a rebuilt
-  design against a record, and the column sums written at the fit.
+- `analysis/regression/design.py` (or `record.py`): `build_design` takes the
+  stored constraints as an optional input; the check of a rebuilt design
+  against a record; the column sums written at the fit.
 - `tables/io.py` and `runs/fit_provenance.py`: the docstrings that say fitted
   models stay pickled. Whether any caller still passes a `.pkl` input to
   `fit_provenance._resolve_input` is not checked.
@@ -283,15 +322,18 @@ of `scripts/figures/generate_supp_figure04.py`.
 
 **mPFC (owned by the mPFC session; listed here so that the formats agree):**
 `mpfc/io.py` (`stored_fit`, `save_day_fit`, `load_day_fit`), `mpfc/stages.py`
-(`with_design` gets the check above; the held-out full fit is written and read
-by `save_day_fit` and `load_day_fit`, not `write_pickle` and
-`stored_objects.load`), `mpfc/family.py` (cohort and fit paths, the cohort
-writer at line 908 and reader at line 258), `mpfc/day_reader.py:load_day`. The
-`DayDesign`'s `base` and `pooled` designs are rebuilt, not stored; its
-`rotations`, `blocks` (names, terms, held flags, log penalties) and `n_own`
-go to the header and the arrays file. A branch not yet merged
-(`origin/mpfc-next-run`) adds `DayRows.recency_center`; it is a scalar of
-the day and goes to the cohort's JSON.
+(`with_design` builds with the stored transforms and runs the check above in
+place of its names-only check; the held-out full fit is written and read by
+`save_day_fit` and `load_day_fit`, not `write_pickle` and
+`stored_objects.load`), `mpfc/design.py:build_day_design` (takes the stored
+kernel constraint, rotations and own basis), `mpfc/family.py` (cohort and fit
+paths, the cohort writer at line 908 and `cohort_file` at line 258),
+`mpfc/day_reader.py:load_day`. The `DayDesign`'s `base` and `pooled` designs
+are rebuilt, not stored; its rotations, its penalty blocks (name, term,
+columns, weak-prior or not, held, log penalty) and `n_own` go to
+`search.json` and `arrays.nc`. The cohort's event sets and the scalars that the
+unmerged `origin/mpfc-next-run` adds (`DayRows.recency_center`) go through the
+index in `cohort.json`.
 
 **Checks and tests:** `scripts/checks/list_stored_classes.py`,
 `tests/runs/test_stored_objects.py`, `tests/runs/test_stored_addresses.py`
@@ -309,16 +351,22 @@ Not in scope: the decodes' `data_over_time` pickles, which
 1. **Unit tests on simulated fits.** For each series: fit a small simulated
    cohort, write it, read it back, and compare every record field, every
    array (exact) and every rebuilt design (the check passes). A second test
-   changes one stored constraint column's sign and expects a refusal.
+   rotates the recomputed constraint and shows that the readings do not
+   change, because the stored one is used. A third changes one stored support
+   entry, and one stored column sum, and expects a refusal each.
 2. **A round trip on the pinned draft runs.** A one-off script reads each
    fit and cohort pickle of the three pinned runs, writes the new format into
    a trial folder outside the run folders, and reads it back with the new
    reader. Nothing is written into the pinned runs. Every array and record
-   field must be equal; every rebuilt design must pass the check.
+   field must be equal; every rebuilt design must pass the check. The mPFC
+   `draft1` run is converted with master's code: the unmerged
+   `origin/mpfc-next-run` reads only its own cohort format (`COHORT_FORMAT`
+   is `mpfc_cohort_5` there, `mpfc_cohort_2` on master), so it refuses
+   `draft1`'s cohorts by design.
 3. **Equal readings.** Run the `read`, `checks` and held-out stages on the
    trial folder and compare every parquet table with the pinned run's own
-   (`pandas.testing.assert_frame_equal`, exact; where a value goes through a
-   rebuilt design, within the check's tolerance, stated in the test). The
+   (`pandas.testing.assert_frame_equal`, exact: the transforms are the stored
+   ones, so the designs are the fitted ones). The
    readings tables, not the summaries, are compared, so a difference points
    to one fit.
 4. **Size and time.** Report the new files' sizes and the read time of the
@@ -344,17 +392,16 @@ Not in scope: the decodes' `data_over_time` pickles, which
 
 ## Costs and risks
 
-- **Work.** The shared store, two unit builders made callable, the check,
-  the cohort tables, and the mPFC part by its session. The round trip needs a
-  run of the read stages on the trial folder (CPU, no GPU).
-- **Reading needs the cohort.** A reader of a fit must load its cohort. All
-  readers in the runner do already. A future reader that wants only the
-  coefficients reads `arrays.nc` and the records, and needs no design.
-- **Rebuild time.** Not measured (see above). If it is large, a reader can
-  rebuild only the units it reads.
-- **Tolerance.** Too tight refuses a correct design on another machine; too
-  loose accepts a wrong one. The column sums and the matrices need one stated
-  value, tested on the round trip.
+- **Work.** The shared store, two builders made callable and given the
+  transforms, the check, the cohort tables, and the mPFC part by its session.
+  The round trip runs the read stages on a trial folder (CPU, no GPU).
+- **Reading needs the cohort, and rebuild time is not measured** (see Option
+  B). A reader that wants only coefficients reads `arrays.nc` and the records.
+- **Tolerance.** The transforms need none: they are read, not recomputed.
+  Names, knots, degree, range, support, left-out decisions and integer sums
+  are exact. Only the float column sums need a tolerance (relative 1e-9
+  proposed); too tight would refuse a correct design on another machine, too
+  loose would accept a wrong one. The round trip tests the value.
 - **Ragged padding.** A reader that forgets `n_coef` reads NaN padding. The
   reader returns per-unit arrays trimmed to `n_coef`, so no caller sees
   padding.
@@ -362,14 +409,18 @@ Not in scope: the decodes' `data_over_time` pickles, which
   JSON) and not copying the animal fit into day fits should cut the fit
   folders; the cohorts compress well (their `du` is a fifth of their apparent
   size). The new sizes are not measured.
+- **Open point: mPFC covariance in float32.** The covariance is most of the
+  mPFC bytes; float32 would halve it. Whether any band or reading changes is
+  not measured. This is not part of the proposal.
 
 ## Open questions for the lead
 
-1. Store the design as data (A), or rebuild it and check it against stored
-   numbers (B, recommended)?
+1. Store the design as data (A), or rebuild it with the stored transforms
+   and check it (B, recommended)?
 2. Arrays in netCDF (recommended), in `.npz`, or in parquet list columns?
-3. The check's tolerance: exact equality (refuses across machines), or a
-   stated value such as 1e-9 on the matrices and relative column sums?
+3. The check's tolerance: exact for names, knots, degree, range, support,
+   left-out decisions and integer sums, and relative 1e-9 for float column
+   sums (recommended), or exact for every value?
 4. The rate `kind` cohort: store its `design_rows` again (simple), or refer to
    the `swr` and `no_swr` cohort rows (smaller)?
 5. Convert the pinned draft runs for use, or only in a trial folder for the
