@@ -1,0 +1,323 @@
+"""The well-visit and tracking rules (``event_definition/visit_rules.py``), on
+small hand-made visits."""
+
+from __future__ import annotations
+
+import networkx as nx
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.event_definition import visit_rules as vr
+
+DT = 0.02  # s, the test grid's step
+TIME = np.round(np.arange(0.0, 100.0, DT), 6)
+#: Port 0 at the origin, its leaf arm along +x (into the port is 0 rad); port 1
+#: 200 cm away. The other ports are never visited.
+WELL_XY = np.array([[0.0, 0.0], [200.0, 0.0]] + [[500.0, 500.0]] * 4)
+INTO_PORT = np.zeros(6)
+REAL = (-2.0, 0.0, 0.0)  # head x, y (cm) and direction (rad): a nose poke
+TURNED = (-20.0, 0.0, np.pi)  # 20 cm down the arm, pointing back along it
+
+
+def _bouts(rows):
+    return pd.DataFrame(rows, columns=["start_time", "end_time", "port"])
+
+
+def _head(segments, default=(-30.0, 0.0, 0.0)):
+    """Head x, y, direction on TIME; ``segments`` maps (start, end) s to a pose."""
+    x = np.full(TIME.size, default[0])
+    y = np.full(TIME.size, default[1])
+    d = np.full(TIME.size, default[2])
+    for (a, b), (px, py, pd_) in segments.items():
+        on = (TIME >= a) & (TIME <= b)
+        x[on], y[on], d[on] = px, py, pd_
+    return x, y, d
+
+
+def _rule1(bouts, segments, filled=None):
+    x, y, d = _head(segments)
+    filled = np.zeros(TIME.size, bool) if filled is None else filled
+    geometry = vr.bout_geometry(bouts, TIME, x, y, d, filled, INTO_PORT)
+    return vr.turned_around_bouts(bouts, geometry, WELL_XY)
+
+
+# ---------------------------------------------------------------- rule 1
+
+
+def test_turned_around_bout_at_a_visits_end_is_ignored():
+    bouts = _bouts([(10, 11, 0), (15, 16, 0), (30, 31, 1)])
+    out = _rule1(
+        bouts,
+        {(10, 11): REAL, (15, 16): TURNED, (30, 31): (198.0, 0.0, np.pi)},
+    )
+    np.testing.assert_array_equal(out["is_turned_around"], [False, True, False])
+    np.testing.assert_array_equal(out["is_real"], [True, False, True])
+    np.testing.assert_array_equal(out["visit"], [0, 0, 1])
+    assert out["distance_from_port_cm"].iloc[1] == pytest.approx(20.0)
+    assert out["angle_from_port_deg"].iloc[1] == pytest.approx(180.0)
+
+
+def test_turned_around_geometry_at_a_visits_start_is_not_ignored():
+    # No earlier real bout in the visit: in the study's first video sample these
+    # were nose pokes with mis-tracked position.
+    bouts = _bouts([(10, 11, 0), (15, 16, 0)])
+    out = _rule1(bouts, {(10, 11): TURNED, (15, 16): REAL})
+    assert not out["is_turned_around"].any()
+
+
+def test_far_bout_pointing_into_the_port_is_not_ignored():
+    bouts = _bouts([(10, 11, 0), (15, 16, 0)])
+    out = _rule1(bouts, {(10, 11): REAL, (15, 16): (-20.0, 0.0, 0.0)})
+    assert not out["is_turned_around"].any()
+
+
+def test_bout_with_filled_in_position_is_not_ignored_and_not_real():
+    bouts = _bouts([(10, 11, 0), (15, 16, 0), (20, 21, 0)])
+    filled = (TIME >= 14) & (TIME < 17)
+    out = _rule1(bouts, {(10, 11): REAL, (15, 16): TURNED, (20, 21): TURNED}, filled)
+    np.testing.assert_array_equal(out["is_turned_around"], [False, False, True])
+    np.testing.assert_array_equal(out["is_real"], [True, False, False])
+
+
+def test_an_earlier_real_bout_must_be_in_the_same_visit():
+    # The real bout is in the visit at port 1 before; this visit's first bout
+    # is turned-around in geometry and has no earlier real bout of its own.
+    bouts = _bouts([(5, 6, 1), (10, 11, 0), (15, 16, 0)])
+    out = _rule1(
+        bouts, {(5, 6): (198.0, 0.0, np.pi), (10, 11): TURNED, (15, 16): TURNED}
+    )
+    assert not out["is_turned_around"].any()
+
+
+def test_port_point_is_the_median_head_at_first_bouts_of_rewarded_visits():
+    starts = np.arange(10, 70, 10.0)  # six visits, alternating ports 0 and 1
+    bouts = _bouts([(s, s + 1, i % 2) for i, s in enumerate(starts)])
+    segments = {
+        (s, s + 1): ((-3.0, 1.0, 0.0) if i % 2 == 0 else (196.0, 0.0, 0.0))
+        for i, s in enumerate(starts)
+    }
+    x, y, d = _head(segments)
+    geometry = vr.bout_geometry(
+        bouts, TIME, x, y, d, np.zeros(TIME.size, bool), INTO_PORT
+    )
+    points = vr.port_points(bouts, geometry, np.ones(6, bool), WELL_XY)
+    # Three first bouts per port: fewer than five rewarded, at least three any.
+    np.testing.assert_allclose(points[0], [-3.0, 1.0])
+    np.testing.assert_allclose(points[1], [196.0, 0.0])
+    np.testing.assert_allclose(points[2:], WELL_XY[2:])  # never visited: the node
+
+
+# ---------------------------------------------------------------- rule 2
+
+
+def _distance(far):
+    """Distance from well 0 on TIME: 0, and ``far`` maps (start, end) to cm."""
+    d = np.zeros((TIME.size, 6))
+    for (a, b), cm in far.items():
+        d[(TIME >= a) & (TIME < b), 0] = cm
+    return d
+
+
+def _visits(rows):
+    return pd.DataFrame(rows, columns=["port", "arrival_time", "departure_time"])
+
+
+def test_excursion_with_a_return_is_masked():
+    bouts = _bouts([(10, 11, 0), (20, 21, 0)])
+    d = _distance({(12, 17): 30.0, (13, 16): 60.0})
+    out = vr.excursion_intervals(
+        TIME, d, bouts, np.ones(2, bool), _visits([(0, 10, 21)])
+    )
+    assert len(out) == 1
+    row = out.iloc[0]
+    assert (row.start_s, row.end_s, row.reason, row.visit) == pytest.approx(
+        (12.0, 17.0, "excursion", 0)
+    )
+    assert row.max_distance_cm == 60.0
+    assert row.far_duration_s == pytest.approx(3.0)
+
+
+def test_excursion_without_a_return_poke_is_a_leaving_and_not_masked():
+    # The second bout is turned around (not a poke): the visit ends at 11 s and
+    # the time away is after it. Even given the old visit, nothing is masked,
+    # because no poke at the port follows the time away.
+    bouts = _bouts([(10, 11, 0), (20, 21, 0)])
+    d = _distance({(12, 17): 60.0})
+    is_poke = np.array([True, False])
+    assert vr.excursion_intervals(TIME, d, bouts, is_poke, _visits([(0, 10, 11)])).empty
+    assert vr.excursion_intervals(TIME, d, bouts, is_poke, _visits([(0, 10, 21)])).empty
+
+
+def test_short_or_beam_broken_far_time_is_not_an_excursion():
+    bouts = _bouts([(10, 11, 0), (12, 16, 0), (20, 21, 0)])
+    # 0.5 s far, then far while the beam is broken (a position error).
+    d = _distance({(11.2, 11.7): 60.0, (13, 15): 60.0})
+    out = vr.excursion_intervals(
+        TIME, d, bouts, np.ones(3, bool), _visits([(0, 10, 21)])
+    )
+    assert out.empty
+
+
+# ---------------------------------------------------------------- rule 3
+
+
+def test_lost_stretches_and_their_ends():
+    t = np.arange(0, 10, 0.1)
+    lost = (t >= 2.0) & (t < 4.0)
+    position = np.c_[np.where(t < 3, 0.0, 15.0), np.zeros(t.size)]
+    out = vr.lost_stretches(t, lost, position)
+    assert len(out) == 1
+    assert out.iloc[0].start_s == pytest.approx(2.0)
+    assert out.iloc[0].end_s == pytest.approx(4.0)
+    assert out.iloc[0].duration_s == pytest.approx(2.0)
+    assert out.iloc[0].displacement_cm == pytest.approx(15.0)
+    # A stretch at the recording's edge has no end position.
+    edge = vr.lost_stretches(t, t < 1.0, position)
+    assert np.isnan(edge.iloc[0].displacement_cm)
+
+
+def _stretches(rows):
+    return pd.DataFrame(
+        rows, columns=["start_s", "end_s", "duration_s", "displacement_cm"]
+    )
+
+
+def test_lost_stretch_across_a_first_poke_in_is_masked_at_any_length():
+    s = _stretches([(9.9, 10.2, 0.3, 1.0)])
+    out = vr.tracking_intervals(s, vr.camera_gaps(np.array([0.0])), np.array([10.0]))
+    assert list(out.reason) == ["lost_tracking_at_first_poke"]
+    assert out.iloc[0].first_poke_in_s == 10.0
+
+
+def test_long_lost_stretch_with_ends_far_apart_is_masked():
+    s = _stretches([(30.0, 33.0, 3.0, 15.0)])
+    out = vr.tracking_intervals(s, vr.camera_gaps(np.array([0.0])), np.array([10.0]))
+    assert list(out.reason) == ["lost_tracking_moved"]
+
+
+def test_short_or_unmoved_lost_stretch_is_left_alone():
+    s = _stretches(
+        [(30.0, 31.0, 1.0, 50.0), (40.0, 45.0, 5.0, 5.0), (50, 53, 3.0, np.nan)]
+    )
+    out = vr.tracking_intervals(s, vr.camera_gaps(np.array([0.0])), np.array([10.0]))
+    assert out.empty
+
+
+def test_camera_gap_is_masked():
+    frames = np.r_[
+        np.arange(0, 5, 1 / 30), np.arange(5.6, 8, 1 / 30), np.arange(8.4, 9, 1 / 30)
+    ]
+    gaps = vr.camera_gaps(frames)
+    assert len(gaps) == 1  # the 0.4 s step is not a gap
+    out = vr.tracking_intervals(_stretches([]), gaps, np.array([]))
+    assert list(out.reason) == ["camera_gap"]
+    assert out.iloc[0].duration_s == pytest.approx(5.6 - frames[frames < 5][-1])
+
+
+def test_dlc_lost_frames():
+    lik = np.array([[0.99, 0.99], [0.5, 0.99], [0.99, 0.99]])
+    pos = np.array([[0.0, 0.0], [0.0, 0.0], [np.nan, 0.0]])
+    np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [False, True, True])
+
+
+# ---------------------------------------------------------------- rule 5
+
+
+def test_outside_task_time_is_masked_on_its_own_switch():
+    out = vr.outside_task_intervals(0.0, 100.0, _visits([(0, 10, 21), (1, 30, 40)]))
+    assert list(out.reason) == ["before_first_poke_in", "after_last_poke_out"]
+    np.testing.assert_allclose(out[["start_s", "end_s"]], [[0, 10], [40, 100]])
+
+
+# ---------------------------------------------------------------- all rules
+
+
+def _graph():
+    g = nx.Graph()
+    for n, xy in enumerate(WELL_XY):
+        g.add_node(n, pos=tuple(xy))
+    for n, xy in zip(
+        range(6, 10), [(-60.0, 0.0), (260.0, 0.0), (900, 0), (100, 300)], strict=True
+    ):
+        g.add_node(n, pos=xy)
+    edges = [(0, 6), (1, 7), (2, 8), (3, 8), (4, 8), (5, 8), (6, 9), (7, 9), (8, 9)]
+    for k, (u, v) in enumerate(edges):
+        g.add_edge(
+            u,
+            v,
+            edge_id=k,
+            distance=float(
+                np.hypot(*np.subtract(g.nodes[u]["pos"], g.nodes[v]["pos"]))
+            ),
+        )
+    return g
+
+
+def test_into_port_angles_and_track_distance():
+    g = _graph()
+    np.testing.assert_allclose(vr.into_port_angles(g)[:2], [0.0, np.pi])
+    d = vr.track_distance_from_wells(
+        g, np.array([-30.0, 0.0]), np.array([0.0, 0.0]), np.array([0.0, np.nan])
+    )
+    assert d[0, 0] == pytest.approx(30.0)
+    assert np.isnan(d[1]).all()
+
+
+def test_apply_visit_rules_in_order():
+    # Visit 0 at port 0: real bout, an excursion, a real bout, a turned-around
+    # bout. Visit 1 at port 1, its first poke-in inside a lost stretch.
+    bouts = _bouts([(10, 11, 0), (20, 21, 0), (25, 26, 0), (40, 41, 1)])
+    x, y, d = _head(
+        {
+            (10, 11): REAL,
+            (20, 21): REAL,
+            (25, 26): TURNED,
+            (40, 41): (202.0, 0.0, np.pi),
+        }
+    )
+    distance = _distance({(12, 17): 60.0})
+    stretches = _stretches([(39.8, 40.3, 0.5, 2.0)])
+    gaps = vr.camera_gaps(np.array([0.0]))
+    out = vr.apply_visit_rules(
+        bouts,
+        np.array([True, True]),
+        TIME,
+        x,
+        y,
+        d,
+        distance,
+        WELL_XY,
+        np.array([0.0, np.pi, 0, 0, 0, 0]),
+        stretches,
+        gaps,
+    )
+    np.testing.assert_allclose(out.visits.arrival_time, [10, 40])
+    np.testing.assert_allclose(out.visits.departure_time, [21, 41])
+    np.testing.assert_allclose(out.visits.departure_before_rules, [26, 41])
+    np.testing.assert_array_equal(out.visits.n_ignored_bouts, [1, 0])
+    assert list(out.masked_intervals.reason) == [
+        "before_first_poke_in",
+        "excursion",
+        "lost_tracking_at_first_poke",
+        "after_last_poke_out",
+    ]
+    assert out.masked_intervals.reason.isin(vr.MASK_REASONS).all()
+    off = vr.apply_visit_rules(
+        bouts,
+        np.array([True, True]),
+        TIME,
+        x,
+        y,
+        d,
+        distance,
+        WELL_XY,
+        np.array([0.0, np.pi, 0, 0, 0, 0]),
+        stretches,
+        gaps,
+        mask_outside_task=False,
+    )
+    assert list(off.masked_intervals.reason) == [
+        "excursion",
+        "lost_tracking_at_first_poke",
+    ]
