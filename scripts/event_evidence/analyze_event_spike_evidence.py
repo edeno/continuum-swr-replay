@@ -54,7 +54,8 @@ events (and baseline windows) with a scored bin whose MAP is in a flagged bin
 (``n_events_map_in_flagged_bins``). Only the rebuild leaves them out
 (``n_events_left_out``).
 
-Outputs, under ``--output-dir``:
+Outputs, under ``--output-dir`` (default ``logs/event_spike_evidence_diagnostics/``
+under the checkout; the batch's are below):
 
 - ``event_spike_evidence_metrics.parquet`` (``SPIKE_EVIDENCE_METRICS``): one row
   per scored event or quiet window of every epoch analyzed; the events summary
@@ -183,9 +184,24 @@ RECORD_NAME = "event_spike_evidence"
 PARTIAL = ".partial"
 PRODUCED_BY = produced_by(__file__)
 
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-DEFAULT_CACHE_DIR = _REPO_ROOT / "logs" / "reality_marks_cache"
-DEFAULT_OUTPUT_DIR = _REPO_ROOT / "paper" / "figures" / "reality"
+CACHE_DIR = Path("logs") / "reality_marks_cache"
+"""The default ``--cache-dir``, under the checkout (:func:`default_cache_dir`)."""
+OUTPUT_DIR = Path("logs") / "event_spike_evidence_diagnostics"
+"""The default ``--output-dir`` of a run without ``--jobs``, under the checkout
+(:func:`default_output_dir`): its metrics, left-out counts and diagnostic
+figures."""
+
+
+def default_cache_dir() -> Path:
+    """:data:`CACHE_DIR` under the checkout (``paths.repository_root``, read
+    when called)."""
+    return repository_root() / CACHE_DIR
+
+
+def default_output_dir() -> Path:
+    """:data:`OUTPUT_DIR` under the checkout (``paths.repository_root``, read
+    when called)."""
+    return repository_root() / OUTPUT_DIR
 
 
 # --- Session / epoch helpers --------------------------------------------------
@@ -382,12 +398,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     g.add_argument("--animal", help="run all HPC sessions for this animal")
     g.add_argument("--epoch-identifiers", help="comma-separated list of sessions")
     g.add_argument("--all", action="store_true", help="run every HPC session")
-    parser.add_argument("--cache-dir", type=Path, default=DEFAULT_CACHE_DIR)
+    parser.add_argument(
+        "--cache-dir",
+        type=Path,
+        default=None,
+        help=f"the marks cache; default {CACHE_DIR} under the checkout",
+    )
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=None,
-        help=f"default {DEFAULT_OUTPUT_DIR}; not with --jobs",
+        help=f"default {OUTPUT_DIR} under the checkout; not with --jobs",
     )
     parser.add_argument(
         "--n-sample",
@@ -413,6 +434,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         "event_spike_evidence/<epoch>/ under the data root (module docstring)",
     )
     args = parser.parse_args(argv)
+    if args.cache_dir is None:
+        args.cache_dir = default_cache_dir()
     if args.jobs is not None:
         if args.jobs < 1:
             parser.error("--jobs must be at least 1")
@@ -437,7 +460,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     if args.jobs is not None:
         run_batch(sessions, args)
         return
-    output_dir = DEFAULT_OUTPUT_DIR if args.output_dir is None else args.output_dir
+    output_dir = default_output_dir() if args.output_dir is None else args.output_dir
     n_sample = N_SAMPLE_PER_GROUP if args.n_sample is None else args.n_sample
     print(f"Analyzing {len(sessions)} session(s)")
 
