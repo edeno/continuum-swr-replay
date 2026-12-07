@@ -79,6 +79,9 @@ SEARCH: dict[str, tuple[Factor, ...]] = {
 }
 """Each figure's renders in a full search: (scale, height factor or None)."""
 
+SLOW = ("7", "2", "1")
+"""The figures whose renders take longest (Figure 7's about 5 minutes)."""
+
 DRAFT = {"2", "3"}
 """The figures drawn with ``--draft`` (their pinned runs are drafts)."""
 
@@ -160,6 +163,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         if not factors:
             parser.error(f"{label} has no recorded choices: run --full-search")
         jobs += [(figure, factor) for factor in factors]
+    # the slowest figures first, so that the last renders to start are short
+    jobs.sort(key=lambda job: SLOW.index(job[0]) if job[0] in SLOW else len(SLOW))
     args.renders.mkdir(parents=True, exist_ok=True)
     for figure in args.figures:
         clear(figure, args.renders)
