@@ -154,16 +154,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    design as mpfc_design,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     example_cells as ex,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    family as msf,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as msio,
@@ -307,75 +301,24 @@ class Inputs:
     figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
-def _load_day(run_dir: Path, animal: str, date: str) -> mpfc_design.PreparedDay:
-    """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
-    which refuses a file of another format), made ready as its models were
-    (the support rule on the epochs' baselines, ``design.prepare_day``)."""
-    stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
-    return mpfc_design.prepare_day(stored["day"])
-
-
 def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     """Read the run and compute what the figure draws (nothing fitted)."""
     reading = read_run(run_dir, heldout_dir)
-    # every file read: the run reader's, then each day's cohort file and each
-    # checks table read below, once each, in the order read
-    files = list(reading.files)
-
-    def noted(path: Path) -> Path:
-        if path not in files:
-            files.append(path)
-        return path
-
     summaries = {
         name: table.drop(columns=["response", "run_id"], errors="ignore")
         for name, table in reading.tables.items()
     }
     calls = msio.responding_cells_of(summaries)
     similarity_days = mss.kind_similarity_by_day(summaries["peak_times"], calls)
-    days = summaries["cells"][["animal", "session_date"]].drop_duplicates()
-    days = sorted(map(tuple, days.to_numpy()))
-    with_checks = [
-        d
-        for d in days
-        if (msf.checks_dir(run_dir, *d, KINDS_MODEL) / "residuals.parquet").exists()
-    ]
-    logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days)}")
-    events_by_kind = dict.fromkeys(er.RIPPLE_SETS, 0)
-    counts, rates = [], []
-    for animal, date in days:
-        noted(msf.cohort_path(run_dir, animal, date))
-        day = _load_day(run_dir, animal, date)
-        by_epoch = er.kinds_reaching_by_epoch(day)
-        for kind, reaching in by_epoch.items():
-            events_by_kind[kind] += int(reaching.sum())
-        if (animal, date) in with_checks:
-            cells = summaries["cells"]
-            mine = cells[(cells["animal"] == animal) & (cells["session_date"] == date)]
-            counts.append(
-                ex.cell_event_counts(by_epoch, mine).assign(
-                    animal=animal, session_date=date
-                )
-            )
-            for model in (KINDS_MODEL, JOINT):
-                checked = pd.read_parquet(
-                    noted(
-                        msf.checks_dir(run_dir, animal, date, model) / "cells.parquet"
-                    ),
-                    columns=["cell_id", "n_spikes", "seconds"],
-                )
-                rates.append(
-                    checked.assign(
-                        animal=animal, session_date=date, model=model,
-                        rate_hz=checked["n_spikes"] / checked["seconds"],
-                    )
-                )  # fmt: skip
-        del day
-    event_counts = pd.concat(counts, ignore_index=True)
+    days = mrr.read_days(run_dir, summaries["cells"])
+    with_checks = days.with_checks
+    logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days.days)}")
+    events_by_kind = days.events_by_kind
+    event_counts = days.event_counts
     table = ex.example_table(summaries, calls, event_counts)
     chosen = ex.candidates(table, per_pattern=ex.PER_PATTERN)
     joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
-    rate_table = pd.concat(rates, ignore_index=True)
+    rate_table = days.rates
 
     def _rate(model: str) -> pd.DataFrame:
         return rate_table.loc[rate_table["model"] == model, [*ex.KEY, "rate_hz"]]
@@ -397,24 +340,10 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
         ],
         ignore_index=True,
     ).drop_duplicates(["_ripple", *ex.KEY])
-    examples = {}
-    for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
-        noted(msf.cohort_path(run_dir, animal, date))
-        day = _load_day(run_dir, animal, date)
-        for ripple, rows in part.groupby("_ripple"):
-            model = JOINT if ripple else KINDS_MODEL
-            sets = er.RIPPLE_SETS if ripple else er.EVENT_SETS
-            residuals = pd.read_parquet(
-                noted(
-                    msf.checks_dir(run_dir, animal, date, model) / "residuals.parquet"
-                ),
-                filters=[("axis", "in", [f"lag_{s}" for s in sets.values()])],
-            )
-            for _, row in rows.iterrows():
-                examples[(bool(ripple), animal, date, int(row["cell_id"]))] = (
-                    er.make_example(day, row, summaries, residuals, ripple=bool(ripple))
-                )
-        del day
+    examples, example_files = mrr.read_examples(run_dir, both, summaries)
+    # every file read: the run reader's, then each day's cohort file and each
+    # checks table, once each, in the order read
+    files = list(dict.fromkeys([*reading.files, *days.files, *example_files]))
 
     def _pick(rows: pd.DataFrame, ripple: bool) -> list[Example]:
         return [
@@ -434,11 +363,7 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     figure = _pick(columns, False) + _pick(ripple_figure, True)
     record = {
         "read": reading.record(),
-        "days": [f"{a}/{d}" for a, d in days],
-        "days_with_checks": [f"{a}/{d}" for a, d in with_checks],
-        "days_without_checks": [
-            f"{a}/{d}" for a, d in days if (a, d) not in with_checks
-        ],
+        **days.record(),
         "n_cells_in_example_table": int(len(table)),
         "n_cells_eligible": int(ex.cell_patterns(table)["eligible"].sum()),
         "rule": {
