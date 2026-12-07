@@ -4,6 +4,10 @@
   spike lines and out-of-distribution marks).
 - ``detect``: the constants and the four rules (S, T-ref, T-ca1, T-spk);
   ``detect_artifacts`` returns an epoch's unpadded cores with their evidence.
+- ``noise_rules``: two analysis-only rules (a noisy reference electrode, REF;
+  same-size marks on many tetrodes, N2) and their constants. They return
+  blocks of 1-s windows; ``detect_artifacts`` does not call them, so they
+  never enter the artifact mask the decoders and detectors read.
 
 The padding table (``PADDING_S``) and the artifact mask live in
 ``analysis/event_definition/artifact_masks.py``, and the per-epoch cores file and the
