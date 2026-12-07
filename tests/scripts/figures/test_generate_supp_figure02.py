@@ -13,13 +13,39 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.detector_comparison.agreement_matrix import (
+    MATRIX_DETECTORS,
+)
+from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
+    SWR_ALLOWED_FIGURE_DECODERS,
+    SWR_ALLOWED_FIGURE_DIFFERENCES,
+)
+from continuum_swr_replay.analysis.event_properties.event_statistics import (
+    HPD_BIN_EDGES_CM,
+    HPD_TIGHT_CM,
+)
+from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
+    MUA_LEVEL_Z,
+)
+from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
+    TRIGGERED_SIGNALS,
+    WINDOW_KINDS,
+)
 from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization import (
+    decoder_quality_panels,
+    detector_overlap_panels,
+    heldout_gain_panels,
+    rule_sweep_panels,
+)
+from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     check_journal_limits,
     drawn_extent,
 )
 from scripts.figures import generate_supp_figure02 as figure
+from tests.support._event_property_tables import hpd_events
 from tests.support._figure02_tables import (
     GAIN_SPLIT,
     OUTSIDE,
@@ -107,9 +133,8 @@ def _hpd() -> pd.DataFrame:
     from continuum_swr_replay.analysis.event_properties.event_statistics import (
         hpd_distribution,
     )
-    from tests.analysis.event_properties.test_event_statistics import _hpd_events
 
-    return hpd_distribution(_hpd_events())
+    return hpd_distribution(hpd_events())
 
 
 def _probability() -> pd.DataFrame:
@@ -223,7 +248,7 @@ def _four_decoders():
 def _agreement() -> pd.DataFrame:
     """Panel m's matrix: for the i-th source and the j-th target of the
     detectors' order, a share of ``(10 i + j) / 100``, so every cell differs."""
-    detectors = figure.MATRIX_DETECTORS
+    detectors = MATRIX_DETECTORS
     pairs = [
         (source, target, (10 * i + j) / 100)
         for i, source in enumerate(detectors)
@@ -434,7 +459,7 @@ def test_the_hpd_panel_draws_the_distribution_of_each_class(drawn):
 
     distribution = _hpd()
     (ax,) = figure.panel_axes(drawn, "hpd")
-    n_bins = len(figure.HPD_BIN_EDGES_CM) - 1
+    n_bins = len(HPD_BIN_EDGES_CM) - 1
     curves = [line for line in ax.lines if len(line.get_xdata()) == n_bins]
     assert len(curves) == 2 * (2 + 1)  # two animals and their mean, per class
     for group, color in panels.GROUP_COLORS.items():
@@ -451,7 +476,7 @@ def test_the_hpd_panel_draws_the_distribution_of_each_class(drawn):
         "10", "25", "50", "100", "400",
     ]  # fmt: skip
     (cut,) = [line for line in ax.lines if line.get_linestyle() == ":"]
-    np.testing.assert_allclose(cut.get_xdata(), figure.HPD_TIGHT_CM)
+    np.testing.assert_allclose(cut.get_xdata(), HPD_TIGHT_CM)
     # the kinds are named in the figure's legend, not in the panel
     assert {t.get_text() for t in ax.texts} == {"50 cm"}
     assert ax.get_ylim()[0] == 0
@@ -506,7 +531,11 @@ def test_the_timing_panel_draws_a_row_per_case_with_its_drawing(drawn):
     ax_cases, ax = figure.panel_axes(drawn, "boundary_timing")
     names = [t.get_text() for t in ax_cases.texts]
     # each row's name, then the two bars' names over the drawings
-    assert names == [*(name for name, _, _ in figure.TIMING_CASES), "SWR", "event"]
+    assert names == [
+        *(name for name, _, _ in detector_overlap_panels.TIMING_CASES),
+        "SWR",
+        "event",
+    ]
     assert names[0] == "Same start and end"
     # one bound apart, each case beside its opposite; then both apart
     assert names[1:5] == [
@@ -527,7 +556,7 @@ def test_the_timing_panel_draws_a_row_per_case_with_its_drawing(drawn):
     texts = [t.get_text() for t in ax.texts]
     assert texts[:9] == ["70%", "10%", "5%", "5%", "15%", "5%", "5%", "5%", "5%"]
     assert ax.get_xlim() == (0.0, 80.0)  # the largest animal's 71 and room
-    assert figure.TIMING_NOTE in texts
+    assert detector_overlap_panels.TIMING_NOTE in texts
     dots = [
         c for c in ax.collections
         if isinstance(c, matplotlib.collections.PathCollection)
@@ -546,7 +575,7 @@ def test_the_distance_panel_draws_the_outside_swr_gain_then_away_from_swrs(drawn
     "full better". The gain at well-sampled places is not drawn."""
     fig = drawn
     (ax,) = figure.panel_axes(fig, "outside_distance")
-    xs = [0.0, *(figure.SERIES_START + k for k in range(len(MARGINS)))]
+    xs = [0.0, *(heldout_gain_panels.SERIES_START + k for k in range(len(MARGINS)))]
     for x, values in zip(xs, [OUTSIDE, *MARGINS.values()], strict=True):
         (dots,) = [
             c
@@ -582,7 +611,7 @@ def test_the_mua_panel_draws_where_the_nonlocal_time_sits_in_mua(drawn):
     assert len(ax_share.lines) == 2 + 2  # two animals, their mean, the level
     for ax in (ax_spread, ax_share):
         (level,) = [line for line in ax.lines if line.get_linestyle() == "--"]
-        np.testing.assert_allclose(level.get_xdata(), figure.MUA_LEVEL_Z)
+        np.testing.assert_allclose(level.get_xdata(), MUA_LEVEL_Z)
     local, nonlocal_ = ax_spread.lines[:2]
     assert local.get_xdata()[np.argmax(local.get_ydata())] == pytest.approx(-0.875)
     assert nonlocal_.get_xdata()[np.argmax(nonlocal_.get_ydata())] == pytest.approx(
@@ -627,7 +656,7 @@ def test_the_sweep_panel_draws_the_share_with_no_swr_at_each_setting(drawn):
         shares, counts, SETTINGS.items(), strict=True
     ):
         mine = sweep[sweep["setting"] == setting]
-        scale = figure.SWEEP_SCALES[setting]
+        scale = rule_sweep_panels.SWEEP_SCALES[setting]
         lines = [line for line in ax.lines if len(line.get_xdata()) == len(values)]
         assert len(lines) == 2 + 1  # two animals and their mean
         np.testing.assert_allclose(lines[-1].get_xdata(), scale * np.asarray(values))
@@ -645,7 +674,9 @@ def test_the_sweep_panel_draws_the_share_with_no_swr_at_each_setting(drawn):
         np.testing.assert_allclose(rule.get_xdata(), scale * RULE[setting])
         assert ax.get_shared_y_axes().joined(ax, shares[0])
         assert ax_count.get_shared_x_axes().joined(ax_count, ax)
-    assert figure.SWEEP_SCALES["minimum_samples"] == pytest.approx(2.0, rel=1e-3)
+    assert rule_sweep_panels.SWEEP_SCALES["minimum_samples"] == pytest.approx(
+        2.0, rel=1e-3
+    )
     assert shares[0].get_ylabel() == "No SWR (%)"
     assert counts[0].get_ylabel() == "Events\n(1000s)"
     # one heading over the event rule's two axes, one over the detector's; the
@@ -654,7 +685,9 @@ def test_the_sweep_panel_draws_the_share_with_no_swr_at_each_setting(drawn):
     assert "SWR detector" in [t.get_text() for t in shares[2].texts]
     for ax in shares:
         assert " used" in [t.get_text() for t in ax.texts]
-    assert [ax.get_xlabel() for ax in counts] == list(figure.SWEEP_XLABELS.values())
+    assert [ax.get_xlabel() for ax in counts] == list(
+        rule_sweep_panels.SWEEP_XLABELS.values()
+    )
 
 
 def test_the_calibration_panel_draws_each_states_evidence_by_its_probability(drawn):
@@ -670,21 +703,23 @@ def test_the_calibration_panel_draws_each_states_evidence_by_its_probability(dra
     curves = [line for line in ax.lines if len(line.get_xdata()) == 5]
     assert len(curves) == 3
     for k, (curve, state) in enumerate(
-        zip(curves, figure.CALIBRATION_COLORS, strict=True)
+        zip(curves, decoder_quality_panels.CALIBRATION_COLORS, strict=True)
     ):
         np.testing.assert_allclose(
-            curve.get_xdata(), centers + (k - 1) * figure.CALIBRATION_DODGE
+            curve.get_xdata(),
+            centers + (k - 1) * decoder_quality_panels.CALIBRATION_DODGE,
         )
         np.testing.assert_allclose(curve.get_ydata(), k + np.arange(5))
         np.testing.assert_allclose(
-            to_rgba(curve.get_color()), to_rgba(figure.CALIBRATION_COLORS[state])
+            to_rgba(curve.get_color()),
+            to_rgba(decoder_quality_panels.CALIBRATION_COLORS[state]),
         )
     assert [t.get_text() for t in ax.texts] == ["Local", "Continuous", "Fragmented"]
     assert any(
         line.get_linestyle() == "--" and np.allclose(line.get_ydata(), 0)
         for line in ax.lines
     )
-    assert ax.get_ylabel() == figure.CALIBRATION_YLABEL
+    assert ax.get_ylabel() == decoder_quality_panels.CALIBRATION_YLABEL
     assert "mismatched place" in ax.get_ylabel() and "nats/spike" in ax.get_ylabel()
     assert ax.get_xlabel() == "State probability"
 
@@ -725,9 +760,9 @@ def test_the_traces_panel_draws_each_animals_median_per_class(drawn):
         "Theta (z)",
         "Speed (cm/s)",
     ]
-    for ax, signal in zip(axes, figure.TRIGGERED_SIGNALS, strict=True):
-        for kind, is_swr in figure.WINDOW_KINDS.items():
-            color = figure.EVENT_KINDS[is_swr][1]
+    for ax, signal in zip(axes, TRIGGERED_SIGNALS, strict=True):
+        for kind, is_swr in WINDOW_KINDS.items():
+            color = EVENT_KINDS[is_swr][1]
             mine = [
                 line for line in ax.lines
                 if len(line.get_xdata()) == TRACE_TIME.size
@@ -747,12 +782,11 @@ def test_the_agreement_panel_writes_each_pairs_share_in_its_cell(drawn):
     ``MATRIX_DETECTORS``' order with Figure 2e's names; each cell holds the
     percent of the row's events that the column's overlap and is shaded by
     it, a detector against itself a dash; the columns named above."""
-    from scripts.figures import generate_figure02 as figure02
 
     (ax,) = figure.panel_axes(drawn, "detector_agreement")
-    names = [figure.AGREEMENT_LABELS[d] for d in figure.MATRIX_DETECTORS]
+    names = [detector_overlap_panels.AGREEMENT_LABELS[d] for d in MATRIX_DETECTORS]
     assert names[0] == "Non-local"
-    assert names[1:] == list(figure02.DETECTOR_LABELS.values())
+    assert names[1:] == list(detector_overlap_panels.DETECTOR_LABELS.values())
     assert [t.get_text() for t in ax.get_yticklabels()] == names
     assert [t.get_text() for t in ax.get_xticklabels()] == names
     assert ax.xaxis.get_ticks_position() == "top"
@@ -808,7 +842,7 @@ def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
     assert [t.get_text() for t in ax_decoders.get_xticklabels()] == [
         "SWR-\nonly", "SWR-\nallowed", "Full",
     ]  # fmt: skip
-    for x, measure in enumerate(figure.SWR_ALLOWED_FIGURE_DECODERS):
+    for x, measure in enumerate(SWR_ALLOWED_FIGURE_DECODERS):
         dots = dots_at(ax_decoders, float(x))
         np.testing.assert_allclose(
             sorted(dots.get_offsets()[:, 1]), sorted(animals("immobile", measure))
@@ -817,14 +851,18 @@ def test_the_four_decoder_panel_draws_the_decoders_with_the_fourth(drawn):
     assert len(dots_at(ax_decoders, 1.0).get_facecolors()) == 0
     np.testing.assert_allclose(
         dots_at(ax_decoders, 1.0).get_edgecolors()[0],
-        to_rgba(figure.NEUTRAL_DOTS),
+        to_rgba(heldout_gain_panels.NEUTRAL_DOTS),
     )
     np.testing.assert_allclose(
-        dots_at(ax_decoders, 0.0).get_facecolors()[0], to_rgba(figure.NEUTRAL_DOTS)
+        dots_at(ax_decoders, 0.0).get_facecolors()[0],
+        to_rgba(heldout_gain_panels.NEUTRAL_DOTS),
     )
-    for k, time in enumerate(figure.FOUR_DECODER_TIMES):
-        for j, measure in enumerate(figure.SWR_ALLOWED_FIGURE_DIFFERENCES):
-            x = k * figure.FOUR_DECODER_GROUP + j * figure.FOUR_DECODER_STEP
+    for k, time in enumerate(heldout_gain_panels.FOUR_DECODER_TIMES):
+        for j, measure in enumerate(SWR_ALLOWED_FIGURE_DIFFERENCES):
+            x = (
+                k * heldout_gain_panels.FOUR_DECODER_GROUP
+                + j * heldout_gain_panels.FOUR_DECODER_STEP
+            )
             dots = dots_at(ax_difference, x)
             np.testing.assert_allclose(
                 sorted(dots.get_offsets()[:, 1]), sorted(animals(time, measure))

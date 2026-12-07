@@ -69,51 +69,22 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.gridspec import GridSpec, SubplotSpec
-from matplotlib.text import Annotation, Text
-from matplotlib.ticker import NullLocator
-from matplotlib.transforms import ScaledTranslation, blended_transform_factory
+from matplotlib.gridspec import GridSpec
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.detector_comparison import (
-    nonlocal_comparison,
-)
-from continuum_swr_replay.analysis.detector_comparison.inventory_run import (
-    SWR_DEFINITIONS,
-)
-from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
-    RESTRICTION_FIGURE_EVENT_GROUP,
-    RESTRICTION_FIGURE_FAMILY,
-    RESTRICTION_FIGURE_INSIDE_SWR,
-    RESTRICTION_FIGURE_OUTSIDE_EVENTS,
-    RESTRICTION_FIGURE_OUTSIDE_SWR,
-    RestrictionFigureStatistics,
-)
-from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
-    KAY_ZSCORE_THRESHOLD,
-)
-from continuum_swr_replay.analysis.event_properties.event_statistics import (
-    nonlocal_below_threshold_statistics,
-)
-from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
-    DETECTION_LEVELS,
-)
-from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
-    TRIGGERED_SIGNALS,
-    WINDOW_KINDS,
-)
-from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.intervals import contiguous_true_runs
 from continuum_swr_replay.parameters import (
-    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-    DEFAULT_NON_LOCAL_THRESHOLD,
     EXAMPLE_EPOCH,
     EXAMPLE_NWB_FILE,
 )
 from continuum_swr_replay.reported.formatting import format_number
+from continuum_swr_replay.visualization.detector_overlap_panels import (
+    draw_detector_overlap,
+    draw_events_bars,
+    draw_offsets,
+    draw_swr_bars,
+)
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
@@ -121,55 +92,30 @@ from continuum_swr_replay.visualization.draft_inputs import (
 from continuum_swr_replay.visualization.events_figure_inputs import (
     read_figure02_inputs,
 )
-from continuum_swr_replay.visualization.evidence_drawings import (
-    draw_left_out_test,
-    draw_restriction_test,
-)
 from continuum_swr_replay.visualization.example_event_panels import (
-    add_track_strip,
     draw_examples,
-    draw_posterior,
-    draw_state_stack,
+    draw_overview,
 )
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
     save_checked,
 )
 from continuum_swr_replay.visualization.heldout_gain_panels import (
-    DIFFERENCE_LABELS,
-    EQUAL_FIT,
-    EVENTS_LABELS,
-    GROUP_COLORS,
-    REFERENCE_COLOR,
-    animal_values,
-    draw_animal_gain,
-    draw_full_minus_swr_axis,
-    draw_zero_line,
-    name_zero_line,
-)
-from continuum_swr_replay.visualization.palettes import (
-    ANIMAL_LINE_COLOR,
-    COLORS,
-    EVENT_KINDS,
-    OVERLAP_CLASSES,
-    SIGNAL_LABELS,
-    detector_color,
-    readable_text_color,
+    draw_decoder_need,
+    draw_left_out_fit,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    center_heading,
     fit_full_width,
     fit_panel,
     letter_layout,
     panel_spans,
     place_letters,
+    shift_text,
 )
-from continuum_swr_replay.visualization.plots import (
-    plot_track_graph_2d,
-)
+from continuum_swr_replay.visualization.participation_panels import draw_participation
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
-    LINE_WIDTH_LIMITS_PT,
-    SMALL_SIZE,
     check_placement,
     drawn_extent,
     set_publication_style,
@@ -178,18 +124,14 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
 )
 from continuum_swr_replay.visualization.signal_share_panels import (
-    draw_share_by_signal,
+    draw_share_by_power,
 )
-from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
+from continuum_swr_replay.visualization.triggered_panels import draw_triggered
 
 # ---------------------------------------------------------------------------
 # Data choices
 # ---------------------------------------------------------------------------
 
-OVERVIEW_START_S = 1617036555.9
-OVERVIEW_DURATION_S = 12.6
-"""Panel a: a run and the rest after it in the example session (start and
-duration, s)."""
 EXAMPLE_TITLE_SHIFT_PT = {"No SWR, trajectory": -3.0, "No SWR, stationary": -1.0}
 """Panel b's titles wider than their columns, moved sideways (pt) so that no
 two touch."""
@@ -274,17 +216,8 @@ width."""
 TRACES_CENTER = 1 + TRACES_WSPACE / 2
 """The middle of panel g, in the left column's axes coordinates: where the
 legend and the x label are centered."""
-REST_EVENT_X = {"no SWR": (0.0, 1.0), "SWR": (2.4, 3.4)}
-"""Panel h: each group's Local-rest and event positions on the x axis."""
 LEFT_OUT_WIDTHS = (1.25, 1.0)
 """Panel j's drawing and axis frames' widths, in proportion (``fit_panel``)."""
-FIT_X = {
-    ("animal", "no SWR"): 0.0,
-    ("animal", "SWR"): 0.7,
-    ("other", "no SWR"): 2.2,
-    ("other", "SWR"): 2.9,
-}
-"""Panel j: each comparison and group's x position."""
 DECODER_AXES_WIDTHS = (1.1, 0.8, 0.85)
 """Panel k's frame widths, in proportion: its drawing, the full minus the
 SWR-only decoder by time (inside and outside SWRs), and that difference outside
@@ -292,102 +225,10 @@ SWRs in and outside the held-out events (``fit_panel``)."""
 DECODER_AXES_GAP = 0.012
 """Panels j and k: the space between one axes' drawing and the next (figure
 width)."""
-HEADING_OFFSET_PT = 10
-"""How far above its axes' top a panel's heading sits (points), clear of the
-axes' titles."""
-TRACK_LINEWIDTH = LINE_WIDTH_LIMITS_PT[0]
-"""The track plotters' line widths, inside the journal's limits."""
-
-# ---------------------------------------------------------------------------
-# Labels and colors
-# ---------------------------------------------------------------------------
-
-C_LOCAL = COLORS["Local"]
-C_NOSPIKE = COLORS["No-Spike"]
-C_OTHER = "white"
-"""Panel c's 'Other' SWRs: an outlined bar, no state's color (they are mostly
-mixed-state, not No-Spike)."""
-CONTENT_CLASS_STYLES = {
-    "with_nonlocal": ("With non-local", COLORS["Non-Local"]),
-    "mostly_local": ("Mostly Local", COLORS["Local"]),
-    "other": ("Other", C_OTHER),
-}
-"""Panel c's content classes (``nonlocal_comparison.CONTENT_CLASSES``), top to
-bottom: each one's name and color."""
-C_REFERENCE = REFERENCE_COLOR
-"""A reference level (panels j and k's zeros, panel g's between-events level): a neutral
-gray, not the No-Spike state's."""
-C_NL = COLORS["Non-Local"]
-C_SWR = COLORS["SWR"]
-C_QUIET = COLORS["All Events"]
-DETECTOR_LABELS = dict(
-    zip(
-        nonlocal_comparison.FIGURE_DETECTORS,
-        ("Kay (SWR)", "Karlsson", "Yu", "Zugaro", "Carey", "MUA", "Widloski"),
-        strict=True,
-    )
-)
-"""Panel e's name of each detector it draws
-(``nonlocal_comparison.FIGURE_DETECTORS``, in its order)."""
-LEFT_OUT_HEADING = "Do the spikes of a left-out tetrode point to the decoded place?"
-DECODER_HEADING = "Does the decoder need non-local states outside SWRs?"
-"""Panels j and k's headings, centered over each panel."""
-FIT_YLABEL = "Better fit to the\ndecoded place\n(nats/spike)"
-FIT_GROUPS = {
-    "animal": "1  animal's\nplace",
-    "other": "2  another\nevent's place",
-}
-"""Panel j's x groups: what the decoded place's fit is compared with."""
-DECODER_YLABEL = "Better fit with\nnon-local at any time\n(nats/spike)"
-"""Panel k's y label, on three lines to stay under the panel's heading."""
-DECODER_YLABEL_Y = 0.46
-"""Where panel k's y label is centered on its axis (axes fraction): low enough
-to clear the heading, high enough to stay above the figure's lowest text."""
-BELOW_NOTE_GAP_PT = 2.0
-"""Panel i: the gap (pt) between the threshold's line and the note of the
-non-local time below it."""
-TICK_LABEL_SHIFT_PT = 1.5
-"""How far apart (pt, each) panels h and k move the tick labels of a pair
-whose labels would nearly touch."""
-STRIP_LABEL_SHIFT_PT = 2.5
-"""Panel a: how far left (pt) the ripple, state and speed strips' labels move
-from their place, to clear the speed axis's tick label "50"."""
-THRESHOLD_LABEL_SHIFT_PT = 1.5
-"""Panel a: how far right (pt) the "SWR threshold" label moves, off the
-ripple trace's peak under its first letter."""
-SPREAD_YLABEL_Y = 0.56
-"""Panel i: where the top axis' y label is centered on its axis (axes
-fraction), apart from the end of the bottom axis' label."""
-
-
-# ---------------------------------------------------------------------------
-# Inputs
-# ---------------------------------------------------------------------------
-
 
 # ---------------------------------------------------------------------------
 # Drawing, in panel order
 # ---------------------------------------------------------------------------
-
-
-def spans(mask: np.ndarray, t: np.ndarray) -> list[tuple[float, float]]:
-    """(first, last) time of each run of True in ``mask``."""
-    return [(t[a], t[b - 1]) for a, b in contiguous_true_runs(mask)]
-
-
-def label_reward_well(ax: Axes, track_graph) -> None:
-    """Name the wells once: label the top-left well (a degree-1 node) as a
-    reward well; the other well dots, here and on the decode's axis, match it."""
-    wells = [
-        track_graph.nodes[n]["pos"]
-        for n in track_graph.nodes
-        if track_graph.degree(n) == 1
-    ]
-    x, y = min(wells, key=lambda pos: (-round(pos[1]), pos[0]))
-    ax.annotate(
-        "Reward well", (x, y), xytext=(-5, 0), textcoords="offset points",
-        ha="right", va="center", fontsize=SMALL_SIZE,
-    )  # fmt: skip
 
 
 def fit_track_to_height(fig: Figure, ax_track: Axes, left: float) -> None:
@@ -400,462 +241,6 @@ def fit_track_to_height(fig: Figure, ax_track: Axes, left: float) -> None:
     ax_track.set_position([left, box.y0, width, box.height])
 
 
-def draw_overview(
-    fig: Figure,
-    spec: SubplotSpec,
-    session: dict,
-    session_events: pd.DataFrame,
-    max_pos: float,
-) -> tuple[Axes, list[Axes]]:
-    """Panel a: the 2D track, then the decode over a run and the rest after it:
-    the decoded position with the animal's, lanes of the immobile (analyzed)
-    time, the Local, non-local and No-Spike stretches and the SWRs (the counted
-    non-local events shaded), the ripple trace with the SWR threshold, the
-    state probabilities and the speed (returned: the track's axes and the
-    example's five axes, top to bottom)."""
-    data, results, env = session["data"], session["results"], session["env"]
-    start, dur = OVERVIEW_START_S, OVERVIEW_DURATION_S
-    sl = slice(start, start + dur)
-    gs = spec.subgridspec(1, 2, width_ratios=[1.6, 5.0], wspace=0.3)
-    ax_track = fig.add_subplot(gs[0])
-    plot_track_graph_2d(
-        data["track_graph"],
-        data["position_info"],
-        ax=ax_track,
-        edge_order=data["linear_edge_order"],
-        occupancy_linewidth=TRACK_LINEWIDTH,
-    )
-    label_reward_well(ax_track, data["track_graph"])
-    rows = gs[1].subgridspec(
-        5, 1, height_ratios=[1.2, 1.45, 0.42, 0.42, 0.42], hspace=0.14
-    )
-    ax_pos, ax_lane, ax_rip, ax_st, ax_sp = (fig.add_subplot(rows[i]) for i in range(5))
-    draw_posterior(ax_pos, data, results, env, sl, start, max_pos)
-    strip = add_track_strip(ax_pos, data, max_pos)
-    # the range's ends anchored inward, so neither reaches past the axis onto
-    # the lanes' first name below or the panel above
-    bottom, top = strip.get_yticklabels()
-    bottom.set_va("bottom")
-    top.set_va("top")
-    ax_pos.text(
-        0.48, 0.45, "animal's position", transform=ax_pos.transAxes,
-        color=ANIMAL_POS_COLOR, fontsize=SMALL_SIZE, ha="left", va="top",
-    )  # fmt: skip
-
-    position = data["position_info"].loc[sl]
-    t_pos = position.index.to_numpy() - start
-    probabilities = results.acausal_state_probabilities.sel(time=sl)
-    t_dec = probabilities.time.values - start
-    lanes = {"Immobile": 4, "Local": 3, "Non-local": 2, "No-Spike": 1, "SWR": 0}
-    fills = {
-        "Immobile": C_QUIET,
-        "Local": C_LOCAL,
-        "Non-local": C_NL,
-        "No-Spike": C_NOSPIKE,
-        "SWR": C_SWR,
-    }
-
-    def lane(name: str, s0: float, e0: float) -> None:
-        ax_lane.barh(
-            lanes[name],
-            max(e0 - s0, 0.03),
-            left=s0,
-            height=0.72,
-            color=fills[name],
-            lw=0,
-        )
-
-    speed = position["head_speed"].to_numpy()
-    for s0, e0 in spans(speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC, t_pos):
-        lane("Immobile", s0, e0)
-    for state in ("Local", "No-Spike"):
-        state_probability = probabilities.sel(states=state).to_numpy()
-        for s0, e0 in spans(state_probability > DEFAULT_NON_LOCAL_THRESHOLD, t_dec):
-            lane(state, s0, e0)
-    in_window = session_events[
-        (session_events["event_end_s"] > start)
-        & (session_events["event_start_s"] < start + dur)
-    ]
-    for row in in_window.itertuples():
-        s0, e0 = row.event_start_s - start, row.event_end_s - start
-        lane("Non-local", s0, e0)
-        ax_pos.axvspan(s0, e0, color=C_NL, alpha=0.25, lw=0)
-    ripples = data["ripple_times"]
-    for s0, e0 in zip(ripples["start_time"], ripples["end_time"], strict=True):
-        if e0 > start and s0 < start + dur:
-            lane("SWR", s0 - start, e0 - start)
-    ax_lane.set_ylim(-0.5, 4.5)
-    ax_lane.set_yticks(list(lanes.values()), list(lanes))
-    for label, name in zip(ax_lane.get_yticklabels(), lanes, strict=True):
-        label.set_color("k" if name == "Immobile" else readable_text_color(fills[name]))
-    ax_lane.tick_params(axis="both", length=0)
-    ax_lane.spines[["left", "bottom"]].set_visible(False)
-
-    ripple = data["zscored_ripple_consensus_trace"].loc[sl]
-    ripple = ripple.iloc[:, 0] if ripple.ndim > 1 else ripple
-    ax_rip.plot(ripple.index - start, ripple.to_numpy(), color="k", lw=0.5)
-    ax_rip.axhline(KAY_ZSCORE_THRESHOLD, color=C_SWR, lw=0.5, ls="--")
-    threshold = ax_rip.text(
-        1.0, KAY_ZSCORE_THRESHOLD, "SWR threshold", transform=ax_rip.get_yaxis_transform(),
-        ha="right", va="bottom", fontsize=SMALL_SIZE, color=C_SWR,
-    )  # fmt: skip
-    # off the trace's peak at the left of its first letter
-    shift_text(threshold, THRESHOLD_LABEL_SHIFT_PT)
-    ax_rip.set_ylim(-2, 8)
-    draw_state_stack(ax_st, results, sl, start)
-    # the thin strips name one tick each: two labels on a strip touch the
-    # neighboring strips' labels
-    ax_rip.set_yticks([0, 5], ["", "5"])
-    ax_st.set_yticks([0, 1], ["", "1"])
-    ax_sp.fill_between(t_pos, speed, color=C_QUIET, lw=0)
-    ax_sp.axhline(DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC, color="k", ls=":", lw=0.5)
-    ax_sp.text(
-        dur, DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC + 2,
-        f"{DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC:g} cm/s",
-        ha="right", va="bottom", fontsize=SMALL_SIZE,
-    )  # fmt: skip
-    ax_sp.set_xlabel("Time (s)")
-    for ax, label, x in (
-        (ax_pos, "Decoded\nposition (cm)", -0.15),
-        (ax_rip, "Ripple (z)", -0.05),
-        (ax_st, "State prob.", -0.05),
-        (ax_sp, "Speed (cm/s)", -0.05),
-    ):
-        ax.set_ylabel(label, rotation=0, ha="right", va="center")
-        ax.yaxis.set_label_coords(x, 0.5)
-    # the strips' labels, right-aligned, clear the speed axis's widest tick label
-    for ax in (ax_rip, ax_st, ax_sp):
-        shift_text(ax.yaxis.label, -STRIP_LABEL_SHIFT_PT)
-    for ax in (ax_pos, ax_lane, ax_rip, ax_st, ax_sp):
-        ax.set_xlim(0, dur)
-    for ax in (ax_pos, ax_lane, ax_rip, ax_st):
-        ax.tick_params(labelbottom=False)
-    return ax_track, [ax_pos, ax_lane, ax_rip, ax_st, ax_sp]
-
-
-def draw_class_bars(
-    ax: Axes,
-    rows: Sequence[tuple[str, float, pd.Series, str, bool]],
-    title: str,
-    xlabel: str,
-) -> None:
-    """Classes as horizontal bars, top to bottom: the mean over animals as a bar
-    with its percent in a column past the axis's 100, each animal's share as a
-    dot.
-
-    ``rows`` are (label, the mean over animals, the animals' shares, color,
-    bold label).
-    """
-    n_rows = len(rows)
-    for i, (_, share, animals, color, _) in enumerate(rows):
-        y = n_rows - 1 - i
-        ax.barh(
-            y, 100 * share, color=color, height=0.65, linewidth=0.5,
-            edgecolor="#777777" if color == C_OTHER else "none",
-        )  # fmt: skip
-        ax.scatter(
-            100 * animals.to_numpy(), y + np.linspace(-0.18, 0.18, len(animals)),
-            s=3, color="k", lw=0, zorder=3,
-        )  # fmt: skip
-        ax.text(
-            1.0, y, f"{format_number(share, 'pctnum')}%",
-            transform=ax.get_yaxis_transform(), ha="right", va="center",
-            fontsize=SMALL_SIZE, fontweight="bold" if rows[i][4] else "normal",
-        )  # fmt: skip
-    ax.set_yticks(range(n_rows), [label for label, *_ in rows][::-1])
-    for tick, (*_, bold) in zip(ax.get_yticklabels()[::-1], rows, strict=True):
-        tick.set_fontweight("bold" if bold else "normal")
-    ax.tick_params(axis="y", length=0)
-    ax.set_ylim(-0.6, n_rows - 0.4)
-    ax.set_xlim(0, 125)  # 100 to 125 holds the percents
-    ax.spines["bottom"].set_bounds(0, 100)
-    ax.set_xticks([0, 50, 100])
-    ax.set_xlabel(xlabel)
-    # right-aligned, so a title wider than the bars runs over the class labels
-    # rather than under the next panel's letter
-    ax.set_title(title, fontsize=SMALL_SIZE, pad=3, loc="right")
-
-
-def draw_swr_bars(ax: Axes, kay: pd.Series, animals: pd.DataFrame) -> None:
-    """Panel c: the SWRs by content.
-
-    Dots are the animals (``content_class_animal_shares``), bars their mean
-    (``nonlocal_comparison.content_class_means`` of
-    ``other_detector_statistics``' row, the events summary's ``kay_*`` values);
-    the count is every SWR.
-    """
-    means = nonlocal_comparison.content_class_means(kay)
-    rows = [
-        (name, means[c], animals[c], color, c == "with_nonlocal")
-        for c, (name, color) in CONTENT_CLASS_STYLES.items()
-    ]
-    draw_class_bars(ax, rows, f"SWRs (n = {int(kay['n_events']):,})", "% SWRs")
-
-
-def draw_events_bars(ax: Axes, classes: dict, animals: pd.DataFrame) -> None:
-    """Panel d: the non-local events by SWR overlap.
-
-    Dots are the animals (``overlap_class_animal_shares``), bars their mean
-    (``overlap_class_statistics``' ``*_fraction_animal_mean``); the count is
-    every event.
-    """
-    rows = [
-        (name, classes[f"{c}_fraction_animal_mean"], animals[c], color, c == "non_swr")
-        for c, (name, color) in OVERLAP_CLASSES.items()
-    ]
-    draw_class_bars(
-        ax, rows, f"Non-local events (n = {classes['n_events']:,})", "% events"
-    )
-
-
-def draw_detector_bars(
-    ax: Axes, shares: pd.DataFrame, n_rows: int, xlabel: str, show_labels: bool
-) -> None:
-    """One bar per detector (the mean over animals) with a dot per animal, top
-    to bottom.
-
-    The SWR definitions other than Kay's are drawn faded.
-    """
-    for i, (detector, row) in enumerate(shares.iterrows()):
-        y = n_rows - 1 - i
-        faded = detector in SWR_DEFINITIONS and detector != "kay"
-        ax.barh(
-            y, 100 * row["animal_mean"], color=detector_color(detector), height=0.65,
-            alpha=0.55 if faded else 1.0,
-        )  # fmt: skip
-        animals = 100 * row["animals"]
-        ax.scatter(
-            animals, y + np.linspace(-0.18, 0.18, len(animals)), s=3, color="k", lw=0,
-            zorder=3,
-        )  # fmt: skip
-    ax.set_yticks(range(n_rows), [DETECTOR_LABELS[d] for d in shares.index][::-1])
-    ax.tick_params(axis="y", labelleft=show_labels)
-    ax.set_ylim(-0.6, n_rows - 0.4)
-    ax.tick_params(axis="y", length=0)
-    ax.set_xlim(0, 104)  # a dot at 100 % is drawn whole
-    ax.spines["bottom"].set_bounds(0, 100)
-    ax.set_xticks([0, 50, 100])
-    ax.set_xlabel(xlabel)
-
-
-def draw_detector_overlap(
-    ax_content: Axes,
-    ax_caught: Axes,
-    overlap: pd.DataFrame,
-    with_nonlocal: pd.DataFrame,
-) -> None:
-    """Panel e: what each detector's events contain, and what it catches.
-
-    Dots are animals; bars are their mean.
-
-    Left, panel c's question for every detector: the share of its own events
-    that overlap a non-local event; right, panel d's: the share of non-local
-    events its events overlap. Both tables list the detectors in one order.
-    """
-    n_rows = len(overlap)
-    draw_detector_bars(ax_content, with_nonlocal, n_rows, "% of\ndetections", True)
-    ax_content.set_title(
-        "Detections with\nnon-local activity", fontsize=SMALL_SIZE, pad=3
-    )
-    draw_detector_bars(ax_caught, overlap, n_rows, "% of non-local\nevents", False)
-    ax_caught.set_title("Non-local\nevents found", fontsize=SMALL_SIZE, pad=3)
-    # the two headings, wider than their axes, apart
-    shift_text(ax_content.title, -2.5)
-    shift_text(ax_caught.title, 2.5)
-    ax_caught.spines["left"].set_visible(False)
-
-
-def draw_offsets(ax_start: Axes, ax_end: Axes, distribution: pd.DataFrame) -> None:
-    """Panel f: event minus SWR start (top) and end (bottom), as the percent of
-    event-SWR pairs in each 5 ms bin on a log axis.
-
-    Bars are the mean over animals (``shared_statistics.animal_mean``), outlines
-    the animals (``distribution``: ``event_statistics.boundary_offset_distribution``,
-    each animal's mean over its epochs of each epoch's percent).
-    """
-    for ax, bound, label in ((ax_start, "start", "Start"), (ax_end, "end", "End")):
-        mine = distribution[distribution["bound"] == bound]
-        by_animal = mine.pivot(index="bin_low", columns="animal", values="percent")
-        high = mine.groupby("bin_low")["bin_high"].first()
-        low_ms, high_ms = 1000 * by_animal.index.to_numpy(), 1000 * high.to_numpy()
-        centers = (low_ms + high_ms) / 2
-        ax.bar(
-            centers, animal_mean(mine, "bin_low", "percent").to_numpy(),
-            width=high_ms - low_ms, color="#bbbbbb", lw=0,
-        )  # fmt: skip
-        ax.step(centers, by_animal.to_numpy(), where="mid", color="k", lw=0.5,
-                alpha=0.35)  # fmt: skip
-        ax.axvline(0, color="k", lw=0.5, ls=":")
-        ax.set_xlim(low_ms[0], high_ms[-1])
-        ax.set_yscale("log")
-        ax.set_ylim(0.03, 60)
-        ax.set_yticks([0.1, 1, 10], ["0.1", "1", "10"])
-        ax.yaxis.set_minor_locator(NullLocator())
-        ax.text(
-            0.03, 0.95, label, transform=ax.transAxes, va="top", fontsize=SMALL_SIZE
-        )  # fmt: skip
-    ax_start.tick_params(labelbottom=False)
-    ax_end.set_xlabel("Event − SWR bound (ms)")
-    ax_start.set_ylabel("% of pairs per 5 ms")
-    ax_start.yaxis.set_label_coords(-0.3, 0.0)
-
-
-def draw_triggered(axes: Sequence[Axes], curves: dict, rest: pd.DataFrame) -> None:
-    """Panel g: ripple power, MUA, theta and head speed around event starts, in
-    two rows of two strips (ripple and MUA above theta and speed).
-
-    Every row is animal-balanced: the line is the mean over animals of each
-    animal's median (the median over its epochs of each epoch's median over its
-    events), the band the same of the quartiles
-    (``triggered_analysis.animal_balanced_quartiles``), so
-    the spread over events is seen, not only the center: ripple and MUA rise
-    at the start, theta stays at
-    its level between events, far below running, and the animal is still. The
-    dashed "between events" line is each epoch's median in immobile bins
-    outside every non-local, SWR and MUA event, each animal's median over its
-    epochs, then the mean over animals (``reference_medians``).
-    """
-    ax_rip, ax_mua, ax_theta, ax_speed = axes
-    groups = [(key, *EVENT_KINDS[is_swr][::-1]) for key, is_swr in WINDOW_KINDS.items()]
-    for ax, signal in (
-        (ax_rip, "SWR_zscore"),
-        (ax_mua, "MUA_zscore"),
-        (ax_theta, "theta_power_zscore"),
-        (ax_speed, "head_speed"),
-    ):
-        curve = curves[signal]
-        t_ms = 1000 * np.asarray(curve["time"])
-        for key, color, name in groups:
-            ax.fill_between(
-                t_ms, curve[f"{key}_q25"], curve[f"{key}_q75"], color=color,
-                alpha=0.25, lw=0,
-            )  # fmt: skip
-            ax.plot(t_ms, curve[f"{key}_median"], color=color, lw=1.0, label=name)
-    for ax, signal, word in (
-        (ax_rip, "SWR_zscore", "ripple"),
-        (ax_mua, "MUA_zscore", "mua"),
-    ):
-        curve = curves[signal]
-        ax.axhline(rest.loc[word, "rest"], color=C_REFERENCE, lw=0.6, ls="--", zorder=3)
-        low = min(np.nanmin(curve[f"{key}_q25"]) for key, _, _ in groups)
-        top = max(np.nanmax(curve[f"{key}_q75"]) for key, _, _ in groups)
-        ax.set_ylim(min(low, rest.loc[word, "rest"]) - 0.3, top + 1.2)
-    ax_theta.axhline(
-        rest.loc["theta", "rest"], color=C_REFERENCE, lw=0.6, ls="--", zorder=3
-    )
-    ax_theta.axhline(rest.loc["theta", "running"], color="k", lw=0.6, ls="--")
-    ax_theta.text(
-        t_ms[-1] - 5, rest.loc["theta", "running"], "running", ha="right",
-        va="bottom", fontsize=SMALL_SIZE,
-    )  # fmt: skip
-    ax_theta.set_ylim(None, rest.loc["theta", "running"] + 1.3)
-    ax_speed.axhline(DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC, color="k", lw=0.6, ls=":")
-    ax_speed.set_ylim(0, 1.6 * DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)
-    ax_speed.set_yticks([0, DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC])
-    for ax, label in zip(
-        axes, (SIGNAL_LABELS[signal] for signal in TRIGGERED_SIGNALS), strict=True
-    ):
-        ax.axvline(0, color="k", lw=0.5, ls=":")
-        ax.set_xlim(t_ms[0], t_ms[-1])
-        # on white, so that the event-start line does not run through the name
-        ax.text(
-            0.03, 1.0, label, transform=ax.transAxes, ha="left", va="top",
-            fontsize=SMALL_SIZE, zorder=5,
-            bbox={"fc": "white", "ec": "none", "pad": 0.4},
-        )  # fmt: skip
-    for ax in (ax_rip, ax_mua):
-        ax.tick_params(labelbottom=False)
-    ax_speed.set_xticks([-100, 0, 100])
-    # the dashed line named just above the axes, centered and narrower than
-    # them, so that it stays clear of the row's panel letters; the two event
-    # classes are named once, above the figure (``draw_kind_legend``)
-    ax_rip.legend(
-        [plt.Line2D([], [], color=C_REFERENCE, ls="--", lw=0.6)],
-        ["between events"], frameon=False, loc="lower center", handlelength=0.8,
-        handletextpad=0.4, borderaxespad=0.5, borderpad=0.0,
-        bbox_to_anchor=(TRACES_CENTER, 1.0),
-    )  # fmt: skip
-    # one label under the two columns, centered between them
-    ax_theta.set_xlabel("Time from event start (ms)", x=TRACES_CENTER)
-
-
-def draw_participation(ax: Axes, statistics: pd.DataFrame) -> None:
-    """Panel h, the participation panel: tetrode participation, Local rest against
-    events, one line per animal from its length-matched Local-rest controls to
-    its events, for no-SWR and SWR events (``statistics``:
-    ``events_figure_inputs.read_participation``)."""
-    for group, color in GROUP_COLORS.items():
-        x = REST_EVENT_X[group]
-        rest, event = (
-            animal_values(statistics.loc[(group, kind)], "participation_animals", 100)
-            for kind in ("control", "event")
-        )
-        for animal in event.index.intersection(rest.index):  # paired by animal
-            ax.plot(x, (rest[animal], event[animal]), color=ANIMAL_LINE_COLOR, lw=0.5,
-                    zorder=1)  # fmt: skip
-        ax.scatter(np.full(rest.size, x[0]), rest, s=6, color=COLORS["Local"], lw=0,
-                   zorder=2)  # fmt: skip
-        ax.scatter(np.full(event.size, x[1]), event, s=6, color=color, lw=0,
-                   zorder=2)  # fmt: skip
-    ax.set_ylabel("Tetrodes active (%)")
-    ax.set_ylim(0, 100)
-    ax.set_yticks([0, 50, 100])
-    ax.set_xlim(-0.5, 3.9)
-    ticks = [x for pair in REST_EVENT_X.values() for x in pair]
-    # horizontal, on short lines, so that they do not hang into the next row;
-    # "matched": each rest window has its event's duration, so the two rest
-    # columns differ as the two kinds of event differ in duration
-    rest = "Matched\nlocal\nrest"
-    ax.set_xticks(ticks, [rest, "No\nSWR", rest, "SWR"])
-    for k, label in enumerate(ax.get_xticklabels()):
-        shift_text(label, TICK_LABEL_SHIFT_PT * (1 if k % 2 else -1))
-    ax.set_title("Participation", fontsize=SMALL_SIZE, pad=3)
-
-
-def draw_share_by_power(
-    ax_spread: Axes, ax_share: Axes, shares: pd.DataFrame, states: pd.DataFrame
-) -> None:
-    """Panel i: where confident Local and confident non-local time sit in
-    ripple power (top) and the share of immobile bins decoded non-local at each
-    power (bottom), drawn by ``signal_share_panels.draw_share_by_signal`` with
-    the share of non-local time below the SWR threshold written
-    (``nonlocal_below_threshold_statistics``, the events summary's value).
-
-    Parameters
-    ----------
-    ax_spread, ax_share : Axes
-    shares : pd.DataFrame
-        ``animal_signal_shares`` of the stored counts' ripple power.
-    states : pd.DataFrame
-        ``state_by_signal.state_distribution`` of ripple power.
-    """
-    level = DETECTION_LEVELS["ripple_power"]
-    below = nonlocal_below_threshold_statistics(shares, level)
-    note = draw_share_by_signal(
-        ax_spread, ax_share, shares, threshold=level,
-        threshold_label="SWR threshold", threshold_color=C_SWR,
-        xlabel="Ripple power (z)",
-        below_note=f"{format_number(below['fraction_animal_mean'], 'pctnum')}% "
-        "below\nthreshold", states=states,
-    )  # fmt: skip
-    # the note starts just right of the threshold's line, where the curves are
-    # low, not over them
-    note.set(
-        x=level, ha="left",
-        transform=blended_transform_factory(ax_spread.transData, ax_spread.transAxes),
-    )  # fmt: skip
-    shift_text(note, BELOW_NOTE_GAP_PT)
-    # the top axis' label above the end of the bottom axis' label
-    ax_spread.yaxis.label.set_y(SPREAD_YLABEL_Y)
-
-
-def shift_text(text: Text, dx_pt: float) -> None:
-    """Move ``text`` ``dx_pt`` points sideways (negative: left), at any width
-    of its axes."""
-    offset = ScaledTranslation(dx_pt / 72, 0, text.figure.dpi_scale_trans)
-    text.set_transform(text.get_transform() + offset)
-
-
 def space_examples(columns: Sequence[Sequence[Axes]]) -> None:
     """Panel b's titles and row labels apart (:data:`EXAMPLE_TITLE_SHIFT_PT`,
     :data:`EXAMPLE_LABEL_PLACES`); ``columns``:
@@ -865,132 +250,6 @@ def space_examples(columns: Sequence[Sequence[Axes]]) -> None:
         shift_text(title, EXAMPLE_TITLE_SHIFT_PT.get(title.get_text(), 0.0))
     for ax, (y, end) in zip(columns[0], EXAMPLE_LABEL_PLACES, strict=True):
         ax.yaxis.label.set(y=y, ha=end, multialignment="center")
-
-
-def draw_heading(ax: Axes, text: str) -> Annotation:
-    """A panel's heading, :data:`HEADING_OFFSET_PT` above ``ax``'s top; it is
-    centered over the panel once the panel's axes are placed
-    (:func:`center_heading`)."""
-    return ax.annotate(
-        text, (0.0, 1.0), xycoords="axes fraction",
-        xytext=(0, HEADING_OFFSET_PT), textcoords="offset points",
-        ha="left", va="bottom", fontsize=SMALL_SIZE + 1,
-    )  # fmt: skip
-
-
-def center_heading(heading: Annotation, left: float, right: float) -> None:
-    """Center a panel's heading (:func:`draw_heading`) between ``left`` and
-    ``right`` (figure coordinates). The heading stays in its axes' coordinates:
-    a text in figure coordinates moves when the figure is saved cropped to its
-    ink."""
-    box = heading.axes.get_position()
-    heading.xy = (((left + right) / 2 - box.x0) / box.width, 1.0)
-    heading.set_ha("center")
-
-
-def draw_left_out_fit(
-    ax_drawing: Axes, ax: Axes, statistics: dict[str, pd.DataFrame]
-) -> Annotation:
-    """Panel j: do the spikes of a left-out tetrode point to the decoded place?
-
-    Left, the test as a drawing (``evidence_drawings.draw_left_out_test``).
-    Right, one axis: how much better the left-out tetrode's spikes fit the
-    place decoded from the other tetrodes than (1) the animal's place (the
-    gain over local coding over all bins, ``statistics["animal"]``) and (2) the
-    place decoded in another event of the same group and fold (the agreement
-    minus the shuffled-event reference, all widths, ``statistics["other"]``),
-    each ``tetrode_holdout.holdout_statistics`` indexed by group: for no-SWR
-    and SWR events a dot per animal and the animals' mean with its 95 %
-    interval in the group's color (named above the figure), a dashed zero line named
-    :data:`EQUAL_FIT`. The heading (:data:`LEFT_OUT_HEADING`) sits over the
-    drawing."""
-    draw_left_out_test(ax_drawing)
-    heading = draw_heading(ax_drawing, LEFT_OUT_HEADING)
-    for (comparison, group), x in FIT_X.items():
-        draw_animal_gain(
-            ax, x, statistics[comparison].loc[group], GROUP_COLORS[group], spread=True
-        )
-    draw_zero_line(ax)
-    name_zero_line(ax, EQUAL_FIT, 0.02, offset_pt=1)
-    centers = [
-        np.mean([x for (c, _), x in FIT_X.items() if c == comparison]) + 0.12
-        for comparison in FIT_GROUPS
-    ]
-    ax.set_xticks(centers, list(FIT_GROUPS.values()))
-    ax.set_xlim(-0.4, max(FIT_X.values()) + 0.6)
-    low, high = ax.get_ylim()
-    ax.set_ylim(min(low, -0.12 * high), high * 1.15)
-    ax.set_ylabel(FIT_YLABEL)
-    return heading
-
-
-def draw_decoder_need(
-    ax_drawing: Axes,
-    ax_time: Axes,
-    ax_outside: Axes,
-    statistics: RestrictionFigureStatistics,
-) -> Annotation:
-    """Panel k: does the decoder need non-local states outside SWRs?
-
-    Left, the two decoders as a drawing
-    (``evidence_drawings.draw_restriction_test``). Then two axes of how much
-    better the decoder with the non-local states at any time predicts the
-    spikes than the one with them only in SWRs (the full minus the SWR-only
-    decoder per spike, held-out score): "All immobility time", over the immobile bins
-    inside SWRs and outside SWRs inside a well visit
-    (``restriction_totals.inside_swr_gain_statistics``,
-    ``outside_swr_gain_statistics``); "Outside SWRs", over the bins outside
-    SWRs of the no-SWR events detected from the held-out decode and over the
-    rest of that time (``RestrictionFigureStatistics.events``,
-    :data:`~continuum_swr_replay.analysis.event_evidence.restriction_totals.RESTRICTION_FIGURE_OUTSIDE_EVENTS`).
-    Each a dot per animal (the median over its epochs) and the animals' mean
-    with its 95 % interval, a dashed zero line named :data:`EQUAL_FIT`; the
-    second axis on its own scale (about ten times the first's). The heading
-    (:data:`DECODER_HEADING`) sits over the drawing."""
-    draw_restriction_test(ax_drawing)
-    heading = draw_heading(ax_drawing, DECODER_HEADING)
-    family = RESTRICTION_FIGURE_FAMILY
-    for ax, rows, title in (
-        (
-            ax_time,
-            {
-                "inside_swr": statistics.inside.loc[
-                    (family, RESTRICTION_FIGURE_INSIDE_SWR)
-                ],
-                "outside_swr": statistics.outside.loc[
-                    (family, RESTRICTION_FIGURE_OUTSIDE_SWR)
-                ],
-            },
-            "All immobility time",
-        ),
-        (
-            ax_outside,
-            {
-                "in_events": statistics.events.loc[RESTRICTION_FIGURE_EVENT_GROUP],
-                "outside_events": statistics.outside.loc[
-                    (family, RESTRICTION_FIGURE_OUTSIDE_EVENTS)
-                ],
-            },
-            "Outside SWRs",
-        ),
-    ):
-        labels = DIFFERENCE_LABELS if ax is ax_time else EVENTS_LABELS
-        xs = [float(k) for k in range(len(rows))]
-        draw_full_minus_swr_axis(
-            ax, xs, list(rows.values()), 1.08, ylabel="", cue=False
-        )
-        name_zero_line(ax, EQUAL_FIT, 0.02, offset_pt=1)
-        ax.set_xlim(-0.45, xs[-1] + 0.6)
-        ax.set_xticks(xs, [labels[name] for name in rows])
-        ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
-    # off the top tick label of its axis, which the title overhangs
-    shift_text(ax_time.title, 2.5)
-    ax_time.set_ylabel(DECODER_YLABEL, y=DECODER_YLABEL_Y)
-    for ax in (ax_time, ax_outside):
-        first, second = ax.get_xticklabels()
-        shift_text(first, -TICK_LABEL_SHIFT_PT)
-        shift_text(second, TICK_LABEL_SHIFT_PT)
-    return heading
 
 
 # ---------------------------------------------------------------------------
@@ -1029,9 +288,17 @@ def generate_figure(inputs: dict) -> Figure:
     ax_b = examples[0][0]
     row3 = outer[2].subgridspec(1, 4, width_ratios=[1.1, 1.1, 1.4, 1.15], wspace=0.7)
     ax_c = fig.add_subplot(row3[0])
-    draw_swr_bars(ax_c, *inputs["swr_content"])
+    draw_swr_bars(
+        ax_c,
+        *inputs["swr_content"],
+        percent_text=lambda share: format_number(share, "pctnum"),
+    )
     ax_d = fig.add_subplot(row3[1])
-    draw_events_bars(ax_d, *inputs["event_overlap"])
+    draw_events_bars(
+        ax_d,
+        *inputs["event_overlap"],
+        percent_text=lambda share: format_number(share, "pctnum"),
+    )
     detectors = row3[2].subgridspec(1, 2, wspace=0.3)
     ax_e = fig.add_subplot(detectors[0])
     ax_e2 = fig.add_subplot(detectors[1])
@@ -1054,7 +321,7 @@ def generate_figure(inputs: dict) -> Figure:
             for r, c in ((0, 1), (1, 0), (1, 1))
         ),
     ]
-    draw_triggered(triggered_axes, *inputs["event_traces"])
+    draw_triggered(triggered_axes, *inputs["event_traces"], center=TRACES_CENTER)
     left_out_grid = cells["left_out"].subgridspec(1, 2)
     ax_left_out_drawing = fig.add_subplot(left_out_grid[0])
     ax_left_out = fig.add_subplot(left_out_grid[1])
@@ -1070,7 +337,12 @@ def generate_figure(inputs: dict) -> Figure:
     )
     ax_spread = fig.add_subplot(power_grid[0])
     ax_share = fig.add_subplot(power_grid[1], sharex=ax_spread)
-    draw_share_by_power(ax_spread, ax_share, *inputs["nonlocal_ripple_power"])
+    draw_share_by_power(
+        ax_spread,
+        ax_share,
+        *inputs["nonlocal_ripple_power"],
+        percent_text=lambda share: format_number(share, "pctnum"),
+    )
     decoder_grid = cells["decoder_comparison"].subgridspec(1, 3)
     ax_decoder_drawing, ax_time, ax_outside = (
         fig.add_subplot(decoder_grid[k]) for k in range(3)

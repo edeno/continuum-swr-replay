@@ -33,16 +33,16 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.series_figure_standards import (
     events_in_table,
 )
-from tests.scripts.figures.test_figure_script_fixes import (
-    _distance,
-    _spider_track,
+from tests.support._figure03_tables import (
+    content_distance,
+    figure03_state_events,
+    spider_track,
 )
-from tests.support._figure03_tables import figure03_state_events
 
 
 def _content():
     """Made-up inputs of panels e to g, over the events of ``figure03_state_events``."""
-    graph, edge_order = _spider_track()
+    graph, edge_order = spider_track()
     against = pd.Series(
         np.linspace(-3, 3, 2 * 9 * N_SEGMENTS),
         index=pd.MultiIndex.from_product(
@@ -60,7 +60,7 @@ def _content():
     ).reorder_levels(["is_swr", "animal", "arm_type", "segment"])
     return {
         "events_by_kind": events_in_table(figure03_state_events()),
-        "distance": _distance(),
+        "distance": content_distance(),
         "place_shares": pd.DataFrame({"at_well": [0.5, 0.2]}, index=[False, True]),
         "profiles": profiles,
         "animal_profiles": animals,

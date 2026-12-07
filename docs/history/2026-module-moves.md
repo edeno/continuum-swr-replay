@@ -2486,3 +2486,32 @@ The tests of the moved readers are in `tests/visualization/test_events_figure_in
 those of the moved panels in `tests/visualization/test_event_property_panels.py`,
 `test_triggered_panels.py` and `test_content_along_arms_panels.py`; the Figure 3 events they share
 are in `tests/support/_figure03_tables.py`.
+
+## Figure 2's and its supplement's drawings out of their scripts (2026-12-06)
+
+`generate_figure02.py` and `generate_supp_figure02.py` keep their docstrings, their layouts (S2's
+`COLUMNS`, `LAYOUT`, the panel grids and the settle loop; Figure 2's rows, `TRACES_CENTER`,
+`fit_track_to_height` and `space_examples`), `generate_figure`, the record and save, and `main`.
+Every drawing moved with its constants, the body unchanged but for two seams: the drawings that write
+a percent take `percent_text` (the script passes `format_number` as before, since `visualization/`
+does not import `reported/`), and `draw_triggered` takes the panel's `center` from the layout.
+Branch `thin-event-figures`.
+
+| Old | New |
+|---|---|
+| `generate_figure02.shift_text`, `draw_heading`, `center_heading`, `HEADING_OFFSET_PT`, `TICK_LABEL_SHIFT_PT`; `generate_supp_figure02.STACKED_YLABEL_Y` | `visualization/panel_layout.py`, the same names |
+| `generate_figure02.draw_overview`, `spans`, `label_reward_well`, `OVERVIEW_START_S`, `OVERVIEW_DURATION_S`, `TRACK_LINEWIDTH`, `C_LOCAL`, `C_NOSPIKE`, `C_NL`, `C_SWR`, `C_QUIET`, `STRIP_LABEL_SHIFT_PT`, `THRESHOLD_LABEL_SHIFT_PT` | `visualization/example_event_panels.py`, the same names |
+| `generate_figure02.draw_class_bars`, `draw_swr_bars`, `draw_events_bars`, `draw_detector_bars`, `draw_detector_overlap`, `draw_offsets`, `C_OTHER`, `CONTENT_CLASS_STYLES`, `DETECTOR_LABELS`; `generate_supp_figure02.draw_boundary_timing`, `TIMING_CASES`, `TIMING_NOTE`, `TIMING_BAR_COLOR`, `draw_detector_agreement`, `AGREEMENT_LABELS`, `AGREEMENT_ROWS_LABEL`, `AGREEMENT_COLUMNS_LABEL`, `AGREEMENT_COLORS`, `AGREEMENT_SAME`, `AGREEMENT_LIGHT_TEXT_FROM` | `visualization/detector_overlap_panels.py` (new), the same names |
+| `generate_figure02.draw_triggered`, `C_REFERENCE`; `generate_supp_figure02.draw_no_spike_mua`, `draw_event_traces`, `NO_SPIKE_COLOR` | `visualization/triggered_panels.py`, the same names |
+| `generate_figure02.draw_participation`, `REST_EVENT_X` | `visualization/participation_panels.py` (new; `heldout_gain_panels`' docstring is about the held-out gains, not participation) |
+| `generate_figure02.draw_share_by_power`, `BELOW_NOTE_GAP_PT`, `SPREAD_YLABEL_Y`; `generate_supp_figure02.draw_nonlocal_mua` | `visualization/signal_share_panels.py`, the same names |
+| `generate_figure02.draw_left_out_fit`, `draw_decoder_need`, `LEFT_OUT_HEADING`, `DECODER_HEADING`, `FIT_YLABEL`, `FIT_GROUPS`, `FIT_X`, `DECODER_YLABEL`, `DECODER_YLABEL_Y`; `generate_supp_figure02.draw_left_out_split`, `draw_outside_swr_series`, `draw_four_decoders`, `LEFT_OUT_YLABEL`, `SPLIT_TITLE`, `DISTANCE_LABEL`, `SERIES_START`, `PARTS_LABEL_DROP`, `FOUR_DECODER_*` | `visualization/heldout_gain_panels.py`, the same names |
+| `generate_supp_figure02.draw_state_calibration`, `draw_nonlocal_probability`, `draw_decoded_distance`, `draw_state_fractions`, `draw_hpd`, `CALIBRATION_*`, `STATE_FRACTION_*`, `HPD_TICKS_CM`, `HPD_XLABEL`, `HPD_YLABEL` | `visualization/decoder_quality_panels.py` (new), the same names |
+| `generate_supp_figure02.draw_rule_sweep`, `SWEEP_SCALES`, `SWEEP_TICKS`, `SWEEP_XLABELS` | `visualization/rule_sweep_panels.py` (new), the same names |
+
+Figure 2's panel tests that called a drawing directly moved to `tests/visualization/`
+(`test_detector_overlap_panels.py`, `test_participation_panels.py`, `test_signal_share_panels.py`,
+`test_heldout_gain_panels.py`); their tables are in `tests/support/_figure02_tables.py`. The tests that
+draw the whole figure stay with the scripts. The event tables the event tests shared through other
+test files are in `tests/support/_event_property_tables.py` and `_figure03_tables.py`, and the figure
+tests' `conftest.py` imports the one `paper_style` fixture (`tests/support/_paper_style.py`).
