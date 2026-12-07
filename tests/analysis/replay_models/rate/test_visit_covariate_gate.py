@@ -8,6 +8,9 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate import (
+    visit_covariate_gate as gate,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
     check_in_visit_timing,
@@ -27,6 +30,12 @@ from tests.analysis.replay_models.test_visit_covariates import (
     _bins,
     _experiences,
     _qvals,
+)
+from tests.support._visit_design_session import (
+    EXCLUDED,
+    SESSION,
+    hand_port_experiences,
+    hand_stop_table,
 )
 
 #: The synthetic curve covariate's basis.
@@ -225,3 +234,92 @@ def test_timing_refuses_a_post_outcome_column_on_a_bin_before_the_outcome():
         check_in_visit_timing(["rpe_postoutcome"])
     with pytest.raises(ValueError, match="post-outcome"):
         check_in_visit_timing(["reward_this_visit:rpe_postoutcome"])
+
+
+# --- the visits the gate reads, on a hand-built session
+def test_the_gate_reads_every_covariate_of_the_series_once():
+    for product in gate.PRODUCTS.values():
+        names = [*gate.LINEAR, product, *gate.CURVES]
+        assert len(names) == len(set(names))
+        assert set(VISIT_COVARIATES) <= set(names)
+    assert {gate.OUTCOME, DAY, *rate_models.PAST_OUTCOME_COLUMNS} <= set(gate.LINEAR)
+    assert set(gate.CURVES) == {
+        "visit_index",
+        "trials_since_block_change",
+        "visits_since_patch_entry",
+    }
+    assert gate.PRODUCTS["model"] == rate_models.REW_X_VALUE
+
+
+def test_the_series_covariates_pass_the_in_visit_timing_check():
+    check_in_visit_timing([c for c in gate.LINEAR if c in VISIT_COVARIATES])
+    check_in_visit_timing(list(gate.CURVES))
+
+
+def _hand_qvals() -> pd.DataFrame:
+    """The hand-built session's stops in two trials: the stops of visit 0
+    (well 1) in trial 0, those of visit 1 (well 2) in trial 1."""
+    return pd.DataFrame(
+        {
+            "stop_id": [100, 101, 102, 104],
+            "trial_number_by_epoch": [0, 0, 0, 1],
+            "chosen_arm": [1, 1, 1, 2],
+            "trial_reward": [0, 0, 0, 1],
+            VALUE: [0.4, 0.4, 0.4, 0.7],
+            "reward_belief_variance_chosen_arm_preoutcome": [0.05] * 3 + [0.03],
+            "trials_since_block_change": [0, 0, 0, 1],
+        }
+    )
+
+
+def test_session_visits_on_a_hand_built_session():
+    """From the stops to one row per visit, with the model's outcome columns
+    at the visit's first bin and the products of the outcome and the value."""
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
+    visits, counts = gate.session_visits(
+        stops,
+        _hand_qvals(),
+        EXCLUDED,
+        experiences_of=lambda key: hand_port_experiences(),
+    )
+    assert visits["well_visit_id"].tolist() == [0, 1]
+    np.testing.assert_array_equal(visits[gate.OUTCOME], [0.0, 1.0])
+    np.testing.assert_array_equal(
+        visits[rate_models.PAST_OUTCOME_COLUMNS[0]], [0.0, -0.5]
+    )
+    np.testing.assert_array_equal(visits[rate_models.TRIAL], [0.0, 1.0])
+    np.testing.assert_allclose(visits[VALUE], [0.4, 0.7])
+    assert counts[0]["n_visits"] == 2
+    out = gate.add_products(visits)
+    np.testing.assert_allclose(out[gate.OUTCOME_X_VALUE], [0.0, 0.7])
+    np.testing.assert_allclose(out[gate.OUTCOME_X_VALUE_CENTERED], [0.0, 0.15])
+    np.testing.assert_array_equal(out[DAY], [1, 1])
+
+
+def test_each_session_counts_its_excluded_intervals():
+    """A session absent from the excluded-time table has no excluded time (the
+    table has no row for a session without artifacts); each session's counts
+    say how many intervals it took, so the sessions with none are counted."""
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
+    for excluded, expected in ((EXCLUDED, 1), (EXCLUDED.iloc[:0], 0)):
+        _, counts = gate.session_visits(
+            stops,
+            _hand_qvals(),
+            excluded,
+            experiences_of=lambda key: hand_port_experiences(),
+        )
+        assert counts[0]["n_excluded_intervals"] == expected
+
+
+def test_an_excluded_session_that_matches_no_stop_session_is_refused():
+    """An excluded-time key that is no session of the stop table (here a date
+    of another dtype) would leave its session with no excluded time: refused."""
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
+    excluded = EXCLUDED.assign(session_date=int(SESSION["session_date"]))
+    with pytest.raises(ValueError, match="no session of the stop table"):
+        gate.session_visits(
+            stops,
+            _hand_qvals(),
+            excluded,
+            experiences_of=lambda key: hand_port_experiences(),
+        )

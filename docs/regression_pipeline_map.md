@@ -1266,7 +1266,7 @@ Assess the stored fits of a rate series run: the held-out comparison and the goo
 
 The collinearity gate of the rate series' covariates, on the analyzed visits.
 
-`input_paths`, `output_paths`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
+`input_paths`, `output_paths`, `main`
 
 ### `scripts/replay_models/rate/fit_rate_series.py`
 
@@ -1620,7 +1620,7 @@ The measures of the rate series' validation, read from stored data sets.
 
 The collinearity gate of the rate series: the covariates alone, before a fit.
 
-`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
+`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 
