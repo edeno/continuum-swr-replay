@@ -11,8 +11,6 @@ import time
 from argparse import Namespace
 from pathlib import Path
 
-import pandas as pd
-
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import (
@@ -60,7 +58,7 @@ def _old_fit_one(cohort, kind, model, settings, table_sha256, animal_fit):
 def _old_fit_piece(plan, piece, run_dir):
     cohort_file = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
-    cohort = pd.read_pickle(cohort_file)["cohort"]
+    cohort = rate_io.read_cohort(cohort_file)["cohort"]
     if piece.kind != "kind":
         if _OLD_DESIGNS.get("animal") != piece.animal:
             _OLD_DESIGNS.clear()
@@ -104,10 +102,10 @@ def _old_read_piece(plan, piece, run_dir):
     sp.require_source(
         run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
-    fit = rate_io.load_fit(path)
     rows = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), rows)
-    cohort = pd.read_pickle(rows)["cohort"]
+    cohort = rate_io.read_cohort(rows)["cohort"]
+    fit = rate_io.load_fit(path, cohort)
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
     for name, table in rate_family.reading_tables(fit, plan.seed, cohort).items():
@@ -155,8 +153,8 @@ def _old_checks_piece(plan, piece, run_dir):
         run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
-    fit = rate_io.load_fit(fit_file)
-    cohort = pd.read_pickle(cohort_file)["cohort"]
+    cohort = rate_io.read_cohort(cohort_file)["cohort"]
+    fit = rate_io.load_fit(fit_file, cohort)
     checks = series_checks(fit, cohort)
     outputs = []
     for name in ("time_rescaling", "residuals", "visit_influence"):
@@ -223,7 +221,7 @@ def test_the_shared_stages_write_the_rate_scripts_tables(simulated, tmp_path):
     for which in ("old", "new"):
         run_dir = _plan(tmp_path / which, "--kinds", "swr", "kind", models=("B0", "B2"))
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
-        sp._COHORT.clear()
+        rs._COHORT.clear()
         rate_family._DESIGNS.clear()
         _OLD_DESIGNS.clear()
         for stage in ("fit", "read", "rates", "summarize", "checks", "checks_summary"):

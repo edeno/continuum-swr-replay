@@ -1,10 +1,10 @@
 """The runner's shared stage functions write the same tables as the content
 series scripts' own functions did before they were shared: the old
-functions (a fit stored as a bare pickle and read back with
-``pd.read_pickle``) are kept here, as they were, and a run folder made with
-them and one made with the shared ones hold byte-identical tables
-(simulated sessions, ``tests/support``). A fit stored by the old function,
-without ``series_io``'s header, is refused by the reader now, saying so."""
+functions are kept here, as they were but for the store (``series_io`` in
+place of a bare pickle), and a run folder made with them and one made with
+the shared ones hold byte-identical tables (simulated sessions,
+``tests/support``). A fit stored as the old functions stored it, a bare
+pickle, is refused by the reader now, saying so."""
 
 from __future__ import annotations
 
@@ -65,7 +65,7 @@ def _old_save_fit(fit, path):
 def _old_fit_piece(plan, piece, run_dir):
     path = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
-    sessions = pd.read_pickle(path)["cohort"]
+    sessions = content_family.read_content_cohort(path)["cohort"]
     animal_fit, outputs = None, []
     for fit_by in plan.fit_bys:
         clock = time.perf_counter()
@@ -80,7 +80,8 @@ def _old_fit_piece(plan, piece, run_dir):
         )
         seconds = time.perf_counter() - clock
         out = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
-        _old_save_fit(fit, out)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        content_family.save_content_fit(fit, out)
         rs.provenance(
             plan,
             piece,
@@ -104,10 +105,10 @@ def _old_read_piece(plan, piece, run_dir):
     sp.require_source(
         run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
-    fit = pd.read_pickle(path)
     rows = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), rows)
-    cohort = pd.read_pickle(rows)["cohort"]
+    cohort = content_family.read_content_cohort(rows)["cohort"]
+    fit = content_family.load_content_fit(path, cohort)
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
     for name, table in readings.reading_tables(fit, plan.seed, cohort).items():
@@ -139,8 +140,8 @@ def _old_checks_piece(plan, piece, run_dir):
         run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
-    fit = pd.read_pickle(fit_file)
-    cohort = pd.read_pickle(cohort_file)["cohort"]
+    cohort = content_family.read_content_cohort(cohort_file)["cohort"]
+    fit = content_family.load_content_fit(fit_file, cohort)
     checks = cc.content_checks(fit, cohort)
     outputs = []
     for name in cc.CHECK_TABLES:
@@ -202,14 +203,21 @@ def test_the_shared_stages_write_the_content_scripts_tables(simulated, tmp_path)
                 assert counts["failed"] == 0
         folders[which] = run_dir
     assert_same_tables(folders["old"], folders["new"])
-    # a fit stored before the content fits had series_io's header is refused
-    old_fit = sp.fit_path(folders["old"], "chimi", "no_swr", "C1", "animal")
-    with pytest.raises(ValueError, match="is not a stored fit of format 2"):
-        rs.FAMILIES["content"].load_fit(old_fit)
+    cohort = content_family.read_content_cohort(
+        sp.cohort_path(folders["new"], "chimi", "no_swr")
+    )["cohort"]
     # one stored now is read back whole, of its class
     new_fit = rs.FAMILIES["content"].load_fit(
-        sp.fit_path(folders["new"], "chimi", "no_swr", "C1", "animal")
+        sp.fit_path(folders["new"], "chimi", "no_swr", "C1", "animal"), cohort
     )
     assert isinstance(new_fit, content_fit.ContentSeriesFit)
-    for new, old in zip(new_fit.records, pd.read_pickle(old_fit).records, strict=True):
+    old_fit = rs.FAMILIES["content"].load_fit(
+        sp.fit_path(folders["old"], "chimi", "no_swr", "C1", "animal"), cohort
+    )
+    for new, old in zip(new_fit.records, old_fit.records, strict=True):
         np.testing.assert_array_equal(new.coef, old.coef)
+    # a fit stored as a bare pickle, as before, is refused
+    pickled = tmp_path / "pickled.fit.json"
+    _old_save_fit(new_fit, pickled)
+    with pytest.raises(ValueError, match="is not a stored fit"):
+        rs.FAMILIES["content"].load_fit(pickled, cohort)

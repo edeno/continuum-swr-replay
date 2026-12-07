@@ -11,7 +11,9 @@ read from the record). :func:`check_unit` then refuses a design that is not
 the fit's: the terms the unit step left out and its constants
 (``model_settings``), then the shared check of ``regression.stored_design``.
 Each series' ``rebuild_designs`` calls :func:`rebuild_units` (``rate.fit``,
-``content.fit``).
+``content.fit``), and its reader of a stored fit (``rate.io.load_fit``,
+``content.family.load_content_fit``) checks every unit by
+:func:`checked_designs` before any reading.
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ __all__ = [
     "RebuiltUnit",
     "UnitBuilder",
     "check_unit",
+    "checked_designs",
     "rebuild_units",
     "unit_penalties",
 ]
@@ -257,3 +260,47 @@ def check_unit(
         fit=fit,
         recomputed_constraints=recomputed_constraints,
     )
+
+
+def checked_designs(
+    rebuilt: Mapping[tuple, RebuiltUnit | None],
+    records: Sequence[FitRecord],
+    *,
+    lik: Likelihood,
+    response: str,
+    unit: str,
+    fit: str,
+) -> dict[tuple, Design | None]:
+    """Each unit's rebuilt design, checked against its record
+    (:func:`check_unit`): what a stored fit's ``designs`` hold.
+
+    Parameters
+    ----------
+    rebuilt : mapping of tuple to RebuiltUnit or None
+        A series' ``rebuild_designs`` of the fit.
+    records : sequence of FitRecord
+        The stored fit's records.
+    lik : Likelihood
+    response, unit : str
+        The fit's response and unit columns.
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    dict of tuple to Design or None
+        Unit key -> its design at the penalties it was fitted with; None for
+        a unit not fitted.
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        At the first unit whose rebuilt design is not the fit's.
+    """
+    out: dict[tuple, Design | None] = {}
+    for record in records:
+        again = rebuilt[record.unit_key]
+        if again is not None:
+            check_unit(again, record, lik=lik, response=response, unit=unit, fit=fit)
+        out[record.unit_key] = None if again is None else again.design
+    return out

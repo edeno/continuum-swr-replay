@@ -117,13 +117,15 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     key = tuple(KEYS[0])
     table = simulated.event_arms[key]
     first = table.loc[~table["is_swr"].astype(bool), "event_start_s"].min()
-    stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))
+    stored = content_family.read_content_cohort(
+        sp.cohort_path(run_dir, "chimi", "no_swr")
+    )
     rows = stored["cohort"][key]
     assert first not in set(rows[cc.EVENT_START])
     left = stored[cc.NOT_AT_RISK_LEFT_OUT]
     assert left["/".join(key)] == {"events": 1, "by_reason": {"stop_start": 1}}
     assert all(v["events"] == 0 for k, v in left.items() if k != "/".join(key))
-    swr = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "swr"))
+    swr = content_family.read_content_cohort(sp.cohort_path(run_dir, "chimi", "swr"))
     assert all(v["events"] == 0 for v in swr[cc.NOT_AT_RISK_LEFT_OUT].values())
     in_table = table.loc[~table["is_swr"].astype(bool)]
     in_table = in_table[in_table["visit_context"].isin(["in_visit", "spans_visit_end"])]
@@ -244,22 +246,24 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         (run_dir / "pieces" / "fit" / "chimi__no_swr__C1.json").read_text()
     )
     assert status["status"] == "ok"
-    stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))
+    stored = content_family.read_content_cohort(
+        sp.cohort_path(run_dir, "chimi", "no_swr")
+    )
     rows = pd.concat(stored["cohort"].values())
     assert set(rows["animal"]) == {"chimi"}
     sums = rows.groupby(["session_date", cc.UNIT])[cc.RESPONSE].sum()
     assert (sums.round(9) == 1).all()
     # the reference duration is the whole cohort's, the same for each animal
-    other = pd.read_pickle(sp.cohort_path(run_dir, "j16", "no_swr"))
+    other = content_family.read_content_cohort(sp.cohort_path(run_dir, "j16", "no_swr"))
     assert other["reference_log_duration"] == stored["reference_log_duration"]
     # the day fits are of one day each (that they hold the animal fit's curve
     # penalties: test_a_tiny_run_goes_from_the_fits_to_the_checks_summary)
     day = rs.FAMILIES["content"].load_fit(
-        sp.fit_path(run_dir, "chimi", "no_swr", "C1", "day")
+        sp.fit_path(run_dir, "chimi", "no_swr", "C1", "day"), stored["cohort"]
     )
     assert [r.fit_by for r in day.records] == ["day", "day"]
     animal = rs.FAMILIES["content"].load_fit(
-        sp.fit_path(run_dir, "chimi", "no_swr", "C1", "animal")
+        sp.fit_path(run_dir, "chimi", "no_swr", "C1", "animal"), stored["cohort"]
     )
     assert any(n.startswith("role[current]@") for n in animal.records[0].coef_names)
     values = pd.read_parquet(
@@ -437,10 +441,15 @@ def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_
 def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
     _run(run_dir, fit_script, "cohort", "fit")
+    cohort = content_family.read_content_cohort(
+        sp.cohort_path(run_dir, "chimi", "no_swr")
+    )
     # each day fit holds every curve penalty its animal's fit chose
     (animal,) = (
         rs.FAMILIES["content"]
-        .load_fit(sp.fit_path(run_dir, "chimi", "no_swr", "C6", "animal"))
+        .load_fit(
+            sp.fit_path(run_dir, "chimi", "no_swr", "C6", "animal"), cohort["cohort"]
+        )
         .records
     )
     chosen = {
@@ -450,7 +459,7 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
     }
     assert chosen  # C6's curves
     days = rs.FAMILIES["content"].load_fit(
-        sp.fit_path(run_dir, "chimi", "no_swr", "C6", "day")
+        sp.fit_path(run_dir, "chimi", "no_swr", "C6", "day"), cohort["cohort"]
     )
     assert len(days.records) == 2
     for record in days.records:
@@ -617,7 +626,9 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, read_script, "read", "rates", "summarize")
     _run(run_dir, assess_script, "checks", "checks_summary")
-    stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
+    stored = content_family.read_content_cohort(
+        sp.cohort_path(run_dir, "chimi", "no_swr")
+    )["cohort"]
     rows = pd.concat(stored.values(), ignore_index=True)
     assert {
         content_models.PREV_SELF,
@@ -672,7 +683,9 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
             if kind not in rs.RATE_KINDS:
                 continue
             folder = run_dir / "readings" / f"{animal}__{kind}"
-            cohort = pd.read_pickle(sp.cohort_path(run_dir, animal, kind))["cohort"]
+            cohort = content_family.read_content_cohort(
+                sp.cohort_path(run_dir, animal, kind)
+            )["cohort"]
             n_events = sum(rows[cc.UNIT].nunique() for rows in cohort.values())
             shares = pd.read_parquet(folder / "observed_shares.parquet")
             assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}

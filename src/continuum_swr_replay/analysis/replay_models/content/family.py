@@ -6,9 +6,11 @@ its own stages, which its scripts (``scripts/replay_models/content/``) run.
   each animal's content rows of every kind, with the events the rate design
   does not count left out (``visit_cohort.not_at_risk_starts``); with a
   simulated response, the shares drawn on the real rows and the planted truth;
-- the fit (:func:`content_fit`) and how a fit is stored
+- the fit (:func:`content_fit`) and how a fit and a cohort are stored
   (:func:`content_fit_family`, :func:`save_content_fit`,
-  :func:`load_content_fit`: ``series_io`` with the family's header);
+  :func:`load_content_fit`: ``series_io`` with the family's header, each
+  unit's design built again and checked at reading;
+  :func:`save_content_cohort`, :func:`read_content_cohort`);
 - the ``rates`` stage (:func:`rates_piece`: the observed shares and the
   content-weighted rates on the rate design's bins, :func:`bins_source`,
   :func:`rate_tables`) and the readings over units (:func:`summaries`).
@@ -20,6 +22,7 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Mapping, Sequence
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -128,13 +131,16 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
             piece,
             run_dir,
             kind,
-            {
-                "cohort": rows,
-                "counts": cohort.counts,
-                "reference_log_duration": reference,
-                cc.NOT_AT_RISK_LEFT_OUT: left_out,
-                "sessions_without_events": without,
-            },
+            partial(
+                save_content_cohort,
+                stored={
+                    "cohort": rows,
+                    "counts": cohort.counts,
+                    "reference_log_duration": reference,
+                    cc.NOT_AT_RISK_LEFT_OUT: left_out,
+                    "sessions_without_events": without,
+                },
+            ),
             {
                 "n_sessions": len(rows),
                 "n_rows": int(sum(len(r) for r in rows.values())),
@@ -213,29 +219,87 @@ def content_fit(
 
 def content_fit_family() -> series_io.FitFamily:
     """The content series' fits as ``series_io`` stores them: the family
-    ``content``, the digest of its table of models, ``ContentSeriesFit``."""
+    ``content`` and the digest of its table of models."""
     from continuum_swr_replay.analysis.replay_models.content import (
         models as content_models,
     )
-    from continuum_swr_replay.analysis.replay_models.content.fit import (
-        ContentSeriesFit,
-    )
 
     return series_io.FitFamily(
-        "content",
-        series_io.models_digest("content", content_models.ALL_MODELS),
-        ContentSeriesFit,
+        "content", series_io.models_digest("content", content_models.ALL_MODELS)
     )
 
 
 def save_content_fit(fit: object, path: Path) -> Path:
-    """Store a content fit (``series_io.save_fit`` with its family)."""
+    """Store a content fit (``series_io.save_fit`` with its family); a day
+    fit's animal fit is stored first, beside it."""
     return series_io.save_fit(fit, path, content_fit_family())
 
 
-def load_content_fit(path: Path) -> object:
-    """A stored content fit (``series_io.load_fit`` with its family)."""
-    return series_io.load_fit(path, content_fit_family())
+def load_content_fit(path: Path, cohort: Mapping) -> object:
+    """A stored content fit (``series_io.load_fit`` with its family), each
+    unit's design built again on ``cohort`` (the stored content rows of the
+    fit's kind) and checked against its record
+    (``fit.rebuild_designs``, ``stored_designs.checked_designs``); a day fit
+    with its animal fit."""
+    from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
+    from continuum_swr_replay.analysis.replay_models.content import fit as cf
+    from continuum_swr_replay.analysis.replay_models.content.models import (
+        ContentModel,
+    )
+
+    from .. import stored_designs as sd
+
+    def make(stored: series_io.StoredFit, cohort: Mapping, animal_fit) -> object:
+        spec = series_io.model_from_entry(ContentModel, stored.header["model"])
+        settings = series_io.settings_from_entry(stored.header["settings"])
+        name = str(stored.path)
+        kind = stored.header["kind"]
+        rebuilt = cf.rebuild_designs(
+            dict(cohort), spec=spec, settings=settings, records=stored.records, fit=name
+        )
+        designs = sd.checked_designs(
+            rebuilt,
+            stored.records,
+            lik=GroupedSoftmax(),
+            response=cc.RESPONSE,
+            unit=cc.UNIT,
+            fit=name,
+        )
+        return cf.ContentSeriesFit(
+            spec, kind, settings, designs, stored.records, animal_fit
+        )
+
+    return series_io.load_fit(path, content_fit_family(), cohort, make)
+
+
+#: The fields of a content cohort stored as JSON (every one but its rows).
+CONTENT_COHORT_FIELDS = (
+    "counts",
+    "reference_log_duration",
+    cc.NOT_AT_RISK_LEFT_OUT,
+    "sessions_without_events",
+)
+
+
+def save_content_cohort(path: Path, stored: Mapping) -> Path:
+    """Store one kind's content cohort (``series_io.save_cohort``): its rows
+    (``cohort``, session key -> rows) as parquet and
+    :data:`CONTENT_COHORT_FIELDS` as JSON."""
+    return series_io.save_cohort(
+        path,
+        series_io.StoredCohort(
+            {"rows": dict(stored["cohort"])},
+            {},
+            {name: stored[name] for name in CONTENT_COHORT_FIELDS},
+        ),
+    )
+
+
+def read_content_cohort(path: Path) -> dict:
+    """A content cohort stored by :func:`save_content_cohort`: ``cohort``
+    (session key -> rows) and :data:`CONTENT_COHORT_FIELDS`."""
+    stored = series_io.load_cohort(path)
+    return {"cohort": stored.tables.get("rows", {}), **stored.fields}
 
 
 def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
@@ -321,7 +385,7 @@ def bins_source(plan: rs.Plan):
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     path = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
-    cohort = sp.read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = rs.read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
@@ -383,6 +447,7 @@ FAMILIES["content"] = Family(
     pins_model_terms=True,
     heldout=_content_heldout,
     load_fit=load_content_fit,
+    read_cohort=read_content_cohort,
     plan_script="fit_content_series.py",
     scripts=stage_scripts("content"),
     compared_models=lambda: _content_heldout().compared_models(),

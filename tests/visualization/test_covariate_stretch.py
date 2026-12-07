@@ -3,11 +3,12 @@ stretch qualifies, not on any other error."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
-
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
+from continuum_swr_replay.analysis.replay_models.visit_cohort import CohortRows
+from continuum_swr_replay.runs.series_pieces import cohort_path
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
 from continuum_swr_replay.visualization import covariate_stretch as cst
@@ -18,12 +19,10 @@ KEY = ("a1", "20200101", "02_r1")
 
 @pytest.fixture
 def run_dir(tmp_path, monkeypatch):
-    folder = tmp_path / cst.COHORTS
-    folder.mkdir()
-    for kind in ("swr", "no_swr"):
-        pd.to_pickle(
-            {"cohort": {KEY: SimpleNamespace(rows=pd.DataFrame())}},
-            folder / f"a1__{kind}.pkl",
+    for kind, name in (("swr", "SWR"), ("no_swr", "No SWR")):
+        rate_io.save_cohort(
+            cohort_path(tmp_path, "a1", kind),
+            {KEY: CohortRows(kind=name, rows=pd.DataFrame({"x": [0.0]}), counts={})},
         )
     frame = pd.DataFrame({"x": [1]})
     monkeypatch.setattr(diagram, "visit_table", lambda swr, no_swr: frame)

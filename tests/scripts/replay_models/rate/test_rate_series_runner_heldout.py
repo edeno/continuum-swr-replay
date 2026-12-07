@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models import launch_series as launch
 from scripts.replay_models.rate import assess_rate_series as assess
@@ -89,12 +90,12 @@ def _direct_gains(run_dir, plan, tag, settings) -> tuple[pd.DataFrame, pd.DataFr
     fold at once) on the stored cohorts and full-data fits."""
     parts = []
     for animal in plan.animals:
-        cohort = sp.read_cohort(run_dir, animal, "swr")["cohort"]
+        cohort = rate_io.read_cohort(sp.cohort_path(run_dir, animal, "swr"))["cohort"]
         fold = sp.Piece("heldout", animal, "swr", None, "animal", 0)
         full_fits = (
             None
             if settings.penalties == "reml"
-            else rs.heldout_full_fits(plan, run_dir, fold, MODELS, tag)
+            else rs.heldout_full_fits(plan, run_dir, fold, MODELS, tag, cohort)
         )
         for fit_by in plan.fit_bys:
             parts.append(

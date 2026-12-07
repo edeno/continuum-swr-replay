@@ -105,7 +105,7 @@ def test_every_output_is_recorded_with_its_size_and_digest(simulated, tmp_path):
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     _run(run_dir, "cohort", "fit")
     (status,) = [s for n, s in _status(run_dir, "fit").items() if n.startswith("chimi")]
-    (output,) = [o for o in status["outputs"] if o["path"].endswith(".pkl")]
+    (output,) = [o for o in status["outputs"] if o["path"].endswith(".fit.json")]
     path = sp.fit_path(run_dir, "chimi", "swr", "B0", "animal")
     assert output["path"] == str(path) and output["bytes"] == path.stat().st_size
     assert output["sha256"] == rs.sha256_file(path)

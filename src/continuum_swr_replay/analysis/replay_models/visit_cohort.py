@@ -54,6 +54,8 @@ __all__ = [
     "SAME_KIND_LAGS",
     "CohortRows",
     "cohort_rows",
+    "cohort_rows_from_tables",
+    "cohort_rows_tables",
     "history_columns",
     "lag_lists",
     "not_at_risk_starts",
@@ -225,6 +227,64 @@ class CohortRows:
                 f"(the bins its design is built on), not for {self.kind!r}"
             )
         _require_int_counts(self.counts, "counts")
+
+
+def cohort_rows_tables(
+    cohort: Mapping[tuple[str, str, str], CohortRows],
+) -> tuple[dict[str, dict], dict]:
+    """A cohort's rows as the series' store keeps them
+    (``series_io.StoredCohort``): its tables and its JSON fields.
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+
+    Returns
+    -------
+    tables : dict
+        ``rows`` (session key -> ``CohortRows.rows``) and, where the sessions
+        give them, ``design_rows``.
+    fields : dict
+        ``sessions`` (each key, a list, in order), ``kind`` and ``counts``,
+        one entry per session.
+
+    Raises
+    ------
+    ValueError
+        If some sessions give ``design_rows`` and others do not.
+    """
+    given = [rows.design_rows is not None for rows in cohort.values()]
+    if any(given) and not all(given):
+        raise ValueError("some sessions give design_rows and others do not")
+    tables: dict[str, dict] = {"rows": {key: c.rows for key, c in cohort.items()}}
+    if any(given):
+        tables["design_rows"] = {key: c.design_rows for key, c in cohort.items()}
+    fields = {
+        "sessions": [list(key) for key in cohort],
+        "kind": [c.kind for c in cohort.values()],
+        "counts": [c.counts for c in cohort.values()],
+    }
+    return tables, fields
+
+
+def cohort_rows_from_tables(
+    tables: Mapping[str, Mapping], fields: Mapping
+) -> dict[tuple[str, str, str], CohortRows]:
+    """The cohort of :func:`cohort_rows_tables`'s tables and fields, read
+    back (session key -> :class:`CohortRows`, in the stored order)."""
+    keys = [tuple(key) for key in fields["sessions"]]
+    design = tables.get("design_rows")
+    return {
+        key: CohortRows(
+            kind,
+            tables["rows"][key],
+            counts,
+            None if design is None else design[key],
+        )
+        for key, kind, counts in zip(
+            keys, fields["kind"], fields["counts"], strict=True
+        )
+    }
 
 
 def _label_counts(table: pd.DataFrame) -> dict[str, dict]:

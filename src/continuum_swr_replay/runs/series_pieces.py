@@ -43,7 +43,6 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import repository_root
-from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
@@ -60,23 +59,12 @@ def truth_path(run_dir: Path, animal: str) -> Path:
 
 
 def write_pickle(path: Path, value: object) -> None:
+    """Pickle ``value`` at ``path``, atomically: the mPFC series' cohorts and
+    held-out full fits only, until its own change to the store without
+    pickles (``docs/design/2026-12-06-stored-fits-without-pickles.md``). The
+    rate and content series store no pickle (``replay_models.series_io``)."""
     path.parent.mkdir(parents=True, exist_ok=True)
     write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
-
-
-#: The stored cohort last read (:func:`read_cohort`), kept for the next piece.
-_COHORT: dict = {}
-
-
-def read_cohort(run_dir: Path, animal: str, kind: str) -> dict:
-    """An animal's stored cohort of a kind (the cohort stage's dict), kept
-    for the next piece; a file written again is read again."""
-    path = cohort_path(run_dir, animal, kind)
-    key = (path, path.stat().st_mtime_ns)
-    if _COHORT.get("key") != key:
-        _COHORT.clear()
-        _COHORT.update(key=key, value=stored_objects.load(path))
-    return _COHORT["value"]
 
 
 def safe(text: str) -> str:
@@ -243,14 +231,73 @@ class Piece:
 # --- Where the outputs are ------------------------------------------------------------
 
 
+#: The end of a stored fit's header file (``replay_models.series_io.save_fit``).
+FIT_HEADER = ".fit.json"
+#: The end of a stored cohort's header file (``series_io.save_cohort``).
+COHORT_HEADER = ".cohort.json"
+#: The parts a fit's or a cohort's header names, each ``<stem>.<part>`` beside
+#: it (:func:`part_path`); :func:`remove_outputs` removes them with it.
+STORED_PARTS = (
+    "units.parquet",
+    "records.jsonl",
+    "arrays.nc",
+    "rows.parquet",
+    "design_rows.parquet",
+    "rooms.parquet",
+)
+
+
+def _stored_stem(header: Path) -> str | None:
+    """The stem of a fit's or a cohort's header file; None for another file."""
+    name = Path(header).name
+    for end in (FIT_HEADER, COHORT_HEADER):
+        if name.endswith(end):
+            return name.removesuffix(end)
+    return None
+
+
+def part_path(header: Path, part: str) -> Path:
+    """A part of the fit or cohort whose header is ``header``:
+    ``<stem>.<part>`` beside it (``part`` one of :data:`STORED_PARTS`).
+
+    Raises
+    ------
+    ValueError
+        If ``header`` is not a fit's or a cohort's header, or ``part`` is not
+        a stored part.
+    """
+    stem = _stored_stem(header)
+    if stem is None or part not in STORED_PARTS:
+        raise ValueError(f"{header}: no stored part {part!r}")
+    return Path(header).with_name(f"{stem}.{part}")
+
+
 def cohort_path(run_dir: Path, animal: str, kind: str) -> Path:
-    return Path(run_dir) / "cohorts" / f"{safe(animal)}__{kind}.pkl"
+    """An animal's stored cohort of a kind: its header file."""
+    return Path(run_dir) / "cohorts" / f"{safe(animal)}__{kind}{COHORT_HEADER}"
 
 
 def fit_path(run_dir: Path, animal: str, kind: str, model: str, fit_by: str) -> Path:
-    return (
-        Path(run_dir) / "fits" / f"{safe(animal)}__{kind}__{safe(model)}__{fit_by}.pkl"
-    )
+    """A stored fit at a unit: its header file."""
+    name = f"{safe(animal)}__{kind}__{safe(model)}__{fit_by}{FIT_HEADER}"
+    return Path(run_dir) / "fits" / name
+
+
+def animal_fit_path(path: Path, fit_by: str) -> Path:
+    """The header file of the animal fit beside a day or session fit's
+    header ``path`` (:func:`fit_path`): ``__<fit_by>`` replaced by
+    ``__animal``.
+
+    Raises
+    ------
+    ValueError
+        If ``path`` is not a fit header of ``fit_by``.
+    """
+    path = Path(path)
+    end = f"__{fit_by}{FIT_HEADER}"
+    if not path.name.endswith(end):
+        raise ValueError(f"{path} is not the header of a fit by {fit_by}")
+    return path.with_name(path.name.removesuffix(end) + f"__animal{FIT_HEADER}")
 
 
 def _stage_folder(stage: str, tag: str) -> str:
@@ -447,21 +494,22 @@ def record_output(path: Path) -> None:
 
 
 def records_path(path: Path) -> Path:
-    """The records' file of a fit stored at ``path`` (:func:`save_fit`):
-    ``<path stem>.records.jsonl`` beside it."""
+    """The records' file of an mPFC fit pickled at ``path``
+    (``mpfc.io.save_day_fit``): ``<path stem>.records.jsonl`` beside it."""
     path = Path(path)
     return path.with_name(f"{path.stem}.records.jsonl")
 
 
 def _owned_files(output: str) -> list[Path]:
     """An output and the files written beside it under names made from it:
-    its provenance sidecar and, for a fit, its records."""
+    its provenance sidecar, and for a fit's or a cohort's header its parts
+    (:data:`STORED_PARTS`); for an mPFC pickle, its records."""
     path = Path(output)
-    return [
-        path,
-        fit_provenance_path(path),
-        records_path(path),
-    ]
+    if _stored_stem(path) is not None:
+        parts = [part_path(path, part) for part in STORED_PARTS]
+    else:
+        parts = [records_path(path)]
+    return [path, fit_provenance_path(path), *parts]
 
 
 def remove_outputs(status: Mapping) -> list[str]:
