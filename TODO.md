@@ -310,10 +310,6 @@ The review of the restriction and held-out tetrode runs before the
   each. The configuration in `pyproject.toml` (`disallow_untyped_defs`) asks for more than the code meets. Fix the
   nearly clean packages and check those in CI with per-package overrides, then the rest.
   *When:* as a separate cleanup, before mypy is relied on.
-- [ ] **Pin GitHub Actions to commit SHAs.** The workflows use version tags
-  (`@v4`), which the action's owner can move.
-  *When:* before the repository is made public, or before a workflow gets a
-  secret or deploys anything.
 
 ## Regression fitter
 
