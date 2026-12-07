@@ -178,6 +178,12 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 `SwrSourceError`, `swr_inventory_dir`, `artifact_intervals_dir`, `swr_source_name`, `require_one_swr_source`, `swr_epoch_id`, `swr_inventory_paths`, `inventory_manifest`, `swr_epoch_id_of_session`, `event_epoch_ids`, `event_table_epochs`, `swr_source_files`, `swr_inventory_record`, `ripple_power_inputs`, `read_observed`, `artifact_intervals`, `EpochSource`, `epoch_source`, `read_swr_inventory`, `classify`, `swr_events`
 
+### `src/continuum_swr_replay/analysis/event_definition/visit_rules.py`
+
+The well-visit and tracking rules: three measurement errors and the task's edges.
+
+`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
+
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
 Which times lie inside a well visit.
