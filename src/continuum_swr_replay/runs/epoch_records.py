@@ -98,8 +98,10 @@ def gather_manifest(
     """Write ``manifest.json`` from every epoch's record in ``output_dir``.
 
     The manifest's ``epochs`` are the records (each with its own
-    ``provenance``); its ``settings`` and ``inputs`` are ``header``'s, and its
-    ``provenance`` lists every distinct one the records hold.
+    ``provenance``); its ``settings`` and ``inputs`` are ``header``'s (and its
+    ``run_id``, when the header names one, so a reader can check the manifest
+    names its folder), and its ``provenance`` lists every distinct one the
+    records hold.
 
     Raises
     ------
@@ -122,6 +124,7 @@ def gather_manifest(
             provenances.append(record["provenance"])
     manifest = {
         "produced_by": header["produced_by"],
+        **({"run_id": header["run_id"]} if "run_id" in header else {}),
         "settings": header["settings"],
         "inputs": header["inputs"],
         "provenance": provenances,

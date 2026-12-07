@@ -1,15 +1,23 @@
 """One analyzed-time rule for every event cohort, exposure, bin and window.
 
 **Excluded time** is the one artifact mask (``artifact_masks``) widened by
-:data:`ARTIFACT_REACH_S` on each side (:func:`excluded_time`). An event of any
-kind (non-local, SWR, MUA, Widloski) enters a cohort only when
+:data:`ARTIFACT_REACH_S` on each side, and, once a run of them is pinned
+(``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the analysis-only intervals
+(``analysis_only_intervals``: lost tracking, camera gaps, time away from the
+well, the epoch's tails before the first poke-in and after the last poke-out,
+and the two noise rules), each widened by its reason's reach
+(:data:`ANALYSIS_ONLY_REACH_S`) (:func:`excluded_time`). The analysis-only
+intervals take time out of the analyses only: the decoders, the decode masks,
+the SWR inventory and every other input read the artifact mask alone. An event
+of any kind (non-local, SWR, MUA, Widloski) enters a cohort only when
 
 - the whole event is immobile: every speed sample in its closed interval is
   finite and strictly below the threshold (``immobility``); and
 - it lies wholly outside excluded time (closed intervals: touching counts). An
   event in the mask itself is ``artifact``; one within the reach of it is
-  ``near_artifact``. Either way it is unobserved: not an SWR, not a non-SWR
-  event, in no cohort.
+  ``near_artifact``; one in an analysis-only interval (widened by its reach)
+  has that interval's reason. Either way it is unobserved: not an SWR, not a
+  non-SWR event, in no cohort.
 
 A kept event that overlaps an SWR or MUA event dropped for excluded time is
 dropped too (``overlaps_dropped_event``): its overlap class is unknown. One pass
@@ -42,6 +50,8 @@ from continuum_swr_replay.intervals import (
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 
 __all__ = [
+    "ANALYSIS_ONLY_REACH_S",
+    "ANALYSIS_ONLY_REASONS",
     "ARTIFACT_REACH_S",
     "EXCLUDED_TIME_REASONS",
     "DropReason",
@@ -51,6 +61,7 @@ __all__ = [
     "excluded_time",
     "label_drop_reasons",
     "overlaps_dropped_events",
+    "widened_analysis_only",
 ]
 
 ARTIFACT_REACH_S = 0.3
@@ -81,29 +92,137 @@ class DropReason(StrEnum):
     OVERLAPS_DROPPED_EVENT = "overlaps_dropped_event"
     """The event overlaps an SWR or MUA event dropped for excluded time, so its
     overlap class is unknown."""
+    # The analysis-only reasons, in the order they are given (the first that
+    # holds): each is an analysis-only interval's ``reason``.
+    REFERENCE_NOISE = "reference_noise"
+    """The event shares time with a block of rule REF (a noisy reference
+    electrode, ``detection.artifacts.noise_rules.reference_noise_blocks``),
+    widened by :data:`ARTIFACT_REACH_S`."""
+    SAME_SIZE_MARKS = "same_size_marks"
+    """The event shares time with a block of rule N2 (same-size marks on many
+    tetrodes, ``noise_rules.same_size_mark_blocks``), widened by
+    :data:`ARTIFACT_REACH_S`."""
+    CAMERA_GAP = "camera_gap"
+    """The event shares time with a camera gap (``visit_rules.camera_gaps``)."""
+    LOST_TRACKING_AT_FIRST_POKE = "lost_tracking_at_first_poke"
+    """The event shares time with a lost tracking stretch that holds a visit's
+    first poke-in with the head far from the well (``visit_rules``, rule 3)."""
+    LOST_TRACKING_MOVED = "lost_tracking_moved"
+    """The event shares time with a long lost tracking stretch whose ends are far
+    apart (``visit_rules``, rule 3)."""
+    EXCURSION = "excursion"
+    """The event shares time with the time away from the well inside a visit
+    (``visit_rules.excursion_intervals``, rule 2)."""
+    BEFORE_FIRST_POKE_IN = "before_first_poke_in"
+    """The event shares time with the epoch's time before its first poke-in."""
+    AFTER_LAST_POKE_OUT = "after_last_poke_out"
+    """The event shares time with the epoch's time after its last poke-out."""
+
+
+ANALYSIS_ONLY_REACH_S = {
+    DropReason.REFERENCE_NOISE.value: ARTIFACT_REACH_S,
+    DropReason.SAME_SIZE_MARKS.value: ARTIFACT_REACH_S,
+    DropReason.CAMERA_GAP.value: 0.0,
+    DropReason.LOST_TRACKING_AT_FIRST_POKE.value: 0.0,
+    DropReason.LOST_TRACKING_MOVED.value: 0.0,
+    DropReason.EXCURSION.value: 0.0,
+    DropReason.BEFORE_FIRST_POKE_IN.value: 0.0,
+    DropReason.AFTER_LAST_POKE_OUT.value: 0.0,
+}
+"""Seconds by which each analysis-only interval is widened into excluded time,
+by its reason, in the order the reasons are given. The two noise rules' blocks
+reach as far as the artifact mask (:data:`ARTIFACT_REACH_S`, on top of the
+rules' own widening, ``noise_rules.NOISE_WIDENING_S``): the stored ripple band
+and the marks ring past noise as past an artifact. The behavioral reasons are
+not widened: they are measured edges of position or of the task, not a signal
+that rings (the lead's decision, 2026-12-07)."""
+
+ANALYSIS_ONLY_REASONS = tuple(ANALYSIS_ONLY_REACH_S)
+"""Every analysis-only interval's ``reason``, in the order they are given."""
 
 
 EXCLUDED_TIME_REASONS = frozenset(
     {DropReason.ARTIFACT.value, DropReason.NEAR_ARTIFACT.value}
+    | set(ANALYSIS_ONLY_REASONS)
 )
 """The reasons that put an event in excluded time: the drops another event's
 overlap is checked against."""
 
 
-def excluded_time(artifacts: pd.DataFrame) -> pd.DataFrame:
-    """Excluded time: the artifact mask widened by :data:`ARTIFACT_REACH_S`.
+def _no_analysis_only() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "start_time": pd.Series(dtype=np.float64),
+            "end_time": pd.Series(dtype=np.float64),
+            "reason": pd.Series(dtype=object),
+        }
+    )
+
+
+def widened_analysis_only(analysis_only: pd.DataFrame | None) -> pd.DataFrame:
+    """The analysis-only intervals, each widened by its reason's reach.
+
+    Parameters
+    ----------
+    analysis_only : pd.DataFrame or None
+        ``start_time``, ``end_time`` (seconds, closed) and ``reason`` (one of
+        :data:`ANALYSIS_ONLY_REASONS`); None or no rows when none is pinned.
+
+    Returns
+    -------
+    pd.DataFrame
+        The same rows, ``start_time`` less and ``end_time`` plus the reach.
+
+    Raises
+    ------
+    ValueError
+        If a reason is not one of :data:`ANALYSIS_ONLY_REASONS`.
+    """
+    if analysis_only is None or len(analysis_only) == 0:
+        return _no_analysis_only()
+    reasons = analysis_only["reason"].astype(str)
+    unknown = sorted(set(reasons) - set(ANALYSIS_ONLY_REASONS))
+    if unknown:
+        raise ValueError(f"analysis-only reasons {unknown} have no reach")
+    reach = reasons.map(ANALYSIS_ONLY_REACH_S).to_numpy(dtype=np.float64)
+    return pd.DataFrame(
+        {
+            "start_time": analysis_only["start_time"].to_numpy(dtype=np.float64)
+            - reach,
+            "end_time": analysis_only["end_time"].to_numpy(dtype=np.float64) + reach,
+            "reason": reasons.to_numpy(dtype=object),
+        }
+    )
+
+
+def excluded_time(
+    artifacts: pd.DataFrame, analysis_only: pd.DataFrame | None = None
+) -> pd.DataFrame:
+    """Excluded time: the artifact mask widened by :data:`ARTIFACT_REACH_S`,
+    and the analysis-only intervals widened by their reasons' reach.
 
     Parameters
     ----------
     artifacts : pd.DataFrame
         One epoch's mask: ``start_time`` and ``end_time`` (seconds), closed.
+    analysis_only : pd.DataFrame, optional
+        The epoch's analysis-only intervals (``start_time``, ``end_time``,
+        ``reason``); None (no run pinned) adds nothing.
 
     Returns
     -------
     pd.DataFrame
         ``start_time`` and ``end_time`` (seconds), closed, merged, in time order.
     """
-    return pad_intervals(artifacts, ARTIFACT_REACH_S)
+    padded = pad_intervals(artifacts, ARTIFACT_REACH_S)
+    widened = widened_analysis_only(analysis_only)
+    if len(widened) == 0:
+        return padded
+    both = pd.concat(
+        [padded[["start_time", "end_time"]], widened[["start_time", "end_time"]]],
+        ignore_index=True,
+    )
+    return pad_intervals(both, 0.0)
 
 
 def artifact_drop_reasons(
@@ -111,6 +230,7 @@ def artifact_drop_reasons(
     ends: NDArray[np.float64],
     artifacts: pd.DataFrame,
     dropped: pd.DataFrame | None = None,
+    analysis_only: pd.DataFrame | None = None,
 ) -> NDArray[np.object_]:
     """Each event's reason to leave its cohort for excluded time, or None.
 
@@ -127,17 +247,28 @@ def artifact_drop_reasons(
         through the source (events re-detected from a posterior, Widloski
         events): an event every other rule keeps that overlaps one is
         ``overlaps_dropped_event``.
+    analysis_only : pd.DataFrame, optional
+        The epoch's analysis-only intervals (``start_time``, ``end_time``,
+        ``reason``); None adds no reason.
 
     Returns
     -------
     ndarray of object, shape (n_events,)
-        ``"artifact"`` for an event sharing time with the mask,
-        ``"near_artifact"`` for one in excluded time but not in the mask,
+        The first that holds: ``"artifact"`` for an event sharing time with
+        the mask, ``"near_artifact"`` for one within its reach, an
+        analysis-only interval's reason for one sharing time with that
+        interval widened by its reach (:data:`ANALYSIS_ONLY_REASONS`' order),
         ``"overlaps_dropped_event"`` as above, None for the rest.
     """
     starts = np.asarray(starts, dtype=np.float64)
     ends = np.asarray(ends, dtype=np.float64)
     reasons = np.full(starts.shape, None, dtype=object)
+    widened = widened_analysis_only(analysis_only)
+    # the last assignment wins: from the last reason in order to the first
+    for reason in reversed(ANALYSIS_ONLY_REASONS):
+        rows = widened.loc[widened["reason"] == reason, ["start_time", "end_time"]]
+        if len(rows):
+            reasons[overlaps_intervals(starts, ends, rows)] = reason
     reasons[overlaps_intervals(starts, ends, excluded_time(artifacts))] = (
         DropReason.NEAR_ARTIFACT.value
     )
@@ -203,6 +334,7 @@ def event_drop_reasons(
     time: NDArray[np.float64],
     artifacts: pd.DataFrame,
     speed_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+    analysis_only: pd.DataFrame | None = None,
 ) -> NDArray[np.object_]:
     """The rule on events given as intervals: each one's reason, or None.
 
@@ -226,6 +358,8 @@ def event_drop_reasons(
         The epoch's mask, closed intervals.
     speed_threshold : float
         cm/s, strict.
+    analysis_only : pd.DataFrame, optional
+        The epoch's analysis-only intervals, as :func:`artifact_drop_reasons`.
 
     Returns
     -------
@@ -277,7 +411,9 @@ def event_drop_reasons(
     reasons[_in_event(~finite) > 0] = DropReason.SPEED_UNKNOWN.value
     reasons[_in_event(fast) > 0] = DropReason.MOVING.value
     reasons[stop <= first] = DropReason.NO_SPEED_SAMPLE.value
-    excluded = artifact_drop_reasons(starts, ends, artifacts)
+    excluded = artifact_drop_reasons(
+        starts, ends, artifacts, analysis_only=analysis_only
+    )
     in_excluded = ~pd.isna(excluded)
     reasons[in_excluded] = excluded[in_excluded]
     return reasons
@@ -287,6 +423,7 @@ def label_drop_reasons(
     frame: pd.DataFrame,
     event_col: str,
     artifacts: pd.DataFrame,
+    analysis_only: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Every labeled event of one epoch's frame, with its excluded-time reason.
 
@@ -304,6 +441,8 @@ def label_drop_reasons(
         Such as ``"non_local_event"`` or ``"MUA_event"``.
     artifacts : pd.DataFrame
         The epoch's mask, closed intervals.
+    analysis_only : pd.DataFrame, optional
+        The epoch's analysis-only intervals, as :func:`artifact_drop_reasons`.
 
     Returns
     -------
@@ -321,7 +460,10 @@ def label_drop_reasons(
         }
     )
     drops["drop_reason"] = artifact_drop_reasons(
-        drops["start_time"].to_numpy(), drops["end_time"].to_numpy(), artifacts
+        drops["start_time"].to_numpy(),
+        drops["end_time"].to_numpy(),
+        artifacts,
+        analysis_only=analysis_only,
     )
     return drops
 

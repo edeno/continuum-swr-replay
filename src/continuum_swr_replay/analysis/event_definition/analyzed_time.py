@@ -9,7 +9,9 @@ What this module fixes
 ----------------------
 - **Excluded time** (:func:`excluded_intervals`): the epoch's artifact mask
   (``swr_source.artifact_intervals``) widened by
-  ``eligibility.ARTIFACT_REACH_S`` on each side, the intervals every analysis
+  ``eligibility.ARTIFACT_REACH_S`` on each side, with the epoch's analysis-only
+  intervals (``swr_source.analysis_only_intervals``, none until a run is
+  pinned) each widened by its reason's reach, the intervals every analysis
   consumer reads; :func:`excluded_intervals_of` and
   :func:`excluded_intervals_by_session` give them for a frame or a table.
 - **The source's stamp**: every table built from these labels is stamped with
@@ -214,9 +216,11 @@ def stamp_swr_source(frame: pd.DataFrame) -> pd.DataFrame:
 
     Only a producer that built the frame from decode frames read through this
     source stamps it; :func:`publish_swr_table` and the table readers refuse a
-    table of ``tables.io.SWR_SOURCE_TABLES`` without the current stamp.
+    table of ``tables.io.SWR_SOURCE_TABLES`` without the current stamp. The
+    stamp is ``swr_source.analyzed_source_name()``: the source's name, and the
+    analysis-only run when one is pinned.
     """
-    frame.attrs[SWR_SOURCE_ATTR] = swr_source.swr_source_name()
+    frame.attrs[SWR_SOURCE_ATTR] = swr_source.analyzed_source_name()
     return frame
 
 
@@ -236,10 +240,10 @@ def require_swr_source(frame: pd.DataFrame, *, what: str) -> None:
         If its stamp is missing or names another source.
     """
     stamp = frame.attrs.get(SWR_SOURCE_ATTR)
-    if stamp != swr_source.swr_source_name():
+    if stamp != swr_source.analyzed_source_name():
         raise SwrSourceError(
             f"{what} was built from SWR source {stamp!r}, not the configured "
-            f"{swr_source.swr_source_name()!r}; regenerate it (and its atomic "
+            f"{swr_source.analyzed_source_name()!r}; regenerate it (and its atomic "
             "set) from the current source"
         )
 
@@ -313,12 +317,16 @@ def publish_swr_table(
 
 def excluded_intervals(epoch_id: str) -> pd.DataFrame:
     """The epoch's excluded time: :func:`artifact_intervals` widened by
-    ``eligibility.ARTIFACT_REACH_S`` on each side, merged.
+    ``eligibility.ARTIFACT_REACH_S`` on each side, and the epoch's
+    analysis-only intervals (``swr_source.analysis_only_intervals``) each
+    widened by its reason's reach (``eligibility.ANALYSIS_ONLY_REACH_S``),
+    merged.
 
     The one function every analysis consumer reads: an event, an exposure
     second, a time bin with its history window and a peri-event window are
     analyzed only wholly outside these intervals. Inputs (the decoders' missing
-    bins, the SWR detectors, the ripple-power covariate) read the mask itself.
+    bins, the SWR detectors, the ripple-power covariate) read the mask itself,
+    and never the analysis-only intervals.
 
     Parameters
     ----------
@@ -328,14 +336,18 @@ def excluded_intervals(epoch_id: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``start_time`` and ``end_time`` (seconds), closed, disjoint and in time
-        order; no rows while ``pinned_runs.ARTIFACT_INTERVALS_RUN`` is unset.
+        order; no rows while neither ``pinned_runs.ARTIFACT_INTERVALS_RUN`` nor
+        ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` is set.
 
     Raises
     ------
     SwrSourceError
-        As :func:`artifact_intervals`.
+        As :func:`artifact_intervals` and ``swr_source.analysis_only_intervals``.
     """
-    return excluded_time(swr_source.artifact_intervals(epoch_id))
+    return excluded_time(
+        swr_source.artifact_intervals(epoch_id),
+        swr_source.analysis_only_intervals(epoch_id),
+    )
 
 
 def swr_observed_stretches(epoch_id: str) -> NDArray[np.float64]:
@@ -575,7 +587,9 @@ def _drops(
     ]
     for column in LABEL_COLUMNS:
         if column in dot.columns:
-            labeled = label_drop_reasons(dot, column, source.artifacts)
+            labeled = label_drop_reasons(
+                dot, column, source.artifacts, source.analysis_only
+            )
             parts.append(
                 labeled.rename(columns={column: "label"}).assign(
                     event_col=column,
@@ -767,7 +781,9 @@ def with_swr_source(
         (:func:`artifact_event_drops`) has its label zeroed whole. False only
         for a decoder saving its own frame, which keeps every event it decoded
         (its SWR labels still leave out the SWRs in the mask, as the inventory
-        does).
+        does); its excluded time is the artifact mask's alone (the
+        analysis-only intervals are not read) and its stamp is
+        ``swr_source.swr_source_name()``, so a decode does not depend on them.
     non_local_threshold : float
         The posterior threshold the frame's ``non_local_event`` labels were
         made at (the ``_80_`` in a decode's file name is 0.8). Every labeled
@@ -822,8 +838,10 @@ def with_swr_source(
         If the epoch cannot be served.
     """
     epoch_id, time = _frame_epoch(dot, "with_swr_source", non_local_threshold)
-    source = swr_source.epoch_source(epoch_id)
-    masking = drop_masked_events and len(source.artifacts) > 0
+    source = swr_source.epoch_source(epoch_id, analysis_only=drop_masked_events)
+    masking = drop_masked_events and (
+        len(source.artifacts) > 0 or len(source.analysis_only) > 0
+    )
     drops, swr_labels = _drops(source, dot, time)
     if masking:
         kept_swrs = drops.loc[
@@ -846,7 +864,9 @@ def with_swr_source(
             del out[column]
     out[SWR_LABEL_COLUMN] = _keep_labels(swr_labels, kept_swrs)
     out[SWR_OBSERVED_COLUMN] = interval_mask(time, as_frame(source.observed))
-    out[IN_EXCLUDED_TIME_COLUMN] = interval_mask(time, excluded_time(source.artifacts))
+    out[IN_EXCLUDED_TIME_COLUMN] = interval_mask(
+        time, excluded_time(source.artifacts, source.analysis_only)
+    )
     if len(source.artifacts) > 0:
         _normalize_outside_mask(out, interval_mask(time, source.artifacts))
     if masking:
@@ -862,6 +882,9 @@ def with_swr_source(
         )
         if counts:
             logger.info("%s: dropped %s", epoch_id, counts)
+    if not drop_masked_events:
+        out.attrs[SWR_SOURCE_ATTR] = swr_source.swr_source_name()
+        return out
     return stamp_swr_source(out)
 
 

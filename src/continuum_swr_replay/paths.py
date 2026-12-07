@@ -110,6 +110,7 @@ __all__ = [
     "carey_root",
     "inventory_comparison_root",
     "event_features_root",
+    "analysis_only_intervals_root",
     "artifact_intervals_root",
     "event_spike_evidence_dir",
     "table_path",
@@ -322,6 +323,12 @@ def event_features_root() -> Path:
 def artifact_intervals_root() -> Path:
     """Where artifact-interval run folders go, one per run id."""
     return processed_data_dir() / "artifact_intervals"
+
+
+def analysis_only_intervals_root() -> Path:
+    """Where the runs of analysis-only intervals go, one folder per run id
+    (``event_definition.analysis_only_intervals``)."""
+    return processed_data_dir() / "analysis_only_intervals"
 
 
 def event_spike_evidence_dir() -> Path:

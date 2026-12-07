@@ -14,6 +14,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.eligibility import (
+    ANALYSIS_ONLY_REASONS,
     ARTIFACT_REACH_S,
     EXCLUDED_TIME_REASONS,
     DropReason,
@@ -31,7 +32,9 @@ NO_MASK = pd.DataFrame({"start_time": [], "end_time": []}, dtype=float)
 
 def test_the_reach_is_three_tenths_of_a_second():
     assert ARTIFACT_REACH_S == 0.3
-    assert EXCLUDED_TIME_REASONS == {"artifact", "near_artifact"}
+    assert EXCLUDED_TIME_REASONS == {"artifact", "near_artifact"} | set(
+        ANALYSIS_ONLY_REASONS
+    )
 
 
 def test_excluded_time_is_the_mask_widened_by_the_reach():

@@ -16,6 +16,7 @@ from __future__ import annotations
 __all__ = [
     "SWR_INVENTORY_RUN",
     "ARTIFACT_INTERVALS_RUN",
+    "ANALYSIS_ONLY_INTERVALS_RUN",
     "EVENT_FEATURES_RUN",
     "STATE_SPACE_FEATURES_RUN",
     "STATE_EVIDENCE_RUN",
@@ -72,6 +73,24 @@ folder, ``artifact_intervals_root() / <run id>``, holds ``manifest.json`` and
 one ``{epoch_id}_artifact_intervals.parquet`` per epoch: the epoch's unpadded
 cores (``artifact_intervals.CORE_COLUMNS``), no rows when it has none. A missing
 file is an error, not an epoch without artifacts.
+"""
+
+ANALYSIS_ONLY_INTERVALS_RUN: str | None = None
+"""The run of analysis-only intervals whose intervals leave analyzed time, under
+:func:`analysis_only_intervals_root`; None while no run is pinned, and then
+nothing changes anywhere.
+
+Made by ``scripts/detection/run_analysis_only_intervals.py``: per analyzed
+epoch, lost tracking, camera gaps, time away from the well (on the present
+visits), the time before the first poke-in and after the last poke-out, and
+the noise rules REF and N2
+(``event_definition.analysis_only_intervals``). ``swr_source`` reads it, and
+through it ``analyzed_time.excluded_intervals`` and every analysis; the
+decoders, the decode masks, the SWR inventory and the other inputs never do
+(``tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py``).
+Pinning a run renames the SWR source's stamp
+(``swr_source.analyzed_source_name``), so the canonical tables are rebuilt
+with it, as one atomic set.
 """
 
 EVENT_FEATURES_RUN = "e2331f976fd1"
