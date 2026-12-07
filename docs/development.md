@@ -345,7 +345,19 @@ The artifact rule drops events without renumbering the rest, so kept
 because dropped events leave every table.
 
 **One well-visit label, one selection.** A well visit runs from the animal's first
-nose-poke in at a reward well to its final poke-out there. Every event and every
+nose-poke in at a reward well to its last nose poke-out there: a beam break by a
+turned-around animal is not a poke (rule 1 of
+`analysis/event_definition/visit_rules.py`, the lead's decision of 2026-12-07). The
+session cache keeps both ends of every visit (`final_poke_out_time`, the final beam
+break; `last_nose_poke_out_time`) and the epoch's poke bouts with the rule's evidence;
+one setting, `session_cache.VISIT_END` (`"last_nose_poke"` or `"final_beam_break"`),
+picks the end, applied only by `prepare_port_experiences` and passed explicitly
+(`visit_end=`) by the table build (`--visit-end`), the time bins and the readers of
+visits (`well_visit_times`, `prepared_port_experiences`); outputs record it
+(`session_cache_record`, the recorded subset), so one made with the other end reads as
+stale. Changing it is a rebuild of the tables. The trials stay on the final beam
+break. `tests/repository/test_visit_end_guard.py` fails when a module reads a visit's
+end around the preparing function. Every event and every
 stop carries `visit_context` (`analysis/event_tables/visit_context.py`; the values
 and the two 10 cm radii are in `analysis/constants.py`): `in_visit` exactly when
 `occupancy_state == "at_well"`, and otherwise where the window lies (across a visit

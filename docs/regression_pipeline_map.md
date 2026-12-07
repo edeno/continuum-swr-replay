@@ -50,7 +50,7 @@ Quality metrics for hippocampal decoding analysis.
 
 The run of analysis-only intervals: the visit, tracking and noise rules on every analyzed epoch.
 
-`run_settings`, `clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
+`run_settings`, `clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `setting_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `read_lost_stretches`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -200,7 +200,7 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 The well-visit and tracking rules: three measurement errors and the task's edges.
 
-`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
+`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
@@ -564,7 +564,7 @@ Graph-spatial helpers for per-arm predictors and QC metrics.
 
 An epoch's well-visit intervals, from its cached port experiences.
 
-`well_visit_times`
+`prepared_port_experiences`, `well_visit_times`
 
 ### `src/continuum_swr_replay/analysis/behavior/spatial_mapping.py`
 
@@ -1363,6 +1363,12 @@ The runner parts the table drivers share.
 Where an event or a stop lies relative to the well visits.
 
 `window_visit_context`, `visit_context_of_samples`, `visit_intervals`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
+
+### `src/continuum_swr_replay/analysis/event_tables/visit_end_rule.py`
+
+Rule 1 on a fetched session, for its session-cache entry: each visit's two ends and the poke bouts that decide them.
+
+`entry_visit_ends`, `classify_session_bouts`
 
 ### `src/continuum_swr_replay/analysis/regression/validation/bam_comparison.py`
 
