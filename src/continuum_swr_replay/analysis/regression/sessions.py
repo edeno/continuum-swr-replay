@@ -187,9 +187,11 @@ __all__ = [
     "UnitFit",
     "UnitFitRefused",
     "UnitNotFitted",
+    "UnitReplay",
     "fit_sessions",
     "fit_units",
     "held_from",
+    "replay_unit",
 ]
 
 #: The status of a session for which no fit was tried: no rows, or no events
@@ -1433,3 +1435,140 @@ def fit_sessions(
             penalties_from=penalties_from,
         )
     ]
+
+
+class UnitReplay(NamedTuple):
+    """A unit's rows and columns as its fit had them, found again without a
+    fit (:func:`replay_unit`).
+
+    Attributes
+    ----------
+    design : Design
+        The unit's design with its baselines copied for its sessions
+        (:meth:`.design.Design.for_sessions`): the record's columns.
+    X : np.ndarray, shape (n_kept, p)
+        The design at the rows the fit kept.
+    kept : np.ndarray of bool, shape (n_rows,)
+        True for a row in the fit, over the unit's rows given, session by
+        session.
+    left_out : dict
+        Coefficient name -> why it is inactive (``FitRecord.left_out``).
+    support : dict
+        Term name -> its support entry (``FitRecord.support``).
+    no_fit : str
+        Why the rows kept cannot be fitted (``NoFit.NO_ROWS`` or
+        ``NoFit.NO_EVENTS``); empty when they can.
+    """
+
+    design: Design
+    X: np.ndarray
+    kept: np.ndarray
+    left_out: dict
+    support: dict
+    no_fit: str
+
+
+def replay_unit(
+    design: Design,
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    lik: Likelihood,
+    record: FitRecord,
+    *,
+    response: str,
+    unit: str,
+    cache: DesignCache | None = None,
+) -> UnitReplay:
+    """Steps 1 to 3 of the loop (module docstring) on a unit's rows, with what
+    the record says the fit's refits left out: the rows kept, the columns
+    left out and the support counts that the fit had, found again without a
+    fit.
+
+    The refits are read from the record, not run: each level the record lists
+    as left out for no finite maximum is removed after the support step of
+    the round before it, as the loop removes it (in the order of
+    ``left_out_round``, and the levels of one round together), and the steps
+    run again; the other terms it lists so are removed at the end (they drop
+    no row). So a design rebuilt with the fit's rows gives the record's
+    ``left_out`` and ``support``, and a design that differs from the fit's
+    gives other ones (``stored_design.check_rebuilt_design``).
+
+    Parameters
+    ----------
+    design : Design
+        The unit's design, as its builder gives it (before the baselines are
+        copied).
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The rows the unit's fit read, by session, in the fit's order.
+    lik : Likelihood
+    record : FitRecord
+        The unit's record: its ``left_out`` and ``left_out_round`` are read.
+    response, unit : str
+        As :func:`fit_units`.
+    cache : DesignCache, optional
+
+    Returns
+    -------
+    UnitReplay
+
+    Raises
+    ------
+    UnitFitRefused
+        As the loop: a category without rows of its reference level.
+    ValueError
+        If the record leaves out for no finite maximum a coefficient the
+        design does not have.
+    """
+    name = f"{record.fit_by} {'/'.join(record.unit_key)}"
+    session = _Session(
+        design, lik, sessions, response, unit, name, cache=cache, collinearity=False
+    )
+    design = session.design
+    place = {c: j for j, c in enumerate(design.coef_names)}
+    unknown = [
+        c
+        for c, why in record.left_out.items()
+        if why == Removed.NO_FINITE_MAXIMUM and c not in place
+    ]
+    if unknown:
+        raise ValueError(
+            f"{name}: the record leaves out {unknown} for no finite maximum, and "
+            "the design has no such coefficient"
+        )
+    refit_left = [
+        (int(record.left_out_round[c]), place[c])
+        for c, why in record.left_out.items()
+        if why == Removed.NO_FINITE_MAXIMUM
+    ]
+    by_round: dict[int, list[int]] = {}
+    for at, j in sorted(refit_left):
+        if design.column_terms[j].kind == "level":
+            by_round.setdefault(at, []).append(j)
+    why = session.judge()
+    for at, columns in by_round.items():
+        if why:
+            break
+        for j in columns:
+            term = design.column_terms[j]
+            session.removed[term.name] = _Removal(
+                Removed.NO_FINITE_MAXIMUM, [j], [at], counts=session.support[term.name]
+            )
+        why = session.judge()
+    for at, j in sorted(refit_left):
+        term = design.column_terms[j]
+        if term.kind != "level":
+            removal = session.removed.setdefault(
+                term.name, _Removal(Removed.NO_FINITE_MAXIMUM, [])
+            )
+            removal.columns.append(j)
+            removal.rounds.append(at)
+    kept = session.kept
+    # the last support step's rows are the rows kept, unless it ended unfittable
+    X = session.X[kept] if why or session.X_kept is None else session.X_kept
+    return UnitReplay(
+        design,
+        X,
+        kept,
+        session.left_out(),
+        {c: s.record() for c, s in session.recorded_support().items()},
+        why,
+    )
