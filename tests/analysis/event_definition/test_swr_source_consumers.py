@@ -477,7 +477,7 @@ DECODE_FRAME_READERS = {
         "reads it through with_swr_source, and keeps the decoder's own non-local "
         "labels so every decoded event stays out of the running-only encodings"
     ),
-    "scripts/event_evidence/detect_heldout_events.py": (
+    "src/continuum_swr_replay/analysis/event_evidence/heldout_events_epoch.py": (
         "reads it through with_swr_source, twice: as saved (the canonical events "
         "its rule must reproduce) and with the held-out labels and non-local "
         "probabilities put in, so the analyzed-time rule and the source's SWRs "

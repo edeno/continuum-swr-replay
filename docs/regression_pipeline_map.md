@@ -202,6 +202,12 @@ Non-local events chosen from held-out data: the canonical event rule applied to 
 
 `labeled_frame`, `label_bins`, `event_rows`, `shared_bin_events`, `found_again_statistics`
 
+### `src/continuum_swr_replay/analysis/event_evidence/heldout_events_epoch.py`
+
+One epoch's held-out non-local events: the tables, the checks and the record.
+
+`read_raw_frame`, `run_epoch`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/heldout_runs.py`
 
 The checks of the stored held-out runs, and the readers of the held-out tetrode run and the held-out event run.
@@ -998,7 +1004,7 @@ Spike-evidence reality analysis for non-SWR non-local events.
 
 Non-local events detected from held-out data, for Figure 2's panel j.
 
-`read_raw_frame`, `run_epoch`, `main`
+`main`
 
 ### `scripts/event_evidence/measure_bin_facts.py`
 

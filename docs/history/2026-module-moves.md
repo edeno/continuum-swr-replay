@@ -2289,3 +2289,5 @@ they start with `scripts/` or `tests/`. Branch `epoch-computations`.
 | `scripts/detection/run_memoryless_detection.py`: `run_one`, its lines up to `run_epoch` (split) | `detection/memoryless_sequence/recorded_epoch.py`: `detect_recorded_epoch`, returning `RecordedEpoch` |
 | `tests/scripts/detection/test_run_memoryless_detection.py`: `TestFindEpochs`, `touch` | `tests/analysis/detection/memoryless_sequence/test_recorded_epoch.py` |
 | `tests/scripts/detection/test_run_memoryless_detection.py`: `analyzed_keys` | `tests/support/_analyzed_epochs.py` |
+| `scripts/event_evidence/detect_heldout_events.py`: `HELDOUT_PROBABILITIES`, `BIN_COLUMNS`, `EVENT_COLUMNS`, `read_raw_frame`, `run_epoch` (moved) | `event_evidence/heldout_events_epoch.py` (not `heldout_events.py`, the rule and the cohort's statistics, which the events summary reads: the epoch reads and writes files and loads `nonlocal_restriction`, and so JAX, for its column names) |
+| `tests/scripts/event_evidence/test_detect_heldout_events.py`: every test but `test_main_runs_the_analyzed_epochs_and_records_its_inputs`, with their fixtures | `tests/analysis/event_evidence/test_heldout_events_epoch.py` |
