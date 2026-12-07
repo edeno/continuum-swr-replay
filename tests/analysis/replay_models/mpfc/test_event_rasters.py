@@ -4,6 +4,7 @@ cell's fit, and the observed and expected rates of a lag axis."""
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -246,3 +247,78 @@ def test_the_day_s_slices_passed_give_the_same_rasters_and_counts():
         np.testing.assert_array_equal(passed.has_row, alone.has_row)
         np.testing.assert_array_equal(passed.lag_edges, alone.lag_edges)
         assert passed.n_events_without_rows == alone.n_events_without_rows
+
+
+def _day() -> SimpleNamespace:
+    """A day as ``design.PreparedDay`` holds it: two epochs of 1 s of rows,
+    one spike count per cell, and each kind's events."""
+    rows = pd.concat(
+        [_rows("e1", np.arange(500) * STEP), _rows("e2", np.arange(500) * STEP)],
+        ignore_index=True,
+    )
+    counts = np.zeros((len(rows), 2), dtype=int)
+    counts[::50, 1] = 1  # cell 1: a spike every 100 ms
+    events = {
+        "E_noswr": _events("e1", [0.3, 0.6], [1, 2]),
+        "E_swr": pd.concat(
+            [_events("e1", [0.5], [3]), _events("e2", [0.5], [4])], ignore_index=True
+        ),
+        "E_lfp_only": _events("e2", [0.2], [5]),
+    }
+    slices = {("a", "d", "e1"): slice(0, 500), ("a", "d", "e2"): slice(500, 1000)}
+    return SimpleNamespace(rows=rows, counts=counts, events=events, slices=slices)
+
+
+def test_each_kinds_events_reaching_a_row_are_counted_per_epoch():
+    reaching = er.kinds_reaching_by_epoch(_day())
+    assert list(reaching) == list(er.RIPPLE_SETS)
+    assert {k: v.to_dict() for k, v in reaching.items()} == {
+        "No SWR": {("a", "d", "e1"): 2, ("a", "d", "e2"): 0},
+        "SWR": {("a", "d", "e1"): 1, ("a", "d", "e2"): 1},
+        er.RIPPLE_ONLY: {("a", "d", "e1"): 0, ("a", "d", "e2"): 1},
+    }
+
+
+def test_an_example_holds_each_kinds_raster_rates_and_kernel_of_its_fit():
+    """A unit silent in e2: its fit, so its rasters, hold e1's rows only."""
+    day = _day()
+    points = [-0.01, 0.0, 0.01]
+    curves = pd.DataFrame(
+        [
+            {"animal": "a", "session_date": "d", "cell_id": 1, "term": term,
+             "lag_s": lag, "estimate": 0.0, "low": -0.1, "high": 0.1}
+            for term in er.KERNELS.values()
+            for lag in points
+        ]
+    )  # fmt: skip
+    residuals = pd.DataFrame(
+        [
+            {"cell_id": 1, "axis": f"lag_{s}", "state": "all", "cell": str(k),
+             "lo": p - 0.005, "hi": p + 0.005, "point": p, "rows": 5,
+             "seconds": 1.0, "observed": 2.0, "expected": 3.0}
+            for s in er.EVENT_SETS.values()
+            for k, p in enumerate(points)
+        ]
+    )  # fmt: skip
+    cells = pd.DataFrame(
+        [
+            {"animal": "a", "session_date": "d", "cell_id": 1, "n_spikes": 20,
+             "silent_epochs": json.dumps({"a/d/e2": 0})}
+        ]
+    )  # fmt: skip
+    row = pd.Series({"animal": "a", "session_date": "d", "cell_id": 1, "pattern": "p"})
+    example = er.make_example(
+        day, row, {"cells": cells, "kernel_curves": curves}, residuals
+    )
+    assert (example.cell_id, example.pattern, example.n_spikes) == (1, "p", 20)
+    assert list(example.rasters) == list(er.EVENT_SETS)
+    # e2's SWR event reaches no row of the unit's fit
+    assert example.rasters["SWR"].events["event_id"].tolist() == [3]
+    assert example.rasters["No SWR"].events["event_id"].tolist() == [1, 2]
+    # the observed rate in bins of HISTOGRAM_CELLS lag cells: 4 spikes over 2 s
+    observed = example.observed["SWR"]
+    assert observed["n_cells"].tolist() == [er.HISTOGRAM_CELLS, 1]
+    assert observed["observed_hz"].tolist() == pytest.approx([2.0, 2.0])
+    # a flat kernel: the model's rate is the expected spikes over the seconds
+    assert example.rates["SWR"]["fitted_hz"].tolist() == pytest.approx([3.0] * 3)
+    assert example.curves["SWR"]["term"].unique().tolist() == [er.KERNELS["SWR"]]

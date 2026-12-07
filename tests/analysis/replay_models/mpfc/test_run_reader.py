@@ -192,3 +192,15 @@ def test_the_pinned_folders_are_the_pins(processed_data_root):
     run, settings = pinned_runs.MPFC_SERIES_HELDOUT
     assert run_dir == paths.mpfc_series_root() / pinned_runs.MPFC_SERIES_RUN
     assert stage == paths.mpfc_series_root() / run / "heldout" / settings
+
+
+def test_a_checks_folder_is_named_as_the_checks_stage_names_its_piece(tmp_path):
+    """``family.checks_dir``: the folder the checks stage writes a day's and
+    model's tables to (``stages.checks_piece``), which Figure 7 reads."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import family as msf
+    from continuum_swr_replay.runs import series_pieces as sp
+
+    folder = msf.checks_dir(tmp_path, "j16", "20210701", "Q-kinds")
+    piece = sp.Piece("checks", "j16", model="Q-kinds", fit_by="20210701")
+    assert folder == tmp_path / "checks" / piece.name
+    assert folder.name == "j16__Q-kinds__20210701"

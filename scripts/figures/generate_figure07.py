@@ -140,7 +140,7 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -302,132 +302,35 @@ class Inputs:
 
 
 def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
-    """Read the run and compute what the figure draws (nothing fitted)."""
+    """Read the run (``run_reader``: the summaries and the held-out summary,
+    each day, the days of the units drawn) and choose the units it shows
+    (``example_cells.select_examples``); nothing fitted."""
     reading = read_run(run_dir, heldout_dir)
     summaries = {
         name: table.drop(columns=["response", "run_id"], errors="ignore")
         for name, table in reading.tables.items()
     }
     calls = msio.responding_cells_of(summaries)
-    similarity_days = mss.kind_similarity_by_day(summaries["peak_times"], calls)
     days = mrr.read_days(run_dir, summaries["cells"])
-    with_checks = days.with_checks
-    logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days.days)}")
-    events_by_kind = days.events_by_kind
-    event_counts = days.event_counts
-    table = ex.example_table(summaries, calls, event_counts)
-    chosen = ex.candidates(table, per_pattern=ex.PER_PATTERN)
-    joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
-    rate_table = days.rates
-
-    def _rate(model: str) -> pd.DataFrame:
-        return rate_table.loc[rate_table["model"] == model, [*ex.KEY, "rate_hz"]]
-
-    ripples = ex.ripple_table(summaries, joint_calls, event_counts).merge(
-        _rate(JOINT), on=ex.KEY, how="left", validate="one_to_one"
+    logging.info(
+        f"days with Q-kinds checks: {len(days.with_checks)} of {len(days.days)}"
     )
-    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=ex.PER_PATTERN)
-    strong = ex.strong_table(summaries, event_counts, _rate(KINDS_MODEL))
-    groups, columns = ex.strong_examples(strong, per_group=ex.STRONG_PER_GROUP)
-    groups = groups.assign(pattern="strongest: " + groups["group"])
-    columns = columns.assign(pattern="strongest: " + columns["group"])
-    both = pd.concat(
-        [
-            chosen.assign(_ripple=False),
-            groups.assign(_ripple=False),
-            columns.assign(_ripple=False),
-            ripple_chosen.assign(_ripple=True),
-        ],
-        ignore_index=True,
-    ).drop_duplicates(["_ripple", *ex.KEY])
-    examples, example_files = mrr.read_examples(run_dir, both, summaries)
-    # every file read: the run reader's, then each day's cohort file and each
-    # checks table, once each, in the order read
-    files = list(dict.fromkeys([*reading.files, *days.files, *example_files]))
-
-    def _pick(rows: pd.DataFrame, ripple: bool) -> list[Example]:
-        return [
-            replace(
-                examples[(ripple, r.animal, r.session_date, int(r.cell_id))],
-                pattern=r.pattern,
-            )
-            for r in rows.itertuples()
-        ]
-
-    order = chosen.sort_values(["pattern", "rank"], key=ex.pattern_order)
-    ripple_order = ripple_chosen.sort_values(["pattern", "rank"], key=ex.pattern_order)
-    gallery = _pick(groups, False) + _pick(order, False) + _pick(ripple_order, True)
-    ripple_figure = ripple_chosen[
-        (ripple_chosen["pattern"] == "non-local only") & (ripple_chosen["rank"] == 1)
-    ]
-    figure = _pick(columns, False) + _pick(ripple_figure, True)
-    record = {
-        "read": reading.record(),
-        **days.record(),
-        "n_cells_in_example_table": int(len(table)),
-        "n_cells_eligible": int(ex.cell_patterns(table)["eligible"].sum()),
-        "rule": {
-            "min_spikes": ex.MIN_SPIKES,
-            "min_events_each_kind": ex.MIN_EVENTS,
-            "similar_ratio": ex.SIMILAR_RATIO,
-            "patterns": list(ex.PATTERNS),
-            "per_pattern": ex.PER_PATTERN,
-        },
-        "ripple_rule": {
-            "model": JOINT,
-            "min_spikes": ex.MIN_SPIKES,
-            "min_ripple_only_events": ex.MIN_RIPPLE_EVENTS,
-            "patterns": list(ex.RIPPLE_PATTERNS),
-        },
-        "ripple_pattern_counts": ex.ripple_pattern_counts(ripples).to_dict("records"),
-        "n_cells_ripple_eligible": int(ex.ripple_patterns(ripples)["eligible"].sum()),
-        "strong_rule": {
-            "model": KINDS_MODEL,
-            "min_rate_hz": ex.MIN_RATE_HZ,
-            "min_events_each_kind": ex.MIN_STRONG_EVENTS,
-            "strength": "largest |log rate change| over the band's half-width "
-            "where the simultaneous band excludes zero; the smaller of the "
-            "two kinds'",
-            "groups": list(ex.STRONG_GROUPS),
-            "columns_per_group": ex.COLUMNS_PER_GROUP,
-            "max_columns_per_animal": ex.MAX_COLUMNS_PER_ANIMAL,
-        },
-        "n_units_strong_eligible_by_animal": (
-            ex.strong_eligibility(strong)
-            .groupby("animal")["eligible"]
-            .sum()
-            .astype(int)
-            .to_dict()
-        ),
-        "figure_units": columns[
-            [
-                "group",
-                "rank",
-                *ex.KEY,
-                "rate_hz",
-                "n_events_swr",
-                "n_events_noswr",
-                "strength_swr",
-                "strength_noswr",
-                "strength",
-            ]
-        ].to_dict("records"),
-        "seventh_column": ripple_figure[[*ex.KEY, "score"]]
-        .merge(_rate(JOINT), on=ex.KEY, how="left")
-        .to_dict("records"),
-    }
+    selection = ex.select_examples(summaries, calls, days.event_counts, days.rates)
+    examples, example_files = mrr.read_examples(run_dir, selection.wanted(), summaries)
     return Inputs(
         summaries=summaries,
         calls=calls,
-        similarity_days=similarity_days,
-        figure_examples=figure,
-        gallery=gallery,
-        events_by_kind=events_by_kind,
+        similarity_days=mss.kind_similarity_by_day(summaries["peak_times"], calls),
+        figure_examples=selection.figure(examples),
+        gallery=selection.gallery(examples),
+        events_by_kind=days.events_by_kind,
         heldout=reading.heldout,
-        record=record,
-        files=tuple(files),
-        candidates=pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
-        figure_units=pd.concat([columns, ripple_figure], ignore_index=True),
+        record={"read": reading.record(), **days.record(), **selection.record()},
+        # every file read, once each, in the order read: the run reader's,
+        # then each day's cohort file and checks tables
+        files=tuple(dict.fromkeys([*reading.files, *days.files, *example_files])),
+        candidates=selection.candidates,
+        figure_units=selection.figure_units,
     )
 
 
