@@ -804,7 +804,7 @@ Assemble disjoint Replay table shards into one canonical candidate bundle.
 
 Build the four canonical replay-content tables across all sessions.
 
-`populate_behavioral_context_cache`, `build_stop_table_scope`, `run_prepare_data`, `main`
+`run_prepare_data`, `main`
 
 ### `scripts/tables/write_regeneration_manifest.py`
 
@@ -1308,7 +1308,7 @@ The skeleton the per-epoch counts runners share.
 
 The runner parts the table drivers share.
 
-`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
