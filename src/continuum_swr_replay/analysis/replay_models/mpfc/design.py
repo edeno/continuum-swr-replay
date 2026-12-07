@@ -69,14 +69,14 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import series_form as sf
 from . import rows as mr
 from .models import (
-    _START_LOG_PENALTY,
-    _STEP_TOLERANCE,
     KERNEL_HALF_WIDTH_S,
     NULL_SPACE_SUFFIX,
     OWN_AXIS_CONSTANT_S,
     OWN_KEY,
     OWN_MAX_LAG_S,
     SESSION_KEY,
+    START_LOG_PENALTY,
+    STEP_TOLERANCE,
     TERMS,
     WEIGHTS,
     WELL_COLUMNS,
@@ -102,6 +102,7 @@ __all__ = [
     "centered_weights",
     "design_at",
     "design_collinearity",
+    "epoch_slices",
     "kernel_columns",
     "kernel_pairs",
     "prepare_day",
@@ -133,7 +134,7 @@ class KernelColumns:
     counts: dict
 
 
-def _epoch_slices(rows: pd.DataFrame) -> dict[tuple, slice]:
+def epoch_slices(rows: pd.DataFrame) -> dict[tuple, slice]:
     """Each epoch's rows, which lie together in time order.
 
     Raises
@@ -187,7 +188,7 @@ def kernel_pairs(
         Each event's start (s); an event with no finite start reaches no
         row.
     slices : mapping of tuple to slice, optional
-        Each epoch's rows (``_epoch_slices`` of ``rows``), when the caller
+        Each epoch's rows (``epoch_slices`` of ``rows``), when the caller
         has them; made from ``rows`` when None.
 
     Returns
@@ -203,7 +204,7 @@ def kernel_pairs(
     ValueError
         If an epoch's rows do not lie together or are not in time order.
     """
-    slices = _epoch_slices(rows) if slices is None else slices
+    slices = epoch_slices(rows) if slices is None else slices
     center = mr.row_centers(rows)
     starts = np.asarray(starts, dtype=float)
     epoch = mr.event_epochs(events, list(slices))
@@ -458,7 +459,7 @@ class OwnHistory:
             dtype=float
         )
         for what, lengths in (("rows", length), ("lead-in bins", lead_length)):
-            if np.any(np.abs(lengths - step) > _STEP_TOLERANCE * step):
+            if np.any(np.abs(lengths - step) > STEP_TOLERANCE * step):
                 raise ValueError(
                     f"the {what} are not of the rows' length: the lags need one step"
                 )
@@ -646,8 +647,8 @@ def _with_columns(rows: pd.DataFrame, settings: sf.VisitRateSettings) -> pd.Data
 def _sessions(rows: pd.DataFrame) -> tuple[list[tuple], np.ndarray, dict]:
     """The epochs of the rows in the order of their rows, each row's place
     among them, shape ``(n_rows,)``, and each epoch's rows
-    (:func:`_epoch_slices`)."""
-    slices = _epoch_slices(rows)
+    (:func:`epoch_slices`)."""
+    slices = epoch_slices(rows)
     session = np.repeat(
         np.arange(len(slices)), [s.stop - s.start for s in slices.values()]
     )
@@ -1040,7 +1041,7 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
             if n_null:
                 rotations[term.name] = (cols, V)
                 S = np.diag(eigenvalues)
-            add(cols, S, term.name, key_of_name[term.name], _START_LOG_PENALTY)
+            add(cols, S, term.name, key_of_name[term.name], START_LOG_PENALTY)
             continue
         blocks.append(PenaltyBlock(cols, block.S))
         names.append(term.name)
@@ -1075,7 +1076,7 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
             blocks.append(PenaltyBlock(cols, S_kernel))
             names.append(p.name)
             block_keys.append(key)
-            rho.append(_START_LOG_PENALTY)
+            rho.append(START_LOG_PENALTY)
             held.append(False)
             start += q
     n_own = 0
@@ -1085,7 +1086,7 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
         cols = np.arange(start, start + n_own)
         coef_names += [f"{OwnHistoryTerm().name}.{b}" for b in range(n_own)]
         term_columns[OWN_KEY] = cols.tolist()
-        add(cols, S_own, OwnHistoryTerm().name, OWN_KEY, _START_LOG_PENALTY)
+        add(cols, S_own, OwnHistoryTerm().name, OWN_KEY, START_LOG_PENALTY)
     by_key: dict[str, str] = {}
     for name, reason in left_out.items():
         by_key.setdefault(key_of_name.get(name, SESSION_KEY), f"{name}: {reason}")
@@ -1262,7 +1263,7 @@ class RowsAt:
         key = (term, weight_mean)
         if key not in self.kernels:
             if self._slices is None:
-                self._slices = _epoch_slices(self.rows)
+                self._slices = epoch_slices(self.rows)
             self.kernels[key] = kernel_columns(
                 self.rows,
                 prepared.events[term.event_set],

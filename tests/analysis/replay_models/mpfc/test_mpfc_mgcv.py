@@ -1,9 +1,10 @@
 """The mPFC series' fits against mgcv's on the committed fixture (simulation).
 
 The fixture (``data/mgcv/mgcv_fits.json``) holds mgcv's fits of the synthetic
-day of ``scripts/checks/compare_mpfc_series_to_mgcv.py``, made by that script
-with R and mgcv; these tests rebuild the day from its seed and fit it with the
-shared fitter, so the suite does not need R.
+day, which ``mpfc/validation/mgcv_comparison.py`` builds from its seed (with
+the comparison's functions); ``scripts/checks/compare_mpfc_series_to_mgcv.py``
+makes the fixture with R and mgcv. These tests rebuild the day from its seed
+and fit it with the shared fitter, so the suite does not need R.
 """
 
 from __future__ import annotations
