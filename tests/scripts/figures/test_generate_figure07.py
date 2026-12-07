@@ -576,14 +576,17 @@ def test_the_figure_refuses_a_heldout_stage_made_on_other_fits(tmp_path):
     """The held-out gains of panels f and h must come from the fits the
     other panels draw: a stage whose run planned other fits is refused, as
     the summary builder refuses it."""
-    from tests.analysis.replay_models.mpfc import test_run_reader as stored
+    from tests.support import _mpfc_stored_runs as stored
 
-    tables = {name: stored._summary() for name in mrr.SUMMARY_TABLES}
+    tables = {name: stored.summary_table() for name in mrr.SUMMARY_TABLES}
     run_dir, stage = stored.write_runs(tmp_path / "same", found=tables)
-    assert fig6.read_run(run_dir, stage).heldout is not None
+    assert (
+        mrr.read_run(run_dir, stage, fig6.SUMMARY_TABLES, heldout="optional").heldout
+        is not None
+    )
     other = {**stored.PLAN, "models": ["B6"]}
     run_dir, stage = stored.write_runs(
         tmp_path / "other", found=tables, heldout_plan=other
     )
     with pytest.raises(ValueError, match="models"):
-        fig6.read_run(run_dir, stage)
+        mrr.read_run(run_dir, stage, fig6.SUMMARY_TABLES, heldout="optional")

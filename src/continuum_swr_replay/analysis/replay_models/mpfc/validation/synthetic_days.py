@@ -304,3 +304,17 @@ def close_visits(day: mr.DayRows, gap_s: float) -> mr.DayRows:
         events=events,
         **spikeless_lead_in(rows, len(day.cells)),
     )
+
+
+def planted_day(seed: int, eta_of_kernels, n_cells: int = 30, **kwargs) -> mr.DayRows:
+    """A day of two epochs of 20 visits of 1 s with four events each (by
+    default), whose cells have a baseline between 10 and 30 Hz and the log
+    mean ``eta_of_kernels(day)`` added on every row."""
+    kwargs = {"n_visits": 20, "visit_s": 1.0, "events_per_visit": 4} | kwargs
+    day = day_rows(seed, **kwargs)
+    term = eta_of_kernels(day)
+    rng = np.random.default_rng(seed + 100)
+    rates = rng.uniform(10.0, 30.0, n_cells)
+    return with_counts(
+        day, lambda b: np.log(rates[b] * STEP) + term, n_cells, seed + 200
+    )

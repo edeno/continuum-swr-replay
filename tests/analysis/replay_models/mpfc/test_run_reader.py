@@ -7,70 +7,17 @@ of what was read."""
 
 from __future__ import annotations
 
-import json
-
-import pandas as pd
 import pytest
 
 from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.mpfc import run_reader as mrr
-
-ANIMALS = ("a1", "a2")
-WHOLE = {
-    "partial": False,
-    "animals_planned": ",".join(ANIMALS),
-    "animals_read": ",".join(ANIMALS),
-}
-PLAN = {
-    "sessions": {a: [[a, "20200101", "02_r1"]] for a in ANIMALS},
-    "kinds": [],
-    "models": ["B6", "Q-kinds"],
-    "settings": {"choice": "per_response"},
-    "fit_bys": [],
-    "response": "real",
-    "inputs": {"event_table": {"sha256": "e"}},
-}
-SETTINGS = "folds5_block5_reml_models0"
-
-
-def _summary(models=("Q-kinds", "joint"), terms=("k(E_swr)", "k(E_noswr)")):
-    """A summary table: one row per model and term, read whole."""
-    return pd.DataFrame(
-        [{"model": m, "term": t, "estimate": 0.1} for m in models for t in terms]
-    ).assign(**WHOLE)
-
-
-def _heldout_tables() -> dict[str, pd.DataFrame]:
-    row = {"model": "Q-kinds", "against": "Q-event", "base": "B6"}
-    return {
-        "gain_summary": pd.DataFrame([{**row, "estimate": 0.001}]).assign(**WHOLE),
-        "animal_gains": pd.DataFrame(
-            [{**row, "animal": a, "gain_per_spike": 0.001} for a in ANIMALS]
-        ).assign(**WHOLE),
-    }
-
-
-def write_runs(root, found=None, heldout=None, heldout_plan=None, summary=True):
-    """The fit's run and the cross-validation run under ``root``; the run's
-    folder and the held-out stage's settings folder."""
-    run_dir, cv = root / "fit__response-real", root / "cv__response-real"
-    (run_dir / "summaries").mkdir(parents=True)
-    tables = (
-        {name: _summary() for name in (mrr.CELLS, mrr.KERNEL_CURVES)}
-        if found is None
-        else found
-    )
-    for name, table in tables.items():
-        table.to_parquet(run_dir / "summaries" / f"{name}.parquet")
-    (run_dir / "run.json").write_text(json.dumps(PLAN))
-    stage = cv / "heldout" / SETTINGS
-    (stage / "summary").mkdir(parents=True)
-    (cv / "run.json").write_text(json.dumps(heldout_plan or PLAN))
-    if summary:
-        for name, table in (heldout or _heldout_tables()).items():
-            table.to_parquet(stage / "summary" / f"{name}.parquet")
-    return run_dir, stage
-
+from tests.support._mpfc_stored_runs import (
+    PLAN,
+    SETTINGS,
+    heldout_tables,
+    summary_table,
+    write_runs,
+)
 
 REQUEST = {
     "cells": mrr.Table(mrr.CELLS, ["Q-kinds"]),
@@ -131,7 +78,9 @@ def test_the_record_names_the_run_the_stage_and_every_file_read(tmp_path):
 
 
 def test_every_missing_file_is_named_in_one_error(tmp_path):
-    run_dir, stage = write_runs(tmp_path, found={mrr.CELLS: _summary()}, summary=False)
+    run_dir, stage = write_runs(
+        tmp_path, found={mrr.CELLS: summary_table()}, summary=False
+    )
     with pytest.raises(FileNotFoundError) as refused:
         mrr.read_run(run_dir, stage, REQUEST)
     for name in ("kernel_curves.parquet", "gain_summary", "animal_gains"):
@@ -140,13 +89,13 @@ def test_every_missing_file_is_named_in_one_error(tmp_path):
 
 
 def test_a_partial_table_is_refused(tmp_path):
-    partial = _summary().assign(partial=True)
+    partial = summary_table().assign(partial=True)
     run_dir, stage = write_runs(
-        tmp_path, found={mrr.CELLS: _summary(), mrr.KERNEL_CURVES: partial}
+        tmp_path, found={mrr.CELLS: summary_table(), mrr.KERNEL_CURVES: partial}
     )
     with pytest.raises(ValueError, match="'curves' is partial"):
         mrr.read_run(run_dir, stage, {"curves": REQUEST["curves"]})
-    held = _heldout_tables()
+    held = heldout_tables()
     held["animal_gains"]["animals_read"] = "a1"
     run_dir, stage = write_runs(tmp_path / "b", heldout=held)
     with pytest.raises(ValueError, match="'animal_gains' is over the animals a1"):
@@ -175,7 +124,7 @@ def test_the_heldout_summary_required_or_optional(tmp_path):
         assert reading.heldout is None and reading.heldout_dir is None
         assert reading.heldout_summary_dir is None
     # optional, a summary made before the animal unit is refused
-    held = _heldout_tables()
+    held = heldout_tables()
     del held["animal_gains"]
     run_dir, stage = write_runs(tmp_path / "b", heldout=held)
     with pytest.raises(ValueError, match="animal_gains.*heldout_summary"):

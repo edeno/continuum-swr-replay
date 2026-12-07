@@ -14,13 +14,12 @@ from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_re
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
-from tests.analysis.replay_models.mpfc.test_mpfc_series import _planted_day
 
 
 @pytest.mark.parametrize("choice", [mpfc_fit.PER_CELL, mpfc_fit.POOLED])
 def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
     f = md.bump(0.05, 0.04, 0.8)
-    day = _planted_day(
+    day = md.planted_day(
         42,
         lambda d: md.summed_kernel(d, "E_nonlocal", f),
         n_cells=4,
@@ -67,7 +66,7 @@ def test_the_default_is_the_interleaved_answer_alone_near_the_exact_searchs():
     band width (measured 0.3 %), its bands within 1 % of the exact ones in
     width, and the same blocks are flat."""
     f = md.bump(0.05, 0.04, 0.8)
-    day = _planted_day(
+    day = md.planted_day(
         42,
         lambda d: md.summed_kernel(d, "E_nonlocal", f),
         n_cells=4,

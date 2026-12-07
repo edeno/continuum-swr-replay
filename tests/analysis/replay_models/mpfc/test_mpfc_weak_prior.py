@@ -367,9 +367,8 @@ def test_well_sampled_cells_do_not_move():
     0.21). On visits of 1 s (the clocks' data covering a smaller part of
     their axes) the changes were larger (SD 3: 0.36, 0.16, 0.40 and 8.1):
     the prior binds where the rows do not identify a curve's line."""
-    from tests.analysis.replay_models.mpfc.test_mpfc_series import _planted_day
 
-    day = _planted_day(
+    day = md.planted_day(
         5, _planted, n_cells=6, n_visits=6, visit_s=5.0, events_per_visit=20
     )
     prepared = mpfc_design.prepare_day(day, sf.VisitRateSettings(weak_prior_sd=3.0))

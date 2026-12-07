@@ -156,9 +156,6 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     SUPPLEMENT_HELDOUT_TERMS,
     read_rate_heldout,
 )
-from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
-    choose_example_session,
-)
 from continuum_swr_replay.analysis.replay_models.rate.models import UNCERTAINTY_MODEL
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
@@ -180,7 +177,6 @@ from continuum_swr_replay.visualization.panel_layout import (
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
-    SMALL_SIZE,
     check_placement,
     set_publication_style,
 )
@@ -191,7 +187,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_arrival,
     draw_drift,
     draw_heldout,
-    draw_leaving,
+    draw_leaving_before,
     draw_patch_stay,
     draw_reward,
     draw_reward_history,
@@ -213,7 +209,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     grid_figure,
     letter_panels,
     over_animals,
-    set_title,
     values_over_animals,
 )
 
@@ -366,52 +361,25 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes = []
         for k, kind in enumerate(KINDS):
             ax = fig.add_subplot(top[k])
-            image = rp.draw_density(
-                ax, densities[clock], kind, rp.density_vmax(densities, kind),
-                label_blocks=(k == 0 and clock == "arrival"),
-            )  # fmt: skip
-            ax.set_xlabel("")
-            ax.tick_params(labelbottom=False)
-            # the kind's color bar directly above its image, its unit the label
-            height = BAR_HEIGHT / ax.get_position().height / PAGE2_HEIGHT
-            cax = ax.inset_axes([0.0, 1.06, 1.0, height])
-            bar = fig.colorbar(image, cax=cax, orientation="horizontal")
-            cax.xaxis.set_ticks_position("top")
-            cax.xaxis.set_label_position("top")
-            bar.set_label(
-                f"{kind}: events per s\nper visit at risk", fontsize=SMALL_SIZE
+            cax = rp.draw_density_cell(
+                fig, ax, densities, clock, kind, k, PAGE2_HEIGHT, BAR_HEIGHT
             )
-            bar.ax.tick_params(labelsize=SMALL_SIZE, pad=1)
             under = fig.add_subplot(low[k], sharex=ax)
-            rp.draw_observed_rate(under, summary, kind, clock)
-            if k:
-                under.tick_params(labelleft=False)
-                under.set_xlabel("")
+            rp.draw_rate_cell(under, summary, kind, clock, k)
             axes += [ax, under, cax]
-        axes[0].set_ylabel("Visits, by length")
-        axes[1].set_ylabel("Events\nper second")
         panels[letter] = axes
-        lows = axes[1::3]
-        top_rate = max(max(line.get_ydata()) for a in lows for line in a.lines)
-        for a in lows:
-            a.set_ylim(0, 1.05 * top_rate)
-    visits = tables["raster_visits"].drop_duplicates(
-        ["animal", "session_date", "epoch", "visit"]
+        rp.label_density_column(axes)
+    key, one, one_events = rp.example_session_rows(
+        tables["raster_visits"], tables["raster_events"]
     )
-    events = tables["raster_events"]
-    key = choose_example_session(visits, events)
-    keys = ["animal", "session_date", "epoch"]
-    one = visits[(visits[keys] == pd.Series(key, index=keys)).all(axis=1)]
-    one_events = events[(events[keys] == pd.Series(key, index=keys)).all(axis=1)]
     # k across the page: its two cells wide, room at the right for the blocks
     session = outer[3, :].subgridspec(1, 3, width_ratios=[1, 1, 0.22], wspace=0.06)
     axes = []
     for k, kind in enumerate(KINDS):
         ax = fig.add_subplot(session[k])
-        rp.draw_session_raster(ax, one, one_events, kind, label_blocks=k == 1)
-        ax.set_title(kind, fontsize=SMALL_SIZE)
+        rp.draw_session_cell(ax, one, one_events, kind, k)
         axes.append(ax)
-    axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
+    rp.label_session(axes[0], key)
     panels["l"] = axes
     fit_full_width(fig)
     place_letters(fig, panels, ["jk", "l"], ["jl"])
@@ -467,8 +435,7 @@ def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     fig, axes = grid_figure(
         PAGE3_LAYOUT, axes_height=PAGE3_AXES_HEIGHT, row_gap=PAGE3_ROW_GAP
     )
-    draw_leaving(axes["leaving"], tables)
-    set_title(axes["leaving"], "Before leaving, model")
+    draw_leaving_before(axes["leaving"], tables)
     draw_reward_history(axes["reward_history"], tables)
     draw_drift(axes["drift"], tables)
     draw_heldout(axes["heldout_terms"], tables)

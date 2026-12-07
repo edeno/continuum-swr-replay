@@ -83,7 +83,7 @@ def render_session_figures(
     plt.close(fig)
 
     # 2. metric distributions (with baseline)
-    rng = np.random.RandomState(1)
+    rng = np.random.default_rng(1)
     fig, axs = plt.subplots(1, 2, figsize=(11, 4.2))
     for ax, (metric, lab) in zip(
         axs,

@@ -685,20 +685,6 @@ def test_the_own_curve_is_zero_at_its_far_end():
 # --- The fit ------------------------------------------------------------------------------
 
 
-def _planted_day(seed: int, eta_of_kernels, n_cells: int = 30, **kwargs) -> mr.DayRows:
-    """A day of two epochs of 20 visits of 1 s with four events each (by
-    default), whose cells have a baseline between 10 and 30 Hz and the log
-    mean ``eta_of_kernels(day)`` added on every row."""
-    kwargs = {"n_visits": 20, "visit_s": 1.0, "events_per_visit": 4} | kwargs
-    day = md.day_rows(seed, **kwargs)
-    term = eta_of_kernels(day)
-    rng = np.random.default_rng(seed + 100)
-    rates = rng.uniform(10.0, 30.0, n_cells)
-    return md.with_counts(
-        day, lambda b: np.log(rates[b] * md.STEP) + term, n_cells, seed + 200
-    )
-
-
 def _share_within_band(table: pd.DataFrame, truth) -> float:
     inside = (table["low"] <= truth(table["lag_s"])) & (
         truth(table["lag_s"]) <= table["high"]
@@ -708,7 +694,7 @@ def _share_within_band(table: pd.DataFrame, truth) -> float:
 
 def test_a_planted_kernel_is_recovered_within_the_band_for_most_cells():
     f = md.bump(0.05, 0.04, 1.0)
-    day = _planted_day(11, lambda d: md.summed_kernel(d, "E_nonlocal", f))
+    day = md.planted_day(11, lambda d: md.summed_kernel(d, "E_nonlocal", f))
     fit = mpfc_fit.fit_day("Q-event on B0", mpfc_design.prepare_day(day))
     assert fit.kept.all()
     curves = mpfc_readings.kernel_curves(fit)
@@ -719,7 +705,7 @@ def test_a_planted_kernel_is_recovered_within_the_band_for_most_cells():
 
 
 def test_with_nothing_planted_the_band_holds_zero_for_most_cells():
-    day = _planted_day(12, lambda d: 0.0)
+    day = md.planted_day(12, lambda d: 0.0)
     fit = mpfc_fit.fit_day("Q-event on B0", mpfc_design.prepare_day(day))
     curves = mpfc_readings.kernel_curves(fit)
     assert _share_within_band(curves, lambda lag: 0.0 * lag) >= 0.85
@@ -728,7 +714,7 @@ def test_with_nothing_planted_the_band_holds_zero_for_most_cells():
 def test_q_kinds_recovers_two_kernels_and_their_difference():
     f_swr = md.bump(0.03, 0.04, 0.9)
     f_noswr = md.bump(0.10, 0.05, -0.6)
-    day = _planted_day(
+    day = md.planted_day(
         13,
         lambda d: md.summed_kernel(d, "E_swr", f_swr)
         + md.summed_kernel(d, "E_noswr", f_noswr),
@@ -768,7 +754,7 @@ _SMALL = mpfc_models.MpfcModel(
 
 def _small_day(seed: int = 21, n_cells: int = 3) -> mpfc_design.PreparedDay:
     f = md.bump(0.05, 0.04, 0.8)
-    day = _planted_day(
+    day = md.planted_day(
         seed,
         lambda d: md.summed_kernel(d, "E_nonlocal", f),
         n_cells=n_cells,
@@ -970,7 +956,7 @@ def test_why_a_fit_is_not_kept_is_one_text_for_the_fit_and_the_held_out_score():
 
 def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
     f = md.bump(0.05, 0.04, 0.8)
-    day = _planted_day(23, lambda d: md.summed_kernel(d, "E_nonlocal", f), n_cells=6)
+    day = md.planted_day(23, lambda d: md.summed_kernel(d, "E_nonlocal", f), n_cells=6)
     prepared = mpfc_design.prepare_day(day)
     second = prepared.session_index == 1
     prepared.counts[second, 4] = 0
@@ -1016,7 +1002,7 @@ def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
 
 def test_every_start_of_the_search_ends_at_the_grids_optimum():
     f = md.bump(0.05, 0.04, 0.8)
-    day = _planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=8)
+    day = md.planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=8)
     prepared = mpfc_design.prepare_day(day)
     pooled = {"choice": mpfc_fit.POOLED, "search": "nested"}
     parent = mpfc_fit.fit_day(
@@ -1065,7 +1051,7 @@ def test_an_epoch_with_too_few_visits_leaves_every_model_of_the_day():
 
 
 def test_the_simple_values_read_rew_and_the_well_levels():
-    day = _planted_day(
+    day = md.planted_day(
         31,
         lambda d: 0.4 * d.rows[sf.REWARD].to_numpy()
         + np.array([0.3, -0.3, 0.2, -0.2, 0.1, -0.1])[d.rows[sf.WELL].to_numpy()],
@@ -1305,7 +1291,7 @@ def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():
     the new block), and the search ends where the start from mgcv's values
     ends."""
     f = md.bump(0.05, 0.04, 0.8)
-    day = _planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=6)
+    day = md.planted_day(24, lambda d: md.summed_kernel(d, "E_lfp", f), n_cells=6)
     prepared = mpfc_design.prepare_day(day)
     parent = mpfc_fit.fit_day("Q-lfp on B0", prepared)
     started = mpfc_fit.fit_day("Q-control on B0", prepared, parent=parent)
@@ -1334,7 +1320,7 @@ _REW_W = mpfc_models.kernel_key("E_swr", "rew")
 
 def _weights_day(rew_of_cur) -> mpfc_design.PreparedDay:
     """A day whose events' ``rew`` weight is ``rew_of_cur(events)``."""
-    day = _planted_day(31, lambda d: 0.0, n_cells=2)
+    day = md.planted_day(31, lambda d: 0.0, n_cells=2)
     events = {
         name: frame.assign(rew=rew_of_cur(frame)) if "cur" in frame else frame
         for name, frame in day.events.items()
