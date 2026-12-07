@@ -44,6 +44,11 @@ from matplotlib.lines import Line2D
 from matplotlib.patches import Patch, Rectangle
 from matplotlib.text import Annotation
 
+from continuum_swr_replay.visualization.presentation_style import (
+    DATA_CONTRAST,
+    darkened,
+)
+
 __all__ = ["DIRECT_LABEL_GID", "Group", "groups_of", "label_groups"]
 
 DIRECT_LABEL_GID = "direct label"
@@ -95,8 +100,15 @@ def groups_of(legend: Legend) -> list[Group]:
 
 
 def _same(a: Sequence[float], b: Sequence[float] | None) -> bool:
+    """Whether color ``a`` is ``b``, or ``b`` darkened for contrast as
+    ``presentation_style.enforce_contrast`` darkens data (an example file's
+    labels are placed after the figure's colors were darkened)."""
     if b is None:
         return True
+    return _close(a, b) or _close(a, darkened(b, DATA_CONTRAST))
+
+
+def _close(a: Sequence[float], b: Sequence[float]) -> bool:
     return bool(np.allclose(np.asarray(a)[:3], np.asarray(b)[:3], atol=0.02))
 
 
@@ -141,9 +153,7 @@ def _anchor(ax: Axes, group: Group) -> float | str | None:
     ]
     if group.shade is not None:
         exact = [
-            line
-            for line in lines
-            if np.allclose(to_rgba(line.get_color())[:3], group.shade[:3], atol=0.02)
+            line for line in lines if _same(to_rgba(line.get_color()), group.shade)
         ]
         lines = exact or lines
     if lines:
@@ -195,7 +205,7 @@ def label_groups(
     """Name each of ``groups`` beside its drawing in the panel of ``axes``
     (see the module's notes): ``places`` gives a label's height by hand, in
     the axes' fraction of the rightmost axes. Returns the labels added; the
-    figure is drawn afterwards."""
+    figure is drawn afterward."""
     places = places or {}
     by_right = sorted(axes, key=lambda ax: (ax.bbox.x1, ax.bbox.y1), reverse=True)
     labels: list[Annotation] = []
