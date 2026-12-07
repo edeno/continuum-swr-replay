@@ -345,6 +345,14 @@ def test_a_cohort_reads_back_equal(tmp_path):
     )
     header = json.loads(path.read_text())
     assert [e["name"] for e in header["event_sets"]] == list(day.events)
+    # every file the header owns is under parts, each with its sha256
+    assert sorted(e["file"] for e in header["parts"].values()) == [
+        n for n in names if n != path.name
+    ]
+    assert all(len(e["sha256"]) == 64 for e in header["parts"].values())
+    assert {e["part"] for e in header["event_sets"]} | set(
+        header["tables"].values()
+    ) | {header["arrays"]} == set(header["parts"])
 
 
 def test_a_drawn_cohort_reads_back_equal_and_an_old_one_is_refused(tmp_path):

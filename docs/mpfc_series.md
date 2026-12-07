@@ -834,7 +834,7 @@ reads the part. The JSON parts are standard JSON (a float that is not finite is 
 
 | File | Holds |
 | --- | --- |
-| `cohorts/<animal>__<date>.cohort.json` | `format`, the cohort record (`fields`: `cell_choice`, `read`, `counts`, `dropped_reach`, and for a drawn response `nuisance` and `n_at_max_count`), the day's counts by epoch (`left_out`, `event_counts`), each table's part, the event sets as an index (`event_sets`: each set's name and part, in the day's order) and the arrays' part |
+| `cohorts/<animal>__<date>.cohort.json` | `format`, the cohort record (`fields`: `cell_choice`, `read`, `counts`, `dropped_reach`, and for a drawn response `nuisance` and `n_at_max_count`), the day's counts by epoch (`left_out`, `event_counts`), every file the header owns under `parts` (part name -> `file` and `sha256`, the form of a fit's header), and which part is what: `tables` (table name -> part), the event sets as an index (`event_sets`: each set's name and part, in the day's order) and `arrays` |
 | `.cells.parquet`, `.rows.parquet`, `.lead_in.parquet`, `.dropped_windows.parquet` | the day's tables as they are (index and dtypes kept; `dropped_windows` only when recorded) |
 | `.event_set_<k>.parquet` | the event set `k` of the index |
 | `.arrays.nc` (cohort) | `counts(row, cell)` and `lead_in_counts(lead_in_row, cell)` in their integer type (`uint8` in every cohort made by the cohort stage), zlib, one cell per chunk |
