@@ -28,6 +28,8 @@ from matplotlib.text import Text
 from matplotlib.textpath import TextPath
 from matplotlib.transforms import Affine2D, Bbox
 
+from continuum_swr_replay.visualization.presentation_style import presentation_scale
+
 __all__ = [
     "check_full_width",
     "check_journal_limits",
@@ -169,7 +171,15 @@ def check_full_width(fig: Figure) -> None:
 
 def _check_saved_figure(fig: Figure, full_width: bool) -> None:
     """:func:`check_journal_limits`, and with ``full_width`` the full width
-    (:func:`check_full_width`), from one measurement of the saved size."""
+    (:func:`check_full_width`), from one measurement of the saved size. A
+    presentation render (``presentation_style.presentation_scale``, a figure
+    drawn for a talk, never saved under ``paper/``) is not held to them."""
+    if presentation_scale() is not None:
+        warnings.warn(
+            "A presentation render: the journal's limits are not checked.",
+            stacklevel=3,
+        )
+        return
     problems = []
 
     size_cm = saved_size_cm(fig)
