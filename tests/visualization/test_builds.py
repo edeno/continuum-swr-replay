@@ -59,3 +59,18 @@ def test_a_direct_labels_sample_mark_comes_in_its_labels_step():
     swr = next(artists for words, artists in steps if words == "SWR events.")
     assert line in swr and mark in swr
     plt.close(fig)
+
+
+def test_named_rows_name_their_step_and_a_value_at_a_point_comes_with_the_data():
+    fig, (top, rows) = plt.subplots(2, 1)
+    top.set_ylabel("Top")
+    top.plot([0, 1], [1, 0], color="k")
+    rows.set_yticks([0, 1], ["Simulated", "Reported"])
+    rows.barh([0, 1], [1, 2], color="k")
+    ratio = rows.annotate("1.2×", (2, 1), xytext=(2, 0), textcoords="offset points")
+    note = rows.text(0.5, 0.5, "note", transform=rows.transAxes)
+    fig.draw_without_rendering()
+    steps = build_steps([top, rows], "rows")
+    assert steps[2][0] == "Adds the rows Simulated, Reported."
+    assert ratio in steps[2][1] and all(note not in a for _, a in steps)
+    plt.close(fig)

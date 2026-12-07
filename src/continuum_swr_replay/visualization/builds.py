@@ -40,7 +40,7 @@ from matplotlib.collections import Collection
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
-from matplotlib.text import Text
+from matplotlib.text import Annotation, Text
 
 from continuum_swr_replay.visualization.direct_labels import DIRECT_LABEL_GID
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
@@ -60,6 +60,14 @@ def data_artists(ax: Axes) -> list[Artist]:
         for t in (*ax.texts, *ax.lines)
         if t.get_visible() and str(t.get_gid()).startswith(DIRECT_LABEL_GID)
     ]  # the direct labels and their sample marks
+    found += [
+        t
+        for t in ax.texts
+        if t.get_visible()
+        and isinstance(t, Annotation)
+        and t.xycoords == "data"
+        and not str(t.get_gid()).startswith(DIRECT_LABEL_GID)
+    ]  # a value written at a data point (Supplementary Figure S1a's "1.2×")
     return found
 
 
@@ -117,7 +125,10 @@ def _reading_order(axes: Sequence[Axes], rows_only: bool) -> list[Axes]:
 
 
 def _name(ax: Axes) -> str:
-    text = ax.get_title() or ax.get_ylabel() or ax.get_xlabel()
+    rows = ", ".join(t.get_text() for t in ax.get_yticklabels() if t.get_text().strip())
+    words = rows if any(c.isalpha() for c in rows) else ""  # named rows
+    text = ax.get_title() or ax.get_ylabel() or (words and f"the rows {words}")
+    text = text or ax.get_xlabel()
     return " ".join(text.split()) or "the next cell"
 
 
