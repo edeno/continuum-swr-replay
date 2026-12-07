@@ -44,11 +44,13 @@ format:
 check:
 	$(RUN) ruff format --check src scripts tests
 	$(RUN) ruff check src scripts tests
+	$(RUN) mypy src/
 	$(RUN) pytest -q -n auto --dist loadfile
 
 check-fast:
 	$(RUN) ruff format --check src scripts tests
 	$(RUN) ruff check src scripts tests
+	$(RUN) mypy src/
 	$(RUN) pytest -q -n auto --dist loadfile -m "not slow"
 
 figures:

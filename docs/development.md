@@ -81,8 +81,12 @@ builders called from a wheel still compute every value.
   several times longer. On a shared host, pin the whole run to a set of idle
   cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
   installed.
-- **mypy** is configured but does not pass yet, so neither CI nor pre-commit
-  runs it (see `TODO.md`).
+- **mypy** runs in CI and in `make check` (not in pre-commit) as `mypy src/`. It
+  checks the packages that pass today: the package root, `columns`, `data_types`,
+  `decoding`, `parameters` and `pinned_runs`. The others are listed in
+  `[[tool.mypy.overrides]]` of `pyproject.toml` with `ignore_errors = true`. A package
+  joins the checked set when `mypy src/` with its line removed reports no error; remove
+  the line in the same change. `TODO.md` lists what is left, by package.
 
 ```bash
 uv run --frozen pytest tests/scripts/checks/test_epoch_register_doc.py
