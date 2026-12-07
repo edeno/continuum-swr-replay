@@ -1,5 +1,6 @@
-"""Where the non-local time sits in a signal: Figure 2i (ripple power) and its
-MUA counterpart on Figure 2's supplement draw it the same way.
+"""Where the non-local time sits in a signal: Figure 2i (ripple power,
+:func:`draw_share_by_power`) and its MUA counterpart on Figure 2's supplement
+(:func:`draw_nonlocal_mua`) draw it the same way (:func:`draw_share_by_signal`).
 
 Top, how confident Local time and confident non-local time are spread over the
 signal (each class's percent of its time in each signal bin; the mean over
@@ -13,14 +14,27 @@ the threshold on both.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea
 from matplotlib.text import Text
+from matplotlib.transforms import blended_transform_factory
 
+from continuum_swr_replay.analysis.event_properties.event_statistics import (
+    nonlocal_below_threshold_statistics,
+)
+from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
+    DETECTION_LEVELS,
+    MUA_LEVEL_Z,
+)
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
+from continuum_swr_replay.visualization.example_event_panels import C_SWR
+from continuum_swr_replay.visualization.heldout_gain_panels import REFERENCE_COLOR
 from continuum_swr_replay.visualization.palettes import COLORS, readable_text_color
+from continuum_swr_replay.visualization.panel_layout import STACKED_YLABEL_Y, shift_text
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 
 STATE_STYLES = {
@@ -158,3 +172,81 @@ def draw_share_by_signal(
     ax_share.set_xticks([0, 5, 10])
     ax_share.set_ylabel("% of bins\nnon-local")
     return note
+
+
+BELOW_NOTE_GAP_PT = 2.0
+"""Panel i: the gap (pt) between the threshold's line and the note of the
+non-local time below it."""
+
+
+SPREAD_YLABEL_Y = 0.56
+"""Panel i: where the top axis' y label is centered on its axis (axes
+fraction), apart from the end of the bottom axis' label."""
+
+
+def draw_share_by_power(
+    ax_spread: Axes,
+    ax_share: Axes,
+    shares: pd.DataFrame,
+    states: pd.DataFrame,
+    percent_text: Callable[[float], str],
+) -> None:
+    """Panel i: where confident Local and confident non-local time sit in
+    ripple power (top) and the share of immobile bins decoded non-local at each
+    power (bottom), drawn by ``signal_share_panels.draw_share_by_signal`` with
+    the share of non-local time below the SWR threshold written
+    (``nonlocal_below_threshold_statistics``, the events summary's value).
+
+    Parameters
+    ----------
+    ax_spread, ax_share : Axes
+    shares : pd.DataFrame
+        ``animal_signal_shares`` of the stored counts' ripple power.
+    states : pd.DataFrame
+        ``state_by_signal.state_distribution`` of ripple power.
+    """
+    level = DETECTION_LEVELS["ripple_power"]
+    below = nonlocal_below_threshold_statistics(shares, level)
+    note = draw_share_by_signal(
+        ax_spread, ax_share, shares, threshold=level,
+        threshold_label="SWR threshold", threshold_color=C_SWR,
+        xlabel="Ripple power (z)",
+        below_note=f"{percent_text(below['fraction_animal_mean'])}% "
+        "below\nthreshold", states=states,
+    )  # fmt: skip
+    # the note starts just right of the threshold's line, where the curves are
+    # low, not over them
+    note.set(
+        x=level, ha="left",
+        transform=blended_transform_factory(ax_spread.transData, ax_spread.transAxes),
+    )  # fmt: skip
+    shift_text(note, BELOW_NOTE_GAP_PT)
+    # the top axis' label above the end of the bottom axis' label
+    ax_spread.yaxis.label.set_y(SPREAD_YLABEL_Y)
+
+
+def draw_nonlocal_mua(
+    ax_spread: Axes,
+    ax_share: Axes,
+    shares: pd.DataFrame,
+    states: pd.DataFrame,
+    percent_text: Callable[[float], str],
+) -> None:
+    """The MUA panel, drawn as Figure 2i draws ripple power
+    (``signal_share_panels.draw_share_by_signal``): where confident Local and
+    confident non-local time sit in MUA (top; ``states``: ``events_figure_inputs.read_supp_figure02_inputs``'
+    ``nonlocal_mua``) and the share of immobile bins decoded non-local at each
+    MUA level (bottom), with the MUA level of the reported values and the
+    share of non-local time below it (``nonlocal_below_threshold_statistics``,
+    the events summary's value; ``shares``: ``events_figure_inputs.read_supp_figure02_inputs``' ``nonlocal_mua``)."""
+    level = DETECTION_LEVELS["mua"]
+    below = nonlocal_below_threshold_statistics(shares, level)
+    draw_share_by_signal(
+        ax_spread, ax_share, shares, threshold=level,
+        threshold_label=f"{MUA_LEVEL_Z:g} z", threshold_color=REFERENCE_COLOR,
+        xlabel="MUA (z)",
+        below_note=f"{percent_text(below['fraction_animal_mean'])}% "
+        f"below\n{MUA_LEVEL_Z:g} z", states=states,
+    )  # fmt: skip
+    # the top axis' label above the end of the bottom axis' label
+    ax_spread.yaxis.label.set_y(STACKED_YLABEL_Y)

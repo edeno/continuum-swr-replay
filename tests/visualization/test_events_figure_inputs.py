@@ -33,6 +33,7 @@ from continuum_swr_replay.visualization.draft_inputs import (
     refuse_stale_panel,
 )
 from continuum_swr_replay.visualization.events_figure_inputs import SUPP_FIGURE02
+from tests.support._event_property_tables import stored_window_rows
 from tests.support._figure02_tables import figure02_events
 from tests.support._figure03_tables import figure03_state_events
 from tests.support._tetrode_holdout_tables import run_table
@@ -49,6 +50,7 @@ SUPP_FIGURE02_LETTERS = dict(
         strict=True,
     )
 )  # fmt: skip
+
 """Supplementary Figure S2's panels and letters, in its order (the script's
 ``LETTERS``)."""
 
@@ -60,9 +62,7 @@ def test_the_traces_are_read_from_the_stored_windows(monkeypatch):
     """The No-Spike trace and the traces panel's lines come from the stored
     windows (the selected events' windows, every period's); stored windows
     that are not current are refused, naming the panel and the runner."""
-    from tests.analysis.event_properties.test_triggered_analysis import _stored_rows
-
-    rows = _stored_rows()
+    rows = stored_window_rows()
     epochs = pd.DataFrame({"animal": ["a", "b"], "no_spike_level": [0.0, 2.0]})
     monkeypatch.setattr(
         inputs_module, "read_trigger_windows", lambda folder, draft: (rows, epochs)

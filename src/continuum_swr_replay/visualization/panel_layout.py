@@ -12,6 +12,12 @@ highest of the row's drawn tops, and the letters of a column at one left edge,
 same distances in points in every figure. Every extent is measured on the drawn figure (``drawn_extent``), so
 the figure must be drawn (``fig.draw_without_rendering()``) before a letter is
 placed.
+
+The small placement helpers the panels share are here too: :func:`shift_text`
+moves a text sideways by points, :func:`draw_heading` and
+:func:`center_heading` put a heading over a panel (Figure 2j and k), and
+:data:`TICK_LABEL_SHIFT_PT` and :data:`STACKED_YLABEL_Y` are two distances
+several panels use.
 """
 
 from collections.abc import Callable, Mapping, Sequence
@@ -20,13 +26,14 @@ from typing import Any, Literal
 import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
-from matplotlib.text import Text
-from matplotlib.transforms import Bbox
+from matplotlib.text import Annotation, Text
+from matplotlib.transforms import Bbox, ScaledTranslation
 
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     PANEL_LETTER_GID,
     PANEL_LETTER_SIZE,
+    SMALL_SIZE,
     drawn_extent,
     saved_extent_in,
 )
@@ -383,3 +390,47 @@ def fit_full_width(
         f"The figure's saved width did not settle at {target_in:.3f} in within "
         f"{WIDTH_FIT_PASSES} passes."
     )
+
+
+TICK_LABEL_SHIFT_PT = 1.5
+"""How far apart (pt, each) panels h and k move the tick labels of a pair
+whose labels would nearly touch."""
+
+
+HEADING_OFFSET_PT = 10
+"""How far above its axes' top a panel's heading sits (points), clear of the
+axes' titles."""
+
+
+def shift_text(text: Text, dx_pt: float) -> None:
+    """Move ``text`` ``dx_pt`` points sideways (negative: left), at any width
+    of its axes."""
+    offset = ScaledTranslation(dx_pt / 72, 0, text.figure.dpi_scale_trans)
+    text.set_transform(text.get_transform() + offset)
+
+
+def draw_heading(ax: Axes, text: str) -> Annotation:
+    """A panel's heading, :data:`HEADING_OFFSET_PT` above ``ax``'s top; it is
+    centered over the panel once the panel's axes are placed
+    (:func:`center_heading`)."""
+    return ax.annotate(
+        text, (0.0, 1.0), xycoords="axes fraction",
+        xytext=(0, HEADING_OFFSET_PT), textcoords="offset points",
+        ha="left", va="bottom", fontsize=SMALL_SIZE + 1,
+    )  # fmt: skip
+
+
+def center_heading(heading: Annotation, left: float, right: float) -> None:
+    """Center a panel's heading (:func:`draw_heading`) between ``left`` and
+    ``right`` (figure coordinates). The heading stays in its axes' coordinates:
+    a text in figure coordinates moves when the figure is saved cropped to its
+    ink."""
+    box = heading.axes.get_position()
+    heading.xy = (((left + right) / 2 - box.x0) / box.width, 1.0)
+    heading.set_ha("center")
+
+
+#: Where the y label of the top axis of two stacked axes is centered, as a
+#: share of that axis' height: above the middle, clear of the end of the
+#: bottom axis' label (panels f and h).
+STACKED_YLABEL_Y = 0.62

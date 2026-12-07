@@ -1,8 +1,8 @@
 """The paper's style for a module of drawing tests: the style a figure
 script's ``main`` sets (``set_figure_defaults(context="paper")`` then
-``set_publication_style()``), as the figure scripts' tests have it from their
-``conftest.py``; a panel module's tests that moved from a script's tests import
-:func:`paper_style` to draw in the same style."""
+``set_publication_style()``). The figure scripts' tests have it from their
+``conftest.py``, which imports :func:`paper_style`; a panel module's tests
+import it too, to draw in the same style."""
 
 from __future__ import annotations
 

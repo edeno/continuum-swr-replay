@@ -20,6 +20,7 @@ import pytest
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.visualization import content_along_arms_panels
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
+from tests.support._figure03_tables import content_distance, spider_track
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -27,27 +28,6 @@ REPO = Path(__file__).resolve().parents[3]
 # ---------------------------------------------------------------------------
 # Figure 3: what a reader can read off the axes
 # ---------------------------------------------------------------------------
-
-
-def _spider_track():
-    """The task's track: a center (9), three patch junctions (6, 7, 8) and six
-    wells (0-5), at one epoch's positions (cm); arms 0-5 are the leaf arms, 6-8
-    the trunk arms. Returns the graph and its arms in drawing order."""
-    import networkx as nx
-
-    positions = {
-        0: (177.0, 45.1), 1: (223.7, 122.3), 2: (181.7, 202.5), 3: (87.9, 204.2),
-        4: (40.9, 126.5), 5: (86.2, 45.1), 6: (179.6, 98.7), 7: (135.4, 178.0),
-        8: (86.5, 99.6), 9: (134.6, 124.8),
-    }  # fmt: skip
-    arms = {0: (6, 0), 1: (6, 1), 2: (7, 2), 3: (7, 3), 4: (8, 4), 5: (8, 5),
-            6: (9, 6), 7: (9, 7), 8: (9, 8)}  # fmt: skip
-    graph = nx.Graph()
-    for node, position in positions.items():
-        graph.add_node(node, pos=position)
-    for arm, (first, second) in arms.items():
-        graph.add_edge(first, second, edge_id=arm)
-    return graph, [arms[arm] for arm in (6, 0, 1, 7, 2, 3, 8, 4, 5)]
 
 
 def test_figure03_content_track_bands_meet_at_a_junction_without_overlapping(offline):
@@ -60,7 +40,7 @@ def test_figure03_content_track_bands_meet_at_a_junction_without_overlapping(off
         content_along_arms_panels as figure03,
     )
 
-    graph, edge_order = _spider_track()
+    graph, edge_order = spider_track()
     values = pd.Series(
         0.0,
         index=pd.MultiIndex.from_product([range(9), range(figure03.N_SEGMENTS)]),
@@ -104,7 +84,7 @@ def test_figure03_content_density_tracks_draw_each_kind_against_even(offline):
         content_along_arms_panels as figure03,
     )
 
-    graph, edge_order = _spider_track()
+    graph, edge_order = spider_track()
     index = pd.MultiIndex.from_product(
         [[False, True], range(9), range(figure03.N_SEGMENTS)],
         names=["is_swr", "arm", "segment"],
@@ -141,7 +121,7 @@ def test_figure03_content_track_map_names_the_center_a_junction_and_a_well(offli
     )
     from continuum_swr_replay.visualization.publication_style import crowded_texts
 
-    graph, edge_order = _spider_track()
+    graph, edge_order = spider_track()
     values = pd.Series(
         0.0,
         index=pd.MultiIndex.from_product([range(9), range(figure03.N_SEGMENTS)]),
@@ -257,18 +237,6 @@ def test_figure03_draws_seven_panels_and_figure04_four(offline):
     assert not hasattr(figure04, "draw_histogram")
 
 
-def _distance() -> pd.DataFrame:
-    """``content_distance_distribution`` of the distance test's events."""
-    from continuum_swr_replay.analysis.event_properties.event_statistics import (
-        content_distance_distribution,
-    )
-    from tests.analysis.event_properties.test_event_statistics import (
-        _distance_events,
-    )
-
-    return content_distance_distribution(_distance_events())
-
-
 def test_the_figure03_distance_panel_draws_the_content_distance_of_each_class(
     offline,
 ):
@@ -284,7 +252,7 @@ def test_the_figure03_distance_panel_draws_the_content_distance_of_each_class(
     )
     from continuum_swr_replay.visualization import heldout_gain_panels as panels
 
-    distribution = _distance()
+    distribution = content_distance()
     fig, ax = plt.subplots()
     figure.draw_content_distance(ax, distribution)
     n_bins = len(figure.DISTANCE_BIN_EDGES_CM) - 1

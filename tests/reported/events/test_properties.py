@@ -25,6 +25,7 @@ from continuum_swr_replay.reported.events.properties import (
     start_distance_values,
     state_composition_values,
 )
+from tests.support._event_property_tables import distance_events
 from tests.support._events_values import (
     _by_key,
     _numbers,
@@ -58,11 +59,8 @@ def test_content_distance_values_are_each_class_share_by_distance_band():
     share pooled over events with no figure, and the mean over animals of each
     animal's share with the lowest and highest animal, tagged to the
     figure's distance panel (3g); and the two cuts."""
-    from tests.analysis.event_properties.test_event_statistics import (
-        _distance_events,
-    )
 
-    values = _by_key(content_distance_values(_distance_events(), "s"))
+    values = _by_key(content_distance_values(distance_events(), "s"))
     assert len(values) == 2 * 3 * 3 + 2
     key = "content_distance_under_non_swr_fraction"
     assert values[key].value == pytest.approx(1 / 12)  # the animals' mean

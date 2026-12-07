@@ -7,6 +7,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
+    RIPPLE_POWER_EDGES,
+)
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
+
 
 def figure02_events() -> pd.DataFrame:
     """Eight events whose shares and median offsets fall half-way between two
@@ -150,3 +155,75 @@ def has_zero_line(ax) -> bool:
 def texts(ax) -> list[str]:
     """Every text drawn on ``ax``: its texts and annotations."""
     return [t.get_text() for t in ax.texts]
+
+
+def figure02_ripple_power_counts() -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The stored counts by ripple power of every analyzed animal, and the
+    states by ripple power: 8 non-local bins below the lowest finite edge, 4
+    above the highest, and 4 just above the threshold for every animal after
+    the first; Local time at -1 z, non-local time at 3 z."""
+    low, high = RIPPLE_POWER_EDGES[:-1], RIPPLE_POWER_EDGES[1:]
+    animals = list(analyzed_animals())
+    epochs = []
+    for i, animal in enumerate(animals):
+        n_nonlocal = np.zeros(len(low), dtype=int)
+        n_nonlocal[0], n_nonlocal[-1] = 8, 4
+        n_nonlocal[np.flatnonzero(low == 2.0)[0]] = 4 * i
+        # each signal bin's non-local bins in the last probability bin, the rest
+        # in the first
+        for probability_low, n in ((0.0, 20 - n_nonlocal), (0.8, n_nonlocal)):
+            epochs.append(
+                pd.DataFrame(
+                    {
+                        "epoch_id": f"{animal}_e",
+                        "animal": animal,
+                        "signal": "ripple_power",
+                        "signal_low": low,
+                        "signal_high": high,
+                        "probability_low": probability_low,
+                        "probability_high": probability_low + 0.2,
+                        "n_bins": n,
+                    }
+                )
+            )
+    counts = pd.concat(epochs, ignore_index=True)
+    states = pd.DataFrame(
+        [
+            {"state": state, "animal": animal, "signal_low": lo, "signal_high": hi,
+             "percent": 100.0 * (lo == peak)}
+            for state, peak in (("local", -1.0), ("non_local", 3.0))
+            for animal in animals
+            for lo, hi in zip(low, high, strict=True)
+        ]
+    )  # fmt: skip
+    return counts, states
+
+
+PARTICIPATION = {
+    ("no SWR", "control"): [0.3, 0.35, 0.4, 0.27, 0.33],
+    ("no SWR", "event"): [0.5, 0.55, 0.6, 0.45, 0.48],
+    ("SWR", "control"): [0.45, 0.5, 0.36, 0.48, 0.42],
+    ("SWR", "event"): [0.7, 0.8, 0.66, 0.72, 0.68],
+}
+"""The participation panel's animals: each group's controls and events."""
+
+
+def figure02_participation() -> pd.DataFrame:
+    """``participation_statistics``' rows indexed by group and kind."""
+    rows = {
+        key: {
+            "participation_animals": np.asarray(values),
+            "animal_names": np.array(list("abcde")),
+        }
+        for key, values in PARTICIPATION.items()
+    }
+    table = pd.DataFrame.from_dict(rows, orient="index")
+    table.index.names = ["group", "kind"]
+    return table
+
+
+GAIN_OVER_ANIMAL = GAIN_SPLIT["gain_per_spike"]
+
+
+GAIN_OVER_OTHER = ([0.2, 0.1, 0.35, 0.15, 0.18], [0.22, 0.3, 0.14, 0.25, 0.2])
+"""The left-out panel: each comparison's animals, no SWR then SWR."""
