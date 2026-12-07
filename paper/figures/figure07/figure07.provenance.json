@@ -1,272 +1,337 @@
 {
-  "read": {
-    "mpfc_series_run": "draft1__response-real",
-    "heldout_stage": "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1",
-    "files": [
-      "draft1__response-real/run.json",
-      "draft2cv__response-real/run.json",
-      "draft1__response-real/summaries/cells.parquet",
-      "draft1__response-real/summaries/kernel_curves.parquet",
-      "draft1__response-real/summaries/peak_times.parquet",
-      "draft1__response-real/summaries/kernel_difference_curves.parquet",
-      "draft1__response-real/summaries/kernel_curves__over_animals.parquet",
-      "draft1__response-real/summaries/kernel_curves__spread_over_days.parquet",
-      "draft1__response-real/summaries/responding_share__over_animals.parquet",
-      "draft1__response-real/summaries/responding_share__spread_over_days.parquet",
-      "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet",
-      "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet"
-    ]
-  },
-  "days": [
-    "chimi/20200223",
-    "j16/20210706",
-    "j16/20210708",
-    "j16/20210709",
-    "j16/20210710",
-    "peanut/20201128",
-    "senor/20201030",
-    "senor/20201101",
-    "wilbur/20210329",
-    "wilbur/20210330",
-    "wilbur/20210331"
-  ],
-  "days_with_checks": [
-    "chimi/20200223",
-    "j16/20210706",
-    "j16/20210708",
-    "j16/20210709",
-    "j16/20210710",
-    "peanut/20201128",
-    "senor/20201030",
-    "senor/20201101",
-    "wilbur/20210329",
-    "wilbur/20210330",
-    "wilbur/20210331"
-  ],
-  "days_without_checks": [],
-  "n_cells_in_example_table": 2648,
-  "n_cells_eligible": 2252,
-  "rule": {
-    "min_spikes": 1000,
-    "min_events_each_kind": 50,
-    "similar_ratio": 1.5,
-    "patterns": [
-      "increase for both",
-      "decrease for both",
-      "larger for SWR events",
-      "larger for No SWR events",
-      "similar for both",
-      "neither"
-    ],
-    "per_pattern": 5
-  },
-  "ripple_rule": {
-    "model": "joint",
-    "min_spikes": 1000,
-    "min_ripple_only_events": 150,
-    "patterns": [
-      "non-local only",
-      "ripple-only too"
-    ]
-  },
-  "ripple_pattern_counts": [
-    {
-      "animal": "chimi",
-      "pattern": "non-local only",
-      "n_cells": 14,
-      "n_eligible": 87
-    },
-    {
-      "animal": "chimi",
-      "pattern": "ripple-only too",
-      "n_cells": 52,
-      "n_eligible": 87
-    },
-    {
-      "animal": "j16",
-      "pattern": "non-local only",
-      "n_cells": 35,
-      "n_eligible": 141
-    },
-    {
-      "animal": "j16",
-      "pattern": "ripple-only too",
-      "n_cells": 39,
-      "n_eligible": 141
-    },
-    {
-      "animal": "wilbur",
-      "pattern": "non-local only",
-      "n_cells": 279,
-      "n_eligible": 657
-    },
-    {
-      "animal": "wilbur",
-      "pattern": "ripple-only too",
-      "n_cells": 31,
-      "n_eligible": 657
-    }
-  ],
-  "n_cells_ripple_eligible": 885,
-  "strong_rule": {
-    "model": "Q-kinds",
-    "min_rate_hz": 2.0,
-    "min_events_each_kind": 200,
-    "strength": "largest |log rate change| over the band's half-width where the simultaneous band excludes zero; the smaller of the two kinds'",
-    "groups": [
-      "increase for both",
-      "decrease for both"
-    ],
-    "columns_per_group": 3,
-    "max_columns_per_animal": 2
-  },
-  "n_units_strong_eligible_by_animal": {
-    "chimi": 87,
-    "j16": 141,
-    "peanut": 116,
-    "senor": 200,
-    "wilbur": 655
-  },
-  "figure_units": [
-    {
-      "group": "increase for both",
-      "rank": 1,
-      "animal": "j16",
-      "session_date": "20210708",
-      "cell_id": 48,
-      "rate_hz": 4.7655904817477985,
-      "n_events_swr": 946,
-      "n_events_noswr": 830,
-      "strength_swr": 6.9279210541477605,
-      "strength_noswr": 5.392095498120865,
-      "strength": 5.392095498120865
-    },
-    {
-      "group": "increase for both",
-      "rank": 3,
-      "animal": "wilbur",
-      "session_date": "20210330",
-      "cell_id": 383,
-      "rate_hz": 4.936707072320984,
-      "n_events_swr": 458,
-      "n_events_noswr": 452,
-      "strength_swr": 4.976125469113068,
-      "strength_noswr": 5.087090040406812,
-      "strength": 4.976125469113068
-    },
-    {
-      "group": "increase for both",
-      "rank": 2,
-      "animal": "j16",
-      "session_date": "20210709",
-      "cell_id": 74,
-      "rate_hz": 12.235357666996977,
-      "n_events_swr": 758,
-      "n_events_noswr": 543,
-      "strength_swr": 6.348737531816286,
-      "strength_noswr": 5.217466059755744,
-      "strength": 5.217466059755744
-    },
-    {
-      "group": "decrease for both",
-      "rank": 2,
-      "animal": "chimi",
-      "session_date": "20200223",
-      "cell_id": 98,
-      "rate_hz": 9.989605359311087,
-      "n_events_swr": 533,
-      "n_events_noswr": 663,
-      "strength_swr": 3.631885963317777,
-      "strength_noswr": 3.3402520286758244,
-      "strength": 3.3402520286758244
-    },
-    {
-      "group": "decrease for both",
-      "rank": 4,
-      "animal": "senor",
-      "session_date": "20201030",
-      "cell_id": 253,
-      "rate_hz": 5.416258756161661,
-      "n_events_swr": 1052,
-      "n_events_noswr": 964,
-      "strength_swr": 3.5273071378303835,
-      "strength_noswr": 3.1522334212936634,
-      "strength": 3.1522334212936634
-    },
-    {
-      "group": "decrease for both",
-      "rank": 5,
-      "animal": "peanut",
-      "session_date": "20201128",
-      "cell_id": 63,
-      "rate_hz": 33.94418202890976,
-      "n_events_swr": 632,
-      "n_events_noswr": 1129,
-      "strength_swr": 3.1021352970292524,
-      "strength_noswr": 3.2790447007279915,
-      "strength": 3.1021352970292524
-    }
-  ],
-  "seventh_column": [
-    {
-      "animal": "wilbur",
-      "session_date": "20210330",
-      "cell_id": 76,
-      "score": 1.1360944795787455,
-      "rate_hz": 2.0285941719987
-    }
-  ],
-  "peak_time_cells": {
-    "No SWR": 1236,
-    "SWR": 1561
-  },
-  "mpfc_series_run": "draft1__response-real",
+  "figure": "figure07",
   "produced_by": "scripts/figures/generate_figure07.py",
-  "heldout": "drawn",
-  "heldout_panels": {
-    "f": [
+  "git_commit": "71f1e4d3d4b4",
+  "draft": false,
+  "inputs": [
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/run.json",
+      "sha256": "0236cafd5386bda8501579a350cfdec7195c7caff89509c6c0e7e1816cd558df"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft2cv__response-real/run.json",
+      "sha256": "960d7487f416e9d94d65a7b6e3f121f87f9085590f67febf338459e39fd6702c"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/cells.parquet",
+      "sha256": "870e44184c89b9d995430a45565a1426a3776b9f815967f0920d1787c25f9f17",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/kernel_curves.parquet",
+      "sha256": "e9e714daf3d2aabc835037291ffaa81995d9329075090c233c4439276f26aae6",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/peak_times.parquet",
+      "sha256": "d39e5da078e0af2444d2356965b66401aa30525d432ee88a43f5baebf3225bd3",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/kernel_difference_curves.parquet",
+      "sha256": "97b754a4e61475e44e9109de46c3e1f30ce98fc8b4813631443cb479eccfc47b",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/kernel_curves__over_animals.parquet",
+      "sha256": "6a967348695fbbcd950f400fdff6f227b13a6ee3b8f79108a620321d1aea7ef1",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/kernel_curves__spread_over_days.parquet",
+      "sha256": "77073b2ef3222215fbf4765b73a69aaf827fc6db4a79bc71ae2aed01c459d5b1",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/responding_share__over_animals.parquet",
+      "sha256": "112580bb8dedcb5f4f8b141ee9e228396c469243abccc59f6ed573787b91942e",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft1__response-real/summaries/responding_share__spread_over_days.parquet",
+      "sha256": "21a5fce9c87a696a9ef7d06e1c9aca540033e6cc8d2b2c57d93fe95a7c4764d1",
+      "git_hash": "504f666cfb133c62ef72cd6544105ef9c771e6a6"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet",
+      "sha256": "a66fd602b9f9b73a3593e0989a719d69bc3fa0216ad4ccff3e8d80d914d2a9c8",
+      "git_hash": "7d032dd3ebff6336496d08735b35d31ff7f9f309"
+    },
+    {
+      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet",
+      "sha256": "1a8f3bb39a61332ac788e250fec9b9b18f5be863111c56004183a3433338b87d",
+      "git_hash": "7d032dd3ebff6336496d08735b35d31ff7f9f309"
+    }
+  ],
+  "details": {
+    "read": {
+      "mpfc_series_run": "draft1__response-real",
+      "heldout_stage": "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1",
+      "files": [
+        "draft1__response-real/run.json",
+        "draft2cv__response-real/run.json",
+        "draft1__response-real/summaries/cells.parquet",
+        "draft1__response-real/summaries/kernel_curves.parquet",
+        "draft1__response-real/summaries/peak_times.parquet",
+        "draft1__response-real/summaries/kernel_difference_curves.parquet",
+        "draft1__response-real/summaries/kernel_curves__over_animals.parquet",
+        "draft1__response-real/summaries/kernel_curves__spread_over_days.parquet",
+        "draft1__response-real/summaries/responding_share__over_animals.parquet",
+        "draft1__response-real/summaries/responding_share__spread_over_days.parquet",
+        "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet",
+        "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet"
+      ]
+    },
+    "days": [
+      "chimi/20200223",
+      "j16/20210706",
+      "j16/20210708",
+      "j16/20210709",
+      "j16/20210710",
+      "peanut/20201128",
+      "senor/20201030",
+      "senor/20201101",
+      "wilbur/20210329",
+      "wilbur/20210330",
+      "wilbur/20210331"
+    ],
+    "days_with_checks": [
+      "chimi/20200223",
+      "j16/20210706",
+      "j16/20210708",
+      "j16/20210709",
+      "j16/20210710",
+      "peanut/20201128",
+      "senor/20201030",
+      "senor/20201101",
+      "wilbur/20210329",
+      "wilbur/20210330",
+      "wilbur/20210331"
+    ],
+    "days_without_checks": [],
+    "n_cells_in_example_table": 2648,
+    "n_cells_eligible": 2252,
+    "rule": {
+      "min_spikes": 1000,
+      "min_events_each_kind": 50,
+      "similar_ratio": 1.5,
+      "patterns": [
+        "increase for both",
+        "decrease for both",
+        "larger for SWR events",
+        "larger for No SWR events",
+        "similar for both",
+        "neither"
+      ],
+      "per_pattern": 5
+    },
+    "ripple_rule": {
+      "model": "joint",
+      "min_spikes": 1000,
+      "min_ripple_only_events": 150,
+      "patterns": [
+        "non-local only",
+        "ripple-only too"
+      ]
+    },
+    "ripple_pattern_counts": [
       {
-        "label": "Non-local events vs. no events",
-        "model": "Q-event",
-        "against": "B6"
+        "animal": "chimi",
+        "pattern": "non-local only",
+        "n_cells": 14,
+        "n_eligible": 87
       },
       {
-        "label": "Non-local events vs. all SWRs",
-        "model": "Q-event",
-        "against": "Q-lfp"
+        "animal": "chimi",
+        "pattern": "ripple-only too",
+        "n_cells": 52,
+        "n_eligible": 87
       },
       {
-        "label": "All SWRs + No SWR vs. all SWRs",
-        "model": "Q-control",
-        "against": "Q-lfp"
+        "animal": "j16",
+        "pattern": "non-local only",
+        "n_cells": 35,
+        "n_eligible": 141
       },
       {
-        "label": "Separate SWR, No SWR vs. one",
-        "model": "Q-kinds",
-        "against": "Q-event"
+        "animal": "j16",
+        "pattern": "ripple-only too",
+        "n_cells": 39,
+        "n_eligible": 141
       },
       {
-        "label": "+ SWRs without a non-local event",
-        "model": "Q-lfp-only",
-        "against": "Q-kinds"
+        "animal": "wilbur",
+        "pattern": "non-local only",
+        "n_cells": 279,
+        "n_eligible": 657
+      },
+      {
+        "animal": "wilbur",
+        "pattern": "ripple-only too",
+        "n_cells": 31,
+        "n_eligible": 657
       }
     ],
-    "h": [
+    "n_cells_ripple_eligible": 885,
+    "strong_rule": {
+      "model": "Q-kinds",
+      "min_rate_hz": 2.0,
+      "min_events_each_kind": 200,
+      "strength": "largest |log rate change| over the band's half-width where the simultaneous band excludes zero; the smaller of the two kinds'",
+      "groups": [
+        "increase for both",
+        "decrease for both"
+      ],
+      "columns_per_group": 3,
+      "max_columns_per_animal": 2
+    },
+    "n_units_strong_eligible_by_animal": {
+      "chimi": 87,
+      "j16": 141,
+      "peanut": 116,
+      "senor": 200,
+      "wilbur": 655
+    },
+    "figure_units": [
       {
-        "label": "+ content on the current arm",
-        "model": "Q-content",
-        "against": "Q-kinds"
+        "group": "increase for both",
+        "rank": 1,
+        "animal": "j16",
+        "session_date": "20210708",
+        "cell_id": 48,
+        "rate_hz": 4.7655904817477985,
+        "n_events_swr": 946,
+        "n_events_noswr": 830,
+        "strength_swr": 6.9279210541477605,
+        "strength_noswr": 5.392095498120865,
+        "strength": 5.392095498120865
       },
       {
-        "label": "+ reward on this visit",
-        "model": "Q-reward",
-        "against": "Q-kinds"
+        "group": "increase for both",
+        "rank": 3,
+        "animal": "wilbur",
+        "session_date": "20210330",
+        "cell_id": 383,
+        "rate_hz": 4.936707072320984,
+        "n_events_swr": 458,
+        "n_events_noswr": 452,
+        "strength_swr": 4.976125469113068,
+        "strength_noswr": 5.087090040406812,
+        "strength": 4.976125469113068
+      },
+      {
+        "group": "increase for both",
+        "rank": 2,
+        "animal": "j16",
+        "session_date": "20210709",
+        "cell_id": 74,
+        "rate_hz": 12.235357666996977,
+        "n_events_swr": 758,
+        "n_events_noswr": 543,
+        "strength_swr": 6.348737531816286,
+        "strength_noswr": 5.217466059755744,
+        "strength": 5.217466059755744
+      },
+      {
+        "group": "decrease for both",
+        "rank": 2,
+        "animal": "chimi",
+        "session_date": "20200223",
+        "cell_id": 98,
+        "rate_hz": 9.989605359311087,
+        "n_events_swr": 533,
+        "n_events_noswr": 663,
+        "strength_swr": 3.631885963317777,
+        "strength_noswr": 3.3402520286758244,
+        "strength": 3.3402520286758244
+      },
+      {
+        "group": "decrease for both",
+        "rank": 4,
+        "animal": "senor",
+        "session_date": "20201030",
+        "cell_id": 253,
+        "rate_hz": 5.416258756161661,
+        "n_events_swr": 1052,
+        "n_events_noswr": 964,
+        "strength_swr": 3.5273071378303835,
+        "strength_noswr": 3.1522334212936634,
+        "strength": 3.1522334212936634
+      },
+      {
+        "group": "decrease for both",
+        "rank": 5,
+        "animal": "peanut",
+        "session_date": "20201128",
+        "cell_id": 63,
+        "rate_hz": 33.94418202890976,
+        "n_events_swr": 632,
+        "n_events_noswr": 1129,
+        "strength_swr": 3.1021352970292524,
+        "strength_noswr": 3.2790447007279915,
+        "strength": 3.1021352970292524
       }
-    ]
-  },
-  "events_by_kind": {
-    "No SWR": 7747,
-    "SWR": 7921,
-    "SWR without a non-local event": 2161
+    ],
+    "seventh_column": [
+      {
+        "animal": "wilbur",
+        "session_date": "20210330",
+        "cell_id": 76,
+        "score": 1.1360944795787455,
+        "rate_hz": 2.0285941719987
+      }
+    ],
+    "peak_time_cells": {
+      "No SWR": 1236,
+      "SWR": 1561
+    },
+    "mpfc_series_run": "draft1__response-real",
+    "heldout": "drawn",
+    "heldout_panels": {
+      "f": [
+        {
+          "label": "Non-local events vs. no events",
+          "model": "Q-event",
+          "against": "B6"
+        },
+        {
+          "label": "Non-local events vs. all SWRs",
+          "model": "Q-event",
+          "against": "Q-lfp"
+        },
+        {
+          "label": "All SWRs + No SWR vs. all SWRs",
+          "model": "Q-control",
+          "against": "Q-lfp"
+        },
+        {
+          "label": "Separate SWR, No SWR vs. one",
+          "model": "Q-kinds",
+          "against": "Q-event"
+        },
+        {
+          "label": "+ SWRs without a non-local event",
+          "model": "Q-lfp-only",
+          "against": "Q-kinds"
+        }
+      ],
+      "h": [
+        {
+          "label": "+ content on the current arm",
+          "model": "Q-content",
+          "against": "Q-kinds"
+        },
+        {
+          "label": "+ reward on this visit",
+          "model": "Q-reward",
+          "against": "Q-kinds"
+        }
+      ]
+    },
+    "events_by_kind": {
+      "No SWR": 7747,
+      "SWR": 7921,
+      "SWR without a non-local event": 2161
+    }
   }
 }

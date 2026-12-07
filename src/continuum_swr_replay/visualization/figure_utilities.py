@@ -12,6 +12,12 @@ save_figure
     Save figure in multiple formats with proper DPI
 save_checked
     Check a publication figure's size, save it and write its record
+figure_record
+    The one record of what a figure was drawn from (``<figure>.provenance.json``)
+input_record
+    One input's entry in that record
+write_figure_record
+    Write that record beside the figure
 cm_to_inch
     Convert centimeters to inches
 label_panels
@@ -75,9 +81,11 @@ Presentation figure:
 
 from __future__ import annotations
 
+import json
 import logging
+from collections.abc import Iterable, Mapping
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import matplotlib as mpl
 import numpy as np
@@ -86,11 +94,21 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.typing import ColorType
 
-from continuum_swr_replay.paths import figure_dir
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.paths import figure_dir, repository_root
+from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
+from continuum_swr_replay.runs.io import (
+    file_record,
+    rel,
+    sha256_file,
+    write_json,
+)
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
 )
+
+if TYPE_CHECKING:
+    from continuum_swr_replay.visualization.draft_inputs import DraftReading
 
 # ==============================================================================
 # Dimension Constants
@@ -647,12 +665,115 @@ def save_checked(
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, name, base_dir=output_dir)
     if record is not None:
-        write_json(
-            output_dir / f"{name}.provenance.json",
-            record,
-            indent=2,
-            final_newline=True,
+        write_figure_record(record, output_dir)
+
+
+RECORD_KEYS = ("figure", "produced_by", "git_commit", "draft", "inputs", "details")
+"""The keys of every figure's record (:func:`figure_record`), in order; a
+draft's record has ``stale`` after ``draft``."""
+
+
+def input_record(path: Path | Mapping[str, Any]) -> dict[str, Any]:
+    """One input's entry in a figure's record (:func:`figure_record`).
+
+    A file is ``runs.io.file_record`` (its path and sha256), with the commit
+    its stage ran at (``git_hash``) when it has a provenance sidecar
+    (``runs.fit_provenance.fit_provenance_path``: a series run's tables). A
+    folder is its path and the sha256 of its ``manifest.json``
+    (``manifest_sha256``; None when it has none): its files are not hashed. A
+    mapping is an entry made already (``runs.io.files_record``, a set of
+    files), kept as it is. Every path is ``runs.io.rel``'s: relative to the
+    repository, or to the data root after ``runs.io.DATA_ROOT_MARK``.
+
+    Raises
+    ------
+    ValueError
+        If the entry's path is absolute (under neither root).
+    """
+    if isinstance(path, Mapping):
+        entry = dict(path)
+    elif Path(path).is_file():
+        entry = file_record(Path(path), repository_root())
+        sidecar = fit_provenance_path(path)
+        if sidecar.is_file():
+            entry["git_hash"] = json.loads(sidecar.read_text())["git_hash"]
+    else:
+        manifest = Path(path) / "manifest.json"
+        entry = {
+            "path": rel(Path(path)),
+            "manifest_sha256": sha256_file(manifest) if manifest.is_file() else None,
+        }
+    if Path(entry["path"]).is_absolute():
+        raise ValueError(
+            f"a figure's record names no absolute path: {entry['path']} is under "
+            "neither the repository nor the data root"
         )
+    return entry
+
+
+def figure_record(
+    figure: str,
+    script: str | Path,
+    inputs: Iterable[Path | Mapping[str, Any]],
+    *,
+    reading: DraftReading | None = None,
+    details: Mapping[str, Any] | None = None,
+) -> dict[str, Any]:
+    """What a figure was drawn from, to save beside it
+    (:func:`write_figure_record`): the one schema of every figure's record.
+
+    Call it before the figure's files are saved: the commit is read then, and
+    a figure saved over its committed files would make the checkout dirty.
+
+    Parameters
+    ----------
+    figure : str
+        The figure's name (``"figure02"``, ``"supp_figure04"``), its folder's
+        and its files'.
+    script : str or Path
+        The script's ``__file__``.
+    inputs : iterable of Path or mapping
+        What the figure read, each made an entry by :func:`input_record`.
+    reading : DraftReading, optional
+        The figure's reading of its event inputs
+        (``draft_inputs.DraftReading``); a draft's record holds why its inputs
+        are stale and, in ``details``, the mark's sentence and the epochs read.
+    details : mapping, optional
+        What else the figure records (the runs it read, the example drawn,
+        the simulation's settings), as the figure has it.
+
+    Returns
+    -------
+    dict
+        ``figure``; ``produced_by`` (``runs.provenance.produced_by``);
+        ``git_commit`` (``runs.provenance.described_commit``: the commit,
+        ``-dirty`` when a tracked file differed); ``draft`` (True or False)
+        and, for a draft, ``stale`` (the reasons, empty when none);
+        ``inputs`` (the entries, in the order given); ``details``.
+    """
+    draft = reading is not None and reading.draft
+    record: dict[str, Any] = {
+        "figure": figure,
+        "produced_by": produced_by(script),
+        "git_commit": described_commit(),
+        "draft": draft,
+    }
+    if draft:
+        record["stale"] = list(reading.stale_reasons)
+    record["inputs"] = [input_record(path) for path in inputs]
+    record["details"] = {
+        **(reading.details() if draft else {}),
+        **(details or {}),
+    }
+    return record
+
+
+def write_figure_record(record: Mapping[str, Any], output_dir: Path) -> Path:
+    """Write ``record`` (:func:`figure_record`) beside its figure, as
+    ``<figure>.provenance.json`` in ``output_dir``; return the file."""
+    path = Path(output_dir) / f"{record['figure']}.provenance.json"
+    write_json(path, dict(record), indent=2, final_newline=True)
+    return path
 
 
 # ==============================================================================

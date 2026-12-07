@@ -377,7 +377,9 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
         pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
     )
     monkeypatch.setattr(
-        figure, "read_behavior", lambda stretch: (session_behavior(), {"made": "up"})
+        figure,
+        "read_behavior",
+        lambda stretch: (session_behavior(), {"made": "up"}, []),
     )
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
@@ -387,22 +389,27 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
         (tmp_path / "out" / "supp_figure04.provenance.json").read_text()
     )
     assert record["produced_by"] == "scripts/figures/generate_supp_figure04.py"
-    assert set(record["tables"]) == set(figure.TABLES) | {
-        figure.values_over_animals(figure.UNCERTAINTY_MODEL)
+    details = record["details"]
+    by_name = {entry["path"].rsplit("/", 1)[1]: entry for entry in record["inputs"]}
+    read = {
+        *figure.TABLES,
+        figure.values_over_animals(figure.UNCERTAINTY_MODEL),
+        *figure.PAGE3_TABLES,
+        *figure.RASTER_TABLES,
     }
-    assert record["heldout"]["run"] == heldout.name
-    assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"
-    assert record["heldout"]["comparisons"] == sorted(c for _, c in VARIANTS)
-    assert record["stretch"]["visit_indices"] == list(range(30, 42))
-    assert set(record["cohorts"]) == {"aa__swr.pkl", "aa__no_swr.pkl"}
-    assert record["behavior"] == {"made": "up"}
+    assert {f"{name}.parquet" for name in read} <= set(by_name)
+    assert details["heldout"]["run"] == heldout.name
+    assert by_name["scores.parquet"]["git_hash"] == "commit-of-scores"
+    assert details["heldout"]["comparisons"] == sorted(c for _, c in VARIANTS)
+    assert details["stretch"]["visit_indices"] == list(range(30, 42))
+    assert {"aa__swr.pkl", "aa__no_swr.pkl"} <= set(by_name)
+    assert details["behavior"] == {"made": "up"}
     # the second page, from the run's own rates stage by default
     assert (tmp_path / "out" / "supp_figure04_page2.pdf").is_file()
-    assert set(record["rates"]["tables"]) == set(figure.RASTER_TABLES)
     # the third page, from the run and its held-out stage
     assert (tmp_path / "out" / "supp_figure04_page3.png").is_file()
-    assert set(record["page3"]["tables"]) == set(figure.PAGE3_TABLES)
-    assert record["page3"]["comparisons"] == sorted(c for _, c in figure.HELDOUT_TERMS)
+    assert details["page3"]["tables"] == list(figure.PAGE3_TABLES)
+    assert details["page3"]["comparisons"] == sorted(c for _, c in figure.HELDOUT_TERMS)
 
 
 @pytest.fixture(scope="module")

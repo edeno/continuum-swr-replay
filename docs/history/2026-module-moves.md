@@ -2300,3 +2300,24 @@ Left in the scripts, because they make the run's record or check the run before 
 memoryless runner's `run_settings`, `KNOWN_LIMITS`, `write_manifest`, `_counts`, `_failure_record`,
 `_run_one_logged`, `_describe`, `run_epochs` and `_logger`; the restriction runner's `fit_settings`;
 the window runner's `check_holdout_inputs` and `event_table_note`.
+
+## One record for every figure (2026-12-06)
+
+Every figure's `<figure>.provenance.json` is made by one function,
+`visualization/figure_utilities.py:figure_record`, with one schema (`figure`,
+`produced_by`, `git_commit`, `draft` and a draft's `stale`, `inputs`, `details`;
+[figure-pipeline.md](../figure-pipeline.md)). The figures' own record builders were removed.
+`runs.io.rel` and `runs.io.file_record` name a path under the data root but outside the
+repository after `$CSR_PROCESSED_DATA_DIR/`, not as an absolute path. The spike-evidence
+script's default outputs moved from `paper/figures/reality/` to
+`logs/event_spike_evidence_diagnostics/` under the checkout.
+
+| Old | New |
+|---|---|
+| `series_run_reader.figure_record`, `summaries_record`, `rates_record` (removed) | `figure_utilities.figure_record` with `series_run_reader.summary_paths` |
+| `series_run_reader.heldout_record`, `heldout_files_record` (removed) | `figure_utilities.figure_record` with `series_run_reader.heldout_paths` |
+| `draft_inputs.stored_input` (removed) | `figure_utilities.input_record` |
+| `DraftReading.finish(fig, record)` | `DraftReading.finish(fig)` (the mark); the record takes `DraftReading.details()` |
+| `generate_figure02.input_record` | `generate_figure02.figure_inputs` |
+| `generate_supp_figure01.figure_record` | `figure_utilities.figure_record` with `generate_supp_figure01.figure_details` |
+| `analyze_event_spike_evidence.DEFAULT_CACHE_DIR`, `DEFAULT_OUTPUT_DIR` (removed) | `default_cache_dir()`, `default_output_dir()` (`CACHE_DIR`, `OUTPUT_DIR` under the checkout) |

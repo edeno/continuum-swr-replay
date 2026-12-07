@@ -1004,7 +1004,7 @@ Does each detector's content reproduce in cells it never saw?
 
 Spike-evidence reality analysis for non-SWR non-local events.
 
-`find_sessions`, `epoch_environment`, `epoch_log_path`, `batch_settings`, `epoch_arguments`, `run_epoch_process`, `score_epoch`, `run_batch`, `main`
+`default_cache_dir`, `default_output_dir`, `find_sessions`, `epoch_environment`, `epoch_log_path`, `batch_settings`, `epoch_arguments`, `run_epoch_process`, `score_epoch`, `run_batch`, `main`
 
 ### `scripts/event_evidence/detect_heldout_events.py`
 
@@ -1662,7 +1662,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`, `only_heldout_dir`, `series_run`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 

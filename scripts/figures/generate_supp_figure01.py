@@ -42,10 +42,11 @@ that contradicts itself (:func:`check_recording_claims`,
 
 The figure is saved at the journal's full width (17.2 to 17.4 cm;
 ``panel_layout.fit_full_width``, ``publication_style.check_full_width``), as
-every paper figure is, and beside it ``supp_figure01.provenance.json``: the
-commit it was drawn at, the simulated recording's settings (its place cells,
-the seed of the run and of the sliding window's shuffles, the sliding
-window's settings) and the sweep summary's sha256 (:func:`figure_record`).
+every paper figure is, and beside it ``supp_figure01.provenance.json``
+(``figure_utilities.figure_record``): the commit it was drawn at, the sweep
+summary's sha256 and, in its details, the simulated recording's settings (its
+place cells, the seed of the run and of the sliding window's shuffles, the
+sliding window's settings; :func:`figure_details`).
 
 Usage:
     python scripts/figures/generate_supp_figure01.py
@@ -112,11 +113,12 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.sweep import (
 )
 from continuum_swr_replay.analysis.detection.simulated_run import simulate_run
 from continuum_swr_replay.runs.device import default_jax_platforms
-from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
     save_figure,
     set_figure_defaults,
+    write_figure_record,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import (
@@ -901,24 +903,18 @@ def write_recording_numbers(numbers: dict, n_neurons: int, path: Path) -> None:
     )
 
 
-def figure_record(summary_path: Path) -> dict:
-    """What the figure was drawn from, to save beside it: the script, the
-    commit, the simulated recording's settings (its place cells, the seed of
-    the run, which ``comparison_simulation`` draws at ``simulate_run``'s
-    default, the seed of the sliding window's shuffles and the sliding
-    window's settings) and the sweep summary's file and sha256."""
+def figure_details() -> dict:
+    """What the figure's record holds beside the sweep summary it read
+    (``figure_utilities.figure_record``): the simulated recording's settings
+    (its place cells, the seed of the run, which ``comparison_simulation``
+    draws at ``simulate_run``'s default, the seed of the sliding window's
+    shuffles and the sliding window's settings)."""
     return {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
         "simulation": {
             "n_neurons": N_NEURONS,
             "seed": inspect.signature(simulate_run).parameters["seed"].default,
             "shuffle_seed": SHUFFLE_RUN_SEED,
             "sliding_window": asdict(CONFIG),
-        },
-        "sweep_summary": {
-            "path": summary_path.name,
-            "sha256": sha256_file(summary_path),
         },
     }
 
@@ -949,7 +945,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     summary = pd.read_csv(args.summary)
     # the commit is read before the figure's own files are overwritten
-    record = figure_record(args.summary)
+    record = figure_record(
+        "supp_figure01", __file__, [args.summary], details=figure_details()
+    )
     check_caption_settings(CONFIG)
     check_summary_claims(summary)
     decoded = simulate_and_decode(N_NEURONS, CONFIG)
@@ -958,12 +956,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     check_full_width(fig)
     save_figure(fig, "supp_figure01", base_dir=args.output_dir)
-    write_json(
-        args.output_dir / "supp_figure01.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    write_figure_record(record, args.output_dir)
     plt.close(fig)
     write_recording_numbers(
         recording_numbers(decoded), N_NEURONS, args.recording_numbers

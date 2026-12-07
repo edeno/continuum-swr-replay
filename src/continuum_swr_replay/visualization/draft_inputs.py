@@ -9,11 +9,13 @@ until the rebuild) the script reads the register's analyzed epochs only: the
 events of those epochs (:meth:`DraftReading.rows`) and those epochs' files
 (:meth:`DraftReading.files`), and the figure carries the mark
 ``publication_style.draw_draft_mark`` draws with ``publication_style.draft_note``,
-which its provenance records (:meth:`DraftReading.finish`). A stored input
+which its record holds (``figure_utilities.figure_record``, from
+:meth:`DraftReading.details`). A stored input
 that is stale (the events summary's checks, ``cohort_selection.output_staleness``)
 is refused without ``--draft`` and recorded with it (:meth:`DraftReading.stale`).
-What a figure records of each input it read is :func:`stored_input`'s, and
-why a panel is not drawn is :func:`panel_refusal`'s sentence.
+What a figure records of each input it read is
+``figure_utilities.input_record``'s, and why a panel is not drawn is
+:func:`panel_refusal`'s sentence.
 Nothing is written.
 """
 
@@ -33,8 +35,6 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_files,
     analyzed_epoch_ids,
 )
-from continuum_swr_replay.paths import processed_data_dir
-from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.publication_style import (
     draft_note,
     draw_draft_mark,
@@ -104,37 +104,20 @@ class DraftReading:
             raise ValueError("; ".join(stale) + " (or render a marked draft: --draft)")
         self.stale_reasons += stale
 
-    def finish(self, fig: Figure, record: dict) -> None:
+    def finish(self, fig: Figure) -> None:
         """For a draft, draw its mark under everything ``fig`` draws
-        (``publication_style.draw_draft_mark``, last) and add to ``record``
-        the mark's sentence (``"draft"``), the epochs read (``"epochs_read"``)
-        and why its stored inputs are stale (``"stale"``, empty when none is)."""
-        if not self.draft:
-            return
+        (``publication_style.draw_draft_mark``): call it last. The record
+        (``figure_utilities.figure_record``) takes the draft, its
+        :attr:`stale_reasons` and its :meth:`details` from this reading."""
+        if self.draft:
+            draw_draft_mark(fig, draft_note(len(analyzed_epoch_ids())))
+
+    def details(self) -> dict:
+        """What a draft's record holds of the draft in its ``details``: the
+        mark's sentence (``"draft_note"``) and the epochs read
+        (``"epochs_read"``)."""
         epoch_ids = analyzed_epoch_ids()
-        draw_draft_mark(fig, draft_note(len(epoch_ids)))
-        record |= {
-            "draft": draft_note(len(epoch_ids)),
-            "epochs_read": epoch_ids,
-            "stale": self.stale_reasons,
-        }
-
-
-def stored_input(path: Path) -> dict:
-    """What a figure records of an input it read: its path under the data
-    root (``paths.processed_data_dir``; its name when it is elsewhere) and the
-    sha256 of the file, or of the folder's ``manifest.json`` (None when it has
-    none)."""
-    path = Path(path)
-    root = processed_data_dir()
-    shown = str(path.relative_to(root)) if path.is_relative_to(root) else path.name
-    if path.is_file():
-        return {"path": shown, "sha256": sha256_file(path)}
-    manifest = path / "manifest.json"
-    return {
-        "path": shown,
-        "manifest_sha256": sha256_file(manifest) if manifest.is_file() else None,
-    }
+        return {"draft_note": draft_note(len(epoch_ids)), "epochs_read": epoch_ids}
 
 
 def panel_refusal(figure: str, letter: str, cause: str, rerun: str) -> str:

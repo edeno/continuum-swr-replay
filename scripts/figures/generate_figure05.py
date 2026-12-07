@@ -109,7 +109,8 @@ supplement's (S5o, S5p); the overlap of successive events and the previous
 event's arm are Figure 6's. The content run is
 :data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
 tables from ``--rates-dir``, by default the run's). The figure saves beside
-itself the content run's tables it read (``figure05.provenance.json``).
+itself the content run's tables it read (``figure05.provenance.json``,
+``figure_utilities.figure_record``).
 
 Usage
 -----
@@ -133,14 +134,13 @@ from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE5_HELDOUT_ENTRIES,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    figure_record,
-    heldout_files_record,
-    rates_record,
+    heldout_paths,
     read_heldout,
     read_summaries,
     series_run,
+    summary_paths,
 )
-from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
     CURRENT_ARM_CURVES,
@@ -355,11 +355,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     run_dir, heldout = series_run("content", args.content_run_dir)
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_content_inputs(run_dir, rates_dir, heldout))
-    record = figure_record(
-        run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
+    record = figure_utilities.figure_record(
+        "figure05",
+        __file__,
+        [
+            *summary_paths(run_dir, TABLES, require_provenance=True),
+            *summary_paths(rates_dir, RATE_TABLES),
+            *heldout_paths(heldout, ["gains", "gain_summary"]),
+        ],
+        details={
+            "content_series_run": run_dir.name,
+            "rates": rel(rates_dir),
+            "heldout": {"run": heldout.parents[1].name, "settings": heldout.name},
+        },
     )
-    record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
-    record["heldout"] = heldout_files_record(heldout)
     save_checked(fig, "figure05", args.output_dir, record)
     plt.close(fig)
 

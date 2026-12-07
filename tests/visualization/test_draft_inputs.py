@@ -66,21 +66,30 @@ def test_a_stale_input_is_refused_in_full_and_kept_by_a_draft():
 def test_a_draft_draws_its_mark_and_records_its_sentence_epochs_and_reasons(
     analyzed,
 ):
+    from continuum_swr_replay.visualization.figure_utilities import figure_record
+
     fig, _ = plt.subplots()
-    record = {"produced_by": "script"}
-    DraftReading().finish(fig, record)
-    assert record == {"produced_by": "script"} and not fig.texts
+    DraftReading().finish(fig)
+    assert not fig.texts
+    record = figure_record(
+        "figure03", "scripts/figures/x.py", [], reading=DraftReading()
+    )
+    assert record["draft"] is False and "stale" not in record
+    assert record["details"] == {}
     reading = DraftReading(True)
     reading.stale("x is stale")
-    reading.finish(fig, record)
+    reading.finish(fig)
     sentence = (
         "Draft: event inputs made before the table rebuild (the 2 analyzed epochs)"
     )
-    assert record == {
-        "produced_by": "script",
-        "draft": sentence,
+    record = figure_record(
+        "figure03", "scripts/figures/x.py", [], reading=reading, details={"a": 1}
+    )
+    assert record["draft"] is True and record["stale"] == ["x is stale"]
+    assert record["details"] == {
+        "draft_note": sentence,
         "epochs_read": ANALYZED,
-        "stale": ["x is stale"],
+        "a": 1,
     }
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
     assert mark.get_text() == sentence

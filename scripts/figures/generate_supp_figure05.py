@@ -173,7 +173,7 @@ coefficient), a thin line or a dot per animal.
         page with room; the rate models' value is S4d.
 
 The figure saves beside itself what it read
-(``supp_figure05.provenance.json``).
+(``supp_figure05.provenance.json``, ``figure_utilities.figure_record``).
 
 Usage
 -----
@@ -207,17 +207,13 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     check_complete,
-    rates_record,
+    heldout_paths,
     read_heldout,
     read_summaries,
     series_run,
-    summaries_record,
+    summary_paths,
 )
-from continuum_swr_replay.runs.io import sha256_file
-from continuum_swr_replay.runs.provenance import (
-    described_commit,
-    produced_by,
-)
+from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
@@ -266,6 +262,7 @@ from continuum_swr_replay.visualization.covariate_stretch import (
     read_stretch,
 )
 from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
     save_checked,
     save_figure,
 )
@@ -362,9 +359,11 @@ class ContentRows:
         visits = self.rate.visits(key)
         return cc.content_rows(self.tables[key], {key: experiences}, visits).rows
 
-    def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> dict:
+    def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> tuple[list, dict]:
         """What the stretch's rows were read from, after checking each
-        event's start against the event-arm table.
+        event's start against the event-arm table: the files (the event-arm
+        table, the rate tables and the session cache's entry, for the
+        figure's inputs) and what the record's details hold of the rows.
 
         Raises
         ------
@@ -384,16 +383,16 @@ class ContentRows:
                 f"the event-arm table's (largest gap {gap.max():.4f} s)"
             )
         spread = ccd.event_summary(rows).set_index(cc.UNIT)["spread"]
-        return {
-            "event_arm_table": {
-                "path": self.table_file.name,
-                "sha256": sha256_file(self.table_file),
+        cache = self.rate.source["session_cache"]
+        inputs = [
+            self.table_file,
+            *self.rate.inputs.values(),
+            {**cache, "path": rel(Path(cache["path"]))},
+        ]
+        return inputs, {
+            "source": {
+                k: v for k, v in self.rate.source.items() if k != "session_cache"
             },
-            "rate_tables": {
-                name: {"path": path.name, "sha256": sha256_file(path)}
-                for name, path in self.rate.inputs.items()
-            },
-            "source": self.rate.source,
             "events": {
                 kind: [int(e) for e in events.loc[events[cc.KIND] == kind, cc.UNIT]]
                 for kind in ("SWR", "No SWR")
@@ -405,9 +404,11 @@ class ContentRows:
 
 def read_decode(
     stretch: diagram.Stretch,
-) -> tuple[diagram.Behavior, ccd.Posterior, dict]:
+) -> tuple[diagram.Behavior, ccd.Posterior, dict, list[Path]]:
     """The animal's position, the track and the decoded position over the
-    stretch's time window, and a record of what was read.
+    stretch's time window, a record of the window and the posterior read (its
+    ``results.nc`` named, not hashed: several gigabytes), and the decode
+    frame and environment read (the figure's inputs, hashed).
 
     The position (``linear_position``) and the session's head in the room
     are the epoch's decode frame's; the track its decode environment's; the
@@ -445,7 +446,7 @@ def read_decode(
         "acausal_posterior summed over Local, Non-Local Continuous "
         "and Non-Local Fragmented"
     )
-    return behavior, posterior, record
+    return behavior, posterior, record, [files.data_over_time, files.environment]
 
 
 def generate_figure(
@@ -1247,52 +1248,50 @@ def main(argv: Sequence[str] | None = None) -> None:
     stretch, rows, cohorts, choice = read_content_stretch(
         run_dir, _session_key(near)[0], content
     )
-    rows_record = content.record(stretch, rows)
-    behavior, posterior, decode_record = read_decode(stretch)
+    rows_inputs, rows_record = content.record(stretch, rows)
+    behavior, posterior, decode_record, decode_files = read_decode(stretch)
+    page3_tables = tuple(
+        name
+        for curve in (
+            CURRENT_ARM_CURVES,
+            REWARD_CURVES,
+            RECENCY_CURVES,
+            FITTED_BY_SECOND,
+            FITTED_RECENCY_TABLES[0],
+        )
+        for name in (curve, over_animals(curve))
+        if name in summary_tables
+    )
     # the commit is read before the figure's own files are overwritten
-    commit = described_commit()
+    record = figure_record(
+        "supp_figure05",
+        __file__,
+        [
+            *rows_inputs,
+            *cohorts,
+            *decode_files,
+            *summary_paths(content_run, TABLES),
+            *summary_paths(rates_dir, RATE_TABLES),
+            content_run / "checks" / "summary" / f"{CALIBRATION}.parquet",
+            *heldout_paths(heldout, ["gains", "gain_summary"]),
+            *summary_paths(content_run, [n for n in page3_tables if n not in TABLES]),
+        ],
+        details={
+            "rate_series_run": pinned_runs.RATE_SERIES_RUN,
+            "stretch": {
+                **{k: v for k, v in stretch.record().items() if k != "criteria"},
+                **choice,
+                "searched_first": f"Figure S4a's animal, {_session_key(near)[0]}",
+            },
+            "content_rows": rows_record,
+            "decode": decode_record,
+            "content_series_run": content_run.name,
+            "rates": rel(rates_dir),
+            "heldout": {"run": heldout.parents[1].name, "settings": heldout.name},
+            "page3": {"tables": list(page3_tables)},
+        },
+    )
     fig = generate_figure(stretch, rows, behavior, posterior)
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": commit,
-        "rate_series_run": pinned_runs.RATE_SERIES_RUN,
-        "stretch": {
-            **{k: v for k, v in stretch.record().items() if k != "criteria"},
-            **choice,
-            "searched_first": f"Figure S4a's animal, {_session_key(near)[0]}",
-        },
-        "rate_series_cohorts": {
-            path.name: {"sha256": sha256_file(path)} for path in cohorts
-        },
-        "content_rows": rows_record,
-        "decode": decode_record,
-        "page2": {
-            "content_series_run": content_run.name,
-            "tables": summaries_record(content_run, TABLES),
-            "rates": rates_record(args.rates_dir, content_run, RATE_TABLES),
-            "calibration": sha256_file(
-                content_run / "checks" / "summary" / f"{CALIBRATION}.parquet"
-            ),
-        },
-        "page3": {
-            "content_series_run": content_run.name,
-            "tables": summaries_record(
-                content_run,
-                tuple(
-                    name
-                    for curve in (
-                        CURRENT_ARM_CURVES,
-                        REWARD_CURVES,
-                        RECENCY_CURVES,
-                        FITTED_BY_SECOND,
-                        FITTED_RECENCY_TABLES[0],
-                    )
-                    for name in (curve, over_animals(curve))
-                    if name in summary_tables
-                ),
-            ),
-        },
-    }
     save_checked(fig, "supp_figure05", args.output_dir, record)
     save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
     save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)

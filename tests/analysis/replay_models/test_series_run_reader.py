@@ -176,6 +176,9 @@ def test_a_figure_record_refuses_a_run_table_without_its_provenance(tmp_path, ta
     from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 
     run = write_run(tmp_path / "run", tables)
-    fit_provenance_path(run / "summaries" / f"{CLOCK}.parquet").unlink(missing_ok=True)
+    table = run / "summaries" / f"{CLOCK}.parquet"
+    assert reader.summary_paths(run, [CLOCK], require_provenance=True) == [table]
+    fit_provenance_path(table).unlink(missing_ok=True)
+    assert reader.summary_paths(run, [CLOCK]) == [table]
     with pytest.raises(FileNotFoundError, match=CLOCK):
-        reader.figure_record(run, [CLOCK], "a script")
+        reader.summary_paths(run, [CLOCK], require_provenance=True)

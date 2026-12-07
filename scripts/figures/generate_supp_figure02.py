@@ -170,9 +170,7 @@ from continuum_swr_replay.runs.io import (
     read_manifest,
     rel,
     sha256_file,
-    write_json,
 )
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
@@ -272,9 +270,9 @@ HEIGHT = 7.7
 #: bottom axis' label (panels f and h).
 STACKED_YLABEL_Y = 0.62
 
-#: The input folders and runs named in the figure's provenance file, by their
-#: field of ``paths.EventsInputs`` (the event table is recorded
-#: with its sha256).
+#: The input folders and runs named in the figure's provenance file, beside the
+#: event table, by their field of ``paths.EventsInputs``
+#: (``figure_utilities.figure_record`` records each with its manifest's sha256).
 RECORDED_INPUTS = (
     "state_calibration_in_visits",
     "nonlocal_probability",
@@ -592,13 +590,10 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
     )
     # the kinds' legend counts the events the panels read; the record is
     # saved beside the figure
-    record = {
-        "event_table": {
-            "path": Path(inputs.event_table).name,
-            "sha256": sha256_file(inputs.event_table),
-        },
-        **{name: Path(getattr(inputs, name)).name for name in RECORDED_INPUTS},
-    }
+    record = [
+        inputs.event_table,
+        *(getattr(inputs, name) for name in RECORDED_INPUTS),
+    ]
     return {panel: read[panel] for panel in PANELS} | {
         "events_by_kind": events_in_table(events),
         "record": record,
@@ -1510,23 +1505,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     reading = DraftReading(args.draft)
     inputs = read_inputs(reading)
     # the commit is read before the figure's own files are overwritten
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
-        **inputs["record"],
-    }
+    record = figure_utilities.figure_record(
+        "supp_figure02", __file__, inputs["record"], reading=reading
+    )
     fig = generate_figure(inputs)
-    reading.finish(fig, record)
+    reading.finish(fig)
     check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure02", base_dir=args.output_dir)
-    write_json(
-        args.output_dir / "supp_figure02.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    figure_utilities.write_figure_record(record, args.output_dir)
     plt.close("all")
 
 

@@ -156,13 +156,33 @@ A figure takes both from `series_run_reader.series_run`.
   2026-12-05 Figures 1, 2, S1 and S3 were saved 17.19, 17.28, 16.98 and
   16.85 cm wide.
 - The record: every figure saves `<figure>.provenance.json` beside itself,
-  with the script and the commit it was drawn at. A figure of a model run
-  records the run and its tables (`series_run_reader.figure_record`); a
-  figure of the event inputs records each input with the sha256 of its file
-  or of its folder's manifest (`visualization/draft_inputs.py:stored_input`;
-  Figures 2 and S3; Figure 3 records the event table's sha256 and its two
-  folders' names), and Figure 1 and S1 the simulated run's settings and
-  seeds (and S1 the sweep summary's sha256).
+  made by one function, `figure_utilities.figure_record` (written by
+  `write_figure_record`, or by `save_checked`), with one schema:
+  - `figure`: the figure's name (`figure02`, `supp_figure04`), its folder's;
+  - `produced_by`: the script, relative to the repository;
+  - `git_commit`: the commit it was drawn at, `-dirty` when a tracked file
+    differed (`runs.provenance.described_commit`; read before the figure's
+    files are saved);
+  - `draft`: true or false, and for a draft `stale`, why its stored inputs are
+    stale (empty when none is; `DraftReading.stale_reasons`);
+  - `inputs`: what it read, one entry each (`figure_utilities.input_record`):
+    a file's `path` and `sha256` (`runs.io.file_record`), with `git_hash`, the
+    commit of the stage that wrote it, when it has a provenance sidecar (a
+    series run's tables); a folder's `path` and the sha256 of its
+    `manifest.json` (`manifest_sha256`; its files are not hashed, so a record
+    stays quick); a set of files as `runs.io.files_record` gives it (its
+    count and one sha256). A path is relative to the repository when under
+    it, else relative to the data root after `$CSR_PROCESSED_DATA_DIR/`
+    (`runs.io.rel`), never absolute; a stale reason names its input the same
+    way;
+  - `details`: what else the figure records, as it has it: the runs it read
+    and their held-out stages, the example session, the stretch drawn, the
+    simulation's settings and seeds (Figures 1 and S1), the mPFC reader's
+    record and the units drawn (Figure 7), and for a draft the mark's sentence
+    (`draft_note`) and the epochs read (`epochs_read`).
+  `tests/repository/test_figure_records.py` checks every committed record
+  against the schema and for absolute paths. Figure S5's decode results
+  (`results.nc`, several gigabytes) are named in its details, not hashed.
 - The kinds' legend: one strip at the top of a figure that draws SWR and No
   SWR events (not Figure 1 and S1). It names each kind
   with its number of events ("No SWR (n = 37,735 events)"), counted from the
@@ -223,9 +243,9 @@ A figure takes both from `series_run_reader.series_run`.
   them as stored and records those epochs as a reason. A draft carries a mark, small and gray, under
   everything it draws, inside the saved page: "Draft: event inputs made
   before the table rebuild (the 238 analyzed epochs)"
-  (`publication_style.draw_draft_mark`, `draft_note`); its provenance file
-  records the sentence (`"draft"`), the epochs read (`"epochs_read"`) and why
-  a run it read is stale (`"stale"`, empty when none is). Without the option
+  (`publication_style.draw_draft_mark`, `draft_note`); its record says it is a
+  draft (`"draft": true`) and why a run it read is stale (`"stale"`, empty
+  when none is), and holds the sentence and the epochs read in its details. Without the option
   nothing falls back: the script refuses. S4 and S5 read no such input and are real renders,
   as are Figure 1 and S1 (a simulation, and S1 a tracked CSV).
 

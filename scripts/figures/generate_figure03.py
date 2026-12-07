@@ -121,9 +121,11 @@ analyzed epochs and those epochs' files only
 (``visualization/draft_inputs.py``: ``DraftReading``), carries the mark
 ``publication_style.draw_draft_mark`` draws under everything, and records the
 mark's sentence and the epochs read in its provenance file. The figure saves
-beside itself what it read (``figure03.provenance.json``: the event table's
-sha256, the content-mass and the speed folders, the track's epoch, and a
-draft's sentence and epochs).
+beside itself what it read (``figure03.provenance.json``,
+``figure_utilities.figure_record``: the event table's sha256, the content-mass
+and the speed folders with their manifests' sha256, the track's decode
+environment, and in its details the track's epoch and a draft's sentence and
+epochs).
 """
 
 from __future__ import annotations
@@ -176,7 +178,6 @@ from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import default_inputs, processed_data_dir
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.runs.io import sha256_file
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (
     N_SEGMENTS,
     draw_content_distance,
@@ -188,7 +189,10 @@ from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_checked
+from continuum_swr_replay.visualization.figure_utilities import (
+    figure_record,
+    save_checked,
+)
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import (
@@ -296,14 +300,11 @@ def read_content_inputs(reading: DraftReading | None = None) -> dict:
     distance = content_distance_distribution(events)
     density = content_density_along_arms(along, N_SEGMENTS)
     even = even_content(along, AT_WELL_CM)
-    env = pd.read_pickle(decode_paths(TRACK_EPOCH, processed_data_dir()).environment)
+    track = decode_paths(TRACK_EPOCH, processed_data_dir()).environment
+    env = pd.read_pickle(track)
     record = {
-        "event_table": {
-            "path": Path(inputs.event_table).name,
-            "sha256": event_table_sha256,
-        },
-        "content_mass_along_arms": Path(folder).name,
-        "track_epoch": TRACK_EPOCH,
+        "inputs": [inputs.event_table, folder, track],
+        "details": {"track_epoch": TRACK_EPOCH},
     }
     return {
         "record": record,
@@ -671,14 +672,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     inputs = read_inputs(reading)
     content = read_content_inputs(reading)
     # the commit is read before the figure's own files are overwritten
-    record = {
-        "produced_by": produced_by(__file__),
-        "git_commit": described_commit(),
-        **content["record"],
-        "event_speed": Path(default_inputs().event_speed).name,
-    }
+    record = figure_record(
+        "figure03",
+        __file__,
+        [*content["record"]["inputs"], default_inputs().event_speed],
+        reading=reading,
+        details=content["record"]["details"],
+    )
     fig = generate_figure(inputs, content)
-    reading.finish(fig, record)
+    reading.finish(fig)
     save_checked(fig, "figure03", args.output_dir, record)
     if args.show:
         plt.show()

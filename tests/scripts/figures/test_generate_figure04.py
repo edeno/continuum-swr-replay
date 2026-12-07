@@ -236,11 +236,15 @@ def test_main_records_the_rate_run_it_read(
     assert (tmp_path / "out" / "figure04.png").is_file()
     record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure04.py"
-    assert record["rate_series_run"] == run.name
-    assert set(record["tables"]) == set(figure.RATE_TABLES)
-    assert set(record["rates"]["tables"]) == set(figure.OBSERVED_TABLES)
-    assert record["heldout"]["run"] == heldout.name
-    assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"
+    details = record["details"]
+    assert details["rate_series_run"] == run.name
+    assert details["heldout"]["run"] == heldout.name
+    by_path = {entry["path"]: entry for entry in record["inputs"]}
+    prefix = f"$CSR_PROCESSED_DATA_DIR/{run.relative_to(processed_data_root)}/summaries"
+    for name in (*figure.RATE_TABLES, *figure.OBSERVED_TABLES):
+        assert f"{prefix}/{name}.parquet" in by_path
+    (scores,) = [p for p in by_path if p.endswith("summary/scores.parquet")]
+    assert by_path[scores]["git_hash"] == "commit-of-scores"
 
 
 def test_the_figure_has_no_draft_option(figure, tmp_path):

@@ -1,8 +1,13 @@
 {
+  "figure": "figure01",
   "produced_by": "scripts/figures/generate_figure01.py",
-  "git_commit": "c5a7b7f80e74",
-  "simulation": {
-    "n_neurons": 30,
-    "seed": 0
+  "git_commit": "71f1e4d3d4b4",
+  "draft": false,
+  "inputs": [],
+  "details": {
+    "simulation": {
+      "n_neurons": 30,
+      "seed": 0
+    }
   }
 }

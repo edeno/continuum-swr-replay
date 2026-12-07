@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import heldout_runs
+from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -956,7 +957,11 @@ def test_the_figure_reads_the_held_out_runs_over_the_events_that_start_in_a_visi
     assert list(inputs) == [*figure.PANELS, "events_by_kind", "record"]
     # the legend's counts are of the selected events
     assert sum(inputs["events_by_kind"].values()) == 8
-    assert set(inputs["record"]) == {"event_table", *figure.RECORDED_INPUTS}
+    defaults = default_inputs()
+    assert inputs["record"] == [
+        defaults.event_table,
+        *(getattr(defaults, name) for name in figure.RECORDED_INPUTS),
+    ]
     events, sums, bin_s = seen["four_decoders"]
     assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
 
@@ -1187,7 +1192,7 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(monkeypatch, tmp_p
         if not reading.draft:
             raise ValueError("holds 242 epochs, not the 238 analyzed ones")
         reading.stale("a reason")
-        return _statistics() | {"record": {"event_table": {}}}
+        return _statistics() | {"record": []}
 
     saved = []
 
@@ -1209,8 +1214,11 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(monkeypatch, tmp_p
         (tmp_path / "out" / "supp_figure02.provenance.json").read_text()
     )
     assert record["produced_by"] == "scripts/figures/generate_supp_figure02.py"
-    assert record["draft"] == draft_note(1)
-    assert record["epochs_read"] == ["e_HPC"] and record["stale"] == ["a reason"]
+    assert record["draft"] is True and record["stale"] == ["a reason"]
+    assert record["details"] == {
+        "draft_note": draft_note(1),
+        "epochs_read": ["e_HPC"],
+    }
 
 
 def test_the_state_fractions_panel_draws_each_animals_time_in_each_state(drawn):
