@@ -89,7 +89,7 @@ which are read on the current arm's row. A day fit has one level per role,
 the day's.
 
 Rows (``content_cohort.content_rows``): one per (event, arm) for the events
-``cohort_selection.select_visit_context`` selects (its default, the events
+``cohort_selection.select_analyzed_events`` selects (its default, the events
 that start inside a well visit). The checks of the nine rows of each event
 and the roles are checked and assigned there (``content_cohort.check_candidates``,
 ``content_cohort.assign_roles``). The event-level covariates are the rate series' values

@@ -90,7 +90,9 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy.stats import t as student_t
 
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     REGIMES,
     STATES,
@@ -1510,7 +1512,7 @@ def calibration_windows_in_well_visits(
         The rows of ``windows`` kept.
     """
     calibration = (windows["kind"] == "calib") & (windows["regime"] == "immobile")
-    inside = in_well_visit(
+    inside = in_analyzed_visit_time(
         windows["start_time"].to_numpy(dtype=float), arrival_times, departure_times
     )
     return windows[calibration.to_numpy() & inside]
@@ -1567,11 +1569,11 @@ def mark_bouts_in_well_visits(
     first = np.where(is_bout, windows["bout_s"], windows["matched_bout_s"]).astype(int)
     key = pd.MultiIndex.from_arrays([windows["state"], windows["regime"], first])
     bout_in = pd.Series(
-        in_well_visit(time[first[is_bout]], arrival_times, departure_times),
+        in_analyzed_visit_time(time[first[is_bout]], arrival_times, departure_times),
         index=key[is_bout],
     )
     matched_in = pd.Series(
-        in_well_visit(time[s[~is_bout]], arrival_times, departure_times),
+        in_analyzed_visit_time(time[s[~is_bout]], arrival_times, departure_times),
         index=key[~is_bout],
     )
     out = windows.copy()

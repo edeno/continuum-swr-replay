@@ -37,6 +37,18 @@ so far are drafts, and no value from them is a reported number.
   is the mean reward effect. As in the rate series, the number for the text is the effect averaged over the
   times at which the unit's events start (`rew_at_event_times`), the curve is shown, and no claim rests on the
   level alone: in the validation the level read 0.04 to 0.09 too high with nothing planted.
+- An event later than 60 s after its visit's first poke-in is not analyzed (the cap on the time since
+  arrival, the lead's decision of 2026-12-06; the rule, its reason and the dated diagnostics are in
+  [rate_series.md](rate_series.md), "The form"). The content rows take it from the rate design: the
+  events after the cap are among the starts the rate design does not count
+  (`visit_cohort.not_at_risk_starts`, reason `after_visit_time_cap`), left out by
+  `content_cohort.leave_out_not_at_risk` after the previous event's columns are made, so an event after
+  the cap is still the previous event of the events after it. `t_leave` is read from the true final
+  poke-out. The arrival curve's basis covers 0 to 60 s (51 basis functions, `series_form.CLOCK_BASES`),
+  and the run's settings carry the cap and the range (`visit_time_cap_s`, `arrival_range_s`; the
+  sensitivity checks: a cap and a range of 20 s, and no cap with a range of 20 s). The reference event
+  length `L0` is still the median over the selected events before the leave-out, the events after the
+  cap among them.
 - One alternative full model, `joint:prev` (decision C8), adds the share that the previous event of the same
   kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
   are made from the drawn shares). It is not in the base or in `joint`; the summarize stage puts every reading
@@ -263,7 +275,9 @@ reference; in short:
   did). The fold fits do not compute the counts along
   the curves' axes, which only the readings use.
 - Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
-  share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of
+  share (the series' one-draw likelihood). The event's time since arrival is first clamped at the largest of
+  its unit's training events in the fold, for every model alike (`series_comparison.clamp_arrival_to_training`;
+  the scores count the events clamped and the largest clamp, `n_arrival_clamped` and `max_arrival_clamp_s`). An event that reads an arm level of its session or a role level of
   its day that the training fit left out is not scored, and is counted with the reason.
 - Gain: the fuller model's score less the smaller model's, per held-out event scored by both; positive when
   the fuller model predicts held-out events better.

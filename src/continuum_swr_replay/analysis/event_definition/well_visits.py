@@ -13,13 +13,26 @@ per-sample states; a quantity summed over time (seconds, SWRs, per-bin scores)
 is restricted to the visits with :func:`in_well_visit` on its own time grid.
 Immobility and excluded time are separate rules (``immobility``,
 ``analyzed_time``).
+
+Inside a visit, a time is analyzed only up to the cap on the time since the
+visit's first poke-in (``analysis.constants.VISIT_TIME_CAP_S``):
+:func:`within_visit_time_cap` is the one statement of that rule.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-__all__ = ["in_well_visit", "well_visit_index"]
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+
+__all__ = [
+    "analyzed_visit_index",
+    "check_visit_time_cap",
+    "in_analyzed_visit_time",
+    "in_well_visit",
+    "well_visit_index",
+    "within_visit_time_cap",
+]
 
 
 def well_visit_index(
@@ -68,7 +81,12 @@ def well_visit_index(
 def in_well_visit(
     times: np.ndarray, arrival_times: np.ndarray, departure_times: np.ndarray
 ) -> np.ndarray:
-    """True where a time is inside a well visit (``arrival <= t < departure``).
+    """True where a time is inside a well visit (``arrival <= t < departure``),
+    with NO cap on the time since arrival.
+
+    Not the analyzed time (:func:`in_analyzed_visit_time`): only the code that
+    labels the visits and checks the labels reads it; a repository test
+    refuses every other caller.
 
     Parameters
     ----------
@@ -82,3 +100,103 @@ def in_well_visit(
     np.ndarray of bool, shape (n_times,)
     """
     return well_visit_index(times, arrival_times, departure_times) >= 0
+
+
+def in_analyzed_visit_time(
+    times: np.ndarray,
+    arrival_times: np.ndarray,
+    departure_times: np.ndarray,
+    cap_s: float | None = VISIT_TIME_CAP_S,
+) -> np.ndarray:
+    """True where a time is analyzed visit time: inside a well visit
+    (``arrival <= t < departure``) and no later than the cap after that
+    visit's first poke-in (:func:`within_visit_time_cap`). The one time mask
+    of a quantity summed over the visits (seconds, time bins, SWRs by their
+    first sample, per-bin scores).
+
+    Parameters
+    ----------
+    times : np.ndarray, shape (n_times,)
+        Times (s).
+    arrival_times, departure_times : np.ndarray, shape (n_visits,)
+        As :func:`well_visit_index`.
+    cap_s : float or None
+        The cap (s); None: no cap (a sensitivity check only).
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_times,)
+    """
+    return analyzed_visit_index(times, arrival_times, departure_times, cap_s) >= 0
+
+
+def analyzed_visit_index(
+    times: np.ndarray,
+    arrival_times: np.ndarray,
+    departure_times: np.ndarray,
+    cap_s: float | None = VISIT_TIME_CAP_S,
+) -> np.ndarray:
+    """The visit each analyzed time lies in (:func:`well_visit_index`), -1
+    where the time is not analyzed visit time (outside every visit, or later
+    than the cap after its visit's first poke-in;
+    :func:`in_analyzed_visit_time`).
+
+    Returns
+    -------
+    np.ndarray of int, shape (n_times,)
+    """
+    times = np.asarray(times, dtype=float)
+    visit = well_visit_index(times, arrival_times, departure_times)
+    if cap_s is None:
+        return visit
+    inside = visit >= 0
+    since = times[inside] - np.asarray(arrival_times, dtype=float)[visit[inside]]
+    keep = np.zeros(visit.shape, dtype=bool)
+    keep[inside] = within_visit_time_cap(since, cap_s)
+    return np.where(keep, visit, -1).astype(np.int64)
+
+
+def within_visit_time_cap(
+    time_since_arrival_s: np.ndarray, cap_s: float | None = VISIT_TIME_CAP_S
+) -> np.ndarray:
+    """True where a time since a visit's first poke-in is analyzed: at most
+    the cap (``t <= cap_s``; a time exactly at the cap is in, a time strictly
+    later is out). The one rule of the cap
+    (``analysis.constants.VISIT_TIME_CAP_S``, the lead's decision of
+    2026-12-06).
+
+    Parameters
+    ----------
+    time_since_arrival_s : np.ndarray, shape (n_times,)
+        Each time's seconds since its visit's first poke-in (finite, >= 0).
+    cap_s : float or None
+        The cap (s, positive and finite); None: no cap (every time is
+        analyzed).
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_times,)
+
+    Raises
+    ------
+    ValueError
+        If ``cap_s`` is not None and not positive and finite, or a time is
+        not finite or is negative (a time outside every visit has no time
+        since arrival: select the visits first).
+    """
+    t = np.asarray(time_since_arrival_s, dtype=float)
+    if not np.isfinite(t).all() or (t < 0).any():
+        raise ValueError(
+            "a time since arrival is missing, infinite or negative: the cap reads "
+            "the times inside a visit"
+        )
+    check_visit_time_cap(cap_s)
+    if cap_s is None:
+        return np.ones(t.shape, dtype=bool)
+    return t <= cap_s
+
+
+def check_visit_time_cap(cap_s: float | None) -> None:
+    """Refuse a cap that is not None and not positive and finite (s)."""
+    if cap_s is not None and not (np.isfinite(cap_s) and cap_s > 0):
+        raise ValueError(f"the visit time cap must be None or positive: {cap_s!r}")

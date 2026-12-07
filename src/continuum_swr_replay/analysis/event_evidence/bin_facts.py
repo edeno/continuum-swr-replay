@@ -35,7 +35,9 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.intervals import decoder_time_bin
 
 BIN_FACTS_COLUMNS = ("time", "n_spikes", "in_well_visit", "swr_observed")
@@ -141,7 +143,7 @@ def bin_facts(
         {
             "time": time,
             "n_spikes": counts.astype(np.int32),
-            "in_well_visit": in_well_visit(time, *visits),
+            "in_well_visit": in_analyzed_visit_time(time, *visits),
             "swr_observed": swr_observed,
         }
     )

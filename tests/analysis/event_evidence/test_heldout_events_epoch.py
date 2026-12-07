@@ -119,6 +119,7 @@ TABLE = pd.DataFrame(
         "non_local_event": [1, 2],
         "is_swr": [False, False],
         "visit_context": ["in_visit", "spans_visit_end"],
+        "time_since_visit_start_s": [1.0, 1.0],
         "animal": "j16",
         "session_date": 20210706,
         "epoch": "02_r1",
@@ -266,7 +267,7 @@ def test_canonical_labels_the_rule_does_not_give_fail_the_epoch(data_dir, monkey
         (
             "visit_context",
             ["in_visit", "track_leaf_arm"],
-            "another start inside a well visit than select_visit_context",
+            "another start inside a well visit than select_analyzed_events",
         ),
     ],
 )

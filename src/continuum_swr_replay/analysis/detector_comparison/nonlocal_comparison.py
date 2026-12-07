@@ -12,7 +12,7 @@ event lies wholly inside the pair's shared exposure.
 
 The comparison is over the events that start inside a well visit (from the
 first poke-in at a well to the final poke-out): a non-local event when the event
-table's selection keeps it (``cohort_selection.select_visit_context``, passed as
+table's selection keeps it (``cohort_selection.select_analyzed_events``, passed as
 its ``event_id``), another detector's event (an SWR, a MUA event, a Widloski
 event) when its first sample is inside a visit (:func:`visit_starts`, from each
 epoch's visits; ``event_definition.well_visits.in_well_visit``). The runs'
@@ -57,7 +57,9 @@ from continuum_swr_replay.analysis.detector_comparison.schema import (
     native_event_keys,
     typed_table,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.shared_statistics import animal_session_values
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import inventory_comparison_root
@@ -141,7 +143,7 @@ def visit_starts(run_dir: Path, visits: Mapping[str, Visits]) -> pd.DataFrame:
         identifiers, _epoch_paths(run_dir, "features"), strict=True
     ):
         table = pd.read_parquet(path, columns=[*_EVENT_KEYS, "event_start_s"])
-        starts = in_well_visit(
+        starts = in_analyzed_visit_time(
             table["event_start_s"].to_numpy(dtype=np.float64), *visits[identifier]
         )
         tables.append(table[_EVENT_KEYS].assign(starts_in_well_visit=starts))
@@ -704,7 +706,7 @@ def left_out_epoch_seconds(
         nonlocal_ = _intervals(table[selected], (STATE_SPACE,))
         kay = table[table["detector"] == "kay"]
         kay = kay[
-            in_well_visit(
+            in_analyzed_visit_time(
                 kay["event_start_s"].to_numpy(dtype=np.float64), *visits[identifier]
             )
         ]
@@ -795,7 +797,7 @@ def left_out_statistics(
         the epochs its manifest marks ``ok``.
     event_ids : iterable
         The selected non-local events' ``event_id``
-        (``cohort_selection.select_visit_context``).
+        (``cohort_selection.select_analyzed_events``).
     visits : Mapping
         Each ok epoch's id to its visits' ``(arrival_times, departure_times)``.
     exposure : pd.DataFrame

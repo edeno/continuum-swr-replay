@@ -76,12 +76,14 @@ def _location(well: int, *, crossing: bool) -> dict[str, object]:
         return {
             "occupancy_state": "mixed",
             "visit_context": "spans_visit_end",
+            "time_since_visit_start_s": 1.0,
             "at_well": False,
             "occupancy_well_id": np.nan,
         }
     return {
         "occupancy_state": "at_well",
         "visit_context": "in_visit",
+        "time_since_visit_start_s": 1.0,
         "at_well": True,
         "occupancy_well_id": well,
     }

@@ -139,6 +139,7 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli
 from continuum_swr_replay.analysis.regression.sessions import (
     SessionKey,
@@ -190,6 +191,7 @@ def kind_cohort_rows(
     excluded_intervals: pd.DataFrame | None = None,
     bin_s: float = RATE_BIN_S,
     qvals: pd.DataFrame | None = None,
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
 ) -> rate_models.CohortRows:
     """One session's rows of the kind model: one row per counted start.
 
@@ -208,6 +210,7 @@ def kind_cohort_rows(
     excluded_intervals : pd.DataFrame, optional
     bin_s : float
     qvals : pd.DataFrame, optional
+    visit_time_cap_s : float or None
         As ``visit_cohort.cohort_rows`` takes them.
 
     Returns
@@ -236,6 +239,7 @@ def kind_cohort_rows(
             excluded_intervals=excluded_intervals,
             bin_s=bin_s,
             qvals=qvals if kind == _ORIENTED_AS else None,
+            visit_time_cap_s=visit_time_cap_s,
         )
         for kind in KINDS
     )

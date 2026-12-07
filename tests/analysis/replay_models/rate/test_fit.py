@@ -506,7 +506,10 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
         np.testing.assert_allclose(
             np.log(points + c), (np.log(edges[:-1] + c) + np.log(edges[1:] + c)) / 2
         )
-        assert (points < 1.0).sum() >= points.size / 3  # dense in the first second
+        # dense in the first second: the points below 1 s are its share of
+        # the log axis
+        share = np.log((1.0 + c) / (lo + c)) / np.log((hi + c) / (lo + c))
+        assert abs((points < 1.0).sum() - share * points.size) <= 1
     with pytest.raises(ValueError, match="axis_constant_s"):
         rate_models.VisitRateSettings(axis_constant_s=0.0)
 
@@ -1125,7 +1128,12 @@ def test_the_rate_model_matches_mgcv() -> None:
     (arrival), 1.98 (leaving) and 4.34 (history)."""
     reference = json.loads(MGCV_B5.read_text())
     fit = rate_fit.fit_visit_rate(
-        mgcv_rate_unit(), model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT
+        mgcv_rate_unit(),
+        model=MGCV_B5_MODEL,
+        kind="SWR",
+        # mgcv's reference was made on the arrival basis before the cap (43
+        # basis functions over 0 to 20 s), which this range gives
+        settings=dataclasses.replace(ANIMAL_FIT, arrival_range_s=20.0),
     )
     (record,) = fit.records
     assert record.status == CONVERGED and not record.no_fit

@@ -2,7 +2,7 @@
 event and track arm, with the arms' roles and covariates, from the event-arm
 table, the port experiences and the rate series' visit table.
 
-:func:`content_rows`: ``select_visit_context`` (the events that start inside
+:func:`content_rows`: ``select_visit_context_uncapped`` (the events that start inside
 a well visit) -> the nine rows of each event checked (:func:`check_candidates`)
 -> each row's role (:func:`assign_roles`) -> the event-level covariates of the
 event's visit and the arm-level covariates (:func:`arm_reward_lags`,
@@ -31,7 +31,8 @@ import pandas as pd
 from continuum_swr_replay.analysis.constants import STARTS_IN_WELL_VISIT
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
+    select_visit_context_uncapped,
 )
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.columns import require_columns
@@ -345,12 +346,12 @@ def reference_log_duration(
     *,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
 ) -> float:
-    """``L0``: the median log event duration (s) over the events of both
-    kinds that :func:`content_rows` selects from ``event_arm_table``. The
-    cohort stage reads it before it leaves out the events the rate design
-    does not count (:func:`leave_out_not_at_risk`), so those events are in
-    it."""
-    return _median_log_duration(select_visit_context(event_arm_table, contexts))
+    """``L0``: the median log event duration (s) over the analyzed events of
+    both kinds of ``event_arm_table`` (``select_analyzed_events``: the label
+    and the cap on the time since arrival), the centering of ``len``. The
+    events after the cap are not in it; the events the rate design does not
+    count for want of at-risk time (:func:`leave_out_not_at_risk`) are."""
+    return _median_log_duration(select_analyzed_events(event_arm_table, contexts))
 
 
 def missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
@@ -617,11 +618,11 @@ def content_rows(
         (``visit_covariates.visit_covariates`` of each session's bins,
         concatenated): one row per analyzed visit.
     contexts : str or sequence of str
-        The ``visit_context`` labels kept (``select_visit_context``).
+        The ``visit_context`` labels kept (``select_visit_context_uncapped``).
     reference_log_duration : float, optional
         ``L0``, when the rows given are part of a larger cohort (one animal's
         of a run): :func:`reference_log_duration` of the whole cohort's
-        table. Default: that of ``event_arm_table``.
+        table. Default: that of ``event_arm_table``'s analyzed events.
 
     Returns
     -------
@@ -639,7 +640,7 @@ def content_rows(
     assert_predictor_timing(CANDIDATE_ARM_COLUMNS)
     require_columns(event_arm_table, list(_TABLE_COLUMNS), "the event-arm table")
     visit_counts = count_visit_context(event_arm_table, contexts, unit_col=UNIT)
-    table = select_visit_context(event_arm_table, contexts)
+    table = select_visit_context_uncapped(event_arm_table, contexts)
     check_candidates(table)
     table = table.assign(
         **{c: table[c].astype(str) for c in SESSION_COLUMNS}
@@ -722,7 +723,7 @@ def content_rows(
 
     log_duration = np.log(table["event_duration_s"].to_numpy(dtype=float))
     reference = (
-        _median_log_duration(table)
+        _median_log_duration(select_analyzed_events(table, contexts))
         if reference_log_duration is None
         else float(reference_log_duration)
     )

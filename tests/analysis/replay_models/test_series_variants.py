@@ -43,7 +43,8 @@ from tests.support._visit_rate_cohorts import KEYS
 PINNED = Path(__file__).parent / "data" / "old_joint_pinned.json"
 #: The tolerance of the comparison with the pinned coefficients.
 ATOL = 1e-8
-ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
+#: pinned on the arrival basis before the cap (0 to 20 s, 43 functions)
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal", arrival_range_s=20.0)
 
 
 def _rate_cohort() -> dict:

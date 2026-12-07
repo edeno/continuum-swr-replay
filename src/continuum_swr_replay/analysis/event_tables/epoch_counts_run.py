@@ -33,7 +33,9 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import event_features_root, processed_data_dir
 from continuum_swr_replay.runs.io import analyzed_decodes, write_json
@@ -71,7 +73,7 @@ def _epoch(
     )
     animal, day, epoch = (dot[c].iloc[0] for c in ("animal", "day", "epoch"))
     visits = well_visit_times(identifier)
-    in_visit = in_well_visit(dot.index.to_numpy(), *visits)
+    in_visit = in_analyzed_visit_time(dot.index.to_numpy(), *visits)
     counts, record = (
         measure(dot, in_visit, visits) if with_visits else measure(dot, in_visit)
     )

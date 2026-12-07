@@ -52,8 +52,9 @@ from functools import partial
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.regression.collinearity import (
     NOT_VARYING,
@@ -502,13 +503,14 @@ def session_visits(
     parts, counts = [], []
     for key, session_stops in stops.groupby(keys, sort=True, observed=True):
         experiences = experiences_of(key)
-        bins = select_visit_context(
+        bins = select_analyzed_events(
             visit_timebins(
                 session_stops,
                 events,
                 experiences,
                 kind=None,
                 excluded_intervals=excluded_by_session.get(key, excluded.iloc[:0]),
+                visit_time_cap_s=VISIT_TIME_CAP_S,
             )
         )
         n_excluded = len(excluded_by_session.get(key, excluded.iloc[:0]))

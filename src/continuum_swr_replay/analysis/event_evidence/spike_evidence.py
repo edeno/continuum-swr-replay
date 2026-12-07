@@ -43,7 +43,9 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_probability,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     nearest_interior_bins,
 )
@@ -350,7 +352,7 @@ def in_analyzed_subset(
 
     A scored event is read when its ``event_id`` is among ``event_ids`` (the
     events the event table's selection keeps,
-    ``cohort_selection.select_visit_context``: those that start inside a well
+    ``cohort_selection.select_analyzed_events``: those that start inside a well
     visit). A quiet window is read when its first sample (``start_time``) is
     inside a well visit of its epoch
     (``event_definition.well_visits.in_well_visit``), so the reference is
@@ -388,7 +390,7 @@ def in_analyzed_subset(
         )
     rows = np.flatnonzero(~is_event)
     for epoch_id, at in baseline.groupby("epoch_id").indices.items():
-        keep[rows[at]] = in_well_visit(
+        keep[rows[at]] = in_analyzed_visit_time(
             baseline["start_time"].to_numpy(dtype=float)[at], *visits[epoch_id]
         )
     return keep

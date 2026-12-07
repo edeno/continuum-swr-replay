@@ -1,7 +1,7 @@
 """One class or two: do SWR-coupled and non-SWR non-local events differ by kind or by degree of ripple power?
 
 Two tests over the immobile non-local events of the canonical event table that
-start inside a well visit (``cohort_selection.select_visit_context``; the
+start inside a well visit (``cohort_selection.select_analyzed_events``; the
 ``measure`` stage measures every event, the ``analyze`` stage reads the
 selected ones) (``analysis.event_properties.class_or_continuum`` holds the
 method):
@@ -67,7 +67,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import read_sw
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
@@ -184,7 +184,7 @@ def load_events() -> tuple[pd.DataFrame, dict[str, Any]]:
     features run's manifest marks ``ok`` (``runs.io.ok_table_paths``)."""
     event_table = table_path("event_table", replay_content_dir())
     table = read_swr_table(event_table)
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     n_events = len(events)
     if not events.whole_event_speed_eligible.all():
         raise ValueError(

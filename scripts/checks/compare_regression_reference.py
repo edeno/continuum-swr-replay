@@ -52,12 +52,13 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.regression.design import (
     build_design,
@@ -118,13 +119,14 @@ def rate_sessions() -> dict[tuple, pd.DataFrame]:
         experiences = session_cache.cached_port_experiences(
             format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
         )
-        bins = select_visit_context(
+        bins = select_analyzed_events(
             visit_timebins(
                 session_stops,
                 events[(events[KEYS] == key).all(axis=1)],
                 experiences,
                 kind="SWR",
                 excluded_intervals=excluded[(excluded[KEYS] == key).all(axis=1)],
+                visit_time_cap_s=VISIT_TIME_CAP_S,
             )
         )
         bins = bins[bins[LAG1].notna()].reset_index(drop=True)
@@ -136,7 +138,7 @@ def rate_sessions() -> dict[tuple, pd.DataFrame]:
 
 def content_sessions() -> dict[tuple, pd.DataFrame]:
     """Each session's candidate rows of SWR events that start in a well visit."""
-    rows = select_visit_context(
+    rows = select_analyzed_events(
         _of_slice(read_swr_table(table_path("event_arm_table")))
     )
     rows = rows[rows["is_swr"]]

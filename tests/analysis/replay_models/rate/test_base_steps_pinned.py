@@ -120,8 +120,9 @@ def _cohorts() -> tuple[dict, dict]:
 def fitted() -> dict[str, list[dict]]:
     """Every pinned fit's records, by ``<family>/<model>/<unit of the fit>``."""
     rate, kind = _cohorts()
-    animal = rate_models.VisitRateSettings(fit_by="animal")
-    day = rate_models.VisitRateSettings(fit_by="day")
+    # pinned on the arrival basis before the cap (0 to 20 s, 43 functions)
+    animal = rate_models.VisitRateSettings(fit_by="animal", arrival_range_s=20.0)
+    day = rate_models.VisitRateSettings(fit_by="day", arrival_range_s=20.0)
     out = {}
     for model in MODELS:
         at_animal = rate_fit.fit_visit_rate(

@@ -63,7 +63,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
-    well_visit_index,
+    analyzed_visit_index,
 )
 from continuum_swr_replay.analysis.event_evidence import participation as pt
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
@@ -148,7 +148,7 @@ def epoch_table(
     s, e = event_bins(
         time, events["event_start_s"].to_numpy(), events["event_end_s"].to_numpy()
     )
-    visit_index = well_visit_index(time, *well_visit_times(epoch_id))
+    visit_index = analyzed_visit_index(time, *well_visit_times(epoch_id))
     seed = (SEED, epoch_id)
     controls = pt.control_windows(s, e, local_rest, visit_index, seed=seed)
     anywhere = pt.windows_in_local_rest_anywhere(s, e, local_rest, seed=seed)

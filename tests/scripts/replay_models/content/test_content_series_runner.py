@@ -57,7 +57,7 @@ def tables() -> tuple[vt.ContentTables, Callable]:
     ), partial(_bins, event_arms, experiences)
 
 
-def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
+def _not_at_risk(event_arms, key, kind, cap=None) -> pd.DataFrame:
     """A stand-in for the rate design's list (these sessions have no stops):
     the first No SWR event of the first session, on a stop's first sample."""
     listed = pd.DataFrame({"event_start_s": [], "reason": [], "in_default_set": []})
@@ -419,7 +419,12 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
     with pytest.raises(SystemExit):
         _plan(tmp_path, "--history-axis-constant-s", "0.02")
     plan = rs.read_plan(_plan(tmp_path, "--axis-constant-s", "0.05"))
-    assert plan.settings == {"weak_prior_sd": 2.0, "axis_constant_s": 0.05}
+    assert plan.settings == {
+        "weak_prior_sd": 2.0,
+        "axis_constant_s": 0.05,
+        "visit_time_cap_s": 60.0,
+        "arrival_range_s": 60.0,
+    }
     help_text = rs.plan_parser("content").format_help()
     assert "content.simulation" in help_text
     assert "forward on the real visits" not in help_text

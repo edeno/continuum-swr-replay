@@ -146,7 +146,7 @@ def label_bins(labels: np.ndarray) -> pd.DataFrame:
     return pd.DataFrame({"label": ids, "s": s, "e": e})
 
 
-def event_rows(frame: pd.DataFrame, in_well_visit: np.ndarray) -> pd.DataFrame:
+def event_rows(frame: pd.DataFrame, in_visit: np.ndarray) -> pd.DataFrame:
     """One row per non-local event of a frame read through the SWR source.
 
     Parameters
@@ -155,9 +155,11 @@ def event_rows(frame: pd.DataFrame, in_well_visit: np.ndarray) -> pd.DataFrame:
         A decode frame read through the SWR source (:func:`labeled_frame`),
         indexed by time (s), with ``non_local_event``, ``SWR_event`` and the
         session columns ``animal``, ``day`` and ``epoch``.
-    in_well_visit : np.ndarray of bool, shape (n_time,)
-        Whether each row of ``frame`` is inside a well visit (the per-bin
-        facts' ``in_well_visit``).
+    in_visit : np.ndarray of bool, shape (n_time,)
+        Whether each row of ``frame`` is analyzed visit time (the per-bin
+        facts' ``in_well_visit``, made by
+        ``well_visits.in_analyzed_visit_time``: inside a well visit and no
+        later than the cap after its first poke-in).
 
     Returns
     -------
@@ -171,11 +173,11 @@ def event_rows(frame: pd.DataFrame, in_well_visit: np.ndarray) -> pd.DataFrame:
     Raises
     ------
     ValueError
-        If ``in_well_visit`` is not one value per row of ``frame``.
+        If ``in_visit`` is not one value per row of ``frame``.
     """
-    in_well_visit = np.asarray(in_well_visit, dtype=bool)
-    if in_well_visit.shape != (len(frame),):
-        raise ValueError("in_well_visit is not one value per row of the frame")
+    in_visit = np.asarray(in_visit, dtype=bool)
+    if in_visit.shape != (len(frame),):
+        raise ValueError("in_visit is not one value per row of the frame")
     rows = label_bins(frame[LABEL_COLUMN].to_numpy())
     swr = {
         key[-1] for key in event_strict_overlap_keys(frame, LABEL_COLUMN, "SWR_event")
@@ -186,7 +188,7 @@ def event_rows(frame: pd.DataFrame, in_well_visit: np.ndarray) -> pd.DataFrame:
         event_start_s=time[rows["s"].to_numpy()],
         event_end_s=time[rows["e"].to_numpy()],
         group=np.where(is_swr, SWR_LABELS[True], SWR_LABELS[False]),
-        starts_in_well_visit=in_well_visit[rows["s"].to_numpy()],
+        starts_in_well_visit=in_visit[rows["s"].to_numpy()],
     )
 
 

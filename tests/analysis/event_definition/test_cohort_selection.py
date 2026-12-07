@@ -137,5 +137,5 @@ def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
     reason = output_staleness(other, event_table_sha256=CURRENT)
     assert "made from another event table" in reason
     # without the event table, the subset is the first reason; it can be left out
-    assert "not made over the events" in output_staleness(other)
+    assert "not made over the analyzed events" in output_staleness(other)
     assert output_staleness(other, subset=False) is None

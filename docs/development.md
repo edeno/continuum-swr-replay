@@ -352,29 +352,57 @@ boundary, still next to the well just left, on the track, before the first visit
 The event, event × arm, event × patch and stop tables carry it, with the visit's id and the times
 since the last poke-out and until the next poke-in; the table contract
 (`table_contracts.require_visit_context_labels`) refuses a table without it. No row
-is dropped for its label: the analyses read the events and stops that start inside a well
+is dropped for its label: the analyses read the events that start inside a well
 visit (`in_visit` and `spans_visit_end`, `analysis/constants.py:STARTS_IN_WELL_VISIT`;
-an event belongs to the time when it starts, and the rate and the content models
-analyze the same events), selected by
-`analysis/event_definition/cohort_selection.py:select_visit_context`, whose default
-is that subset, and `count_visit_context` gives the rows kept and dropped per label.
-Do not re-implement the filter. At the stop grain the label is about the whole stop:
+an event belongs to the time when it starts) and no later than the cap after its
+first poke-in (below), selected by
+`analysis/event_definition/cohort_selection.py:select_analyzed_events`, the one
+selection of the analyzed events (and of the event-arm rows and the rate bins) that
+every analysis reads: the events summary, the event figures, the measure scripts and
+the models. `count_visit_context` gives the rows per label. Do not re-implement the
+filter. The label alone, with no cap (`select_visit_context_uncapped`), is for the code
+that needs every event that happened (the rate bins' event history, the cohort step
+before its cap, the content rows before the previous event's columns);
+`tests/repository/test_visit_time_cap_guard.py` fails when any other module names it,
+or the uncapped masks below. At the stop grain the label is about the whole stop:
 most `mixed` stops start inside a visit and run past its final poke-out
 (`spans_visit_end`): the default selection keeps them, and selecting stops by
 `in_visit` alone would drop their in-visit seconds. An event or a stop that starts
 inside a visit and crosses its final poke-out takes the visit's well as its current
 arm, patch and `is_stay` (`visit_context.assign_visit_current_arm`), in every table.
 
+**The cap on the time since arrival.** The model series analyze a visit only up to
+60 s after its first poke-in (`analysis/constants.py:VISIT_TIME_CAP_S`, the lead's
+decision of 2026-12-06, "Lets try 60 to start"). A time since arrival `t` is analyzed
+when `t <= 60 s`; strictly later is out. One function states the rule:
+`analysis/event_definition/well_visits.py:within_visit_time_cap`. The cap is on the time
+since arrival, not on the visit's length: it uses only the past of each row, and dropping
+long visits would select on an outcome. The rate rows take it in the cohort step
+(`visit_cohort.cohort_rows`, last, after the history and the visit covariates are made),
+and the content rows through the rate design's list of the starts it does not count
+(`visit_cohort.not_at_risk_starts`, reason `after_visit_time_cap`). The time until
+leaving is still read from the true final poke-out, and an event after the cap still
+happened. A run's settings carry the cap and the arrival basis's range together
+(`VisitRateSettings.visit_time_cap_s`, `arrival_range_s`): 20 s and no cap are the
+sensitivity checks. The cap holds in every analysis (the lead's rule: every analysis
+uses the same events): the events summary, the event figures and the event-property and
+event-evidence measures read `select_analyzed_events` and `in_analyzed_visit_time`. A
+stop that crosses the cap is not selected as a stop by any analysis today; its time
+after the cap is not in the rate bins (the design cuts it).
+
 A quantity summed over time (seconds, SWRs, per-bin scores) is restricted to the
-visits with `analysis/event_definition/well_visits.py:in_well_visit` on its own time
-grid: a time is inside a visit from the first poke-in (included) to the final poke-out
-(not included), the per-sample rule the labels summarize. The decoder-validation values
+analyzed visit time with `analysis/event_definition/well_visits.py:in_analyzed_visit_time`
+(or `analyzed_visit_index`) on its own time grid: a time is inside a visit from the first
+poke-in (included) to the final poke-out (not included), the per-sample rule the labels
+summarize, and no later than the cap after the first poke-in. `in_well_visit` and
+`well_visit_index`, with no cap, are for the code that labels the visits and checks the
+labels. The decoder-validation values
 (the Local-state decoding error, the calibration of error against Local
 probability, the moving state fractions; `scripts/decoding/measure_decoder_quality.py`,
 drawn in Figure 2's supplement, panels S2d and S2e) are over all analyzed time on
 purpose, because they test the place-field fit, not the events at the wells (the lead's
 decision, 2026-11-22); only the immobile state fractions cited beside Figure 2a (and drawn in S2e) are inside
-the visits. An epoch's visits are read
+the analyzed visit time. An epoch's visits are read
 from the session cache only, by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`
 (a missing or off-contract entry is refused: nothing is fetched from Spyglass or
 written; a script loads the visits and passes the arrays or the mask down), and where
@@ -384,7 +412,8 @@ another detector's event, counts when its first sample is inside a visit. A stor
 table made over every event is read over the selected ones with
 `cohort_selection.select_events_in` (every row of a selected `event_id`), and an
 output re-run over the subset records `cohort_selection.ANALYZED_SUBSET` as its
-`subset`; an output whose content depends on the visits also records one digest of the
+`subset` (since 2026-12-06 its text names the cap, so every output made before the cap
+is stale by that check); an output whose content depends on the visits also records one digest of the
 session-cache entries it read (`session_cache.session_cache_record`). The readers check
 both (`cohort_selection.subset_staleness`, `cohort_selection.time_mask_staleness`;
 [figure-pipeline.md](figure-pipeline.md)).
@@ -419,7 +448,9 @@ B0 to B7, one model for each question, and the joint model; every model builds, 
 figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
-each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
+each curve's stiffness by REML, and a day's fit holds its animal's. The bins and events
+later than 60 s after the visit's first poke-in are not analyzed (the cap above), and the
+arrival curve's basis covers 0 to 60 s. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks

@@ -81,25 +81,30 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     response = plan.parsed_response
     outputs, truths = [], []
     contexts = {}
+    arrival_range_s = plan.visit_settings(plan.fit_bys[0]).arrival_range_s
 
     def draw(kind: str, rows: dict) -> dict:
         # every kind is drawn (each from its own random streams, so a kind's
         # draw does not depend on which kinds are planned): the previous
         # event's columns read both kinds' fitted shares; the draw's context,
         # of every event, is kept (the truth reads it below)
-        contexts[kind] = sim.animal_context(rows, seed=response.seed)
+        contexts[kind] = sim.animal_context(
+            rows, seed=response.seed, arrival_range_s=arrival_range_s
+        )
         return sim.draw_response(
             rows,
             response.scenario,
             seed=response.seed,
             reference_log_duration=reference,
+            arrival_range_s=arrival_range_s,
         )
 
+    cap = plan.visit_settings(plan.fit_bys[0]).visit_time_cap_s
     fitted = content_design.fitted_cohort(
         pd.concat([tables.event_arms[k] for k in keys], ignore_index=True),
         {k: tables.experiences_of(k) for k in keys},
         pd.concat([tables.visits_of(k) for k in keys], ignore_index=True),
-        tables.not_at_risk_of,
+        lambda key, kind: tables.not_at_risk_of(key, kind, cap),
         kinds=[rs.KINDS[kind] for kind in plan.kinds],
         reference_log_duration=reference,
         draw=draw if response.simulated else None,
@@ -292,13 +297,21 @@ def rate_tables(
     }
 
 
-def session_bins(tables: vt.Tables, key: tuple, kind: str) -> CohortRows:
+def session_bins(
+    tables: vt.Tables, key: tuple, kind: str, visit_time_cap_s: float | None
+) -> CohortRows:
     """A session's bins of ``kind`` as the rate series' cohort step makes them
-    (``visit_cohort.cohort_rows`` on its tables of the session; the visits'
-    value covariates are not read, as no bin's count or time depends on them)."""
+    (``visit_cohort.cohort_rows`` on its tables of the session, with the run's
+    cap on the time since arrival; the visits' value covariates are not read,
+    as no bin's count or time depends on them)."""
     stops, events, experiences, excluded = tables.session(key)
     return vc.cohort_rows(
-        stops, events, experiences, kind=kind, excluded_intervals=excluded
+        stops,
+        events,
+        experiences,
+        kind=kind,
+        excluded_intervals=excluded,
+        visit_time_cap_s=visit_time_cap_s,
     )
 
 
@@ -315,7 +328,8 @@ def bins_source(plan: rs.Plan):
     """
     rs.check_inputs(plan, vt.load_content_tables(), sources=False)
     tables = vt.load_tables()
-    return lambda key, kind: session_bins(tables, key, kind)
+    cap = plan.visit_settings(plan.fit_bys[0]).visit_time_cap_s
+    return lambda key, kind: session_bins(tables, key, kind, cap)
 
 
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
@@ -375,7 +389,7 @@ FAMILIES["content"] = Family(
     "content.simulation.draw_response",
     "each event's shares drawn on the real rows from a planted truth "
     "(content.simulation)",
-    ("weak_prior_sd", "axis_constant_s"),
+    ("weak_prior_sd", "axis_constant_s", "visit_time_cap_s", "arrival_range_s"),
     kind_models=lambda kind: _content_models(),
     plan_models=_content_models,
     # the base and the model with every term

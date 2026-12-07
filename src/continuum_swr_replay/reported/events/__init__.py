@@ -74,7 +74,7 @@ input (its epochs, its animals) is counted. The inputs (:class:`~continuum_swr_r
   (:data:`~.common.HELDOUT_EVENTS_SUBSET`) and the time inside a well visit.
 
 Every value is over the analyses' one subset: the events that start inside a
-well visit (``cohort_selection.select_visit_context``, applied once, where the
+well visit (``cohort_selection.select_analyzed_events``, applied once, where the
 event table is read; a stored per-event output is read over the same events,
 ``cohort_selection.select_events_in``), and time, SWRs and the other detectors'
 events inside a well visit. Each value's description says which
@@ -148,7 +148,7 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.paths import EventsInputs, default_inputs, repository_root
 from continuum_swr_replay.reported.events.class_structure import add_class_structure
@@ -175,7 +175,7 @@ def summarize(inputs: EventsInputs, produced_by: str) -> Summary:
 
     # the one selection: the events that start inside a well visit
     table = read_swr_table(inputs.event_table)
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     # the time masks read the visits themselves: they and the labels must agree
     run = inputs.event_features_run
     features_manifest = read_manifest(run)

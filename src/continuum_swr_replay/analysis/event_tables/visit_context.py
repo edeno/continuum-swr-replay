@@ -10,7 +10,7 @@ left, next to the next well, next to another well, or on the track). The
 labels and the radii are in ``analysis.constants`` (:data:`VISIT_CONTEXTS`).
 
 Nothing is dropped here: every event and every stop keeps its row and gets a
-label, and ``event_definition.cohort_selection.select_visit_context`` selects
+label, and ``event_definition.cohort_selection.select_analyzed_events`` selects
 by it.
 """
 

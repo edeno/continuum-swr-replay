@@ -33,7 +33,11 @@ What is shared:
   fold, with the fitter's message, :data:`TRAINING_FIT_FAILED`); all the
   models
   are trained and scored on the rows every compared model reads (the
-  others are counted); one fold at a time, :func:`heldout_fold_scores`
+  others are counted); a held-out row's time since arrival is clamped at
+  the largest of its unit's training rows in the fold, for every model
+  alike (:func:`clamp_arrival_to_training`; the score rows count the rows
+  clamped and the largest clamp); one fold at a time,
+  :func:`heldout_fold_scores`
   (the runner's fold pieces), with the check that some training fit of
   each model was made over every fold's scores
   (:func:`refuse_models_never_fitted`);
@@ -79,6 +83,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     design_names,
 )
 from continuum_swr_replay.analysis.regression.units import summarize_units
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     SessionKey,
@@ -112,6 +117,8 @@ __all__ = [
     "check_penalties",
     "day_spread",
     "drop_one",
+    "ARRIVAL_CLAMP_COLUMNS",
+    "clamp_arrival_to_training",
     "fold_fit",
     "fold_rows",
     "gain_summary",
@@ -941,6 +948,79 @@ def fold_rows(
     return train, held, dropped
 
 
+#: The columns of the score rows that count, per session and fold, the
+#: held-out rows whose time since arrival :func:`clamp_arrival_to_training`
+#: clamped, and the largest clamp (s; 0 with none).
+ARRIVAL_CLAMP_COLUMNS: tuple[str, str] = ("n_arrival_clamped", "max_arrival_clamp_s")
+
+
+def clamp_arrival_to_training(
+    cohort: Mapping[SessionKey, Any],
+    folds: Mapping[SessionKey, np.ndarray],
+    common: Mapping[SessionKey, np.ndarray],
+    fold: int,
+    held: Mapping[SessionKey, pd.DataFrame],
+    family: HeldoutFamily,
+    fit_by: str,
+) -> tuple[dict[SessionKey, pd.DataFrame], dict[SessionKey, dict]]:
+    """The held-out rows with their time since arrival (``series_form.ARRIVAL``)
+    clamped at the largest time since arrival of the fold's training rows of
+    the same unit of the fit (``fit_by``), before any model reads them.
+
+    Past the last training row of its unit a curve over the time since
+    arrival is held only by its penalty (a straight line on the log axis), so
+    a held-out row there would score an extrapolation. The clamp reads it on
+    the curve's last value the unit's training rows reach, as the basis
+    clamps beyond its range. Every compared model reads the same clamped
+    rows. A unit with no training row in the fold is not clamped (it is not
+    scored).
+
+    Parameters
+    ----------
+    cohort, folds, common, fold
+        As :func:`fold_rows` takes them (the training rows: not in ``fold``,
+        in ``common``).
+    held : mapping of session key to pd.DataFrame
+        :func:`fold_rows`' held-out rows of the fold.
+    family : HeldoutFamily
+    fit_by : {"day", "animal", "session"}
+        The unit of the fit.
+
+    Returns
+    -------
+    held : dict of session key to pd.DataFrame
+        The held-out rows, the clamped ones with their time since arrival at
+        the unit's training largest (copies; other columns unchanged).
+    clamps : dict of session key to dict
+        :data:`ARRIVAL_CLAMP_COLUMNS`: the rows clamped and the largest
+        clamp (s, 0.0 with none).
+    """
+    largest: dict[tuple[str, ...], float] = {}
+    for key in held:
+        rows = family.rows_of(key, cohort[key])
+        require_columns(rows, [sf.ARRIVAL], "the rows of the held-out comparison")
+        training = (folds[key] != fold) & common[key]
+        if training.any():
+            unit = unit_key(key, fit_by)
+            top = float(rows.loc[training, sf.ARRIVAL].to_numpy(dtype=float).max())
+            largest[unit] = max(largest.get(unit, -np.inf), top)
+    out, clamps = {}, {}
+    for key, rows in held.items():
+        t = rows[sf.ARRIVAL].to_numpy(dtype=float)
+        top = largest.get(unit_key(key, fit_by), np.inf)
+        over = t > top
+        clamps[key] = {
+            ARRIVAL_CLAMP_COLUMNS[0]: int(over.sum()),
+            ARRIVAL_CLAMP_COLUMNS[1]: float((t[over] - top).max())
+            if over.any()
+            else 0.0,
+        }
+        out[key] = (
+            rows.assign(**{sf.ARRIVAL: np.minimum(t, top)}) if over.any() else rows
+        )
+    return out, clamps
+
+
 def _prepared(
     cohort: Mapping[SessionKey, Any],
     family: HeldoutFamily,
@@ -990,6 +1070,9 @@ def _animal_fold_scores(
     """One animal's (``keys``) and one fold's score rows: each model fitted
     on the fold's training rows and scored on its held-out rows."""
     train, held, dropped = fold_rows(cohort, folds, common, fold, keys, family)
+    held, clamps = clamp_arrival_to_training(
+        cohort, folds, common, fold, held, family, settings.fit_by
+    )
     # one design cache for the fold's models, dropped with the fold
     train = family.prepare(train)
     out = []
@@ -1004,7 +1087,16 @@ def _animal_fold_scores(
             family,
         )
         out += _scores_of_fit(
-            fit, spec, kind, settings, held, dropped, fold, heldout, family, failed
+            fit,
+            spec,
+            kind,
+            settings,
+            held,
+            {key: dropped[key] | clamps[key] for key in held},
+            fold,
+            heldout,
+            family,
+            failed,
         )
     return out
 
@@ -1046,7 +1138,9 @@ def heldout_scores(
         ``model``, ``model_terms`` (a JSON list), ``n_folds``,
         ``block_visits``, ``penalties``, ``fold_status``, ``terms_left_out``
         (a JSON object, ``family.terms_left_out``),
-        ``n_curves_reml_in_unit_fit``, the not-common counts, ``scored``,
+        ``n_curves_reml_in_unit_fit``, the not-common counts, the clamps of
+        the time since arrival (:data:`ARRIVAL_CLAMP_COLUMNS`,
+        :func:`clamp_arrival_to_training`), ``scored``,
         ``reason``, ``log_likelihood`` (NaN when not scored) and the
         family's counts. Every session of a unit whose training fit was
         refused in a fold has the refusal as its reason in that fold

@@ -80,7 +80,7 @@ def _sweep(monkeypatch):
     monkeypatch.setattr(sweep, "analyzed_decodes", lambda run, epochs: JOBS)
     monkeypatch.setattr(sweep, "_epoch", _counts)
     monkeypatch.setattr(sweep, "read_swr_table", lambda path: pd.DataFrame())
-    monkeypatch.setattr(sweep, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(sweep, "select_analyzed_events", lambda table: table)
     monkeypatch.setattr(sweep, "check_rule_counts", lambda table, events: None)
     monkeypatch.setattr(sweep, "sha256_file", lambda path: "t")
     return sweep, ["--event-features-run", "run1"], EVENT_RULE_SWEEP_DIR

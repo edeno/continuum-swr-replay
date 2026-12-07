@@ -27,7 +27,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.parameters import (
@@ -76,7 +78,7 @@ def no_spike_periods(
         .any()
     )
     keep = ~excluded.reindex(periods["non_local_event"]).to_numpy(dtype=bool)
-    keep &= in_well_visit(
+    keep &= in_analyzed_visit_time(
         periods["start_time"].to_numpy(dtype=float), arrival_times, departure_times
     )
     return periods.loc[keep, ["start_time", "end_time", "duration"]].reset_index(
@@ -114,7 +116,7 @@ def level_outside_periods(
     time = frame.index.to_numpy(dtype=float)
     chosen = (
         immobile_analyzed_bins(frame)
-        & in_well_visit(time, arrival_times, departure_times)
+        & in_analyzed_visit_time(time, arrival_times, departure_times)
         & ~interval_mask(time, periods)
     )
     values = frame[column].to_numpy(dtype=float)[chosen]

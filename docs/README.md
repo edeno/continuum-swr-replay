@@ -255,8 +255,10 @@ Three tiers:
    | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/`, `fits/` (each fit whole and its records), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
    | `models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/fit_mpfc_series.py`, `read_mpfc_series.py`, `assess_mpfc_series.py` | one run of the mPFC series ([mpfc_series.md](mpfc_series.md#how-to-run)), in the rate series' run layout |
 
-   The series select the events and bins that start inside a well visit
-   (`cohort_selection.select_visit_context`).
+   The series select the events and bins that start inside a well visit, no later
+   than the cap on the time since its first poke-in (`cohort_selection.select_analyzed_events`,
+   `analysis/constants.py:VISIT_TIME_CAP_S`; the rate bins after the cap are left out
+   by `visit_cohort.cohort_rows`).
 
    The upstream runs:
 
