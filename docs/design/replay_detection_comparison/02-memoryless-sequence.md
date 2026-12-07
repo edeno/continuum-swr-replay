@@ -1011,8 +1011,9 @@ The comparison itself (interval-pair table, event summaries, selection diagnosti
 per-session and per-animal comparisons) belongs to [03](03-inventory-comparison.md) and
 is not part of this subpackage.
 
-`scripts/detection/run_memoryless_detection.py` is the per-epoch runner: it reads each
-epoch's saved decode, calls `run_epoch`, and writes the tables and a run manifest.
+`scripts/detection/run_memoryless_detection.py` is the per-epoch runner: it chooses the
+epochs (`recorded_epoch.find_epochs`), reads each epoch's saved decode and calls `run_epoch`
+(`recorded_epoch.detect_recorded_epoch`), and writes the tables and a run manifest.
 
 **Spike marks.** The runner reads them through the project's loader, with the two
 functions `load_data` uses: `get_hpc_marks` (tetrode sort groups, coincident spikes

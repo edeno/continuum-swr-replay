@@ -153,7 +153,7 @@ once its decodes exist and its entry is changed to `analyzed`.
 | NonLocal decoder (`runs.batch.run_batch`) | `epochs_to_run(args.pending_only)`. `--pending-only` refuses the canonical `Processed-Data` folder as `--save_dir`. |
 | artifact runner (`run_artifact_detection.py`) | `analyzed_epochs(include_pending=..., include_sustained_noise=True)`: the analyzed epochs, the pending ones with `--include-pending`, and always the `SUSTAINED_NOISE` ones, so that a new run re-tests them. `--pending-only` runs the pending ones alone. |
 | SWR runner (`run_swr_detection.py`) | `epochs_to_run(args.pending_only)`; no skip list of its own |
-| Widloski runner (`run_memoryless_detection.py`, `--all` / `--animal`) | `epochs_to_run(args.pending_only)`. An epoch it selects with no decode under `--root` is run and recorded as failed. A decode of any other epoch is left out and recorded as skipped. `--epoch-id` runs what it names. |
+| Widloski runner (`run_memoryless_detection.py`, `--all` / `--animal`; `memoryless_sequence/recorded_epoch.find_epochs`) | `epochs_to_run(args.pending_only)`. An epoch it selects with no decode under `--root` is run and recorded as failed. A decode of any other epoch is left out and recorded as skipped. `--epoch-id` runs what it names. |
 | replay table builders (`analysis/event_tables/table_runner.find_sessions`, used by `prepare_replay_content_data.py`) | `analyzed_epochs()`; an analyzed epoch with no decode stops the build |
 | mPFC series plan (`fit_mpfc_series.py`, stage `plan`) | the register's analyzed epochs, then the mPFC-level condition below |
 | decode-folder readers (see below) | `analyzed_decode_files()`, from the register alone |

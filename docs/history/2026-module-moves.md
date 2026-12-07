@@ -2271,3 +2271,21 @@ visit (Figure 4), the rules of content (Figure 5), from one event to the next
 | figure ids `4a`, `4b`, `4c` (`reported/questions.py`, `reported/events/common.py`) | `3e`, `3f`, `3g` |
 
 The last plan folder, `.claude/docs/plans/replay_detection_comparison/`, was removed on 2026-12-06 (in the git history before `757ab3273`). Its carried-out phases 0 to 4 are in the design docs; its three open phases (threshold robustness, validation for a performance claim, registering the Yu detector in Spyglass) are items of the "Artifacts and SWR detection" section of `TODO.md`. No plan is tracked now.
+
+## One epoch's computation out of four more runners, 2026-12-06
+
+Four runners kept what one epoch computes in the script. It moved into the package, name and body
+unchanged; the scripts keep their names, command lines, log lines, manifests and exit codes, and drive
+the loop over the epochs. The memoryless runner's `run_one` was cut in two where its detection ends and
+its writes begin: its lines up to `run_epoch` are `recorded_epoch.detect_recorded_epoch`, which returns
+the values the writes and the record read (`RecordedEpoch`); the writes and the epoch's record stay in
+`run_one`. `memoryless_sequence/epoch.py` already held the detector's arrays-in run, so the recorded
+epoch's reads have a module of their own. Paths are under `src/continuum_swr_replay/analysis/` unless
+they start with `scripts/` or `tests/`. Branch `epoch-computations`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detection/run_memoryless_detection.py`: `NOT_ANALYZED`, `NOT_PENDING`, `find_epochs`, `_one_value` (moved) | `detection/memoryless_sequence/recorded_epoch.py` |
+| `scripts/detection/run_memoryless_detection.py`: `run_one`, its lines up to `run_epoch` (split) | `detection/memoryless_sequence/recorded_epoch.py`: `detect_recorded_epoch`, returning `RecordedEpoch` |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: `TestFindEpochs`, `touch` | `tests/analysis/detection/memoryless_sequence/test_recorded_epoch.py` |
+| `tests/scripts/detection/test_run_memoryless_detection.py`: `analyzed_keys` | `tests/support/_analyzed_epochs.py` |
