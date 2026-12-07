@@ -1548,7 +1548,7 @@ Our side of the comparison of the mPFC series' fits with mgcv, and the compariso
 
 Synthetic recording days for the mPFC series' tests and its check against mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets and cells ``rows.day_rows`` gives, made by hand, and Poisson spike counts drawn from planted terms.
 
-`day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
+`day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`, `planted_day`
 
 ### `src/continuum_swr_replay/analysis/replay_models/observed_cells.py`
 

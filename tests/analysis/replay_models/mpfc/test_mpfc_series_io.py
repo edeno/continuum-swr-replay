@@ -337,10 +337,8 @@ def test_the_response_calls_of_the_kernel_tables_are_one_table_in_their_order():
     """``responding_cells_of``: the summary's ``responding_cells`` and Figure
     7's response calls, each kernel table's calls in the order named."""
     from continuum_swr_replay.analysis.replay_models.mpfc import summaries as mss
-    from tests.analysis.replay_models.mpfc.test_mpfc_series_statistics import (
-        _cell,
-        _curves,
-    )
+    from tests.support._mpfc_summary_rows import cell_row as _cell
+    from tests.support._mpfc_summary_rows import curve_rows as _curves
 
     cells = [_cell("a", "d1", 0, 1.0), _cell("a", "d1", 1, 0.0)]
     tables = {

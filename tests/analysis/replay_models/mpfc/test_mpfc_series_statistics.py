@@ -22,80 +22,29 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
-
-GRID = np.array([-0.01, 0.0, 0.01])
-NOT_KEPT = sf.no_value(sf.FIT_NOT_KEPT, "no finite maximum")
-LEFT_OUT = sf.no_value(sf.TERM_LEFT_OUT, "k(E_swr): support")
-
-
-def _curves(
-    cells: list[dict], term: str = "k(E_swr)", model: str = "Q-kinds"
-) -> pd.DataFrame:
-    """A per-cell curve table in ``readings.kernel_curves``' columns: one
-    entry per cell with ``animal``, ``day``, ``cell``, and ``estimate`` (one
-    per grid point, or None for a cell without a value, then ``why``),
-    optionally ``se``, ``low``, ``high``."""
-    rows = []
-    for c in cells:
-        estimate = (
-            np.full(GRID.size, np.nan)
-            if c.get("estimate") is None
-            else np.asarray(c["estimate"], dtype=float)
-        )
-        se = np.asarray(c.get("se", np.full(GRID.size, 0.1)), dtype=float)
-        low = np.asarray(c.get("low", estimate - 2 * se), dtype=float)
-        high = np.asarray(c.get("high", estimate + 2 * se), dtype=float)
-        why = "" if c.get("estimate") is not None else c["why"]
-        for j, lag in enumerate(GRID):
-            rows.append(
-                {
-                    "animal": c["animal"],
-                    "session_date": c["day"],
-                    "epoch": "",
-                    "fit_by": "day",
-                    mr.CELL: c["cell"],
-                    "kind": mpfc_models.KIND,
-                    "model": model,
-                    "settings": "s0",
-                    "term": term,
-                    "event_set": "E_swr",
-                    "weight": "",
-                    "lag_s": lag,
-                    "estimate": estimate[j],
-                    "se": np.nan if why else se[j],
-                    "low": np.nan if why else low[j],
-                    "high": np.nan if why else high[j],
-                    "why_no_value": why,
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def _cell(animal, day, cell, level=None, why=NOT_KEPT, **kwargs) -> dict:
-    """A cell whose curve is ``level`` plus ten times the lag (None: no value)."""
-    estimate = None if level is None else level + 10 * GRID
-    return (
-        {"animal": animal, "day": day, "cell": cell, "estimate": estimate}
-        | ({"why": why} if level is None else {})
-        | kwargs
-    )
-
+from tests.support._mpfc_summary_rows import (
+    GRID,
+    LEFT_OUT,
+    NOT_KEPT,
+    cell_row,
+    curve_rows,
+)
 
 #: Animal a has two days of three and one cells (and a cell without a value
 #: on its first day); animal b one day of two cells.
 _HAND = [
-    _cell("a", "d1", 0, 1.0),
-    _cell("a", "d1", 1, 0.0),
-    _cell("a", "d1", 2, 2.0),
-    _cell("a", "d1", 3, None),
-    _cell("a", "d2", 0, 4.0),
-    _cell("b", "d1", 0, 0.0),
-    _cell("b", "d1", 1, 3.0),
+    cell_row("a", "d1", 0, 1.0),
+    cell_row("a", "d1", 1, 0.0),
+    cell_row("a", "d1", 2, 2.0),
+    cell_row("a", "d1", 3, None),
+    cell_row("a", "d2", 0, 4.0),
+    cell_row("b", "d1", 0, 0.0),
+    cell_row("b", "d1", 1, 3.0),
 ]
 
 
 def test_a_days_curve_is_the_mean_of_its_cells_and_an_animal_the_mean_of_its_days():
-    by_day = mss.cell_curves_by_day(_curves(_HAND))
+    by_day = mss.cell_curves_by_day(curve_rows(_HAND))
     at = by_day[by_day["lag_s"] == 0.0].set_index(["animal", "session_date"])
     assert at.loc[("a", "d1"), "estimate"] == pytest.approx(1.0)
     assert at.loc[("a", "d2"), "estimate"] == pytest.approx(4.0)
@@ -129,7 +78,7 @@ def test_a_days_curve_is_the_mean_of_its_cells_and_an_animal_the_mean_of_its_day
 
 
 def test_the_spread_over_days_is_of_the_day_means():
-    by_day = mss.cell_curves_by_day(_curves(_HAND))
+    by_day = mss.cell_curves_by_day(curve_rows(_HAND))
     spread = mss.spread_of_days(by_day)
     a = spread[(spread["animal"] == "a") & (spread["lag_s"] == 0.0)].iloc[0]
     assert a["n_days"] == 2
@@ -138,19 +87,19 @@ def test_the_spread_over_days_is_of_the_day_means():
 
 
 def test_a_day_with_no_cell_with_a_value_has_the_cells_reason_and_counts():
-    cells = [_cell("a", "d1", 0, None), _cell("a", "d1", 1, None, why=LEFT_OUT)]
-    by_day = mss.cell_curves_by_day(_curves(cells))
+    cells = [cell_row("a", "d1", 0, None), cell_row("a", "d1", 1, None, why=LEFT_OUT)]
+    by_day = mss.cell_curves_by_day(curve_rows(cells))
     assert by_day["estimate"].isna().all()
     assert (by_day["n_cells"] == 0).all()
     assert (by_day["n_cells_without_value"] == 2).all()
     assert sf.no_value_reason(by_day["why_no_value"].iloc[0]) == sf.VALUE_NOT_FINITE
     # one reason for every cell: the day has that reason
-    one = mss.cell_curves_by_day(_curves(cells[:1]))
+    one = mss.cell_curves_by_day(curve_rows(cells[:1]))
     assert sf.no_value_reason(one["why_no_value"].iloc[0]) == sf.FIT_NOT_KEPT
 
 
 def test_with_one_animal_the_bands_over_animals_are_nan_with_the_counts():
-    by_day = mss.cell_curves_by_day(_curves(_HAND[:5]))
+    by_day = mss.cell_curves_by_day(curve_rows(_HAND[:5]))
     over = mss.curves_over_animals(by_day, n_draws=100, seed=0)
     assert over["low"].isna().all() and over["high"].isna().all()
     assert (over["n_animals"] == 1).all()
@@ -164,16 +113,16 @@ def test_the_responding_share_splits_above_below_and_both():
     zero = np.zeros(GRID.size)
     cells = [
         # above zero at one lag
-        _cell("a", "d1", 0, 0.0, low=[-1, 0.1, -1], high=[1, 1, 1]),
+        cell_row("a", "d1", 0, 0.0, low=[-1, 0.1, -1], high=[1, 1, 1]),
         # below zero at one lag
-        _cell("a", "d1", 1, 0.0, low=[-1, -1, -1], high=[1, 1, -0.1]),
+        cell_row("a", "d1", 1, 0.0, low=[-1, -1, -1], high=[1, 1, -0.1]),
         # above at one lag and below at another: both
-        _cell("a", "d1", 2, 0.0, low=[0.1, -1, -1], high=[1, 1, -0.1]),
+        cell_row("a", "d1", 2, 0.0, low=[0.1, -1, -1], high=[1, 1, -0.1]),
         # the band holds zero everywhere
-        _cell("a", "d1", 3, 0.0, low=zero - 1, high=zero + 1),
-        _cell("a", "d1", 4, None),
+        cell_row("a", "d1", 3, 0.0, low=zero - 1, high=zero + 1),
+        cell_row("a", "d1", 4, None),
     ]
-    per_cell = mss.responding_cells(_curves(cells))
+    per_cell = mss.responding_cells(curve_rows(cells))
     call = per_cell.set_index(mr.CELL)["call"].to_dict()
     assert call == {0: "above", 1: "below", 2: "both", 3: "none", 4: ""}
     # the per-cell call is not named ``response``: the run's label column of
@@ -194,7 +143,7 @@ def test_the_responding_share_splits_above_below_and_both():
 def test_the_shares_over_animals_are_the_mean_of_the_animals_day_means():
     def responding(animal, day, cell, yes):
         low = [0.1, -1, -1] if yes else [-1, -1, -1]
-        return _cell(animal, day, cell, 0.0, low=low, high=[1, 1, 1])
+        return cell_row(animal, day, cell, 0.0, low=low, high=[1, 1, 1])
 
     cells = [
         responding("a", "d1", 0, True),
@@ -203,9 +152,9 @@ def test_the_shares_over_animals_are_the_mean_of_the_animals_day_means():
         responding("b", "d1", 0, False),
         responding("b", "d1", 1, False),
         responding("b", "d1", 2, True),
-        _cell("b", "d1", 3, None),
+        cell_row("b", "d1", 3, None),
     ]
-    shares = mss.responding_share_by_day(mss.responding_cells(_curves(cells)))
+    shares = mss.responding_share_by_day(mss.responding_cells(curve_rows(cells)))
     over = mss.values_over_animals(shares, n_draws=200, seed=1)
     row = over[over["estimand_id"] == "share_responding"].iloc[0]
     # a: (1/2 + 1) / 2; b: 1/3
@@ -226,13 +175,13 @@ def test_the_shares_over_animals_are_the_mean_of_the_animals_day_means():
 
 def test_the_sd_over_cells_and_its_floor_by_hand():
     cells = [
-        _cell("a", "d1", 0, 0.0, se=[0.1] * 3),
-        _cell("a", "d1", 1, 1.0, se=[0.2] * 3),
-        _cell("a", "d1", 2, 2.0, se=[0.2] * 3),
-        _cell("a", "d1", 3, None),
-        _cell("a", "d2", 0, 1.0),
+        cell_row("a", "d1", 0, 0.0, se=[0.1] * 3),
+        cell_row("a", "d1", 1, 1.0, se=[0.2] * 3),
+        cell_row("a", "d1", 2, 2.0, se=[0.2] * 3),
+        cell_row("a", "d1", 3, None),
+        cell_row("a", "d2", 0, 1.0),
     ]
-    sd = mss.cell_sd_by_day(_curves(cells))
+    sd = mss.cell_sd_by_day(curve_rows(cells))
     d1 = sd[(sd["session_date"] == "d1") & (sd["lag_s"] == 0.0)]
     d1 = d1.set_index("reading")["estimate"]
     assert d1["cell_sd"] == pytest.approx(1.0)
@@ -251,7 +200,7 @@ def test_the_sd_over_cells_is_about_its_floor_when_the_cells_are_alike(true_sd):
     truth = rng.normal(0.0, true_sd, n)
     se = rng.uniform(0.2, 0.4, n)
     cells = [
-        _cell(
+        cell_row(
             "a",
             "d1",
             i,
@@ -260,7 +209,7 @@ def test_the_sd_over_cells_is_about_its_floor_when_the_cells_are_alike(true_sd):
         )
         for i in range(n)
     ]
-    sd = mss.cell_sd_by_day(_curves(cells))
+    sd = mss.cell_sd_by_day(curve_rows(cells))
     at = sd[sd["lag_s"] == 0.0].set_index("reading")["estimate"]
     floor = at["cell_sd_noise_floor"]
     assert floor == pytest.approx(np.sqrt(np.mean(se**2)))
@@ -271,8 +220,10 @@ def test_the_sd_over_cells_is_about_its_floor_when_the_cells_are_alike(true_sd):
 
 
 def test_the_sd_over_animals_reads_each_reading_apart():
-    cells = [_cell(a, "d1", i, float(i), se=[0.1] * 3) for a in "ab" for i in range(3)]
-    sd = mss.cell_sd_by_day(_curves(cells))
+    cells = [
+        cell_row(a, "d1", i, float(i), se=[0.1] * 3) for a in "ab" for i in range(3)
+    ]
+    sd = mss.cell_sd_by_day(curve_rows(cells))
     over = mss.curves_over_animals(sd, n_draws=100, seed=0)
     at = over[over["lag_s"] == 0.0].set_index("reading")
     assert at.loc["cell_sd", "estimate"] == pytest.approx(1.0)
@@ -411,7 +362,7 @@ def test_the_simple_values_of_a_day_are_the_mean_of_its_cells():
 
 def test_a_reading_beside_the_same_reading_of_its_variants():
     tables = [
-        _curves([_cell("a", "d1", 0, level)], model=model)
+        curve_rows([cell_row("a", "d1", 0, level)], model=model)
         for model, level in [
             ("Q-kinds", 1.0),
             ("Q-kinds on B0", 3.0),
@@ -431,8 +382,8 @@ def test_a_reading_beside_the_same_reading_of_its_variants():
 
 
 def test_a_reading_of_one_model_only_stays_with_nan_beside_it():
-    a = _curves([_cell("a", "d1", 0, 1.0)], model="Q-kinds")
-    b = _curves([_cell("a", "d1", 1, 2.0)], model="Q-kinds on B0")
+    a = curve_rows([cell_row("a", "d1", 0, 1.0)], model="Q-kinds")
+    b = curve_rows([cell_row("a", "d1", 1, 2.0)], model="Q-kinds on B0")
     beside = mss.beside_variants(pd.concat([a, b], ignore_index=True), "Q-kinds")
     assert len(beside) == 2 * GRID.size
     assert beside["difference_Q-kinds on B0"].isna().all()
