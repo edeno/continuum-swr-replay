@@ -10,9 +10,11 @@ Its header names the fit's family (``fit.RATE_FAMILY``,
 back with the cohort rows it was made from: the family is the module's own
 object (readers test it by identity), read only when the code's definition of
 that family has the digest the header recorded, and each unit's design is
-built again with the stored constraints and checked against its record
-(``fit.rebuild_designs``, ``stored_designs.checked_designs``) before any
-reading.
+built again with the stored constraints and its terms checked against its
+record (``fit.rebuild_designs``, ``stored_designs.rebuilt_designs``) before
+any reading. :func:`load_checked_fit` checks each design fully
+(``stored_designs.checked_designs``): the reader of the checks and held-out
+stages and of the verify step, which build the matrix of the rows anyway.
 
 A cohort (the cohort stage's dict of one kind: ``cohort``, and for a rate
 kind ``rooms`` and ``durations``) is stored by :func:`save_cohort` and read by
@@ -45,6 +47,7 @@ from .models import SeriesModel
 __all__ = [
     "family_digest",
     "kind_cohort_from",
+    "load_checked_fit",
     "load_fit",
     "rate_fit_family",
     "read_cohort",
@@ -106,28 +109,8 @@ def save_fit(fit: rate_fit.VisitRateFit, path: Path) -> Path:
 _FAMILIES = {family.name: family for family in (rate_fit.RATE_FAMILY, ekm.KIND_FAMILY)}
 
 
-def load_fit(path: Path, cohort: Mapping) -> rate_fit.VisitRateFit:
-    """A fit stored by :func:`save_fit`, of a family of the rate series, with
-    each unit's design built again on ``cohort`` and checked (module
-    docstring); a day fit with its animal fit.
-
-    Parameters
-    ----------
-    path : Path
-        The fit's header file.
-    cohort : mapping of (animal, session_date, epoch) to CohortRows
-        The stored cohort rows of the fit's kind (:func:`read_cohort`'s
-        ``cohort``).
-
-    Raises
-    ------
-    ValueError
-        If the file is not a stored fit of ``series_io.FIT_FORMAT``, its
-        family is unknown or defined otherwise than in the code now
-        (:func:`family_digest`), or a part has changed since it was written.
-    RebuiltDesignMismatch
-        If a unit's design built again is not the fit's.
-    """
+def _load(path: Path, cohort: Mapping, full: bool) -> rate_fit.VisitRateFit:
+    """:func:`load_fit` (``full`` False) or :func:`load_checked_fit`."""
     header = store.fit_header(path)
     family = _FAMILIES.get(header.get("family"))
     if family is None:
@@ -147,19 +130,66 @@ def load_fit(path: Path, cohort: Mapping) -> rate_fit.VisitRateFit:
             family=family,
             fit=name,
         )
-        designs = sd.checked_designs(
-            rebuilt,
-            stored.records,
-            lik=family.likelihood,
-            response=family.response,
-            unit=UNIT,
-            fit=name,
-        )
+        if full:
+            designs = sd.checked_designs(
+                rebuilt,
+                stored.records,
+                lik=family.likelihood,
+                response=family.response,
+                unit=UNIT,
+                fit=name,
+            )
+        else:
+            designs = sd.rebuilt_designs(rebuilt, stored.records, fit=name)
         return rate_fit.VisitRateFit(
             spec, kind, settings, designs, stored.records, animal_fit, family
         )
 
     return store.load_fit(path, rate_fit_family(family), cohort, make)
+
+
+def load_fit(path: Path, cohort: Mapping) -> rate_fit.VisitRateFit:
+    """A fit stored by :func:`save_fit`, of a family of the rate series, as a
+    read takes it: each unit's design built again on ``cohort`` with the
+    stored constraints, its terms checked against its record
+    (``stored_designs.rebuilt_designs``: names, bases, standardizations, the
+    unit step's terms and constants; no matrix of the rows); a day fit with
+    its animal fit. The full check is :func:`load_checked_fit`.
+
+    Parameters
+    ----------
+    path : Path
+        The fit's header file.
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        The stored cohort rows of the fit's kind (:func:`read_cohort`'s
+        ``cohort``).
+
+    Raises
+    ------
+    ValueError
+        If the file is not a stored fit of ``series_io.FIT_FORMAT``, its
+        family is unknown or defined otherwise than in the code now
+        (:func:`family_digest`), or a part has changed since it was written.
+    RebuiltDesignMismatch
+        If a unit's rebuilt terms are not the fit's.
+    """
+    return _load(path, cohort, full=False)
+
+
+def load_checked_fit(path: Path, cohort: Mapping) -> rate_fit.VisitRateFit:
+    """As :func:`load_fit`, each unit's design fully checked
+    (``stored_designs.checked_designs``: also the support, the columns left
+    out and the column sums, on the matrix of the rows the fit kept): the
+    reader of the checks and held-out stages and of the verify step.
+
+    Raises
+    ------
+    ValueError
+        As :func:`load_fit`.
+    RebuiltDesignMismatch
+        If a unit's rebuilt design is not the fit's.
+    """
+    return _load(path, cohort, full=True)
 
 
 def save_cohort(

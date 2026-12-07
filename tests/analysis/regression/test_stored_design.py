@@ -30,6 +30,7 @@ from continuum_swr_replay.analysis.regression.sessions import (
 from continuum_swr_replay.analysis.regression.stored_design import (
     RebuiltDesignMismatch,
     check_rebuilt_design,
+    check_rebuilt_terms,
     column_sums_of,
     constraint_spans,
 )
@@ -503,3 +504,39 @@ def test_a_recomputed_constraint_of_another_span_is_a_warning(day_unit):
             unit.sessions,
             recomputed_constraints={"s(time_since_s)": other},
         )
+
+
+def test_the_terms_check_compares_what_needs_no_matrix(day_unit):
+    """``check_rebuilt_terms`` (a read): it passes the rebuilt design and
+    refuses another knot or another coefficient name; another support entry
+    or column sum, which need the matrix of the rows, it does not compare
+    (``check_rebuilt_design`` refuses them)."""
+    design, unit = day_unit
+    copied = check_rebuilt_terms(design, unit.record, unit.sessions, fit="the test fit")
+    assert list(copied.coef_names) == list(unit.record.coef_names)
+    basis = {k: dict(v) for k, v in unit.record.basis.items()}
+    basis["s(time_since_s)"]["knots"] = [*basis["s(time_since_s)"]["knots"][:-1], 99.0]
+    with _mismatch(r"basis 's\(time_since_s\)'"):
+        check_rebuilt_terms(
+            design,
+            dataclasses.replace(unit.record, basis=basis),
+            unit.sessions,
+            fit="the test fit",
+        )
+    names = [*unit.record.coef_names[:-1], "another"]
+    with _mismatch(r"coefficient \d+: stored 'another'"):
+        check_rebuilt_terms(
+            design,
+            dataclasses.replace(unit.record, coef_names=names),
+            unit.sessions,
+            fit="the test fit",
+        )
+    support = {k: dict(v) for k, v in unit.record.support.items()}
+    support["last_rewarded"]["n_low"] += 1
+    sums = dict(unit.record.column_sums)
+    first = next(iter(sums))
+    sums[first] = {**sums[first], "sum": sums[first]["sum"] + 1.0}
+    changed = dataclasses.replace(unit.record, support=support, column_sums=sums)
+    check_rebuilt_terms(design, changed, unit.sessions, fit="the test fit")
+    with _mismatch("support 'last_rewarded'"):
+        _check(design, changed, unit.sessions)

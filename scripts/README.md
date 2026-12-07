@@ -119,6 +119,7 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 `analysis/replay_models/mpfc/family.py`); `analysis/replay_models/families/`
 imports the three, so that every series script, which imports it, knows every family.
 - `launch_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
+- `verify_series_fits.py` — the verify step of a finished rate or content series run: every stored fit fully checked (`series_runner.verify_fits`: the support, the columns left out and the column sums, which a read does not compare), recorded per fit in `<run>/verified_fits.json`; exits with an error naming a fit that failed.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 Step 6: the rate series, fitted on the canonical tables; Figures 4 and 6 and Supplementary Figures S4 and S5 read its stored fits (`pinned_runs.RATE_SERIES_RUN`).

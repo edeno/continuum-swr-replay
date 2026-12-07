@@ -278,35 +278,81 @@ def _copy_fit(day: Path, to: Path) -> Path:
     return to / day.name
 
 
-def test_a_changed_support_entry_is_refused(rate_store, tmp_path):
+def _changed_support(record, fit):
+    term = next(iter(fit.records[0].support))
+    record["support"][term]["n_low"] += 1
+    return f"support '{term}'"
+
+
+def _changed_sum(record, fit):
+    name = next(iter(fit.records[0].column_sums))
+    record["column_sums"][name]["sum"] += 1.0
+    return f"column sum '{name}'"
+
+
+@pytest.mark.parametrize("change", [_changed_support, _changed_sum])
+def test_a_changed_support_or_column_sum_is_refused_by_the_full_check_only(
+    rate_store, tmp_path, change
+):
+    """The support and the column sums need the matrix of the rows: a read
+    (``load_fit``) does not compare them; the full check
+    (``load_checked_fit``) refuses a change, naming the fit, the unit and
+    the value."""
     cohort, _, _, fit, _, day = rate_store
     path = _copy_fit(day, tmp_path / "fits")
-    term = next(iter(fit.records[0].support))
-
-    def edit(record):
-        record["support"][term]["n_low"] += 1
-
-    _edit_record(path, edit)
-    with pytest.raises(
-        RebuiltDesignMismatch, match=re.escape(f"support '{term}'")
-    ) as raised:
-        rate_io.load_fit(path, cohort)
+    what = []
+    _edit_record(path, lambda record: what.append(change(record, fit)))
+    read = rate_io.load_fit(path, cohort)
+    assert read.records[0].support != fit.records[0].support or (
+        read.records[0].column_sums != fit.records[0].column_sums
+    )
+    with pytest.raises(RebuiltDesignMismatch, match=re.escape(what[0])) as raised:
+        rate_io.load_checked_fit(path, cohort)
     message = str(raised.value)
     assert message.startswith(f"{path}, unit {'/'.join(fit.records[0].unit_key)}")
     assert message.endswith(ADVICE)
 
 
-def test_a_changed_column_sum_is_refused(rate_store, tmp_path):
+def _changed_name(record, fit):
+    record["coef_names"][-1] = "another"
+    return "coefficient"
+
+
+def _changed_knot(record, fit):
+    curve = next(iter(fit.records[0].basis))
+    record["basis"][curve]["knots"][-1] += 1.0
+    return f"basis '{curve}'"
+
+
+@pytest.mark.parametrize("change", [_changed_name, _changed_knot])
+def test_a_changed_name_or_knot_is_refused_by_a_read(rate_store, tmp_path, change):
+    """The names and the bases need no matrix: a read refuses a change."""
     cohort, _, _, fit, _, day = rate_store
     path = _copy_fit(day, tmp_path / "fits")
-    name = next(iter(fit.records[0].column_sums))
+    what = []
 
     def edit(record):
-        record["column_sums"][name]["sum"] += 1.0
+        what.append(change(record, fit))
 
     _edit_record(path, edit)
-    with pytest.raises(RebuiltDesignMismatch, match=re.escape(f"column sum '{name}'")):
+    if what[0] == "coefficient":
+        # the names in the arrays must follow, else the store refuses first
+        import xarray as xr
+
+        arrays = sp.part_path(path, "arrays.nc")
+        with xr.open_dataset(arrays, engine="h5netcdf") as opened:
+            data = opened.load()
+        names = data["coef_name"].values.astype(object)
+        names[0, len(fit.records[0].coef_names) - 1] = "another"
+        data["coef_name"] = (("unit", "column"), names)
+        arrays.unlink()
+        data.to_netcdf(arrays, engine="h5netcdf")
+        header = json.loads(path.read_text())
+        header["parts"]["arrays"]["sha256"] = sha256_file(arrays)
+        path.write_text(json.dumps(header))
+    with pytest.raises(RebuiltDesignMismatch, match=re.escape(what[0])) as raised:
         rate_io.load_fit(path, cohort)
+    assert str(raised.value).endswith(ADVICE)
 
 
 def test_a_changed_part_file_is_refused(rate_store, tmp_path):

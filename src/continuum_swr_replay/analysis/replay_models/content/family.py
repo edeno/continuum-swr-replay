@@ -9,7 +9,8 @@ its own stages, which its scripts (``scripts/replay_models/content/``) run.
 - the fit (:func:`content_fit`) and how a fit and a cohort are stored
   (:func:`content_fit_family`, :func:`save_content_fit`,
   :func:`load_content_fit`: ``series_io`` with the family's header, each
-  unit's design built again and checked at reading;
+  unit's design built again and its terms checked at reading;
+  :func:`load_checked_content_fit`, the full check;
   :func:`save_content_cohort`, :func:`read_content_cohort`);
 - the ``rates`` stage (:func:`rates_piece`: the observed shares and the
   content-weighted rates on the rate design's bins, :func:`bins_source`,
@@ -235,12 +236,9 @@ def save_content_fit(fit: object, path: Path) -> Path:
     return series_io.save_fit(fit, path, content_fit_family())
 
 
-def load_content_fit(path: Path, cohort: Mapping) -> object:
-    """A stored content fit (``series_io.load_fit`` with its family), each
-    unit's design built again on ``cohort`` (the stored content rows of the
-    fit's kind) and checked against its record
-    (``fit.rebuild_designs``, ``stored_designs.checked_designs``); a day fit
-    with its animal fit."""
+def _load_content(path: Path, cohort: Mapping, full: bool) -> object:
+    """:func:`load_content_fit` (``full`` False) or
+    :func:`load_checked_content_fit`."""
     from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
     from continuum_swr_replay.analysis.replay_models.content import fit as cf
     from continuum_swr_replay.analysis.replay_models.content.models import (
@@ -257,19 +255,38 @@ def load_content_fit(path: Path, cohort: Mapping) -> object:
         rebuilt = cf.rebuild_designs(
             dict(cohort), spec=spec, settings=settings, records=stored.records, fit=name
         )
-        designs = sd.checked_designs(
-            rebuilt,
-            stored.records,
-            lik=GroupedSoftmax(),
-            response=cc.RESPONSE,
-            unit=cc.UNIT,
-            fit=name,
-        )
+        if full:
+            designs = sd.checked_designs(
+                rebuilt,
+                stored.records,
+                lik=GroupedSoftmax(),
+                response=cc.RESPONSE,
+                unit=cc.UNIT,
+                fit=name,
+            )
+        else:
+            designs = sd.rebuilt_designs(rebuilt, stored.records, fit=name)
         return cf.ContentSeriesFit(
             spec, kind, settings, designs, stored.records, animal_fit
         )
 
     return series_io.load_fit(path, content_fit_family(), cohort, make)
+
+
+def load_content_fit(path: Path, cohort: Mapping) -> object:
+    """A stored content fit (``series_io.load_fit`` with its family) as a
+    read takes it: each unit's design built again on ``cohort`` (the stored
+    content rows of the fit's kind), its terms checked against its record
+    (``fit.rebuild_designs``, ``stored_designs.rebuilt_designs``; no matrix
+    of the rows); a day fit with its animal fit."""
+    return _load_content(path, cohort, full=False)
+
+
+def load_checked_content_fit(path: Path, cohort: Mapping) -> object:
+    """As :func:`load_content_fit`, each unit's design fully checked
+    (``stored_designs.checked_designs``): the reader of the checks and
+    held-out stages and of the verify step."""
+    return _load_content(path, cohort, full=True)
 
 
 #: The fields of a content cohort stored as JSON (every one but its rows).
@@ -447,6 +464,7 @@ FAMILIES["content"] = Family(
     pins_model_terms=True,
     heldout=_content_heldout,
     load_fit=load_content_fit,
+    load_checked_fit=load_checked_content_fit,
     read_cohort=read_content_cohort,
     plan_script="fit_content_series.py",
     scripts=stage_scripts("content"),

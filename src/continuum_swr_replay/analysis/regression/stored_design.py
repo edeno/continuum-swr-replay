@@ -3,10 +3,17 @@
 A stored fit keeps its records, not its designs. A reader builds each unit's
 design again from the model, the settings and the cohort rows, with the
 curves' constraints read from the record (``design.build_design(...,
-stored_basis=record.basis)``), and runs :func:`check_rebuilt_design` before any
-reading. The check refuses a design that is not the one the fit was made
-with, in this order (``docs/design/2026-12-06-stored-fits-without-pickles.md``,
-"The check a reader runs"):
+stored_basis=record.basis)``), and checks it before any reading
+(``docs/design/2026-12-06-stored-fits-without-pickles.md``, "The check a
+reader runs"; the lead's decision of 2026-12-07, B: check where the matrix
+exists, not at every read). Two levels, one function each:
+
+- :func:`check_rebuilt_terms`, at a read: the comparisons that need no matrix
+  of the data's rows, the sessions in order and step 2 below, on the design
+  with its copies (``Design.for_sessions``).
+- :func:`check_rebuilt_design`, the full check, where the design's matrix is
+  built anyway (the checks and held-out stages, the verify step): steps 1 to
+  4, in this order.
 
 1. The fit's sessions, in order, then ``left_out`` and ``support``, found
    again on the rebuilt design without a fit (``sessions.replay_unit``),
@@ -57,6 +64,7 @@ __all__ = [
     "SPAN_ATOL",
     "RebuiltDesignMismatch",
     "check_rebuilt_design",
+    "check_rebuilt_terms",
     "column_sums_of",
     "constraint_spans",
 ]
@@ -154,6 +162,104 @@ def _standardization_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
     )
 
 
+def _terms_difference(rebuilt: Design, record: FitRecord) -> str | None:
+    """Step 2 (module docstring) on the design with its copies: the first
+    value that differs, described; None when none does."""
+    names = list(rebuilt.coef_names)
+    if names != list(record.coef_names):
+        first = next(
+            (
+                j
+                for j, (a, b) in enumerate(zip(record.coef_names, names, strict=False))
+                if a != b
+            ),
+            min(len(names), len(record.coef_names)),
+        )
+        stored = record.coef_names[first] if first < len(record.coef_names) else None
+        again = names[first] if first < len(names) else None
+        return (
+            f"coefficient {first}: stored {stored!r}, rebuilt {again!r} "
+            f"({len(record.coef_names)} stored, {len(names)} rebuilt)"
+        )
+    for name, stored_entries, rebuilt_entries, equal in (
+        ("basis", record.basis, rebuilt.basis_record(), _basis_equal),
+        (
+            "standardization",
+            record.standardization,
+            rebuilt.standardization_record(),
+            _standardization_equal,
+        ),
+    ):
+        difference = _first_key_difference(stored_entries, rebuilt_entries, equal)
+        if difference is not None:
+            return f"{name} {difference}"
+    return None
+
+
+def _refusal(fit: str, record: FitRecord, what: str) -> RebuiltDesignMismatch:
+    where = f"{fit}, unit {'/'.join(record.unit_key) or '(all)'}"
+    return RebuiltDesignMismatch(
+        f"{where}: the design rebuilt from the cohort rows is not the stored "
+        f"fit's: {what}; {_ADVICE}"
+    )
+
+
+def _sessions_difference(
+    sessions: Mapping[SessionKey, pd.DataFrame], record: FitRecord
+) -> str | None:
+    keys = [tuple(k) for k in sessions]
+    if keys != [tuple(k) for k in record.session_keys]:
+        return (
+            f"its sessions {['/'.join(k) for k in keys]} are not the fit's "
+            f"{['/'.join(k) for k in record.session_keys]}"
+        )
+    return None
+
+
+def check_rebuilt_terms(
+    design: Design,
+    record: FitRecord,
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    *,
+    fit: str,
+) -> Design:
+    """Refuse, at a read, a rebuilt design whose terms are not the stored
+    fit's: the sessions in order, the coefficient names in order, each
+    curve's basis exactly, each standardization (module docstring, step 2).
+    No matrix of the rows is built: the support, the columns left out and
+    the column sums are compared by :func:`check_rebuilt_design` only.
+
+    Parameters
+    ----------
+    design : Design
+        The unit's rebuilt design, as its builder gives it.
+    record : FitRecord
+    sessions : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The rows the unit's fit read, rebuilt, by session (their keys only
+        are read).
+    fit : str
+        The stored fit's name in a refusal.
+
+    Returns
+    -------
+    Design
+        The design with its copies (``design.for_sessions``).
+
+    Raises
+    ------
+    RebuiltDesignMismatch
+        As :func:`check_rebuilt_design`, at the first value that differs.
+    """
+    difference = _sessions_difference(sessions, record)
+    if difference is not None:
+        raise _refusal(fit, record, difference)
+    copied = design.for_sessions(record.session_keys)
+    difference = _terms_difference(copied, record)
+    if difference is not None:
+        raise _refusal(fit, record, difference)
+    return copied
+
+
 def check_rebuilt_design(
     design: Design,
     record: FitRecord,
@@ -204,18 +310,12 @@ def check_rebuilt_design(
     where = f"{fit}, unit {'/'.join(record.unit_key) or '(all)'}"
 
     def refuse(what: str) -> RebuiltDesignMismatch:
-        return RebuiltDesignMismatch(
-            f"{where}: the design rebuilt from the cohort rows is not the stored "
-            f"fit's: {what}; {_ADVICE}"
-        )
+        return _refusal(fit, record, what)
 
     # 1. the sessions, the columns left out and the support
-    keys = [tuple(k) for k in sessions]
-    if keys != [tuple(k) for k in record.session_keys]:
-        raise refuse(
-            f"its sessions {['/'.join(k) for k in keys]} are not the fit's "
-            f"{['/'.join(k) for k in record.session_keys]}"
-        )
+    difference = _sessions_difference(sessions, record)
+    if difference is not None:
+        raise refuse(difference)
     replay = replay_unit(
         design, sessions, lik, record, response=response, unit=unit, cache=cache
     )
@@ -227,34 +327,10 @@ def check_rebuilt_design(
         if difference is not None:
             raise refuse(f"{name} {difference}")
     # 2. the coefficient names, the bases and the standardizations
+    difference = _terms_difference(replay.design, record)
+    if difference is not None:
+        raise refuse(difference)
     names = list(replay.design.coef_names)
-    if names != list(record.coef_names):
-        first = next(
-            (
-                j
-                for j, (a, b) in enumerate(zip(record.coef_names, names, strict=False))
-                if a != b
-            ),
-            min(len(names), len(record.coef_names)),
-        )
-        stored = record.coef_names[first] if first < len(record.coef_names) else None
-        rebuilt = names[first] if first < len(names) else None
-        raise refuse(
-            f"coefficient {first}: stored {stored!r}, rebuilt {rebuilt!r} "
-            f"({len(record.coef_names)} stored, {len(names)} rebuilt)"
-        )
-    for name, stored, rebuilt, equal in (
-        ("basis", record.basis, replay.design.basis_record(), _basis_equal),
-        (
-            "standardization",
-            record.standardization,
-            replay.design.standardization_record(),
-            _standardization_equal,
-        ),
-    ):
-        difference = _first_key_difference(stored, rebuilt, equal)
-        if difference is not None:
-            raise refuse(f"{name} {difference}")
     # 3. the column sums on the rows the fit kept
     sums = column_sums_of(names, replay.X)
     exact = {

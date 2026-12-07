@@ -435,6 +435,7 @@ FAMILIES["rate"] = Family(
     plan_models=lambda: rate_models.ALL_MODELS,
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
+    load_checked_fit=rate_io.load_checked_fit,
     read_cohort=rate_io.read_cohort,
     scripts=stage_scripts("rate"),
     compared_models=lambda: rsc.RATE.compared_models(),

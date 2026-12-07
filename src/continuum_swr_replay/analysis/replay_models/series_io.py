@@ -684,7 +684,8 @@ def load_fit(
         As the fit was given them (the stored cohort's ``cohort``).
     make : callable
         ``(stored fit, cohort, animal fit or None) -> the fit``: builds each
-        unit's design again and checks it against its record
+        unit's design again and checks it against its record, at a read
+        (``stored_designs.rebuilt_designs``) or fully
         (``stored_designs.checked_designs``).
 
     Raises

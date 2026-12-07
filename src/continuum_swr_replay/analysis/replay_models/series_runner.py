@@ -263,11 +263,17 @@ class Family:
         run the shared harness (:func:`heldout_piece`,
         :func:`heldout_summary_piece`); None without one.
     load_fit : callable or None
-        (path, cohort) -> a stored fit of the ``fit`` stage, each unit's
-        design built again on ``cohort`` (the stored cohort's ``cohort``) and
-        checked (the rate and content series); the mPFC series' takes the
+        (path, cohort) -> a stored fit of the ``fit`` stage as a read takes
+        it, each unit's design built again on ``cohort`` (the stored cohort's
+        ``cohort``) and its terms checked, no matrix of the rows (the rate and
+        content series; the read stage); the mPFC series' takes the
         path alone, and its own stages read it. None: no shared stage reads
         a fit.
+    load_checked_fit : callable or None
+        (path, cohort) -> as ``load_fit``, each unit's design fully checked
+        (``stored_designs.checked_designs``: the support, the columns left
+        out and the column sums too): the checks and held-out stages read
+        with it, and :func:`verify_fits` (the rate and content series).
     read_cohort : callable or None
         path -> the stored cohort of a kind, as the cohort stage's dict
         (:func:`read_cohort`); None for a family whose stages read their own.
@@ -345,6 +351,7 @@ class Family:
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
     load_fit: Callable[..., object] | None = None
+    load_checked_fit: Callable[[Path, object], object] | None = None
     read_cohort: Callable[[Path], dict] | None = None
     plan_script: str = "fit_rate_series.py"
     pieces: Callable[[Plan, str, str], list[Piece]] | None = None
@@ -1383,8 +1390,10 @@ def heldout_full_fits(
     stored fit for a model the plan holds (its ``fit`` piece), else the fit
     of its full-fit piece of the stage (:func:`heldout_full_fit_pieces`);
     each source must be ok and unchanged (``require_source``), and each is
-    read with the piece's cohort rows (``cohort``, :attr:`Family.load_fit`)."""
-    load_fit = FAMILIES[plan.family].hook("load_fit")
+    read with the piece's cohort rows (``cohort``) and fully checked
+    (:attr:`Family.load_checked_fit`): the fold fits build the matrix of the
+    rows anyway."""
+    load_checked = FAMILIES[plan.family].hook("load_checked_fit")
     out = {}
     for name in models:
         if _plan_holds(plan, name):
@@ -1397,7 +1406,7 @@ def heldout_full_fits(
             source = Piece("heldout", piece.animal, piece.kind, name, "animal")
             path, source_tag = heldout_full_fit_path(run_dir, tag, source), tag
         require_source(run_dir, source, path, tag=source_tag)
-        out[name] = load_fit(path, cohort)
+        out[name] = load_checked(path, cohort)
     return out
 
 
@@ -1705,8 +1714,20 @@ def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
 
 
 def _stored_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
-    """A piece's stored fit (:attr:`Family.load_fit`) and the stored cohort
-    rows of its kind, each from a source piece that is ok and unchanged."""
+    """A piece's stored fit as a read takes it (:attr:`Family.load_fit`: its
+    designs' terms checked, no matrix of the rows) and the stored cohort rows
+    of its kind, each from a source piece that is ok and unchanged."""
+    return _fit_and_cohort(plan, piece, run_dir, "load_fit")
+
+
+def _checked_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
+    """As :func:`_stored_fit_and_cohort`, the fit fully checked
+    (:attr:`Family.load_checked_fit`), for a stage that builds the matrix of
+    the rows anyway (the checks)."""
+    return _fit_and_cohort(plan, piece, run_dir, "load_checked_fit")
+
+
+def _fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path, loader: str) -> tuple:
     fit_file = fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
     rows = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(
@@ -1714,7 +1735,7 @@ def _stored_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
     )
     require_source(run_dir, Piece("cohort", piece.animal), rows)
     cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
-    return FAMILIES[plan.family].hook("load_fit")(fit_file, cohort), cohort
+    return FAMILIES[plan.family].hook(loader)(fit_file, cohort), cohort
 
 
 def write_tables(
@@ -1836,7 +1857,7 @@ def checks_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     name of :attr:`Family.check_tables`, ``checks/<piece>/<table>.parquet``."""
     family = FAMILIES[plan.family]
     check, names = family.hook("checks"), family.hook("check_tables")()
-    checks = check(*_stored_fit_and_cohort(plan, piece, run_dir))
+    checks = check(*_checked_fit_and_cohort(plan, piece, run_dir))
     tables = {name: getattr(checks, name) for name in names}
     return write_tables(plan, piece, Path(run_dir) / "checks" / piece.name, tables)
 
@@ -1927,3 +1948,82 @@ def stage_main(
         options=options,
     )
     exit_on_failure(counts)
+
+
+# --- The verify step -------------------------------------------------------------------
+
+#: The record of :func:`verify_fits`, in the run folder.
+VERIFIED_FITS = "verified_fits.json"
+
+
+def stored_fit_files(run_dir: Path) -> list[Path]:
+    """Every stored fit of a run of the rate or content series, by its
+    header: ``fits/`` and each held-out settings' ``full_fits/``, sorted."""
+    run_dir = Path(run_dir)
+    return sorted(
+        [
+            *run_dir.glob(f"fits/*{FIT_HEADER}"),
+            *run_dir.glob(f"heldout/*/full_fits/*{FIT_HEADER}"),
+        ]
+    )
+
+
+def verify_fits(run_dir: Path, family: str | None = None) -> dict:
+    """Fully check every stored fit of a run (:attr:`Family.load_checked_fit`,
+    with the run's stored cohort of the fit's animal and kind) and record,
+    per fit, that it passed: the verify step of a finished run (the lead's
+    decision of 2026-12-07, B: a read checks only what needs no matrix of
+    the rows).
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run folder (or a trial folder in its layout).
+    family : str, optional
+        The family; the plan's (``run.json``) when None.
+
+    Returns
+    -------
+    dict
+        What :data:`VERIFIED_FITS` holds: ``family``, ``code``
+        (``code_state``), ``verified_at``, ``fits`` (each fit's path in the
+        run -> ``sha256`` of its header, ``passed``, ``error`` (empty when
+        passed) and ``seconds``), ``n_fits``, ``n_passed`` and
+        ``all_passed``.
+    """
+    run_dir = Path(run_dir)
+    family = family or read_plan(run_dir).family
+    hooks = FAMILIES[family]
+    load, read = hooks.hook("load_checked_fit"), hooks.hook("read_cohort")
+    cohorts: dict[tuple[str, str], object] = {}
+    fits = {}
+    for path in stored_fit_files(run_dir):
+        animal, kind = path.name.split("__")[:2]
+        clock = time.perf_counter()
+        error = ""
+        try:
+            if (animal, kind) not in cohorts:
+                cohorts.clear()  # one animal's cohorts kept at a time
+                cohorts[animal, kind] = read(cohort_path(run_dir, animal, kind))
+            load(path, cohorts[animal, kind]["cohort"])
+        except (ValueError, FileNotFoundError) as failed:
+            # RebuiltDesignMismatch is a ValueError
+            error = f"{type(failed).__name__}: {failed}"
+        fits[str(path.relative_to(run_dir))] = {
+            "sha256": sha256_file(path),
+            "passed": not error,
+            "error": error,
+            "seconds": time.perf_counter() - clock,
+        }
+    n_passed = sum(entry["passed"] for entry in fits.values())
+    record = {
+        "family": family,
+        "code": code_state(),
+        "verified_at": datetime.now(UTC).isoformat(),
+        "fits": fits,
+        "n_fits": len(fits),
+        "n_passed": n_passed,
+        "all_passed": n_passed == len(fits),
+    }
+    write_json(run_dir / VERIFIED_FITS, json_ready(record), indent=1)
+    return record
