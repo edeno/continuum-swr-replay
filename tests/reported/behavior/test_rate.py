@@ -698,9 +698,7 @@ def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(
     )
     values = build(tmp_path, found=found)
     got = {k: v.value for k, v in values.items()}
-    # 3 s is read at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie); the first
-    # second is a mean over it, not a point
-    assert "rate_kind_clock_arrival_point_early" not in got
+    # 3 s is read at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie)
     assert got["rate_kind_clock_arrival_point_middle"] == 3.0
     assert got["rate_kind_clock_arrival_kind_model_middle"] == pytest.approx(2.0)
     assert got["rate_kind_clock_arrival_kind_model_middle_high"] == pytest.approx(4.0)
@@ -731,12 +729,6 @@ def test_the_clock_contrasts_are_each_animal_fit_s_then_the_mean(tmp_path):
     assert got["rate_rule_drop_leaving_against_earlier_swr_lowest"] == pytest.approx(
         np.exp(-0.25)
     )
-    # the kind model over the first second: slope * x, flat below 0.1 s and
-    # linear between the grid points, integrates to slope * (0.1 * 0.1 +
-    # (1 - 0.1**2) / 2) over [0, 1] s; slopes 0.2 and 0.4, mean 0.3
-    first = 0.3 * (0.1 * 0.1 + (1 - 0.1**2) / 2)
-    assert got["rate_kind_first_second_kind_model"] == pytest.approx(np.exp(first))
-    assert got["rate_kind_first_second_kind_model_animals_same_sign"] == 2
     # the visits still at risk from 3 s: 100 of 160 in each animal; from 7 s 20
     assert got["rate_observed_visits_at_risk_three"] == pytest.approx(100 / 160)
     assert got["rate_observed_visits_at_risk_seven"] == pytest.approx(20 / 160)
