@@ -6,6 +6,7 @@ from __future__ import annotations
 import csv
 import dataclasses
 import json
+import os
 import re
 
 import numpy as np
@@ -766,6 +767,29 @@ def test_a_child_fit_depends_on_its_parents_fit_and_fails_naming_it(setup):
         "failure" in status["error"]
     )
     assert not msf.fit_path(run_dir, "a1", "20200101", child.model).exists()
+
+
+def test_a_cohort_made_under_other_visit_rules_is_not_fitted(setup):
+    """The fit stage refuses a cohort whose visit rules are not the code's
+    now, as the rate and content series' does
+    (``series_io.require_current_visit_rules``)."""
+    run_dir = _plan(models=("B0",))
+    _run(run_dir, fit_script, "cohort")
+    path = msf.cohort_path(run_dir, "a2", "20200102")
+    # another visit end of the same length, the file's size and time kept, so
+    # that the piece's own check of its source passes and the rules refuse
+    end = json.loads(path.read_text())["visit_rules"]["visit_end"]
+    stat = path.stat()
+    text = path.read_text()
+    assert text.count(f'"{end}"') == 1
+    path.write_text(text.replace(f'"{end}"', f'"{end[::-1]}"'))
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    with pytest.raises(SystemExit):
+        _run(run_dir, fit_script, "fit")
+    assert _status(run_dir, "fit", "a1__B0__20200101")["status"] == "ok"
+    refused = _status(run_dir, "fit", "a2__B0__20200102")
+    assert refused["status"] == "failed"
+    assert "visit rules" in refused["error"]
 
 
 def test_a_failed_day_stops_neither_the_other_day_nor_the_stage(setup, tmp_path):

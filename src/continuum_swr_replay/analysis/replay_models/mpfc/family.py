@@ -91,6 +91,7 @@ from ..series_io import (
     part_entry,
     read_netcdf,
     read_stored_header,
+    require_current_visit_rules,
     settings_entry,
     settings_from_entry,
     visit_rules_entry,
@@ -1213,6 +1214,9 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
         parent_path = fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
         sp.require_source(run_dir, source, parent_path)
     prepared = prepared_day(cohort)
+    # a run is not continued under other visit rules than its cohort's (the
+    # shared fit stage's rule)
+    require_current_visit_rules(prepared, cohort)
     if parent_path is not None:
         parent = mio.load_day_fit(parent_path, prepared)
     clock = time.perf_counter()

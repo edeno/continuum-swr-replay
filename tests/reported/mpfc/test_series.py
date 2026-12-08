@@ -258,6 +258,17 @@ def test_every_series_value_is_pending_as_a_draft(tmp_path):
     assert "has no provenance record" in values["series_units"].pending
 
 
+def test_a_run_without_a_stored_cohort_and_fit_is_pending_to_be_refitted(tmp_path):
+    """The run's own staleness (``series_run_reader.series_run_staleness``,
+    with the mPFC store's formats) enters every value's note: a run whose
+    folder holds no cohort or fit header records no visit rules."""
+    run = s.read_series_run(*write_runs(tmp_path))
+    assert run.run_note is not None
+    assert "stores no cohort or fit header" in run.run_note
+    for value in s.series_values(run):
+        assert run.run_note in value.pending
+
+
 def test_a_missing_or_partial_table_refuses(tmp_path):
     found = tables()
     del found[s.PEAK_TIMES]
