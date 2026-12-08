@@ -748,6 +748,27 @@ def test_equal_settings_have_one_id() -> None:
     assert len(ids) == len(others) + 1
 
 
+def test_the_settings_id_is_a_function_of_the_stored_settings_alone(monkeypatch):
+    """The analysis exclusions always enter the id as their resolved set:
+    two fits made with different sets, each the default of its day, have two
+    ids; a stored fit's id does not move when the code's default set does;
+    None and the default set it resolves to are one id, no exclusion
+    another."""
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_exclusions as ax,
+    )
+
+    old = rate_models.VisitRateSettings().resolved()
+    id_at_write = settings_id(old)
+    assert settings_id(rate_models.VisitRateSettings()) == id_at_write
+    assert settings_id(dataclasses.replace(old, analysis_exclusions=())) != id_at_write
+    monkeypatch.setattr(ax, "DEFAULT_ACTIVE_REASONS", ("camera_gap", "noise_n2"))
+    new = rate_models.VisitRateSettings().resolved()
+    assert new.analysis_exclusions != old.analysis_exclusions
+    assert settings_id(new) != id_at_write
+    assert settings_id(old) == id_at_write
+
+
 # --- The readings of every curve over animals and days -----------------------
 
 
