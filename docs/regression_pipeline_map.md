@@ -1734,7 +1734,7 @@ The form both behavior model series share: the rate series (``rate.models``) and
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `write_netcdf`, `read_netcdf`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `write_netcdf`, `read_netcdf`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 
@@ -1746,13 +1746,13 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `visit_rules_staleness`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `visit_rules_staleness`, `stored_fit_files`, `verified_fits_staleness`, `series_run_staleness`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 
 The runner of the model series (rate, content and mPFC): the plan of a run, the families, and the stages every family shares.
 
-`Response`, `require_response_allowed`, `models_of`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `Plan`, `plan_settings`, `run_folder`, `write_plan`, `read_plan`, `require_code`, `pieces`, `summarize_checks`, `write_parquet`, `input_hashes`, `check_inputs`, `provenance`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`, `stored_fit_files`, `verify_fits`
+`Response`, `require_response_allowed`, `models_of`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `Plan`, `plan_settings`, `run_folder`, `write_plan`, `read_plan`, `require_code`, `pieces`, `summarize_checks`, `write_parquet`, `input_hashes`, `check_inputs`, `provenance`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`, `verify_fits`
 
 ### `src/continuum_swr_replay/analysis/replay_models/stored_designs.py`
 
@@ -1764,7 +1764,7 @@ The designs of a stored fit of the rate or content series, built again and check
 
 The cohort step of the model series: one session's rows of one kind, the in-visit bins of the visit time-bin design, from the session's tables.
 
-`lag_lists`, `history_columns`, `CohortRows`, `cohort_rows_tables`, `cohort_rows_from_tables`, `bins_and_events`, `cohort_rows`, `not_at_risk_starts`
+`lag_lists`, `history_columns`, `CohortRows`, `cohort_rows_tables`, `cohort_rows_from_tables`, `bins_and_events`, `cohort_rows`, `not_at_risk_starts`, `run_excluded_time`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 
