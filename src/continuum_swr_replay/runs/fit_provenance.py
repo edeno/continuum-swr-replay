@@ -143,9 +143,11 @@ def _resolve_input(path: str | Path) -> Path:
     """Return the file a fit read for input `path`.
 
     A ``.pkl`` input is a pickled fitted bundle an aggregate-only run read
-    (the mPFC series' and the retired families' fits are pickles), hashed as
-    it is; any other input is a table, hashed
-    at its parquet file (``tables.io.resolved_table_path``).
+    (the retired families' fits, and the pinned draft runs of the series,
+    which store theirs as pickles; the series' fits are stored without
+    pickles now, ``replay_models.series_io``, ``mpfc.io``), hashed as it is;
+    any other input is a table, hashed at its parquet file
+    (``tables.io.resolved_table_path``).
 
     Raises
     ------
