@@ -50,7 +50,7 @@ Quality metrics for hippocampal decoding analysis.
 
 The run of analysis-only intervals: the visit, tracking and noise rules on every analyzed epoch.
 
-`clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `setting_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `read_lost_stretches`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
+`clip_to_span`, `camera_gap_rows`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -116,7 +116,7 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `window_carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -146,7 +146,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `table_exclusions_run_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `stamp_table_rules`, `table_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -182,7 +182,7 @@ No-Spike periods: when the decoder holds the No-Spike state.
 
 An analysis-only noise rule: same-size marks on many tetrodes (N2).
 
-`noise_rule_constants`, `window_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
+`noise_rule_constants`, `n2_tetrodes_needed`, `same_size_mark_blocks`
 
 ### `src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py`
 
@@ -195,6 +195,12 @@ The non-local event rule and the SWR-overlap classification of those events.
 The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 `SwrSourceError`, `swr_inventory_dir`, `artifact_intervals_dir`, `swr_source_name`, `require_one_swr_source`, `swr_epoch_id`, `swr_inventory_paths`, `inventory_manifest`, `swr_epoch_id_of_session`, `event_epoch_ids`, `event_table_epochs`, `swr_source_files`, `swr_inventory_record`, `ripple_power_inputs`, `read_observed`, `artifact_intervals`, `EpochSource`, `epoch_source`, `read_swr_inventory`, `classify`, `swr_events`
+
+### `src/continuum_swr_replay/analysis/event_definition/visit_rule_inputs.py`
+
+What the visit rules read on a recorded epoch: its visits and poke bouts, the decode frame's head position, and the camera's lost stretches.
+
+`present_visits`, `setting_visits`, `EpochPosition`, `read_epoch_position`, `tracking_frames`, `read_lost_stretches`
 
 ### `src/continuum_swr_replay/analysis/event_definition/visit_rules.py`
 
@@ -1356,7 +1362,7 @@ The skeleton the per-epoch counts runners share.
 
 The analysis-exclusion labels of the event, event x arm, event x patch and stop tables (``event_definition.analysis_exclusions``).
 
-`exclusion_label_columns`, `attach_exclusion_labels`, `require_exclusion_labels`
+`exclusion_label_columns`, `attach_exclusion_labels`
 
 ### `src/continuum_swr_replay/analysis/event_tables/table_runner.py`
 
