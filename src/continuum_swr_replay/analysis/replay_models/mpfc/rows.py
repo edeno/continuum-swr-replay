@@ -151,6 +151,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import declared_tests as dt
 from .. import series_form as sf
 from .. import visit_covariates as vc
+from ..visit_cohort import AFTER_VISIT_TIME_CAP, IN_ANALYSIS_EXCLUSION
 
 __all__ = [
     "ARTIFACT_DROP_COLUMNS",
@@ -160,6 +161,7 @@ __all__ = [
     "EpochInputs",
     "KERNEL_HALF_WIDTH_S",
     "LEAD_IN_COLUMNS",
+    "LEFT_OUT_AS_DROPPED",
     "LEFT_OUT_REASONS",
     "OWN_HISTORY_REACH_S",
     "day_cells",
@@ -710,6 +712,16 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return out
 
 
+#: The reasons (``visit_cohort.not_at_risk_starts``'s names) for which an
+#: event left out of every set is treated as an event the analyzed-time rule
+#: dropped (the lead's decision of 2026-12-08): it is in the day's
+#: ``dropped_windows`` with its reason, the rows in its kernel's reach are
+#: counted (:func:`dropped_reach`), and no control window overlaps it. The
+#: events of an active analysis exclusion (``content_cohort.NOT_IN_HISTORY_REASONS``)
+#: and those that start after the cap. An event left out only for starting
+#: with no at-risk time before it (the rate design's other reasons) is not.
+LEFT_OUT_AS_DROPPED: tuple[str, ...] = (IN_ANALYSIS_EXCLUSION, AFTER_VISIT_TIME_CAP)
+
 #: The decode-frame cohorts whose dropped events the series counts and keeps
 #: its control windows clear of: non-local events and SWRs.
 ARTIFACT_DROP_COLUMNS = ("non_local_event", "SWR_event")
@@ -728,14 +740,17 @@ def artifact_dropped_events(drops: pd.DataFrame) -> pd.DataFrame:
     pandas.DataFrame
         ``start_time`` and ``end_time`` (seconds) of every non-local event or
         SWR dropped for excluded time (``artifact``, ``near_artifact``) or for
-        overlapping such an event (``overlaps_dropped_event``), sorted by start.
+        overlapping such an event (``overlaps_dropped_event``), and ``reason``
+        (that drop reason), sorted by start.
     """
     reasons = {*EXCLUDED_TIME_REASONS, DropReason.OVERLAPS_DROPPED_EVENT.value}
     selected = drops["event_col"].isin(ARTIFACT_DROP_COLUMNS) & drops[
         "drop_reason"
     ].isin(reasons)
     return (
-        drops.loc[selected, ["start_time", "end_time"]]
+        drops.loc[selected, ["start_time", "end_time", "drop_reason"]]
+        .rename(columns={"drop_reason": "reason"})
+        .astype({"reason": object})
         .sort_values("start_time")
         .reset_index(drop=True)
     )
@@ -746,10 +761,12 @@ def dropped_reach(
     dropped_windows: pd.DataFrame,
     half_width_s: float = KERNEL_HALF_WIDTH_S,
 ) -> dict[str, dict]:
-    """The dropped events whose kernel window covers rows, per epoch.
+    """The dropped events whose kernel window covers rows, per epoch, in all
+    and by reason.
 
-    A dropped event (:func:`artifact_dropped_events`) is in no event set, so a
-    model treats the rows near it as free of events. Its kernel window is
+    A dropped event (:func:`artifact_dropped_events`, or an event left out
+    for the cap or an active analysis exclusion, :data:`LEFT_OUT_AS_DROPPED`)
+    is in no event set, so a model treats the rows near it as free of events. Its kernel window is
     ``(start - half_width_s, max(end + one sample, start + half_width_s))``,
     open at both ends (the kernel's reach: a row is in it when its center lies
     strictly inside, ``design.kernel_pairs``), extended to the time the event
@@ -761,7 +778,8 @@ def dropped_reach(
     rows : pd.DataFrame
         The day's rows: the session columns, ``bin_start_s``, ``bin_end_s``.
     dropped_windows : pd.DataFrame
-        The session columns, ``start_time`` and ``end_time`` (s).
+        The session columns, ``start_time``, ``end_time`` (s) and ``reason``
+        (``DayRows.dropped_windows``).
     half_width_s : float
 
     Returns
@@ -770,25 +788,28 @@ def dropped_reach(
         ``"animal/session_date/epoch"`` of each epoch of the rows ->
         ``n_dropped`` (its dropped events), ``n_dropped_reaching_rows`` (those
         whose window covers at least one row), ``n_rows_in_reach`` (the rows
-        inside at least one window, each counted once) and
-        ``seconds_in_reach`` (their seconds).
+        inside at least one window, each counted once), ``seconds_in_reach``
+        (their seconds) and ``by_reason`` (each reason of the epoch's dropped
+        events -> the same four counts over its events only).
     """
+    require_columns(
+        dropped_windows, ["start_time", "end_time", "reason"], "the dropped windows"
+    )
     sessions, codes = epoch_codes(rows)
     center = row_centers(rows)
     seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
     epoch = event_epochs(dropped_windows, sessions)
+    reason = dropped_windows["reason"].astype(str).to_numpy()
     start = dropped_windows["start_time"].to_numpy(dtype=float)
     lo = start - half_width_s
     hi = np.maximum(
         dropped_windows["end_time"].to_numpy(dtype=float) + DECODE_SAMPLE_S,
         start + half_width_s,
     )
-    out = {}
-    for k, key in enumerate(sessions):
-        mine = np.flatnonzero(codes == k)
+
+    def reach(mine: NDArray, events: NDArray) -> dict:
         t = center[mine]
         order = np.argsort(t, kind="stable")
-        events = epoch == k
         first = np.searchsorted(t[order], lo[events], side="right")
         last = np.searchsorted(t[order], hi[events], side="left")
         cover = np.zeros(t.size + 1, dtype=np.int64)
@@ -796,11 +817,23 @@ def dropped_reach(
         np.add.at(cover, last, -1)
         inside = np.zeros(t.size, dtype=bool)
         inside[order] = np.cumsum(cover[:-1]) > 0
-        out["/".join(key)] = {
+        return {
             "n_dropped": int(events.sum()),
             "n_dropped_reaching_rows": int(np.sum(last > first)),
             "n_rows_in_reach": int(inside.sum()),
             "seconds_in_reach": float(seconds[mine[inside]].sum()),
+        }
+
+    out = {}
+    for k, key in enumerate(sessions):
+        mine = np.flatnonzero(codes == k)
+        events = epoch == k
+        out["/".join(key)] = {
+            **reach(mine, events),
+            "by_reason": {
+                r: reach(mine, events & (reason == r))
+                for r in sorted(set(reason[events]))
+            },
         }
     return out
 
@@ -870,8 +903,9 @@ def lfp_event_sets(
     *,
     exclusions: ActiveExclusions,
     visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
-) -> tuple[dict[str, pd.DataFrame], dict[str, int]]:
-    """``E_lfp`` and ``E_lfp_only`` of one epoch.
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame, dict[str, int]]:
+    """``E_lfp`` and ``E_lfp_only`` of one epoch, and the SWRs left out for
+    an active exclusion or the cap.
 
     No SWR is left out for having no at-risk time before it: that rule is the
     exposure of the non-local event rate, not a rule of the SWR set.
@@ -887,8 +921,12 @@ def lfp_event_sets(
         Every non-local event of the epoch (the event table's, in a cohort or
         not): ``start_time``, ``end_time``.
     dropped_windows : pd.DataFrame
-        The windows the analyzed-time rule dropped (``start_time``,
-        ``end_time``; :func:`artifact_dropped_events`).
+        The epoch's dropped windows (``start_time``, ``end_time``, ``reason``:
+        :func:`artifact_dropped_events` and the non-local events left out for
+        the cap or an active exclusion, ``family.epoch_nonlocal_rows``); an
+        SWR that overlaps one of the analyzed-time rule's and no non-local
+        event has an unknown class (a left-out non-local event is among
+        ``non_local_events``, so it gives no unknown).
     port_experiences : pd.DataFrame
         The epoch's port experiences.
     exclusions : ActiveExclusions
@@ -913,6 +951,11 @@ def lfp_event_sets(
         ``event_id``, as the matched windows' draws are; nothing joins them on
         ``event_id`` alone), ``event_start_s``, ``event_end_s`` and
         ``well_visit_id``, in start order.
+    left_out : pd.DataFrame
+        The SWRs that start inside a visit and are not in ``E_lfp`` for an
+        active exclusion or the cap, as dropped windows (``start_time``,
+        ``end_time``, ``reason``: :data:`LEFT_OUT_AS_DROPPED`; the lead's
+        decision of 2026-12-08), in start order.
     counts : dict
         ``n_swr``, ``n_swr_start_outside_visit``,
         ``n_swr_overlaps_analysis_exclusion`` (starts inside a visit, its
@@ -971,7 +1014,20 @@ def lfp_event_sets(
         "n_lfp": int(len(lfp)),
         **only_counts,
     }
-    return {"E_lfp": named(lfp), "E_lfp_only": named(only)}, counts
+    excluded = (in_any_visit >= 0) & ~not_excluded
+    capped = not_excluded & ~keep
+    left_out = pd.DataFrame(
+        {
+            "start_time": starts,
+            "end_time": ends,
+            "reason": np.where(excluded, IN_ANALYSIS_EXCLUSION, AFTER_VISIT_TIME_CAP),
+        }
+    ).loc[excluded | capped]
+    return (
+        {"E_lfp": named(lfp), "E_lfp_only": named(only)},
+        left_out.astype({"reason": object}).reset_index(drop=True),
+        counts,
+    )
 
 
 def swr_at_lfp_start(
@@ -1142,10 +1198,15 @@ class DayRows:
         Session key -> the events of each set and :func:`lfp_event_sets`'
         counts.
     dropped_windows : pd.DataFrame or None
-        The windows the analyzed-time rule dropped (:func:`artifact_dropped_events`)
-        of every epoch: the session columns, ``start_time`` and ``end_time``.
-        Those events are in no event set. None when not recorded (a day made
-        by hand, or stored before the field).
+        The windows of the events in no event set that the day treats as
+        dropped, of every epoch: those the analyzed-time rule dropped
+        (:func:`artifact_dropped_events`), the non-local events left out for
+        the cap or an active analysis exclusion, and the SWRs
+        :func:`lfp_event_sets` leaves out for either
+        (:data:`LEFT_OUT_AS_DROPPED`): the session columns, ``start_time``,
+        ``end_time`` and ``reason``. None when not recorded (a day made by
+        hand, or stored before the field; a day stored before the reasons has
+        no ``reason``).
     """
 
     cells: pd.DataFrame
@@ -1237,7 +1298,7 @@ def day_rows(
     sessions = [tuple(e.session) for e in epochs]
     if len(set(sessions)) != len(sessions):
         raise ValueError("an epoch is given twice")
-    all_rows, left_out, event_counts = [], {}, {}
+    all_rows, left_out, event_counts, dropped = [], {}, {}, []
     sets: dict[str, list[pd.DataFrame]] = {name: [] for name in EVENT_SETS}
     for epoch in epochs:
         key = tuple(epoch.session)
@@ -1269,7 +1330,7 @@ def day_rows(
             epoch.time,
             rows["bin"].to_numpy(),
         )
-        lfp_sets, counts = lfp_event_sets(
+        lfp_sets, lfp_left_out, counts = lfp_event_sets(
             epoch.swr_intervals,
             epoch.non_local_events,
             epoch.dropped_windows,
@@ -1284,6 +1345,18 @@ def day_rows(
         }
         for name, frame in {**nonlocal_sets, **lfp_sets}.items():
             sets[name].append(frame)
+        # the epoch's dropped windows, then the SWRs E_lfp left out for an
+        # active exclusion or the cap
+        require_columns(
+            epoch.dropped_windows,
+            ["start_time", "end_time", "reason"],
+            f"the dropped windows of {'/'.join(key)}",
+        )
+        dropped.extend(
+            {**session, **w}
+            for frame in (epoch.dropped_windows, lfp_left_out)
+            for w in frame[["start_time", "end_time", "reason"]].to_dict("records")
+        )
         event_counts[key] = {
             **{f"n_{name}": int(len(frame)) for name, frame in nonlocal_sets.items()},
             **counts,
@@ -1339,13 +1412,6 @@ def day_rows(
         left_out=left_out,
         event_counts=event_counts,
         dropped_windows=pd.DataFrame(
-            [
-                {**dict(zip(SESSION_COLUMNS, e.session, strict=True)), **w}
-                for e in epochs
-                for w in e.dropped_windows[["start_time", "end_time"]].to_dict(
-                    "records"
-                )
-            ],
-            columns=[*SESSION_COLUMNS, "start_time", "end_time"],
+            dropped, columns=[*SESSION_COLUMNS, "start_time", "end_time", "reason"]
         ),
     )

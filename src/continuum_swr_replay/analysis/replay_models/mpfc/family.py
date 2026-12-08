@@ -603,6 +603,104 @@ def _tables(cache: dict) -> dict:
     return cache
 
 
+def epoch_nonlocal_rows(
+    cohort,
+    stops: pd.DataFrame,
+    events: pd.DataFrame,
+    experiences: pd.DataFrame,
+    key: tuple[str, str, str],
+    *,
+    excluded_intervals: pd.DataFrame,
+    settings: sf.VisitRateSettings,
+    artifact_dropped: pd.DataFrame,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """One epoch's content rows of both kinds less the events the rate design
+    does not count, and the windows of the events in no event set.
+
+    Parameters
+    ----------
+    cohort : content_cohort.ContentCohort
+        The epoch's content rows (``content_cohort.content_rows``).
+    stops, events : pd.DataFrame
+        The epoch's stops and events (the stop and event tables' rows).
+    experiences : pd.DataFrame
+        The epoch's port experiences.
+    key : (animal, session_date, epoch)
+    excluded_intervals : pd.DataFrame
+        The epoch's excluded time.
+    settings : VisitRateSettings
+        The run's settings (the cap, the analysis exclusions).
+    artifact_dropped : pd.DataFrame
+        The windows the analyzed-time rule dropped
+        (``rows.artifact_dropped_events``).
+
+    Returns
+    -------
+    content_rows : pd.DataFrame
+        Both kinds' rows less the events listed by
+        ``visit_cohort.not_at_risk_starts`` with the run's cap and analysis
+        exclusions (``content_cohort.leave_out_not_at_risk``).
+    dropped_windows : pd.DataFrame
+        ``artifact_dropped`` (``start_time``, ``end_time``, ``reason``) and,
+        after it, the events left out for a reason of
+        ``rows.LEFT_OUT_AS_DROPPED`` (an active analysis exclusion, the cap),
+        each with its start, its end (its last sample) and that reason, in
+        start order (the lead's decision of 2026-12-08: such an event is
+        treated as an event the analyzed-time rule dropped). An event left out
+        only for starting with no at-risk time is not among them.
+    """
+    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+    from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+
+    kept, left = [], []
+    for kind in ("SWR", "No SWR"):
+        starts = vc.not_at_risk_starts(
+            stops,
+            events,
+            experiences,
+            kind=kind,
+            excluded_intervals=excluded_intervals,
+            visit_time_cap_s=settings.visit_time_cap_s,
+            active_exclusions=settings.analysis_exclusions,
+        )
+        rows = cohort.kind_rows(kind)
+        # the reasons of rows.LEFT_OUT_AS_DROPPED one at a time, to know each
+        # event's, then every other reason
+        for reason in mr.LEFT_OUT_AS_DROPPED:
+            before = rows
+            rows, _ = cc.leave_out_not_at_risk(
+                rows, {key: starts}, lambda r, reason=reason: r == reason
+            )
+            if key in before:
+                gone = before[key].loc[
+                    ~before[key]["event_id"].isin(rows[key]["event_id"])
+                ]
+                left.append(
+                    gone.groupby("event_id", sort=False)[
+                        ["event_start_s", "event_end_s"]
+                    ]
+                    .first()
+                    .assign(reason=reason)
+                )
+        rows, _ = cc.leave_out_not_at_risk(
+            rows, {key: starts}, lambda r: r not in mr.LEFT_OUT_AS_DROPPED
+        )
+        if key in rows:
+            kept.append(rows[key])
+    columns = ["start_time", "end_time", "reason"]
+    left_out = (
+        pd.concat(left)
+        .rename(columns={"event_start_s": "start_time", "event_end_s": "end_time"})
+        .sort_values("start_time", kind="stable")[columns]
+        if left
+        else pd.DataFrame(columns=columns)
+    )
+    dropped = pd.concat(
+        [artifact_dropped[columns], left_out], ignore_index=True
+    ).astype({"start_time": float, "end_time": float, "reason": object})
+    return pd.concat(kept, ignore_index=True), dropped
+
+
 def real_day_rows(
     keys: Sequence[tuple],
     settings: sf.VisitRateSettings,
@@ -706,27 +804,24 @@ def real_day_rows(
             visits,
             reference_log_duration=loaded["reference"],
         )
-        kept = []
-        for kind in ("SWR", "No SWR"):
-            starts = vc.not_at_risk_starts(
-                stops,
-                events,
-                experiences,
-                kind=kind,
-                excluded_intervals=excluded,
-                visit_time_cap_s=settings.visit_time_cap_s,
-                active_exclusions=settings.analysis_exclusions,
-            )
-            rows, _ = cc.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
-            if key in rows:
-                kept.append(rows[key])
         raw = pd.read_pickle(
             decode_paths(
                 format_epoch_identifier(nwb, key[2], "HPC"), processed_data_dir()
             ).data_over_time
         )
         frame = analyzed_time.with_swr_source(raw)
-        dropped = mr.artifact_dropped_events(analyzed_time.artifact_event_drops(raw))
+        content, dropped = epoch_nonlocal_rows(
+            cohort,
+            stops,
+            events,
+            experiences,
+            key,
+            excluded_intervals=excluded,
+            settings=settings,
+            artifact_dropped=mr.artifact_dropped_events(
+                analyzed_time.artifact_event_drops(raw)
+            ),
+        )
         del raw
         epochs.append(
             mr.EpochInputs(
@@ -737,7 +832,7 @@ def real_day_rows(
                 excluded_intervals=excluded[["start_time", "end_time"]],
                 visits=visits,
                 visit_bins=bins,
-                content_rows=pd.concat(kept, ignore_index=True),
+                content_rows=content,
                 swr_intervals=analyzed_time.swr_intervals(frame),
                 non_local_events=events.rename(
                     columns={"event_start_s": "start_time", "event_end_s": "end_time"}

@@ -350,7 +350,7 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
     )
     non_local = pd.DataFrame({"start_time": [1.25, 2.55], "end_time": [1.4, 2.7]})
     dropped = pd.DataFrame({"start_time": [3.25], "end_time": [3.35]})
-    sets, counts = mr.lfp_event_sets(
+    sets, _, counts = mr.lfp_event_sets(
         swrs, non_local, dropped, pe, exclusions=NO_EXCLUSIONS
     )
     # 1 starts before the first poke-in, 5 between the visits; 4 starts
@@ -399,7 +399,11 @@ def _epoch(key, pe, time, speed, excluded, content, swrs, visit_bins):
             {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
         ),
         dropped_windows=pd.DataFrame(
-            {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
+            {
+                "start_time": pd.Series(dtype=float),
+                "end_time": pd.Series(dtype=float),
+                "reason": pd.Series(dtype=object),
+            }
         ),
         exclusions=NO_EXCLUSIONS,
     )
@@ -674,20 +678,29 @@ def test_the_dropped_events_are_the_non_local_events_and_swrs():
 
     dropped = mr.artifact_dropped_events(drops)
 
-    np.testing.assert_allclose(dropped.to_numpy(), [[0.5, 0.6], [4.0, 4.1], [5.0, 5.1]])
+    np.testing.assert_allclose(
+        dropped[["start_time", "end_time"]].to_numpy(),
+        [[0.5, 0.6], [4.0, 4.1], [5.0, 5.1]],
+    )
+    # each with its drop reason (the dropped windows' reason)
+    assert dropped["reason"].tolist() == [
+        "artifact",
+        "overlaps_dropped_event",
+        "near_artifact",
+    ]
 
 
 # --- the dropped events that reach the rows ------------------------------------------
 
 
-def _dropped(*windows) -> pd.DataFrame:
+def _dropped(*windows, reason="artifact") -> pd.DataFrame:
     return pd.DataFrame(
         [
             dict(zip(("animal", "session_date", "epoch"), key, strict=True))
-            | {"start_time": start, "end_time": end}
+            | {"start_time": start, "end_time": end, "reason": reason}
             for key, start, end in windows
         ],
-        columns=["animal", "session_date", "epoch", "start_time", "end_time"],
+        columns=["animal", "session_date", "epoch", "start_time", "end_time", "reason"],
     )
 
 
@@ -717,6 +730,11 @@ def test_a_dropped_event_next_to_rows_is_counted_and_one_far_from_any_is_not():
         "n_dropped_reaching_rows": 0,
         "n_rows_in_reach": 0,
         "seconds_in_reach": 0.0,
+        "by_reason": {},
+    }
+    # by reason: the one reason of the epoch's two events, the same counts
+    assert first["by_reason"] == {
+        "artifact": {k: v for k, v in first.items() if k != "by_reason"}
     }
 
 
@@ -748,7 +766,10 @@ def test_the_day_keeps_each_epochs_dropped_windows_with_its_session():
         KEY, _experiences(), time, speed, excluded, content, swrs, _visit_bins()
     )
     epoch = dataclasses.replace(
-        epoch, dropped_windows=pd.DataFrame({"start_time": [7.0], "end_time": [7.2]})
+        epoch,
+        dropped_windows=pd.DataFrame(
+            {"start_time": [7.0], "end_time": [7.2], "reason": ["artifact"]}
+        ),
     )
     units = pd.DataFrame(
         {"sort_group_id": [1], "unit_id": [0], "spike_times": [np.array([1.1])]}
@@ -844,14 +865,14 @@ def test_an_swr_after_the_cap_or_in_an_active_exclusion_is_not_in_e_lfp():
         ),
         active=("camera_gap",),
     )
-    sets, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
+    sets, _, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
     # 61.0 s is 60 s after the first poke-in: at the cap, in
     assert sets["E_lfp"]["event_id"].tolist() == [1, 3]
     assert counts["n_swr_start_outside_visit"] == 0
     assert counts["n_swr_overlaps_analysis_exclusion"] == 1
     assert counts["n_swr_start_after_visit_time_cap"] == 1
     assert counts["n_lfp"] == 2
-    sets, counts = mr.lfp_event_sets(
+    sets, _, counts = mr.lfp_event_sets(
         swrs, none, none, pe, exclusions=NO_EXCLUSIONS, visit_time_cap_s=None
     )
     assert sets["E_lfp"]["event_id"].tolist() == [1, 2, 3, 4]
@@ -880,7 +901,7 @@ def test_an_swr_whose_window_overlaps_an_active_exclusion_is_not_in_e_lfp():
         ),
         active=("camera_gap",),
     )
-    sets, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
+    sets, _, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
     # 1 runs into the interval; 3 starts on its closed end
     assert sets["E_lfp"]["event_id"].tolist() == [2, 4]
     assert sets["E_lfp"][sf.UNIT].tolist() == [0, 0]

@@ -130,6 +130,7 @@ def synthetic_day(keys, settings) -> tuple[mr.DayRows, dict]:
                     "epoch": keys[0][2],
                     "start_time": [2.3005, 3.5],
                     "end_time": [2.35, 3.6],
+                    "reason": "artifact",
                 }
             ),
         )
@@ -535,12 +536,21 @@ def test_the_cohort_counts_the_dropped_events_that_reach_its_rows(setup):
             "n_dropped_reaching_rows": 1,
             "n_rows_in_reach": 75,
             "seconds_in_reach": pytest.approx(0.15),
+            "by_reason": {
+                "artifact": {
+                    "n_dropped": 2,
+                    "n_dropped_reaching_rows": 1,
+                    "n_rows_in_reach": 75,
+                    "seconds_in_reach": pytest.approx(0.15),
+                }
+            },
         },
         "a1/20200101/04_r2": {
             "n_dropped": 0,
             "n_dropped_reaching_rows": 0,
             "n_rows_in_reach": 0,
             "seconds_in_reach": 0.0,
+            "by_reason": {},
         },
     }
     record = json.loads(fit_provenance_path(path).read_text())

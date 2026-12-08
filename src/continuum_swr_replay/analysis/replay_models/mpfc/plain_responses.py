@@ -28,8 +28,9 @@ reach of excluded time), and so that it overlaps no event of any set and no
 kernel window of one (each event's ``[start - 250 ms, max(end + one sample,
 start + 250 ms)]``, the event occupying its last sample's interval too, with
 ``E_swr@lfp``'s ripple start as a start too), nor the span of an event the
-analyzed-time rule dropped (``DayRows.dropped_windows``, events in no set,
-each to its end plus one sample). The onset is drawn
+analyzed-time rule dropped or left out for the cap or an active analysis
+exclusion (``DayRows.dropped_windows``, events in no set, each to its end
+plus one sample). The onset is drawn
 uniformly over the legal row edges with a stream keyed by the seed, the day,
 the set, the epoch and the event's id, so an event's window does not depend
 on the order or the number of the other events drawn. An event with no legal
@@ -209,7 +210,7 @@ def _with_dropped(
     occupied: dict[int, np.ndarray], dropped: pd.DataFrame, sessions: list[tuple]
 ) -> dict[int, np.ndarray]:
     """Each epoch's occupied time (:func:`_occupied`) with the spans of the
-    events the analyzed-time rule dropped merged in (``start_time``,
+    dropped windows merged in (``start_time``,
     ``end_time``, the session columns; ``end_time`` the last sample, so a span
     runs to it plus one sample)."""
     epoch = mr.event_epochs(dropped, sessions)
@@ -253,8 +254,9 @@ def matched_windows(
     half_width_s : float
         The kernel's half-width (s).
     dropped_windows : pd.DataFrame, optional
-        The events the analyzed-time rule dropped, which are in no set: the
-        session columns, ``start_time``, ``end_time`` (s). A window overlaps
+        The events in no set the day treats as dropped (the analyzed-time
+        rule's, and those left out for the cap or an active analysis
+        exclusion): the session columns, ``start_time``, ``end_time`` (s). A window overlaps
         none of their spans. The day's (``DayRows.dropped_windows``) when None;
         none when the day has none recorded.
 

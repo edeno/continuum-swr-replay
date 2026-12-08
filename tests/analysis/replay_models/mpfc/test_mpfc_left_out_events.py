@@ -1,0 +1,198 @@
+"""The events the mPFC day leaves out for the 60 s cap or an active analysis
+exclusion are treated as the events the analyzed-time rule dropped are (the
+lead's decision of 2026-12-08): each enters ``DayRows.dropped_windows`` with
+its reason, the rows in its kernel's reach are counted with that reason
+(``rows.dropped_reach``), and no matched control window overlaps it.
+
+The day is built by the real path on hand-made tables
+(``family.epoch_nonlocal_rows``, ``rows.day_rows``): one visit of 80 s with an
+SWR event 60.1 s after its first poke-in (after the cap), one visit of 1 s
+with a No SWR event that runs into an active interval of lost tracking.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models.mpfc import family as mfam
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mm
+from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
+from tests.support._content_series_tables import event_arm_rows, visit_table
+from tests.support._event_history_simulation import session_tables
+from tests.support._swr_inventory_fixtures import (
+    use_analysis_only_run,
+    write_analysis_only_run,
+)
+
+KEY = ("chimi", "20200101", "02_r1")
+EPOCH = "chimi20200101_02_r1_HPC"
+
+#: (start, last sample, is_swr, visit): visit 0 from 1 to 81 s, visit 1 from
+#: 90 to 91 s
+EVENTS = [
+    (5.0, 5.1, True, 0),
+    (30.0, 30.1, False, 0),
+    (61.1, 61.2, True, 0),  # 60.1 s after the first poke-in: after the cap
+    (90.05, 90.15, True, 1),
+    (90.6, 90.7, False, 1),  # runs into the active interval below
+]
+CAPPED = (61.1, 61.2)
+LABELED = (90.6, 90.7)
+#: lost tracking (a behavioral reason: not widened), active by default
+INTERVAL = (90.68, 90.72, "lost_tracking_moved")
+
+
+def _day(tmp_path, monkeypatch) -> mr.DayRows:
+    use_analysis_only_run(
+        monkeypatch, write_analysis_only_run(tmp_path, {EPOCH: [INTERVAL]})
+    )
+    s = session_tables(
+        KEY,
+        [1.0, 90.0],
+        [81.0, 91.0],
+        [True, False],
+        EVENTS,
+        stops=[(1.0, 81.0, 0), (90.0, 91.0, 1)],
+    )
+    exclusions = {EPOCH: ax.epoch_exclusions(EPOCH)}
+    events = ax.with_exclusion_labels(
+        s.events, "event_start_s", "event_end_s", exclusions, [EPOCH] * len(s.events)
+    )
+    assert events[ax.LABEL_COLUMN].ne("").sum() == 1
+    pe = s.port_experiences
+    listed = [
+        (v, start, end - start + DECODE_SAMPLE_S, swr) for start, end, swr, v in EVENTS
+    ]
+    table = event_arm_rows(
+        KEY, pe["port"].astype(int).tolist(), pe["is_reward"].to_numpy(bool), pe, listed
+    )
+    table["arm_fraction"] = np.where(
+        table["candidate_arm"] == table["occupancy_well_arm"], 0.6, 0.05
+    )
+    table = ax.with_exclusion_labels(
+        table, "event_start_s", "event_end_s", exclusions, [EPOCH] * len(table)
+    )
+    settings = mm.default_settings()
+    cohort = cc.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    artifact = pd.DataFrame(
+        {
+            "start_time": pd.Series(dtype=float),
+            "end_time": pd.Series(dtype=float),
+            "reason": pd.Series(dtype=object),
+        }
+    )
+    content, dropped = mfam.epoch_nonlocal_rows(
+        cohort,
+        s.stop_table,
+        events,
+        pe,
+        KEY,
+        excluded_intervals=s.excluded_intervals,
+        settings=settings,
+        artifact_dropped=artifact,
+    )
+    bins = vc.cohort_rows(
+        s.stop_table,
+        events.iloc[:0],
+        pe,
+        kind="SWR",
+        excluded_intervals=s.excluded_intervals,
+        visit_time_cap_s=None,
+        active_exclusions=settings.analysis_exclusions,
+    ).rows
+    time = np.arange(0.0, 95.0, DECODE_SAMPLE_S)
+    e_swr = mr.nonlocal_event_sets(content)["E_swr"]
+    epoch = mr.EpochInputs(
+        session=KEY,
+        time=time,
+        head_speed=np.zeros(time.size),
+        port_experiences=pe,
+        excluded_intervals=s.excluded_intervals[["start_time", "end_time"]],
+        visits=visit_table(KEY, pe),
+        visit_bins=bins,
+        content_rows=content,
+        swr_intervals=pd.DataFrame(
+            {
+                "SWR_event": [1, 2, 3, 4],
+                "start_time": [5.0, 61.08, 90.04, 90.62],
+                "end_time": [5.08, 61.16, 90.12, 90.69],
+            }
+        ),
+        non_local_events=events.rename(
+            columns={"event_start_s": "start_time", "event_end_s": "end_time"}
+        )[["start_time", "end_time"]],
+        dropped_windows=dropped,
+        matched_swrs=pd.DataFrame(
+            {
+                "event_id": e_swr["event_id"],
+                "matched_swr_event": pd.array([1] * len(e_swr), dtype="Int64"),
+                "matched_swr_start": e_swr["event_start_s"] - 0.01,
+                "n_swrs_overlapping": 1,
+            }
+        ),
+        exclusions=ax.active_epoch_exclusions(EPOCH, settings.analysis_exclusions),
+    )
+    units = pd.DataFrame(
+        {"sort_group_id": [1], "unit_id": [0], "spike_times": [np.array([2.0])]}
+    )
+    return mr.day_rows(units, [epoch], visit_time_cap_s=settings.visit_time_cap_s)
+
+
+@pytest.fixture
+def day(tmp_path, monkeypatch):
+    return _day(tmp_path, monkeypatch)
+
+
+def _reasons(windows: pd.DataFrame, span) -> list:
+    at = np.isclose(windows["start_time"], span[0]) & np.isclose(
+        windows["end_time"], span[1]
+    )
+    return (
+        windows.loc[at, "reason"].tolist() if "reason" in windows else [None] * at.sum()
+    )
+
+
+def test_an_event_after_the_cap_or_in_an_active_exclusion_is_a_dropped_window(day):
+    starts = day.events["E_nonlocal"]["event_start_s"].tolist()
+    assert CAPPED[0] not in starts and LABELED[0] not in starts
+    windows = day.dropped_windows
+    assert _reasons(windows, CAPPED) == [vc.AFTER_VISIT_TIME_CAP]
+    assert _reasons(windows, LABELED) == [vc.IN_ANALYSIS_EXCLUSION]
+    # and the SWRs E_lfp leaves out for the same reasons
+    assert _reasons(windows, (61.08, 61.16)) == [vc.AFTER_VISIT_TIME_CAP]
+    assert _reasons(windows, (90.62, 90.69)) == [vc.IN_ANALYSIS_EXCLUSION]
+    assert len(windows) == 4
+
+
+def test_the_rows_in_their_reach_are_counted_with_their_reason(day):
+    """The rows end at the cap (61.0 s): the capped event's reach (60.85 s to
+    its end) holds the 75 rows centered at 60.851 to 60.999 s, which the
+    capped SWR's reach (from 60.83 s) holds too, with 10 rows more. The
+    labeled event's reach (90.35 to 90.85 s) and its SWR's (90.37 to 90.87 s)
+    hold 0.52 s less the 40 ms of the active interval, which are no rows: 240
+    rows."""
+    reach = mr.dropped_reach(day.rows, day.dropped_windows)["/".join(KEY)]
+    by_reason = reach["by_reason"]
+    assert by_reason[vc.AFTER_VISIT_TIME_CAP]["n_dropped"] == 2
+    assert by_reason[vc.AFTER_VISIT_TIME_CAP]["n_rows_in_reach"] == 85
+    assert by_reason[vc.IN_ANALYSIS_EXCLUSION]["n_dropped"] == 2
+    assert by_reason[vc.IN_ANALYSIS_EXCLUSION]["n_rows_in_reach"] == 240
+    assert reach["n_dropped"] == 4
+
+
+@pytest.mark.parametrize("seed", range(40))
+def test_no_control_window_overlaps_a_left_out_event(day, seed):
+    windows = pr.matched_windows(day, seed=seed).windows
+    windows = windows[np.isfinite(windows["window_start_s"])]
+    for start, end in (CAPPED, LABELED):
+        assert not (
+            (windows["window_start_s"] < end + DECODE_SAMPLE_S)
+            & (windows["window_end_s"] > start)
+        ).any()
