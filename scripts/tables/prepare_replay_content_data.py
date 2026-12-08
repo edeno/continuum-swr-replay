@@ -59,7 +59,7 @@ from pathlib import Path
 import pandas as pd
 from pandas.errors import MergeError
 
-from continuum_swr_replay import session_cache
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.behavior.covariates import load_contingency
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     assemble_canonical_tables,
@@ -300,6 +300,7 @@ def run_prepare_data(args: argparse.Namespace) -> None:
         ),
         output_dir,
         visit_end=args.visit_end,
+        exclusions_run=pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN,
     )
 
     logging.info("total time: %ds", int(time.time() - t0))

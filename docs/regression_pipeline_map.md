@@ -122,7 +122,7 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -152,7 +152,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `table_exclusions_run_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -1362,7 +1362,7 @@ The analysis-exclusion labels of the event, event x arm, event x patch and stop 
 
 The runner parts the table drivers share.
 
-`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_visit_end`, `check_selected_event_sum`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_visit_end`, `shards_exclusions_run`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 

@@ -21,6 +21,9 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates import load_contingency
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    stamp_exclusions_run,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
     stamp_swr_source,
@@ -39,6 +42,7 @@ from continuum_swr_replay.analysis.event_tables.table_contracts import (
 from continuum_swr_replay.analysis.event_tables.table_runner import (
     publish_replay_tables,
     read_disjoint_shards,
+    shards_exclusions_run,
     shards_visit_end,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
@@ -176,6 +180,7 @@ def assemble_replay_content_shards(
         tuple((name, BASENAME_TO_TABLE[name], frame) for name, frame in tables.items()),
         output_dir,
         visit_end=shards_visit_end(shards),
+        exclusions_run=shards_exclusions_run(shards),
     )
     return tables
 
@@ -223,6 +228,7 @@ def assemble_replay_stop_shards(
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp_swr_source(stop_table)
     stamp_visit_end(stop_table, shards_visit_end(shards))
+    stamp_exclusions_run(stop_table, shards_exclusions_run(shards))
     path = publish_swr_table(
         stop_table,
         output_dir,

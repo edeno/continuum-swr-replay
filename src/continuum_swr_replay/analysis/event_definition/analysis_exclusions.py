@@ -65,9 +65,11 @@ __all__ = [
     "REACH_S",
     "REASONS",
     "NO_EXCLUSIONS",
+    "TABLE_RUN_ATTR",
     "ActiveExclusions",
     "AnalysisOnlyRunError",
     "active_epoch_exclusions",
+    "active_labeled",
     "require_labels_when_pinned",
     "active_reasons",
     "analysis_only_run_dir",
@@ -79,7 +81,10 @@ __all__ = [
     "make_intervals",
     "read_epoch_intervals",
     "sample_carries_active",
+    "stamp_exclusions_run",
     "stored_intervals",
+    "table_exclusions_run",
+    "table_exclusions_run_staleness",
     "validate_intervals",
     "widened",
     "with_exclusion_labels",
@@ -324,6 +329,123 @@ def require_labels_when_pinned(table: pd.DataFrame, what: str) -> None:
             bad.append(label)
     if bad:
         raise ValueError(f"{what} has malformed {LABEL_COLUMN} labels {bad[:5]}")
+
+
+def active_labeled(
+    table: pd.DataFrame, active: Sequence[str] | None, what: str
+) -> NDArray[np.bool_]:
+    """Which rows of `table` carry an active analysis exclusion: the one
+    decision of whether the labels act, for every selection path.
+
+    While no run is pinned (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` None)
+    no label acts, whatever a table carries (a table labeled under a run that
+    is no longer pinned reads as stale instead,
+    :func:`table_exclusions_run_staleness`); with a run pinned the table must
+    carry its labels (:func:`require_labels_when_pinned`), and a row is True
+    when its label names an active reason (:func:`carries_active`).
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+    active : sequence of str or None
+        The active reasons (:func:`active_reasons`; None: the default set).
+    what : str
+        The table, for a refusal.
+
+    Returns
+    -------
+    ndarray of bool, shape (len(table),)
+
+    Raises
+    ------
+    ValueError
+        If a reason is unknown, or a run is pinned and the table has no labels
+        or malformed ones.
+    """
+    chosen = active_reasons(active)
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
+        return np.zeros(len(table), dtype=bool)
+    require_labels_when_pinned(table, what)
+    return carries_active(table[LABEL_COLUMN], chosen)
+
+
+TABLE_RUN_ATTR = "analysis_exclusions_run"
+"""The ``attrs`` key of a canonical table's stamp: the analysis-only intervals
+run whose intervals labeled it (:func:`stamp_exclusions_run`, kept in the
+parquet file by ``tables.io``); absent for a table built with no run pinned."""
+
+
+def stamp_exclusions_run(frame: pd.DataFrame, run: str | None) -> pd.DataFrame:
+    """Stamp a canonical table (in place, and return it) with the analysis-only
+    intervals run its labels came from; None: built with no run pinned.
+
+    Raises
+    ------
+    ValueError
+        If `run` is None and the table carries labels (they came from some
+        run, which the stamp must name).
+    """
+    if run is None:
+        if LABEL_COLUMN in frame.columns:
+            raise ValueError(
+                f"the table carries {LABEL_COLUMN!r} labels; name the analysis-only "
+                "intervals run that made them"
+            )
+        frame.attrs.pop(TABLE_RUN_ATTR, None)
+    else:
+        frame.attrs[TABLE_RUN_ATTR] = str(run)
+    return frame
+
+
+def table_exclusions_run(attrs: Mapping[str, Any]) -> str | None:
+    """The analysis-only intervals run a table's stamp names, or None."""
+    run = attrs.get(TABLE_RUN_ATTR)
+    return None if run is None else str(run)
+
+
+def _run_phrase(run: str | None) -> str:
+    return (
+        "no analysis-only intervals run"
+        if run is None
+        else f"the analysis-only intervals run {run}"
+    )
+
+
+def table_exclusions_run_staleness(
+    attrs: Mapping[str, Any], has_labels: bool, what: str
+) -> str | None:
+    """Why a canonical table was not labeled by the pinned analysis-only
+    intervals run, or None.
+
+    Its stamp (:data:`TABLE_RUN_ATTR`) must name the pin
+    (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``, read now); no stamp is no run,
+    which only a table without labels can be: one with labels and no stamp was
+    labeled by a run it does not record.
+
+    Parameters
+    ----------
+    attrs : Mapping
+        The table's ``attrs`` (``tables.io.read_attrs``).
+    has_labels : bool
+        Whether the table carries :data:`LABEL_COLUMN`.
+    what : str
+        The table, for the note.
+    """
+    pinned = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
+    built = table_exclusions_run(attrs)
+    if built is None and has_labels:
+        return (
+            f"{what} carries {LABEL_COLUMN} labels but records no analysis-only "
+            f"intervals run that made them; the pin is {_run_phrase(pinned)}; "
+            "rebuild the tables before citing"
+        )
+    if built == pinned:
+        return None
+    return (
+        f"{what} was labeled with {_run_phrase(built)}; the pin is "
+        f"{_run_phrase(pinned)} (pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN); rebuild "
+        "the tables before citing"
+    )
 
 
 def analysis_only_run_dir() -> Path | None:

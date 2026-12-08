@@ -36,6 +36,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 
 from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.constants import (
@@ -56,7 +57,7 @@ from continuum_swr_replay.runs.staleness import (
     read_output_manifest,
 )
 from continuum_swr_replay.session_cache import session_cache_staleness
-from continuum_swr_replay.tables.io import read_attrs
+from continuum_swr_replay.tables.io import read_attrs, resolved_table_path
 
 #: Column names a stop table carries for the absolute-time bounds of one
 #: immobility bout. Both are inclusive edges in seconds on the same clock as
@@ -227,6 +228,17 @@ def table_visit_end_staleness(table: Path) -> str | None:
     return session_cache.table_visit_end_staleness(read_attrs(table), rel(table))
 
 
+def table_exclusions_run_staleness(table: Path) -> str | None:
+    """Why a canonical table was not labeled by the pinned analysis-only
+    intervals run, or None (``analysis_exclusions.table_exclusions_run_staleness``
+    of its stamp and whether it carries labels, read from its footer alone)."""
+    parquet = resolved_table_path(table)
+    has_labels = analysis_exclusions.LABEL_COLUMN in pq.read_schema(parquet).names
+    return analysis_exclusions.table_exclusions_run_staleness(
+        read_attrs(parquet), has_labels, rel(table)
+    )
+
+
 def output_staleness(
     folder: Path,
     *,
@@ -243,7 +255,9 @@ def output_staleness(
 
     In this order: the current event table (``event_table``, when given) was
     built with the other visit end than the setting
-    (:func:`table_visit_end_staleness`), so every output made from it is too;
+    (:func:`table_visit_end_staleness`), or labeled by another analysis-only
+    intervals run than the pinned one (:func:`table_exclusions_run_staleness`),
+    so every output made from it is too;
     it was not made from the current event table
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
     for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
@@ -272,6 +286,7 @@ def output_staleness(
     what = rel(folder)
     reasons = (
         None if event_table is None else table_visit_end_staleness(event_table),
+        None if event_table is None else table_exclusions_run_staleness(event_table),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),
@@ -377,9 +392,11 @@ def select_analyzed_events(
     active_exclusions : sequence of str, optional
         The analysis exclusions that leave the selection
         (``analysis_exclusions.active_reasons``); None: the default set
-        (``DEFAULT_ACTIVE_REASONS``), ``()``: no new rule. A row whose
-        ``analysis_exclusions`` label names an active reason is left out. A
-        table without labels passes only while no run is pinned
+        (``DEFAULT_ACTIVE_REASONS``), ``()``: no new rule. While a run is
+        pinned, a row whose ``analysis_exclusions`` label names an active
+        reason is left out; with no run pinned no label acts
+        (``analysis_exclusions.active_labeled``, the one decision). A table
+        without labels passes only while no run is pinned
         (``analysis_exclusions.require_labels_when_pinned``).
 
     Returns
@@ -396,13 +413,10 @@ def select_analyzed_events(
     """
     analysis_exclusions.require_labels_when_pinned(table, "the table to select from")
     labeled = select_visit_context_uncapped(table, contexts)
-    if analysis_exclusions.LABEL_COLUMN in labeled.columns:
-        excluded = analysis_exclusions.carries_active(
-            labeled[analysis_exclusions.LABEL_COLUMN], active_exclusions
-        )
-        labeled = labeled.loc[~excluded].reset_index(drop=True)
-    else:
-        analysis_exclusions.active_reasons(active_exclusions)
+    excluded = analysis_exclusions.active_labeled(
+        labeled, active_exclusions, "the table to select from"
+    )
+    labeled = labeled.loc[~excluded].reset_index(drop=True)
     if cap_s is None:
         return labeled
     require_columns(labeled, [_SINCE_ARRIVAL], "the table to select from")
