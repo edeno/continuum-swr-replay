@@ -138,7 +138,7 @@ def test_an_epoch_writes_its_cores_and_record(tmp_path):
     assert record["provenance"]["commit"]
     assert record["input_sha256"].keys() == {"time", "ca1_lfp", "reference_lfp"}
     assert record["wall_clock_s"] >= 0
-    assert record["worker_peak_rss_gib"] > 0
+    assert record["peak_rss_gib"] > 0
     json.dumps(record, allow_nan=False)
     attrs = read_attrs(path)
     assert attrs["epoch_id"] == EPOCH_ID

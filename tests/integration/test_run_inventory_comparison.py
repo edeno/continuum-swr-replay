@@ -739,7 +739,7 @@ def test_the_manifest_records_the_inputs_and_each_epoch(run):
     assert manifest["epochs"][WORKED]["counts"]["kay"]["n_native"] == len(KAY)
     assert manifest["epochs"][MASKED]["counts"]["kay"]["n_native"] == len(MASKED_KAY)
     for record in manifest["epochs"].values():
-        assert record["wall_clock_s"] > 0 and record["process_peak_rss_gib"] > 0
+        assert record["wall_clock_s"] > 0 and record["peak_rss_gib"] > 0
     assert set(manifest["epochs"][MASKED]["unavailable"]) == {
         "memoryless",
         "memoryless_criteria",

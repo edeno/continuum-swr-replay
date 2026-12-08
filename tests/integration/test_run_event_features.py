@@ -763,7 +763,7 @@ def test_the_manifest_records_the_inputs_and_the_rules(run):
     record = manifest(run)["epochs"][WORKED]
     assert record["decode"]["sha256"] == sha256_file(inventory_run.decode_path(WORKED))
     assert len(record["marks"]["sha256"]) == 64
-    assert record["wall_clock_s"] > 0 and record["worker_peak_rss_gib"] > 0
+    assert record["wall_clock_s"] > 0 and record["peak_rss_gib"] > 0
     counts = record["counts"]
     assert set(counts) == {"events", "scorable", "unscorable", "rejection_stages"}
 

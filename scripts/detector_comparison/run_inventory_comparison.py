@@ -61,7 +61,7 @@ SWR source, the roster and its cohorts, the comparisons, the recount and the
 speed rule, and why MUA and state-space native counts equal their eligible
 counts) and one record per epoch: its status, the decode's sha256, the counts,
 the unavailable detectors, each output's path and sha256, its wall clock and
-the process's peak RSS so far (``process_peak_rss_gib``, cumulative over the
+the process's peak RSS so far (``peak_rss_gib``, cumulative over the
 epochs before it). Only this process writes it, atomically, after
 each epoch. A rerun under the same run id skips the epochs already ``ok``
 unless ``--overwrite`` is given, and refuses settings other than the ones the
@@ -81,7 +81,6 @@ Usage:
 
 import argparse
 import json
-import resource
 import sys
 import time as clock
 import traceback
@@ -137,7 +136,12 @@ from continuum_swr_replay.paths import (
     memoryless_root,
     repository_root,
 )
-from continuum_swr_replay.runs.batch import RunManifest, record_epochs, run_lock
+from continuum_swr_replay.runs.batch import (
+    RunManifest,
+    peak_rss_gib,
+    record_epochs,
+    run_lock,
+)
 from continuum_swr_replay.runs.cli import (
     add_epoch_filters,
     add_run_id_argument,
@@ -270,10 +274,8 @@ def run_epoch(
     record["provenance"] = dict(provenance)
     record["wall_clock_s"] = clock.perf_counter() - started
     # the process's peak resident set over its life so far, every earlier
-    # epoch included: not this epoch's own (KiB on Linux)
-    record["process_peak_rss_gib"] = (
-        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-    )
+    # epoch included: not this epoch's own
+    record["peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     return ready
 
@@ -290,7 +292,7 @@ def summary(record: dict) -> str:
     return (
         f"ok: eligible {eligible}; unavailable: {unavailable}; "
         f"{record['wall_clock_s']:.0f} s, process peak RSS "
-        f"{record['process_peak_rss_gib']:.1f} GiB"
+        f"{record['peak_rss_gib']:.1f} GiB"
     )
 
 
@@ -332,7 +334,7 @@ def run_settings(carey_run_id: str, memoryless_run_id: str) -> dict:
                 "the SWR run's position_span_s",
                 "tolerance_s": BOUNDS_TOLERANCE_S,
             },
-            "peak_rss": "process_peak_rss_gib: the process's peak so far, "
+            "peak_rss": "peak_rss_gib: the process's peak so far, "
             "cumulative over the epochs run before",
             "decode": decode_path("{epoch_id}").name + ", read through the SWR source",
             "native_is_eligible": NATIVE_IS_ELIGIBLE,

@@ -409,7 +409,7 @@ def run_day(
                 "wall_clock_s": clock.perf_counter()
                 - started
                 + noise.seconds.get(epoch_name, 0.0),
-                "process_peak_rss_gib": peak_rss_gib(),
+                "peak_rss_gib": peak_rss_gib(),
                 "outputs": {OUTPUT_KEY: {"path": str(path), "sha256": sha}},
             }
         except Exception as error:  # recorded per epoch, and the run exits with it

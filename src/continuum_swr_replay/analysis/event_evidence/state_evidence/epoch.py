@@ -79,6 +79,7 @@ from continuum_swr_replay.decoding.results import (
 from continuum_swr_replay.intervals import sample_step
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import repository_root
+from continuum_swr_replay.runs.batch import peak_rss_gib
 from continuum_swr_replay.runs.io import json_ready, write_json
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -650,8 +651,8 @@ def run_epoch(
         usage.ru_stime - before.ru_stime
     )
     # the worker's peak resident set over its life so far, so an epoch it ran
-    # before counts too (ru_maxrss is in KiB on Linux)
-    record["worker_peak_rss_gib"] = usage.ru_maxrss / 2**20
+    # before counts too
+    record["peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     if ready["status"] == "ok":
         write_json(paths["validation"], ready, indent=1, default=str)

@@ -391,7 +391,7 @@ def epoch_record(run: Callable[[], dict], clean_up: Callable[[], object]) -> dic
     removes what the epoch may have written, and the record is ``status``
     ``"failed"`` with the error's ``repr`` and its ``traceback``. Either record
     then gets ``wall_clock_s`` (from this call's start) and
-    ``worker_peak_rss_gib``: the worker process's peak resident set over its
+    ``peak_rss_gib``: the worker process's peak resident set over its
     whole life so far, so every epoch it ran before counts too
     (:func:`peak_rss_gib`).
 
@@ -411,7 +411,7 @@ def epoch_record(run: Callable[[], dict], clean_up: Callable[[], object]) -> dic
             "traceback": traceback.format_exc(),
         }
     record["wall_clock_s"] = time.perf_counter() - started
-    record["worker_peak_rss_gib"] = peak_rss_gib()
+    record["peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     return ready
 

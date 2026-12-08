@@ -422,7 +422,7 @@ def main(argv: list[str] | None = None) -> None:
             record.get("reason")
             or record.get("error")
             or (
-                f"{record['wall_clock_s']:.0f} s, peak RSS {record['worker_peak_rss_gib']:.1f} GiB"
+                f"{record['wall_clock_s']:.0f} s, peak RSS {record['peak_rss_gib']:.1f} GiB"
             )
         )
         print(

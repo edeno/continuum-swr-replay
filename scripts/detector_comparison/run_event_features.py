@@ -87,7 +87,6 @@ import argparse  # noqa: E402
 import functools  # noqa: E402
 import inspect  # noqa: E402
 import logging  # noqa: E402
-import resource  # noqa: E402
 import sys  # noqa: E402
 import time as clock  # noqa: E402
 import traceback  # noqa: E402
@@ -149,6 +148,7 @@ from continuum_swr_replay.paths import (  # noqa: E402
 )
 from continuum_swr_replay.runs.batch import (  # noqa: E402
     RunManifest,
+    peak_rss_gib,
     raise_open_file_limit,
     run_epoch_logged,
     run_epochs_on_cluster,
@@ -277,10 +277,8 @@ def run_epoch(
     record["wall_clock_s"] = clock.perf_counter() - started
     if "likelihood_s" in record:
         record["likelihood_share"] = record["likelihood_s"] / record["wall_clock_s"]
-    # the worker's peak resident set over its life so far (KiB on Linux)
-    record["worker_peak_rss_gib"] = (
-        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-    )
+    # the worker's peak resident set over its life so far
+    record["peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     return ready
 
@@ -302,7 +300,7 @@ def summary(record: dict) -> str:
         f"ok: events {counts['events']}; unscorable {unscorable}; "
         f"{record['wall_clock_s']:.0f} s, "
         f"{100 * record['likelihood_share']:.0f} % in the likelihood, worker "
-        f"peak RSS {record['worker_peak_rss_gib']:.1f} GiB"
+        f"peak RSS {record['peak_rss_gib']:.1f} GiB"
     )
 
 
@@ -396,7 +394,7 @@ def run_settings(inventory_run_id: str, inventory: Mapping[str, Any]) -> dict:
             "rejection_cohorts": REJECTION_COHORTS,
             "tracking_confidence": TRACKING_CONFIDENCE,
             "jax_platforms": os.environ.get("JAX_PLATFORMS"),
-            "peak_rss": "worker_peak_rss_gib: the worker's peak so far, cumulative "
+            "peak_rss": "peak_rss_gib: the worker's peak so far, cumulative "
             "over the epochs it ran before",
         }
     )

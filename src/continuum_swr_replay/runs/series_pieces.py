@@ -24,7 +24,6 @@ import dataclasses
 import json
 import os
 import re
-import resource
 import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -43,6 +42,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import repository_root
+from continuum_swr_replay.runs.batch import peak_rss_gib
 from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
@@ -820,8 +820,7 @@ def _run_piece(
             "outputs": _CURRENT["outputs"],
             "finished": datetime.now(UTC).isoformat(),
             "seconds": time.perf_counter() - clock,
-            "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            / 1e6,
+            "peak_rss_gib": peak_rss_gib(),
             "gpu_peak_bytes": _gpu_peak_bytes(),
             "device": dict(_DEVICE),
         }

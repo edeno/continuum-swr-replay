@@ -280,7 +280,7 @@ def test_an_epoch_writes_its_events_its_observed_stretches_and_its_record(tmp_pa
     assert record["marks"]["rule"] == "simulated"
     assert len(record["marks"]["sha256"]) == 64
     assert record["wall_clock_s"] > 0
-    assert record["worker_peak_rss_gib"] > 0
+    assert record["peak_rss_gib"] > 0
     assert {name: entry["path"] for name, entry in record["outputs"].items()} == {
         name: str(path) for name, path in paths.items()
     }
