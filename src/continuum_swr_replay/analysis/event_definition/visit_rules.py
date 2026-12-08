@@ -160,7 +160,8 @@ CAMERA_GAP_MIN_S = 0.5
 masked (tracking-quality study, 2026-12-04)."""
 
 DLC_LIKELIHOOD_THRESHOLD = 0.95
-"""Below this likelihood (of either LED) a DeepLabCut frame is lost: the
+"""Below this likelihood (of either LED), or with the likelihood missing, a
+DeepLabCut frame is lost: the
 pipeline's ``DLCSmoothInterpParams`` ``default`` sets it to NaN and fills it in
 (tracking-quality study, 2026-12-04, ``dlc_stretches.py``)."""
 
@@ -779,9 +780,11 @@ def dlc_lost_frames(
     -------
     NDArray of bool, shape (n_frames,)
         True where a part's likelihood is below
-        :data:`DLC_LIKELIHOOD_THRESHOLD` or the position is not finite.
+        :data:`DLC_LIKELIHOOD_THRESHOLD` or missing (NaN), or the position is
+        not finite.
     """
-    low = (np.asarray(likelihoods) < DLC_LIKELIHOOD_THRESHOLD).any(axis=1)
+    likelihoods = np.asarray(likelihoods, dtype=float)
+    low = ~(likelihoods >= DLC_LIKELIHOOD_THRESHOLD).all(axis=1)
     return low | ~np.isfinite(np.asarray(position, dtype=float)).all(axis=1)
 
 

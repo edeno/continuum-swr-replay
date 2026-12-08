@@ -281,6 +281,19 @@ def test_dlc_lost_frames():
     np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [False, True, True])
 
 
+def test_a_missing_dlc_likelihood_is_a_lost_frame_even_with_a_finite_position():
+    lik = np.array([[0.99, np.nan], [np.nan, np.nan], [0.99, 0.99]])
+    pos = np.zeros((3, 2))
+    np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [True, True, False])
+
+
+def test_dlc_likelihood_at_the_threshold_is_kept_just_below_is_lost():
+    t = vr.DLC_LIKELIHOOD_THRESHOLD
+    lik = np.array([[t, t], [t - 1e-9, 0.99], [t + 1e-9, 0.99]])
+    pos = np.zeros((3, 2))
+    np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [False, True, False])
+
+
 # ---------------------------------------------------------------- rule 5
 
 
