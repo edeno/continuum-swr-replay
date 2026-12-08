@@ -41,7 +41,6 @@ the artifact run's analyzed span (the noise rule's window grid starts there).
 
 from __future__ import annotations
 
-import resource
 import time as clock
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -83,7 +82,7 @@ from continuum_swr_replay.data_loaders.spikes import (
 )
 from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 from continuum_swr_replay.paths import artifact_intervals_root
-from continuum_swr_replay.runs.batch import lost_epoch_record, not_ok
+from continuum_swr_replay.runs.batch import lost_epoch_record, not_ok, peak_rss_gib
 from continuum_swr_replay.runs.epoch_records import gather_manifest, write_record
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.runs.threads import pool_context
@@ -410,10 +409,7 @@ def run_day(
                 "wall_clock_s": clock.perf_counter()
                 - started
                 + noise.seconds.get(epoch_name, 0.0),
-                "process_peak_rss_gib": resource.getrusage(
-                    resource.RUSAGE_SELF
-                ).ru_maxrss
-                / 2**20,
+                "process_peak_rss_gib": peak_rss_gib(),
                 "outputs": {OUTPUT_KEY: {"path": str(path), "sha256": sha}},
             }
         except Exception as error:  # recorded per epoch, and the run exits with it
