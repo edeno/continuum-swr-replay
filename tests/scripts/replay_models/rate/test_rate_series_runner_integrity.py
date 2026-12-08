@@ -48,6 +48,13 @@ def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     _run(run_dir, "cohort", "fit", "read")
     day = sp.fit_path(run_dir, "chimi", "swr", "B0", "day")
     assert day.exists()
+    # the fit's parts as its header names them, the records among them: each
+    # exists now, so their absence below is the rerun's removal
+    parts = [
+        day.with_name(e["file"]) for e in json.loads(day.read_text())["parts"].values()
+    ]
+    records = sp.part_path(day, "records.jsonl")
+    assert records in parts and all(p.exists() for p in parts)
     real_fit = rs.FAMILIES["rate"].fit
 
     def day_fails(cohort, piece, settings, *rest):
@@ -61,7 +68,7 @@ def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     with pytest.raises(SystemExit):
         fit_script.main(["fit", "--run-dir", str(run_dir), "--overwrite"])
     assert not day.exists()  # the old day fit is gone, not left to be read
-    assert not day.with_name(day.stem + ".records.jsonl").exists()
+    assert not any(p.exists() for p in parts)  # its records and other parts too
     status = _status(run_dir, "read")
     with pytest.raises(SystemExit):
         read_script.main(["read", "--run-dir", str(run_dir), "--overwrite"])
