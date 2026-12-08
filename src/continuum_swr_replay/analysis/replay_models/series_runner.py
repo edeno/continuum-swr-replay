@@ -57,6 +57,9 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    table_visit_end_staleness,
+)
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.series_form import (
     SETTING_TYPES,
@@ -764,11 +767,26 @@ def input_hashes(plan: Plan) -> dict[str, str]:
     return {name: record["sha256"] for name, record in plan.inputs.items()}
 
 
+#: The input tables whose visits are stamped with the end they used
+#: (``session_cache.stamp_visit_end``, by ``table_runner.publish_replay_tables``).
+VISIT_STAMPED_INPUTS = ("stop_table", "event_table", "event_arm_table")
+
+#: The checks of a stamped input table's stamps (its path -> why it is stale
+#: for the code's settings, or None), each run on every table of
+#: :data:`VISIT_STAMPED_INPUTS` by :func:`check_inputs`.
+TABLE_STALENESS = (table_visit_end_staleness,)
+
+
 def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
-    """Refuse tables that are not the bytes the plan recorded and, unless
-    ``sources`` is False, a source (the session cache's record) that is not
-    the plan's. A stage that only reads the tables checks their bytes: the
-    session cache's record holds its checkout's path."""
+    """Refuse tables that are not the bytes the plan recorded, tables of
+    :data:`VISIT_STAMPED_INPUTS` whose stamps are stale (:data:`TABLE_STALENESS`:
+    built with another visit end than the setting,
+    ``cohort_selection.table_visit_end_staleness``; a run is made from tables
+    of the code's settings, and the cohort stage and every later stage check
+    their inputs here), and, unless ``sources`` is False, a source (the
+    session cache's record) that is not the plan's. A stage that only reads
+    the tables checks their bytes: the session cache's record holds its
+    checkout's path."""
     for name in sorted(set(plan.source) | set(tables.source)) if sources else ():
         if json_ready(tables.source.get(name)) != plan.source.get(name):
             raise ValueError(
@@ -783,6 +801,17 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
                 f"{name} ({path}) has changed since the plan was written: a new "
                 "plan is a new run"
             )
+    stale = [
+        note
+        for name, path in tables.inputs.items()
+        if name in VISIT_STAMPED_INPUTS
+        for check in TABLE_STALENESS
+        if (note := check(Path(path))) is not None
+    ]
+    if stale:
+        raise ValueError(
+            f"the input tables are not of the code's settings: {'; '.join(stale)}"
+        )
 
 
 # --- Running pieces -------------------------------------------------------------------
