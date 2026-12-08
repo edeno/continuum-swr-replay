@@ -113,7 +113,6 @@ def entry_visit_ends(
 
 def classify_session_bouts(
     session: dict,
-    trials: pd.DataFrame,
     port_experiences: pd.DataFrame,
     track_graph: Any,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -126,8 +125,6 @@ def classify_session_bouts(
         ``nwb_file_name``, ``epoch_name`` and ``session_id`` (the epoch id,
         such as ``"chimi20200212_02_r1_HPC"``, whose decode frame holds the
         head position).
-    trials : pd.DataFrame
-        Not read: the trials are made on the final beam breaks.
     port_experiences : pd.DataFrame
     track_graph : networkx.Graph
 
@@ -136,7 +133,6 @@ def classify_session_bouts(
     port_experiences, poke_bouts : pd.DataFrame
         As :func:`entry_visit_ends`.
     """
-    del trials
     position = read_epoch_position(session["session_id"], track_graph=track_graph)
     span = position.span
     stretches, _, _ = read_lost_stretches(

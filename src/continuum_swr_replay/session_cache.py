@@ -278,10 +278,8 @@ median position and the port point (cm), the distance (cm) and angle (degrees)
 rule 1 reads, whether its position is filled in, its samples, and the rule's
 calls (``visit_rules.classify_poke_bouts``)."""
 
-ClassifyBouts = Callable[
-    [dict, pd.DataFrame, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]
-]
-"""What turns a fetched session's trials, port experiences and track graph into
+ClassifyBouts = Callable[[dict, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]]
+"""What turns a fetched session's port experiences and track graph into
 its port experiences with both visit ends and its classified poke bouts
 (``analysis.event_tables.visit_end_rule.classify_session_bouts``)."""
 
@@ -494,7 +492,7 @@ def load_behavioral_context(
     if trials is not None and port_experiences is not None and track_graph is not None:
         validate_port_experience_pump_audit(port_experiences)
         port_experiences, poke_bouts = classify_bouts(
-            session, trials, port_experiences, track_graph
+            session, port_experiences, track_graph
         )
         problem = _poke_bouts_problem(port_experiences, poke_bouts)
         if problem is not None:

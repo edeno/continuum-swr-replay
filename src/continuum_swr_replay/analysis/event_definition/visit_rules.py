@@ -755,7 +755,7 @@ def _bridged(flags: NDArray[np.bool_], unknown: NDArray[np.bool_]) -> NDArray[np
     return out
 
 
-# ---------------------------------------------------------------- rule 4
+# ---------------------------------------------------------------- rule 3: lost tracking
 
 
 def dlc_lost_frames(
@@ -978,7 +978,7 @@ def tracking_intervals(
     return _mask_frame(rows)
 
 
-# ---------------------------------------------------------------- rule 5
+# ---------------------------------------------------------------- rule 4: outside the task
 
 
 def outside_task_intervals(

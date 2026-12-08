@@ -48,7 +48,7 @@ def _bouts(experiences):
     )
 
 
-def _classify(session, trials, experiences, graph):
+def _classify(session, experiences, graph):
     """A stand-in for ``visit_end_rule.classify_session_bouts``: no bout ignored."""
     experiences = experiences.copy()
     experiences["last_nose_poke_out_time"] = experiences["final_poke_out_time"]
