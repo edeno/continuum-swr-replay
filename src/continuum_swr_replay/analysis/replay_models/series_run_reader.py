@@ -35,6 +35,7 @@ from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
+from continuum_swr_replay.analysis.replay_models.series_form import ARRIVAL, CLOCK_BASES
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.paths import (
     content_series_run_dir,
@@ -333,15 +334,17 @@ def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
     the visits, or None: the rules its store recorded against the code's
     current ones. Read from one cohort header (``visit_rules``: the visit's
     end and the pinned run of analysis-only intervals) and one fit header
-    (its settings: the active analysis exclusions and the cap on the time
-    since arrival), not from every fit.
+    (its settings: the active analysis exclusions, the cap on the time
+    since arrival and the arrival clock's range), not from every fit.
 
     The stored visit end against ``session_cache.VISIT_END``; the stored
     analysis-only intervals run against
     ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``; the stored active exclusions
     against the plan's setting resolved now (``analysis_exclusions.active_reasons``:
     for the default, the default set of the code now); the stored cap against
-    ``analysis.constants.VISIT_TIME_CAP_S`` (a run made with another cap, a
+    ``analysis.constants.VISIT_TIME_CAP_S`` and the stored arrival range
+    against the end of the arrival clock's basis
+    (``series_form.CLOCK_BASES``; a run made with another cap or range, a
     sensitivity run, reads stale here: it is not the run the paper reports).
     A run whose store predates these records (no cohort or fit header, a
     header of another format, or one without the field) is stale, to be
@@ -371,9 +374,10 @@ def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
         fit = series_io.fit_header(fits[0])
         rules = series_io.check_visit_rules(cohort, cohorts[0])
         settings = fit["settings"]
-        stored_set, stored_cap = (
+        stored_set, stored_cap, stored_range = (
             settings["analysis_exclusions"],
             settings["visit_time_cap_s"],
+            settings["arrival_range_s"],
         )
     except (KeyError, TypeError, ValueError) as error:
         return (
@@ -409,5 +413,12 @@ def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
             f"the series run {name!r} was fitted with the cap {stored_cap} s on the "
             f"time since arrival; the cap is {VISIT_TIME_CAP_S} s "
             "(analysis.constants.VISIT_TIME_CAP_S)"
+        )
+    arrival_range = CLOCK_BASES[ARRIVAL][1]
+    if stored_range != arrival_range:
+        notes.append(
+            f"the series run {name!r} was fitted with the arrival clock's basis "
+            f"ending at {stored_range} s; the basis ends at {arrival_range} s "
+            "(series_form.CLOCK_BASES)"
         )
     return f"{'; '.join(notes)}; {_REFIT}" if notes else None

@@ -232,23 +232,38 @@ def test_a_run_under_the_current_visit_rules_is_current(tmp_path):
         ),
         ("default_set", "fitted with the analysis exclusions"),
         ("cap", "fitted with the cap 60.0 s on the time since arrival; the cap is 45"),
+        (
+            "arrival_range",
+            "fitted with the arrival clock's basis ending at 20.0 s; the basis "
+            "ends at 60.0 s (series_form.CLOCK_BASES)",
+        ),
     ],
 )
 def test_a_run_under_other_visit_rules_is_stale_naming_them(
     tmp_path, monkeypatch, change, reason
 ):
     """A code-only change of the visit end, the pin of the analysis-only
-    intervals, the default set of exclusions or the cap makes a finished run
-    stale, with the reason in words and the advice to refit."""
+    intervals, the default set of exclusions or the cap, or a run made with
+    another arrival range, makes a finished run stale, with the reason in
+    words and the advice to refit."""
     from continuum_swr_replay import pinned_runs, session_cache
     from continuum_swr_replay.analysis.event_definition import analysis_exclusions
     from continuum_swr_replay.analysis.replay_models import series_run_reader
+    from continuum_swr_replay.analysis.replay_models.series_form import (
+        VisitRateSettings,
+    )
 
-    run = _stored_run(tmp_path)
+    if change == "arrival_range":
+        # a sensitivity run's range (the cap at its default)
+        run = _stored_run(tmp_path, VisitRateSettings(arrival_range_s=20.0))
+    else:
+        run = _stored_run(tmp_path)
     if change == "visit_end":
         monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
     elif change == "pin":
         monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "another_run")
+    elif change == "arrival_range":
+        pass
     elif change == "default_set":
         monkeypatch.setattr(analysis_exclusions, "DEFAULT_ACTIVE_REASONS", ())
     else:
