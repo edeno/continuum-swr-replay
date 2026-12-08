@@ -5,8 +5,13 @@ poke-out there; consecutive poke bouts at one port are one visit
 (``well_visits``). Three measurement errors make that label, or the position
 read inside it, physically wrong; the lead decided on 2026-12-06 that they are
 fixed at the next rebuild of the tables. A fourth rule removes the time before
-an epoch's first poke-in and after its last poke-out. The rules are applied in
-this order by :func:`apply_visit_rules`:
+an epoch's first poke-in and after its last poke-out. They are applied in this
+order: rule 1 when the session cache is built
+(``event_tables.visit_end_rule.classify_session_bouts``, through
+:func:`classify_poke_bouts` and :func:`visit_ends`), rules 2 to 4 on the
+setting's visits by the run of analysis-only intervals
+(``detection.artifacts.analysis_only_run.visit_rule_intervals``), the one
+assembly of them:
 
 1. **Turned-around beam breaks are not pokes** (:func:`turned_around_bouts`).
    A bout is ignored when the head is more than
@@ -47,7 +52,6 @@ in the docstrings below are dated diagnostics of those studies.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import Any
 
 import networkx as nx
@@ -72,8 +76,6 @@ __all__ = [
     "PORT_POINT_MIN_REWARDED_BOUTS",
     "TURNED_AROUND_ANGLE_DEG",
     "TURNED_AROUND_DISTANCE_CM",
-    "VisitRules",
-    "apply_visit_rules",
     "POKE_BOUT_COLUMNS",
     "bout_geometry",
     "camera_gaps",
@@ -160,7 +162,8 @@ CAMERA_GAP_MIN_S = 0.5
 masked (tracking-quality study, 2026-12-04)."""
 
 DLC_LIKELIHOOD_THRESHOLD = 0.95
-"""Below this likelihood (of either LED) a DeepLabCut frame is lost: the
+"""Below this likelihood (of either LED), or with the likelihood missing, a
+DeepLabCut frame is lost: the
 pipeline's ``DLCSmoothInterpParams`` ``default`` sets it to NaN and fills it in
 (tracking-quality study, 2026-12-04, ``dlc_stretches.py``)."""
 
@@ -287,8 +290,13 @@ def bout_geometry(
     """The head's position and direction during each poke bout.
 
     The samples of a bout are those of ``time`` from its start to its end
-    (both included); a bout shorter than a sample takes the sample at or after
-    its start. Samples with a non-finite position or direction are left out.
+    (both included); a bout inside the grid but shorter than a sample takes the
+    sample at or after its start. A bout wholly before the grid's first sample
+    or after its last has no sample of its own time: its geometry is unknown
+    (``n_samples`` 0, the position and the angle NaN, ``filled_in`` False), so
+    rule 1 calls it neither real nor turned around
+    (:func:`turned_around_bouts`). Samples with a non-finite position or
+    direction are left out.
 
     Parameters
     ----------
@@ -312,7 +320,7 @@ def bout_geometry(
         Indexed as ``bouts``: ``head_x_median``, ``head_y_median`` (cm),
         ``angle_from_port_deg`` (the absolute circular mean of the head
         direction less the into-port direction, 0 to 180), ``filled_in`` (any
-        sample of the bout filled in) and ``n_samples``.
+        sample of the bout filled in) and ``n_samples`` (0: unknown geometry).
     """
     time = np.asarray(time, dtype=float)
     starts = bouts["start_time"].to_numpy(dtype=float)
@@ -320,9 +328,11 @@ def bout_geometry(
     ports = bouts["port"].to_numpy(dtype=np.int64)
     lo = np.searchsorted(time, starts, side="left")
     hi = np.searchsorted(time, ends, side="right")
-    short = hi <= lo
+    outside = (ends < time[0]) | (starts > time[-1])
+    short = (hi <= lo) & ~outside
     lo = np.where(short, np.clip(lo, 0, len(time) - 1), lo)
     hi = np.where(short, lo + 1, hi)
+    hi = np.where(outside, lo, hi)
     rows = []
     for a, b, port in zip(lo, hi, ports, strict=True):
         x, y = head_x[a:b], head_y[a:b]
@@ -417,7 +427,11 @@ def turned_around_bouts(
     filled in. It is turned around when its median head position is farther
     than that, the head points more than :data:`TURNED_AROUND_ANGLE_DEG` away
     from the port, its position is not filled in, and an earlier bout of the
-    same visit was a real poke.
+    same visit was a real poke. A bout of unknown geometry (no position sample
+    of its own time, :func:`bout_geometry`; its distance is NaN) is neither: it
+    is not the earlier real bout that lets a later bout be ignored, and it is
+    never ignored. A visit whose bouts are all of unknown geometry so keeps its
+    final beam break as its end (:func:`visit_ends`).
 
     Parameters
     ----------
@@ -562,9 +576,12 @@ def classify_poke_bouts(
 
 
 def visit_ends(classified: pd.DataFrame) -> pd.DataFrame:
-    """Each visit's two ends: its final beam break and its last nose poke.
+    """Each visit's two ends: its final beam break and its last nose poke, the
+    end of the last bout that the turned-around rule keeps.
 
-    A visit ends at the end of its last bout that rule 1 keeps (the lead's
+    A visit ends at the end of its last bout that rule 1 keeps, not at its
+    last ``is_real`` bout: a kept bout need not be real (a far bout pointing
+    into the port, a bout of unknown geometry; the lead's
     decision of 2026-12-07); its final beam break is the end of its last bout.
     The first bout of a visit is never ignored (no earlier bout of the visit
     was real), so every visit has a last kept bout.
@@ -779,9 +796,11 @@ def dlc_lost_frames(
     -------
     NDArray of bool, shape (n_frames,)
         True where a part's likelihood is below
-        :data:`DLC_LIKELIHOOD_THRESHOLD` or the position is not finite.
+        :data:`DLC_LIKELIHOOD_THRESHOLD` or missing (NaN), or the position is
+        not finite.
     """
-    low = (np.asarray(likelihoods) < DLC_LIKELIHOOD_THRESHOLD).any(axis=1)
+    likelihoods = np.asarray(likelihoods, dtype=float)
+    low = ~(likelihoods >= DLC_LIKELIHOOD_THRESHOLD).all(axis=1)
     return low | ~np.isfinite(np.asarray(position, dtype=float)).all(axis=1)
 
 
@@ -1034,142 +1053,6 @@ def _mask_frame(rows: list[dict[str, Any]]) -> pd.DataFrame:
     frame = pd.DataFrame(rows, columns=_MASK_COLUMNS)
     frame["visit"] = frame["visit"].fillna(-1).astype(np.int64)
     return frame
-
-
-@dataclass(frozen=True)
-class VisitRules:
-    """What the rules give for one epoch.
-
-    Attributes
-    ----------
-    visits : pd.DataFrame
-        One row per visit, in time order: ``port``, ``arrival_time``,
-        ``departure_time`` (after rule 1), ``departure_before_rules`` and
-        ``n_ignored_bouts``. No visit is added, removed or split.
-    bouts : pd.DataFrame
-        The input bouts with the rule-1 columns of :func:`turned_around_bouts`.
-    masked_intervals : pd.DataFrame
-        One row per masked interval, in time order: ``start_s``, ``end_s``,
-        ``reason`` (one of :data:`MASK_REASONS`), ``visit`` (-1 when none) and
-        the numbers that fired it. Rows may overlap; a reader takes the union.
-    """
-
-    visits: pd.DataFrame
-    bouts: pd.DataFrame
-    masked_intervals: pd.DataFrame
-
-
-def apply_visit_rules(
-    bouts: pd.DataFrame,
-    visit_is_reward: NDArray[np.bool_],
-    time: NDArray[np.float64],
-    head_x: NDArray[np.float64],
-    head_y: NDArray[np.float64],
-    head_direction: NDArray[np.float64],
-    distance_from_wells: NDArray[np.float64],
-    well_xy: NDArray[np.float64],
-    into_port: NDArray[np.float64],
-    stretches: pd.DataFrame,
-    gaps: pd.DataFrame,
-    *,
-    mask_outside_task: bool = True,
-) -> VisitRules:
-    """Apply the rules to one epoch in order: 1, 2, 3, then the task's edges.
-
-    Parameters
-    ----------
-    bouts : pd.DataFrame
-        ``start_time``, ``end_time`` (s), ``port``: every physical poke bout,
-        in time order and disjoint.
-    visit_is_reward : NDArray of bool, shape (n_visits,)
-        Whether each visit of :func:`visits_from_bouts` was rewarded (for the
-        port points).
-    time, head_x, head_y, head_direction : NDArray, shape (n_time,)
-        The position's time grid (s) and head position (cm) and direction
-        (radians) on it.
-    distance_from_wells : NDArray, shape (n_time, 6)
-        :func:`track_distance_from_wells` on the same grid.
-    well_xy : NDArray, shape (6, 2)
-        The well nodes (cm).
-    into_port : NDArray, shape (6,)
-        :func:`into_port_angles`.
-    stretches, gaps : pd.DataFrame
-        :func:`lost_stretches` and :func:`camera_gaps`.
-    mask_outside_task : bool
-        Whether to mask the time before the first poke-in and after the last
-        poke-out (:func:`outside_task_intervals`), within ``time``'s span.
-
-    Returns
-    -------
-    VisitRules
-    """
-    classified = classify_poke_bouts(
-        bouts,
-        visit_is_reward,
-        time,
-        head_x,
-        head_y,
-        head_direction,
-        stretches,
-        well_xy,
-        into_port,
-    )
-    is_poke = ~classified["is_ignored"].to_numpy()
-    ends = visit_ends(classified)
-    rule1 = classified[
-        [
-            "visit",
-            "distance_from_port_cm",
-            "angle_from_port_deg",
-            "filled_in",
-            "is_real",
-        ]
-    ].assign(is_turned_around=~is_poke)
-
-    visits = visits_from_bouts(bouts)
-    visits = visits.assign(
-        departure_before_rules=visits["departure_time"],
-        departure_time=ends["last_nose_poke_out_time"].to_numpy(dtype=float),
-        n_ignored_bouts=ends["n_ignored_bouts"].to_numpy(dtype=np.int64),
-    )[
-        [
-            "port",
-            "arrival_time",
-            "departure_time",
-            "departure_before_rules",
-            "n_ignored_bouts",
-        ]
-    ]
-
-    masks = [
-        excursion_intervals(time, distance_from_wells, bouts, is_poke, visits),
-        tracking_intervals(
-            stretches,
-            gaps,
-            visits["arrival_time"].to_numpy(dtype=float),
-            head_distance_at_pokes(
-                time,
-                head_x,
-                head_y,
-                visits["arrival_time"].to_numpy(dtype=float),
-                visits["port"].to_numpy(dtype=np.int64),
-                well_xy,
-            ),
-        ),
-    ]
-    if mask_outside_task:
-        masks.append(outside_task_intervals(float(time[0]), float(time[-1]), visits))
-    masked = (
-        pd.concat([m for m in masks if len(m)], ignore_index=True)
-        if any(len(m) for m in masks)
-        else _mask_frame([])
-    )
-    masked = masked.sort_values(["start_s", "end_s"], kind="stable").reset_index(
-        drop=True
-    )
-    return VisitRules(
-        visits=visits, bouts=pd.concat([bouts, rule1], axis=1), masked_intervals=masked
-    )
 
 
 def _in_any(

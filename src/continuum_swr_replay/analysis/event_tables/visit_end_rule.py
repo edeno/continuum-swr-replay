@@ -2,8 +2,8 @@
 ends and the poke bouts that decide them.
 
 A beam break by a turned-around animal is not a poke, so a well visit ends at
-its last nose poke (``event_definition.visit_rules``, rule 1; the lead's
-decision of 2026-12-07). The session cache keeps both ends of every visit and
+its last nose poke: the end of the last bout that the turned-around rule keeps
+(``event_definition.visit_rules``, rule 1; the lead's decision of 2026-12-07). The session cache keeps both ends of every visit and
 the epoch's poke bouts with the rule's evidence (``session_cache``); the table
 builders give :func:`classify_session_bouts` to
 ``session_cache.load_behavioral_context``, which calls it on a session it

@@ -13,12 +13,13 @@ import inspect
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.detection.artifacts import detect, noise_rules
+from continuum_swr_replay.analysis.detection.artifacts import detect
 from continuum_swr_replay.analysis.detection.artifacts.features import (
     same_size_marks,
     window_counts,
 )
-from continuum_swr_replay.analysis.detection.artifacts.noise_rules import (
+from continuum_swr_replay.analysis.event_definition import noise_rules
+from continuum_swr_replay.analysis.event_definition.noise_rules import (
     n2_tetrodes_needed,
     same_size_mark_blocks,
     window_blocks,

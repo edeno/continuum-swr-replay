@@ -50,7 +50,7 @@ Quality metrics for hippocampal decoding analysis.
 
 The run of analysis-only intervals: the visit, tracking and noise rules on every analyzed epoch.
 
-`run_settings`, `clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `setting_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `read_lost_stretches`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
+`clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `setting_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `read_lost_stretches`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -60,7 +60,7 @@ The artifact detector: its constants and its four rules.
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/features.py`
 
-The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the analysis-only noise rule N2's input (same-size marks counted per window; ``noise_rules.py``).
+The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the analysis-only noise rule N2's input (same-size marks counted per window; ``event_definition/noise_rules.py``).
 
 `robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`, `same_size_marks`, `window_counts`
 
@@ -69,12 +69,6 @@ The artifact detector's features: S window spectra, J5 and L20 steps, spike line
 The reference electrodes' LFP the artifact detector reads.
 
 `reference_lfp`
-
-### `src/continuum_swr_replay/analysis/detection/artifacts/noise_rules.py`
-
-An analysis-only noise rule: same-size marks on many tetrodes (N2).
-
-`noise_rule_constants`, `window_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
 
 ### `src/continuum_swr_replay/analysis/detection/carey_epoch.py`
 
@@ -122,7 +116,7 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `window_carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -152,7 +146,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `table_exclusions_run_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -184,6 +178,12 @@ No-Spike periods: when the decoder holds the No-Spike state.
 
 `no_spike_periods`, `level_outside_periods`
 
+### `src/continuum_swr_replay/analysis/event_definition/noise_rules.py`
+
+An analysis-only noise rule: same-size marks on many tetrodes (N2).
+
+`noise_rule_constants`, `window_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
+
 ### `src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py`
 
 The non-local event rule and the SWR-overlap classification of those events.
@@ -200,13 +200,13 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 The well-visit and tracking rules: three measurement errors and the task's edges.
 
-`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
+`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
 Which times lie inside a well visit.
 
-`well_visit_index`, `in_well_visit`, `in_analyzed_visit_time`, `analyzed_visit_index`, `within_visit_time_cap`, `check_visit_time_cap`
+`well_visit_index`, `in_well_visit`, `in_analyzed_visit_time`, `window_in_analyzed_visit_time`, `analyzed_visit_index`, `within_visit_time_cap`, `check_visit_time_cap`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/bin_facts.py`
 
@@ -1362,7 +1362,7 @@ The analysis-exclusion labels of the event, event x arm, event x patch and stop 
 
 The runner parts the table drivers share.
 
-`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_visit_end`, `check_selected_event_sum`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_visit_end`, `shards_exclusions_run`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 

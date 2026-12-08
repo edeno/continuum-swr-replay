@@ -58,6 +58,60 @@ def test_turned_around_bout_at_a_visits_end_is_ignored():
     assert out["angle_from_port_deg"].iloc[1] == pytest.approx(180.0)
 
 
+def test_a_bout_before_the_position_grid_has_unknown_geometry_and_is_not_real():
+    """The reviewers' case: a bout wholly before the grid's first sample took
+    sample 0 (another time) and was called real, so a later turned-around bout
+    of its visit was ignored. Now it has unknown geometry: no sample, NaN
+    distance and angle, neither real nor ignored; the later bout has no earlier
+    real bout and is kept, and the visit ends at its final beam break."""
+    bouts = _bouts([(-10.0, -9.8, 0), (15, 16, 0)])
+    x, y, d = _head({(0.0, 0.5): REAL, (15, 16): TURNED})
+    geometry = vr.bout_geometry(
+        bouts, TIME, x, y, d, np.zeros(TIME.size, bool), INTO_PORT
+    )
+    assert geometry["n_samples"].tolist() == [0, 51]
+    assert geometry.loc[0, ["head_x_median", "angle_from_port_deg"]].isna().all()
+    assert not geometry.loc[0, "filled_in"]
+    out = vr.turned_around_bouts(bouts, geometry, WELL_XY)
+    assert out["is_real"].tolist() == [False, False]
+    assert out["is_turned_around"].tolist() == [False, False]
+
+
+def test_a_bout_after_the_position_grid_has_unknown_geometry_and_is_never_ignored():
+    bouts = _bouts([(10, 11, 0), (200.0, 200.1, 0)])
+    out = _rule1(bouts, {(10, 11): REAL, (99.0, 99.98): TURNED})
+    assert out["distance_from_port_cm"].isna().tolist() == [False, True]
+    assert out["is_real"].tolist() == [True, False]
+    assert out["is_turned_around"].tolist() == [False, False]
+
+
+def test_a_visit_whose_bouts_all_have_unknown_geometry_ends_at_its_final_beam_break():
+    bouts = _bouts([(-10.0, -9.8, 0), (-9.0, -8.5, 0), (10, 11, 1)])
+    x, y, d = _head({(10, 11): (198.0, 0.0, np.pi)})
+    out = vr.classify_poke_bouts(
+        bouts,
+        np.array([True, True]),
+        TIME,
+        x,
+        y,
+        d,
+        _stretches([]),
+        WELL_XY,
+        INTO_PORT,
+    )
+    assert out["n_samples"].tolist()[:2] == [0, 0]
+    assert not out["is_real"].iloc[:2].any() and not out["is_ignored"].any()
+    ends = vr.visit_ends(out)
+    assert ends["last_nose_poke_out_time"].tolist() == [-8.5, 11.0]
+    assert ends["final_poke_out_time"].tolist() == [-8.5, 11.0]
+
+
+def test_a_short_bout_inside_the_grid_still_takes_the_sample_after_its_start():
+    bouts = _bouts([(10.001, 10.002, 0)])
+    out = _rule1(bouts, {(10.0, 10.1): REAL})
+    assert out["is_real"].tolist() == [True]
+
+
 def test_turned_around_geometry_at_a_visits_start_is_not_ignored():
     # No earlier real bout in the visit: in the study's first video sample these
     # were nose pokes with mis-tracked position.
@@ -281,6 +335,19 @@ def test_dlc_lost_frames():
     np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [False, True, True])
 
 
+def test_a_missing_dlc_likelihood_is_a_lost_frame_even_with_a_finite_position():
+    lik = np.array([[0.99, np.nan], [np.nan, np.nan], [0.99, 0.99]])
+    pos = np.zeros((3, 2))
+    np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [True, True, False])
+
+
+def test_dlc_likelihood_at_the_threshold_is_kept_just_below_is_lost():
+    t = vr.DLC_LIKELIHOOD_THRESHOLD
+    lik = np.array([[t, t], [t - 1e-9, 0.99], [t + 1e-9, 0.99]])
+    pos = np.zeros((3, 2))
+    np.testing.assert_array_equal(vr.dlc_lost_frames(lik, pos), [False, True, False])
+
+
 # ---------------------------------------------------------------- rule 5
 
 
@@ -322,86 +389,3 @@ def test_into_port_angles_and_track_distance():
     )
     assert d[0, 0] == pytest.approx(30.0)
     assert np.isnan(d[1]).all()
-
-
-def test_apply_visit_rules_in_order():
-    # Visit 0 at port 0: real bout, an excursion, a real bout, a turned-around
-    # bout. Visit 1 at port 1, its first poke-in inside a lost stretch, the
-    # tracked head 25 cm from the well there.
-    bouts = _bouts([(10, 11, 0), (20, 21, 0), (25, 26, 0), (40, 41, 1)])
-    x, y, d = _head(
-        {
-            (10, 11): REAL,
-            (20, 21): REAL,
-            (25, 26): TURNED,
-            (40, 41): (225.0, 0.0, np.pi),
-        }
-    )
-    distance = _distance({(12, 17): 60.0})
-    stretches = _stretches([(39.8, 40.3, 0.5, 2.0)])
-    gaps = vr.camera_gaps(np.array([0.0]))
-    out = vr.apply_visit_rules(
-        bouts,
-        np.array([True, True]),
-        TIME,
-        x,
-        y,
-        d,
-        distance,
-        WELL_XY,
-        np.array([0.0, np.pi, 0, 0, 0, 0]),
-        stretches,
-        gaps,
-    )
-    np.testing.assert_allclose(out.visits.arrival_time, [10, 40])
-    np.testing.assert_allclose(out.visits.departure_time, [21, 41])
-    np.testing.assert_allclose(out.visits.departure_before_rules, [26, 41])
-    np.testing.assert_array_equal(out.visits.n_ignored_bouts, [1, 0])
-    assert list(out.masked_intervals.reason) == [
-        "before_first_poke_in",
-        "excursion",
-        "lost_tracking_at_first_poke",
-        "after_last_poke_out",
-    ]
-    assert out.masked_intervals.reason.isin(vr.MASK_REASONS).all()
-    off = vr.apply_visit_rules(
-        bouts,
-        np.array([True, True]),
-        TIME,
-        x,
-        y,
-        d,
-        distance,
-        WELL_XY,
-        np.array([0.0, np.pi, 0, 0, 0, 0]),
-        stretches,
-        gaps,
-        mask_outside_task=False,
-    )
-    assert list(off.masked_intervals.reason) == [
-        "excursion",
-        "lost_tracking_at_first_poke",
-    ]
-
-
-def test_apply_visit_rules_without_bouts_masks_the_whole_epoch():
-    # 6d: an epoch with no bouts is all before its first poke-in.
-    x, y, d = _head({})
-    out = vr.apply_visit_rules(
-        _bouts([]),
-        np.array([], bool),
-        TIME,
-        x,
-        y,
-        d,
-        _distance({}),
-        WELL_XY,
-        INTO_PORT,
-        _stretches([]),
-        vr.camera_gaps(np.array([0.0])),
-    )
-    assert out.visits.empty
-    assert list(out.masked_intervals.reason) == ["before_first_poke_in"]
-    np.testing.assert_allclose(
-        out.masked_intervals[["start_s", "end_s"]], [[TIME[0], TIME[-1]]]
-    )

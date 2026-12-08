@@ -2597,3 +2597,17 @@ Branch `thin-s4`.
 | `generate_raster_figure`: a kind's session raster and title; the session's y label | `raster_panels.draw_session_cell(ax, one, one_events, kind, k)`; `raster_panels.label_session(ax, key)` |
 | `generate_page3_figure`: `draw_leaving` then `set_title(..., "Before leaving, model")` | `rate_series_panels.draw_leaving_before(ax, tables)` |
 
+
+## The noise rule N2, 2026-12-08
+
+The analysis-only noise rule moved beside the visit rules, so that the reader of the
+analysis-only intervals (`analysis/event_definition/analysis_exclusions.py`, which
+imports only the foundation and its own package) can compare a run's recorded rule
+constants with the code's (`analysis_exclusions.intervals_run_settings`, which
+`analysis_only_run.run_settings` was). Paths are under `src/continuum_swr_replay/`.
+Branch `rebuild-fix-a`.
+
+| Old | New |
+|---|---|
+| `analysis/detection/artifacts/noise_rules.py` (removed: moved) | `analysis/event_definition/noise_rules.py` |
+| `analysis/detection/artifacts/analysis_only_run.py`: `run_settings`, `TRACKING_MARGIN_S` | `analysis/event_definition/analysis_exclusions.py`: `intervals_run_settings`, `TRACKING_MARGIN_S` |

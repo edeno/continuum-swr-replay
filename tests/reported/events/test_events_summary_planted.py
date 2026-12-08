@@ -214,6 +214,7 @@ def _metrics() -> pd.DataFrame:
             "epoch_id": ["ad1_e1_HPC", "cd1_e1_HPC", "ad1_e1_HPC", "ad1_e1_HPC"],
             "group": ["nonSWR-close", "SWR-remote", "baseline", "baseline"],
             "start_time": [10.0, 50.0, 5.0, 30.0],
+            "end_time": [10.02, 50.02, 5.05, 30.05],
             "event_id": pd.array([0, PLANTED, pd.NA, pd.NA], dtype="UInt64"),
         }
     )

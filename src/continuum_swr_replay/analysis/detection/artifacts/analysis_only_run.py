@@ -15,7 +15,7 @@ What it holds, by reason:
   ``camera_gap`` (``visit_rules.tracking_intervals``): the lost stretches of
   the camera's own frames (:func:`tracking_frames`: the LED frames the
   upstream pipeline rejects, or the DeepLabCut frames below its likelihood),
-  read :data:`TRACKING_MARGIN_S` beyond the analyzed span; camera gaps of the
+  read ``analysis_exclusions.TRACKING_MARGIN_S`` beyond the analyzed span; camera gaps of the
   raw LED timestamps and, in a DeepLabCut epoch, of its frames and its video's.
 - ``time_away`` (``visit_rules.excursion_intervals``): time away from the well
   inside the visits, on the decode frame's head position.
@@ -27,9 +27,10 @@ What it holds, by reason:
   by the rule's own ``NOISE_WIDENING_S``.
 
 The visits are the session cache's, each ending at the setting's end
-(``session_cache.VISIT_END``: by default its last nose poke, rule 1 of
-``visit_rules`` applied when the cache was built), and the run records it
-(:func:`run_settings`).
+(``session_cache.VISIT_END``: by default its last nose poke, the end of the
+last bout that the turned-around rule, rule 1 of ``visit_rules``, keeps,
+applied when the cache was built), and the run records it
+(``analysis_exclusions.intervals_run_settings``, in the run's header).
 
 Every input is read, never written: the decode frame (the head position, as
 the decoders saved it), the session cache's visits, poke bouts and track
@@ -53,16 +54,17 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from continuum_swr_replay import pinned_runs, session_cache
-from continuum_swr_replay.analysis.detection.artifacts import noise_rules
 from continuum_swr_replay.analysis.detection.artifacts.features import (
     same_size_marks,
     window_counts,
 )
-from continuum_swr_replay.analysis.event_definition import visit_rules
+from continuum_swr_replay.analysis.event_definition import noise_rules, visit_rules
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVALS_NAME,
     OUTPUT_KEY,
+    TRACKING_MARGIN_S,
     intervals_path,
+    intervals_run_settings,
     make_intervals,
     write_intervals,
 )
@@ -88,7 +90,6 @@ from continuum_swr_replay.session_cache import (
 
 __all__ = [
     "DIO_MARGIN_S",
-    "TRACKING_MARGIN_S",
     "EpochPosition",
     "clip_to_span",
     "REASON_OF_RULE",
@@ -97,15 +98,9 @@ __all__ = [
     "noise_rows",
     "noise_window_edges",
     "present_visits",
-    "run_settings",
     "tracking_frames",
     "visit_rule_intervals",
 ]
-
-TRACKING_MARGIN_S = 1.0
-"""Seconds of raw LED frames read beyond the analyzed span on each side, so a
-lost stretch crossing the span's edge is measured whole (the tracking-rule
-vetting's window, 2026-12-07); its interval is then clipped to the span."""
 
 DIO_MARGIN_S = 5.0
 """Seconds of beam breaks read beyond the analyzed span on each side, so a bout
@@ -124,44 +119,6 @@ POSITION_COLUMNS = (
     "track_segment_id",
 )
 """The decode frame's columns the visit rules read."""
-
-
-def run_settings() -> dict[str, Any]:
-    """What every epoch of a run shares: every rule constant, as JSON types.
-
-    Read when called, so a run records the values it ran with; an epoch's
-    record made under other settings is run again.
-    """
-    visit_constants = {
-        name.lower(): getattr(visit_rules, name)
-        for name in (
-            "EXCURSION_DISTANCE_CM",
-            "EXCURSION_MIN_DURATION_S",
-            "EXCURSION_RETURN_RADIUS_CM",
-            "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
-            "LOST_STRETCH_MIN_DURATION_S",
-            "LOST_STRETCH_MIN_DISPLACEMENT_CM",
-            "CAMERA_GAP_MIN_S",
-            "DLC_LIKELIHOOD_THRESHOLD",
-        )
-    }
-    settings: dict[str, Any] = json_ready(
-        {
-            "visit_rules": visit_constants,
-            "noise_rules": noise_rules.noise_rule_constants(),
-            "tracking": {
-                "max_led_separation_cm": tracking.MAX_LED_SEPARATION_CM,
-                "max_led_speed_cm_s": tracking.MAX_LED_SPEED_CM_S,
-                "led_speed_smoothing_s": tracking.LED_SPEED_SMOOTHING_S,
-                "tracking_margin_s": TRACKING_MARGIN_S,
-            },
-            "visits": "the session cache's port experiences and poke bouts, "
-            f"{session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]}",
-            "visit_end": session_cache.check_visit_end(),
-            "artifact_run": pinned_runs.ARTIFACT_INTERVALS_RUN,
-        }
-    )
-    return settings
 
 
 # ---------------------------------------------------------------- pure parts
@@ -552,7 +509,7 @@ def read_lost_stretches(
 ) -> tuple[pd.DataFrame, tracking.LedFrames, tracking.DlcTracking | None]:
     """The epoch's lost stretches (``visit_rules.lost_stretches`` of
     :func:`tracking_frames`), from the camera's frames read
-    :data:`TRACKING_MARGIN_S` beyond `span`, and the frames read."""
+    ``analysis_exclusions.TRACKING_MARGIN_S`` beyond `span`, and the frames read."""
     led = tracking.read_raw_led_frames(
         tracking.raw_nwb_path(nwb_file_name),
         (span[0] - TRACKING_MARGIN_S, span[1] + TRACKING_MARGIN_S),
@@ -675,7 +632,7 @@ def run_header(run_id: str, produced_by: str, provenance: Mapping) -> dict[str, 
     return {
         "produced_by": produced_by,
         "run_id": run_id,
-        "settings": run_settings(),
+        "settings": intervals_run_settings(),
         "inputs": {
             "artifact_intervals_run": {"run_id": artifact_run},
         },

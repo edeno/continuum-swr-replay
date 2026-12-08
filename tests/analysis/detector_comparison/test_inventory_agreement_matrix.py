@@ -141,6 +141,7 @@ def _write_run(run_dir) -> pd.DataFrame:
             "detector": [detector for detector, _ in events.values()],
             "event_key": list(events),
             "event_start_s": [start for _, start in events.values()],
+            "event_end_s": [start + 0.02 for _, start in events.values()],
         }
     ).to_parquet(run_dir / "a_features.parquet")
     rows = [

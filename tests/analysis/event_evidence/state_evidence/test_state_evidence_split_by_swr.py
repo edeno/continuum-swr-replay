@@ -204,3 +204,30 @@ def test_a_running_bout_is_read_wherever_it_happens():
     assert counts.loc[("Non-Local Continuous | SWR", "running"), "n_kept"] == 1
     assert counts.loc[("Non-Local Continuous | SWR", "running"), "n_left_out"] == 0
     assert counts.loc[("Non-Local Continuous | SWR", "immobile"), "n_kept"] == 0
+
+
+def test_a_bout_whose_span_touches_an_active_exclusion_is_left_out():
+    """The bout at bins 10-12 starts in the visit; a camera gap from its last
+    bin leaves it out (the window rule), its matched window goes with it."""
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+
+    gap = ax.ActiveExclusions(
+        ax.widened(
+            pd.DataFrame(
+                {
+                    "start_time": [TIME[12]],
+                    "end_time": [TIME[13]],
+                    "reason": ["camera_gap"],
+                }
+            )
+        ),
+        ax.active_reasons(None),
+    )
+    out = mark_bouts_in_well_visits(
+        _labeled(), TIME, [TIME[8]], [TIME[22]], exclusions=gap
+    )
+    flags = out.set_index(
+        ["kind", np.where(out["kind"] == "bout", out["bout_s"], out["matched_bout_s"])]
+    )
+    assert not flags.loc[("bout", 10), "starts_in_well_visit"]
+    assert not flags.loc[("baseline", 10), "in_analyzed_subset"]

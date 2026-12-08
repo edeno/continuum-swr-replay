@@ -1,6 +1,6 @@
 """The artifact detector's features: S window spectra, J5 and L20 steps, spike lines,
 and the analysis-only noise rule N2's input (same-size marks counted per window;
-``noise_rules.py``).
+``event_definition/noise_rules.py``).
 
 Every LFP threshold is in robust per-channel units: a statistic over its own
 epoch MAD x 1.4826 (:func:`robust_scale`), never absolute LFP units. The

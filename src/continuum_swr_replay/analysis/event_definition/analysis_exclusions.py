@@ -8,6 +8,7 @@ and carries the reasons whose intervals its window touches
 (:data:`LABEL_COLUMN`, :func:`exclusion_labels`); one selection setting, the
 active reasons (:data:`DEFAULT_ACTIVE_REASONS` by default), says which leave
 the analyses (``cohort_selection.select_analyzed_events`` for rows,
+``well_visits.window_in_analyzed_visit_time`` for any other window,
 ``well_visits.in_analyzed_visit_time`` for samples). The artifact mask stays
 the only hard drop (``analyzed_time.excluded_intervals``).
 
@@ -26,6 +27,11 @@ This module holds:
   writer and its reader, as the other per-epoch runs (a manifest that names
   its folder, each file's sha256); ``detection.artifacts.analysis_only_run``
   makes it (``scripts/detection/run_analysis_only_intervals.py``);
+- the settings a run records (:func:`intervals_run_settings`: the visit end and
+  every rule constant) and why the pinned run is stale, when its recorded
+  settings are not the code's (:func:`intervals_run_staleness`; read by the
+  staleness of every output, ``cohort_selection.subset_staleness`` and
+  ``cohort_selection.output_staleness``);
 - the pinned run's intervals of an epoch, widened (:func:`epoch_exclusions`;
   ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``, None: no interval and no label
   anywhere);
@@ -36,6 +42,7 @@ This module holds:
 
 from __future__ import annotations
 
+import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -45,14 +52,16 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay.analysis.event_definition import noise_rules, visit_rules
 from continuum_swr_replay.analysis.event_definition.eligibility import (
     ARTIFACT_REACH_S,
 )
+from continuum_swr_replay.data_loaders import tracking
 from continuum_swr_replay.intervals import overlaps_intervals
 from continuum_swr_replay.paths import analysis_only_intervals_root
 from continuum_swr_replay.runs import io as runs_io
-from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.runs.io import json_ready, sha256_file
 from continuum_swr_replay.tables.io import write_table
 
 __all__ = [
@@ -65,9 +74,12 @@ __all__ = [
     "REACH_S",
     "REASONS",
     "NO_EXCLUSIONS",
+    "TABLE_RUN_ATTR",
+    "TRACKING_MARGIN_S",
     "ActiveExclusions",
     "AnalysisOnlyRunError",
     "active_epoch_exclusions",
+    "active_labeled",
     "require_labels_when_pinned",
     "active_reasons",
     "analysis_only_run_dir",
@@ -76,10 +88,16 @@ __all__ = [
     "epoch_exclusions",
     "exclusion_labels",
     "intervals_path",
+    "intervals_run_settings",
+    "intervals_run_staleness",
     "make_intervals",
     "read_epoch_intervals",
     "sample_carries_active",
+    "stamp_exclusions_run",
     "stored_intervals",
+    "window_carries_active",
+    "table_exclusions_run",
+    "table_exclusions_run_staleness",
     "validate_intervals",
     "widened",
     "with_exclusion_labels",
@@ -231,20 +249,33 @@ def carries_active(
     return out
 
 
+def window_carries_active(
+    starts: NDArray[np.float64],
+    ends: NDArray[np.float64],
+    exclusions: pd.DataFrame,
+    active: Sequence[str] | None = None,
+) -> NDArray[np.bool_]:
+    """True for each window ``[start, end]`` that shares any time with an active
+    reason's widened interval (both closed): :func:`carries_active` of
+    :func:`exclusion_labels`, without making the labels."""
+    chosen = active_reasons(active)
+    rows = exclusions.loc[exclusions["reason"].isin(chosen), ["start_time", "end_time"]]
+    starts = np.asarray(starts, dtype=np.float64)
+    ends = np.asarray(ends, dtype=np.float64)
+    if not len(rows) or not starts.size:
+        return np.zeros(starts.shape, dtype=bool)
+    hit: NDArray[np.bool_] = overlaps_intervals(starts, ends, rows)
+    return hit
+
+
 def sample_carries_active(
     times: NDArray[np.float64],
     exclusions: pd.DataFrame,
     active: Sequence[str] | None = None,
 ) -> NDArray[np.bool_]:
     """True for each time inside an active reason's widened interval (closed):
-    the per-sample form of :func:`exclusion_labels` and :func:`carries_active`."""
-    chosen = active_reasons(active)
-    rows = exclusions.loc[exclusions["reason"].isin(chosen), ["start_time", "end_time"]]
-    times = np.asarray(times, dtype=np.float64)
-    if not len(rows) or not times.size:
-        return np.zeros(times.shape, dtype=bool)
-    hit: NDArray[np.bool_] = overlaps_intervals(times, times, rows)
-    return hit
+    the per-sample form of :func:`window_carries_active`."""
+    return window_carries_active(times, times, exclusions, active)
 
 
 @dataclass(frozen=True)
@@ -263,6 +294,13 @@ class ActiveExclusions:
     def mask(self, times: NDArray[np.float64]) -> NDArray[np.bool_]:
         """True for each time inside an active reason's interval (closed)."""
         return sample_carries_active(times, self.intervals, self.active)
+
+    def window_mask(
+        self, starts: NDArray[np.float64], ends: NDArray[np.float64]
+    ) -> NDArray[np.bool_]:
+        """True for each window that touches an active reason's interval
+        (:func:`window_carries_active`)."""
+        return window_carries_active(starts, ends, self.intervals, self.active)
 
 
 NO_EXCLUSIONS = ActiveExclusions(
@@ -324,6 +362,123 @@ def require_labels_when_pinned(table: pd.DataFrame, what: str) -> None:
             bad.append(label)
     if bad:
         raise ValueError(f"{what} has malformed {LABEL_COLUMN} labels {bad[:5]}")
+
+
+def active_labeled(
+    table: pd.DataFrame, active: Sequence[str] | None, what: str
+) -> NDArray[np.bool_]:
+    """Which rows of `table` carry an active analysis exclusion: the one
+    decision of whether the labels act, for every selection path.
+
+    While no run is pinned (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` None)
+    no label acts, whatever a table carries (a table labeled under a run that
+    is no longer pinned reads as stale instead,
+    :func:`table_exclusions_run_staleness`); with a run pinned the table must
+    carry its labels (:func:`require_labels_when_pinned`), and a row is True
+    when its label names an active reason (:func:`carries_active`).
+
+    Parameters
+    ----------
+    table : pd.DataFrame
+    active : sequence of str or None
+        The active reasons (:func:`active_reasons`; None: the default set).
+    what : str
+        The table, for a refusal.
+
+    Returns
+    -------
+    ndarray of bool, shape (len(table),)
+
+    Raises
+    ------
+    ValueError
+        If a reason is unknown, or a run is pinned and the table has no labels
+        or malformed ones.
+    """
+    chosen = active_reasons(active)
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
+        return np.zeros(len(table), dtype=bool)
+    require_labels_when_pinned(table, what)
+    return carries_active(table[LABEL_COLUMN], chosen)
+
+
+TABLE_RUN_ATTR = "analysis_exclusions_run"
+"""The ``attrs`` key of a canonical table's stamp: the analysis-only intervals
+run whose intervals labeled it (:func:`stamp_exclusions_run`, kept in the
+parquet file by ``tables.io``); absent for a table built with no run pinned."""
+
+
+def stamp_exclusions_run(frame: pd.DataFrame, run: str | None) -> pd.DataFrame:
+    """Stamp a canonical table (in place, and return it) with the analysis-only
+    intervals run its labels came from; None: built with no run pinned.
+
+    Raises
+    ------
+    ValueError
+        If `run` is None and the table carries labels (they came from some
+        run, which the stamp must name).
+    """
+    if run is None:
+        if LABEL_COLUMN in frame.columns:
+            raise ValueError(
+                f"the table carries {LABEL_COLUMN!r} labels; name the analysis-only "
+                "intervals run that made them"
+            )
+        frame.attrs.pop(TABLE_RUN_ATTR, None)
+    else:
+        frame.attrs[TABLE_RUN_ATTR] = str(run)
+    return frame
+
+
+def table_exclusions_run(attrs: Mapping[str, Any]) -> str | None:
+    """The analysis-only intervals run a table's stamp names, or None."""
+    run = attrs.get(TABLE_RUN_ATTR)
+    return None if run is None else str(run)
+
+
+def _run_phrase(run: str | None) -> str:
+    return (
+        "no analysis-only intervals run"
+        if run is None
+        else f"the analysis-only intervals run {run}"
+    )
+
+
+def table_exclusions_run_staleness(
+    attrs: Mapping[str, Any], has_labels: bool, what: str
+) -> str | None:
+    """Why a canonical table was not labeled by the pinned analysis-only
+    intervals run, or None.
+
+    Its stamp (:data:`TABLE_RUN_ATTR`) must name the pin
+    (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``, read now); no stamp is no run,
+    which only a table without labels can be: one with labels and no stamp was
+    labeled by a run it does not record.
+
+    Parameters
+    ----------
+    attrs : Mapping
+        The table's ``attrs`` (``tables.io.read_attrs``).
+    has_labels : bool
+        Whether the table carries :data:`LABEL_COLUMN`.
+    what : str
+        The table, for the note.
+    """
+    pinned = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
+    built = table_exclusions_run(attrs)
+    if built is None and has_labels:
+        return (
+            f"{what} carries {LABEL_COLUMN} labels but records no analysis-only "
+            f"intervals run that made them; the pin is {_run_phrase(pinned)}; "
+            "rebuild the tables before citing"
+        )
+    if built == pinned:
+        return None
+    return (
+        f"{what} was labeled with {_run_phrase(built)}; the pin is "
+        f"{_run_phrase(pinned)} (pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN); rebuild "
+        "the tables before citing"
+    )
 
 
 def analysis_only_run_dir() -> Path | None:
@@ -430,6 +585,105 @@ INTERVAL_COLUMNS: Mapping[str, str] = {
     ``n_windows``, ``statistic_max``, ``references`` and ``tetrodes``
     (comma-joined ids).
 """
+
+
+TRACKING_MARGIN_S = 1.0
+"""Seconds of raw LED frames read beyond the analyzed span on each side, so a
+lost stretch crossing the span's edge is measured whole (the tracking-rule
+vetting's window, 2026-12-07); its interval is then clipped to the span."""
+
+_VISIT_RULE_CONSTANTS = (
+    "EXCURSION_DISTANCE_CM",
+    "EXCURSION_MIN_DURATION_S",
+    "EXCURSION_RETURN_RADIUS_CM",
+    "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
+    "LOST_STRETCH_MIN_DURATION_S",
+    "LOST_STRETCH_MIN_DISPLACEMENT_CM",
+    "CAMERA_GAP_MIN_S",
+    "DLC_LIKELIHOOD_THRESHOLD",
+)
+
+
+def intervals_run_settings() -> dict[str, Any]:
+    """What every epoch of a run of analysis-only intervals shares: the visit
+    end and every rule constant, as JSON types.
+
+    Read when called, so a run records the values it ran with
+    (``detection.artifacts.analysis_only_run`` writes it in the run's header),
+    and :func:`intervals_run_staleness` compares a run's record with the
+    code's values now.
+    """
+    settings: dict[str, Any] = json_ready(
+        {
+            "visit_rules": {
+                name.lower(): getattr(visit_rules, name)
+                for name in _VISIT_RULE_CONSTANTS
+            },
+            "noise_rules": noise_rules.noise_rule_constants(),
+            "tracking": {
+                "max_led_separation_cm": tracking.MAX_LED_SEPARATION_CM,
+                "max_led_speed_cm_s": tracking.MAX_LED_SPEED_CM_S,
+                "led_speed_smoothing_s": tracking.LED_SPEED_SMOOTHING_S,
+                "tracking_margin_s": TRACKING_MARGIN_S,
+            },
+            "visits": "the session cache's port experiences and poke bouts, "
+            f"{session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]}",
+            "visit_end": session_cache.check_visit_end(),
+            "artifact_run": pinned_runs.ARTIFACT_INTERVALS_RUN,
+        }
+    )
+    return settings
+
+
+_MISSING = object()
+
+
+def _leaves(value: Any, prefix: str = "") -> dict[str, Any]:
+    """A nested mapping's leaves by their dotted key."""
+    if not isinstance(value, Mapping):
+        return {prefix: value}
+    out: dict[str, Any] = {}
+    for key, item in value.items():
+        out.update(_leaves(item, f"{prefix}.{key}" if prefix else str(key)))
+    return out
+
+
+def intervals_run_staleness() -> str | None:
+    """Why the pinned run of analysis-only intervals is stale, or None.
+
+    The run records its settings (:func:`intervals_run_settings`, in its
+    manifest's ``settings``): the visit end and every rule constant. A run
+    whose record differs from the code's values now, or that records none, was
+    made by other rules; every output made from its intervals (the tables'
+    labels, the per-sample selections) is stale with it. None while no run is
+    pinned. A stale run is reported, not refused, as a finished series run
+    whose visit rules are not the code's (the readers mark its values pending).
+    """
+    run_dir = analysis_only_run_dir()
+    if run_dir is None:
+        return None
+    what = f"the analysis-only intervals run {run_dir.name}"
+    try:
+        manifest = runs_io.read_manifest(run_dir, names_folder=True)
+    except ValueError as error:
+        return f"{what} cannot be read ({error})"
+    recorded = manifest.get("settings")
+    if not isinstance(recorded, Mapping):
+        return f"{what} records no settings; rerun it and rebuild the tables"
+    current = _leaves(json.loads(json.dumps(intervals_run_settings())))
+    stored = _leaves(recorded)
+    differ = [
+        f"{key}: {stored.get(key, 'not recorded')!r}, now {current.get(key, 'none')!r}"
+        for key in sorted(set(current) | set(stored))
+        if stored.get(key, _MISSING) != current.get(key, _MISSING)
+    ]
+    if not differ:
+        return None
+    return (
+        f"{what} was made with other settings than the code's ("
+        + "; ".join(differ)
+        + "); rerun it and rebuild the tables before citing"
+    )
 
 
 class AnalysisOnlyRunError(ValueError):

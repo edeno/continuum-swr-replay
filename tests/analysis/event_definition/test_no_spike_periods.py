@@ -94,3 +94,25 @@ def test_a_frame_without_a_column_is_refused():
             departure,
             exclusions=NO_EXCLUSIONS,
         )
+
+
+def test_a_period_whose_end_touches_an_active_exclusion_is_dropped():
+    """The kept period runs 10 to 19 samples (0.020 to 0.038 s): a camera gap
+    from its last sample drops it (its start is outside the gap), one from just
+    after it does not."""
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+
+    def gap(start):
+        return ax.ActiveExclusions(
+            ax.widened(
+                pd.DataFrame(
+                    {"start_time": [start], "end_time": [0.1], "reason": ["camera_gap"]}
+                )
+            ),
+            ax.active_reasons(None),
+        )
+
+    frame, arrival, departure = _frame()
+    assert no_spike_periods(frame, arrival, departure, exclusions=gap(19 * STEP)).empty
+    kept = no_spike_periods(frame, arrival, departure, exclusions=gap(19 * STEP + 1e-9))
+    assert len(kept) == 1

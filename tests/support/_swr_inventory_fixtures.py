@@ -30,6 +30,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVALS_NAME,
     intervals_path,
+    intervals_run_settings,
     make_intervals,
     write_intervals,
 )
@@ -215,6 +216,7 @@ def write_analysis_only_run(
     *,
     span: tuple[float, float] = (0.0, 1e6),
     run_id: str = ANALYSIS_ONLY_RUN_ID,
+    settings: Mapping | None = None,
 ) -> Path:
     """Write a run of analysis-only intervals, one table per epoch; return its
     folder.
@@ -230,13 +232,16 @@ def write_analysis_only_run(
     span : tuple of float
         Every epoch's analyzed span, recorded.
     run_id : str
+    settings : mapping, optional
+        The run's recorded settings; default the code's now
+        (``analysis_exclusions.intervals_run_settings``), so the run is current.
     """
     directory = under_root(root, analysis_only_intervals_root) / run_id
     directory.mkdir(parents=True, exist_ok=True)
     header = {
         "produced_by": "tests",
         "run_id": run_id,
-        "settings": {},
+        "settings": intervals_run_settings() if settings is None else dict(settings),
         "inputs": {},
         "provenance": {},
     }

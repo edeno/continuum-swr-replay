@@ -32,6 +32,7 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import interval_mask
@@ -66,7 +67,9 @@ def no_spike_periods(
     threshold : float, optional
         The probability a period stays strictly above.
     exclusions : ActiveExclusions
-        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
+        The epoch's active analysis exclusions: a period is kept when it
+        starts in analyzed visit time and touches none
+        (``well_visits.window_in_analyzed_visit_time``).
 
     Returns
     -------
@@ -85,8 +88,9 @@ def no_spike_periods(
         .any()
     )
     keep = ~excluded.reindex(periods["non_local_event"]).to_numpy(dtype=bool)
-    keep &= in_analyzed_visit_time(
+    keep &= window_in_analyzed_visit_time(
         periods["start_time"].to_numpy(dtype=float),
+        periods["end_time"].to_numpy(dtype=float),
         arrival_times,
         departure_times,
         exclusions=exclusions,

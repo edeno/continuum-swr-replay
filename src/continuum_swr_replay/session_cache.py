@@ -65,9 +65,12 @@ def session_cache_dir() -> Path:
 
 
 VISIT_END_LAST_NOSE_POKE = "last_nose_poke"
-"""A visit ends at the end of its last real (nose) poke bout: beam breaks by a
-turned-around animal after it are not pokes (the lead's decision of
-2026-12-07)."""
+"""A visit ends at the end of its last bout that the turned-around rule keeps
+(rule 1 of ``event_definition.visit_rules``: a beam break by a turned-around
+animal after a real poke of the visit is not a poke; the lead's decision of
+2026-12-07). A kept bout need not be a real poke: rule 1 ignores only a far
+bout pointing away with an earlier real bout in its visit. The name ("last
+nose poke") is the setting's stored value."""
 
 VISIT_END_FINAL_BEAM_BREAK = "final_beam_break"
 """A visit ends at its final beam break, whatever broke the beam (the
@@ -235,8 +238,8 @@ def final_beam_break_times(port_experiences: pd.DataFrame) -> np.ndarray:
 
 def bout_is_poke(poke_bouts: pd.DataFrame, visit_end: str | None = None) -> np.ndarray:
     """Which of an entry's poke bouts are pokes for `visit_end` (default the
-    setting): every bout for the final beam break; the bouts rule 1 keeps for
-    the last nose poke."""
+    setting): every bout for the final beam break; the bouts the turned-around
+    rule keeps (``is_ignored`` False) for the last nose poke."""
     if check_visit_end(visit_end) == VISIT_END_FINAL_BEAM_BREAK:
         return np.ones(len(poke_bouts), dtype=bool)
     return ~poke_bouts["is_ignored"].to_numpy(dtype=bool)
@@ -379,7 +382,8 @@ def _poke_bouts_problem(
     """Why an entry's poke bouts do not hold its visits' two ends, or None.
 
     The bouts of each visit must start at its first poke-in, end at its final
-    beam break, and their kept bouts end at its last nose poke, with as many
+    beam break, and the last bout that the turned-around rule keeps end at its
+    last nose poke, with as many
     ignored bouts as the visit counts.
     """
     if bouts is None:
@@ -552,7 +556,8 @@ def cached_port_experiences(
 def cached_poke_bouts(epoch_id: str, *, cache_dir: Path | None = None) -> pd.DataFrame:
     """An epoch's classified poke bouts (:data:`POKE_BOUT_CACHE_COLUMNS`), read
     from the session cache only, as :func:`cached_port_experiences` reads its
-    visits: the evidence for each visit's last nose poke.
+    visits: the evidence for each visit's last nose poke (the end of its last
+    bout that the turned-around rule keeps).
 
     Raises
     ------

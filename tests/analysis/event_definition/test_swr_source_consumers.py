@@ -320,6 +320,7 @@ def test_the_replay_tables_are_published_with_the_sources_stamp(
         ),
         tmp_path,
         visit_end="last_nose_poke",
+        exclusions_run="run_X",
     )
 
     assert {name: attrs["swr_source"] for name, attrs in published.items()} == {
@@ -327,6 +328,9 @@ def test_the_replay_tables_are_published_with_the_sources_stamp(
         "event_table": swr_source.swr_source_name(),
     }
     assert {attrs["visit_end"] for attrs in published.values()} == {"last_nose_poke"}
+    assert {attrs["analysis_exclusions_run"] for attrs in published.values()} == {
+        "run_X"
+    }
 
 
 def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(

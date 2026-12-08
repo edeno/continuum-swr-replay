@@ -61,7 +61,7 @@ from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
-    in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_session_values
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
@@ -125,19 +125,21 @@ def visit_starts(
     ----------
     run_dir : Path
         The event features run; its ``*_features.parquet`` of the epochs its
-        manifest marks ``ok`` give each event's ``event_start_s``.
+        manifest marks ``ok`` give each event's ``event_start_s`` and
+        ``event_end_s``.
     visits : Mapping
         Each ok epoch's id to its visits' ``(arrival_times, departure_times)``.
     active_exclusions : sequence of str, optional
         The active analysis exclusions (``analysis_exclusions.active_reasons``;
-        None: the default set): an event starting in one is not in a visit's
-        analyzed time.
+        None: the default set): an event touching one is not read.
 
     Returns
     -------
     pd.DataFrame
         One row per compared event: the event keys and
-        ``starts_in_well_visit`` (its first sample is inside a visit).
+        ``starts_in_well_visit`` (it starts in a visit's analyzed time and
+        touches no active exclusion,
+        ``well_visits.window_in_analyzed_visit_time``).
 
     Raises
     ------
@@ -154,9 +156,12 @@ def visit_starts(
     for identifier, path in zip(
         identifiers, _epoch_paths(run_dir, "features"), strict=True
     ):
-        table = pd.read_parquet(path, columns=[*_EVENT_KEYS, "event_start_s"])
-        starts = in_analyzed_visit_time(
+        table = pd.read_parquet(
+            path, columns=[*_EVENT_KEYS, "event_start_s", "event_end_s"]
+        )
+        starts = window_in_analyzed_visit_time(
             table["event_start_s"].to_numpy(dtype=np.float64),
+            table["event_end_s"].to_numpy(dtype=np.float64),
             *visits[identifier],
             exclusions=active_epoch_exclusions(identifier, active_exclusions),
         )
@@ -673,7 +678,9 @@ def left_out_epoch_seconds(
     Each epoch's compared events (``*_features.parquet``: every inventory's
     whole-event-immobile events, with ``animal``, ``day`` and ``epoch``): the
     time of the non-local events in ``event_ids`` (``nonlocal``), the time the
-    Kay SWRs whose first sample is inside a well visit span (``kay``), and,
+    Kay SWRs span whose first sample is inside a well visit and that touch no
+    active exclusion (``kay``, ``well_visits.window_in_analyzed_visit_time``),
+    and,
     for each of :data:`COVERINGS`, the part of that non-local time that no
     event of those inventories covers, wherever the covering event starts
     (``outside_<covering>``).
@@ -726,8 +733,9 @@ def left_out_epoch_seconds(
         nonlocal_ = _intervals(table[selected], (STATE_SPACE,))
         kay = table[table["detector"] == "kay"]
         kay = kay[
-            in_analyzed_visit_time(
+            window_in_analyzed_visit_time(
                 kay["event_start_s"].to_numpy(dtype=np.float64),
+                kay["event_end_s"].to_numpy(dtype=np.float64),
                 *visits[identifier],
                 exclusions=active_epoch_exclusions(identifier, active_exclusions),
             )

@@ -24,6 +24,8 @@ from pathlib import Path
 import pandas as pd
 import pyarrow.parquet as pq
 
+from continuum_swr_replay import pinned_runs
+
 try:  # datajoint does not connect on import; guard so offline runs still work
     from datajoint.errors import DataJointError
 except ImportError:  # pragma: no cover - datajoint always present in practice
@@ -37,6 +39,10 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
 )
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     validate_dot_event_contract,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    stamp_exclusions_run,
+    table_exclusions_run,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
@@ -283,6 +289,7 @@ def build_stop_table_scope(
     # Built above from decode frames read through the SWR source.
     stamp_swr_source(stop_table)
     stamp_visit_end(stop_table, visit_end)
+    stamp_exclusions_run(stop_table, pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)
     path = publish_swr_table(
         stop_table,
         output_dir,
@@ -380,6 +387,28 @@ def shards_visit_end(shards: Sequence[Mapping[str, pd.DataFrame]]) -> str:
     return ends.pop()
 
 
+def shards_exclusions_run(shards: Sequence[Mapping[str, pd.DataFrame]]) -> str | None:
+    """The one analysis-only intervals run every table of the shards was
+    labeled with (``analysis_exclusions.table_exclusions_run``; None: none).
+
+    Raises
+    ------
+    ValueError
+        If the shards' tables name different runs.
+    """
+    runs = {
+        table_exclusions_run(frame.attrs)
+        for shard in shards
+        for frame in shard.values()
+    }
+    if len(runs) != 1:
+        raise ValueError(
+            "the shards were labeled by different analysis-only intervals runs: "
+            f"{sorted(runs, key=str)}"
+        )
+    return runs.pop()
+
+
 def check_selected_event_sum(
     event_table_all: pd.DataFrame, stop_table_all: pd.DataFrame
 ) -> None:
@@ -417,14 +446,18 @@ def publish_replay_tables(
     output_dir: Path,
     *,
     visit_end: str,
+    exclusions_run: str | None,
 ) -> None:
     """Atomically publish each (basename, table_key, frame) to `output_dir`.
 
     ``publish_canonical`` stamps the covariate schema and writes atomically, so
     the tables cannot land unstamped; the per-table key selects the row-key
     contract. Every frame was built from decode frames read through the SWR
-    source, so each is stamped with it, and with the end its visits used
-    (`visit_end`, ``session_cache.stamp_visit_end``).
+    source, so each is stamped with it, with the end its visits used
+    (`visit_end`, ``session_cache.stamp_visit_end``), and with the
+    analysis-only intervals run whose intervals labeled the set
+    (`exclusions_run`, None when none was pinned;
+    ``analysis_exclusions.stamp_exclusions_run``).
     """
     for basename, table_key, frame in frames:
         if frame is None:
@@ -432,6 +465,7 @@ def publish_replay_tables(
             continue
         stamp_swr_source(frame)
         stamp_visit_end(frame, visit_end)
+        stamp_exclusions_run(frame, exclusions_run)
         path = publish_swr_table(
             frame,
             output_dir,

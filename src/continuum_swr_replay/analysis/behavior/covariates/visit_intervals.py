@@ -57,8 +57,9 @@ def well_visit_times(
     """An epoch's well visits: each one's first poke-in and its end.
 
     A well visit is one port experience, from ``arrival_time`` (the first
-    nose-poke in at a well) to its end (``visit_end``: its last nose poke or
-    its final beam break), read from the session cache only
+    nose-poke in at a well) to its end (``visit_end``: its last nose poke, the
+    end of the last bout that the turned-around rule keeps, or its final beam
+    break), read from the session cache only
     (``session_cache.cached_port_experiences``) and prepared by
     ``prepare_port_experiences``. ``event_definition.well_visits.in_well_visit``
     takes the two arrays.
