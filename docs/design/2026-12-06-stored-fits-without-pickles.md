@@ -432,8 +432,9 @@ of the pickles beside them.
   `_owned_files` removes a header's provenance sidecar and every file
   its `parts` names (a family's part names are not listed in advance; a cohort
   header lists its tables and arrays under `parts` too). `write_pickle` and
-  `records_path` stay until the mPFC store (branch `mpfc-stored-format`) is
-  merged, after which nothing uses them.
+  `records_path` were removed on branch `rebuild` (2026-12-07), once the mPFC
+  store had moved its cohorts and fits off them (`_owned_files` no longer
+  names a records file beside an output that is not a header).
 - `visit_cohort.py`: `cohort_rows_tables`, `cohort_rows_from_tables`.
 - `rate/io.py:_qualified` reads a function's module and name as the code
   defines them now, not its stored address: the `rate` family's digest
@@ -445,7 +446,10 @@ of the pickles beside them.
 - `visualization/covariate_stretch.py` reads the new cohort.
 - Tests: `tests/analysis/replay_models/test_series_store.py` (the round
   trip, the rotated constraint, the refusals) and
-  `tests/repository/test_rate_and_content_series_store_no_pickle.py`.
+  `tests/repository/test_series_store_no_pickle.py` (named
+  `test_rate_and_content_series_store_no_pickle.py` until it covered the mPFC
+  series too; it allows one pickle read in the series' code,
+  `mpfc/family.py:real_day_rows`, of a decode's `data_over_time` frame).
 - The settings of the visit rules (branch `rebuild`, 2026-12-07, with the
   events side of the rebuild): a stored fit records what it used, never a
   pointer to a default that can move. A header's `settings` hold every field
@@ -475,7 +479,7 @@ The pinned draft runs are pickles and are not readable by this code; they
 are replaced at the refit (Migration). `runs/stored_objects.py`,
 `scripts/checks/list_stored_classes.py`, the stored-address test and
 `tests/repository/test_stored_objects_read_by_the_loader.py` stay for the
-mPFC series and the pinned runs.
+pinned runs: no series' code writes or reads a pickle of its own now.
 
 Not in scope: the decodes' `data_over_time` pickles, which
 `mpfc/family.py` and `visualization/covariate_stretch.py` read with
@@ -514,16 +518,23 @@ Not in scope: the decodes' `data_over_time` pickles, which
   into a trial folder, for the check, and that folder is then deleted. If the
   lead wants them converted for use, that is a separate step.
 - Until every pinned run is in the new format, `runs/stored_objects.py`
-  (`load`, `MOVED`, `MOVED_MODULES`) and the stored-address test stay: the
-  read stages of the pinned runs, and Supplementary Figures S4 and S5 through
-  `covariate_stretch.py`, read their pickles.
+  (`load`, `MOVED`, `MOVED_MODULES`) and the stored-address test stay. They
+  were kept for the read stages of the pinned runs and Supplementary Figures
+  S4 and S5 (`covariate_stretch.py`); those now read only the new format, so
+  today only `scripts/checks/list_stored_classes.py` and the tests call the
+  module, to list and check the classes the pinned pickles hold.
 - The new writer and readers land together with the refit's pins, in one
   merge, with no second reader beside the old one. If one series is refit
   later, only its pickle reader stays until its pin changes.
-- When no pinned run is a pickle: delete `runs/stored_objects.py`,
+- Done on branch `rebuild` (2026-12-07): the three series write and read no
+  pickle of their own (the mPFC store was the last;
+  `tests/repository/test_series_store_no_pickle.py`), and
+  `series_pieces.write_pickle` and `records_path` are gone.
+- When no pinned run is a pickle (the refit's runs pinned in
+  `pinned_runs.py`, all three series): delete `runs/stored_objects.py`,
   `scripts/checks/list_stored_classes.py`, `tests/runs/test_stored_objects.py`,
-  `tests/runs/test_stored_addresses.py` and its data file, and the address
-  part of `rate/io.py:_qualified`.
+  `tests/runs/test_stored_addresses.py` and its data file. (The address
+  part of `rate/io.py:_qualified` went in stage 2.)
 
 ## Costs and risks
 

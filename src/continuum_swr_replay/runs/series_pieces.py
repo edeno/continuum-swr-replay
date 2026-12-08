@@ -47,7 +47,6 @@ from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES
-from continuum_swr_replay.tables.io import write_atomically
 
 #: The flag that allows the real response, at every command that runs a piece.
 ALLOW_REAL = "--allow-real-response"
@@ -56,15 +55,6 @@ ALLOW_REAL = "--allow-real-response"
 def truth_path(run_dir: Path, animal: str) -> Path:
     """The planted truth of a simulated response, per animal."""
     return Path(run_dir) / "truth" / f"{safe(animal)}.parquet"
-
-
-def write_pickle(path: Path, value: object) -> None:
-    """Pickle ``value`` at ``path``, atomically: the mPFC series' cohorts and
-    held-out full fits only, until its own change to the store without
-    pickles (``docs/design/2026-12-06-stored-fits-without-pickles.md``). The
-    rate and content series store no pickle (``replay_models.series_io``)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
 
 
 def safe(text: str) -> str:
@@ -482,28 +472,20 @@ def record_output(path: Path) -> None:
     _write_status({**_CURRENT["record"], "outputs": _CURRENT["outputs"]})
 
 
-def records_path(path: Path) -> Path:
-    """The records' file of an mPFC fit pickled at ``path``
-    (``mpfc.io.save_day_fit``): ``<path stem>.records.jsonl`` beside it."""
-    path = Path(path)
-    return path.with_name(f"{path.stem}.records.jsonl")
-
-
 def _owned_files(output: str) -> list[Path]:
     """An output and the files owned with it: its provenance sidecar, and for
     a fit's or a cohort's header (read as JSON) every file named in its
-    ``parts`` (``{name: {"file": <name beside the header>, ...}}``); for an
-    mPFC pickle, its records. A file the header does not name is not owned."""
+    ``parts`` (``{name: {"file": <name beside the header>, ...}}``). A file
+    the header does not name is not owned."""
     path = Path(output)
+    parts: list[Path] = []
     if _stored_stem(path) is not None:
         try:
             header = json.loads(path.read_text())
             entries = header["parts"].values() if isinstance(header, dict) else []
             parts = [path.with_name(entry["file"]) for entry in entries]
         except (OSError, ValueError, KeyError, TypeError):
-            parts = []  # no header to read: only the sidecar goes with it
-    else:
-        parts = [records_path(path)]
+            pass  # no header to read: only the sidecar goes with it
     return [path, fit_provenance_path(path), *parts]
 
 
