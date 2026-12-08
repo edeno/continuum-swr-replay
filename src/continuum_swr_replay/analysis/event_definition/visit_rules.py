@@ -60,7 +60,11 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.constants import VISIT_WELL_RADIUS_CM
-from continuum_swr_replay.intervals import contiguous_true_runs, sample_step
+from continuum_swr_replay.intervals import (
+    contiguous_true_runs,
+    interval_mask,
+    sample_step,
+)
 
 __all__ = [
     "CAMERA_GAP_MIN_S",
@@ -650,21 +654,6 @@ def track_distance_from_wells(
     return out
 
 
-def _beam_on(
-    time: NDArray[np.float64], bouts: pd.DataFrame, port: int
-) -> NDArray[np.bool_]:
-    """True where a bout at ``port`` holds the time (start and end included)."""
-    at_port = bouts[bouts["port"].to_numpy() == port]
-    starts = at_port["start_time"].to_numpy(dtype=float)
-    ends = at_port["end_time"].to_numpy(dtype=float)
-    k = np.searchsorted(starts, time, side="right") - 1
-    return (
-        (k >= 0) & (time <= ends[np.clip(k, 0, None)])
-        if len(starts)
-        else (np.zeros(len(time), dtype=bool))
-    )
-
-
 def excursion_intervals(
     time: NDArray[np.float64],
     distance_from_wells: NDArray[np.float64],
@@ -721,7 +710,8 @@ def excursion_intervals(
         raw = distance_from_wells[lo:hi, visit.port]
         unknown = ~np.isfinite(raw)
         distance = np.nan_to_num(raw, nan=-1.0)
-        beam_off = ~_beam_on(t, bouts, visit.port)
+        # the beam is on where a bout at the port holds the time (closed)
+        beam_off = ~interval_mask(t, bouts[bouts["port"].to_numpy() == visit.port])
         far = _bridged(
             (distance > EXCURSION_DISTANCE_CM) & beam_off, unknown & beam_off
         )

@@ -83,7 +83,7 @@ from continuum_swr_replay.data_loaders.spikes import (
 )
 from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 from continuum_swr_replay.paths import artifact_intervals_root
-from continuum_swr_replay.runs.batch import lost_epoch_record
+from continuum_swr_replay.runs.batch import lost_epoch_record, not_ok
 from continuum_swr_replay.runs.epoch_records import gather_manifest, write_record
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.runs.threads import pool_context
@@ -512,9 +512,7 @@ def build_run(
 
 
 def failed_epochs(manifest: Mapping[str, Any]) -> list[str]:
-    """The manifest's epochs whose status is not ``ok``."""
+    """The manifest's epochs whose status is not ``ok`` (``runs.batch.not_ok``)."""
     return sorted(
-        epoch_id
-        for epoch_id, record in manifest["epochs"].items()
-        if record.get("status") != "ok"
+        epoch_id for epoch_id, record in manifest["epochs"].items() if not_ok(record)
     )
