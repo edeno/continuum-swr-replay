@@ -559,7 +559,7 @@ DECODE_FRAME_READERS = {
     # remade frame, which the SWR source would replace: it reads both raw, in
     # one function (read_raw_frame_for_check) that only the --check path calls
     # (test_the_remake_check_alone_reads_a_raw_frame)
-    "scripts/decoding/run_decoding_bandit.py": (
+    "src/continuum_swr_replay/analysis/detection/frame_remake.py": (
         "read_raw_frame_for_check, for --check of --remake-frames only: the "
         "stored and the remade frame as saved, compared label by label; no "
         "analysis"
@@ -602,11 +602,15 @@ def test_only_the_listed_modules_unpickle_a_decode_frame():
 
 
 def test_the_remake_check_alone_reads_a_raw_frame():
-    """In the decoding script, ``read_pickle`` is called only inside
+    """In the frame remake's module, ``read_pickle`` is called only inside
     ``read_raw_frame_for_check``, and that function is called only by
     ``check_epoch_frame`` (the ``--check`` path), so the allowance above
     cannot serve an analysis."""
-    tree = ast.parse((REPO / "scripts/decoding/run_decoding_bandit.py").read_text())
+    tree = ast.parse(
+        (
+            REPO / "src/continuum_swr_replay/analysis/detection/frame_remake.py"
+        ).read_text()
+    )
     pickle_in, callers = set(), set()
     for function in tree.body:
         if not isinstance(function, ast.FunctionDef):
