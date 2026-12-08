@@ -2625,3 +2625,19 @@ Branch `rebuild-simplify-e`.
 | `analysis/event_tables/table_runner.py`: `shards_visit_end`, `shards_exclusions_run` | `table_runner.shards_stamp(shards, read, what)`; `table_runner.shards_rules(shards)` gives both |
 | `analysis/detection/artifacts/analysis_only_run.py`: `present_visits`, `setting_visits`, `read_epoch_position`, `read_lost_stretches`, `tracking_frames`, `EpochPosition`, `DIO_MARGIN_S`, `POSITION_COLUMNS` | `analysis/event_definition/visit_rule_inputs.py` (the table builders no longer import the detection package); `setting_visits(port_experiences, poke_bouts, visit_end)` takes the entry's frames, and `read_epoch_position` requires `track_graph` |
 | `session_cache.py`: `cached_track_graph` (removed: no caller left); `_checked_cache_entry` | `session_cache.cached_entry` (the run of analysis-only intervals reads an epoch's entry once) |
+
+
+## The frame remake out of the decoding script, 2026-12-08
+
+The decode frame's shared names and the frame remake with its check moved, unchanged,
+from `scripts/decoding/run_decoding_bandit.py` into `analysis/detection/` (the highest
+package they need: they read `analysis/event_definition` and `nonlocal_events`). The
+script keeps the decode driver and the command line (`remake_main`, `main`); the
+commands, records, files and messages are the same. Paths are under
+`src/continuum_swr_replay/`. Branch `rebuild-frame-remake`.
+
+| Old | New |
+|---|---|
+| `scripts/decoding/run_decoding_bandit.py`: `organize_results`, `load_epoch_data`, `RUNNER` | `analysis/detection/decode_frame.py` |
+| `scripts/decoding/run_decoding_bandit.py`: `REMAKE_RECORD_DIR`, `REMAKE_RECORD_NAME`, `REMAKE_CHANGED_COLUMNS`, `REMAKE_DROPPED_COLUMNS`, `REMAKE_ADDED_COLUMNS`, `remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch` and their private helpers | `analysis/detection/frame_remake.py` |
+| `tests/scripts/decoding/test_remake_frames.py` (all but the command line's tests, which stay) | `tests/analysis/detection/test_frame_remake.py` |

@@ -340,7 +340,7 @@ and `store_example_session.py`), then `generate_supp_figure03.py --draft`.
 
 ## Decoding
 
-The main analysis workflow is in `scripts/decoding/run_decoding_bandit.py`, which performs continuum decoding using non-local detection algorithms.
+The main analysis workflow is in `scripts/decoding/run_decoding_bandit.py`, which performs continuum decoding using non-local detection algorithms. The runner it decodes with (`RUNNER`), the read of an epoch's data and the frame made from a decode are in `src/continuum_swr_replay/analysis/detection/decode_frame.py`.
 
 ### Decoding Workflow
 
@@ -414,12 +414,14 @@ Logs are written to `logs/{epoch_identifier}.log` with git hash for reproducibil
 
 A change of the event rules (the non-local and MUA labels,
 `tables/versions.py:EVENT_RULES_VERSION`, stamped into each frame by `organize_results`
+of `analysis/detection/decode_frame.py`
 and checked where a frame is read) needs every `_80_data_over_time.pkl` remade, not a
 re-decode. The remake mode reads each analyzed epoch's stored `results.nc` and detector
 (never written), loads the epoch with `load_data` as a decode does (database, read
 only) and writes the frame `organize_results` makes. It starts no cluster, imports no
 `dask_cuda` and runs JAX on the CPU with no GPU visible; the epochs run in `--jobs`
-spawned processes, one epoch per process.
+spawned processes, one epoch per process. The remake and its check are
+`analysis/detection/frame_remake.py`; the decoding script is their command line.
 
 ```bash
 # remake every analyzed epoch's frame into a staging folder (required; the stored

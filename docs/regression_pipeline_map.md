@@ -76,11 +76,23 @@ One epoch's Carey detection, on the SWR source run's inputs.
 
 `detect_carey_epoch`
 
+### `src/continuum_swr_replay/analysis/detection/decode_frame.py`
+
+An epoch's decode frame, as a decode makes it.
+
+`organize_results`, `load_epoch_data`
+
 ### `src/continuum_swr_replay/analysis/detection/detection_inputs.py`
 
 What the replay detection runners read from a saved HPC decode and from each other.
 
 `position_span_samples`, `marks_cache_dir`, `input_paths`, `marks_cache_path`, `load_marks`, `marks_sha256`, `decode_marks`, `carey_output_paths`, `memoryless_output_paths`
+
+### `src/continuum_swr_replay/analysis/detection/frame_remake.py`
+
+The frame remake: an epoch's decode frame made again from its stored decode, and the check of a remake against the stored frames.
+
+`remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch`
 
 ### `src/continuum_swr_replay/analysis/detection/nonlocal_events.py`
 
@@ -804,7 +816,7 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 
 Main script for running continuum neural decoding on spatial bandit task data.
 
-`save_results_and_model`, `organize_results`, `load_epoch_data`, `decode_epoch`, `parse_decode_args`, `run_decode`, `remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch`, `remake_main`, `main`
+`save_results_and_model`, `decode_epoch`, `parse_decode_args`, `run_decode`, `remake_main`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 
