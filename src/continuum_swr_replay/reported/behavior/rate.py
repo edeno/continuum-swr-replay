@@ -87,6 +87,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     count_effect_table,
     curve_contrast_units,
     curve_peak,
+    curve_window_mean_units,
     nearest_points,
     ratio_from_log,
     summarize_curve_contrasts,
@@ -345,7 +346,7 @@ ARRIVAL_TERM = "s(log_time_since_visit_start)"
 LEAVING_TERM = "s(log_time_until_visit_end)"
 
 CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
-    "arrival": (("early", 0.75), ("middle", 3.0), ("late", 8.0)),
+    "arrival": (("middle", 3.0), ("late", 8.0)),
     "leaving": (
         ("quarter_second", LEAVING_CONTRAST_TIMES_S[0]),
         ("two_seconds", LEAVING_CONTRAST_TIMES_S[1]),
@@ -353,8 +354,9 @@ CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
 }
 """The times (s) at which the clock curves of the kind model and of the two
 kinds' difference are read, and the clock contrasts made (fixed settings,
-read at the nearest stored grid point): after arrival, early, in the middle
-and late; before leaving, the last quarter second against 2 s before (the
+read at the nearest stored grid point): after arrival, in the middle and
+late (the first second is read as a mean over it, :func:`clock_contrast_values`);
+before leaving, the last quarter second against 2 s before (the
 content series' times, ``content.summaries.LEAVING_CONTRAST_TIMES_S``)."""
 
 _CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}
@@ -1151,9 +1153,12 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
     other (``series_readings.curve_contrast_units``; the centering cancels),
     summarized over the animals by the series' rule of a per-unit value
     (``series_readings.summarize_curve_contrasts``), as a ratio, for each
-    rate kind, their difference and the kind model; and, before leaving, the
+    rate kind, their difference and the kind model; before leaving, the
     ratio the event rule alone gives at the same two points
-    (``event_rule_drop.drop_contrast``)."""
+    (``event_rule_drop.drop_contrast``); and the kind model's arrival curve
+    averaged over the first second after arrival (``series_form.FIRST_SECOND``,
+    the window of the observed first-second rates;
+    ``series_readings.curve_window_mean_units``), summarized the same way."""
     make = value_factory(clock_contrast_values, run.source, TAGS["rate_clock_leaving"])
     units = run.tables["clock_curves"]
     units = units[(units["model"] == JOINT) & (units["fit_by"] == BY_ANIMAL)]
@@ -1215,6 +1220,32 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
                 )
                 for end in ("lowest", "highest")
             ]
+    kind_units = units[units["kind"] == KIND_MODEL]
+    first = summarize_curve_contrasts(
+        curve_window_mean_units(
+            kind_units, ARRIVAL_TERM, *FIRST_SECOND, "first_second"
+        ),
+        n_draws=int(run.plan["n_draws"]),
+        seed=int(run.plan["seed"]),
+    )
+    start, end = FIRST_SECOND
+    values += summary_values(
+        make,
+        "rate_kind_first_second_kind_model",
+        one_row(first, "the first second", tested=KIND_MODEL),
+        f"the kind model's clock curve since arrival averaged over {start:g} to "
+        f"{end:g} s after arrival (a fixed setting, the window of the observed "
+        "first-second rates; the curve linear in seconds between its grid "
+        "points), against the curve's mean over the unit's events (the kind "
+        "model's rows are the events' start bins, so the reference is the "
+        "average event, not the average second of a visit): the odds that an "
+        "event is a SWR event, the model with every term (joint); the mean "
+        "over the animals of each animal fit's mean, as a ratio",
+        interval,
+        "odds ratio",
+        TAGS["rate_kind_clock"],
+        ratio=True,
+    )
     return values
 
 

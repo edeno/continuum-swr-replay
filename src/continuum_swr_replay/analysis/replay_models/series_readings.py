@@ -1380,6 +1380,89 @@ def curve_contrast_units(
     return pd.DataFrame(out)
 
 
+def curve_window_mean_units(
+    unit_curves: pd.DataFrame,
+    term: str,
+    start: float,
+    end: float,
+    estimand_id: str,
+) -> pd.DataFrame:
+    """Each unit's curve averaged over the seconds from ``start`` to ``end``:
+    one value per unit and curve, in the contract of
+    :func:`curve_contrast_units`. On a centered curve the mean is the log of
+    the window's (geometric) mean ratio against the curve's mean over the
+    unit's rows.
+
+    The curve is taken as linear in seconds between its grid points, and flat
+    at its first point below it; the mean is its integral over the window (the
+    trapezoid rule on the grid points inside and the window's two ends) over
+    the window's length.
+
+    Parameters
+    ----------
+    unit_curves : pd.DataFrame
+        A per-unit curve table, as :func:`curve_contrast_units` reads it.
+    term : str
+        The curve's term.
+    start, end : float
+        The window (s), ``start < end``; at least two grid points lie in it.
+    estimand_id : str
+        The name of the reading in the result.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit and kind, the columns of
+        :func:`curve_contrast_units`: ``estimate`` is NaN where a point the
+        mean reads (those in the window and the two around each end) has no
+        value, and ``why_no_value`` gives that point's reason.
+
+    Raises
+    ------
+    ValueError
+        If fewer than two of a unit curve's grid points lie in the window, or
+        a grid point repeats.
+    """
+    rows = unit_curves[unit_curves["term"] == term]
+    keys = [*UNIT_KEY_COLUMNS, "kind", "model", "settings"]
+    out = []
+    for key, curve in rows.groupby(keys, sort=False):
+        curve = curve.sort_values("point")
+        x = curve["point"].to_numpy(dtype=float)
+        y = curve["estimate"].to_numpy(dtype=float)
+        if np.unique(x).size != x.size:
+            raise ValueError(
+                f"The curve {term!r} of {dict(zip(keys, key, strict=True))} repeats "
+                "a grid point."
+            )
+        inside = (x >= start) & (x <= end)
+        if inside.sum() < 2:
+            raise ValueError(
+                f"The curve {term!r} has fewer than two grid points in the window "
+                f"{start:g} to {end:g} s."
+            )
+        # the points read: those in the window and the one on each side of it
+        first = max(int(np.argmax(inside)) - 1, 0)
+        last = min(int(len(x) - 1 - np.argmax(inside[::-1])) + 1, len(x) - 1)
+        read = slice(first, last + 1)
+        t = np.concatenate([[start], x[inside], [end]])
+        mean = np.trapezoid(np.interp(t, x[read], y[read]), t) / (end - start)
+        why = next(
+            (str(w) for w in curve["why_no_value"].iloc[read] if w),
+            "",
+        )
+        out.append(
+            {
+                **dict(zip(keys, key, strict=True)),
+                "estimand_id": estimand_id,
+                "scale": "per_raw_unit",
+                "estimate": mean if np.isfinite(mean) else np.nan,
+                "why_no_value": why if not np.isfinite(mean) else "",
+            }
+        )
+    return pd.DataFrame(out)
+
+
 def summarize_curve_contrasts(
     unit_values: pd.DataFrame, *, n_draws: int, seed: int
 ) -> pd.DataFrame:
