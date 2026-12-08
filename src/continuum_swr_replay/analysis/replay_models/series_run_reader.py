@@ -334,7 +334,13 @@ def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
 _REFIT = "refit before citing"
 
 
-def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
+def visit_rules_staleness(
+    run_dir: Path,
+    plan: Mapping,
+    *,
+    cohort_format: int | str = series_io.COHORT_FORMAT,
+    fit_format: int | str = series_io.FIT_FORMAT,
+) -> str | None:
     """Why a finished rate or content series run is stale for the rules of
     the visits, or None: the rules its store recorded against the code's
     current ones. Read from one cohort header (``visit_rules``: the visit's
@@ -362,6 +368,12 @@ def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
         The run's folder.
     plan : mapping
         The run's ``run.json``.
+    cohort_format, fit_format : int or str
+        The ``format`` of the family's cohort and fit headers: the rate and
+        content series' by default (``series_io.COHORT_FORMAT``,
+        ``series_io.FIT_FORMAT``); the mPFC series passes its own
+        (``mpfc.family.COHORT_FORMAT``, ``mpfc.io.FIT_FORMAT``), whose
+        headers hold the same ``visit_rules`` and ``settings``.
     """
     run_dir = Path(run_dir)
     name = run_dir.name
@@ -373,10 +385,8 @@ def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
     cohorts = sorted((run_dir / "cohorts").glob(f"*{COHORT_HEADER}"))
     fits = sorted((run_dir / "fits").glob(f"*{FIT_HEADER}"))
     try:
-        cohort = series_io.read_stored_header(
-            cohorts[0], series_io.COHORT_FORMAT, "cohort"
-        )
-        fit = series_io.fit_header(fits[0])
+        cohort = series_io.read_stored_header(cohorts[0], cohort_format, "cohort")
+        fit = series_io.read_stored_header(fits[0], fit_format, "fit")
         rules = series_io.check_visit_rules(cohort, cohorts[0])
         settings = fit["settings"]
         stored_set, stored_cap, stored_range = (
@@ -508,7 +518,13 @@ def verified_fits_staleness(run_dir: Path) -> str | None:
     return f"{'; '.join(notes)}; {_VERIFY}" if notes else None
 
 
-def series_run_staleness(run_dir: Path, plan: Mapping) -> str | None:
+def series_run_staleness(
+    run_dir: Path,
+    plan: Mapping,
+    *,
+    cohort_format: int | str = series_io.COHORT_FORMAT,
+    fit_format: int | str = series_io.FIT_FORMAT,
+) -> str | None:
     """Why a finished series run's values are pending, or None: the run's
     visit rules (:func:`visit_rules_staleness`) and the verify record of its
     fits (:func:`verified_fits_staleness`). A run that stores no cohort or
@@ -521,8 +537,12 @@ def series_run_staleness(run_dir: Path, plan: Mapping) -> str | None:
         The run's folder.
     plan : mapping
         The run's ``run.json``.
+    cohort_format, fit_format : int or str
+        As :func:`visit_rules_staleness`.
     """
-    rules = visit_rules_staleness(run_dir, plan)
+    rules = visit_rules_staleness(
+        run_dir, plan, cohort_format=cohort_format, fit_format=fit_format
+    )
     if not _stores_headers(Path(run_dir)):
         return rules
     notes = [n for n in (rules, verified_fits_staleness(run_dir)) if n is not None]

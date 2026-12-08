@@ -377,3 +377,59 @@ def test_a_pickled_draft_run_has_one_reason_not_two(tmp_path):
     note = series_run_staleness(empty, {"settings": {}})
     assert "stores no cohort or fit header" in note
     assert "verified" not in note
+
+
+# --- Another family's header formats -------------------------------------------------
+
+
+def test_a_run_of_another_familys_formats_is_read_with_its_formats(tmp_path):
+    """The mPFC series' headers have other formats (``mpfc_cohort_6``,
+    ``mpfc_day_fit_5``) and the same ``visit_rules`` and ``settings``: read
+    with the rate and content formats they are refused (stale, from before
+    the records), read with their own formats the run is current, its verify
+    record too."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models import series_io
+    from continuum_swr_replay.analysis.replay_models.series_form import (
+        VisitRateSettings,
+    )
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        series_run_staleness,
+        visit_rules_staleness,
+    )
+    from continuum_swr_replay.runs import series_pieces as sp
+
+    run = tmp_path / "run"
+    cohort = sp.cohort_path(run, "rat", "20200101")
+    cohort.parent.mkdir(parents=True)
+    cohort.write_text(
+        json.dumps(
+            {
+                "format": "mpfc_cohort_6",
+                series_io.VISIT_RULES: series_io.visit_rules_entry(),
+            }
+        )
+    )
+    fit = sp.fit_path(run, "rat", "20200101", "M1", "day")
+    fit.parent.mkdir(parents=True)
+    fit.write_text(
+        json.dumps(
+            {
+                "format": "mpfc_day_fit_5",
+                "settings": series_io.settings_entry(VisitRateSettings()),
+            }
+        )
+    )
+    formats = {"cohort_format": "mpfc_cohort_6", "fit_format": "mpfc_day_fit_5"}
+    plan = {"settings": {}}
+
+    assert "from before its visit rules were recorded" in visit_rules_staleness(
+        run, plan
+    )
+    assert visit_rules_staleness(run, plan, **formats) is None
+    assert "the run's fits were not verified" in series_run_staleness(
+        run, plan, **formats
+    )
+    _verified(run)
+    assert series_run_staleness(run, plan, **formats) is None
