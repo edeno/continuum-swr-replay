@@ -7,6 +7,13 @@ what needs no matrix; the full check (``Family.load_checked_fit``:
 stage's full-data fits and the verify step read with. This test reads the
 runner's functions (``ast``) and asserts which loader each one names, and
 that each series registers both loaders, each calling its own level.
+
+The mPFC series runs its stages with its own piece functions
+(``mpfc/stages.py``) on the same two levels: ``mpfc/io.load_day_fit`` (the
+read) and ``mpfc/io.load_checked_day_fit`` (the full check). Its read stage
+reads at the read level; its checks stage and its held-out stage's full-day
+fits read through ``stages._checked_fit`` and ``stages._full_fit``, at the
+full check.
 """
 
 from __future__ import annotations
@@ -17,6 +24,8 @@ import inspect
 from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.content import family as cfam
+from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
+from continuum_swr_replay.analysis.replay_models.mpfc import stages as mstages
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 
 
@@ -53,6 +62,7 @@ def test_each_series_registers_both_levels():
     for name, read, checked in (
         ("rate", rate_io.load_fit, rate_io.load_checked_fit),
         ("content", cfam.load_content_fit, cfam.load_checked_content_fit),
+        ("mpfc", mio.load_day_fit, mio.load_checked_day_fit),
     ):
         family = rs.FAMILIES[name]
         assert family.load_fit is read and family.load_checked_fit is checked
@@ -62,3 +72,42 @@ def test_each_level_calls_its_own_check():
     for loader in (rate_io._load, cfam._load_content):
         names = _names(loader)
         assert {"rebuilt_designs", "checked_designs"} <= names
+
+
+def test_the_mpfc_levels_call_their_own_check():
+    """``load_day_fit`` reads without the full check, ``load_checked_day_fit``
+    with it: both through ``io._load``, which runs ``_full_check`` only when
+    asked."""
+    assert {"_load", "False"} <= _names(mio.load_day_fit) | _constants(mio.load_day_fit)
+    assert "_full_check" not in _names(mio.load_day_fit)
+    assert {"_load", "True"} <= _names(mio.load_checked_day_fit) | _constants(
+        mio.load_checked_day_fit
+    )
+    assert "_full_check" in _names(mio._load)
+
+
+def test_the_mpfc_stages_read_with_the_full_check_where_the_matrix_is_built():
+    """The checks stage and the held-out stage's full-day fits read at the
+    full check (``_checked_fit``, ``_full_fit``); neither names the read
+    level. The read stage reads at the read level."""
+    for reader in (mstages._checked_fit, mstages._full_fit):
+        assert "load_checked_day_fit" in _names(reader)
+        assert "load_day_fit" not in _names(reader)
+    assert "_checked_fit" in _names(mstages.checks_piece)
+    assert "load_day_fit" not in _names(mstages.checks_piece)
+    assert "_checked_fit" in _names(mstages._full_fit)
+    for stage in (mstages.heldout_piece, mstages.heldout_full_fit_piece):
+        assert "_full_fit" in _names(stage)
+        assert "load_day_fit" not in _names(stage)
+    assert "load_day_fit" in _names(mstages.read_piece)
+    assert "load_checked_day_fit" not in _names(mstages.read_piece)
+
+
+def _constants(function) -> set[str]:
+    """Every boolean constant a function's source holds, as text."""
+    tree = ast.parse(inspect.getsource(function).lstrip())
+    return {
+        str(node.value)
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant) and isinstance(node.value, bool)
+    }
