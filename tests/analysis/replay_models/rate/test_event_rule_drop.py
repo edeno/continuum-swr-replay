@@ -118,8 +118,84 @@ def test_the_durations_are_of_the_kinds_analyzed_events() -> None:
             "time_since_visit_start_s": [1.0, 2.0, 3.0, float("nan")],
         }
     )
-    assert event_durations(events, "SWR") == pytest.approx([0.1, 0.3])
-    assert event_durations(events, "No SWR") == pytest.approx([0.05])
+    run = {"cap_s": 60.0, "active_exclusions": None}
+    assert event_durations(events, "SWR", **run) == pytest.approx([0.1, 0.3])
+    assert event_durations(events, "No SWR", **run) == pytest.approx([0.05])
+
+
+def test_the_durations_are_of_the_events_the_run_analyzes(tmp_path, monkeypatch):
+    """The durations take the run's cap and active exclusions: an event later
+    than the run's cap is left out (kept with no cap), and, while a run of
+    analysis exclusions is pinned, an event that carries an active reason is
+    left out (kept when no reason is active)."""
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_exclusions as ax,
+    )
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    events = pd.DataFrame(
+        {
+            "is_swr": [True, True, True],
+            "visit_context": ["in_visit"] * 3,
+            "event_start_s": [1.0, 2.0, 30.0],
+            "event_end_s": [1.1, 2.3, 30.2],
+            "time_since_visit_start_s": [1.0, 2.0, 30.0],
+        }
+    )
+    assert event_durations(
+        events, "SWR", cap_s=20.0, active_exclusions=None
+    ) == pytest.approx([0.1, 0.3])
+    assert event_durations(
+        events, "SWR", cap_s=None, active_exclusions=None
+    ) == pytest.approx([0.1, 0.3, 0.2])
+
+    use_analysis_only_run(
+        monkeypatch, write_analysis_only_run(tmp_path, {"x_02_r1_HPC": []})
+    )
+    labeled = events.assign(**{ax.LABEL_COLUMN: ["", "camera_gap", ""]})
+    assert event_durations(
+        labeled, "SWR", cap_s=None, active_exclusions=None
+    ) == pytest.approx([0.1, 0.2])
+    assert event_durations(
+        labeled, "SWR", cap_s=None, active_exclusions=()
+    ) == pytest.approx([0.1, 0.3, 0.2])
+
+
+def test_the_rooms_end_at_the_runs_active_exclusions(tmp_path, monkeypatch):
+    """The run's excluded time (``visit_cohort.run_excluded_time``, which the
+    rate cohort stage gives ``bin_rooms``) holds the active reasons' intervals
+    while a run of them is pinned: a bin's room ends at one of them; with no
+    reason active, or no run pinned, it does not."""
+    from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    key = {"animal": "chimi", "session_date": "20200101", "epoch": "02_r1"}
+    rows = pd.DataFrame(
+        {"stop_id": [1], "bin_start_s": [20.0], "bin_end_s": [20.015]}
+    ).assign(**key)
+    stops = pd.DataFrame({"stop_id": [1], "stop_end": [25.0]}).assign(**key)
+    excluded = pd.DataFrame({"start_time": [5.0], "end_time": [6.0]}).assign(**key)
+
+    def room(active):
+        time = vc.run_excluded_time(stops, excluded, active)
+        return bin_rooms(rows, stops, time)[ROOM_END].iloc[0]
+
+    assert room(None) == pytest.approx(4.985)  # no run pinned
+    use_analysis_only_run(
+        monkeypatch,
+        write_analysis_only_run(
+            tmp_path, {"chimi20200101_02_r1_HPC": [(22.0, 23.0, "camera_gap")]}
+        ),
+    )
+    assert room(None) == pytest.approx(1.985)
+    assert room(("camera_gap",)) == pytest.approx(1.985)
+    assert room(()) == pytest.approx(4.985)
 
 
 def test_an_excluded_start_on_the_bin_edge_is_the_limit() -> None:

@@ -254,6 +254,37 @@ def test_the_real_response_needs_the_second_flag(simulated, tmp_path):
         launch.main(["--run-dir", str(run_dir), "--stages", "cohort"])
 
 
+def test_the_stored_durations_are_of_the_events_the_run_analyzes(simulated, tmp_path):
+    """The real response's cohort stage stores the durations of the events
+    the run analyzes: under a cap of 5 s, those that start no later than 5 s
+    after their visit's first poke-in (``event_rule_drop.event_durations``
+    with the run's cap and active exclusions)."""
+    from continuum_swr_replay.analysis.replay_models.rate import (
+        event_rule_drop as erd,
+    )
+
+    run_dir = _plan(
+        tmp_path,
+        sp.ALLOW_REAL,
+        "--kinds",
+        "swr",
+        "--fit-by",
+        "animal",
+        "--visit-time-cap-s",
+        "5",
+        response="real",
+        models=("B0",),
+    )
+    fit_script.main(["cohort", "--run-dir", str(run_dir), "--allow-real-response"])
+    stored = rate_io.read_cohort(sp.cohort_path(run_dir, "j16", "swr"))
+    for key, durations in stored["durations"].items():
+        events = simulated.events[key]
+        run = erd.event_durations(events, "SWR", cap_s=5.0, active_exclusions=None)
+        default = erd.event_durations(events, "SWR", cap_s=60.0, active_exclusions=None)
+        assert len(run) < len(default)
+        np.testing.assert_array_equal(np.sort(durations), np.sort(run))
+
+
 def test_a_simulated_output_is_labeled_and_cannot_be_read_as_real(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
     assert run_dir.name == "t__response-simulated-nothing_planted-3"

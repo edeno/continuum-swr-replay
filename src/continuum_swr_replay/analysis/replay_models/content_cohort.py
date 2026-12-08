@@ -379,7 +379,10 @@ def reference_log_duration(
     both kinds of ``event_arm_table`` (``select_analyzed_events``: the label
     and the cap on the time since arrival), the centering of ``len``. The
     events after the cap are not in it; the events the rate design does not
-    count for want of at-risk time (:func:`leave_out_not_at_risk`) are."""
+    count for want of at-risk time (:func:`leave_out_not_at_risk`) are. It
+    reads the default cap and the default set of exclusions on purpose, not a
+    run's, until the lead decides whether a run's reference follows its
+    settings."""
     return _median_log_duration(select_analyzed_events(event_arm_table, contexts))
 
 
