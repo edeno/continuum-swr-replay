@@ -363,7 +363,7 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
     assert counts == {
         "n_swr": 6,
         "n_swr_start_outside_visit": 2,
-        "n_swr_start_in_analysis_exclusion": 0,
+        "n_swr_overlaps_analysis_exclusion": 0,
         "n_swr_start_after_visit_time_cap": 0,
         "n_lfp": 4,
         "n_swr_with_non_local": 1,
@@ -848,10 +848,43 @@ def test_an_swr_after_the_cap_or_in_an_active_exclusion_is_not_in_e_lfp():
     # 61.0 s is 60 s after the first poke-in: at the cap, in
     assert sets["E_lfp"]["event_id"].tolist() == [1, 3]
     assert counts["n_swr_start_outside_visit"] == 0
-    assert counts["n_swr_start_in_analysis_exclusion"] == 1
+    assert counts["n_swr_overlaps_analysis_exclusion"] == 1
     assert counts["n_swr_start_after_visit_time_cap"] == 1
     assert counts["n_lfp"] == 2
     sets, counts = mr.lfp_event_sets(
         swrs, none, none, pe, exclusions=NO_EXCLUSIONS, visit_time_cap_s=None
     )
     assert sets["E_lfp"]["event_id"].tolist() == [1, 2, 3, 4]
+
+
+def test_an_swr_whose_window_overlaps_an_active_exclusion_is_not_in_e_lfp():
+    """For the exclusions an SWR is left out on any overlap of its window
+    (start to its last sample, closed;
+    ``well_visits.window_in_analyzed_visit_time``), as a non-local event is
+    labeled: one that starts just before an active interval and runs into it
+    is left out, counted; one that ends just before it is kept. The visit and
+    the cap stay by the first sample: an SWR that starts before the cap and
+    runs past it is kept."""
+    _, pe, _, _ = _long_visit()
+    swrs = pd.DataFrame(
+        {
+            "SWR_event": [1, 2, 3, 4],
+            "start_time": [28.95, 28.80, 31.0, 60.95],
+            "end_time": [29.10, 28.99, 31.1, 61.10],
+        }
+    )
+    none = pd.DataFrame({"start_time": [], "end_time": []})
+    exclusions = ActiveExclusions(
+        intervals=pd.DataFrame(
+            {"start_time": [29.0], "end_time": [31.0], "reason": ["camera_gap"]}
+        ),
+        active=("camera_gap",),
+    )
+    sets, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
+    # 1 runs into the interval; 3 starts on its closed end
+    assert sets["E_lfp"]["event_id"].tolist() == [2, 4]
+    assert sets["E_lfp"][sf.UNIT].tolist() == [0, 0]
+    assert counts["n_swr_overlaps_analysis_exclusion"] == 2
+    assert counts["n_swr_start_after_visit_time_cap"] == 0
+    assert counts["n_lfp"] == 2
+    assert "n_swr_start_in_analysis_exclusion" not in counts

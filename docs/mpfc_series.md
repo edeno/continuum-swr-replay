@@ -45,8 +45,10 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   while `pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN` is None, as now): the stops' bins are cut at the active
   intervals as at excluded time (`visit_cohort.cohort_rows(..., active_exclusions=)`), the non-local sets
   leave out the labeled events (`not_at_risk_starts(..., active_exclusions=)`), and `E_lfp` the SWRs whose
-  first sample is in an active interval (`analyzed_visit_index(..., exclusions=)`, counted as
-  `n_swr_start_in_analysis_exclusion`). The artifact mask stays the only hard drop; the kernel's reach is
+  window, from the start to the last sample, overlaps an active interval at all, as a non-local event is
+  labeled (the lead's decision of 2026-12-08; `well_visits.window_in_analyzed_visit_time(...,
+  exclusions=)`, counted as `n_swr_overlaps_analysis_exclusion`); the visit and the cap stay by the SWR's
+  first sample. The artifact mask stays the only hard drop; the kernel's reach is
   kept clear of excluded time only.
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
   share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
@@ -117,7 +119,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   an event reaches is one function, `design.kernel_pairs`: the design, the simulation's planted truth,
   the observed rates around events and the folds' boundary counts all read it.
 - The LFP's sets (`rows.lfp_event_sets`): `E_lfp` is every SWR of the detector whose first sample is in
-  a well visit, at its own start; `E_lfp_only` is the SWRs of `E_lfp` that overlap no non-local event of the
+  a well visit and no later than the cap, and whose whole window overlaps no active analysis exclusion
+  (`well_visits.window_in_analyzed_visit_time`), at its own start; `E_lfp_only` is the SWRs of `E_lfp` that overlap no non-local event of the
   epoch (of the cohort or not) and no window the analyzed-time rule dropped. `E_lfp_only` is not the
   complement of the SWR events' ripples in `E_lfp`: two kinds of ripple of `E_lfp` are in no kernel of
   Q-lfp-only and the joint model, those whose only overlapping non-local events are outside the cohort (one

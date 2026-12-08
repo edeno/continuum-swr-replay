@@ -93,9 +93,11 @@ end and id:
   counted (:func:`swr_at_lfp_start`).
 - ``E_lfp``: every SWR of the SWR source (the frame's speed- and
   artifact-gated ``SWR_event`` labels, ``analyzed_time.swr_intervals``) whose
-  first sample is analyzed visit time (``well_visits.analyzed_visit_index``:
-  inside a well visit, no later than the cap after its first poke-in, in no
-  active analysis exclusion); ``E_lfp_only``: those that overlap no
+  first sample is inside a well visit and no later than the cap after its
+  first poke-in (an event belongs to its start) and whose whole window, start
+  to last sample, touches no active analysis exclusion (any overlap, as a
+  non-local event is labeled): ``well_visits.window_in_analyzed_visit_time``;
+  ``E_lfp_only``: those that overlap no
   non-local event of the epoch and no window the analyzed-time rule dropped
   (:func:`swr_without_non_local`, :func:`artifact_dropped_events`)
   (:func:`lfp_event_sets`).
@@ -130,6 +132,7 @@ from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     analyzed_visit_index,
     well_visit_index,
+    window_in_analyzed_visit_time,
     within_visit_time_cap,
 )
 from continuum_swr_replay.columns import require_columns
@@ -891,8 +894,8 @@ def lfp_event_sets(
     exclusions : ActiveExclusions
         The epoch's active analysis exclusions
         (``analysis_exclusions.active_epoch_exclusions``), or
-        ``NO_EXCLUSIONS`` on purpose: an SWR whose first sample is in one is
-        not in ``E_lfp``, counted.
+        ``NO_EXCLUSIONS`` on purpose: an SWR whose window (start to its last
+        sample) overlaps one is not in ``E_lfp``, counted.
     visit_time_cap_s : float or None
         The cap on the time since a visit's first poke-in (s; the run's);
         None: no cap.
@@ -900,9 +903,9 @@ def lfp_event_sets(
     Returns
     -------
     sets : dict of str to pd.DataFrame
-        ``E_lfp`` (the SWRs whose first sample is analyzed visit time,
-        ``well_visits.analyzed_visit_index``: inside a visit, no later than
-        the cap after its first poke-in, in no active exclusion) and
+        ``E_lfp`` (the SWRs whose first sample is inside a visit and no later
+        than the cap after its first poke-in, and whose window touches no
+        active exclusion, ``well_visits.window_in_analyzed_visit_time``) and
         ``E_lfp_only`` (those of ``E_lfp`` that overlap no non-local event and
         no dropped window), each with ``event_id`` (the epoch's
         ``SWR_event`` label: unique within the epoch, not within the day, so
@@ -912,9 +915,10 @@ def lfp_event_sets(
         ``well_visit_id``, in start order.
     counts : dict
         ``n_swr``, ``n_swr_start_outside_visit``,
-        ``n_swr_start_in_analysis_exclusion`` (inside a visit, in an active
-        exclusion), ``n_swr_start_after_visit_time_cap`` (inside a visit and
-        no exclusion, after the cap), ``n_lfp`` and
+        ``n_swr_overlaps_analysis_exclusion`` (starts inside a visit, its
+        window overlaps an active exclusion),
+        ``n_swr_start_after_visit_time_cap`` (starts inside a visit, overlaps
+        no exclusion, starts after the cap), ``n_lfp`` and
         ``swr_without_non_local``'s ``n_swr_with_non_local``,
         ``n_swr_no_non_local`` and ``n_swr_no_non_local_unknown`` (of
         ``E_lfp``; an SWR that overlaps a dropped window and no non-local
@@ -926,20 +930,25 @@ def lfp_event_sets(
     experiences = prepare_port_experiences(port_experiences)
     swrs = swr_intervals.sort_values("start_time", kind="stable").reset_index(drop=True)
     starts = swrs["start_time"].to_numpy(dtype=float)
+    ends = swrs["end_time"].to_numpy(dtype=float)
     arrival = experiences["arrival_time"].to_numpy(dtype=float)
     departure = experiences["departure_time"].to_numpy(dtype=float)
-    # the analyzed visit time at each SWR's first sample, and for the counts
-    # the same with each rule lifted in turn (the exclusions, then the cap)
+    # the visit and the cap by each SWR's first sample, the exclusions by its
+    # whole window (window_in_analyzed_visit_time); for the counts the same
+    # with each rule lifted in turn (the exclusions, then the cap)
     in_any_visit = analyzed_visit_index(
         starts, arrival, departure, None, exclusions=NO_EXCLUSIONS
     )
-    not_excluded = analyzed_visit_index(
-        starts, arrival, departure, None, exclusions=exclusions
+    not_excluded = window_in_analyzed_visit_time(
+        starts, ends, arrival, departure, None, exclusions=exclusions
+    )
+    keep = window_in_analyzed_visit_time(
+        starts, ends, arrival, departure, visit_time_cap_s, exclusions=exclusions
     )
     visit = analyzed_visit_index(
-        starts, arrival, departure, visit_time_cap_s, exclusions=exclusions
+        starts, arrival, departure, visit_time_cap_s, exclusions=NO_EXCLUSIONS
     )
-    lfp = swrs.loc[visit >= 0].assign(**{sf.UNIT: visit[visit >= 0]})
+    lfp = swrs.loc[keep].assign(**{sf.UNIT: visit[keep]})
     lfp = lfp.reset_index(drop=True)
     only, only_counts = swr_without_non_local(lfp, non_local_events, dropped_windows)
 
@@ -955,12 +964,10 @@ def lfp_event_sets(
     counts = {
         "n_swr": int(len(swrs)),
         "n_swr_start_outside_visit": int((in_any_visit < 0).sum()),
-        "n_swr_start_in_analysis_exclusion": int(
-            ((in_any_visit >= 0) & (not_excluded < 0)).sum()
+        "n_swr_overlaps_analysis_exclusion": int(
+            ((in_any_visit >= 0) & ~not_excluded).sum()
         ),
-        "n_swr_start_after_visit_time_cap": int(
-            ((not_excluded >= 0) & (visit < 0)).sum()
-        ),
+        "n_swr_start_after_visit_time_cap": int((not_excluded & ~keep).sum()),
         "n_lfp": int(len(lfp)),
         **only_counts,
     }
