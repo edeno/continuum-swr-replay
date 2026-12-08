@@ -61,6 +61,7 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.constants import VISIT_WELL_RADIUS_CM
+from continuum_swr_replay.data_loaders.trials import same_port_runs
 from continuum_swr_replay.intervals import (
     contiguous_true_runs,
     interval_mask,
@@ -218,7 +219,7 @@ def visits_from_bouts(bouts: pd.DataFrame) -> pd.DataFrame:
                 "last_bout",
             ]
         )
-    visit = _bout_visit(ports)
+    visit = same_port_runs(ports)
     first = np.flatnonzero(np.r_[True, visit[1:] != visit[:-1]])
     last = np.r_[first[1:] - 1, len(ports) - 1]
     return pd.DataFrame(
@@ -230,11 +231,6 @@ def visits_from_bouts(bouts: pd.DataFrame) -> pd.DataFrame:
             "last_bout": last,
         }
     )
-
-
-def _bout_visit(ports: NDArray[np.int64]) -> NDArray[np.int64]:
-    """The visit of each bout: a new visit starts where the port changes."""
-    return np.r_[0, np.cumsum(ports[1:] != ports[:-1])].astype(np.int64)
 
 
 def _require_ordered_bouts(bouts: pd.DataFrame) -> None:
@@ -445,7 +441,7 @@ def turned_around_bouts(
     """
     _require_ordered_bouts(bouts)
     ports = bouts["port"].to_numpy(dtype=np.int64)
-    visit = _bout_visit(ports) if len(ports) else np.empty(0, dtype=np.int64)
+    visit = same_port_runs(ports) if len(ports) else np.empty(0, dtype=np.int64)
     distance = np.hypot(
         geometry["head_x_median"].to_numpy(dtype=float) - port_xy[ports, 0],
         geometry["head_y_median"].to_numpy(dtype=float) - port_xy[ports, 1],
