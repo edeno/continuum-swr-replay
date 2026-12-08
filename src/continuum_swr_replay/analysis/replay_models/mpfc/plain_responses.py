@@ -19,14 +19,17 @@ pairs, the seconds and the spikes. An event reaches the rows of its epoch
 within the half-width, rows of another visit among them (the kernel's reach).
 
 **The same around matched control windows** (:func:`matched_windows`): one
-window per event, of the event's duration (end less start), placed at a
+window per event, of the event's duration (its samples times the decode's
+sample, ``parameters.DECODE_SAMPLE_S``: an event's end is its last sample,
+so the duration is end less start plus one sample), placed at a
 row's left edge in the event's own visit so that the window lies within one
 piece of the visit's rows (a run of consecutive rows: in a stop, outside the
 reach of excluded time), and so that it overlaps no event of any set and no
-kernel window of one (each event's ``[start - 250 ms, max(end, start + 250
-ms)]``, with ``E_swr@lfp``'s ripple start as a start too), nor the span of an
-event the analyzed-time rule dropped (``DayRows.dropped_windows``, events in
-no set). The onset is drawn
+kernel window of one (each event's ``[start - 250 ms, max(end + one sample,
+start + 250 ms)]``, the event occupying its last sample's interval too, with
+``E_swr@lfp``'s ripple start as a start too), nor the span of an event the
+analyzed-time rule dropped (``DayRows.dropped_windows``, events in no set,
+each to its end plus one sample). The onset is drawn
 uniformly over the legal row edges with a stream keyed by the seed, the day,
 the set, the epoch and the event's id, so an event's window does not depend
 on the order or the number of the other events drawn. An event with no legal
@@ -97,6 +100,7 @@ from continuum_swr_replay.intervals import (
     merge_intervals,
 )
 from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     SAMPLING_FREQUENCY,
 )
@@ -159,7 +163,8 @@ class MatchedWindows(NamedTuple):
 
 def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
     """Each epoch's time no control window may overlap: every event's span
-    and kernel window, merged, shape ``(n_intervals, 2)`` per epoch."""
+    (to its end, its last sample, plus one sample) and kernel window, merged,
+    shape ``(n_intervals, 2)`` per epoch."""
     sessions, _ = mr.epoch_codes(day.rows)
     starts: list[np.ndarray] = []
     ends: list[np.ndarray] = []
@@ -168,7 +173,9 @@ def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
         if not len(events):
             continue
         epoch = mr.event_epochs(events, sessions)
-        end = events["event_end_s"].to_numpy(dtype=float)
+        # an event's end is its last sample: it occupies that sample's
+        # interval too
+        end = events["event_end_s"].to_numpy(dtype=float) + DECODE_SAMPLE_S
         for column in {"event_start_s", mpfc_models.start_column_of(event_set)}:
             s = events[column].to_numpy(dtype=float)
             ok = np.isfinite(s)
@@ -203,17 +210,15 @@ def _with_dropped(
 ) -> dict[int, np.ndarray]:
     """Each epoch's occupied time (:func:`_occupied`) with the spans of the
     events the analyzed-time rule dropped merged in (``start_time``,
-    ``end_time``, the session columns)."""
+    ``end_time``, the session columns; ``end_time`` the last sample, so a span
+    runs to it plus one sample)."""
     epoch = mr.event_epochs(dropped, sessions)
     out = dict(occupied)
     for k in np.unique(epoch[epoch >= 0]).tolist():
         mine = dropped[epoch == k]
-        spans = np.vstack(
-            [
-                out.get(k, np.empty((0, 2))),
-                mine[["start_time", "end_time"]].to_numpy(dtype=float),
-            ]
-        )
+        span = mine[["start_time", "end_time"]].to_numpy(dtype=float, copy=True)
+        span[:, 1] += DECODE_SAMPLE_S
+        spans = np.vstack([out.get(k, np.empty((0, 2))), span])
         out[k] = merge_intervals(spans[:, 0], spans[:, 1])
     return out
 
@@ -288,9 +293,11 @@ def matched_windows(
         events = day.events[event_set]
         column = mpfc_models.start_column_of(event_set)
         start = events[column].to_numpy(dtype=float)
-        duration = (events["event_end_s"] - events["event_start_s"]).to_numpy(
-            dtype=float
-        )
+        # the event's duration: its samples times the sample interval, one
+        # sample more than its end (its last sample) less its start
+        duration = (
+            events["event_end_s"] - events["event_start_s"] + DECODE_SAMPLE_S
+        ).to_numpy(dtype=float)
         epoch = mr.event_epochs(events, sessions)
         ev_visit = events[sf.UNIT].to_numpy(dtype=float)
         reasons = []

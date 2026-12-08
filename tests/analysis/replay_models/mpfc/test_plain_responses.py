@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mst,
 )
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
@@ -164,6 +165,40 @@ def test_the_windows_of_a_real_days_id_types_are_one_column_that_can_be_stored()
         windows.loc[lfp, "event_id"], expected.loc[lfp, "event_id"]
     )
     assert expected["event_id"].dtype == np.uint64
+
+
+def test_a_matched_window_is_as_long_as_its_event():
+    """An event's end is its last sample, so its duration, and its window's,
+    is one sample more than its end less its start."""
+    day = _sparse_day(0)
+    windows = pr.matched_windows(day, seed=3, sets=["E_swr"]).windows
+    placed = windows[windows["why_no_window"] == ""]
+    assert len(placed)
+    events = day.events["E_swr"].set_index("event_id")
+    span = (events["event_end_s"] - events["event_start_s"]).reindex(placed["event_id"])
+    np.testing.assert_allclose(
+        placed["window_end_s"] - placed["window_start_s"],
+        span.to_numpy() + DECODE_SAMPLE_S,
+    )
+
+
+def test_an_event_occupies_its_last_samples_interval():
+    """A control window may not overlap an event's span, which runs to its end
+    (its last sample) plus one sample."""
+    day = _sparse_day(0)
+    occupied = pr._occupied(day, 0.0)
+    sessions, _ = mr.epoch_codes(day.rows)
+    events = day.events["E_noswr"]
+    epoch = mr.event_epochs(events, sessions)
+    n_exact = 0
+    for k, spans in occupied.items():
+        ends = events.loc[epoch == k, "event_end_s"].to_numpy() + DECODE_SAMPLE_S
+        covered = (spans[None, :, 0] <= ends[:, None]) & (
+            ends[:, None] <= spans[None, :, 1] + 1e-12
+        )
+        assert covered.any(axis=1).all()
+        n_exact += int(np.isin(np.round(ends, 9), np.round(spans[:, 1], 9)).sum())
+    assert n_exact > 0
 
 
 def test_matched_windows_are_seeded_and_reproducible():

@@ -119,7 +119,10 @@ from continuum_swr_replay.intervals import (
     overlaps_open,
     pad_intervals,
 )
-from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
+    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import declared_tests as dt
@@ -694,9 +697,11 @@ def dropped_reach(
 
     A dropped event (:func:`artifact_dropped_events`) is in no event set, so a
     model treats the rows near it as free of events. Its kernel window is
-    ``(start - half_width_s, max(end, start + half_width_s))``, open at both
-    ends (the kernel's reach: a row is in it when its center lies strictly
-    inside, ``design.kernel_pairs``), extended to the event's end.
+    ``(start - half_width_s, max(end + one sample, start + half_width_s))``,
+    open at both ends (the kernel's reach: a row is in it when its center lies
+    strictly inside, ``design.kernel_pairs``), extended to the time the event
+    stops occupying (its end is its last sample, so its end plus one sample,
+    ``parameters.DECODE_SAMPLE_S``).
 
     Parameters
     ----------
@@ -722,7 +727,8 @@ def dropped_reach(
     start = dropped_windows["start_time"].to_numpy(dtype=float)
     lo = start - half_width_s
     hi = np.maximum(
-        dropped_windows["end_time"].to_numpy(dtype=float), start + half_width_s
+        dropped_windows["end_time"].to_numpy(dtype=float) + DECODE_SAMPLE_S,
+        start + half_width_s,
     )
     out = {}
     for k, key in enumerate(sessions):
