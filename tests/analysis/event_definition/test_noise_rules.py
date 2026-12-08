@@ -22,8 +22,8 @@ from continuum_swr_replay.analysis.event_definition import noise_rules
 from continuum_swr_replay.analysis.event_definition.noise_rules import (
     n2_tetrodes_needed,
     same_size_mark_blocks,
-    window_blocks,
 )
+from continuum_swr_replay.intervals import window_blocks
 
 N_WINDOWS = 40
 T0 = 1000.0
@@ -89,14 +89,21 @@ class TestWindowBlocks:
         rng = np.random.default_rng(seed)
         stat = rng.gamma(4.0, 0.6, 400)  # 4 to 13 blocks per draw
         stat[rng.random(400) < 0.03] = np.nan
-        assert window_blocks(stat, core=2.0, extension=1.5).tolist() == _study_blocks(
-            stat, 2.0, 1.5
-        )
+        assert window_blocks(
+            stat, core=2.0, extension=1.5, core_run=5, gap=2
+        ).tolist() == _study_blocks(stat, 2.0, 1.5)
 
     def test_nan_never_fires(self):
         stat = np.r_[np.full(5, np.nan), np.full(5, 3.0)]
-        assert window_blocks(stat, core=2.0, extension=1.5).tolist() == [[5, 10]]
-        assert window_blocks(np.full(8, np.nan), core=2.0, extension=1.5).size == 0
+        assert window_blocks(
+            stat, core=2.0, extension=1.5, core_run=5, gap=2
+        ).tolist() == [[5, 10]]
+        assert (
+            window_blocks(
+                np.full(8, np.nan), core=2.0, extension=1.5, core_run=5, gap=2
+            ).size
+            == 0
+        )
 
 
 N_TETRODES = 22  # k = 4

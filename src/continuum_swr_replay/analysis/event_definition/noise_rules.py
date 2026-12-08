@@ -14,7 +14,7 @@ studied and not adopted (the lead, 2026-12-07; ``docs/history/``): on the 238
 analyzed epochs its one block lies inside an N2 block, and its threshold sits
 on a continuum.
 
-The rule builds blocks of 1-s windows (:func:`window_blocks`): a core
+The rule builds blocks of 1-s windows (``intervals.window_blocks``): a core
 of at least :data:`NOISE_CORE_RUN` windows at or above the rule's core level,
 extended while the statistic stays at or above its extension level, blocks at
 most :data:`NOISE_GAP` windows apart merged; the mask is the block widened by
@@ -29,9 +29,10 @@ compare a run's recorded constants with the code's
 **Analysis-only.** The lead decided on 2026-12-06 and 2026-12-07 that these
 intervals label the analyses' rows and time (``event_definition.analysis_exclusions``,
 reason ``noise_n2``) on the coming rebuild, but do not enter the artifact mask that the decoders, the SWR detectors and the multiunit detector read, and
-that no epoch is decoded again. So no function here is called by
-``detect.detect_artifacts``, and none of these constants is in
-``detect.CONSTANT_NAMES``, which the stored artifact run records.
+that no epoch is decoded again. So ``detect.detect_artifacts`` calls no rule
+here (both find their blocks with ``intervals.window_blocks``, rule S with
+its own constants), and none of these constants is in ``detect.CONSTANT_NAMES``, which
+the stored artifact run records.
 
 **Where the numbers come from.** The rule and its values were set by the
 noise-rule study of 2026-12-01 (scratch ``noise_rules_cohort/``: ``n2_rule.py``,
@@ -47,7 +48,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay.intervals import contiguous_true_runs
+from continuum_swr_replay.intervals import window_blocks
 
 __all__ = [
     "N2_CORE",
@@ -64,7 +65,6 @@ __all__ = [
     "n2_tetrodes_needed",
     "noise_rule_constants",
     "same_size_mark_blocks",
-    "window_blocks",
 ]
 
 # --- shared by both rules -------------------------------------------------------
@@ -171,60 +171,6 @@ def _joined(values: Sequence[int] | NDArray[np.integer]) -> str:
     return ",".join(str(int(value)) for value in values)
 
 
-def window_blocks(
-    statistic: NDArray[np.floating],
-    *,
-    core: float,
-    extension: float,
-    core_run: int = NOISE_CORE_RUN,
-    gap: int = NOISE_GAP,
-) -> NDArray[np.int64]:
-    """Blocks of windows: a core run, extended, near blocks merged.
-
-    1. A core is a run of at least `core_run` windows with
-       ``statistic >= core``.
-    2. A block is the run of windows with ``statistic >= extension`` that holds
-       a core.
-    3. Blocks at most `gap` windows apart merge, the gap windows included.
-
-    Parameters
-    ----------
-    statistic : ndarray, shape (n_windows,)
-        NaN never fires.
-    core, extension : float
-        The core and extension levels (``extension <= core``).
-    core_run : int
-        Windows a core needs.
-    gap : int
-        Blocks with at most this many windows between them merge.
-
-    Returns
-    -------
-    ndarray of int, shape (n_blocks, 2)
-        Half-open ``[first, stop)`` window indices, in order.
-    """
-    values = np.asarray(statistic, dtype=np.float64)
-    with np.errstate(invalid="ignore"):
-        above_core = values >= core
-        above_extension = values >= extension
-    runs = contiguous_true_runs(above_core)
-    cores = runs[(runs[:, 1] - runs[:, 0]) >= core_run]
-    if cores.size == 0:
-        return np.empty((0, 2), dtype=np.int64)
-    in_core = np.zeros(values.size + 1, dtype=np.int64)
-    np.add.at(in_core, cores[:, 0], 1)
-    np.add.at(in_core, cores[:, 1], -1)
-    cores_before = np.r_[0, np.cumsum(np.cumsum(in_core)[:-1] > 0)]
-    extended = contiguous_true_runs(above_extension)
-    holds_core = (cores_before[extended[:, 1]] - cores_before[extended[:, 0]]) > 0
-    blocks = extended[holds_core]
-    starts = np.flatnonzero(np.r_[True, (blocks[1:, 0] - blocks[:-1, 1]) > gap])
-    merged = np.column_stack(
-        [blocks[starts, 0], np.maximum.reduceat(blocks[:, 1], starts)]
-    )
-    return merged.astype(np.int64)
-
-
 def n2_tetrodes_needed(n_tetrodes: int) -> int:
     """Tetrodes N2 needs: ``max(N2_MIN_TETRODES, ceil(N2_FRAC * n))``."""
     return max(N2_MIN_TETRODES, int(np.ceil(N2_FRAC * n_tetrodes - 1e-9)))
@@ -241,7 +187,7 @@ def same_size_mark_blocks(
     Per tetrode, the window's count of same-size marks less the tetrode's
     median count over the epoch's windows (the excess); the statistic is the
     k-th largest excess over tetrodes, ``k = n2_tetrodes_needed(n)``; blocks by
-    :func:`window_blocks` at :data:`N2_CORE` and :data:`N2_EXT`.
+    ``intervals.window_blocks`` at :data:`N2_CORE` and :data:`N2_EXT`.
 
     Parameters
     ----------
@@ -284,7 +230,14 @@ def same_size_mark_blocks(
     excess = counts - np.median(counts, axis=1, keepdims=True)
     statistic = -np.sort(-excess, axis=0)[k - 1]
     rows = []
-    for first, stop in window_blocks(statistic, core=N2_CORE, extension=N2_EXT):
+    blocks = window_blocks(
+        statistic,
+        core=N2_CORE,
+        extension=N2_EXT,
+        core_run=NOISE_CORE_RUN,
+        gap=NOISE_GAP,
+    )
+    for first, stop in blocks:
         carrying = excess[:, first:stop].mean(axis=1) > N2_EXT
         block_start = start[first]
         block_end = start[stop - 1] + NOISE_WINDOW_S
