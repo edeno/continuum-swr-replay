@@ -95,6 +95,7 @@ from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     REGIMES,
@@ -1538,8 +1539,10 @@ def mark_bouts_in_well_visits(
 ) -> pd.DataFrame:
     """One epoch's Non-Local bouts and matched windows, marked by the well visits.
 
-    An immobile bout counts when its first sample (``time[bout_s]``) is inside
-    a well visit (``event_definition.well_visits.in_well_visit``); a running
+    An immobile bout counts when its first sample (``time[bout_s]``) is in a
+    well visit's analyzed time and its whole span ``[time[bout_s],
+    time[bout_e]]`` touches no active analysis exclusion
+    (``event_definition.well_visits.window_in_analyzed_visit_time``); a running
     bout counts wherever it happens, as running time does (the animal does not
     run inside a visit). The matched window goes with its bout: both rows of
     the pair carry the bout's ``starts_in_well_visit`` and
@@ -1554,8 +1557,8 @@ def mark_bouts_in_well_visits(
     windows : pd.DataFrame
         From :func:`split_non_local_by_swr`: ``kind`` (``"bout"`` or
         ``"baseline"``), ``state``, ``regime``, ``s``, ``bout_s``,
-        ``matched_bout_s`` and ``start_time`` (``time[s]``, the scored window's
-        first sample).
+        ``bout_e`` (a bout's last bin), ``matched_bout_s`` and ``start_time``
+        (``time[s]``, the scored window's first sample).
     time : np.ndarray, shape (n_time,)
         The decode's time bins (s), which ``s`` and ``bout_s`` index.
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
@@ -1583,8 +1586,12 @@ def mark_bouts_in_well_visits(
     first = np.where(is_bout, windows["bout_s"], windows["matched_bout_s"]).astype(int)
     key = pd.MultiIndex.from_arrays([windows["state"], windows["regime"], first])
     bout_in = pd.Series(
-        in_analyzed_visit_time(
-            time[first[is_bout]], arrival_times, departure_times, exclusions=exclusions
+        window_in_analyzed_visit_time(
+            time[first[is_bout]],
+            time[windows.loc[is_bout, "bout_e"].to_numpy(dtype=int)],
+            arrival_times,
+            departure_times,
+            exclusions=exclusions,
         ),
         index=key[is_bout],
     )

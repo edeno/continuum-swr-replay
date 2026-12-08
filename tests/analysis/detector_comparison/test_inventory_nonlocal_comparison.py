@@ -676,6 +676,7 @@ def _write_features(run_dir, starts: dict[str, float]) -> None:
             "detector": ["kay" if key.startswith("k") else "mua" for key in starts],
             "event_key": list(starts),
             "event_start_s": list(starts.values()),
+            "event_end_s": [start + 0.02 for start in starts.values()],
         }
     ).to_parquet(run_dir / "a_features.parquet")
 
@@ -695,6 +696,29 @@ def test_visit_starts_flag_the_events_whose_first_sample_is_inside_a_visit(tmp_p
     }
     with pytest.raises(ValueError, match="no well visits"):
         comparison.visit_starts(tmp_path / "run", {})
+
+
+def test_visit_starts_leave_out_an_event_whose_tail_touches_an_active_exclusion(
+    tmp_path, monkeypatch
+):
+    """k3 [15.00, 15.02] starts in the visit; a pinned camera gap from 15.01 s
+    leaves it out (the window rule of the tables), k1 is kept."""
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    _write_memberships(tmp_path / "run")
+    _write_features(tmp_path / "run", {"k1": 10.0, "k3": 15.0})
+    use_analysis_only_run(
+        monkeypatch,
+        write_analysis_only_run(
+            tmp_path / "data", {"a": [(15.01, 16.0, "camera_gap")]}
+        ),
+    )
+    visits = {"a": (np.array([10.0]), np.array([20.0]))}
+    flags = comparison.visit_starts(tmp_path / "run", visits).set_index("event_key")
+    assert flags["starts_in_well_visit"].to_dict() == {"k1": True, "k3": False}
 
 
 def test_read_comparison_checks_every_event_then_keeps_those_starting_in_a_visit(

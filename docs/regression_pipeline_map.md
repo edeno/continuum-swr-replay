@@ -116,7 +116,7 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `window_carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -206,7 +206,7 @@ The well-visit and tracking rules: three measurement errors and the task's edges
 
 Which times lie inside a well visit.
 
-`well_visit_index`, `in_well_visit`, `in_analyzed_visit_time`, `analyzed_visit_index`, `within_visit_time_cap`, `check_visit_time_cap`
+`well_visit_index`, `in_well_visit`, `in_analyzed_visit_time`, `window_in_analyzed_visit_time`, `analyzed_visit_index`, `within_visit_time_cap`, `check_visit_time_cap`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/bin_facts.py`
 

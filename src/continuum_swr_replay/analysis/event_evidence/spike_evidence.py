@@ -20,7 +20,7 @@ canonical event table's, so the analyses read it over their one subset: each
 scored event takes its ``event_id`` by its epoch and start time
 (:func:`with_event_ids`), and :func:`in_analyzed_subset` keeps the events the
 event table's selection keeps (those that start inside a well visit) and the
-quiet windows whose first sample is inside a well visit.
+quiet windows that start inside a well visit and touch no active exclusion.
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import (
-    in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     nearest_interior_bins,
@@ -358,16 +358,16 @@ def in_analyzed_subset(
     A scored event is read when its ``event_id`` is among ``event_ids`` (the
     events the event table's selection keeps,
     ``cohort_selection.select_analyzed_events``: those that start inside a well
-    visit). A quiet window is read when its first sample (``start_time``) is
-    inside a well visit of its epoch
-    (``event_definition.well_visits.in_well_visit``), so the reference is
-    the same time as the events.
+    visit). A quiet window ``[start_time, end_time]`` is read when it starts
+    in analyzed visit time of its epoch and touches no active analysis
+    exclusion (``event_definition.well_visits.window_in_analyzed_visit_time``),
+    the events' rule, so the reference is the same time as the events.
 
     Parameters
     ----------
     metrics : pd.DataFrame
         From :func:`with_event_ids`: ``epoch_id``, ``group``, ``start_time``,
-        ``event_id``.
+        ``end_time``, ``event_id``.
     event_ids : sequence of int
         The selected events' ``event_id``.
     visits : Mapping
@@ -375,7 +375,7 @@ def in_analyzed_subset(
         (``behavior.covariates.visit_intervals.well_visit_times``).
     active_exclusions : sequence of str, optional
         The active analysis exclusions (``analysis_exclusions.active_reasons``;
-        None: the default set): a quiet window starting in one is not read.
+        None: the default set): a quiet window touching one is not read.
 
     Returns
     -------
@@ -391,15 +391,16 @@ def in_analyzed_subset(
     keep = np.zeros(len(metrics), dtype=bool)
     selected = pd.unique(np.asarray(event_ids, dtype=np.uint64))
     keep[is_event] = metrics.loc[is_event, "event_id"].isin(selected).to_numpy()
-    baseline = metrics.loc[~is_event, ["epoch_id", "start_time"]]
+    baseline = metrics.loc[~is_event, ["epoch_id", "start_time", "end_time"]]
     if missing := sorted(set(baseline["epoch_id"]) - set(visits)):
         raise ValueError(
             f"no well visits for {len(missing)} epochs, e.g. {missing[:3]}"
         )
     rows = np.flatnonzero(~is_event)
     for epoch_id, at in baseline.groupby("epoch_id").indices.items():
-        keep[rows[at]] = in_analyzed_visit_time(
+        keep[rows[at]] = window_in_analyzed_visit_time(
             baseline["start_time"].to_numpy(dtype=float)[at],
+            baseline["end_time"].to_numpy(dtype=float)[at],
             *visits[epoch_id],
             exclusions=active_epoch_exclusions(epoch_id, active_exclusions),
         )

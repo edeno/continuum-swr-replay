@@ -256,6 +256,7 @@ def _scored() -> pd.DataFrame:
             "epoch_id": EPOCH,
             "group": ["SWR-remote", "nonSWR-close", "baseline", "baseline", "baseline"],
             "start_time": [20.004, 10.002, 5.0, 12.0, 25.0],
+            "end_time": [20.020, 10.020, 5.05, 12.05, 25.05],
             "dll_per_spike": [1.0, 2.0, 0.1, 0.2, 9.0],
         }
     )
@@ -312,3 +313,25 @@ def test_an_epoch_without_visits_refuses():
     metrics = spike_evidence.with_event_ids(_scored(), _event_table())
     with pytest.raises(ValueError, match="no well visits for 1 epochs"):
         spike_evidence.in_analyzed_subset(metrics, [7], {})
+
+
+def test_a_quiet_window_whose_tail_touches_an_active_exclusion_is_not_read(
+    tmp_path, monkeypatch
+):
+    """The quiet window [12.00, 12.05] starts in the visit; a pinned camera gap
+    from 12.04 s leaves it out (the events' window rule), one from 12.06 s
+    does not."""
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    metrics = spike_evidence.with_event_ids(_scored(), _event_table())
+    visits = {EPOCH: (np.array([8.0]), np.array([15.0]))}
+    for gap_start, kept in ((12.04, False), (12.06, True)):
+        run = write_analysis_only_run(
+            tmp_path, {EPOCH: [(gap_start, 13.0, "camera_gap")]}, run_id=f"r{kept}"
+        )
+        use_analysis_only_run(monkeypatch, run)
+        keep = spike_evidence.in_analyzed_subset(metrics, [BIG_ID], visits)
+        assert keep.tolist() == [False, True, False, kept, False]

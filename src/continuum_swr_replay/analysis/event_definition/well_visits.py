@@ -19,6 +19,14 @@ visit's first poke-in (``analysis.constants.VISIT_TIME_CAP_S``):
 :func:`within_visit_time_cap` is the one statement of that rule. A time inside
 an active analysis exclusion is not analyzed either
 (``analysis_exclusions.ActiveExclusions``, a required keyword of every caller).
+
+Two selections read these rules: :func:`in_analyzed_visit_time` for a sample (a
+quantity summed over samples: seconds, time bins, per-bin scores, an SWR
+counted by its first sample), and :func:`window_in_analyzed_visit_time` for a
+window (an event, a period, a quiet window), which belongs to the visit time
+in which it starts and leaves the analyses when any of its time touches an
+active exclusion, as a table's row does (``analysis_exclusions.exclusion_labels``
+and ``cohort_selection.select_analyzed_events``).
 """
 
 from __future__ import annotations
@@ -27,6 +35,7 @@ import numpy as np
 
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
     ActiveExclusions,
 )
 
@@ -36,6 +45,7 @@ __all__ = [
     "in_analyzed_visit_time",
     "in_well_visit",
     "well_visit_index",
+    "window_in_analyzed_visit_time",
     "within_visit_time_cap",
 ]
 
@@ -144,6 +154,54 @@ def in_analyzed_visit_time(
         )
         >= 0
     )
+
+
+def window_in_analyzed_visit_time(
+    starts: np.ndarray,
+    ends: np.ndarray,
+    arrival_times: np.ndarray,
+    departure_times: np.ndarray,
+    cap_s: float | None = VISIT_TIME_CAP_S,
+    *,
+    exclusions: ActiveExclusions,
+) -> np.ndarray:
+    """True for each window the analyses read: its start is inside a well
+    visit and no later than the cap after that visit's first poke-in (a window
+    belongs to the time when it starts), and no time of the whole window
+    ``[start, end]`` touches an active analysis exclusion (closed, the tables'
+    labeling rule, ``analysis_exclusions.window_carries_active``). The one
+    selection of a window that is not a table's row: an event read from
+    another table, a No-Spike period, a quiet window.
+
+    Parameters
+    ----------
+    starts, ends : np.ndarray, shape (n_windows,)
+        Each window's first and last time (s).
+    arrival_times, departure_times : np.ndarray, shape (n_visits,)
+        As :func:`well_visit_index`.
+    cap_s : float or None
+        The cap (s); None: no cap (a sensitivity check only).
+    exclusions : ActiveExclusions
+        As :func:`in_analyzed_visit_time`.
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_windows,)
+
+    Raises
+    ------
+    ValueError
+        If `starts` and `ends` differ in shape, or a window ends before it
+        starts.
+    """
+    starts = np.asarray(starts, dtype=float)
+    ends = np.asarray(ends, dtype=float)
+    if starts.shape != ends.shape or (ends < starts).any():
+        raise ValueError("each window needs a start and an end no earlier than it")
+    in_visit = in_analyzed_visit_time(
+        starts, arrival_times, departure_times, cap_s, exclusions=NO_EXCLUSIONS
+    )
+    return in_visit & ~exclusions.window_mask(starts, ends)
 
 
 def analyzed_visit_index(

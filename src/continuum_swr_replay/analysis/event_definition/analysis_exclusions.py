@@ -8,6 +8,7 @@ and carries the reasons whose intervals its window touches
 (:data:`LABEL_COLUMN`, :func:`exclusion_labels`); one selection setting, the
 active reasons (:data:`DEFAULT_ACTIVE_REASONS` by default), says which leave
 the analyses (``cohort_selection.select_analyzed_events`` for rows,
+``well_visits.window_in_analyzed_visit_time`` for any other window,
 ``well_visits.in_analyzed_visit_time`` for samples). The artifact mask stays
 the only hard drop (``analyzed_time.excluded_intervals``).
 
@@ -94,6 +95,7 @@ __all__ = [
     "sample_carries_active",
     "stamp_exclusions_run",
     "stored_intervals",
+    "window_carries_active",
     "table_exclusions_run",
     "table_exclusions_run_staleness",
     "validate_intervals",
@@ -247,20 +249,33 @@ def carries_active(
     return out
 
 
+def window_carries_active(
+    starts: NDArray[np.float64],
+    ends: NDArray[np.float64],
+    exclusions: pd.DataFrame,
+    active: Sequence[str] | None = None,
+) -> NDArray[np.bool_]:
+    """True for each window ``[start, end]`` that shares any time with an active
+    reason's widened interval (both closed): :func:`carries_active` of
+    :func:`exclusion_labels`, without making the labels."""
+    chosen = active_reasons(active)
+    rows = exclusions.loc[exclusions["reason"].isin(chosen), ["start_time", "end_time"]]
+    starts = np.asarray(starts, dtype=np.float64)
+    ends = np.asarray(ends, dtype=np.float64)
+    if not len(rows) or not starts.size:
+        return np.zeros(starts.shape, dtype=bool)
+    hit: NDArray[np.bool_] = overlaps_intervals(starts, ends, rows)
+    return hit
+
+
 def sample_carries_active(
     times: NDArray[np.float64],
     exclusions: pd.DataFrame,
     active: Sequence[str] | None = None,
 ) -> NDArray[np.bool_]:
     """True for each time inside an active reason's widened interval (closed):
-    the per-sample form of :func:`exclusion_labels` and :func:`carries_active`."""
-    chosen = active_reasons(active)
-    rows = exclusions.loc[exclusions["reason"].isin(chosen), ["start_time", "end_time"]]
-    times = np.asarray(times, dtype=np.float64)
-    if not len(rows) or not times.size:
-        return np.zeros(times.shape, dtype=bool)
-    hit: NDArray[np.bool_] = overlaps_intervals(times, times, rows)
-    return hit
+    the per-sample form of :func:`window_carries_active`."""
+    return window_carries_active(times, times, exclusions, active)
 
 
 @dataclass(frozen=True)
@@ -279,6 +294,13 @@ class ActiveExclusions:
     def mask(self, times: NDArray[np.float64]) -> NDArray[np.bool_]:
         """True for each time inside an active reason's interval (closed)."""
         return sample_carries_active(times, self.intervals, self.active)
+
+    def window_mask(
+        self, starts: NDArray[np.float64], ends: NDArray[np.float64]
+    ) -> NDArray[np.bool_]:
+        """True for each window that touches an active reason's interval
+        (:func:`window_carries_active`)."""
+        return window_carries_active(starts, ends, self.intervals, self.active)
 
 
 NO_EXCLUSIONS = ActiveExclusions(

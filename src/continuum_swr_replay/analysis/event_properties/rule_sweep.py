@@ -55,7 +55,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
-    in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
 )
 from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
     KAY_ZSCORE_THRESHOLD,
@@ -156,7 +156,9 @@ def epoch_sweep_counts(
     arrival, departure : ndarray
         The epoch's well visits (first poke-in, final poke-out).
     exclusions : ActiveExclusions
-        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
+        The epoch's active analysis exclusions: an event is read when it starts
+        in analyzed visit time and touches none
+        (``well_visits.window_in_analyzed_visit_time``).
 
     Returns
     -------
@@ -172,8 +174,9 @@ def epoch_sweep_counts(
     ) -> pd.DataFrame:
         events = detect_classified_events(raw, probability_threshold, minimum_samples)
         return events[
-            in_analyzed_visit_time(
+            window_in_analyzed_visit_time(
                 events["event_start"].to_numpy(),
+                events["event_end"].to_numpy(),
                 arrival,
                 departure,
                 exclusions=exclusions,
