@@ -84,6 +84,26 @@ def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
     assert units["fit_by"].tolist() == ["day"] * len(fit.records)
 
 
+def test_a_memo_checks_a_day_fits_animal_fit_once(sessions, tmp_path):
+    """With a memo (``series_io.load_fit``), a day fit takes the animal fit
+    checked before with the same cohort, found by its file and sha256; the
+    fit read is the one read without it."""
+    cohort, _, path = _stored_day_fit(sessions, tmp_path, model="B0")
+    animal_path = sp.animal_fit_path(path, "day")
+    memo: dict = {}
+    animal = rate_io.load_checked_fit(animal_path, cohort, memo=memo)
+    day = rate_io.load_checked_fit(path, cohort, memo=memo)
+    assert day.animal_fit is animal
+    assert len(memo) == 2
+    plain = rate_io.load_checked_fit(path, cohort)
+    assert [r.coef for r in day.records] == [r.coef for r in plain.records]
+    assert list(day.designs) == list(plain.designs)
+    # a memo entry of another sha256 is not taken
+    other: dict = {(animal_path.resolve(), "0" * 64): object()}
+    again = rate_io.load_checked_fit(path, cohort, memo=other)
+    assert type(again.animal_fit) is type(animal)
+
+
 def test_a_file_that_is_not_a_stored_fit_is_refused(tmp_path):
     path = tmp_path / "other.fit.json"
     path.write_text(json.dumps({"format": 2}))

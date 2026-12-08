@@ -1250,6 +1250,7 @@ def rebuild_designs(
     records: Sequence[FitRecord],
     family: SeriesFamily = RATE_FAMILY,
     fit: str = "the stored fit",
+    cache: DesignCache | None = None,
 ) -> dict[tuple, RebuiltUnit | None]:
     """Every unit's design of a stored fit, built again: from the model's
     entry, the settings, the cohort rows and each record's stored
@@ -1272,6 +1273,8 @@ def rebuild_designs(
         What the fit models (``VisitRateFit.family``).
     fit : str
         The stored fit's name in a refusal.
+    cache : DesignCache, optional
+        Given to each unit's build (``build_unit_design``).
 
     Returns
     -------
@@ -1300,6 +1303,7 @@ def rebuild_designs(
             counts=counts,
             design_sessions=design_sessions,
             built=built,
+            cache=cache,
             stored_basis=stored_basis,
         )
         _, prepared, left = built[unit_key(next(iter(own)), settings.fit_by)]

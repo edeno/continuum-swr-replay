@@ -315,6 +315,7 @@ def rebuild_designs(
     settings: sf.VisitRateSettings,
     records: Sequence[FitRecord],
     fit: str = "the stored fit",
+    cache: DesignCache | None = None,
 ) -> dict[tuple, RebuiltUnit | None]:
     """Every unit's design of a stored fit, built again: from the model's
     entry, the settings, the cohort rows and each record's stored
@@ -334,6 +335,8 @@ def rebuild_designs(
         The stored fit's records.
     fit : str
         The stored fit's name in a refusal.
+    cache : DesignCache, optional
+        Given to each unit's build (``build_unit_design``).
 
     Returns
     -------
@@ -355,6 +358,7 @@ def rebuild_designs(
             settings=settings,
             built=built,
             count_axes=False,
+            cache=cache,
             stored_basis=stored_basis,
         )
         prepared, left = built[unit_key(next(iter(own)), settings.fit_by)]

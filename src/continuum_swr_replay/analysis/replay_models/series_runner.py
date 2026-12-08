@@ -285,6 +285,10 @@ class Family:
         (``stored_designs.checked_designs``: the support, the columns left
         out and the column sums too): the checks and held-out stages read
         with it, and :func:`verify_fits` (every family).
+    checked_fit_memo : bool
+        Whether ``load_checked_fit`` takes ``memo=`` (``series_io.load_fit``):
+        :func:`verify_fits` then keeps one per animal and kind, so that a day
+        fit's animal fit is not checked again.
     read_cohort : callable or None
         path -> the stored cohort of a kind, as the cohort stage's dict
         (:func:`read_cohort`); None for a family whose stages read their own.
@@ -363,7 +367,8 @@ class Family:
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
     load_fit: Callable[..., object] | None = None
-    load_checked_fit: Callable[[Path, object], object] | None = None
+    load_checked_fit: Callable[..., object] | None = None
+    checked_fit_memo: bool = False
     read_cohort: Callable[[Path], dict] | None = None
     plan_script: str = "fit_rate_series.py"
     pieces: Callable[[Plan, str, str], list[Piece]] | None = None
@@ -2050,6 +2055,7 @@ def verify_fits(run_dir: Path, family: str | None = None) -> dict:
     hooks = FAMILIES[family]
     load, read = hooks.hook("load_checked_fit"), hooks.hook("read_cohort")
     cohorts: dict[tuple[str, str], object] = {}
+    memo: dict = {}  # the fits checked with the cohorts kept
     fits = {}
     for path in stored_fit_files(run_dir):
         animal, kind = path.name.split("__")[:2]
@@ -2058,8 +2064,13 @@ def verify_fits(run_dir: Path, family: str | None = None) -> dict:
         try:
             if (animal, kind) not in cohorts:
                 cohorts.clear()  # one animal's cohorts kept at a time
+                memo.clear()
                 cohorts[animal, kind] = read(cohort_path(run_dir, animal, kind))
-            load(path, cohorts[animal, kind]["cohort"])
+            cohort = cohorts[animal, kind]["cohort"]
+            if hooks.checked_fit_memo:
+                load(path, cohort, memo=memo)
+            else:
+                load(path, cohort)
         except (ValueError, FileNotFoundError) as failed:
             # RebuiltDesignMismatch is a ValueError
             error = f"{type(failed).__name__}: {failed}"

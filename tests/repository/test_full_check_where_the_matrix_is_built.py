@@ -23,6 +23,7 @@ import inspect
 
 from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.analysis.replay_models import stored_designs as sd
 from continuum_swr_replay.analysis.replay_models.content import family as cfam
 from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
 from continuum_swr_replay.analysis.replay_models.mpfc import stages as mstages
@@ -69,9 +70,9 @@ def test_each_series_registers_both_levels():
 
 
 def test_each_level_calls_its_own_check():
+    assert {"rebuilt_designs", "checked_designs"} <= _names(sd.load_stored_fit)
     for loader in (rate_io._load, cfam._load_content):
-        names = _names(loader)
-        assert {"rebuilt_designs", "checked_designs"} <= names
+        assert "load_stored_fit" in _names(loader)
 
 
 def test_the_mpfc_levels_call_their_own_check():
