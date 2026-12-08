@@ -184,6 +184,12 @@ def _stamped_table(path, *, labels: bool, run: str | None):
     return write_table(frame, path)
 
 
+def _only_note(path):
+    """The table's one stamp note (its visit end is the setting's)."""
+    (note,) = cs.table_staleness(path)
+    return note
+
+
 def test_a_table_labeled_by_another_run_than_the_pin_reads_stale(tmp_path, monkeypatch):
     """The table records the run whose intervals labeled it; a table whose run
     is not the pin, or that carries labels and records no run, is stale, in the
@@ -193,30 +199,24 @@ def test_a_table_labeled_by_another_run_than_the_pin_reads_stale(tmp_path, monke
     unknown = _stamped_table(tmp_path / "unknown.parquet", labels=True, run=None)
 
     # no run pinned: only the table built with none is current
-    assert cs.table_exclusions_run_staleness(plain) is None
-    assert cs.table_exclusions_run_staleness(by_x).endswith(
+    assert cs.table_staleness(plain) == []
+    assert _only_note(by_x).endswith(
         "by_x.parquet was labeled with the analysis-only intervals run run_X; the "
         "pin is no analysis-only intervals run "
         "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN); rebuild the tables before citing"
     )
-    assert "records no analysis-only intervals run" in (
-        cs.table_exclusions_run_staleness(unknown)
-    )
+    assert "records no analysis-only intervals run" in (_only_note(unknown))
 
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_Y")
-    assert cs.table_exclusions_run_staleness(by_x).endswith(
+    assert _only_note(by_x).endswith(
         "by_x.parquet was labeled with the analysis-only intervals run run_X; the "
         "pin is the analysis-only intervals run run_Y "
         "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN); rebuild the tables before citing"
     )
-    assert "was labeled with no analysis-only intervals run" in (
-        cs.table_exclusions_run_staleness(plain)
-    )
-    assert "records no analysis-only intervals run" in (
-        cs.table_exclusions_run_staleness(unknown)
-    )
+    assert "was labeled with no analysis-only intervals run" in (_only_note(plain))
+    assert "records no analysis-only intervals run" in (_only_note(unknown))
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_X")
-    assert cs.table_exclusions_run_staleness(by_x) is None
+    assert cs.table_staleness(by_x) == []
 
 
 def test_output_staleness_reads_the_event_tables_run_stamp(tmp_path, monkeypatch):
@@ -231,7 +231,7 @@ def test_output_staleness_reads_the_event_tables_run_stamp(tmp_path, monkeypatch
     note = cs.output_staleness(
         folder, event_table_sha256="abc", event_table=by_x, subset=False
     )
-    assert note == cs.table_exclusions_run_staleness(by_x)
+    assert note == _only_note(by_x)
     use_analysis_only_run(
         monkeypatch, write_analysis_only_run(tmp_path / "data", {}, run_id="run_X")
     )
@@ -252,13 +252,13 @@ def test_a_labeled_table_cannot_be_stamped_as_built_with_no_run():
 
 def test_the_published_tables_and_shards_carry_the_labeling_run():
     from continuum_swr_replay.analysis.event_tables.table_runner import (
-        shards_exclusions_run,
+        shards_rules,
     )
 
     labeled = ax.stamp_exclusions_run(
         _events().assign(**{ax.LABEL_COLUMN: ""}), "run_X"
     )
-    assert shards_exclusions_run([{"event_table": labeled}]) == "run_X"
-    assert shards_exclusions_run([{"event_table": _events()}]) is None
+    assert shards_rules([{"event_table": labeled}])[1] == "run_X"
+    assert shards_rules([{"event_table": _events()}])[1] is None
     with pytest.raises(ValueError, match="different analysis-only intervals runs"):
-        shards_exclusions_run([{"event_table": labeled}, {"event_table": _events()}])
+        shards_rules([{"event_table": labeled}, {"event_table": _events()}])

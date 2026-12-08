@@ -59,8 +59,7 @@ import pandas as pd
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    table_exclusions_run_staleness,
-    table_visit_end_staleness,
+    table_staleness,
 )
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_io
@@ -775,25 +774,19 @@ def input_hashes(plan: Plan) -> dict[str, str]:
     return {name: record["sha256"] for name, record in plan.inputs.items()}
 
 
-#: The input tables whose visits are stamped with the end they used
-#: (``session_cache.stamp_visit_end``) and with the analysis-only intervals run
-#: that labeled them (``analysis_exclusions.stamp_exclusions_run``), both by
-#: ``table_runner.publish_replay_tables``.
+#: The input tables whose visits are stamped with the end they used and with
+#: the analysis-only intervals run that labeled them
+#: (``cohort_selection.stamp_table_rules``, by
+#: ``table_runner.publish_replay_tables``).
 VISIT_STAMPED_INPUTS = ("stop_table", "event_table", "event_arm_table")
-
-#: The checks of a stamped input table's stamps (its path -> why it is stale
-#: for the code's settings, or None), each run on every table of
-#: :data:`VISIT_STAMPED_INPUTS` by :func:`check_inputs`.
-TABLE_STALENESS = (table_visit_end_staleness, table_exclusions_run_staleness)
 
 
 def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
     """Refuse tables that are not the bytes the plan recorded, tables of
-    :data:`VISIT_STAMPED_INPUTS` whose stamps are stale (:data:`TABLE_STALENESS`:
-    built with another visit end than the setting,
-    ``cohort_selection.table_visit_end_staleness``, or labeled by another
-    analysis-only intervals run than the pinned one,
-    ``cohort_selection.table_exclusions_run_staleness``; a run is made from
+    :data:`VISIT_STAMPED_INPUTS` whose stamps are stale
+    (``cohort_selection.table_staleness``: built with another visit end than
+    the setting, or labeled by another analysis-only intervals run than the
+    pinned one; a run is made from
     tables of the code's settings, and the cohort stage and every later stage
     check their inputs here), a pinned analysis-only intervals run made with
     other settings than the code's
@@ -819,8 +812,7 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
         note
         for name, path in tables.inputs.items()
         if name in VISIT_STAMPED_INPUTS
-        for check in TABLE_STALENESS
-        if (note := check(Path(path))) is not None
+        for note in table_staleness(Path(path))
     ]
     if (note := analysis_exclusions.intervals_run_staleness()) is not None:
         stale.append(note)

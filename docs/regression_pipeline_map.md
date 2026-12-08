@@ -1362,7 +1362,7 @@ The analysis-exclusion labels of the event, event x arm, event x patch and stop 
 
 The runner parts the table drivers share.
 
-`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_visit_end`, `shards_exclusions_run`, `check_selected_event_sum`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_stamp`, `shards_rules`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 

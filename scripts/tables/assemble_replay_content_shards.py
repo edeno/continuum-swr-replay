@@ -21,12 +21,12 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates import load_contingency
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    stamp_exclusions_run,
-)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
     stamp_swr_source,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    stamp_table_rules,
 )
 from continuum_swr_replay.analysis.event_tables._common import (
     EVENT_ARM_STANDARDIZED_COLS,
@@ -42,8 +42,7 @@ from continuum_swr_replay.analysis.event_tables.table_contracts import (
 from continuum_swr_replay.analysis.event_tables.table_runner import (
     publish_replay_tables,
     read_disjoint_shards,
-    shards_exclusions_run,
-    shards_visit_end,
+    shards_rules,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import (
@@ -51,7 +50,6 @@ from continuum_swr_replay.paths import (
     STANDARDIZATION_REFERENCE,
     table_path,
 )
-from continuum_swr_replay.session_cache import stamp_visit_end
 from continuum_swr_replay.tables.covariate_registry import stamp_covariate_schema
 
 _SHARD_TABLES = (
@@ -176,11 +174,12 @@ def assemble_replay_content_shards(
     # publish skip its checks: stamp (and so check) the bundle itself.
     for name, frame in tables.items():
         stamp_covariate_schema(frame, table=BASENAME_TO_TABLE[name])
+    visit_end, exclusions_run = shards_rules(shards)
     publish_replay_tables(
         tuple((name, BASENAME_TO_TABLE[name], frame) for name, frame in tables.items()),
         output_dir,
-        visit_end=shards_visit_end(shards),
-        exclusions_run=shards_exclusions_run(shards),
+        visit_end=visit_end,
+        exclusions_run=exclusions_run,
     )
     return tables
 
@@ -227,8 +226,7 @@ def assemble_replay_stop_shards(
         raise ValueError("assembled stop table requires unique nonmissing stop_id")
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp_swr_source(stop_table)
-    stamp_visit_end(stop_table, shards_visit_end(shards))
-    stamp_exclusions_run(stop_table, shards_exclusions_run(shards))
+    stamp_table_rules(stop_table, *shards_rules(shards))
     path = publish_swr_table(
         stop_table,
         output_dir,
