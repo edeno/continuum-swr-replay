@@ -47,7 +47,8 @@ ALLOWED: dict[str, frozenset[str]] = {
             # counts of the bins left out (the cap is applied to the stop
             # bins after it, well_visits.within_visit_time_cap), and the visit
             # of an E_swr event's matched ripple start (counted only); E_lfp
-            # reads analyzed_visit_index with the cap and the exclusions
+            # reads window_in_analyzed_visit_time (the visit and the cap by an
+            # SWR's start, the exclusions by its whole window)
             f"{PACKAGE}/replay_models/mpfc/rows.py",
         }
     ),
