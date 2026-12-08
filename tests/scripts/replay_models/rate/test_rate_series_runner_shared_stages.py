@@ -78,7 +78,7 @@ def _old_fit_piece(plan, piece, run_dir):
         seconds = time.perf_counter() - clock
         path = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         path.parent.mkdir(parents=True, exist_ok=True)
-        rate_io.save_fit(fit, path)
+        rate_io.save_fit(fit, path, cohort)
         rs.provenance(
             plan,
             piece,

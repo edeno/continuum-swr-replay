@@ -22,7 +22,7 @@ exclusions).
 A fit (:data:`FIT_FORMAT`): ``<stem>.fit.json`` (the family's name and the
 digest of its definition, the model's entry, the kind, the settings (every
 field of ``VisitRateSettings``: a header without one is refused,
-:func:`settings_from_entry`), the visit rules (:data:`VISIT_RULES`), a day
+:func:`settings_from_entry`), its cohort's visit rules (:data:`VISIT_RULES`), a day
 fit's animal fit by its header file and sha256, and the parts' digests),
 ``<stem>.units.parquet`` (the scalar fields of each ``FitRecord``),
 ``<stem>.records.jsonl`` (every other field but ``coef`` and ``vcov``, one
@@ -89,6 +89,7 @@ __all__ = [
     "StoredRows",
     "check_part",
     "dumps_standard_json",
+    "require_current_visit_rules",
     "check_visit_rules",
     "cohort_visit_rules",
     "fit_header",
@@ -551,6 +552,30 @@ def cohort_visit_rules(cohort: Mapping) -> dict:
     return visit_rules_entry() if rules is None else dict(rules)
 
 
+def require_current_visit_rules(cohort: Mapping, path: Path) -> None:
+    """Refuse to fit a cohort made under other visit rules than the code's
+    now: a run is not continued under other rules than its cohort's.
+
+    Parameters
+    ----------
+    cohort : the series' cohort rows (a stored cohort's, :class:`StoredRows`)
+    path : Path
+        The cohort's file, for the message.
+
+    Raises
+    ------
+    ValueError
+        If :func:`cohort_visit_rules` is not :func:`visit_rules_entry`.
+    """
+    made, now = cohort_visit_rules(cohort), visit_rules_entry()
+    if made != now:
+        raise ValueError(
+            f"{path}: the cohort was made under the visit rules {made}, the code's "
+            f"are {now}: a run is not continued under other rules than its "
+            "cohort's; make the cohort again (a new run)"
+        )
+
+
 # --- Arrays -----------------------------------------------------------------------
 
 
@@ -771,7 +796,7 @@ def load_cohort(path: Path) -> StoredCohort:
 # --- Fits -------------------------------------------------------------------------
 
 
-def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
+def save_fit(fit: Any, path: Path, family: FitFamily, cohort: Any) -> Path:
     """Store a fit: its records' scalar fields, the other fields, the
     coefficients and covariances, and the header ``path``
     (``<stem>.fit.json``; module docstring).
@@ -788,6 +813,10 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
         that file and its sha256, and does not copy it.
     family : FitFamily
         The family the header names.
+    cohort : the series' cohort rows the fit was made from
+        Its visit rules (:func:`cohort_visit_rules`) are the header's
+        :data:`VISIT_RULES`: a fit records the rules of its cohort, not the
+        code's.
 
     Returns
     -------
@@ -867,7 +896,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily) -> Path:
         "model": model_entry(fit.spec),
         "kind": fit.kind,
         "settings": settings_entry(fit.settings),
-        VISIT_RULES: visit_rules_entry(),
+        VISIT_RULES: cohort_visit_rules(cohort),
         "animal_fit": animal,
         "n_units": len(records),
         "parts": {

@@ -519,3 +519,48 @@ def test_the_input_check_refuses_tables_built_with_another_visit_end(
     plan.inputs["stop_table"]["sha256"] = sha256_file(table)
     with pytest.raises(ValueError, match="no stamp"):
         rs.check_inputs(plan, tables, sources=sources)
+
+
+# --- A fit records its cohort's visit rules, and is made only under them ----------
+
+
+def test_a_cohort_of_other_visit_rules_is_refused_at_the_fit_stage(
+    simulated, tmp_path, monkeypatch
+):
+    """A cohort written under another visit end (the setting changed after
+    the cohort stage) is refused at the fit stage, with the store's wording;
+    under its own rules each fit's header records its cohort's visit rules."""
+    from continuum_swr_replay.analysis.replay_models import series_io
+
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_LAST_NOSE_POKE
+    )
+    with pytest.raises(SystemExit):
+        fit_script.main(["fit", "--run-dir", str(run_dir)])
+    errors = [s["error"] for s in _status(run_dir, "fit").values()]
+    assert errors and all(
+        "the cohort was made under the visit rules" in e
+        and "a run is not continued under other rules than its cohort's" in e
+        for e in errors
+    )
+    assert not list((run_dir / "fits").glob(f"*{sp.FIT_HEADER}"))
+
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    fit_script.main(["fit", "--run-dir", str(run_dir), "--overwrite"])
+    fits = sorted((run_dir / "fits").glob(f"*{sp.FIT_HEADER}"))
+    assert fits
+    for fit in fits:
+        animal, kind = fit.name.split("__")[:2]
+        cohort = json.loads(sp.cohort_path(run_dir, animal, kind).read_text())
+        header = json.loads(fit.read_text())
+        assert header[series_io.VISIT_RULES] == cohort[series_io.VISIT_RULES]
+        assert header[series_io.VISIT_RULES]["visit_end"] == (
+            session_cache.VISIT_END_FINAL_BEAM_BREAK
+        )
