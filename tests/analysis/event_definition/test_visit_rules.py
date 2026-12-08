@@ -58,6 +58,60 @@ def test_turned_around_bout_at_a_visits_end_is_ignored():
     assert out["angle_from_port_deg"].iloc[1] == pytest.approx(180.0)
 
 
+def test_a_bout_before_the_position_grid_has_unknown_geometry_and_is_not_real():
+    """The reviewers' case: a bout wholly before the grid's first sample took
+    sample 0 (another time) and was called real, so a later turned-around bout
+    of its visit was ignored. Now it has unknown geometry: no sample, NaN
+    distance and angle, neither real nor ignored; the later bout has no earlier
+    real bout and is kept, and the visit ends at its final beam break."""
+    bouts = _bouts([(-10.0, -9.8, 0), (15, 16, 0)])
+    x, y, d = _head({(0.0, 0.5): REAL, (15, 16): TURNED})
+    geometry = vr.bout_geometry(
+        bouts, TIME, x, y, d, np.zeros(TIME.size, bool), INTO_PORT
+    )
+    assert geometry["n_samples"].tolist() == [0, 51]
+    assert geometry.loc[0, ["head_x_median", "angle_from_port_deg"]].isna().all()
+    assert not geometry.loc[0, "filled_in"]
+    out = vr.turned_around_bouts(bouts, geometry, WELL_XY)
+    assert out["is_real"].tolist() == [False, False]
+    assert out["is_turned_around"].tolist() == [False, False]
+
+
+def test_a_bout_after_the_position_grid_has_unknown_geometry_and_is_never_ignored():
+    bouts = _bouts([(10, 11, 0), (200.0, 200.1, 0)])
+    out = _rule1(bouts, {(10, 11): REAL, (99.0, 99.98): TURNED})
+    assert out["distance_from_port_cm"].isna().tolist() == [False, True]
+    assert out["is_real"].tolist() == [True, False]
+    assert out["is_turned_around"].tolist() == [False, False]
+
+
+def test_a_visit_whose_bouts_all_have_unknown_geometry_ends_at_its_final_beam_break():
+    bouts = _bouts([(-10.0, -9.8, 0), (-9.0, -8.5, 0), (10, 11, 1)])
+    x, y, d = _head({(10, 11): (198.0, 0.0, np.pi)})
+    out = vr.classify_poke_bouts(
+        bouts,
+        np.array([True, True]),
+        TIME,
+        x,
+        y,
+        d,
+        _stretches([]),
+        WELL_XY,
+        INTO_PORT,
+    )
+    assert out["n_samples"].tolist()[:2] == [0, 0]
+    assert not out["is_real"].iloc[:2].any() and not out["is_ignored"].any()
+    ends = vr.visit_ends(out)
+    assert ends["last_nose_poke_out_time"].tolist() == [-8.5, 11.0]
+    assert ends["final_poke_out_time"].tolist() == [-8.5, 11.0]
+
+
+def test_a_short_bout_inside_the_grid_still_takes_the_sample_after_its_start():
+    bouts = _bouts([(10.001, 10.002, 0)])
+    out = _rule1(bouts, {(10.0, 10.1): REAL})
+    assert out["is_real"].tolist() == [True]
+
+
 def test_turned_around_geometry_at_a_visits_start_is_not_ignored():
     # No earlier real bout in the visit: in the study's first video sample these
     # were nose pokes with mis-tracked position.

@@ -288,8 +288,13 @@ def bout_geometry(
     """The head's position and direction during each poke bout.
 
     The samples of a bout are those of ``time`` from its start to its end
-    (both included); a bout shorter than a sample takes the sample at or after
-    its start. Samples with a non-finite position or direction are left out.
+    (both included); a bout inside the grid but shorter than a sample takes the
+    sample at or after its start. A bout wholly before the grid's first sample
+    or after its last has no sample of its own time: its geometry is unknown
+    (``n_samples`` 0, the position and the angle NaN, ``filled_in`` False), so
+    rule 1 calls it neither real nor turned around
+    (:func:`turned_around_bouts`). Samples with a non-finite position or
+    direction are left out.
 
     Parameters
     ----------
@@ -313,7 +318,7 @@ def bout_geometry(
         Indexed as ``bouts``: ``head_x_median``, ``head_y_median`` (cm),
         ``angle_from_port_deg`` (the absolute circular mean of the head
         direction less the into-port direction, 0 to 180), ``filled_in`` (any
-        sample of the bout filled in) and ``n_samples``.
+        sample of the bout filled in) and ``n_samples`` (0: unknown geometry).
     """
     time = np.asarray(time, dtype=float)
     starts = bouts["start_time"].to_numpy(dtype=float)
@@ -321,9 +326,11 @@ def bout_geometry(
     ports = bouts["port"].to_numpy(dtype=np.int64)
     lo = np.searchsorted(time, starts, side="left")
     hi = np.searchsorted(time, ends, side="right")
-    short = hi <= lo
+    outside = (ends < time[0]) | (starts > time[-1])
+    short = (hi <= lo) & ~outside
     lo = np.where(short, np.clip(lo, 0, len(time) - 1), lo)
     hi = np.where(short, lo + 1, hi)
+    hi = np.where(outside, lo, hi)
     rows = []
     for a, b, port in zip(lo, hi, ports, strict=True):
         x, y = head_x[a:b], head_y[a:b]
@@ -418,7 +425,11 @@ def turned_around_bouts(
     filled in. It is turned around when its median head position is farther
     than that, the head points more than :data:`TURNED_AROUND_ANGLE_DEG` away
     from the port, its position is not filled in, and an earlier bout of the
-    same visit was a real poke.
+    same visit was a real poke. A bout of unknown geometry (no position sample
+    of its own time, :func:`bout_geometry`; its distance is NaN) is neither: it
+    is not the earlier real bout that lets a later bout be ignored, and it is
+    never ignored. A visit whose bouts are all of unknown geometry so keeps its
+    final beam break as its end (:func:`visit_ends`).
 
     Parameters
     ----------
