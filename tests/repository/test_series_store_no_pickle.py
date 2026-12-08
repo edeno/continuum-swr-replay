@@ -2,14 +2,14 @@
 pickle.
 
 The three series store their cohorts and fits in open formats
-(``analysis/replay_models/series_io.py``, ``mpfc/io.py``, ``mpfc/family.py``;
+(``analysis/replay_models/series_io.py``, ``runs/stored_pieces.py``, ``mpfc/io.py``, ``mpfc/family.py``;
 ``docs/design/2026-12-06-stored-fits-without-pickles.md``). This test parses
 each of their modules with ``ast`` and fails on any pickle call or name:
 ``pickle``, ``joblib``, ``read_pickle``, ``to_pickle`` and the old loader
 ``runs.stored_objects``.
 
 The modules checked (:data:`CHECKED`): every module under
-``analysis/replay_models/``, ``runs/series_pieces.py`` and
+``analysis/replay_models/``, ``runs/series_pieces.py``, ``runs/stored_pieces.py`` and
 ``visualization/covariate_stretch.py``, which read the series' cohorts, the
 three series' scripts, and the mPFC series' readers (``reported/mpfc``,
 Figure 7 and its panels). :data:`ALLOWED` lists the uses that store or read
@@ -28,6 +28,7 @@ PACKAGE = REPO / "src" / "continuum_swr_replay"
 CHECKED = (
     "src/continuum_swr_replay/analysis/replay_models",
     "src/continuum_swr_replay/runs/series_pieces.py",
+    "src/continuum_swr_replay/runs/stored_pieces.py",
     "src/continuum_swr_replay/visualization/covariate_stretch.py",
     "src/continuum_swr_replay/visualization/mpfc_series_panels.py",
     "src/continuum_swr_replay/reported/mpfc",
@@ -135,6 +136,7 @@ def test_the_checked_modules_are_found():
     files = {str(f.relative_to(REPO)) for f in _checked_files()}
     for module in (
         "src/continuum_swr_replay/analysis/replay_models/series_io.py",
+        "src/continuum_swr_replay/runs/stored_pieces.py",
         "src/continuum_swr_replay/analysis/replay_models/series_runner.py",
         "src/continuum_swr_replay/analysis/replay_models/rate/io.py",
         "src/continuum_swr_replay/analysis/replay_models/rate/family.py",

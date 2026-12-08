@@ -34,12 +34,8 @@ model's entry, the settings, the stored cohort rows and the record's stored
 constraints, and checks it against the record before any reading
 (:func:`load_fit`, with a series' ``make``; ``stored_designs``).
 
-Every JSON part is standard JSON (no ``NaN`` or ``Infinity`` token): a float
-that is not finite is written as the string ``"NaN"``, ``"Infinity"`` or
-``"-Infinity"`` (:data:`NON_FINITE`), as the regression references write it,
-and read back as that float. So that the strings are not ambiguous, a stored
-field may not hold one of these three strings as a string: the writer refuses
-it.
+Every JSON part is standard JSON, and the header, the parts and the arrays are
+those of any stored piece (``runs.stored_pieces``).
 
 Each family gives its :class:`FitFamily`: what the header names and
 :func:`read_fit` checks. The rate series' (``rate.io``) is the family named in
@@ -52,8 +48,6 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-import json
-import math
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -72,7 +66,18 @@ from continuum_swr_replay.runs.series_pieces import (
     animal_fit_path,
     part_path,
 )
-from continuum_swr_replay.tables.io import read_table, write_atomically, write_table
+from continuum_swr_replay.runs.stored_pieces import (
+    ADVICE,
+    check_part,
+    dumps_standard_json,
+    loads_standard_json,
+    part_entry,
+    read_netcdf,
+    read_stored_header,
+    write_netcdf,
+    write_text_atomically,
+)
+from continuum_swr_replay.tables.io import read_table, write_table
 from continuum_swr_replay.tables.session_keys import SessionKey
 
 from .series_form import BaseSeriesModel, VisitRateSettings
@@ -80,36 +85,27 @@ from .series_form import BaseSeriesModel, VisitRateSettings
 __all__ = [
     "COHORT_FORMAT",
     "FIT_FORMAT",
-    "NON_FINITE",
     "UNIT_FIELDS",
     "VISIT_RULES",
     "FitFamily",
     "StoredCohort",
     "StoredFit",
     "StoredRows",
-    "check_part",
-    "dumps_standard_json",
     "require_current_visit_rules",
     "check_visit_rules",
     "cohort_visit_rules",
     "fit_header",
     "load_cohort",
     "load_fit",
-    "loads_standard_json",
     "model_entry",
     "model_from_entry",
     "models_digest",
-    "part_entry",
     "read_fit",
-    "read_netcdf",
-    "read_stored_header",
     "save_cohort",
     "save_fit",
     "settings_entry",
     "settings_from_entry",
     "visit_rules_entry",
-    "write_netcdf",
-    "write_text_atomically",
 ]
 
 #: The header key of the rules of the visits a cohort or a fit was made under
@@ -122,9 +118,6 @@ FIT_FORMAT = 3
 
 #: The format of a stored cohort; :func:`load_cohort` refuses another.
 COHORT_FORMAT = 1
-
-#: How a JSON part writes a float that is not finite: the string -> the float.
-NON_FINITE = {"NaN": math.nan, "Infinity": math.inf, "-Infinity": -math.inf}
 
 #: The scalar fields of a ``FitRecord``, one column each of ``units.parquet``.
 UNIT_FIELDS = (
@@ -146,11 +139,6 @@ UNIT_FIELDS = (
 
 #: The fields of a ``FitRecord`` stored as arrays (``arrays.nc``).
 _ARRAY_FIELDS = ("coef", "vcov")
-
-#: The zlib level of every compressed netCDF variable.
-_COMPLEVEL = 4
-
-_ADVICE = "read it with the code of its commit (its provenance), or fit it again"
 
 
 class FitFamily(NamedTuple):
@@ -233,213 +221,6 @@ def models_digest(name: str, models: Mapping) -> str:
     return hashlib.sha256(repr(defined).encode()).hexdigest()
 
 
-# --- JSON -------------------------------------------------------------------------
-
-
-def _encoded(value: Any, path: str = "") -> Any:
-    """``value`` with each float that is not finite as its string of
-    :data:`NON_FINITE` and each numpy scalar as its Python value; ``path``
-    names where ``value`` sits in the whole (``['fits'][0]``).
-
-    Raises
-    ------
-    ValueError
-        If a string of the value is one of :data:`NON_FINITE`'s.
-    TypeError
-        If a dict of the value has a key that is not a str: ``json.dumps``
-        would write an int, bool or None key as a string that reads back as
-        another key, and refuse a numpy key without saying where.
-    """
-    if isinstance(value, np.generic):
-        value = value.item()
-    if isinstance(value, float) and not math.isfinite(value):
-        return (
-            "NaN" if math.isnan(value) else ("Infinity" if value > 0 else "-Infinity")
-        )
-    if isinstance(value, str):
-        if value in NON_FINITE:
-            raise ValueError(
-                f"a stored field holds the string {value!r}, which the store reads "
-                "as a float"
-            )
-        return value
-    if isinstance(value, Mapping):
-        for key in value:
-            if not isinstance(key, str):
-                raise TypeError(
-                    f"a stored dict at {path or 'the top'} has the key {key!r} of "
-                    f"type {type(key).__name__}; a stored key must be a str"
-                )
-        return {key: _encoded(item, f"{path}[{key!r}]") for key, item in value.items()}
-    if isinstance(value, list | tuple):
-        return [_encoded(item, f"{path}[{i}]") for i, item in enumerate(value)]
-    return value
-
-
-def _decoded(value: Any) -> Any:
-    """The inverse of :func:`_encoded`: each string of :data:`NON_FINITE` as
-    its float."""
-    if isinstance(value, str):
-        return NON_FINITE.get(value, value)
-    if isinstance(value, dict):
-        return {key: _decoded(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_decoded(item) for item in value]
-    return value
-
-
-def _refused(value: Any) -> Any:
-    """``json.dumps``' ``default``: a type JSON cannot hold is refused."""
-    raise TypeError(f"a stored field holds a {type(value).__name__}: {value!r}")
-
-
-def dumps_standard_json(value: Any, **kw: Any) -> str:
-    """Standard JSON text of ``value`` (module docstring): a float that is not
-    finite is written as one of the strings of :data:`NON_FINITE`, and
-    ``allow_nan=False`` holds.
-
-    Parameters
-    ----------
-    value : object
-        Built of dicts, lists, tuples, strings, numbers, booleans, None and
-        numpy scalars.
-    **kw
-        Passed to ``json.dumps`` (for example ``indent``).
-
-    Returns
-    -------
-    str
-
-    Raises
-    ------
-    ValueError
-        If a string in ``value`` is one of :data:`NON_FINITE`'s.
-    TypeError
-        If ``value`` holds another type (an array, a path, a class), or a
-        dict key that is not a str (named, with the path to it).
-    """
-    return json.dumps(_encoded(value), default=_refused, allow_nan=False, **kw)
-
-
-def loads_standard_json(text: str) -> Any:
-    """The value of JSON text written by :func:`dumps_standard_json`: each
-    string of :data:`NON_FINITE` is read back as its float.
-
-    Parameters
-    ----------
-    text : str
-
-    Returns
-    -------
-    object
-        What ``json.loads`` gives, with those strings as floats.
-
-    Raises
-    ------
-    ValueError
-        If ``text`` is not JSON.
-    """
-    return _decoded(json.loads(text))
-
-
-def write_text_atomically(path: Path, text: str) -> None:
-    """Write ``text`` to ``path`` atomically: the file is complete or is not
-    there (``tables.io.write_atomically``).
-
-    Parameters
-    ----------
-    path : Path
-        The file; its folder must exist.
-    text : str
-    """
-    write_atomically(path, lambda temporary: temporary.write_text(text))
-
-
-def read_stored_header(path: Path, format_: int, what: str) -> dict:
-    """The header of a stored piece: a JSON file (:func:`loads_standard_json`)
-    that holds a dict with ``format`` equal to ``format_``. Its parts are
-    not read.
-
-    Parameters
-    ----------
-    path : Path
-        The header file.
-    format_ : int
-        The format the reader knows.
-    what : str
-        What the file should be, for the message (``"fit"``, ``"cohort"``).
-
-    Returns
-    -------
-    dict
-
-    Raises
-    ------
-    ValueError
-        If the file cannot be read or is not JSON, is not a dict, or is of
-        another format.
-    """
-    path = Path(path)
-    try:
-        header = loads_standard_json(path.read_text())
-    except (OSError, ValueError) as error:
-        raise ValueError(f"{path} is not a stored {what} ({error})") from error
-    if not (isinstance(header, dict) and header.get("format") == format_):
-        raise ValueError(f"{path} is not a stored {what} of format {format_}")
-    return header
-
-
-def check_part(header_path: Path, part: Mapping) -> Path:
-    """A part's file, its sha256 checked against the header's entry.
-
-    Parameters
-    ----------
-    header_path : Path
-        The header file; the part sits beside it.
-    part : mapping
-        The header's entry of the part, as :func:`part_entry` makes it: the
-        ``file`` name and its ``sha256``.
-
-    Returns
-    -------
-    Path
-        The part's file.
-
-    Raises
-    ------
-    ValueError
-        If the file is missing, or its sha256 is not the entry's (it has
-        changed since the header was written).
-    """
-    path = Path(header_path).with_name(part["file"])
-    if not path.exists():
-        raise ValueError(f"{header_path}: its part {part['file']} is missing")
-    found = sha256_file(path)
-    if found != part["sha256"]:
-        raise ValueError(
-            f"{header_path}: its part {part['file']} has changed since it was "
-            f"written (sha256 {found}, the header records {part['sha256']}); "
-            f"{_ADVICE}"
-        )
-    return path
-
-
-def part_entry(path: Path) -> dict:
-    """The header's entry for a part written beside it.
-
-    Parameters
-    ----------
-    path : Path
-        The part's file, which exists.
-
-    Returns
-    -------
-    dict
-        ``{"file": <file name>, "sha256": <digest of its content>}``.
-    """
-    return {"file": path.name, "sha256": sha256_file(path)}
-
-
 def model_entry(spec: BaseSeriesModel) -> dict:
     """A model's entry as a header stores it: its fields, ``terms`` a list."""
     entry = dataclasses.asdict(spec)
@@ -489,12 +270,12 @@ def settings_from_entry(entry: Mapping) -> VisitRateSettings:
     if missing:
         raise ValueError(
             f"stored series settings lack the settings {missing}: they were "
-            f"written before these existed; {_ADVICE}"
+            f"written before these existed; {ADVICE}"
         )
     if entry["analysis_exclusions"] is None:
         raise ValueError(
             "stored series settings name the default analysis exclusions (null), "
-            f"not the reasons the fit used; {_ADVICE}"
+            f"not the reasons the fit used; {ADVICE}"
         )
     return VisitRateSettings(**entry)
 
@@ -529,7 +310,7 @@ def check_visit_rules(header: Mapping, path: Path) -> dict:
     if missing:
         raise ValueError(
             f"{path}: the stored visit rules lack {missing}: written before "
-            f"these were stored; {_ADVICE}"
+            f"these were stored; {ADVICE}"
         )
     return dict(entry)
 
@@ -574,86 +355,6 @@ def require_current_visit_rules(cohort: Mapping, path: Path) -> None:
             f"are {now}: a run is not continued under other rules than its "
             "cohort's; make the cohort again (a new run)"
         )
-
-
-# --- Arrays -----------------------------------------------------------------------
-
-
-def write_netcdf(
-    path: Path,
-    dataset: xr.Dataset,
-    chunks: Mapping[str, Sequence[int]] | None = None,
-) -> None:
-    """Write a dataset as one compressed netCDF file (``h5netcdf``),
-    atomically.
-
-    Every non-empty variable of a numeric dtype (float or integer; bool
-    included) is compressed (zlib, level 4); a float or an integer dtype is
-    stored as it is, so that a read gives the same dtype and values. A
-    3-D float variable is stored with one chunk for each index of its first
-    dimension (one unit's covariance), unless ``chunks`` names it.
-
-    Parameters
-    ----------
-    path : Path
-        The file; its folder must exist.
-    dataset : xr.Dataset
-    chunks : mapping of str to sequence of int, optional
-        A variable's name -> its chunk shape, one size per dimension (for
-        example ``counts(row, cell)`` stored as ``(n_row, 1)``, to read one
-        cell at a time). A variable not named has the default above.
-
-    Raises
-    ------
-    ValueError
-        If ``chunks`` names a variable the dataset does not hold, or a
-        chunk shape of another length than the variable's dimensions or
-        larger than its shape.
-    """
-    chunks = {} if chunks is None else chunks
-    for name, shape in chunks.items():
-        if name not in dataset.data_vars:
-            raise ValueError(f"chunks names {name!r}, which the dataset does not hold")
-        variable = dataset[name]
-        if len(shape) != variable.ndim or any(
-            not 0 < c <= n for c, n in zip(shape, variable.shape, strict=True)
-        ):
-            raise ValueError(
-                f"chunks of {name!r}: {tuple(shape)} does not fit its shape "
-                f"{variable.shape}"
-            )
-    encoding: dict[str, dict] = {}
-    for name, variable in dataset.data_vars.items():
-        if variable.dtype.kind in "fiub" and variable.size:
-            entry: dict[str, Any] = {"zlib": True, "complevel": _COMPLEVEL}
-            if name in chunks:
-                entry["chunksizes"] = tuple(int(c) for c in chunks[name])
-            elif variable.ndim == 3 and variable.dtype.kind == "f":
-                # one unit's covariance is one chunk
-                entry["chunksizes"] = (1, *variable.shape[1:])
-            encoding[str(name)] = entry
-    write_atomically(
-        path,
-        lambda temporary: dataset.to_netcdf(
-            temporary, engine="h5netcdf", encoding=encoding
-        ),
-    )
-
-
-def read_netcdf(path: Path) -> xr.Dataset:
-    """A netCDF file (:func:`write_netcdf`) read into memory.
-
-    Parameters
-    ----------
-    path : Path
-
-    Returns
-    -------
-    xr.Dataset
-        Loaded, the file closed; dtypes as written.
-    """
-    with xr.open_dataset(path, engine="h5netcdf") as dataset:
-        return dataset.load()
 
 
 def _padded(values: Sequence[np.ndarray], width: int) -> np.ndarray:
@@ -949,7 +650,7 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
     if header.get("family_digest") != family.digest:
         raise ValueError(
             f"{path}: the fit's family {family.name!r} is defined otherwise in the "
-            f"code now (its digest differs); {_ADVICE}"
+            f"code now (its digest differs); {ADVICE}"
         )
     check_visit_rules(header, path)
     parts = header["parts"]
