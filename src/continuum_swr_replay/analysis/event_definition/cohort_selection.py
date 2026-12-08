@@ -391,9 +391,14 @@ def select_visit_context_uncapped(
         If ``table`` has no ``visit_context``, or a requested label is not in
         the vocabulary.
     """
+    return table.loc[_in_contexts(table, contexts)].reset_index(drop=True)
+
+
+def _in_contexts(table: pd.DataFrame, contexts: str | Sequence[str]) -> np.ndarray:
+    """True for each row whose ``visit_context`` is one of ``contexts``."""
     keep = _visit_contexts(contexts)
     require_columns(table, [_VISIT_CONTEXT_COLUMN], "the table to select from")
-    return table.loc[table[_VISIT_CONTEXT_COLUMN].isin(keep)].reset_index(drop=True)
+    return table[_VISIT_CONTEXT_COLUMN].isin(keep).to_numpy()
 
 
 def select_analyzed_events(
@@ -444,21 +449,24 @@ def select_analyzed_events(
         ``time_since_visit_start_s``, or a row that starts inside a visit has
         none; if a run is pinned and the table has no labels.
     """
-    analysis_exclusions.require_labels_when_pinned(table, "the table to select from")
-    labeled = select_visit_context_uncapped(table, contexts)
-    excluded = analysis_exclusions.active_labeled(
-        labeled, active_exclusions, "the table to select from"
-    )
-    labeled = labeled.loc[~excluded].reset_index(drop=True)
-    if cap_s is None:
-        return labeled
-    require_columns(labeled, [_SINCE_ARRIVAL], "the table to select from")
-    inside = labeled[_VISIT_CONTEXT_COLUMN].isin(STARTS_IN_WELL_VISIT).to_numpy()
-    keep = np.ones(len(labeled), dtype=bool)
-    keep[inside] = within_visit_time_cap(
-        labeled.loc[inside, _SINCE_ARRIVAL].to_numpy(dtype=float), cap_s
-    )
-    return labeled.loc[keep].reset_index(drop=True)
+    what = "the table to select from"
+    # Every row's labels are checked, also with no run pinned (active_labeled
+    # checks only the selected rows, and only while a run is pinned).
+    analysis_exclusions.require_labels_when_pinned(table, what)
+    keep = _in_contexts(table, contexts)
+    labels = table.loc[
+        keep, table.columns.intersection([analysis_exclusions.LABEL_COLUMN])
+    ]
+    keep[keep] = ~analysis_exclusions.active_labeled(labels, active_exclusions, what)
+    if cap_s is not None:
+        require_columns(table, [_SINCE_ARRIVAL], what)
+        inside = (
+            keep & table[_VISIT_CONTEXT_COLUMN].isin(STARTS_IN_WELL_VISIT).to_numpy()
+        )
+        keep[inside] = within_visit_time_cap(
+            table.loc[inside, _SINCE_ARRIVAL].to_numpy(dtype=float), cap_s
+        )
+    return table.loc[keep].reset_index(drop=True)
 
 
 def count_visit_context(
