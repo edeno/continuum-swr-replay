@@ -102,6 +102,9 @@ and names them in its log.
 non-local detector; see [Decoding](#decoding) below for flags and outputs). It
 writes `{epoch_id}_results.nc`, `_detector.pkl`, `_environment.pkl` and
 `_80_data_over_time.pkl` to the root. Everything below except step 7 depends on them.
+When the event rules change (`tables/versions.py:EVENT_RULES_VERSION`), the frames
+(`_80_data_over_time.pkl`) are remade from the stored decodes on CPU, without a
+re-decode: see [Remaking the frames](#remaking-the-frames-from-the-stored-decodes).
 
 **4. Tables** (database), in this order:
 1. `tables/prepare_replay_content_data.py --stop-only`: the stop table;
@@ -406,6 +409,49 @@ Results are saved to `--save_dir`, by default `paths.processed_data_dir()` (`$CS
 - `{epoch_identifier}_{threshold}_data_over_time.pkl` - Derived time series data
 
 Logs are written to `logs/{epoch_identifier}.log` with git hash for reproducibility.
+
+### Remaking the frames from the stored decodes
+
+A change of the event rules (the non-local and MUA labels,
+`tables/versions.py:EVENT_RULES_VERSION`, stamped into each frame by `organize_results`
+and checked where a frame is read) needs every `_80_data_over_time.pkl` remade, not a
+re-decode. The remake mode reads each analyzed epoch's stored `results.nc` and detector
+(never written), loads the epoch with `load_data` as a decode does (database, read
+only) and writes the frame `organize_results` makes. It starts no cluster, imports no
+`dask_cuda` and runs JAX on the CPU with no GPU visible; the epochs run in `--jobs`
+spawned processes, one epoch per process.
+
+```bash
+# remake every analyzed epoch's frame into a staging folder (required; the stored
+# frames' folder is refused unless --in-place is given)
+python scripts/decoding/run_decoding_bandit.py --remake-frames <out> --jobs 8
+# the proof before the frames are swapped in
+python scripts/decoding/run_decoding_bandit.py --check <out> --jobs 8
+```
+
+`--decode-dir` reads the stored decodes from another folder (default the data root),
+`--epochs` remakes some epochs only, and an epoch with an `ok` record of the same
+settings is not remade again unless `--overwrite`. The frames go to `<out>` under
+their decode names; `<out>/frame_remake/` holds each epoch's record, the
+`manifest.json` (per epoch the sha256 of the stored `results.nc`, detector and frame
+and of the new frame, the event-rules stamp, the rows, `wall_clock_s` and
+`peak_rss_gib`; the run's settings, the SWR source's pins and the code's commit), the
+logs and the check's `check.json`. A failed epoch (a missing or unreadable decode) is
+recorded and the run goes on, then exits with an error naming it.
+
+`--check` compares each remade frame with the stored one (after checking that both
+files are the ones the manifest recorded) and fails, naming the epoch and the column,
+unless the time index is equal, values differ only in `non_local_event` and `MUA_event`,
+the only columns gone are the decode's event counts (`analyzed_time`'s
+`DECODE_SWR_COUNT_COLUMNS`, `DECODE_EVENT_COUNT_COLUMNS`, which `with_swr_source` no
+longer writes), the only new column is `in_excluded_time`, and the frame carries the
+current stamp. Within the two label columns the rule may only drop events: every
+remade event must be a stored one (same first and last time and rows; the labels are
+renumbered, so the rows whose label differs are many more than the dropped events'),
+and every dropped event's run must be shorter than the minimum on the grid (8 samples):
+a non-local event's rows, an MUA event's longest run of `MUA_zscore` at or above the
+HSE threshold, the core the detector extends to the mean. `check.json` says whether
+the remake covers every analyzed epoch (`complete`). Moving the new frames into place is a separate step, not the remake's.
 
 ## What is committed
 

@@ -44,7 +44,7 @@ epoch `ok` and no epoch restriction, removes the files of epochs outside the coh
 
 ## `decoding/` — the decoders
 Step 1 after the lab's database: it decodes every analyzed epoch, and measures the decoders' quality; every later folder reads these decodes.
-- `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC).
+- `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC). With `--remake-frames <out>` it remakes the analyzed epochs' `_80_data_over_time.pkl` from the stored decodes on CPU (no cluster, no GPU) into `<out>`, with a manifest of digests, time and memory; `--check <out>` proves the remade frames differ from the stored ones only as the event rules allow (`docs/reproduce.md`, "Remaking the frames from the stored decodes").
 - `measure_decoder_quality.py` — each analyzed epoch's Local-state decoding error, state fractions (the immobile ones inside the well visits) and calibration curve, which the events summary reads.
 - `store_example_session.py` — one epoch's ripple trace (the SWR source's) and HPC spikes, read once from the lab database with `load_data` and stored whole (`Processed-Data/example_session/<epoch_id>`, default the example session of `parameters`), which Figure 2's panels a and b draw beside the epoch's decode.
 - `measure_nonlocal_probability.py` — each analyzed epoch's immobile time bins inside the well visits counted in 50 equal bins of non-local probability (`Processed-Data/nonlocal_probability`), for Figure 2's supplement, panel c, and the events summary's `nonlocal_probability_*` shares.
