@@ -550,7 +550,7 @@ def cached_port_experiences(
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    return _checked_cache_entry(epoch_id, cache_dir)["port_experiences"]
+    return cached_entry(epoch_id, cache_dir=cache_dir)["port_experiences"]
 
 
 def cached_poke_bouts(epoch_id: str, *, cache_dir: Path | None = None) -> pd.DataFrame:
@@ -566,13 +566,15 @@ def cached_poke_bouts(epoch_id: str, *, cache_dir: Path | None = None) -> pd.Dat
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    bouts: pd.DataFrame = _checked_cache_entry(epoch_id, cache_dir)["poke_bouts"]
+    bouts: pd.DataFrame = cached_entry(epoch_id, cache_dir=cache_dir)["poke_bouts"]
     return bouts
 
 
-def cached_track_graph(epoch_id: str, *, cache_dir: Path | None = None) -> Any:
-    """An epoch's track graph (a ``networkx.Graph``), read from the session
-    cache only, as :func:`cached_port_experiences` reads its visits.
+def cached_entry(epoch_id: str, *, cache_dir: Path | None = None) -> dict:
+    """An epoch's whole session cache entry (its ``port_experiences``,
+    ``poke_bouts``, ``track_graph``, ...), read once from the cache only and
+    checked as :func:`cached_port_experiences` checks it: for a reader that
+    needs several of its parts.
 
     Raises
     ------
@@ -581,11 +583,6 @@ def cached_track_graph(epoch_id: str, *, cache_dir: Path | None = None) -> Any:
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    return _checked_cache_entry(epoch_id, cache_dir)["track_graph"]
-
-
-def _checked_cache_entry(epoch_id: str, cache_dir: Path | None) -> dict:
-    """The epoch's cache entry, checked; never fetched or written."""
     cache_path = behavioral_context_cache_path(
         {"session_id": epoch_id}, cache_dir=cache_dir
     )

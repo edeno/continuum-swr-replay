@@ -14,6 +14,7 @@ from continuum_swr_replay.analysis.detection.artifacts import (
     analysis_only_run as run,
 )
 from continuum_swr_replay.analysis.event_definition import noise_rules
+from continuum_swr_replay.analysis.event_definition import visit_rule_inputs as inputs
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVAL_COLUMNS,
     intervals_run_settings,
@@ -65,7 +66,7 @@ def test_tracking_frames_of_an_led_and_a_dlc_epoch():
     led1[5] = np.nan
     frames = LedFrames(time=time, led1=led1, led2=led2)
 
-    t, lost, position = run.tracking_frames(frames, None)
+    t, lost, position = inputs.tracking_frames(frames, None)
     assert lost[5] and lost.sum() == 1
     np.testing.assert_allclose(position[0], [1.0, 0.0])
 
@@ -75,7 +76,7 @@ def test_tracking_frames_of_an_led_and_a_dlc_epoch():
         likelihoods=np.where(np.arange(time.size)[:, None] == 3, 0.5, 0.99)
         * np.ones((1, 2)),
     )
-    t, lost, position = run.tracking_frames(frames, dlc)
+    t, lost, position = inputs.tracking_frames(frames, dlc)
     np.testing.assert_array_equal(t, dlc.time)
     assert np.flatnonzero(lost).tolist() == [3]
 
@@ -93,12 +94,12 @@ def test_the_present_visits_are_the_caches_and_its_bouts_make_them():
     bouts = _bouts(
         [(105.0, 106.0, 2), (110.0, 111.0, 0), (120.0, 121.0, 0), (140.0, 141.0, 1)]
     )
-    visits, inside = run.present_visits(experiences, bouts)
+    visits, inside = inputs.present_visits(experiences, bouts)
     assert visits["port"].tolist() == [0, 1]
     assert inside["start_time"].tolist() == [110.0, 120.0, 140.0]
 
     with pytest.raises(ValueError, match="not the session cache's"):
-        run.present_visits(experiences, bouts.iloc[[1, 3]])
+        inputs.present_visits(experiences, bouts.iloc[[1, 3]])
 
 
 def test_visits_on_the_recording_clock_one_second_apart_are_refused():
@@ -106,19 +107,19 @@ def test_visits_on_the_recording_clock_one_second_apart_are_refused():
     t0 = 1.6e9
     experiences = _experiences([(0, t0 + 10.0, t0 + 21.0)])
     bouts = _bouts([(t0 + 10.0, t0 + 11.0, 0), (t0 + 20.0, t0 + 21.0, 0)])
-    run.present_visits(experiences, bouts)
+    inputs.present_visits(experiences, bouts)
     for shifted in (
         _experiences([(0, t0 + 11.0, t0 + 21.0)]),
         _experiences([(0, t0 + 10.0, t0 + 22.0)]),
     ):
         with pytest.raises(ValueError, match="not the session cache's"):
-            run.present_visits(shifted, bouts)
+            inputs.present_visits(shifted, bouts)
 
 
 def _position(time, head_x, distance_from_well_0):
     distance = np.full((time.size, 6), 500.0)
     distance[:, 0] = distance_from_well_0
-    return run.EpochPosition(
+    return inputs.EpochPosition(
         time=time,
         head_x=head_x,
         head_y=np.zeros(time.size),
@@ -287,7 +288,7 @@ def test_each_day_runs_its_analyzed_epochs():
     assert jobs == [("a20200101_.nwb", ["02_r1"], {"02_r1": None})]
 
 
-def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes(monkeypatch):
+def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes():
     # One visit at port 0: a real bout at 120, a far stretch, a turned-around
     # bout at 140 (rule 1 ignores it). With the last nose poke the visit ends
     # at 121 and the far stretch is no excursion (no poke after it); with the
@@ -300,8 +301,6 @@ def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes(monkeypatch)
     bouts = _bouts([(120.0, 121.0, 0), (140.0, 141.0, 0)]).assign(
         is_ignored=[False, True]
     )
-    monkeypatch.setattr(run, "cached_port_experiences", lambda epoch_id: experiences)
-    monkeypatch.setattr(sc, "cached_poke_bouts", lambda epoch_id: bouts)
     time = np.round(np.arange(100.0, 200.0, 0.02), 6)
     away = (time >= 125.0) & (time < 130.0)
     position = _position(time, np.zeros(time.size), np.where(away, 80.0, 0.0))
@@ -312,7 +311,7 @@ def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes(monkeypatch)
 
     reasons = {}
     for end in sc.VISIT_ENDS:
-        visits, cached, is_poke = run.setting_visits("x_02_r1_HPC", end)
+        visits, cached, is_poke = inputs.setting_visits(experiences, bouts, end)
         reasons[end] = run.visit_rule_intervals(
             position, visits, cached, no_stretches, no_gaps, is_poke=is_poke
         )

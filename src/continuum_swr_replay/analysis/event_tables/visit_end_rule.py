@@ -11,8 +11,8 @@ fetches.
 
 Every input is read, never written: the poke bouts from Spyglass's DIO
 (``data_loaders.tracking.read_poke_bouts``), the decode frame's head position
-and direction (``analysis_only_run.read_epoch_position``) and the camera's lost
-stretches (``analysis_only_run.read_lost_stretches``: the raw LED frames the
+and direction (``visit_rule_inputs.read_epoch_position``) and the camera's lost
+stretches (``visit_rule_inputs.read_lost_stretches``: the raw LED frames the
 upstream pipeline rejects, or the DeepLabCut frames below its likelihood).
 """
 
@@ -23,14 +23,14 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.detection.artifacts.analysis_only_run import (
+from continuum_swr_replay.analysis.event_definition import visit_rules
+from continuum_swr_replay.analysis.event_definition.visit_rule_inputs import (
     DIO_MARGIN_S,
     EpochPosition,
     present_visits,
     read_epoch_position,
     read_lost_stretches,
 )
-from continuum_swr_replay.analysis.event_definition import visit_rules
 from continuum_swr_replay.data_loaders import tracking
 from continuum_swr_replay.session_cache import POKE_BOUT_CACHE_COLUMNS
 
@@ -53,7 +53,7 @@ def entry_visit_ends(
         The session's port experiences, as ``load_data`` makes them.
     bouts : pd.DataFrame
         ``start_time``, ``end_time``, ``port``: its physical poke bouts, which
-        must make its visits (``analysis_only_run.present_visits``).
+        must make its visits (``visit_rule_inputs.present_visits``).
     position : EpochPosition
         The head position and direction on the decode frame's grid.
     stretches : pd.DataFrame

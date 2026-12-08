@@ -49,11 +49,14 @@ ENTRY_READERS: dict[str, str] = {
         "prepare_port_experiences(visit_end=); the cache population reads none"
     ),
     f"{PACKAGE}/analysis/detection/artifacts/analysis_only_run.py": (
-        "with_visit_end; detection may not import behavior"
+        "cached_entry, then visit_rule_inputs.setting_visits (with_visit_end); "
+        "detection may not import behavior"
     ),
 }
 
-RAW_READS = frozenset({"cached_port_experiences", "load_behavioral_context"})
+RAW_READS = frozenset(
+    {"cached_port_experiences", "cached_entry", "load_behavioral_context"}
+)
 EXPLICIT = frozenset({"well_visit_times", "prepared_port_experiences"})
 
 
