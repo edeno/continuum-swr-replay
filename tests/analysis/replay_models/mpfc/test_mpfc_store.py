@@ -28,6 +28,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_desi
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import summaries as mpfc_summaries
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     mgcv_comparison,
 )
@@ -167,6 +170,55 @@ def test_a_fit_in_another_basis_is_read_back_in_its_basis(prepared, tmp_path):
         rtol=0,
         atol=1e-10,
     )
+    # the readings map the coefficients through the design's stored
+    # constraints, so the curves are the default-basis fit's
+    for curves in (mpfc_readings.kernel_curves, mpfc_readings.own_history_curves):
+        ours, theirs = curves(back), curves(fit)
+        assert len(ours) == len(theirs) > 0
+        for column in ("estimate", "se"):
+            np.testing.assert_allclose(
+                ours[column], theirs[column], rtol=0, atol=1e-9, equal_nan=True
+            )
+    peaks, default_peaks = (
+        mpfc_summaries.peak_times(f, n_draws=20) for f in (back, fit)
+    )
+    np.testing.assert_array_equal(peaks["peak_lag_s"], default_peaks["peak_lag_s"])
+    np.testing.assert_allclose(
+        peaks["peak_value"],
+        default_peaks["peak_value"],
+        rtol=0,
+        atol=1e-9,
+        equal_nan=True,
+    )
+
+
+def test_a_fit_of_other_cells_than_the_cohort_s_is_refused(prepared, tmp_path):
+    """A fit is read with the day of its own cells, in their order: a model
+    without the own history has no column that depends on the cells, so
+    nothing else would tell two days of the same rows apart."""
+    fit = mpfc_fit.fit_day("B0", prepared)
+    path = mio.save_day_fit(fit, _path(tmp_path, "B0"), prepared)
+    mio.load_checked_day_fit(path, prepared)
+    for cells in (
+        prepared.cells.assign(**{mr.CELL: prepared.cells[mr.CELL] + 100}),
+        prepared.cells.iloc[::-1].reset_index(drop=True),
+    ):
+        other = dataclasses.replace(prepared, cells=cells)
+        for load in (mio.load_day_fit, mio.load_checked_day_fit):
+            with pytest.raises(RebuiltDesignMismatch, match="are not the cohort's"):
+                load(path, other)
+
+
+def test_a_fit_records_the_visit_rules_of_its_cohort(prepared, tmp_path):
+    """The fit's rows are the cohort's, so the header holds the cohort's
+    visit rules, not the code's now."""
+    rules = {**sio.visit_rules_entry(), "visit_end": "final_beam_break"}
+    assert rules != sio.visit_rules_entry()
+    other = dataclasses.replace(prepared, visit_rules=rules)
+    fit = mpfc_fit.fit_day("B0", other)
+    path = mio.save_day_fit(fit, _path(tmp_path, "B0"), other)
+    assert json.loads(path.read_text())[sio.VISIT_RULES] == rules
+    mio.load_day_fit(path, other)
 
 
 @pytest.fixture

@@ -627,7 +627,8 @@ def save_day_fit(
         "model": sio.model_entry(fit.model),
         "day": list(fit.day),
         "settings": sio.settings_entry(fit.settings),
-        sio.VISIT_RULES: sio.visit_rules_entry(),
+        # the rules the fit's rows were made under: its cohort's
+        sio.VISIT_RULES: sio.cohort_visit_rules(prepared),
         "n_units": B,
         "parts": {part: part_entry(file) for part, file in files.items()},
     }
@@ -716,6 +717,12 @@ def _stored_transforms(stored: StoredDayFit) -> mpfc_design.DayTransforms:
         if "own_constraint" in a
         else None,
     )
+
+
+def _few(values: np.ndarray) -> str:
+    """The first values of an array, for a message."""
+    head = ", ".join(str(v) for v in values[:5].tolist())
+    return f"[{head}{', ...' if values.size > 5 else ''}] ({values.size})"
 
 
 def _mismatch(path: Path, what: str) -> RebuiltDesignMismatch:
@@ -923,8 +930,15 @@ def _load(path: Path, prepared: mpfc_design.PreparedDay, full: bool) -> mpfc_fit
             f"{path}: the terms of {model.name} differ from the table now; {_ADVICE}"
         )
     settings = sio.settings_from_entry(h["settings"])
-    design = _read_level(stored, prepared, model, settings)
     ids = a["cell_id"].values.astype(np.int64)
+    day_ids = prepared.cells[mr.CELL].to_numpy(dtype=np.int64)
+    if not np.array_equal(ids, day_ids):
+        raise _mismatch(
+            path,
+            f"the fit's cells {_few(ids)} are not the cohort's {_few(day_ids)}, "
+            "in that order",
+        )
+    design = _read_level(stored, prepared, model, settings)
     found = s["search"]
     search = mpfc_fit.DaySearch(
         choice=found["choice"],

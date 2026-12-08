@@ -171,10 +171,13 @@ def _curve_table(
 
 def _kernel_rows(design: DayDesign, key: str, grid: np.ndarray) -> np.ndarray | None:
     """The rows of the coefficient vector giving a kernel at the lags
-    ``grid`` (s), shape ``(n_points, P)``; None when the kernel is left out."""
+    ``grid`` (s), shape ``(n_points, P)``; None when the kernel is left out.
+    The coefficients are in the basis of the design's kernel constraint
+    (``DayDesign.kernel_constraint``; the computed one for a design made
+    before it was recorded)."""
     if key not in design.term_columns:
         return None
-    basis, Z, _ = kernel_basis()
+    basis, Z, _ = kernel_basis(design.kernel_constraint)
     out = np.zeros((grid.size, design.n_columns))
     out[:, design.term_columns[key]] = basis.design(grid) @ Z
     return out
@@ -274,7 +277,10 @@ def own_history_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
     """
     if OWN_KEY not in fit.model.terms:
         raise ValueError(f"{fit.model.name} has no own history")
+    # the coefficients are in the basis of the design's own constraint
     basis, Z, _ = own_basis()
+    if fit.design.own_constraint is not None:
+        Z = fit.design.own_constraint
     C = np.zeros((OWN_GRID_S.size, fit.design.n_columns))
     C[:, fit.design.term_columns[OWN_KEY]] = (
         basis.design(np.log(OWN_GRID_S + OWN_AXIS_CONSTANT_S)) @ Z

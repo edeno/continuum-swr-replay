@@ -605,7 +605,8 @@ def peak_times(
         (NaN for a cell without a value), ``n_draws``, ``seed`` and
         ``why_no_value``.
     """
-    basis, Z, _ = mpfc_models.kernel_basis()
+    # the coefficients are in the basis of the design's kernel constraint
+    basis, Z, _ = mpfc_models.kernel_basis(fit.design.kernel_constraint)
     grid = mpfc_models.KERNEL_GRID_S
     rows_of_grid = basis.design(grid) @ Z
     design = fit.design

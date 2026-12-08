@@ -441,6 +441,8 @@ def null_checks(prepared: mpfc_design.PreparedDay) -> list[dict]:
         cols = design.term_columns[key]
         if key == mpfc_models.OWN_KEY:
             _, U, _ = mpfc_models.own_basis()
+            if design.own_constraint is not None:
+                U = design.own_constraint
         else:
             clock, by = clocks[key]
             lo, hi, k = sf.clock_basis(clock, settings)
