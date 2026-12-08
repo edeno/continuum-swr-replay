@@ -64,7 +64,6 @@ from __future__ import annotations
 import json
 import logging
 import os
-import resource
 import sys
 import time
 from argparse import ArgumentParser, Namespace
@@ -138,6 +137,7 @@ from continuum_swr_replay.parameters import (
 from continuum_swr_replay.paths import processed_data_dir, repository_root
 from continuum_swr_replay.runs.batch import (
     lost_epoch_record,
+    peak_rss_gib,
     release_nwb_files,
     run_batch,
     setup_logger,
@@ -610,11 +610,6 @@ REMAKE_ADDED_COLUMNS = (IN_EXCLUDED_TIME_COLUMN,)
 adds it, and frames written before it did lack it."""
 
 
-def _peak_rss_gib() -> float:
-    """This process's peak resident set (``ru_maxrss``, KiB on Linux), in GiB."""
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-
-
 def _frame_path(epoch_id: str, folder: Path) -> Path:
     """The canonical decode's ``data_over_time`` of `epoch_id` in `folder`."""
     return decode_paths(
@@ -701,7 +696,7 @@ def remake_epoch_frame(epoch_id: str, decode_dir: Path, output_dir: Path) -> dic
         "event_rules": data_over_time.attrs.get(EVENT_RULES_ATTR),
         "n_rows": len(data_over_time),
         "wall_clock_s": round(time.perf_counter() - start, 1),
-        "peak_rss_gib": round(_peak_rss_gib(), 3),
+        "peak_rss_gib": round(peak_rss_gib(), 3),
     }
 
 

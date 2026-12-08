@@ -56,6 +56,7 @@ __all__ = [
     "failed_detection",
     "lost_epoch_record",
     "not_ok",
+    "peak_rss_gib",
     "raise_open_file_limit",
     "record_epochs",
     "release_nwb_files",
@@ -377,6 +378,12 @@ def lost_epoch_record(error: Exception) -> dict:
     }
 
 
+def peak_rss_gib() -> float:
+    """This process's peak resident set over its life so far, in GiB
+    (``ru_maxrss``, KiB on Linux)."""
+    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
+
+
 def epoch_record(run: Callable[[], dict], clean_up: Callable[[], object]) -> dict:
     """One epoch's manifest record: ``run()``'s, or the record of its failure.
 
@@ -385,8 +392,8 @@ def epoch_record(run: Callable[[], dict], clean_up: Callable[[], object]) -> dic
     ``"failed"`` with the error's ``repr`` and its ``traceback``. Either record
     then gets ``wall_clock_s`` (from this call's start) and
     ``worker_peak_rss_gib``: the worker process's peak resident set over its
-    whole life so far, so every epoch it ran before counts too (``ru_maxrss`` is
-    in KiB on Linux).
+    whole life so far, so every epoch it ran before counts too
+    (:func:`peak_rss_gib`).
 
     Returns
     -------
@@ -404,9 +411,7 @@ def epoch_record(run: Callable[[], dict], clean_up: Callable[[], object]) -> dic
             "traceback": traceback.format_exc(),
         }
     record["wall_clock_s"] = time.perf_counter() - started
-    record["worker_peak_rss_gib"] = (
-        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-    )
+    record["worker_peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     return ready
 
