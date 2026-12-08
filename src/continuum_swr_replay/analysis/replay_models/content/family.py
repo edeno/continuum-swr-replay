@@ -320,9 +320,12 @@ def save_content_cohort(path: Path, stored: Mapping) -> Path:
 
 def read_content_cohort(path: Path) -> dict:
     """A content cohort stored by :func:`save_content_cohort`: ``cohort``
-    (session key -> rows) and :data:`CONTENT_COHORT_FIELDS`."""
+    (session key -> rows, a ``series_io.StoredRows`` with the cohort's visit
+    rules, which :func:`load_content_fit` checks against the fit's) and
+    :data:`CONTENT_COHORT_FIELDS`."""
     stored = series_io.load_cohort(path)
-    return {"cohort": stored.tables.get("rows", {}), **stored.fields}
+    rows = series_io.StoredRows(stored.tables.get("rows", {}), stored.visit_rules or {})
+    return {"cohort": rows, **stored.fields}
 
 
 def event_shares(rows: pd.DataFrame) -> pd.DataFrame:

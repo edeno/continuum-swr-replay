@@ -38,6 +38,7 @@ from numpy.typing import ArrayLike
 from scipy.stats import norm
 from scipy.stats import t as student_t
 
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.regression.bands import (
     BAND_LEVEL,
     across_session_band,
@@ -562,9 +563,13 @@ def _canonical(value: object) -> object:
         return tuple(
             (f.name, _canonical(getattr(value, f.name)))
             for f in dataclasses.fields(value)
-            # the analysis exclusions at their default leave the id as it was
+            # the analysis exclusions at their default (None, or the default
+            # set resolved, as a stored fit holds it) leave the id as it was
             # before the setting existed (``VisitRateSettings``)
-            if not (f.name == "analysis_exclusions" and getattr(value, f.name) is None)
+            if not (
+                f.name == "analysis_exclusions"
+                and _default_exclusions(getattr(value, f.name))
+            )
         )
     if isinstance(value, Mapping):
         items = [(_canonical(k), _canonical(v)) for k, v in value.items()]
@@ -576,6 +581,12 @@ def _canonical(value: object) -> object:
     if isinstance(value, int | float | np.integer | np.floating):
         return float(value)
     return value
+
+
+def _default_exclusions(value: object) -> bool:
+    """Whether a setting of analysis exclusions is the default set: None, or
+    the default set resolved (``analysis_exclusions.active_reasons``)."""
+    return value is None or tuple(value) == analysis_exclusions.active_reasons(None)
 
 
 def settings_id(settings: VisitRateSettings) -> str:

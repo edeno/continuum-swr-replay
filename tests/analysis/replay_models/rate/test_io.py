@@ -9,6 +9,7 @@ import pickle
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
@@ -62,7 +63,9 @@ def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
     cohort, fit, path = _stored_day_fit(sessions, tmp_path)
     back = rate_io.load_fit(path, cohort)
     assert back.model == fit.model and back.kind == fit.kind
-    assert back.settings == fit.settings
+    assert back.settings == series_io.settings_from_entry(
+        series_io.settings_entry(fit.settings)
+    )
     assert back.animal_fit is not None
     assert (
         back.family is rate_fit.RATE_FAMILY

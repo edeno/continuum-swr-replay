@@ -220,10 +220,16 @@ def save_cohort(
 
 def read_cohort(path: Path) -> dict:
     """A cohort stored by :func:`save_cohort`: ``cohort`` (session key ->
-    CohortRows), and where stored ``rooms`` and ``durations`` (session key ->
-    each)."""
+    CohortRows, a ``series_io.StoredRows`` with the cohort's visit rules,
+    which :func:`load_fit` checks against the fit's), and where stored
+    ``rooms`` and ``durations`` (session key -> each)."""
     stored = store.load_cohort(path)
-    out: dict = {"cohort": vc.cohort_rows_from_tables(stored.tables, stored.fields)}
+    out: dict = {
+        "cohort": store.StoredRows(
+            vc.cohort_rows_from_tables(stored.tables, stored.fields),
+            stored.visit_rules or {},
+        )
+    }
     if "rooms" in stored.tables:
         out["rooms"] = stored.tables["rooms"]
     if "durations" in stored.arrays:

@@ -447,6 +447,18 @@ class VisitRateSettings:
             )
         self.__dict__.update(state)
 
+    def resolved(self) -> VisitRateSettings:
+        """These settings with the analysis exclusions resolved
+        (``analysis_exclusions.active_reasons``: the default set as its
+        reasons), as a stored fit holds them; two settings that a fit uses
+        alike are equal once resolved."""
+        return replace(
+            self,
+            analysis_exclusions=analysis_exclusions.active_reasons(
+                self.analysis_exclusions
+            ),
+        )
+
     @property
     def weak_log_penalty(self) -> float:
         """The weak penalty's log penalty, ``log(1 / SD^2)``."""
@@ -1449,9 +1461,9 @@ def resolve_animal_fit(
     animal_settings = replace(settings, fit_by="animal")
     if animal_fit is None:
         animal_fit = fit_at_animal(animal_settings)
-    given = (animal_fit.spec, animal_fit.kind, animal_fit.settings)
+    given = (animal_fit.spec, animal_fit.kind, animal_fit.settings.resolved())
     given += tuple(getattr(animal_fit, name) for name in identity)
-    if given != (spec, kind, animal_settings, *identity.values()):
+    if given != (spec, kind, animal_settings.resolved(), *identity.values()):
         raise ValueError(
             "animal_fit must be the animal fit of the same model, kind and settings"
         )

@@ -857,8 +857,8 @@ class HeldoutFamily:
         if not self.is_own_fit(full_fit) or (
             full_fit.spec,
             full_fit.kind,
-            full_fit.settings,
-        ) != (spec, kind, replace(settings, fit_by="animal")):
+            full_fit.settings.resolved(),
+        ) != (spec, kind, replace(settings, fit_by="animal").resolved()):
             raise ValueError(
                 f"full_fit must be the {self.name} family's animal fit of the same "
                 "model, kind and settings"

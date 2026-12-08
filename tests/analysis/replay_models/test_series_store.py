@@ -70,6 +70,15 @@ def same(a, b) -> bool:
     return a == b
 
 
+def _as_stored(settings: VisitRateSettings) -> VisitRateSettings:
+    """``settings`` as a stored fit holds them: the analysis exclusions
+    resolved (the default set as the list of its reasons)."""
+    return dataclasses.replace(
+        settings,
+        analysis_exclusions=ax.active_reasons(settings.analysis_exclusions),
+    )
+
+
 def _records_equal(stored, read) -> None:
     assert len(stored) == len(read)
     for a, b in zip(stored, read, strict=True):
@@ -81,7 +90,7 @@ def _fits_equal(fit, back) -> None:
     """Two fits the same: model, kind, settings, records; each unit's design
     (names, bases, standardizations, penalties); the animal fit too."""
     assert back.spec == fit.spec and back.kind == fit.kind
-    assert back.settings == fit.settings
+    assert back.settings == _as_stored(fit.settings)
     _records_equal(fit.records, back.records)
     for record in fit.records:
         a, b = fit.design_of(record), back.design_of(record)
@@ -584,9 +593,12 @@ def test_every_setting_reads_back_as_it_was(settings):
     assert set(entry) == {f.name for f in dataclasses.fields(VisitRateSettings)}
     text = series_io.dumps_standard_json(entry)
     back = series_io.settings_from_entry(series_io.loads_standard_json(text))
-    assert back == settings
+    assert back == _as_stored(settings)
+    assert isinstance(entry["analysis_exclusions"], list)
     for f in dataclasses.fields(VisitRateSettings):
-        assert type(getattr(back, f.name)) is type(getattr(settings, f.name))
+        assert type(getattr(back, f.name)) is type(
+            getattr(_as_stored(settings), f.name)
+        )
 
 
 @pytest.mark.parametrize(
@@ -805,3 +817,87 @@ def test_a_capped_and_excluded_content_fit_reads_back_and_passes_the_full_check(
     read = cfam.load_checked_content_fit(day, back["cohort"])
     _fits_equal(fit, read)
     assert read.settings == settings
+
+
+def test_settings_naming_the_default_exclusions_are_refused():
+    """A stored null for the analysis exclusions points at a default that can
+    move, not at the reasons the fit used: refused."""
+    entry = series_io.settings_entry(VisitRateSettings())
+    assert entry["analysis_exclusions"] == list(ax.DEFAULT_ACTIVE_REASONS)
+    assert (
+        series_io.settings_entry(VisitRateSettings(analysis_exclusions=()))[
+            "analysis_exclusions"
+        ]
+        == []
+    )
+    assert (
+        series_io.settings_entry(VisitRateSettings(visit_time_cap_s=None))[
+            "visit_time_cap_s"
+        ]
+        is None
+    )  # no cap: a value
+    entry["analysis_exclusions"] = None
+    with pytest.raises(ValueError, match="default analysis exclusions") as raised:
+        series_io.settings_from_entry(entry)
+    assert str(raised.value).endswith(ADVICE)
+
+
+def test_a_fit_of_the_default_set_keeps_its_reasons_when_the_default_moves(
+    rate_store, content_store, monkeypatch
+):
+    """A fit made with the default set stores its reasons; read after the
+    default set has changed, it has the stored reasons and passes the full
+    check on its own cohort."""
+    used = ax.active_reasons(None)
+    _, _, _, _, rate_cohort, rate_day = rate_store
+    _, _, content_cohort_file, content_day = content_store
+    for day in (rate_day, content_day):
+        header = json.loads(day.read_text())
+        assert header["settings"]["analysis_exclusions"] == list(used)
+    monkeypatch.setattr(ax, "DEFAULT_ACTIVE_REASONS", ("time_away",))
+    assert ax.active_reasons(None) != used
+    rate = rate_io.load_checked_fit(
+        rate_day, rate_io.read_cohort(rate_cohort)["cohort"]
+    )
+    content = cfam.load_checked_content_fit(
+        content_day, cfam.read_content_cohort(content_cohort_file)["cohort"]
+    )
+    for fit in (rate, content, rate.animal_fit, content.animal_fit):
+        assert fit.settings.analysis_exclusions == used
+
+
+@pytest.mark.parametrize(
+    "rule, other",
+    [
+        ("visit_end", session_cache.VISIT_END_FINAL_BEAM_BREAK),
+        ("analysis_exclusions_run", "another_run"),
+    ],
+)
+def test_a_fit_read_with_a_cohort_of_other_visit_rules_is_refused(
+    rate_store, tmp_path, monkeypatch, rule, other
+):
+    """The fit's and the cohort's visit rules must be one run's: a stored
+    cohort, or a cohort made now, under another visit end or another run of
+    analysis exclusions is refused. Read with its own cohort under code whose
+    setting has moved, the fit reads (a staleness, not a read error)."""
+    _, _, _, _, cohort_file, day = rate_store
+    assert session_cache.VISIT_END != session_cache.VISIT_END_FINAL_BEAM_BREAK
+    copy = tmp_path / "cohort" / cohort_file.name
+    copy.parent.mkdir()
+    for part in cohort_file.parent.glob(cohort_file.name.split(".")[0] + ".*"):
+        (copy.parent / part.name).write_bytes(part.read_bytes())
+    header = json.loads(copy.read_text())
+    header[series_io.VISIT_RULES][rule] = other
+    copy.write_text(json.dumps(header))
+    with pytest.raises(ValueError, match="not one run's"):
+        rate_io.load_fit(day, rate_io.read_cohort(copy)["cohort"])
+
+    own = rate_io.read_cohort(cohort_file)["cohort"]
+    made_now = dict(own)  # a cohort made in this process has the code's rules
+    if rule == "visit_end":
+        monkeypatch.setattr(session_cache, "VISIT_END", other)
+    else:
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", other)
+    with pytest.raises(ValueError, match="not one run's"):
+        rate_io.load_fit(day, made_now)
+    rate_io.load_fit(day, own)

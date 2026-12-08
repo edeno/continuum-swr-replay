@@ -63,6 +63,7 @@ import pandas as pd
 import xarray as xr
 
 from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.series_pieces import (
@@ -85,9 +86,11 @@ __all__ = [
     "FitFamily",
     "StoredCohort",
     "StoredFit",
+    "StoredRows",
     "check_part",
     "dumps_standard_json",
     "check_visit_rules",
+    "cohort_visit_rules",
     "fit_header",
     "load_cohort",
     "load_fit",
@@ -181,11 +184,16 @@ class StoredCohort(NamedTuple):
         Each array's float64 values by session, 1-D, of any length.
     fields : dict
         JSON: every other field of the cohort.
+    visit_rules : dict or None
+        The rules of the visits the cohort was made under, as read back
+        (:data:`VISIT_RULES`); None for a cohort to be written (the writer
+        records the rules of the code now).
     """
 
     tables: dict[str, dict[SessionKey, pd.DataFrame]]
     arrays: dict[str, dict[SessionKey, np.ndarray]]
     fields: dict
+    visit_rules: dict | None = None
 
 
 class StoredFit(NamedTuple):
@@ -432,16 +440,20 @@ def model_from_entry(model_type: type, entry: Mapping) -> Any:
 
 
 def settings_entry(settings: VisitRateSettings) -> dict:
-    """The settings as a header stores them: each field, a mapping as a dict
-    and a tuple (the active analysis exclusions) as a list, as JSON reads them
-    back."""
+    """The settings as a header stores them: each field as the fit used it,
+    never a pointer to a default that can move. A mapping is a dict; the
+    active analysis exclusions are always the resolved list of reasons in
+    ``analysis_exclusions.REASONS``' order (``active_reasons``: the default set
+    resolved now, ``[]`` for none), never null; the cap on the time since
+    arrival (``visit_time_cap_s``) is null only for no cap, which is a value,
+    not a default; the arrival range is always a number."""
     out = {}
     for f in dataclasses.fields(settings):
         value = getattr(settings, f.name)
-        if isinstance(value, Mapping):
+        if f.name == "analysis_exclusions":
+            value = list(analysis_exclusions.active_reasons(value))
+        elif isinstance(value, Mapping):
             value = dict(value)
-        elif isinstance(value, tuple):
-            value = list(value)
         out[f.name] = value
     return out
 
@@ -455,7 +467,8 @@ def settings_from_entry(entry: Mapping) -> VisitRateSettings:
         If the entry lacks a field the settings have now (it was stored
         before the field existed, so its fit was made with other rows or
         another basis): naming the missing fields, not taking the class
-        default.
+        default. If its analysis exclusions are null (a pointer to the
+        default set, not the set the fit used).
     """
     missing = sorted(
         {f.name for f in dataclasses.fields(VisitRateSettings)} - set(entry)
@@ -464,6 +477,11 @@ def settings_from_entry(entry: Mapping) -> VisitRateSettings:
         raise ValueError(
             f"stored series settings lack the settings {missing}: they were "
             f"written before these existed; {_ADVICE}"
+        )
+    if entry["analysis_exclusions"] is None:
+        raise ValueError(
+            "stored series settings name the default analysis exclusions (null), "
+            f"not the reasons the fit used; {_ADVICE}"
         )
     return VisitRateSettings(**entry)
 
@@ -501,6 +519,24 @@ def check_visit_rules(header: Mapping, path: Path) -> dict:
             f"these were stored; {_ADVICE}"
         )
     return dict(entry)
+
+
+class StoredRows(dict):
+    """A stored cohort's rows of one kind (session key -> rows), as a series'
+    reader of cohorts gives them to a reader of fits, with the rules of the
+    visits the cohort was made under (``visit_rules``, :data:`VISIT_RULES`)."""
+
+    def __init__(self, rows: Mapping, visit_rules: Mapping) -> None:
+        super().__init__(rows)
+        self.visit_rules = dict(visit_rules)
+
+
+def cohort_visit_rules(cohort: Mapping) -> dict:
+    """The visit rules a cohort was made under: a stored cohort's
+    (:class:`StoredRows`), else those of the code now (a cohort made in this
+    process)."""
+    rules = getattr(cohort, "visit_rules", None)
+    return visit_rules_entry() if rules is None else dict(rules)
 
 
 # --- Arrays -----------------------------------------------------------------------
@@ -690,7 +726,7 @@ def load_cohort(path: Path) -> StoredCohort:
     """
     path = Path(path)
     header = read_stored_header(path, COHORT_FORMAT, "cohort")
-    check_visit_rules(header, path)
+    rules = check_visit_rules(header, path)
     tables: dict[str, dict[SessionKey, pd.DataFrame]] = {}
     for name, entry in header["tables"].items():
         rows = read_table(check_part(path, header["parts"][f"{name}.parquet"]))
@@ -717,7 +753,7 @@ def load_cohort(path: Path) -> StoredCohort:
                     zip(entry["sessions"], entry["n_values"], strict=True)
                 )
             }
-    return StoredCohort(tables, arrays, header["fields"])
+    return StoredCohort(tables, arrays, header["fields"], rules)
 
 
 # --- Fits -------------------------------------------------------------------------
@@ -933,11 +969,18 @@ def load_fit(
     Raises
     ------
     ValueError
-        As :func:`read_fit`.
+        As :func:`read_fit`; or if the fit's visit rules are not the
+        cohort's (:func:`cohort_visit_rules`): a fit and a cohort of two runs.
     RebuiltDesignMismatch
         If a design built again is not the fit's.
     """
     stored = read_fit(path, family)
+    fitted, given = stored.header[VISIT_RULES], cohort_visit_rules(cohort)
+    if fitted != given:
+        raise ValueError(
+            f"{path}: the fit was made under the visit rules {fitted}, the cohort "
+            f"it is read with under {given}: they are not one run's"
+        )
     animal = (
         None
         if stored.animal_fit is None
