@@ -65,6 +65,7 @@ _SHARED_MODULE = "scripts.decoding.run_decoding_bandit"
 #: Modules that bind the Spyglass stub when imported under it.
 _STUB_BOUND_MODULES = (
     "continuum_swr_replay.data_loaders.bandit_task",
+    "continuum_swr_replay.analysis.detection.decode_frame",
     _SHARED_MODULE,
     *_DECODER_MODULES.values(),
 )
