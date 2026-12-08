@@ -914,7 +914,7 @@ Run the port and the reference's own arithmetic on one input, and compare.
 
 Compare the mPFC series' fits with mgcv on one synthetic recording day.
 
-`run_mgcv`, `main`
+`prepared_day`, `run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_reference.py`
 
