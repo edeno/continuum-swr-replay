@@ -305,11 +305,12 @@ def read_dlc_tracking(nwb_file_name: str, epoch_name: str) -> DlcTracking | None
     from spyglass.position import PositionOutput
     from spyglass.position.v1 import DLCPoseEstimation
 
+    # position.py imports track_linearization, which the leaves of this
+    # module's importers must not load (tests/repository/test_lazy_imports.py)
+    from continuum_swr_replay.data_loaders.position import dlc_position_merge_ids
+
     epoch = parse_epoch_name(epoch_name)[0]
-    merge_ids = (
-        PositionOutput().merge_restrict()
-        & {"nwb_file_name": nwb_file_name, "source": "DLCPosV1", "epoch": epoch}
-    ).fetch("merge_id")
+    merge_ids = dlc_position_merge_ids(nwb_file_name, epoch)
     if len(merge_ids) == 0:
         return None
     if len(merge_ids) > 1:
@@ -352,7 +353,7 @@ def read_video_frame_times(
     ``VideoFile`` names, read from the NWB file; None when the epoch has no
     one video file."""
     import pynwb
-    from spyglass.common import Nwbfile, VideoFile
+    from spyglass.common import VideoFile
 
     epoch = parse_epoch_name(epoch_name)[0]
     files = (VideoFile & {"nwb_file_name": nwb_file_name, "epoch": epoch}).fetch(
@@ -360,8 +361,7 @@ def read_video_frame_times(
     )
     if len(files) != 1:
         return None
-    path = Nwbfile.get_abs_path(nwb_file_name)
-    with pynwb.NWBHDF5IO(path, "r", load_namespaces=True) as io:
+    with pynwb.NWBHDF5IO(raw_nwb_path(nwb_file_name), "r", load_namespaces=True) as io:
         series = io.read().objects[files[0]["video_file_object_id"]]
         return np.asarray(series.timestamps[:], dtype=np.float64)
 
