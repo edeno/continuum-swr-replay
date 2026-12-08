@@ -297,3 +297,83 @@ def test_a_run_from_before_the_visit_rules_is_stale_to_refit(tmp_path):
     note = visit_rules_staleness(run, {"settings": {}})
     assert "from before its visit rules were recorded" in note
     assert note.endswith("refit before citing")
+
+
+# --- The verify record of a finished run's fits ------------------------------------
+
+
+def _verified(run, edit=None):
+    """Write the run's verify record as ``series_runner.verify_fits`` writes
+    it (every stored fit, its header's sha256 now, passed), changed by
+    ``edit(fits)``."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        VERIFIED_FITS,
+        stored_fit_files,
+    )
+    from continuum_swr_replay.runs.io import sha256_file
+
+    fits = {
+        str(p.relative_to(run)): {"sha256": sha256_file(p), "passed": True, "error": ""}
+        for p in stored_fit_files(run)
+    }
+    if edit is not None:
+        edit(fits)
+    (run / VERIFIED_FITS).write_text(json.dumps({"fits": fits}))
+
+
+def test_a_run_is_pending_until_every_fit_is_verified_as_it_is_now(tmp_path):
+    """A run's values are pending unless verified_fits.json lists every fit
+    header of the run with the sha256 it has now and every one passed: no
+    record, a failed fit, a fit missing from the record and a fit changed
+    since are each named in words; a complete record leaves the run current."""
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        series_run_staleness,
+        verified_fits_staleness,
+    )
+
+    run = _stored_run(tmp_path)
+    (fit,) = (run / "fits").glob("*.fit.json")
+    name = str(fit.relative_to(run))
+
+    note = series_run_staleness(run, {"settings": {}})
+    assert "the run's fits were not verified (the series run 'run' has no " in note
+    assert note.endswith(
+        "run scripts/replay_models/verify_series_fits.py before citing"
+    )
+
+    _verified(run)
+    assert verified_fits_staleness(run) is None
+    assert series_run_staleness(run, {"settings": {}}) is None
+
+    _verified(run, lambda fits: fits[name].update(passed=False, error="mismatch"))
+    assert f"the fits ['{name}'] failed the full check" in series_run_staleness(
+        run, {"settings": {}}
+    )
+
+    _verified(run, lambda fits: fits.clear())
+    assert f"does not list the fits ['{name}']" in verified_fits_staleness(run)
+
+    _verified(run, lambda fits: fits[name].update(sha256="0" * 64))
+    assert f"the run's fits were verified before fit {name} changed" in (
+        series_run_staleness(run, {"settings": {}})
+    )
+    # the fit changed after a complete record
+    _verified(run)
+    fit.write_text(fit.read_text() + " ")
+    assert f"verified before fit {name} changed" in verified_fits_staleness(run)
+
+
+def test_a_pickled_draft_run_has_one_reason_not_two(tmp_path):
+    """A run that stores no headers (a pickled draft) reads stale to refit,
+    and is not also said to lack a verify record."""
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        series_run_staleness,
+    )
+
+    empty = tmp_path / "pickled"
+    (empty / "cohorts").mkdir(parents=True)
+    note = series_run_staleness(empty, {"settings": {}})
+    assert "stores no cohort or fit header" in note
+    assert "verified" not in note

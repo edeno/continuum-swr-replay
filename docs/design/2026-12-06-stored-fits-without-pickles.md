@@ -289,6 +289,10 @@ flag turns a check off):
   (`scripts/replay_models/verify_series_fits.py`,
   `series_runner.verify_fits`), which records per fit that it passed in
   `<run>/verified_fits.json`. A refusal has the same wording at both levels.
+  The summary builders of the rate and content series mark a run's values
+  pending unless that record lists every fit of the run with the sha256 its
+  header has now and every one passed
+  (`series_run_reader.series_run_staleness`).
 
 On a refusal the reader names the fit, the unit and the first value that
 differs, and says "read it with the code of its commit (its provenance), or

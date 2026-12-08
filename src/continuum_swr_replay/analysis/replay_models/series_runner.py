@@ -67,7 +67,11 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
     VisitRateSettings,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import settings_id
-from continuum_swr_replay.analysis.replay_models.series_run_reader import SUMMARIES
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    SUMMARIES,
+    VERIFIED_FITS,
+    stored_fit_files,
+)
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
@@ -1997,21 +2001,8 @@ def stage_main(
 
 
 # --- The verify step -------------------------------------------------------------------
-
-#: The record of :func:`verify_fits`, in the run folder.
-VERIFIED_FITS = "verified_fits.json"
-
-
-def stored_fit_files(run_dir: Path) -> list[Path]:
-    """Every stored fit of a run of a series, by its
-    header: ``fits/`` and each held-out settings' ``full_fits/``, sorted."""
-    run_dir = Path(run_dir)
-    return sorted(
-        [
-            *run_dir.glob(f"fits/*{FIT_HEADER}"),
-            *run_dir.glob(f"heldout/*/full_fits/*{FIT_HEADER}"),
-        ]
-    )
+# The record (VERIFIED_FITS) and the stored fits (stored_fit_files) are
+# series_run_reader's: its reader of the record cannot import this module.
 
 
 def verify_fits(run_dir: Path, family: str | None = None) -> dict:
