@@ -574,9 +574,12 @@ def classify_poke_bouts(
 
 
 def visit_ends(classified: pd.DataFrame) -> pd.DataFrame:
-    """Each visit's two ends: its final beam break and its last nose poke.
+    """Each visit's two ends: its final beam break and its last nose poke, the
+    end of the last bout that the turned-around rule keeps.
 
-    A visit ends at the end of its last bout that rule 1 keeps (the lead's
+    A visit ends at the end of its last bout that rule 1 keeps, not at its
+    last ``is_real`` bout: a kept bout need not be real (a far bout pointing
+    into the port, a bout of unknown geometry; the lead's
     decision of 2026-12-07); its final beam break is the end of its last bout.
     The first bout of a visit is never ignored (no earlier bout of the visit
     was real), so every visit has a last kept bout.

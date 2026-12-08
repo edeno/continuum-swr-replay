@@ -415,8 +415,9 @@ because dropped and added events change every table; a stored per-event output
 made with the label hash matches no current `event_id`.
 
 **One well-visit label, one selection.** A well visit runs from the animal's first
-nose-poke in at a reward well to its last nose poke-out there: a beam break by a
-turned-around animal is not a poke (rule 1 of
+nose-poke in at a reward well to its last nose poke-out there, the end of the last
+bout that the turned-around rule keeps: a beam break by a turned-around animal is
+not a poke (rule 1 of
 `analysis/event_definition/visit_rules.py`, the lead's decision of 2026-12-07). The
 session cache keeps both ends of every visit (`final_poke_out_time`, the final beam
 break; `last_nose_poke_out_time`) and the epoch's poke bouts with the rule's evidence;

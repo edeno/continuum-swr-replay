@@ -27,8 +27,9 @@ What it holds, by reason:
   by the rule's own ``NOISE_WIDENING_S``.
 
 The visits are the session cache's, each ending at the setting's end
-(``session_cache.VISIT_END``: by default its last nose poke, rule 1 of
-``visit_rules`` applied when the cache was built), and the run records it
+(``session_cache.VISIT_END``: by default its last nose poke, the end of the
+last bout that the turned-around rule, rule 1 of ``visit_rules``, keeps,
+applied when the cache was built), and the run records it
 (``analysis_exclusions.intervals_run_settings``, in the run's header).
 
 Every input is read, never written: the decode frame (the head position, as
