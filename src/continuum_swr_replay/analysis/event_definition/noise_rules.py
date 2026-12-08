@@ -67,7 +67,7 @@ __all__ = [
     "same_size_mark_blocks",
 ]
 
-# --- shared by both rules -------------------------------------------------------
+# --- the window grid and the blocks ----------------------------------------------
 NOISE_WINDOW_S = 1.0
 """Window length (s), a definition: the study's grid of 1-s windows, starting at
 the epoch's analyzed span (the artifact run's ``span_s`` start) and covering the

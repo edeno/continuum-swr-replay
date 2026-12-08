@@ -98,9 +98,10 @@ __all__ = [
     "visit_rule_intervals",
 ]
 
-REASON_OF_RULE = {"excursion": "time_away", "N2": "noise_n2"}
-"""The stored reason of a rule whose own name differs: ``visit_rules``'
-``excursion`` is ``time_away``, the noise rule ``N2`` is ``noise_n2``."""
+REASON_OF_RULE = {"excursion": "time_away"}
+"""The stored reason of a visit rule whose own name differs: ``visit_rules``'
+``excursion`` is ``time_away`` (the noise rule's rows are written as
+``noise_n2`` by :func:`noise_rows`)."""
 
 
 # ---------------------------------------------------------------- pure parts
@@ -224,7 +225,7 @@ def noise_rows(blocks: pd.DataFrame) -> pd.DataFrame:
         {
             "start_s": blocks["start_time"],
             "end_s": blocks["end_time"],
-            "reason": blocks["rule"].map(REASON_OF_RULE),
+            "reason": pd.Series("noise_n2", index=blocks.index, dtype=object),
             "block_start": blocks["block_start"],
             "block_end": blocks["block_end"],
             "n_windows": blocks["n_windows"],
@@ -245,9 +246,10 @@ def epoch_table(
         for part in parts
     ]
     table = pd.concat(frames, ignore_index=True) if frames else make_intervals({})
-    table = clip_to_span(make_intervals(table), span)
-    return make_intervals(
-        table.sort_values(["start_s", "end_s"], kind="stable").reset_index(drop=True)
+    return (
+        clip_to_span(table, span)
+        .sort_values(["start_s", "end_s"], kind="stable")
+        .reset_index(drop=True)
     )
 
 

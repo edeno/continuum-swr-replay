@@ -71,7 +71,6 @@ __all__ = [
     "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
     "LOST_STRETCH_MIN_DISPLACEMENT_CM",
     "LOST_STRETCH_MIN_DURATION_S",
-    "MASK_REASONS",
     "PORT_POINT_MIN_ANY_BOUTS",
     "PORT_POINT_MIN_REWARDED_BOUTS",
     "TURNED_AROUND_ANGLE_DEG",
@@ -166,17 +165,6 @@ DLC_LIKELIHOOD_THRESHOLD = 0.95
 DeepLabCut frame is lost: the
 pipeline's ``DLCSmoothInterpParams`` ``default`` sets it to NaN and fills it in
 (tracking-quality study, 2026-12-04, ``dlc_stretches.py``)."""
-
-MASK_REASONS: tuple[str, ...] = (
-    "excursion",
-    "lost_tracking_at_first_poke",
-    "lost_tracking_moved",
-    "camera_gap",
-    "before_first_poke_in",
-    "after_last_poke_out",
-)
-"""Every masked interval's ``reason``. A lost stretch that passes both tests is
-one row, ``lost_tracking_at_first_poke``, with both tests' numbers."""
 
 _MASK_COLUMNS = [
     "start_s",
