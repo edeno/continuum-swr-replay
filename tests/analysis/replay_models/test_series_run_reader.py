@@ -182,3 +182,103 @@ def test_a_figure_record_refuses_a_run_table_without_its_provenance(tmp_path, ta
     assert reader.summary_paths(run, [CLOCK]) == [table]
     with pytest.raises(FileNotFoundError, match=CLOCK):
         reader.summary_paths(run, [CLOCK], require_provenance=True)
+
+
+# --- The visit rules of a finished run ---------------------------------------------
+
+
+def _stored_run(root, settings=None):
+    """A run folder with one stored cohort (the store's writer) and one fit
+    header holding ``settings`` (the store's entry), as a run made now."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models import series_io
+    from continuum_swr_replay.analysis.replay_models.series_form import (
+        VisitRateSettings,
+    )
+    from continuum_swr_replay.runs import series_pieces as sp
+
+    run = root / "run"
+    series_io.save_cohort(
+        sp.cohort_path(run, "rat", "swr"), series_io.StoredCohort({}, {}, {})
+    )
+    fit = sp.fit_path(run, "rat", "swr", "B1", "animal")
+    fit.parent.mkdir(parents=True)
+    entry = series_io.settings_entry(settings or VisitRateSettings())
+    fit.write_text(json.dumps({"format": series_io.FIT_FORMAT, "settings": entry}))
+    return run
+
+
+def test_a_run_under_the_current_visit_rules_is_current(tmp_path):
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        visit_rules_staleness,
+    )
+
+    assert visit_rules_staleness(_stored_run(tmp_path), {"settings": {}}) is None
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        (
+            "visit_end",
+            "fitted with the visit ending at last_nose_poke; the setting is "
+            "final_beam_break (session_cache.VISIT_END)",
+        ),
+        (
+            "pin",
+            "fitted with the analysis-only intervals run None; the pin is "
+            "another_run (pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)",
+        ),
+        ("default_set", "fitted with the analysis exclusions"),
+        ("cap", "fitted with the cap 60.0 s on the time since arrival; the cap is 45"),
+    ],
+)
+def test_a_run_under_other_visit_rules_is_stale_naming_them(
+    tmp_path, monkeypatch, change, reason
+):
+    """A code-only change of the visit end, the pin of the analysis-only
+    intervals, the default set of exclusions or the cap makes a finished run
+    stale, with the reason in words and the advice to refit."""
+    from continuum_swr_replay import pinned_runs, session_cache
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.analysis.replay_models import series_run_reader
+
+    run = _stored_run(tmp_path)
+    if change == "visit_end":
+        monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
+    elif change == "pin":
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "another_run")
+    elif change == "default_set":
+        monkeypatch.setattr(analysis_exclusions, "DEFAULT_ACTIVE_REASONS", ())
+    else:
+        monkeypatch.setattr(series_run_reader, "VISIT_TIME_CAP_S", 45.0)
+    note = series_run_reader.visit_rules_staleness(run, {"settings": {}})
+    assert reason in note and note.endswith("refit before citing")
+
+
+def test_a_run_from_before_the_visit_rules_is_stale_to_refit(tmp_path):
+    """A run whose store predates the records (no headers, as the pickled
+    draft runs; or a header without its visit rules) is stale, to be
+    refitted, as a fit without a provenance record is."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models import series_io
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        visit_rules_staleness,
+    )
+
+    empty = tmp_path / "pickled"
+    (empty / "cohorts").mkdir(parents=True)
+    note = visit_rules_staleness(empty, {"settings": {}})
+    assert "stores no cohort or fit header" in note
+    assert note.endswith("refit before citing")
+
+    run = _stored_run(tmp_path)
+    (cohort,) = (run / "cohorts").glob("*.cohort.json")
+    header = json.loads(cohort.read_text())
+    del header[series_io.VISIT_RULES]
+    cohort.write_text(json.dumps(header))
+    note = visit_rules_staleness(run, {"settings": {}})
+    assert "from before its visit rules were recorded" in note
+    assert note.endswith("refit before citing")

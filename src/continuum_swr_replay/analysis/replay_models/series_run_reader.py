@@ -25,11 +25,15 @@ are :func:`summary_paths` and :func:`heldout_paths`. Nothing here draws: the fig
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.paths import (
@@ -38,6 +42,7 @@ from continuum_swr_replay.paths import (
     series_heldout_dir,
 )
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
+from continuum_swr_replay.runs.series_pieces import COHORT_HEADER, FIT_HEADER
 
 __all__ = [
     "BY_ANIMAL",
@@ -54,6 +59,7 @@ __all__ = [
     "read_summaries",
     "series_run",
     "summary_paths",
+    "visit_rules_staleness",
 ]
 
 
@@ -316,3 +322,92 @@ def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
         return run_dir, only_heldout_dir(run_dir)
     pinned = {"rate": rate_series_run_dir, "content": content_series_run_dir}
     return pinned[family](), series_heldout_dir(family)
+
+
+#: The advice of every reason :func:`visit_rules_staleness` gives.
+_REFIT = "refit before citing"
+
+
+def visit_rules_staleness(run_dir: Path, plan: Mapping) -> str | None:
+    """Why a finished rate or content series run is stale for the rules of
+    the visits, or None: the rules its store recorded against the code's
+    current ones. Read from one cohort header (``visit_rules``: the visit's
+    end and the pinned run of analysis-only intervals) and one fit header
+    (its settings: the active analysis exclusions and the cap on the time
+    since arrival), not from every fit.
+
+    The stored visit end against ``session_cache.VISIT_END``; the stored
+    analysis-only intervals run against
+    ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``; the stored active exclusions
+    against the plan's setting resolved now (``analysis_exclusions.active_reasons``:
+    for the default, the default set of the code now); the stored cap against
+    ``analysis.constants.VISIT_TIME_CAP_S`` (a run made with another cap, a
+    sensitivity run, reads stale here: it is not the run the paper reports).
+    A run whose store predates these records (no cohort or fit header, a
+    header of another format, or one without the field) is stale, to be
+    refitted, as a fit without a provenance record is
+    (``reported.behavior.inputs.fit_staleness``).
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run's folder.
+    plan : mapping
+        The run's ``run.json``.
+    """
+    run_dir = Path(run_dir)
+    name = run_dir.name
+    cohorts = sorted((run_dir / "cohorts").glob(f"*{COHORT_HEADER}"))
+    fits = sorted((run_dir / "fits").glob(f"*{FIT_HEADER}"))
+    if not cohorts or not fits:
+        return (
+            f"the series run {name!r} stores no cohort or fit header (written "
+            f"before the store recorded the visit rules); {_REFIT}"
+        )
+    try:
+        cohort = series_io.read_stored_header(
+            cohorts[0], series_io.COHORT_FORMAT, "cohort"
+        )
+        fit = series_io.fit_header(fits[0])
+        rules = series_io.check_visit_rules(cohort, cohorts[0])
+        settings = fit["settings"]
+        stored_set, stored_cap = (
+            settings["analysis_exclusions"],
+            settings["visit_time_cap_s"],
+        )
+    except (KeyError, TypeError, ValueError) as error:
+        return (
+            f"the series run {name!r} has a store from before its visit rules "
+            f"were recorded ({error}); {_REFIT}"
+        )
+    notes = []
+    if rules["visit_end"] != session_cache.VISIT_END:
+        notes.append(
+            f"the series run {name!r} was fitted with the visit ending at "
+            f"{rules['visit_end']}; the setting is {session_cache.VISIT_END} "
+            "(session_cache.VISIT_END)"
+        )
+    pinned = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
+    if rules["analysis_exclusions_run"] != pinned:
+        notes.append(
+            f"the series run {name!r} was fitted with the analysis-only intervals "
+            f"run {rules['analysis_exclusions_run']}; the pin is {pinned} "
+            "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)"
+        )
+    current = list(
+        analysis_exclusions.active_reasons(
+            plan.get("settings", {}).get("analysis_exclusions")
+        )
+    )
+    if stored_set is None or list(stored_set) != current:
+        notes.append(
+            f"the series run {name!r} was fitted with the analysis exclusions "
+            f"{stored_set}; the setting gives {current} now"
+        )
+    if stored_cap != VISIT_TIME_CAP_S:
+        notes.append(
+            f"the series run {name!r} was fitted with the cap {stored_cap} s on the "
+            f"time since arrival; the cap is {VISIT_TIME_CAP_S} s "
+            "(analysis.constants.VISIT_TIME_CAP_S)"
+        )
+    return f"{'; '.join(notes)}; {_REFIT}" if notes else None
