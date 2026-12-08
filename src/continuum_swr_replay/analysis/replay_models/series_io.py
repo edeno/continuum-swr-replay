@@ -235,14 +235,19 @@ def models_digest(name: str, models: Mapping) -> str:
 # --- JSON -------------------------------------------------------------------------
 
 
-def _encoded(value: Any) -> Any:
+def _encoded(value: Any, path: str = "") -> Any:
     """``value`` with each float that is not finite as its string of
-    :data:`NON_FINITE` and each numpy scalar as its Python value.
+    :data:`NON_FINITE` and each numpy scalar as its Python value; ``path``
+    names where ``value`` sits in the whole (``['fits'][0]``).
 
     Raises
     ------
     ValueError
         If a string of the value is one of :data:`NON_FINITE`'s.
+    TypeError
+        If a dict of the value has a key that is not a str: ``json.dumps``
+        would write an int, bool or None key as a string that reads back as
+        another key, and refuse a numpy key without saying where.
     """
     if isinstance(value, np.generic):
         value = value.item()
@@ -258,9 +263,15 @@ def _encoded(value: Any) -> Any:
             )
         return value
     if isinstance(value, Mapping):
-        return {key: _encoded(item) for key, item in value.items()}
+        for key in value:
+            if not isinstance(key, str):
+                raise TypeError(
+                    f"a stored dict at {path or 'the top'} has the key {key!r} of "
+                    f"type {type(key).__name__}; a stored key must be a str"
+                )
+        return {key: _encoded(item, f"{path}[{key!r}]") for key, item in value.items()}
     if isinstance(value, list | tuple):
-        return [_encoded(item) for item in value]
+        return [_encoded(item, f"{path}[{i}]") for i, item in enumerate(value)]
     return value
 
 
@@ -303,7 +314,8 @@ def dumps_standard_json(value: Any, **kw: Any) -> str:
     ValueError
         If a string in ``value`` is one of :data:`NON_FINITE`'s.
     TypeError
-        If ``value`` holds another type (an array, a path, a class).
+        If ``value`` holds another type (an array, a path, a class), or a
+        dict key that is not a str (named, with the path to it).
     """
     return json.dumps(_encoded(value), default=_refused, allow_nan=False, **kw)
 
