@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.immobility import is_running
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
@@ -504,6 +505,26 @@ def test_theta_phase_modulation_of_phase_locked_spikes():
     assert (out["n_running_bins"] == running.sum()).all()
 
 
+def test_running_is_the_shared_rule_and_a_bin_with_no_speed_is_not_running():
+    """Running is ``immobility.is_running``: a finite speed above 4 cm/s. A
+    speed exactly at 4 cm/s is still, and a bin whose speed is missing is
+    neither running nor still (before the rule, both were running bins)."""
+    time = np.arange(0, 20, md.STEP)
+    speed = np.full(time.size, 1.0)
+    speed[2000:4000] = 20.0
+    speed[4000:5000] = np.nan
+    speed[5000:5500] = 4.0
+    lfp_time = np.arange(0, 20, 1 / 1000)
+    theta = pd.Series(np.angle(np.exp(1j * 2 * np.pi * 8.0 * lfp_time)), index=lfp_time)
+    cells = pd.DataFrame(
+        {mr.CELL: [0], "sort_group_id": 0, "unit_id": [0], "n_spikes_day": 0}
+    )
+    out = pr.theta_phase_modulation(
+        cells, [time[::7]], (*md.DAY, md.EPOCHS[0]), time, speed, theta
+    )
+    assert out["n_running_bins"].tolist() == [2000]
+
+
 # --- Theta-phase modulation: the fit -----------------------------------------------
 
 _THETA_FS = 500.0
@@ -516,11 +537,12 @@ def theta_time_axis():
 
 
 @pytest.fixture
-def theta_is_immobile(theta_time_axis):
-    """Immobile most of the time, running from 4 s to 5 s."""
+def theta_running(theta_time_axis):
+    """Still most of the time, running from 4 s to 5 s
+    (``immobility.is_running``)."""
     speed = np.ones(len(theta_time_axis)) * 2.0
     speed[2000:2500] = 10.0
-    return pd.Series(speed, index=theta_time_axis) < 4.0
+    return pd.Series(is_running(speed), index=theta_time_axis)
 
 
 @pytest.fixture
@@ -543,18 +565,18 @@ def theta_spike_count(theta_time_axis):
 
 class TestFitThetaModulation:
     def test_returns_a_depth_and_a_phase(
-        self, theta_phase, theta_is_immobile, theta_spike_count
+        self, theta_phase, theta_running, theta_spike_count
     ):
         mod, phase = pr.fit_theta_modulation(
             theta_phase,
-            theta_is_immobile,
+            theta_running,
             theta_spike_count,
         )
         assert mod >= 0
         assert -np.pi <= phase <= np.pi
 
     def test_unmodulated_neuron_has_low_modulation(
-        self, theta_is_immobile, theta_time_axis
+        self, theta_running, theta_time_axis
     ):
         """A neuron with uniform firing should show weak theta modulation."""
         rng = np.random.default_rng(123)
@@ -567,7 +589,7 @@ class TestFitThetaModulation:
 
         mod, phase = pr.fit_theta_modulation(
             theta_phase,
-            theta_is_immobile,
+            theta_running,
             spike_count,
         )
         # A function returning a constant 0 would pass ``mod < 0.5`` on its
@@ -576,7 +598,7 @@ class TestFitThetaModulation:
         assert np.isfinite(phase)
 
     def test_the_regularized_theta_fit_is_statsmodels(
-        self, theta_phase, theta_is_immobile, theta_spike_count
+        self, theta_phase, theta_running, theta_spike_count
     ):
         """``theta_mod`` comes from the elastic net.
 
@@ -588,9 +610,9 @@ class TestFitThetaModulation:
         import statsmodels.api as sm
 
         modulation, preferred_phase = pr.fit_theta_modulation(
-            theta_phase, theta_is_immobile, theta_spike_count
+            theta_phase, theta_running, theta_spike_count
         )
-        joint_mask, design = pr.build_theta_design(theta_phase, theta_is_immobile)
+        joint_mask, design = pr.build_theta_design(theta_phase, theta_running)
         regularized = sm.GLM(
             theta_spike_count[joint_mask], design, family=sm.families.Poisson()
         ).fit_regularized(alpha=1e-20, L1_wt=0.0)

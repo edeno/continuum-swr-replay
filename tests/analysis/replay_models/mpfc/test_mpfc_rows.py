@@ -174,6 +174,19 @@ def test_a_still_sample_outside_every_stop_is_not_a_row():
     assert left_out["rows_not_immobile"] == 0
 
 
+def test_stillness_is_the_shared_rule_and_a_sample_without_speed_is_not_still():
+    """The counts read ``immobility.is_still``: a speed at 4 cm/s is still,
+    and a sample without a finite speed is not still (nor running)."""
+    time, speed, _ = _axis()
+    speed[time == 1.0] = np.nan  # a row: not still
+    speed[time == 3.0] = 4.0  # a row: still, at the threshold
+    speed[time == 4.0] = np.nan  # in a visit, in no stop: not still
+    rows, left_out = _rows(speed=speed)
+    assert rows["bin_start_s"].tolist() == [1.0, 3.0, 3.5]
+    assert left_out["rows_not_immobile"] == 2
+    assert left_out["in_visit_immobile_outside_stop"] == 0
+
+
 def test_the_kernel_half_width_is_a_parameter():
     rows, left_out = _rows(half_width_s=0.1)
     # 1.5 is in the stop's piece [1.0, 1.7] and 0.1 s from excluded time

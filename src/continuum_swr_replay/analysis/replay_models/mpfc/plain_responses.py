@@ -90,6 +90,7 @@ from patsy import dmatrix
 from scipy import sparse
 from scipy.stats import norm
 
+from continuum_swr_replay.analysis.event_definition.immobility import is_running
 from continuum_swr_replay.intervals import (
     get_spikecount_per_time_bin,
     interval_mask,
@@ -753,7 +754,7 @@ THETA_FORMULA = "1 + np.cos(theta_phase) + np.sin(theta_phase)"
 
 def build_theta_design(
     theta_phase: pd.Series,
-    is_immobile: pd.Series,
+    running: pd.Series,
     sampling_frequency: float = SAMPLING_FREQUENCY,
 ) -> tuple[NDArray, NDArray]:
     """The running-bin mask and theta design the theta fit reads.
@@ -765,8 +766,10 @@ def build_theta_design(
     ----------
     theta_phase : pd.Series, shape (n_lfp_samples,)
         Theta phase timeseries (radians), on its own clock.
-    is_immobile : pd.Series, shape (n_time,)
-        Boolean series indicating immobility at each time bin.
+    running : pd.Series, shape (n_time,)
+        Whether the animal runs in each time bin
+        (``immobility.is_running``: a finite speed above the threshold; a bin
+        with no speed is neither running nor still).
     sampling_frequency : float
         Sampling frequency in Hz, used to set the reindex tolerance.
 
@@ -779,12 +782,12 @@ def build_theta_design(
     """
     reindexed_theta = reindex_by(
         theta_phase,
-        is_immobile.index,
+        running.index,
         tolerance=1.0 / sampling_frequency,
     )
     # Joint mask: running AND theta phase available
     valid = reindexed_theta.notna().to_numpy().ravel()
-    joint_mask = (~is_immobile).to_numpy() & valid
+    joint_mask = running.to_numpy(dtype=bool) & valid
 
     design_matrix = dmatrix(
         THETA_FORMULA,
@@ -796,7 +799,7 @@ def build_theta_design(
 
 def fit_theta_modulation(
     theta_phase: pd.Series,
-    is_immobile: pd.Series,
+    running: pd.Series,
     neuron_spike_count: NDArray,
     sampling_frequency: float = SAMPLING_FREQUENCY,
     *,
@@ -814,11 +817,11 @@ def fit_theta_modulation(
     ----------
     theta_phase : pd.Series, shape (n_lfp_samples,)
         Theta phase timeseries (radians). May have different sampling
-        rate from ``is_immobile``; reindexed internally.
-    is_immobile : pd.Series, shape (n_time,)
-        Boolean series indicating immobility at each time bin.
+        rate from ``running``; reindexed internally.
+    running : pd.Series, shape (n_time,)
+        Whether the animal runs in each time bin (:func:`build_theta_design`).
     neuron_spike_count : NDArray, shape (n_time,)
-        Binned spike counts aligned to ``is_immobile.index``.
+        Binned spike counts aligned to ``running.index``.
     sampling_frequency : float
         Sampling frequency in Hz, used to set reindex tolerance.
     design : tuple, optional
@@ -836,7 +839,7 @@ def fit_theta_modulation(
     """
     if design is None:
         design = build_theta_design(
-            theta_phase, is_immobile, sampling_frequency=sampling_frequency
+            theta_phase, running, sampling_frequency=sampling_frequency
         )
     joint_mask, design_matrix = design
 
@@ -873,7 +876,8 @@ def theta_phase_modulation(
     binned on the epoch's time axis
     (``intervals.get_spikecount_per_time_bin``), a Poisson GLM of the counts
     on ``1 + cos(phase) + sin(phase)`` over the running bins with a theta
-    phase (``head_speed`` not below the immobility threshold; the phase
+    phase (``immobility.is_running`` of ``head_speed``: finite and above the
+    threshold; a bin with no speed is neither running nor still; the phase
     reindexed onto the time axis within one sample), its modulation the
     length of the cos and sin coefficients and its preferred phase their
     angle. The theta phase is set to NaN inside
@@ -896,7 +900,7 @@ def theta_phase_modulation(
     excluded_intervals : pd.DataFrame, optional
         ``start_time``, ``end_time`` (s, closed).
     immobility_threshold : float
-        cm/s.
+        cm/s (``immobility.is_running``'s threshold).
 
     Returns
     -------
@@ -916,13 +920,9 @@ def theta_phase_modulation(
         phase.loc[
             interval_mask(phase.index.to_numpy(dtype=float), excluded_intervals)
         ] = np.nan
-    is_immobile = pd.Series(
-        np.asarray(head_speed, dtype=float) < immobility_threshold, index=time
-    )
+    running = pd.Series(is_running(head_speed, immobility_threshold), index=time)
     sampling_frequency = 1.0 / float(np.median(np.diff(time)))
-    design = build_theta_design(
-        phase, is_immobile, sampling_frequency=sampling_frequency
-    )
+    design = build_theta_design(phase, running, sampling_frequency=sampling_frequency)
     mask = design[0]
     out = []
     for c, spikes in zip(cells.itertuples(index=False), spike_times, strict=True):
@@ -932,7 +932,7 @@ def theta_phase_modulation(
         why = sf.no_value(sf.VALUE_NOT_FINITE, "no spike in the running bins")
         if n_spikes:
             mod, preferred = fit_theta_modulation(
-                phase, is_immobile, counts, sampling_frequency, design=design
+                phase, running, counts, sampling_frequency, design=design
             )
             why = ""
         out.append(

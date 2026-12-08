@@ -24,9 +24,9 @@ bin is ``[time[i], time[i + 1])``, the last one a step long) that is
   the rate design's own in-visit bins of the epoch with no event counted
   (``visit_cohort.cohort_rows`` with no events, which the caller builds for the
   visit table too); a 2 ms bin whose left edge lies in one of them is in
-  the stop time. Head speed is not read again for a row: a sample still
-  below the threshold outside every stop is not a row, and a sample of a stop
-  above it is one (both counted);
+  the stop time. Head speed is not read again for a row: a still sample
+  (``immobility.is_still``) outside every stop is not a row, and a sample of
+  a stop that is not still is one (both counted);
 - outside the reach of excluded time: no bin whose kernel window, its LEFT
   EDGE plus or minus ``half_width_s``, touches excluded time (the
   analyzed-time rule's intervals, closed). The reach is measured from the
@@ -108,6 +108,7 @@ from continuum_swr_replay.analysis.event_definition.eligibility import (
     EXCLUDED_TIME_REASONS,
     DropReason,
 )
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
@@ -475,7 +476,9 @@ def epoch_rows(
     half_width_s : float
         The kernel's half-width (s), from the bin's left edge.
     immobility_threshold : float
-        Speed (cm/s) below which a sample is still; for the counts only.
+        Speed (cm/s) at or below which a sample is still
+        (``immobility.is_still``; a sample without a finite speed is not
+        still); for the counts only.
 
     Returns
     -------
@@ -486,9 +489,9 @@ def epoch_rows(
         ``series_form.outcome_columns`` and ``visit_covariates.VISIT_COLUMNS``.
     left_out : dict
         ``n_bins``, ``n_rows``, each of :data:`LEFT_OUT_REASONS` (bins),
-        ``rows_not_immobile`` (rows whose sample is not below the speed
-        threshold), ``in_visit_immobile_outside_stop`` (in-visit samples below
-        it outside every stop, not rows), and
+        ``rows_not_immobile`` (rows whose sample is not still,
+        ``immobility.is_still``), ``in_visit_immobile_outside_stop`` (in-visit
+        still samples outside every stop, not rows), and
         ``rows_without_visit_covariates`` and
         ``visits_without_visit_covariates`` (kept rows, and their visits, with
         no row in ``visits``).
@@ -518,7 +521,7 @@ def epoch_rows(
     before = ~inside & (time < first)
     after = ~inside & ~before & (time >= last)
     between = ~inside & ~before & ~after
-    immobile = speed < immobility_threshold
+    immobile = is_still(speed, immobility_threshold)
     # the stops' in-visit time: the rate design's in-visit bins, contiguous
     # within each piece of analyzed time
     pieces = select_visit_context(visit_bins).sort_values("bin_start_s", kind="stable")
