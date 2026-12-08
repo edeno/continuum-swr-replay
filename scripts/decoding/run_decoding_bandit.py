@@ -19,6 +19,11 @@ python run_decoding_bandit.py --animal chimi --overwrite
 # Write to (and resume from) a staging folder instead of Processed-Data
 python run_decoding_bandit.py --animal chimi --save_dir Processed-Data/_staging_redecode_20261003
 
+# Remake the analyzed epochs' frames from the stored decodes on CPU (no cluster,
+# no GPU) into a folder, then check them against the stored frames
+python run_decoding_bandit.py --remake-frames <out> --jobs 8
+python run_decoding_bandit.py --check <out> --jobs 8
+
 Output Files
 ------------
 Saved to ``--save_dir`` (default ``paths.processed_data_dir()``):
@@ -46,6 +51,12 @@ the mask and every inventory event out of encoding (``hpc_decode_masks``),
 fits on spike waveform features, refuses a resume decoded under other masks
 (``require_saved_decode_masks``) and writes the source's ``SWR_event`` into
 ``data_over_time`` (``with_swr_source``).
+
+The frame remake (``--remake-frames``, :func:`remake_frames`) makes each
+analyzed epoch's ``data_over_time`` again from its stored decode, as a resume
+would, but into another folder, in spawned CPU processes, with a manifest; and
+``--check`` (:func:`check_frames`) shows that the new frames differ from the
+stored ones only in what the event rules make (``docs/reproduce.md``).
 """
 
 from __future__ import annotations
