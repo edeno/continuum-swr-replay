@@ -21,10 +21,10 @@ from continuum_swr_replay.analysis.behavior.covariates.context import (
 from continuum_swr_replay.analysis.behavior.covariates.history import (
     prepare_port_experiences,
 )
-from continuum_swr_replay.analysis.detection.artifacts.analysis_only_run import (
+from continuum_swr_replay.analysis.event_definition import visit_rules as vr
+from continuum_swr_replay.analysis.event_definition.visit_rule_inputs import (
     EpochPosition,
 )
-from continuum_swr_replay.analysis.event_definition import visit_rules as vr
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
 from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
     entry_visit_ends,

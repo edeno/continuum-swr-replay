@@ -45,6 +45,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -92,10 +93,8 @@ __all__ = [
     "intervals_run_staleness",
     "make_intervals",
     "read_epoch_intervals",
-    "sample_carries_active",
     "stamp_exclusions_run",
     "stored_intervals",
-    "window_carries_active",
     "table_exclusions_run",
     "table_exclusions_run_staleness",
     "validate_intervals",
@@ -249,35 +248,6 @@ def carries_active(
     return out
 
 
-def window_carries_active(
-    starts: NDArray[np.float64],
-    ends: NDArray[np.float64],
-    exclusions: pd.DataFrame,
-    active: Sequence[str] | None = None,
-) -> NDArray[np.bool_]:
-    """True for each window ``[start, end]`` that shares any time with an active
-    reason's widened interval (both closed): :func:`carries_active` of
-    :func:`exclusion_labels`, without making the labels."""
-    chosen = active_reasons(active)
-    rows = exclusions.loc[exclusions["reason"].isin(chosen), ["start_time", "end_time"]]
-    starts = np.asarray(starts, dtype=np.float64)
-    ends = np.asarray(ends, dtype=np.float64)
-    if not len(rows) or not starts.size:
-        return np.zeros(starts.shape, dtype=bool)
-    hit: NDArray[np.bool_] = overlaps_intervals(starts, ends, rows)
-    return hit
-
-
-def sample_carries_active(
-    times: NDArray[np.float64],
-    exclusions: pd.DataFrame,
-    active: Sequence[str] | None = None,
-) -> NDArray[np.bool_]:
-    """True for each time inside an active reason's widened interval (closed):
-    the per-sample form of :func:`window_carries_active`."""
-    return window_carries_active(times, times, exclusions, active)
-
-
 @dataclass(frozen=True)
 class ActiveExclusions:
     """One epoch's widened intervals and the reasons that are active: what a
@@ -291,16 +261,32 @@ class ActiveExclusions:
     active: tuple[str, ...]
     """The active reasons (:func:`active_reasons`)."""
 
+    @cached_property
+    def _active_intervals(self) -> pd.DataFrame:
+        """``start_time``, ``end_time`` of the active reasons' intervals,
+        filtered once (the reasons checked by :func:`active_reasons`)."""
+        chosen = active_reasons(self.active)
+        return self.intervals.loc[
+            self.intervals["reason"].isin(chosen), ["start_time", "end_time"]
+        ]
+
     def mask(self, times: NDArray[np.float64]) -> NDArray[np.bool_]:
         """True for each time inside an active reason's interval (closed)."""
-        return sample_carries_active(times, self.intervals, self.active)
+        return self.window_mask(times, times)
 
     def window_mask(
         self, starts: NDArray[np.float64], ends: NDArray[np.float64]
     ) -> NDArray[np.bool_]:
-        """True for each window that touches an active reason's interval
-        (:func:`window_carries_active`)."""
-        return window_carries_active(starts, ends, self.intervals, self.active)
+        """True for each window ``[start, end]`` that shares any time with an
+        active reason's widened interval (both closed): :func:`carries_active`
+        of :func:`exclusion_labels`, without making the labels."""
+        rows = self._active_intervals
+        starts = np.asarray(starts, dtype=np.float64)
+        ends = np.asarray(ends, dtype=np.float64)
+        if not len(rows) or not starts.size:
+            return np.zeros(starts.shape, dtype=bool)
+        hit: NDArray[np.bool_] = overlaps_intervals(starts, ends, rows)
+        return hit
 
 
 NO_EXCLUSIONS = ActiveExclusions(
@@ -502,8 +488,42 @@ def epoch_exclusions(epoch_id: str) -> pd.DataFrame:
     ------
     AnalysisOnlyRunError
         If a run is pinned but cannot serve the epoch.
+
+    Notes
+    -----
+    Each epoch's table is read once and kept (a copy is returned) while the
+    run's manifest and the epoch's file are unchanged (their modification time,
+    size and inode): another pin, another data root or a rewritten file is read
+    afresh.
     """
-    return widened(stored_intervals(analysis_only_run_dir(), epoch_id))
+    run_dir = analysis_only_run_dir()
+    if run_dir is None:
+        return widened(stored_intervals(None, epoch_id))
+    try:
+        stamps = (
+            _file_stamp(run_dir / "manifest.json"),
+            _file_stamp(intervals_path(run_dir, epoch_id)),
+        )
+    except OSError:  # the read names what is missing
+        return widened(stored_intervals(run_dir, epoch_id))
+    return _read_epoch_exclusions(str(run_dir), epoch_id, stamps).copy()
+
+
+def _file_stamp(path: Path) -> tuple[int, int, int]:
+    """A file's modification time (ns), size and inode: what changes when it is
+    written again."""
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
+@lru_cache(maxsize=1024)
+def _read_epoch_exclusions(
+    run_dir: str, epoch_id: str, stamps: tuple[tuple[int, int, int], ...]
+) -> pd.DataFrame:
+    """:func:`epoch_exclusions` of one run folder and epoch, kept by
+    :func:`functools.lru_cache` for the files' `stamps` (not read here: they
+    make a rewritten file a new key)."""
+    return widened(stored_intervals(Path(run_dir), epoch_id))
 
 
 def with_exclusion_labels(

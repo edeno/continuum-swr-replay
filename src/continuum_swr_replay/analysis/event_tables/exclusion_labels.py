@@ -10,7 +10,7 @@ rows carry their event's label. No row is dropped: the selection
 With no run pinned (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` None) the
 builders write no label column, so a table built then is the table built
 without this module; with a run pinned they write it, and the contract
-(:func:`require_exclusion_labels`) requires it.
+(``analysis_exclusions.require_labels_when_pinned``) requires it.
 """
 
 from __future__ import annotations
@@ -25,10 +25,8 @@ from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 
 __all__ = [
-    "LABEL_COLUMN",
     "attach_exclusion_labels",
     "exclusion_label_columns",
-    "require_exclusion_labels",
 ]
 
 
@@ -73,9 +71,3 @@ def attach_exclusion_labels(
     return analysis_exclusions.with_exclusion_labels(
         table, start_column, end_column, exclusions, epochs
     )
-
-
-def require_exclusion_labels(frame: pd.DataFrame, table_name: str) -> None:
-    """The table's labels, checked (``analysis_exclusions.require_labels_when_pinned``):
-    required while a run is pinned, and every label one the rule writes."""
-    analysis_exclusions.require_labels_when_pinned(frame, table_name)

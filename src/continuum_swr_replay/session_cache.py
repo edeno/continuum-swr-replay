@@ -278,10 +278,8 @@ median position and the port point (cm), the distance (cm) and angle (degrees)
 rule 1 reads, whether its position is filled in, its samples, and the rule's
 calls (``visit_rules.classify_poke_bouts``)."""
 
-ClassifyBouts = Callable[
-    [dict, pd.DataFrame, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]
-]
-"""What turns a fetched session's trials, port experiences and track graph into
+ClassifyBouts = Callable[[dict, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]]
+"""What turns a fetched session's port experiences and track graph into
 its port experiences with both visit ends and its classified poke bouts
 (``analysis.event_tables.visit_end_rule.classify_session_bouts``)."""
 
@@ -376,6 +374,44 @@ def _cache_entry_problem(cached: dict) -> str | None:
     return _poke_bouts_problem(experiences, cached.get("poke_bouts"))
 
 
+def bout_visit_ends(
+    visit: np.ndarray, end_time: np.ndarray, is_ignored: np.ndarray
+) -> pd.DataFrame:
+    """Each visit's two ends from its classified poke bouts: the end of its
+    last bout (``final_poke_out_time``, its final beam break), the end of its
+    last bout that the turned-around rule keeps (``last_nose_poke_out_time``;
+    NaN for a visit that keeps none) and its ignored bouts
+    (``n_ignored_bouts``).
+
+    Parameters
+    ----------
+    visit, end_time, is_ignored : np.ndarray, shape (n_bouts,)
+        Each bout's visit, end (s) and whether rule 1 ignores it.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per visit, indexed by ``visit`` in ascending order.
+    """
+    ends = np.asarray(end_time, dtype=float)
+    ignored = np.asarray(is_ignored, dtype=bool)
+    grouped = pd.DataFrame(
+        {
+            "visit": np.asarray(visit, dtype=np.int64),
+            "end": ends,
+            "kept_end": np.where(ignored, np.nan, ends),
+            "ignored": ignored.astype(np.int64),
+        }
+    ).groupby("visit", sort=True)
+    return pd.DataFrame(
+        {
+            "final_poke_out_time": grouped["end"].max(),
+            "last_nose_poke_out_time": grouped["kept_end"].max(),
+            "n_ignored_bouts": grouped["ignored"].sum().astype(np.int64),
+        }
+    )
+
+
 def _poke_bouts_problem(
     experiences: pd.DataFrame, bouts: pd.DataFrame | None
 ) -> str | None:
@@ -395,23 +431,17 @@ def _poke_bouts_problem(
     ids = experiences["experience_id"].to_numpy(dtype=np.int64)
     if not np.array_equal(np.unique(visit), np.sort(ids)):
         return "has poke bouts of other visits than its port experiences"
-    ends = bouts["end_time"].to_numpy(dtype=float)
-    ignored = bouts["is_ignored"].to_numpy(dtype=bool)
-    grouped = pd.DataFrame(
-        {
-            "visit": visit,
-            "start": bouts["start_time"].to_numpy(dtype=float),
-            "end": ends,
-            "kept_end": np.where(ignored, np.nan, ends),
-            "ignored": ignored.astype(np.int64),
-        }
-    ).groupby("visit")
+    ends = bout_visit_ends(
+        visit,
+        bouts["end_time"].to_numpy(dtype=float),
+        bouts["is_ignored"].to_numpy(dtype=bool),
+    )
     by_visit = experiences.set_index("experience_id")
     checks = {
-        "first_poke_in_time": grouped["start"].min(),
-        "final_poke_out_time": grouped["end"].max(),
-        "last_nose_poke_out_time": grouped["kept_end"].max(),
-        "n_ignored_bouts": grouped["ignored"].sum(),
+        "first_poke_in_time": pd.Series(bouts["start_time"].to_numpy(dtype=float))
+        .groupby(visit)
+        .min(),
+        **{column: ends[column] for column in ends.columns},
     }
     for column, value in checks.items():
         stored = by_visit.loc[value.index, column].to_numpy(dtype=float)
@@ -494,7 +524,7 @@ def load_behavioral_context(
     if trials is not None and port_experiences is not None and track_graph is not None:
         validate_port_experience_pump_audit(port_experiences)
         port_experiences, poke_bouts = classify_bouts(
-            session, trials, port_experiences, track_graph
+            session, port_experiences, track_graph
         )
         problem = _poke_bouts_problem(port_experiences, poke_bouts)
         if problem is not None:
@@ -550,7 +580,7 @@ def cached_port_experiences(
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    return _checked_cache_entry(epoch_id, cache_dir)["port_experiences"]
+    return cached_entry(epoch_id, cache_dir=cache_dir)["port_experiences"]
 
 
 def cached_poke_bouts(epoch_id: str, *, cache_dir: Path | None = None) -> pd.DataFrame:
@@ -566,13 +596,15 @@ def cached_poke_bouts(epoch_id: str, *, cache_dir: Path | None = None) -> pd.Dat
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    bouts: pd.DataFrame = _checked_cache_entry(epoch_id, cache_dir)["poke_bouts"]
+    bouts: pd.DataFrame = cached_entry(epoch_id, cache_dir=cache_dir)["poke_bouts"]
     return bouts
 
 
-def cached_track_graph(epoch_id: str, *, cache_dir: Path | None = None) -> Any:
-    """An epoch's track graph (a ``networkx.Graph``), read from the session
-    cache only, as :func:`cached_port_experiences` reads its visits.
+def cached_entry(epoch_id: str, *, cache_dir: Path | None = None) -> dict:
+    """An epoch's whole session cache entry (its ``port_experiences``,
+    ``poke_bouts``, ``track_graph``, ...), read once from the cache only and
+    checked as :func:`cached_port_experiences` checks it: for a reader that
+    needs several of its parts.
 
     Raises
     ------
@@ -581,11 +613,6 @@ def cached_track_graph(epoch_id: str, *, cache_dir: Path | None = None) -> Any:
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    return _checked_cache_entry(epoch_id, cache_dir)["track_graph"]
-
-
-def _checked_cache_entry(epoch_id: str, cache_dir: Path | None) -> dict:
-    """The epoch's cache entry, checked; never fetched or written."""
     cache_path = behavioral_context_cache_path(
         {"session_id": epoch_id}, cache_dir=cache_dir
     )

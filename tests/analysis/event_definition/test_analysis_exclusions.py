@@ -165,6 +165,40 @@ def test_the_pinned_run_is_read_widened_and_none_pinned_is_empty(tmp_path, monke
     assert ax.analysis_only_run_dir().name == ANALYSIS_ONLY_RUN_ID
 
 
+def test_an_epochs_intervals_are_read_once_until_a_file_or_the_pin_changes(
+    tmp_path, monkeypatch
+):
+    """A second read of the same run's epoch opens no file; a rewritten run, or
+    another pinned run, is read afresh; the caller gets its own copy."""
+    reads = []
+    real_read = pd.read_parquet
+
+    def counted(path, *args, **kwargs):
+        reads.append(path)
+        return real_read(path, *args, **kwargs)
+
+    monkeypatch.setattr(pd, "read_parquet", counted)
+    first = write_analysis_only_run(tmp_path, {EPOCH: [(5.0, 6.0, "camera_gap")]})
+    use_analysis_only_run(monkeypatch, first)
+    once = ax.epoch_exclusions(EPOCH)
+    assert len(reads) == 1
+    once.loc[0, "start_time"] = -1.0  # the caller's copy
+    again = ax.epoch_exclusions(EPOCH)
+    assert len(reads) == 1
+    assert again["start_time"].tolist() == [5.0]
+
+    write_analysis_only_run(tmp_path, {EPOCH: [(7.0, 8.0, "camera_gap")]})
+    assert ax.epoch_exclusions(EPOCH)["start_time"].tolist() == [7.0]
+    assert len(reads) == 2
+
+    other = write_analysis_only_run(
+        tmp_path, {EPOCH: [(9.0, 10.0, "camera_gap")]}, run_id="run_other"
+    )
+    use_analysis_only_run(monkeypatch, other)
+    assert ax.epoch_exclusions(EPOCH)["start_time"].tolist() == [9.0]
+    assert len(reads) == 3
+
+
 # ---------------------------------------------------------------- the run
 
 

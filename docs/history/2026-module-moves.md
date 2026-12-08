@@ -2611,3 +2611,17 @@ Branch `rebuild-fix-a`.
 |---|---|
 | `analysis/detection/artifacts/noise_rules.py` (removed: moved) | `analysis/event_definition/noise_rules.py` |
 | `analysis/detection/artifacts/analysis_only_run.py`: `run_settings`, `TRACKING_MARGIN_S` | `analysis/event_definition/analysis_exclusions.py`: `intervals_run_settings`, `TRACKING_MARGIN_S` |
+
+
+## The simplify pass on the events side, 2026-12-08
+
+Code-quality moves with no change of output. Paths are under `src/continuum_swr_replay/`.
+Branch `rebuild-simplify-e`.
+
+| Old | New |
+|---|---|
+| `analysis/event_definition/noise_rules.py`: `window_blocks` (and the block finder written again in `analysis/detection/artifacts/detect.py:s_cores`) | `intervals.py`: `window_blocks` (`core_run` and `gap` now required), called by rule S and rule N2 |
+| `analysis/event_definition/cohort_selection.py`: `table_visit_end_staleness(path)`, `table_exclusions_run_staleness(path)`; `analysis/replay_models/series_runner.py`: `TABLE_STALENESS` | `cohort_selection.table_staleness(path)` (both notes, in that order); `cohort_selection.stamp_table_rules(frame, visit_end, exclusions_run)` stamps both |
+| `analysis/event_tables/table_runner.py`: `shards_visit_end`, `shards_exclusions_run` | `table_runner.shards_stamp(shards, read, what)`; `table_runner.shards_rules(shards)` gives both |
+| `analysis/detection/artifacts/analysis_only_run.py`: `present_visits`, `setting_visits`, `read_epoch_position`, `read_lost_stretches`, `tracking_frames`, `EpochPosition`, `DIO_MARGIN_S`, `POSITION_COLUMNS` | `analysis/event_definition/visit_rule_inputs.py` (the table builders no longer import the detection package); `setting_visits(port_experiences, poke_bouts, visit_end)` takes the entry's frames, and `read_epoch_position` requires `track_graph` |
+| `session_cache.py`: `cached_track_graph` (removed: no caller left); `_checked_cache_entry` | `session_cache.cached_entry` (the run of analysis-only intervals reads an epoch's entry once) |

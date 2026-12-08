@@ -169,7 +169,7 @@ def window_in_analyzed_visit_time(
     visit and no later than the cap after that visit's first poke-in (a window
     belongs to the time when it starts), and no time of the whole window
     ``[start, end]`` touches an active analysis exclusion (closed, the tables'
-    labeling rule, ``analysis_exclusions.window_carries_active``). The one
+    labeling rule, ``analysis_exclusions.ActiveExclusions.window_mask``). The one
     selection of a window that is not a table's row: an event read from
     another table, a No-Spike period, a quiet window.
 

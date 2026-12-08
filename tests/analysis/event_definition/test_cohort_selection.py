@@ -161,14 +161,15 @@ def test_a_table_built_with_the_other_visit_end_reads_stale(tmp_path, monkeypatc
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         analyzed_subset,
-        table_visit_end_staleness,
+        table_staleness,
     )
 
     present = _table(tmp_path / "present.parquet")
     nose = _table(tmp_path / "nose.parquet", "last_nose_poke")
     assert session_cache.VISIT_END == "last_nose_poke"
-    assert table_visit_end_staleness(nose) is None
-    assert table_visit_end_staleness(present).endswith(
+    assert table_staleness(nose) == []
+    (note,) = table_staleness(present)
+    assert note.endswith(
         "present.parquet was built with the visit ending at the final beam break "
         "(no stamp: built before 2026-12-07); the setting is the last nose poke "
         "(session_cache.VISIT_END); rebuild the tables before citing"
@@ -180,13 +181,15 @@ def test_a_table_built_with_the_other_visit_end_reads_stale(tmp_path, monkeypatc
     assert (
         output_staleness(folder, event_table_sha256=CURRENT, event_table=nose) is None
     )
-    assert output_staleness(
-        folder, event_table_sha256=CURRENT, event_table=present
-    ) == table_visit_end_staleness(present)
+    assert (
+        output_staleness(folder, event_table_sha256=CURRENT, event_table=present)
+        == table_staleness(present)[0]
+    )
 
     monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
-    assert table_visit_end_staleness(present) is None
-    assert table_visit_end_staleness(nose).endswith(
+    assert table_staleness(present) == []
+    (note,) = table_staleness(nose)
+    assert note.endswith(
         "nose.parquet was built with the visit ending at the last nose poke; the "
         "setting is the final beam break (session_cache.VISIT_END); rebuild the "
         "tables before citing"
@@ -199,10 +202,10 @@ def test_shards_built_with_different_visit_ends_are_refused():
 
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_tables.table_runner import (
-        shards_visit_end,
+        shards_rules,
     )
 
     nose = session_cache.stamp_visit_end(pd.DataFrame(), "last_nose_poke")
-    assert shards_visit_end([{"stop_table": nose}]) == "last_nose_poke"
+    assert shards_rules([{"stop_table": nose}])[0] == "last_nose_poke"
     with pytest.raises(ValueError, match="different visit ends"):
-        shards_visit_end([{"stop_table": nose}, {"stop_table": pd.DataFrame()}])
+        shards_rules([{"stop_table": nose}, {"stop_table": pd.DataFrame()}])

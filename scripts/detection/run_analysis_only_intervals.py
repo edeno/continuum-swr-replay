@@ -28,7 +28,6 @@ Usage:
 """
 
 import argparse
-import sys
 from pathlib import Path
 
 from continuum_swr_replay.analysis.detection.artifacts import analysis_only_run
@@ -37,6 +36,7 @@ from continuum_swr_replay.paths import analysis_only_intervals_root, repository_
 from continuum_swr_replay.runs.batch import run_lock
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.io import requested_analyzed
+from continuum_swr_replay.runs.per_epoch_run import exit_if_failed
 from continuum_swr_replay.runs.provenance import (
     produced_by,
     provenance_record,
@@ -85,8 +85,7 @@ def main(argv: list[str] | None = None) -> None:
         manifest = analysis_only_run.build_run(output_dir, jobs, header, args.n_workers)
     failed = analysis_only_run.failed_epochs(manifest)
     print(f"{output_dir}: {len(manifest['epochs']) - len(failed)} epochs ok")
-    if failed:
-        sys.exit(f"{len(failed)} epochs failed: {', '.join(failed)}")
+    exit_if_failed({epoch_id: manifest["epochs"][epoch_id] for epoch_id in failed})
 
 
 if __name__ == "__main__":

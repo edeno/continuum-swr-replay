@@ -2,7 +2,8 @@
 
 Times are seconds. An interval is ``[start, end]``. Two families live here,
 with the array and DataFrame signatures their callers use, beside the overlap
-predicates, the runs of a boolean mask (:func:`contiguous_true_runs`), a time
+predicates, the runs of a boolean mask (:func:`contiguous_true_runs`) and the
+blocks of windows built from them (:func:`window_blocks`), a time
 grid's sample step (:func:`sample_step`), the number of samples a minimum
 duration needs on it (:func:`minimum_run_samples`), the step that is a gap in
 it (:func:`max_step_s`), and spike binning.
@@ -87,6 +88,7 @@ __all__ = [
     "subtract_intervals",
     "total_duration",
     "union",
+    "window_blocks",
 ]
 
 # ---------------------------------------------------------------------------
@@ -669,6 +671,62 @@ def contiguous_true_runs(mask: NDArray) -> NDArray:
     padded = np.concatenate([[False], flat, [False]])
     edges = np.flatnonzero(padded[1:] != padded[:-1])
     return edges.reshape(-1, 2).astype(np.int64)
+
+
+def window_blocks(
+    statistic: NDArray[np.floating],
+    *,
+    core: float,
+    extension: float,
+    core_run: int,
+    gap: int,
+) -> NDArray[np.int64]:
+    """Blocks of windows: a core run, extended, near blocks merged (the
+    artifact detector's rule S, ``detection.artifacts.detect.s_cores``, and the
+    noise rule N2, ``event_definition.noise_rules``).
+
+    1. A core is a run of at least `core_run` windows with
+       ``statistic >= core``.
+    2. A block is the run of windows with ``statistic >= extension`` that holds
+       a core.
+    3. Blocks at most `gap` windows apart merge, the gap windows included.
+
+    Parameters
+    ----------
+    statistic : ndarray, shape (n_windows,)
+        NaN never fires.
+    core, extension : float
+        The core and extension levels (``extension <= core``).
+    core_run : int
+        Windows a core needs.
+    gap : int
+        Blocks with at most this many windows between them merge.
+
+    Returns
+    -------
+    ndarray of int, shape (n_blocks, 2)
+        Half-open ``[first, stop)`` window indices, in order.
+    """
+    values = np.asarray(statistic, dtype=np.float64)
+    with np.errstate(invalid="ignore"):
+        above_core = values >= core
+        above_extension = values >= extension
+    runs = contiguous_true_runs(above_core)
+    cores = runs[(runs[:, 1] - runs[:, 0]) >= core_run]
+    if cores.size == 0:
+        return np.empty((0, 2), dtype=np.int64)
+    in_core = np.zeros(values.size + 1, dtype=np.int64)
+    np.add.at(in_core, cores[:, 0], 1)
+    np.add.at(in_core, cores[:, 1], -1)
+    cores_before = np.r_[0, np.cumsum(np.cumsum(in_core)[:-1] > 0)]
+    extended = contiguous_true_runs(above_extension)
+    holds_core = (cores_before[extended[:, 1]] - cores_before[extended[:, 0]]) > 0
+    blocks = extended[holds_core]
+    starts = np.flatnonzero(np.r_[True, (blocks[1:, 0] - blocks[:-1, 1]) > gap])
+    merged = np.column_stack(
+        [blocks[starts, 0], np.maximum.reduceat(blocks[:, 1], starts)]
+    )
+    return merged.astype(np.int64)
 
 
 def sample_step(time: NDArray) -> float:

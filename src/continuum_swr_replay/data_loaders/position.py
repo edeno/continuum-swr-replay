@@ -165,6 +165,19 @@ def _track_graph_name(nwb_file_name: str, linearized_graph_names: list[str]) -> 
     )
 
 
+def dlc_position_merge_ids(nwb_file_name: str, epoch: int) -> np.ndarray:
+    """The epoch's ``DLCPosV1`` merge ids in Spyglass's ``PositionOutput`` (a
+    fetch only): none for an epoch whose position is the LED pipeline's. Each
+    caller refuses more than one with its own message."""
+    from spyglass.position import PositionOutput
+
+    merge_ids: np.ndarray = (
+        PositionOutput().merge_restrict()
+        & {"nwb_file_name": nwb_file_name, "source": "DLCPosV1", "epoch": epoch}
+    ).fetch("merge_id")
+    return merge_ids
+
+
 def get_position_info(
     nwb_file_name: str, epoch_name: str, pos_name: str
 ) -> PositionInfoDict:
@@ -279,14 +292,7 @@ def get_position_info(
     linear_edge_spacing = track_graph_params["linear_edge_spacing"]
 
     epoch = parse_epoch_name(epoch_name)[0]
-    dlc_merge_ids = (
-        PositionOutput().merge_restrict()
-        & {
-            "nwb_file_name": nwb_file_name,
-            "source": "DLCPosV1",
-            "epoch": epoch,
-        }
-    ).fetch("merge_id")
+    dlc_merge_ids = dlc_position_merge_ids(nwb_file_name, epoch)
     if len(dlc_merge_ids) > 1:
         raise ValueError(
             f"{len(dlc_merge_ids)} DLCPosV1 position entries for {nwb_file_name} "

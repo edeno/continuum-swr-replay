@@ -59,8 +59,14 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.constants import VISIT_WELL_RADIUS_CM
-from continuum_swr_replay.intervals import contiguous_true_runs, sample_step
+from continuum_swr_replay.data_loaders.trials import same_port_runs
+from continuum_swr_replay.intervals import (
+    contiguous_true_runs,
+    interval_mask,
+    sample_step,
+)
 
 __all__ = [
     "CAMERA_GAP_MIN_S",
@@ -71,7 +77,6 @@ __all__ = [
     "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
     "LOST_STRETCH_MIN_DISPLACEMENT_CM",
     "LOST_STRETCH_MIN_DURATION_S",
-    "MASK_REASONS",
     "PORT_POINT_MIN_ANY_BOUTS",
     "PORT_POINT_MIN_REWARDED_BOUTS",
     "TURNED_AROUND_ANGLE_DEG",
@@ -167,17 +172,6 @@ DeepLabCut frame is lost: the
 pipeline's ``DLCSmoothInterpParams`` ``default`` sets it to NaN and fills it in
 (tracking-quality study, 2026-12-04, ``dlc_stretches.py``)."""
 
-MASK_REASONS: tuple[str, ...] = (
-    "excursion",
-    "lost_tracking_at_first_poke",
-    "lost_tracking_moved",
-    "camera_gap",
-    "before_first_poke_in",
-    "after_last_poke_out",
-)
-"""Every masked interval's ``reason``. A lost stretch that passes both tests is
-one row, ``lost_tracking_at_first_poke``, with both tests' numbers."""
-
 _MASK_COLUMNS = [
     "start_s",
     "end_s",
@@ -225,7 +219,7 @@ def visits_from_bouts(bouts: pd.DataFrame) -> pd.DataFrame:
                 "last_bout",
             ]
         )
-    visit = _bout_visit(ports)
+    visit = same_port_runs(ports)
     first = np.flatnonzero(np.r_[True, visit[1:] != visit[:-1]])
     last = np.r_[first[1:] - 1, len(ports) - 1]
     return pd.DataFrame(
@@ -237,11 +231,6 @@ def visits_from_bouts(bouts: pd.DataFrame) -> pd.DataFrame:
             "last_bout": last,
         }
     )
-
-
-def _bout_visit(ports: NDArray[np.int64]) -> NDArray[np.int64]:
-    """The visit of each bout: a new visit starts where the port changes."""
-    return np.r_[0, np.cumsum(ports[1:] != ports[:-1])].astype(np.int64)
 
 
 def _require_ordered_bouts(bouts: pd.DataFrame) -> None:
@@ -452,7 +441,7 @@ def turned_around_bouts(
     """
     _require_ordered_bouts(bouts)
     ports = bouts["port"].to_numpy(dtype=np.int64)
-    visit = _bout_visit(ports) if len(ports) else np.empty(0, dtype=np.int64)
+    visit = same_port_runs(ports) if len(ports) else np.empty(0, dtype=np.int64)
     distance = np.hypot(
         geometry["head_x_median"].to_numpy(dtype=float) - port_xy[ports, 0],
         geometry["head_y_median"].to_numpy(dtype=float) - port_xy[ports, 1],
@@ -598,19 +587,10 @@ def visit_ends(classified: pd.DataFrame) -> pd.DataFrame:
         One row per visit, in visit order: ``final_poke_out_time``,
         ``last_nose_poke_out_time`` (s) and ``n_ignored_bouts``.
     """
-    visit = classified["visit"].to_numpy(dtype=np.int64)
-    ends = classified["end_time"].to_numpy(dtype=float)
-    ignored = classified["is_ignored"].to_numpy(dtype=bool)
-    frame = pd.DataFrame(
-        {"visit": visit, "end": ends, "kept_end": np.where(ignored, np.nan, ends)}
-    ).assign(ignored=ignored.astype(np.int64))
-    grouped = frame.groupby("visit", sort=True)
-    out = pd.DataFrame(
-        {
-            "final_poke_out_time": grouped["end"].max(),
-            "last_nose_poke_out_time": grouped["kept_end"].max(),
-            "n_ignored_bouts": grouped["ignored"].sum().astype(np.int64),
-        }
+    out = session_cache.bout_visit_ends(
+        classified["visit"].to_numpy(dtype=np.int64),
+        classified["end_time"].to_numpy(dtype=float),
+        classified["is_ignored"].to_numpy(dtype=bool),
     ).reset_index(drop=True)
     if out["last_nose_poke_out_time"].isna().any():
         raise ValueError("a visit has no bout that rule 1 keeps")
@@ -660,21 +640,6 @@ def track_distance_from_wells(
             dv = np.hypot(projected_x[on] - pos[v][0], projected_y[on] - pos[v][1])
             out[on, well] = np.minimum(du + to_well[u], dv + to_well[v])
     return out
-
-
-def _beam_on(
-    time: NDArray[np.float64], bouts: pd.DataFrame, port: int
-) -> NDArray[np.bool_]:
-    """True where a bout at ``port`` holds the time (start and end included)."""
-    at_port = bouts[bouts["port"].to_numpy() == port]
-    starts = at_port["start_time"].to_numpy(dtype=float)
-    ends = at_port["end_time"].to_numpy(dtype=float)
-    k = np.searchsorted(starts, time, side="right") - 1
-    return (
-        (k >= 0) & (time <= ends[np.clip(k, 0, None)])
-        if len(starts)
-        else (np.zeros(len(time), dtype=bool))
-    )
 
 
 def excursion_intervals(
@@ -733,7 +698,8 @@ def excursion_intervals(
         raw = distance_from_wells[lo:hi, visit.port]
         unknown = ~np.isfinite(raw)
         distance = np.nan_to_num(raw, nan=-1.0)
-        beam_off = ~_beam_on(t, bouts, visit.port)
+        # the beam is on where a bout at the port holds the time (closed)
+        beam_off = ~interval_mask(t, bouts[bouts["port"].to_numpy() == visit.port])
         far = _bridged(
             (distance > EXCURSION_DISTANCE_CM) & beam_off, unknown & beam_off
         )
@@ -777,7 +743,7 @@ def _bridged(flags: NDArray[np.bool_], unknown: NDArray[np.bool_]) -> NDArray[np
     return out
 
 
-# ---------------------------------------------------------------- rule 4
+# ---------------------------------------------------------------- rule 3: lost tracking
 
 
 def dlc_lost_frames(
@@ -1000,7 +966,7 @@ def tracking_intervals(
     return _mask_frame(rows)
 
 
-# ---------------------------------------------------------------- rule 5
+# ---------------------------------------------------------------- rule 4: outside the task
 
 
 def outside_task_intervals(

@@ -195,14 +195,25 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
     what : str
         The output, for the note.
     """
-    if manifest.get("subset") != analyzed_subset():
-        return (
-            f"{what} was not made over the analyzed events and time (those that "
-            "start inside a well visit, no later than the cap after its first "
-            "poke-in, the visit ending at the setting's end); rerun it before "
-            "citing"
-        )
-    return analysis_exclusions.intervals_run_staleness()
+    return _off_subset(manifest, what) or analysis_exclusions.intervals_run_staleness()
+
+
+def _off_subset(manifest: Mapping[str, Any], what: str) -> str | None:
+    """Why an output's recorded ``subset`` is not :func:`analyzed_subset`, or
+    None (:func:`subset_staleness` without the run's settings)."""
+    if manifest.get("subset") == analyzed_subset():
+        return None
+    return (
+        f"{what} was not made over the analyzed events and time (those that "
+        "start inside a well visit, no later than the cap after its first "
+        "poke-in, the visit ending at the setting's end); rerun it before "
+        "citing"
+    )
+
+
+def _joined(*notes: str | None) -> str | None:
+    """The notes that are not None, joined; None when there are none."""
+    return "; ".join(note for note in notes if note) or None
 
 
 def time_mask_staleness(
@@ -216,30 +227,43 @@ def time_mask_staleness(
     well visits, or None: ``cohort_selection.subset_staleness`` and
     ``session_cache.session_cache_staleness`` (in ``cache_dir``, default
     ``session_cache_dir``), joined."""
-    notes = [
+    return _joined(
         subset_staleness(manifest, what),
         session_cache_staleness(manifest, epoch_ids, what, cache_dir=cache_dir),
-    ]
-    return "; ".join(note for note in notes if note) or None
-
-
-def table_visit_end_staleness(table: Path) -> str | None:
-    """Why a canonical table was not built with the setting's visit end, or None
-    (``session_cache.table_visit_end_staleness`` of its stamp, read alone with
-    ``tables.io.read_attrs``): a table without the stamp was built with the
-    visit ending at the final beam break."""
-    return session_cache.table_visit_end_staleness(read_attrs(table), rel(table))
-
-
-def table_exclusions_run_staleness(table: Path) -> str | None:
-    """Why a canonical table was not labeled by the pinned analysis-only
-    intervals run, or None (``analysis_exclusions.table_exclusions_run_staleness``
-    of its stamp and whether it carries labels, read from its footer alone)."""
-    parquet = resolved_table_path(table)
-    has_labels = analysis_exclusions.LABEL_COLUMN in pq.read_schema(parquet).names
-    return analysis_exclusions.table_exclusions_run_staleness(
-        read_attrs(parquet), has_labels, rel(table)
     )
+
+
+def stamp_table_rules(
+    frame: pd.DataFrame, visit_end: str, exclusions_run: str | None
+) -> pd.DataFrame:
+    """Stamp a canonical table (in place, and return it) with the rules it was
+    built by: the end its visits used (``session_cache.stamp_visit_end``) and
+    the analysis-only intervals run that labeled it, None for none
+    (``analysis_exclusions.stamp_exclusions_run``); :func:`table_staleness`
+    reads both."""
+    session_cache.stamp_visit_end(frame, visit_end)
+    return analysis_exclusions.stamp_exclusions_run(frame, exclusions_run)
+
+
+def table_staleness(table: Path) -> list[str]:
+    """Why a canonical table's stamps are not the code's settings, read from its
+    footer alone (``tables.io.read_attrs``): in this order, it was built with
+    another visit end than the setting
+    (``session_cache.table_visit_end_staleness``; a table without the stamp was
+    built with the visit ending at the final beam break), and it was labeled by
+    another analysis-only intervals run than the pinned one
+    (``analysis_exclusions.table_exclusions_run_staleness``, given whether it
+    carries labels). Empty when it is current."""
+    parquet = resolved_table_path(table)
+    attrs = read_attrs(parquet)
+    has_labels = analysis_exclusions.LABEL_COLUMN in pq.read_schema(parquet).names
+    notes = (
+        session_cache.table_visit_end_staleness(attrs, rel(table)),
+        analysis_exclusions.table_exclusions_run_staleness(
+            attrs, has_labels, rel(table)
+        ),
+    )
+    return [note for note in notes if note is not None]
 
 
 def output_staleness(
@@ -257,9 +281,8 @@ def output_staleness(
     figures' are this function.
 
     In this order: the current event table (``event_table``, when given) was
-    built with the other visit end than the setting
-    (:func:`table_visit_end_staleness`), or labeled by another analysis-only
-    intervals run than the pinned one (:func:`table_exclusions_run_staleness`),
+    built with the other visit end than the setting, or labeled by another
+    analysis-only intervals run than the pinned one (:func:`table_staleness`),
     so every output made from it is too; the pinned analysis-only intervals
     run was made with other settings than the code's
     (``analysis_exclusions.intervals_run_staleness``);
@@ -289,16 +312,20 @@ def output_staleness(
     """
     manifest = read_output_manifest(folder)
     what = rel(folder)
+    # The run's note comes before the subset's, so the subset is checked here
+    # without it (subset_staleness would read the run's manifest again).
     reasons = (
-        None if event_table is None else table_visit_end_staleness(event_table),
-        None if event_table is None else table_exclusions_run_staleness(event_table),
+        *(() if event_table is None else table_staleness(event_table)),
         analysis_exclusions.intervals_run_staleness(),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),
-        time_mask_staleness(manifest, epoch_ids, what)
+        _joined(
+            _off_subset(manifest, what),
+            session_cache_staleness(manifest, epoch_ids, what),
+        )
         if epoch_ids is not None
-        else subset_staleness(manifest, what)
+        else _off_subset(manifest, what)
         if subset
         else None,
         None
@@ -364,9 +391,14 @@ def select_visit_context_uncapped(
         If ``table`` has no ``visit_context``, or a requested label is not in
         the vocabulary.
     """
+    return table.loc[_in_contexts(table, contexts)].reset_index(drop=True)
+
+
+def _in_contexts(table: pd.DataFrame, contexts: str | Sequence[str]) -> np.ndarray:
+    """True for each row whose ``visit_context`` is one of ``contexts``."""
     keep = _visit_contexts(contexts)
     require_columns(table, [_VISIT_CONTEXT_COLUMN], "the table to select from")
-    return table.loc[table[_VISIT_CONTEXT_COLUMN].isin(keep)].reset_index(drop=True)
+    return table[_VISIT_CONTEXT_COLUMN].isin(keep).to_numpy()
 
 
 def select_analyzed_events(
@@ -417,21 +449,24 @@ def select_analyzed_events(
         ``time_since_visit_start_s``, or a row that starts inside a visit has
         none; if a run is pinned and the table has no labels.
     """
-    analysis_exclusions.require_labels_when_pinned(table, "the table to select from")
-    labeled = select_visit_context_uncapped(table, contexts)
-    excluded = analysis_exclusions.active_labeled(
-        labeled, active_exclusions, "the table to select from"
-    )
-    labeled = labeled.loc[~excluded].reset_index(drop=True)
-    if cap_s is None:
-        return labeled
-    require_columns(labeled, [_SINCE_ARRIVAL], "the table to select from")
-    inside = labeled[_VISIT_CONTEXT_COLUMN].isin(STARTS_IN_WELL_VISIT).to_numpy()
-    keep = np.ones(len(labeled), dtype=bool)
-    keep[inside] = within_visit_time_cap(
-        labeled.loc[inside, _SINCE_ARRIVAL].to_numpy(dtype=float), cap_s
-    )
-    return labeled.loc[keep].reset_index(drop=True)
+    what = "the table to select from"
+    # Every row's labels are checked, also with no run pinned (active_labeled
+    # checks only the selected rows, and only while a run is pinned).
+    analysis_exclusions.require_labels_when_pinned(table, what)
+    keep = _in_contexts(table, contexts)
+    labels = table.loc[
+        keep, table.columns.intersection([analysis_exclusions.LABEL_COLUMN])
+    ]
+    keep[keep] = ~analysis_exclusions.active_labeled(labels, active_exclusions, what)
+    if cap_s is not None:
+        require_columns(table, [_SINCE_ARRIVAL], what)
+        inside = (
+            keep & table[_VISIT_CONTEXT_COLUMN].isin(STARTS_IN_WELL_VISIT).to_numpy()
+        )
+        keep[inside] = within_visit_time_cap(
+            table.loc[inside, _SINCE_ARRIVAL].to_numpy(dtype=float), cap_s
+        )
+    return table.loc[keep].reset_index(drop=True)
 
 
 def count_visit_context(
