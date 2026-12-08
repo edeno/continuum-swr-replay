@@ -558,18 +558,21 @@ def lag_curve_rows(
 def _canonical(value: object) -> object:
     """A value in one form for each meaning: a number as a float, a mapping
     as a tuple of its items sorted by key, a sequence as a tuple, a dataclass
-    as its fields by name; recursively."""
+    as its fields by name; recursively. The analysis exclusions of settings
+    always enter as the resolved set (``analysis_exclusions.active_reasons``,
+    as a stored fit holds it, ``series_io.settings_entry``): None and the
+    default set it resolves to are one meaning."""
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return tuple(
-            (f.name, _canonical(getattr(value, f.name)))
-            for f in dataclasses.fields(value)
-            # the analysis exclusions at their default (None, or the default
-            # set resolved, as a stored fit holds it) leave the id as it was
-            # before the setting existed (``VisitRateSettings``)
-            if not (
-                f.name == "analysis_exclusions"
-                and _default_exclusions(getattr(value, f.name))
+            (
+                f.name,
+                _canonical(
+                    analysis_exclusions.active_reasons(getattr(value, f.name))
+                    if f.name == "analysis_exclusions"
+                    else getattr(value, f.name)
+                ),
             )
+            for f in dataclasses.fields(value)
         )
     if isinstance(value, Mapping):
         items = [(_canonical(k), _canonical(v)) for k, v in value.items()]
@@ -583,18 +586,16 @@ def _canonical(value: object) -> object:
     return value
 
 
-def _default_exclusions(value: object) -> bool:
-    """Whether a setting of analysis exclusions is the default set: None, or
-    the default set resolved (``analysis_exclusions.active_reasons``)."""
-    return value is None or tuple(value) == analysis_exclusions.active_reasons(None)
-
-
 def settings_id(settings: VisitRateSettings) -> str:
     """A short fingerprint of a fit's settings, carried with each unit table
     so that tables of other settings are not reduced together. It is
     canonical (:func:`_canonical`): equal settings give one id however their
     numbers are typed and their mappings ordered (the calibrated penalties
-    and their records included); settings that differ in any field differ."""
+    and their records included); settings that differ in any field differ.
+    It is a function of the settings as stored alone: the analysis exclusions
+    always enter as their resolved set, so two different sets never share an
+    id and a stored fit's id does not move when the code's default set does.
+    """
     text = repr(_canonical(settings))
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 

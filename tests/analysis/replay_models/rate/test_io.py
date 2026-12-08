@@ -54,8 +54,8 @@ def _stored_day_fit(sessions, tmp_path, model: str = "B4"):
     )
     path = sp.fit_path(tmp_path, "rat", "swr", model, "day")
     path.parent.mkdir(parents=True)
-    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(path, "day"))
-    rate_io.save_fit(fit, path)
+    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(path, "day"), cohort)
+    rate_io.save_fit(fit, path, cohort)
     return cohort, fit, path
 
 

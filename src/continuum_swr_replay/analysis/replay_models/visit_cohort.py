@@ -75,6 +75,7 @@ __all__ = [
     "history_columns",
     "lag_lists",
     "not_at_risk_starts",
+    "run_excluded_time",
 ]
 
 #: The reason :func:`not_at_risk_starts` gives an event of the default set
@@ -601,6 +602,35 @@ def _as_excluded_time(
     """
     if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
         return events, excluded_intervals
+    return (
+        events.loc[~_active_labeled(events, active_exclusions)],
+        run_excluded_time(stop_table, excluded_intervals, active_exclusions),
+    )
+
+
+def run_excluded_time(
+    stop_table: pd.DataFrame,
+    excluded_intervals: pd.DataFrame | None,
+    active_exclusions: Sequence[str] | None,
+) -> pd.DataFrame | None:
+    """The excluded time a run's rate design cuts its bins at: the session's
+    excluded time with, while a run of analysis exclusions is pinned, the
+    active reasons' intervals joined to it (:func:`_as_excluded_time`); with
+    no run pinned, ``excluded_intervals`` as given.
+
+    Parameters
+    ----------
+    stop_table : pd.DataFrame
+        The sessions' stops (their session columns).
+    excluded_intervals : pd.DataFrame or None
+        The sessions' excluded time; None, read from the stops
+        (``excluded_intervals_by_session``).
+    active_exclusions : sequence of str or None
+        The run's active analysis exclusions (``VisitRateSettings``); None,
+        the default set.
+    """
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
+        return excluded_intervals
     if excluded_intervals is None:
         excluded_intervals = excluded_intervals_by_session(stop_table)
     keys = stop_table[list(SESSION_COLUMNS)].drop_duplicates()
@@ -619,11 +649,10 @@ def _as_excluded_time(
     for key, part in combined.groupby(list(SESSION_COLUMNS), sort=False):
         whole = pad_intervals(part, 0.0)
         merged.append(whole.assign(**dict(zip(SESSION_COLUMNS, key, strict=True))))
-    excluded = (
+    return (
         pd.concat(merged, ignore_index=True)[
             [*SESSION_COLUMNS, "start_time", "end_time"]
         ]
         if merged
         else combined
     )
-    return events.loc[~_active_labeled(events, active_exclusions)], excluded

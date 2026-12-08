@@ -152,14 +152,27 @@ def _basis_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
 
 
 def _standardization_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
+    """The SD within a relative :data:`FLOAT_RTOL`; the reference (a pooled
+    mean) within :data:`FLOAT_RTOL` times the column's scale, the larger of
+    the stored SD and the stored reference's size: the mean of a centered
+    column is near 0 by its construction, and its rounding on another
+    machine is at the scale of the column's values, not of the mean. The
+    SD, stored in the same entry, is that scale; the column sums'
+    ``sum_abs`` is not used because it is over the design's columns after
+    the standardization, not over the covariate it standardizes."""
     if set(stored) != set(rebuilt):
         return False
-    return all(
-        _floats_close(stored[f], rebuilt[f])
-        if f in ("sd", "reference")
-        else stored[f] == rebuilt[f]
-        for f in stored
-    )
+    for f in stored:
+        if f == "sd":
+            same = _floats_close(stored[f], rebuilt[f])
+        elif f == "reference":
+            scale = max(abs(float(stored["sd"])), abs(float(stored[f])))
+            same = abs(float(stored[f]) - float(rebuilt[f])) <= FLOAT_RTOL * scale
+        else:
+            same = stored[f] == rebuilt[f]
+        if not same:
+            return False
+    return True
 
 
 def _terms_difference(rebuilt: Design, record: FitRecord) -> str | None:

@@ -130,8 +130,21 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
                 visit_time_cap_s=cap,
                 active_exclusions=settings.analysis_exclusions,
             )
-        rooms[key] = erd.bin_rooms(rate["SWR"][key].rows, stops, excluded)
-        durations[key] = {kind: erd.event_durations(events, kind) for kind in rate}
+        # the rule-drop check on the time and the events the run analyzes
+        rooms[key] = erd.bin_rooms(
+            rate["SWR"][key].rows,
+            stops,
+            vc.run_excluded_time(stops, excluded, settings.analysis_exclusions),
+        )
+        durations[key] = {
+            kind: erd.event_durations(
+                events,
+                kind,
+                cap_s=cap,
+                active_exclusions=settings.analysis_exclusions,
+            )
+            for kind in rate
+        }
     return write_cohorts(plan, piece, run_dir, rate, rooms, durations)
 
 
@@ -167,13 +180,23 @@ def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> lis
         for name in ("n_dropped_by_event_rule", "n_starts_on_piece_end_not_kept")
     }
     rs.provenance(plan, piece, path, counts)
+    settings = plan.visit_settings("animal")
     rooms = {
-        key: erd.bin_rooms(rate["SWR"][key].rows, s[0], s[3])
+        key: erd.bin_rooms(
+            rate["SWR"][key].rows,
+            s[0],
+            vc.run_excluded_time(s[0], s[3], settings.analysis_exclusions),
+        )
         for key, s in sessions.items()
     }
     durations = {
         key: {
-            kind: erd.event_durations(sr.table_events(events[key]), kind)
+            kind: erd.event_durations(
+                sr.table_events(events[key]),
+                kind,
+                cap_s=settings.visit_time_cap_s,
+                active_exclusions=settings.analysis_exclusions,
+            )
             for kind in rate
         }
         for key in keys

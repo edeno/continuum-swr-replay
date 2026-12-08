@@ -135,8 +135,8 @@ def rate_store(tmp_path_factory):
     rate_io.save_cohort(cohort_file, cohort, rooms, durations)
     day = sp.fit_path(run, "rat", "swr", "B3", "day")
     day.parent.mkdir(parents=True)
-    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(day, "day"))
-    rate_io.save_fit(fit, day)
+    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(day, "day"), cohort)
+    rate_io.save_fit(fit, day, cohort)
     return cohort, rooms, durations, fit, cohort_file, day
 
 
@@ -157,8 +157,8 @@ def content_store(tmp_path_factory):
     cfam.save_content_cohort(cohort_file, stored)
     day = sp.fit_path(run, "a1", "no_swr", "C4", "day")
     day.parent.mkdir(parents=True)
-    cfam.save_content_fit(fit.animal_fit, sp.animal_fit_path(day, "day"))
-    cfam.save_content_fit(fit, day)
+    cfam.save_content_fit(fit.animal_fit, sp.animal_fit_path(day, "day"), sessions)
+    cfam.save_content_fit(fit, day, sessions)
     return stored, fit, cohort_file, day
 
 
@@ -432,7 +432,7 @@ def test_a_day_fit_needs_its_animal_fit_stored_first(tmp_path, rate_store):
     day = sp.fit_path(tmp_path, "rat", "swr", "B3", "day")
     day.parent.mkdir(parents=True)
     with pytest.raises(ValueError, match="animal fit must be stored first"):
-        rate_io.save_fit(fit, day)
+        rate_io.save_fit(fit, day, rate_store[0])
 
 
 def test_another_family_digest_is_refused(rate_store, tmp_path):
@@ -506,7 +506,7 @@ def test_nan_and_both_infinities_read_back_as_written(rate_store, tmp_path):
     )
     path = sp.fit_path(tmp_path, "rat", "swr", "B3", "animal")
     path.parent.mkdir(parents=True)
-    rate_io.save_fit(animal._replace(records=[changed]), path)
+    rate_io.save_fit(animal._replace(records=[changed]), path, cohort)
     line = sp.part_path(path, "records.jsonl").read_text().splitlines()[0]
     assert json.loads(line)["cohort_counts"]["non_finite"] == {
         "a": "NaN",
@@ -521,7 +521,53 @@ def test_nan_and_both_infinities_read_back_as_written(rate_store, tmp_path):
     assert same(back.cohort_counts, changed.cohort_counts)
     bad = dataclasses.replace(record, cohort_counts={"label": "Infinity"})
     with pytest.raises(ValueError, match="holds the string 'Infinity'"):
-        rate_io.save_fit(animal._replace(records=[bad]), tmp_path / "bad.fit.json")
+        rate_io.save_fit(
+            animal._replace(records=[bad]), tmp_path / "bad.fit.json", cohort
+        )
+
+
+def test_a_fit_header_records_its_cohorts_visit_rules(rate_store, tmp_path):
+    """The header's visit rules are those of the cohort the fit was made
+    from (a stored cohort's), not the code's now."""
+    cohort, _, _, fit, _, _ = rate_store
+    other = {
+        "visit_end": session_cache.VISIT_END_FINAL_BEAM_BREAK,
+        "analysis_exclusions_run": "a_run",
+    }
+    assert other != series_io.visit_rules_entry()
+    path = sp.fit_path(tmp_path, "rat", "swr", "B3", "animal")
+    path.parent.mkdir(parents=True)
+    rate_io.save_fit(fit.animal_fit, path, series_io.StoredRows(cohort, other))
+    assert series_io.fit_header(path)[series_io.VISIT_RULES] == other
+    with pytest.raises(ValueError, match="a run is not continued under other rules"):
+        series_io.require_current_visit_rules(series_io.StoredRows(cohort, other), path)
+    series_io.require_current_visit_rules(cohort, path)
+
+
+@pytest.mark.parametrize(
+    ("value", "named"),
+    [
+        ({"by_well": {0: 3}}, r"\['by_well'\] has the key 0 of type int"),
+        ({"a": [{True: 1}]}, r"\['a'\]\[0\] has the key True of type bool"),
+        ({None: 2}, "the top has the key None of type NoneType"),
+        ({"n": {np.int64(4): 1}}, r"\['n'\] has the key np.int64\(4\) of type int64"),
+        ({"t": {(1, 2): 1}}, r"has the key \(1, 2\) of type tuple"),
+    ],
+)
+def test_a_dict_key_that_is_not_a_str_is_refused(value, named):
+    """``json.dumps`` writes an int, bool or None key as a string that reads
+    back as another key, and refuses a numpy key without saying where: every
+    key that is not a str is refused, named with the path to it."""
+    with pytest.raises(TypeError, match=named):
+        series_io.dumps_standard_json(value)
+
+
+def test_str_keys_and_nested_values_read_back_as_written():
+    """The keys check refuses nothing it should keep."""
+    value = {"a": {"b": [1, {"c": math.nan}]}, "d": (1.5, None, True)}
+    back = series_io.loads_standard_json(series_io.dumps_standard_json(value))
+    assert back["a"]["b"][0] == 1 and math.isnan(back["a"]["b"][1]["c"])
+    assert back["d"] == [1.5, None, True]
 
 
 # --- write_netcdf: integers and chunks ---------------------------------------------
@@ -730,8 +776,8 @@ def test_a_capped_and_excluded_rate_fit_reads_back_and_passes_the_full_check(
     )
     day = sp.fit_path(run, "rat", "no_swr", "B1", "day")
     day.parent.mkdir(parents=True)
-    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(day, "day"))
-    rate_io.save_fit(fit, day)
+    rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(day, "day"), back)
+    rate_io.save_fit(fit, day, back)
     read = rate_io.load_checked_fit(day, back)
     _fits_equal(fit, read)
     assert (
@@ -812,8 +858,8 @@ def test_a_capped_and_excluded_content_fit_reads_back_and_passes_the_full_check(
     )
     day = sp.fit_path(run, "a1", "no_swr", "C4", "day")
     day.parent.mkdir(parents=True)
-    cfam.save_content_fit(fit.animal_fit, sp.animal_fit_path(day, "day"))
-    cfam.save_content_fit(fit, day)
+    cfam.save_content_fit(fit.animal_fit, sp.animal_fit_path(day, "day"), kept)
+    cfam.save_content_fit(fit, day, kept)
     read = cfam.load_checked_content_fit(day, back["cohort"])
     _fits_equal(fit, read)
     assert read.settings == settings

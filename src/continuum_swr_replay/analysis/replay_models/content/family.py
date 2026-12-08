@@ -236,10 +236,11 @@ def content_fit_family() -> series_io.FitFamily:
     )
 
 
-def save_content_fit(fit: object, path: Path) -> Path:
-    """Store a content fit (``series_io.save_fit`` with its family); a day
-    fit's animal fit is stored first, beside it."""
-    return series_io.save_fit(fit, path, content_fit_family())
+def save_content_fit(fit: object, path: Path, cohort: Mapping) -> Path:
+    """Store a content fit (``series_io.save_fit`` with its family and the
+    visit rules of ``cohort``, the cohort rows it was made from); a day fit's
+    animal fit is stored first, beside it."""
+    return series_io.save_fit(fit, path, content_fit_family(), cohort)
 
 
 def _load_content(path: Path, cohort: Mapping, full: bool) -> object:

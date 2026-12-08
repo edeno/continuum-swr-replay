@@ -97,7 +97,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     check_same_fits,
     read_summaries,
-    visit_rules_staleness,
+    series_run_staleness,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
@@ -618,9 +618,10 @@ class RateRun:
         The run's summaries folder, for the values' sources.
     heldout_source : str
         The held-out summary, for the values' sources.
-    visit_rules_note : str or None
-        Why the run is stale for the rules of the visits, or None
-        (``series_run_reader.visit_rules_staleness``).
+    run_note : str or None
+        Why the run's values are pending, or None: stale for the rules of
+        the visits, or its fits not verified
+        (``series_run_reader.series_run_staleness``).
     """
 
     plan: dict[str, Any]
@@ -630,7 +631,7 @@ class RateRun:
     paths: tuple[Path, ...]
     source: str
     heldout_source: str
-    visit_rules_note: str | None = None
+    run_note: str | None = None
 
 
 def _values_tables(models: set[str]) -> list[str]:
@@ -705,7 +706,7 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     ]
     return RateRun(
         plan=plan,
-        visit_rules_note=visit_rules_staleness(run_dir, plan),
+        run_note=series_run_staleness(run_dir, plan),
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,
@@ -1514,4 +1515,4 @@ def rate_values(run: RateRun) -> list[Value]:
         *heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale, run.visit_rules_note)
+    return pend(values, DRAFT_NOTE, stale, run.run_note)

@@ -81,7 +81,7 @@ def _old_fit_piece(plan, piece, run_dir):
         seconds = time.perf_counter() - clock
         out = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         out.parent.mkdir(parents=True, exist_ok=True)
-        content_family.save_content_fit(fit, out)
+        content_family.save_content_fit(fit, out, sessions)
         rs.provenance(
             plan,
             piece,

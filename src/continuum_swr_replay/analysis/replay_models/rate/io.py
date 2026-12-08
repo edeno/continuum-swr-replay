@@ -93,16 +93,17 @@ def rate_fit_family(family: rate_fit.SeriesFamily) -> FitFamily:
     return FitFamily(family.name, family_digest(family))
 
 
-def save_fit(fit: rate_fit.VisitRateFit, path: Path) -> Path:
+def save_fit(fit: rate_fit.VisitRateFit, path: Path, cohort: Mapping) -> Path:
     """Store a fit (``series_io.save_fit`` with the fit's own family,
-    ``fit.family``); a day fit's animal fit is stored first, beside it.
+    ``fit.family``, and the visit rules of ``cohort``, the cohort rows it was
+    made from); a day fit's animal fit is stored first, beside it.
 
     Returns
     -------
     Path
         The header file, ``path``.
     """
-    return store.save_fit(fit, path, rate_fit_family(fit.family))
+    return store.save_fit(fit, path, rate_fit_family(fit.family), cohort)
 
 
 #: The families of the series, by name: a fit read back takes these objects.
