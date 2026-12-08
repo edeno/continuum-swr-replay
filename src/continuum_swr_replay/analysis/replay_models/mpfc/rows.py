@@ -464,7 +464,10 @@ def epoch_rows(
         Head speed at each bin (cm/s); read only for the counts.
     port_experiences : pd.DataFrame
         The epoch's port experiences (the session cache's): the visits and
-        their outcomes.
+        their outcomes, prepared with each visit's end at the one setting
+        (``visit_intervals.prepared_port_experiences(...,
+        visit_end=session_cache.VISIT_END)``, as the caller reads them); a
+        prepared frame keeps its end here.
     excluded_intervals : pd.DataFrame
         The epoch's excluded time: ``start_time``, ``end_time`` (s, closed).
     visits : pd.DataFrame

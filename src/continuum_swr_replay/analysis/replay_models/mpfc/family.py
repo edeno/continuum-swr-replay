@@ -591,6 +591,9 @@ def real_day_rows(
     """
 
     from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+        prepared_port_experiences,
+    )
     from continuum_swr_replay.analysis.event_definition import analyzed_time
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
@@ -629,8 +632,11 @@ def real_day_rows(
         stops = of(tables["stop_table"], key)
         events = of(tables["event_table"], key)
         excluded = of(loaded["excluded"], key)
-        experiences = session_cache.cached_port_experiences(
-            format_epoch_identifier(nwb, key[2], "HPC")
+        # the visits from the session cache, each ending at the one setting
+        # (session_cache.VISIT_END), as the rate and content series read them
+        experiences = prepared_port_experiences(
+            format_epoch_identifier(nwb, key[2], "HPC"),
+            visit_end=session_cache.VISIT_END,
         )
         bins = vc.cohort_rows(
             stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded

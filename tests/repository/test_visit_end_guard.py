@@ -16,9 +16,6 @@ setting (``session_cache.VISIT_END``) picks which one is a visit's
 - a call of ``well_visit_times`` or ``prepared_port_experiences`` (the readers
   of an epoch's prepared visits), or of ``prepare_port_experiences`` in an
   entry reader, does not name its end (``visit_end=``).
-
-The mPFC series' modules are owned by another session: listed, not checked for
-``visit_end=`` (their ``prepare_port_experiences`` calls take the setting).
 """
 
 from __future__ import annotations
@@ -54,14 +51,10 @@ ENTRY_READERS: dict[str, str] = {
     f"{PACKAGE}/analysis/detection/artifacts/analysis_only_run.py": (
         "with_visit_end; detection may not import behavior"
     ),
-    # the mPFC series' family, owned by another session: its rows call
-    # prepare_port_experiences, which takes the setting
-    f"{PACKAGE}/analysis/replay_models/mpfc/family.py": "the mPFC side",
 }
 
 RAW_READS = frozenset({"cached_port_experiences", "load_behavioral_context"})
 EXPLICIT = frozenset({"well_visit_times", "prepared_port_experiences"})
-MPFC = (f"{PACKAGE}/analysis/replay_models/mpfc/", "scripts/replay_models/mpfc/")
 
 
 def _modules():
@@ -118,7 +111,7 @@ def test_only_the_entry_readers_read_raw_visits_and_they_name_the_end():
         raw = _calls(tree, RAW_READS)
         if raw and relative not in ENTRY_READERS:
             offenders[relative] = [call.lineno for call in raw]
-        if raw and relative in ENTRY_READERS and not relative.startswith(MPFC):
+        if raw and relative in ENTRY_READERS:
             lines = _without_visit_end(
                 _calls(tree, frozenset({"prepare_port_experiences"}))
             )
@@ -134,8 +127,7 @@ def test_every_reader_of_prepared_visits_names_the_end():
     offenders = {
         relative: lines
         for relative, tree in _modules()
-        if not relative.startswith(MPFC)
-        and (lines := _without_visit_end(_calls(tree, EXPLICIT)))
+        if (lines := _without_visit_end(_calls(tree, EXPLICIT)))
     }
     assert not offenders, f"these calls do not name visit_end=: {offenders}"
 

@@ -15,7 +15,10 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 ```
 
 - The rows: the rate series' in-visit stop time of each epoch of the day at the decode's 2 ms bins, outside
-  the reach of excluded time (`rows.day_rows`). The outcome is a cell's spikes in a row; the offset is
+  the reach of excluded time (`rows.day_rows`). A visit ends at the one setting `session_cache.VISIT_END`
+  (the last nose poke by default): the cohort stage reads each epoch's visits with
+  `visit_intervals.prepared_port_experiences(..., visit_end=session_cache.VISIT_END)`, as the rate and
+  content series do. The outcome is a cell's spikes in a row; the offset is
   the log of the row's length, so a baseline is a log rate per second. Rows come in pieces (runs of rows of
   consecutive bins); before each piece the day also stores each cell's spikes on the up to 75 bins of the
   epoch's time axis that are not rows (the lead-in, `rows.lead_in_bins`: the animal moving between two
