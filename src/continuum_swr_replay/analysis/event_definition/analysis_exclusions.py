@@ -45,7 +45,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from functools import cached_property
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -488,8 +488,42 @@ def epoch_exclusions(epoch_id: str) -> pd.DataFrame:
     ------
     AnalysisOnlyRunError
         If a run is pinned but cannot serve the epoch.
+
+    Notes
+    -----
+    Each epoch's table is read once and kept (a copy is returned) while the
+    run's manifest and the epoch's file are unchanged (their modification time,
+    size and inode): another pin, another data root or a rewritten file is read
+    afresh.
     """
-    return widened(stored_intervals(analysis_only_run_dir(), epoch_id))
+    run_dir = analysis_only_run_dir()
+    if run_dir is None:
+        return widened(stored_intervals(None, epoch_id))
+    try:
+        stamps = (
+            _file_stamp(run_dir / "manifest.json"),
+            _file_stamp(intervals_path(run_dir, epoch_id)),
+        )
+    except OSError:  # the read names what is missing
+        return widened(stored_intervals(run_dir, epoch_id))
+    return _read_epoch_exclusions(str(run_dir), epoch_id, stamps).copy()
+
+
+def _file_stamp(path: Path) -> tuple[int, int, int]:
+    """A file's modification time (ns), size and inode: what changes when it is
+    written again."""
+    stat = path.stat()
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
+@lru_cache(maxsize=1024)
+def _read_epoch_exclusions(
+    run_dir: str, epoch_id: str, stamps: tuple[tuple[int, int, int], ...]
+) -> pd.DataFrame:
+    """:func:`epoch_exclusions` of one run folder and epoch, kept by
+    :func:`functools.lru_cache` for the files' `stamps` (not read here: they
+    make a rewritten file a new key)."""
+    return widened(stored_intervals(Path(run_dir), epoch_id))
 
 
 def with_exclusion_labels(
