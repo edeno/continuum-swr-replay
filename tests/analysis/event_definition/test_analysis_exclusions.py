@@ -227,3 +227,68 @@ def test_a_run_that_cannot_serve_an_epoch_is_refused(tmp_path):
     moved = directory.rename(directory.parent / "another")
     with pytest.raises(AnalysisOnlyRunError, match="not the folder"):
         read_epoch_intervals(moved, EPOCH)
+
+
+# ---------------------------------------------------------------- the run's settings
+
+
+def test_a_run_made_with_other_settings_reads_stale_and_is_still_read(
+    tmp_path, monkeypatch
+):
+    """A run records its visit end and every rule constant; a pinned run whose
+    record is not the code's now is stale in every output's staleness
+    (subset_staleness, output_staleness), and its intervals are still read, as
+    a finished series run whose visit rules differ reads stale, not refused."""
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition import cohort_selection as cs
+
+    assert ax.intervals_run_staleness() is None  # no run pinned
+    current = ax.intervals_run_settings()
+    other = json.loads(json.dumps(current))
+    other["visit_end"] = session_cache.VISIT_END_FINAL_BEAM_BREAK
+    other["visit_rules"]["excursion_distance_cm"] = 999.0
+    del other["noise_rules"]["n2_core"]
+    directory = write_analysis_only_run(
+        tmp_path, {EPOCH: [(10.0, 12.0, "time_away")]}, settings=other
+    )
+    use_analysis_only_run(monkeypatch, directory)
+
+    note = ax.intervals_run_staleness()
+    assert note == (
+        f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} was made with "
+        "other settings than the code's (noise_rules.n2_core: 'not recorded', "
+        "now 15.0; visit_end: 'final_beam_break', now 'last_nose_poke'; "
+        "visit_rules.excursion_distance_cm: 999.0, now 50.0); rerun it and "
+        "rebuild the tables before citing"
+    )
+    assert len(ax.epoch_exclusions(EPOCH)) == 1  # read, not refused
+    manifest = {"subset": cs.analyzed_subset()}
+    assert cs.subset_staleness(manifest, "out") == note
+    folder = tmp_path / "output"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    assert cs.output_staleness(folder) == note
+
+    current_run = write_analysis_only_run(tmp_path, {EPOCH: []}, run_id="run_current")
+    use_analysis_only_run(monkeypatch, current_run)
+    assert ax.intervals_run_staleness() is None
+    assert cs.subset_staleness({"subset": cs.analyzed_subset()}, "out") is None
+    # the code's setting moves: the run that matched it is stale
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    assert "visit_end: 'last_nose_poke', now 'final_beam_break'" in (
+        ax.intervals_run_staleness()
+    )
+
+
+def test_a_run_that_records_no_settings_reads_stale(tmp_path, monkeypatch):
+    directory = write_analysis_only_run(tmp_path, {EPOCH: []})
+    manifest = json.loads((directory / "manifest.json").read_text())
+    del manifest["settings"]
+    (directory / "manifest.json").write_text(json.dumps(manifest))
+    use_analysis_only_run(monkeypatch, directory)
+    assert ax.intervals_run_staleness() == (
+        f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} records no "
+        "settings; rerun it and rebuild the tables"
+    )

@@ -182,8 +182,11 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
 
     An output made over the subset records :func:`analyzed_subset` as its
     ``subset``; one recording another or none was made over other events,
-    other time or visits with the other end. The events summary marks the values read from such an output
-    pending; a figure refuses it.
+    other time or visits with the other end. One made under a pinned
+    analysis-only intervals run whose recorded settings are not the code's is
+    stale too (``analysis_exclusions.intervals_run_staleness``). The events
+    summary marks the values read from such an output pending; a figure
+    refuses it.
 
     Parameters
     ----------
@@ -199,7 +202,7 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
             "poke-in, the visit ending at the setting's end); rerun it before "
             "citing"
         )
-    return None
+    return analysis_exclusions.intervals_run_staleness()
 
 
 def time_mask_staleness(
@@ -257,7 +260,9 @@ def output_staleness(
     built with the other visit end than the setting
     (:func:`table_visit_end_staleness`), or labeled by another analysis-only
     intervals run than the pinned one (:func:`table_exclusions_run_staleness`),
-    so every output made from it is too;
+    so every output made from it is too; the pinned analysis-only intervals
+    run was made with other settings than the code's
+    (``analysis_exclusions.intervals_run_staleness``);
     it was not made from the current event table
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
     for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
@@ -287,6 +292,7 @@ def output_staleness(
     reasons = (
         None if event_table is None else table_visit_end_staleness(event_table),
         None if event_table is None else table_exclusions_run_staleness(event_table),
+        analysis_exclusions.intervals_run_staleness(),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),

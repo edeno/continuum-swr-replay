@@ -486,7 +486,7 @@ On 2026-12-01 a kind of noise was found that the four rules above do not see:
 extra marks just above the detection threshold, with nothing in the LFP. The case
 is the first 60 s of senor 2020-11-02 epoch 10_r5. The lead asked that the
 rebuild catch it (D45) and accepted a rule (D47). It is in
-`analysis/detection/artifacts/noise_rules.py`, with its inputs in `features.py`.
+`analysis/event_definition/noise_rules.py`, with its inputs in `features.py`.
 
 - **N2, same-size marks.** Per tetrode and second, the count of marks whose
   channels are all negative and whose smallest channel is 0.6 or more of the

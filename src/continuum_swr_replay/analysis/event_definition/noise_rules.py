@@ -1,12 +1,12 @@
 """An analysis-only noise rule: same-size marks on many tetrodes (N2).
 
-It catches noise the artifact detector (``detect.py``) does not see: extra
+It catches noise the artifact detector (``detection.artifacts.detect``) does not see: extra
 marks just above the detection threshold with nothing in the LFP, as in the
 first 60 s of senor 2020-11-02 epoch 10_r5 (decision records D45, D47).
 
 - **N2** (:func:`same_size_mark_blocks`): per tetrode and window, the count of
   marks that are the same size on every channel
-  (``features.same_size_marks``), less the tetrode's median over the epoch,
+  (``detection.artifacts.features.same_size_marks``), less the tetrode's median over the epoch,
   high on enough tetrodes at once.
 
 A second rule, REF (a noisy reference electrode's own spike-band level), was
@@ -19,6 +19,12 @@ of at least :data:`NOISE_CORE_RUN` windows at or above the rule's core level,
 extended while the statistic stays at or above its extension level, blocks at
 most :data:`NOISE_GAP` windows apart merged; the mask is the block widened by
 :data:`NOISE_WIDENING_S` on each side.
+
+It lives here, beside the visit rules (``visit_rules``), as a rule of the
+analysis-only intervals, so that their reader (``analysis_exclusions``) can
+compare a run's recorded constants with the code's
+(``analysis_exclusions.intervals_run_settings``); it moved from
+``detection/artifacts/`` on 2026-12-08.
 
 **Analysis-only.** The lead decided on 2026-12-06 and 2026-12-07 that these
 intervals label the analyses' rows and time (``event_definition.analysis_exclusions``,

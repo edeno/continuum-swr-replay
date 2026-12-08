@@ -232,7 +232,9 @@ def test_output_staleness_reads_the_event_tables_run_stamp(tmp_path, monkeypatch
         folder, event_table_sha256="abc", event_table=by_x, subset=False
     )
     assert note == cs.table_exclusions_run_staleness(by_x)
-    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_X")
+    use_analysis_only_run(
+        monkeypatch, write_analysis_only_run(tmp_path / "data", {}, run_id="run_X")
+    )
     assert (
         cs.output_staleness(
             folder, event_table_sha256="abc", event_table=by_x, subset=False

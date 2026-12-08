@@ -367,7 +367,7 @@ artifact run configured, the rule changes nothing.
 analysis-only intervals (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`; None until one
 is pinned, and then nothing changes) holds per analyzed epoch lost tracking, camera
 gaps, time away from the well (`analysis/event_definition/visit_rules.py`), the
-noise rule N2 (`analysis/detection/artifacts/noise_rules.py`) and the epoch's tails,
+noise rule N2 (`analysis/event_definition/noise_rules.py`) and the epoch's tails,
 each interval with its reason and the statistic values that made it fire (made by
 `scripts/detection/run_analysis_only_intervals.py`). Every event, event x arm,
 event x patch and stop row keeps its place and carries the reasons its window

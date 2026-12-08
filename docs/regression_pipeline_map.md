@@ -50,7 +50,7 @@ Quality metrics for hippocampal decoding analysis.
 
 The run of analysis-only intervals: the visit, tracking and noise rules on every analyzed epoch.
 
-`run_settings`, `clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `setting_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `read_lost_stretches`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
+`clip_to_span`, `tracking_frames`, `camera_gap_rows`, `present_visits`, `setting_visits`, `EpochPosition`, `visit_rule_intervals`, `noise_window_edges`, `noise_rows`, `epoch_table`, `DayNoise`, `day_noise_intervals`, `read_epoch_position`, `read_lost_stretches`, `epoch_tracking_and_visits`, `run_day`, `run_header`, `day_jobs`, `build_run`, `failed_epochs`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -60,7 +60,7 @@ The artifact detector: its constants and its four rules.
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/features.py`
 
-The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the analysis-only noise rule N2's input (same-size marks counted per window; ``noise_rules.py``).
+The artifact detector's features: S window spectra, J5 and L20 steps, spike lines, and the analysis-only noise rule N2's input (same-size marks counted per window; ``event_definition/noise_rules.py``).
 
 `robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`, `same_size_marks`, `window_counts`
 
@@ -69,12 +69,6 @@ The artifact detector's features: S window spectra, J5 and L20 steps, spike line
 The reference electrodes' LFP the artifact detector reads.
 
 `reference_lfp`
-
-### `src/continuum_swr_replay/analysis/detection/artifacts/noise_rules.py`
-
-An analysis-only noise rule: same-size marks on many tetrodes (N2).
-
-`noise_rule_constants`, `window_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
 
 ### `src/continuum_swr_replay/analysis/detection/carey_epoch.py`
 
@@ -122,7 +116,7 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `sample_carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -183,6 +177,12 @@ Canonical whole-event immobility rules for neural event cohorts.
 No-Spike periods: when the decoder holds the No-Spike state.
 
 `no_spike_periods`, `level_outside_periods`
+
+### `src/continuum_swr_replay/analysis/event_definition/noise_rules.py`
+
+An analysis-only noise rule: same-size marks on many tetrodes (N2).
+
+`noise_rule_constants`, `window_blocks`, `n2_tetrodes_needed`, `same_size_mark_blocks`
 
 ### `src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py`
 
