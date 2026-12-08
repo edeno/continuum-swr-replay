@@ -444,6 +444,35 @@ def test_the_check_refuses_another_standardization_and_takes_a_rounding(day_unit
             _check(design, record, unit.sessions)
 
 
+def test_a_reference_is_compared_at_the_scale_of_its_column(day_unit):
+    """A standardization's reference (a pooled mean) is compared within 1e-9
+    of the column's scale (its SD): a centered column's mean of 1e-17 stored
+    reads as the same as 3e-17 rebuilt (a relative difference of 2, at
+    rounding level); a real shift of the mean by 1e-6 of the SD is refused,
+    on the stored fit's design."""
+    from continuum_swr_replay.analysis.regression.stored_design import (
+        _standardization_equal,
+    )
+
+    entry = {"sd": 2.5, "ddof": 0, "reference": 1e-17, "centered": ["x"]}
+    assert _standardization_equal("x", entry, {**entry, "reference": 3e-17})
+    assert not _standardization_equal(
+        "x", entry, {**entry, "reference": 1e-17 + 1e-6 * 2.5}
+    )
+
+    design, unit = day_unit
+    (covariate,) = unit.record.standardization
+    stored = unit.record.standardization[covariate]
+    for shift, refused in ((1e-6, True), (1e-12, False)):
+        entry = {**stored, "reference": stored["reference"] + shift * stored["sd"]}
+        record = dataclasses.replace(unit.record, standardization={covariate: entry})
+        if refused:
+            with _mismatch(rf"standardization '{covariate}': stored"):
+                _check(design, record, unit.sessions)
+        else:
+            _check(design, record, unit.sessions)
+
+
 def test_the_check_refuses_another_column_sum(day_unit):
     """An integer-valued sum is compared exactly; a float sum within 1e-9
     times the column's sum of absolute values; a column whose sum of
