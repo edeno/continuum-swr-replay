@@ -38,6 +38,11 @@ from continuum_swr_replay.analysis.replay_models.rate.readings import probe
 from continuum_swr_replay.analysis.replay_models.series_form import VisitRateSettings
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.runs.stored_pieces import (
+    dumps_standard_json,
+    loads_standard_json,
+    read_netcdf,
+)
 from tests.analysis.replay_models.test_stored_designs import (
     _content_fit,
     _rate_fit,
@@ -253,7 +258,7 @@ def test_the_arrays_are_padded_float64_with_their_lengths(rate_store):
     """``arrays.nc``: coef and vcov float64, padded with NaN past each unit's
     ``n_coef``, the names empty there."""
     _, _, _, fit, _, day = rate_store
-    arrays = series_io.read_netcdf(sp.part_path(day, "arrays.nc"))
+    arrays = read_netcdf(sp.part_path(day, "arrays.nc"))
     widths = [len(r.coef_names) for r in fit.records]
     assert arrays["n_coef"].values.tolist() == widths
     assert arrays["coef"].dtype == arrays["vcov"].dtype == np.float64
@@ -464,7 +469,7 @@ def test_the_arrays_are_datasets_a_plain_hdf5_reader_finds(rate_store):
         np.testing.assert_array_equal(
             file["coef"][0, : len(fit.records[0].coef)], fit.records[0].coef
         )
-    arrays = series_io.read_netcdf(sp.part_path(day, "arrays.nc"))
+    arrays = read_netcdf(sp.part_path(day, "arrays.nc"))
     assert {"coef", "vcov", "coef_name", "n_coef"} <= set(arrays.data_vars)
     assert arrays["coef"].dims == ("unit", "column")
     assert arrays["vcov"].dims == ("unit", "column", "column_2")
@@ -544,68 +549,6 @@ def test_a_fit_header_records_its_cohorts_visit_rules(rate_store, tmp_path):
     series_io.require_current_visit_rules(cohort, path)
 
 
-@pytest.mark.parametrize(
-    ("value", "named"),
-    [
-        ({"by_well": {0: 3}}, r"\['by_well'\] has the key 0 of type int"),
-        ({"a": [{True: 1}]}, r"\['a'\]\[0\] has the key True of type bool"),
-        ({None: 2}, "the top has the key None of type NoneType"),
-        ({"n": {np.int64(4): 1}}, r"\['n'\] has the key np.int64\(4\) of type int64"),
-        ({"t": {(1, 2): 1}}, r"has the key \(1, 2\) of type tuple"),
-    ],
-)
-def test_a_dict_key_that_is_not_a_str_is_refused(value, named):
-    """``json.dumps`` writes an int, bool or None key as a string that reads
-    back as another key, and refuses a numpy key without saying where: every
-    key that is not a str is refused, named with the path to it."""
-    with pytest.raises(TypeError, match=named):
-        series_io.dumps_standard_json(value)
-
-
-def test_str_keys_and_nested_values_read_back_as_written():
-    """The keys check refuses nothing it should keep."""
-    value = {"a": {"b": [1, {"c": math.nan}]}, "d": (1.5, None, True)}
-    back = series_io.loads_standard_json(series_io.dumps_standard_json(value))
-    assert back["a"]["b"][0] == 1 and math.isnan(back["a"]["b"][1]["c"])
-    assert back["d"] == [1.5, None, True]
-
-
-# --- write_netcdf: integers and chunks ---------------------------------------------
-
-
-@pytest.mark.parametrize("dtype", [np.uint8, np.uint16])
-def test_an_integer_array_is_compressed_chunked_and_round_trips(tmp_path, dtype):
-    import h5py
-    import xarray as xr
-
-    rng = np.random.default_rng(0)
-    counts = np.zeros((20000, 6), dtype=dtype)
-    counts[rng.integers(0, 20000, 30), rng.integers(0, 6, 30)] = 1
-    dataset = xr.Dataset({"counts": (("row", "cell"), counts)})
-    packed = tmp_path / "packed.nc"
-    series_io.write_netcdf(packed, dataset, chunks={"counts": (20000, 1)})
-    plain = tmp_path / "plain.nc"
-    dataset.to_netcdf(plain, engine="h5netcdf")
-    assert packed.stat().st_size < plain.stat().st_size
-    with h5py.File(packed, "r") as file:
-        assert file["counts"].chunks == (20000, 1)
-        assert file["counts"].compression == "gzip"
-        np.testing.assert_array_equal(file["counts"][:, 3], counts[:, 3])
-    back = series_io.read_netcdf(packed)["counts"]
-    assert back.dtype == dtype
-    np.testing.assert_array_equal(back.values, counts)
-
-
-def test_a_chunk_shape_that_does_not_fit_is_refused(tmp_path):
-    import xarray as xr
-
-    dataset = xr.Dataset({"a": (("x", "y"), np.zeros((4, 3), dtype=np.uint8))})
-    with pytest.raises(ValueError, match="does not fit"):
-        series_io.write_netcdf(tmp_path / "a.nc", dataset, chunks={"a": (5, 1)})
-    with pytest.raises(ValueError, match="does not hold"):
-        series_io.write_netcdf(tmp_path / "a.nc", dataset, chunks={"b": (1, 1)})
-
-
 # --- The settings and cohort fields of the visit rules ----------------------------
 
 #: A cap, an arrival range and a set of active analysis exclusions, each not
@@ -637,8 +580,8 @@ def test_every_setting_reads_back_as_it_was(settings):
     and type, through standard JSON."""
     entry = series_io.settings_entry(settings)
     assert set(entry) == {f.name for f in dataclasses.fields(VisitRateSettings)}
-    text = series_io.dumps_standard_json(entry)
-    back = series_io.settings_from_entry(series_io.loads_standard_json(text))
+    text = dumps_standard_json(entry)
+    back = series_io.settings_from_entry(loads_standard_json(text))
     assert back == _as_stored(settings)
     assert isinstance(entry["analysis_exclusions"], list)
     for f in dataclasses.fields(VisitRateSettings):

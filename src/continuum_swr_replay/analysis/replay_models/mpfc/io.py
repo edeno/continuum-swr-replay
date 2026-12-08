@@ -70,11 +70,7 @@ from continuum_swr_replay.runs.series_pieces import (
     FIT_HEADER,
     part_path,
 )
-from continuum_swr_replay.tables.io import read_table, write_table
-
-from .. import series_form as sf
-from .. import series_io as sio
-from ..series_io import (
+from continuum_swr_replay.runs.stored_pieces import (
     check_part,
     dumps_standard_json,
     loads_standard_json,
@@ -84,6 +80,10 @@ from ..series_io import (
     write_netcdf,
     write_text_atomically,
 )
+from continuum_swr_replay.tables.io import read_table, write_table
+
+from .. import series_form as sf
+from .. import series_io as sio
 from . import comparison as cmp
 from . import design as mpfc_design
 from . import fit as mpfc_fit

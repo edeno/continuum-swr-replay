@@ -1752,7 +1752,7 @@ The form both behavior model series share: the rate series (``rate.models``) and
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `write_netcdf`, `read_netcdf`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 

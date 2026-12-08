@@ -45,6 +45,7 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.series_pieces import COHORT_HEADER, FIT_HEADER
+from continuum_swr_replay.runs.stored_pieces import read_stored_header
 
 __all__ = [
     "BY_ANIMAL",
@@ -389,8 +390,8 @@ def visit_rules_staleness(
     cohorts = sorted((run_dir / "cohorts").glob(f"*{COHORT_HEADER}"))
     fits = sorted((run_dir / "fits").glob(f"*{FIT_HEADER}"))
     try:
-        cohort = series_io.read_stored_header(cohorts[0], cohort_format, "cohort")
-        fit = series_io.read_stored_header(fits[0], fit_format, "fit")
+        cohort = read_stored_header(cohorts[0], cohort_format, "cohort")
+        fit = read_stored_header(fits[0], fit_format, "fit")
         rules = series_io.check_visit_rules(cohort, cohorts[0])
         settings = fit["settings"]
         stored_set, stored_cap, stored_range = (

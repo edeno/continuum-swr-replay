@@ -411,7 +411,7 @@ of the pickles beside them.
   (`FIT_FORMAT` 3), every part checked by its sha256 before it is read. Every
   JSON part (the headers, the cohort's fields, `records.jsonl`) is standard
   JSON: a float that is not finite is written as the string `"NaN"`,
-  `"Infinity"` or `"-Infinity"` (`series_io.NON_FINITE`, as the regression
+  `"Infinity"` or `"-Infinity"` (`runs/stored_pieces.NON_FINITE`, as the regression
   references write it) and read back as that float, so a record reads back
   equal; a field holding one of those three strings as a string is refused
   at writing, so the strings are not ambiguous. An outside reader maps the

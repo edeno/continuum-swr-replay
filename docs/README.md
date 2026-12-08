@@ -121,8 +121,9 @@ layer above:
    `intervals.py`, `columns.py` (`require_columns`), `session_cache.py` (the behavioral session
    cache: where it is, reading an entry, the record of what a run read),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
-   loops, and `stored_objects.py`, the one loader of the stored pickles of the mPFC series and of the
-   pinned draft runs, with its table of moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
+   loops, `stored_objects.py`, the one loader of the stored pickles of the mPFC series and of the
+   pinned draft runs, with its table of moved classes, and `stored_pieces.py`, the standard JSON,
+   the header and parts and the netCDF arrays of any stored piece, which the series' stores share) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced

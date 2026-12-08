@@ -77,6 +77,15 @@ from continuum_swr_replay.paths import mpfc_series_root, processed_data_dir, tab
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import record_inputs
+from continuum_swr_replay.runs.stored_pieces import (
+    check_part,
+    dumps_standard_json,
+    part_entry,
+    read_netcdf,
+    read_stored_header,
+    write_netcdf,
+    write_text_atomically,
+)
 from continuum_swr_replay.tables.io import read_table, write_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -85,18 +94,11 @@ from .. import series_readings as srd
 from .. import series_runner as rs
 from ..series_io import (
     VISIT_RULES,
-    check_part,
     check_visit_rules,
-    dumps_standard_json,
-    part_entry,
-    read_netcdf,
-    read_stored_header,
     require_current_visit_rules,
     settings_entry,
     settings_from_entry,
     visit_rules_entry,
-    write_netcdf,
-    write_text_atomically,
 )
 from ..series_runner import FAMILIES, SERIES_STAGES, Family, lazy, stage_scripts
 from . import comparison as cmp

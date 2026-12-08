@@ -2641,3 +2641,18 @@ commands, records, files and messages are the same. Paths are under
 | `scripts/decoding/run_decoding_bandit.py`: `organize_results`, `load_epoch_data`, `RUNNER` | `analysis/detection/decode_frame.py` |
 | `scripts/decoding/run_decoding_bandit.py`: `REMAKE_RECORD_DIR`, `REMAKE_RECORD_NAME`, `REMAKE_CHANGED_COLUMNS`, `REMAKE_DROPPED_COLUMNS`, `REMAKE_ADDED_COLUMNS`, `remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch` and their private helpers | `analysis/detection/frame_remake.py` |
 | `tests/scripts/decoding/test_remake_frames.py` (all but the command line's tests, which stay) | `tests/analysis/detection/test_frame_remake.py` |
+
+
+## The generic helpers of a stored piece out of the series' store, 2026-12-08
+
+The helpers of any stored piece, which the mPFC series imports too, moved unchanged from
+`analysis/replay_models/series_io.py` into the foundation module `runs/stored_pieces.py`. What
+names a model, settings, a cohort, a fit or the visit rules stays in `series_io.py`. No re-export
+is left: every importer names the new module. Paths are under `src/continuum_swr_replay/`.
+Branch `rebuild-stored-pieces`.
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_io.py`: `NON_FINITE`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `write_netcdf`, `read_netcdf` (and their private helpers `_encoded`, `_decoded`, `_refused`, `_COMPLEVEL`) | `runs/stored_pieces.py`, the same names |
+| `analysis/replay_models/series_io._ADVICE` | `runs/stored_pieces.ADVICE` (public: `series_io` reads it too) |
+| `tests/analysis/replay_models/test_series_store.py`: the tests of the standard JSON's keys and of `write_netcdf` | `tests/runs/test_stored_pieces.py` |

@@ -878,7 +878,7 @@ refused by `load_day_fit`: the day is fitted again.
 ([the stored-fits design](design/2026-12-06-stored-fits-without-pickles.md)); every part is named
 `<stem>.<part>` beside its header, and the header holds each part's sha256, which a reader checks before it
 reads the part. The JSON parts are standard JSON (a float that is not finite is the string `"NaN"`,
-`"Infinity"` or `"-Infinity"`, `series_io.NON_FINITE`).
+`"Infinity"` or `"-Infinity"`, `stored_pieces.NON_FINITE`).
 
 | File | Holds |
 | --- | --- |
