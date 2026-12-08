@@ -59,6 +59,7 @@ from .record import FitRecord
 from .sessions import UnitReplay, column_sums_of, replay_unit
 
 __all__ = [
+    "ADVICE",
     "EXACT_KINDS",
     "FLOAT_RTOL",
     "SPAN_ATOL",
@@ -67,6 +68,7 @@ __all__ = [
     "check_rebuilt_terms",
     "column_sums_of",
     "constraint_spans",
+    "rebuilt_design_refusal",
 ]
 
 #: The relative tolerance of a float compared across machines: a column's sum
@@ -83,7 +85,8 @@ EXACT_KINDS = ("intercept", "level", "binary")
 #: stored and a recomputed constraint that counts as the same span.
 SPAN_ATOL = 1e-10
 
-_ADVICE = "read it with the code of its commit (its provenance), or fit it again"
+#: What a refusal of a stored fit tells its reader to do.
+ADVICE = "read it with the code of its commit (its provenance), or fit it again"
 
 
 class RebuiltDesignMismatch(ValueError):
@@ -209,11 +212,16 @@ def _terms_difference(rebuilt: Design, record: FitRecord) -> str | None:
     return None
 
 
-def _refusal(fit: str, record: FitRecord, what: str) -> RebuiltDesignMismatch:
-    where = f"{fit}, unit {'/'.join(record.unit_key) or '(all)'}"
+def rebuilt_design_refusal(
+    fit: str, record: FitRecord, what: str, *, no_unit: str = "(all)"
+) -> RebuiltDesignMismatch:
+    """The refusal of a rebuilt design that is not the stored fit's: the fit,
+    the unit (``no_unit`` for a fit of one unit of no key), what differs and
+    :data:`ADVICE`."""
+    where = f"{fit}, unit {'/'.join(record.unit_key) or no_unit}"
     return RebuiltDesignMismatch(
         f"{where}: the design rebuilt from the cohort rows is not the stored "
-        f"fit's: {what}; {_ADVICE}"
+        f"fit's: {what}; {ADVICE}"
     )
 
 
@@ -265,11 +273,11 @@ def check_rebuilt_terms(
     """
     difference = _sessions_difference(sessions, record)
     if difference is not None:
-        raise _refusal(fit, record, difference)
+        raise rebuilt_design_refusal(fit, record, difference)
     copied = design.for_sessions(record.session_keys)
     difference = _terms_difference(copied, record)
     if difference is not None:
-        raise _refusal(fit, record, difference)
+        raise rebuilt_design_refusal(fit, record, difference)
     return copied
 
 
@@ -323,7 +331,7 @@ def check_rebuilt_design(
     where = f"{fit}, unit {'/'.join(record.unit_key) or '(all)'}"
 
     def refuse(what: str) -> RebuiltDesignMismatch:
-        return _refusal(fit, record, what)
+        return rebuilt_design_refusal(fit, record, what)
 
     # 1. the sessions, the columns left out and the support
     difference = _sessions_difference(sessions, record)

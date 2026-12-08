@@ -22,6 +22,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.paths import rate_series_root
@@ -54,6 +55,7 @@ from . import models as rate_models
 from . import plain_rates as pr
 from . import simulation as sr
 from . import summaries as vst
+from .models import VisitRateSettings
 
 #: The design cache of the last animal a rate fit was made for (both rate
 #: kinds share it: their rows are the same bins), kept for its next pieces.
@@ -131,21 +133,37 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
                 active_exclusions=settings.analysis_exclusions,
             )
         # the rule-drop check on the time and the events the run analyzes
-        rooms[key] = erd.bin_rooms(
-            rate["SWR"][key].rows,
-            stops,
-            vc.run_excluded_time(stops, excluded, settings.analysis_exclusions),
+        rooms[key], durations[key] = _rule_drop_inputs(
+            rate["SWR"][key].rows, stops, excluded, events, settings
         )
-        durations[key] = {
-            kind: erd.event_durations(
-                events,
-                kind,
-                cap_s=cap,
-                active_exclusions=settings.analysis_exclusions,
-            )
-            for kind in rate
-        }
     return write_cohorts(plan, piece, run_dir, rate, rooms, durations)
+
+
+def _rule_drop_inputs(
+    rows: pd.DataFrame,
+    stops: pd.DataFrame,
+    excluded: pd.DataFrame | None,
+    events: pd.DataFrame,
+    settings: VisitRateSettings,
+) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+    """One session's input to the rule-drop check, on the time and the events
+    the run analyzes: the bins' rooms (``event_rule_drop.bin_rooms``, at the
+    run's excluded time) and each kind's event durations
+    (``event_rule_drop.event_durations``, under the settings' cap and active
+    analysis exclusions)."""
+    rooms = erd.bin_rooms(
+        rows, stops, vc.run_excluded_time(stops, excluded, settings.analysis_exclusions)
+    )
+    durations = {
+        kind: erd.event_durations(
+            events,
+            kind,
+            cap_s=settings.visit_time_cap_s,
+            active_exclusions=settings.analysis_exclusions,
+        )
+        for kind in ("SWR", "No SWR")
+    }
+    return rooms, durations
 
 
 def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
@@ -181,26 +199,15 @@ def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> lis
     }
     rs.provenance(plan, piece, path, counts)
     settings = plan.visit_settings("animal")
-    rooms = {
-        key: erd.bin_rooms(
+    rooms, durations = {}, {}
+    for key, s in sessions.items():
+        rooms[key], durations[key] = _rule_drop_inputs(
             rate["SWR"][key].rows,
             s[0],
-            vc.run_excluded_time(s[0], s[3], settings.analysis_exclusions),
+            s[3],
+            sr.table_events(events[key]),
+            settings,
         )
-        for key, s in sessions.items()
-    }
-    durations = {
-        key: {
-            kind: erd.event_durations(
-                sr.table_events(events[key]),
-                kind,
-                cap_s=settings.visit_time_cap_s,
-                active_exclusions=settings.analysis_exclusions,
-            )
-            for kind in rate
-        }
-        for key in keys
-    }
     return [
         events_path,
         path,
@@ -470,6 +477,7 @@ FAMILIES["rate"] = Family(
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
     load_checked_fit=rate_io.load_checked_fit,
+    checked_fit_memo=True,
     read_cohort=rate_io.read_cohort,
     scripts=stage_scripts("rate"),
     compared_models=lambda: rsc.RATE.compared_models(),

@@ -64,12 +64,12 @@ from __future__ import annotations
 import json
 import logging
 import os
-import resource
 import sys
 import time
 from argparse import ArgumentParser, Namespace
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -127,7 +127,7 @@ from continuum_swr_replay.decoding.transitions import (
     NON_STATIONARY_REFUSAL,
     nonlocal_detector_kwargs,
 )
-from continuum_swr_replay.intervals import minimum_run_samples
+from continuum_swr_replay.intervals import contiguous_true_runs, minimum_run_samples
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
     HSE_MINIMUM_DURATION_SEC,
@@ -137,20 +137,26 @@ from continuum_swr_replay.parameters import (
 from continuum_swr_replay.paths import processed_data_dir, repository_root
 from continuum_swr_replay.runs.batch import (
     lost_epoch_record,
+    peak_rss_gib,
     release_nwb_files,
     run_batch,
     setup_logger,
 )
 from continuum_swr_replay.runs.cli import add_common_args
 from continuum_swr_replay.runs.epoch_records import (
-    MANIFEST,
     epochs_to_run,
     gather_manifest,
     write_record,
 )
-from continuum_swr_replay.runs.io import requested_analyzed, sha256_file, write_json
-from continuum_swr_replay.runs.per_epoch_run import exit_if_failed
+from continuum_swr_replay.runs.io import (
+    ok_epochs,
+    requested_analyzed,
+    sha256_file,
+    write_json,
+)
+from continuum_swr_replay.runs.per_epoch_run import attempt, exit_if_failed
 from continuum_swr_replay.runs.provenance import provenance_record
+from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.runs.threads import pin_blas_threads, pool_context
 from continuum_swr_replay.tables.io import write_atomically
 from continuum_swr_replay.tables.versions import EVENT_RULES_ATTR, EVENT_RULES_VERSION
@@ -604,11 +610,6 @@ REMAKE_ADDED_COLUMNS = (IN_EXCLUDED_TIME_COLUMN,)
 adds it, and frames written before it did lack it."""
 
 
-def _peak_rss_gib() -> float:
-    """This process's peak resident set (``ru_maxrss``, KiB on Linux), in GiB."""
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-
-
 def _frame_path(epoch_id: str, folder: Path) -> Path:
     """The canonical decode's ``data_over_time`` of `epoch_id` in `folder`."""
     return decode_paths(
@@ -695,17 +696,8 @@ def remake_epoch_frame(epoch_id: str, decode_dir: Path, output_dir: Path) -> dic
         "event_rules": data_over_time.attrs.get(EVENT_RULES_ATTR),
         "n_rows": len(data_over_time),
         "wall_clock_s": round(time.perf_counter() - start, 1),
-        "peak_rss_gib": round(_peak_rss_gib(), 3),
+        "peak_rss_gib": round(peak_rss_gib(), 3),
     }
-
-
-def _attempt(task: Callable[..., dict], epoch_id: str, *task_args: Any) -> dict:
-    """``task(epoch_id, *task_args)``, or the record of its failure: an epoch
-    that raises does not stop the run."""
-    try:
-        return task(epoch_id, *task_args)
-    except Exception as error:  # recorded per epoch; the run exits with it
-        return lost_epoch_record(error)
 
 
 def _cpu_only_environment() -> None:
@@ -735,24 +727,24 @@ def _remake_header(decode_dir: Path) -> dict[str, Any]:
 
 
 def _run_epochs(
-    task: Callable[..., dict], epochs: Sequence[str], task_args: tuple, jobs: int
+    task: Callable[[str], dict], epochs: Sequence[str], jobs: int
 ) -> Iterator[tuple[str, dict]]:
-    """Yield each epoch's record as it arrives: ``task(epoch_id, *task_args)``
-    in `jobs` worker processes, started by spawning, one epoch per process (so
-    a record's ``peak_rss_gib`` is its epoch's alone)."""
+    """Yield each epoch's record as it arrives: ``task(epoch_id)``, or the
+    record of its failure (``runs.per_epoch_run.attempt``), in `jobs` worker
+    processes, started by spawning, one epoch per process (so a record's
+    ``peak_rss_gib`` is its epoch's alone)."""
     with ProcessPoolExecutor(
         max_workers=jobs, mp_context=pool_context(), max_tasks_per_child=1
     ) as pool:
         futures = {
-            pool.submit(_attempt, task, epoch_id, *task_args): epoch_id
-            for epoch_id in epochs
+            pool.submit(attempt, task, epoch_id): epoch_id for epoch_id in epochs
         }
         for future in as_completed(futures):
             try:
-                record = future.result()
+                record, failure = future.result()
             except Exception as error:  # a worker that died
-                record = lost_epoch_record(error)
-            yield futures[future], record
+                record, failure = None, lost_epoch_record(error)
+            yield futures[future], failure or record
 
 
 def remake_frames(
@@ -820,7 +812,11 @@ def remake_frames(
     print(f"{len(to_run)} of {len(selected)} epochs to remake", flush=True)
     failed = {}
     for k, (epoch_id, record) in enumerate(
-        _run_epochs(remake_epoch_frame, to_run, (decode_dir, output_dir), jobs),
+        _run_epochs(
+            partial(remake_epoch_frame, decode_dir=decode_dir, output_dir=output_dir),
+            to_run,
+            jobs,
+        ),
         start=1,
     ):
         write_record(record_dir, epoch_id, REMAKE_RECORD_NAME, header, record)
@@ -853,13 +849,6 @@ def _events(labels: pd.Series) -> dict[tuple[float, float, int], np.ndarray]:
     }
 
 
-def _longest_run(mask: np.ndarray) -> int:
-    """The longest run of True in a boolean array."""
-    edges = np.diff(np.concatenate(([0], mask.astype(np.int8), [0])))
-    starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
-    return int((ends - starts).max()) if starts.size else 0
-
-
 def _label_changes(old: pd.DataFrame, new: pd.DataFrame, column: str) -> dict:
     """How the events of a label column changed: the rule only drops events.
 
@@ -877,7 +866,10 @@ def _label_changes(old: pd.DataFrame, new: pd.DataFrame, column: str) -> dict:
     if column == "MUA_event":
         minimum = minimum_run_samples(time, HSE_MINIMUM_DURATION_SEC)
         above = old["MUA_zscore"].to_numpy() >= HSE_ZSCORE_THRESHOLD
-        runs = [_longest_run(above[stored[key]]) for key in dropped]
+        runs = [
+            int(np.diff(contiguous_true_runs(above[stored[key]])).max(initial=0))
+            for key in dropped
+        ]
     else:
         minimum = minimum_run_samples(time, NON_LOCAL_MINIMUM_DURATION_S)
         runs = [n for _, _, n in dropped]
@@ -1042,17 +1034,21 @@ def check_frames(
         raise ValueError("an in-place remake has no stored frame to compare with")
     _cpu_only_environment()
     record_dir = output_dir / REMAKE_RECORD_DIR
-    manifest = json.loads((record_dir / MANIFEST).read_text())
+    manifest = read_output_manifest(record_dir)
     records = manifest["epochs"]
-    ok = sorted(e for e, record in records.items() if record["status"] == "ok")
+    ok = ok_epochs(manifest)
     checks = {
         epoch_id: {"status": "fail", "problems": ["the remake failed"]}
         for epoch_id in records
         if epoch_id not in ok
     }
-    for epoch_id, result in _run_epochs(
-        check_recorded_epoch, ok, (decode_dir, output_dir, records), jobs
-    ):
+    check = partial(
+        check_recorded_epoch,
+        decode_dir=decode_dir,
+        output_dir=output_dir,
+        records=records,
+    )
+    for epoch_id, result in _run_epochs(check, ok, jobs):
         checks[epoch_id] = result
         print(f"{epoch_id}: {result}", flush=True)
     failed = {e: c for e, c in checks.items() if c["status"] != "pass"}

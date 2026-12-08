@@ -150,7 +150,6 @@ def test_the_rate_path_asks_the_one_decision_whether_labels_act(monkeypatch):
         analysis_exclusions,
         cohort_selection,
     )
-    from continuum_swr_replay.analysis.replay_models import visit_cohort
 
     events = pd.DataFrame(
         {
@@ -161,14 +160,13 @@ def test_the_rate_path_asks_the_one_decision_whether_labels_act(monkeypatch):
     )
     for pin, expected in ((None, [False, False]), ("run_y", [False, True])):
         monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", pin)
-        assert visit_cohort._active_labeled(events, None).tolist() == expected
         assert (
             analysis_exclusions.active_labeled(events, None, "the events").tolist()
             == expected
         )
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", None)
     with pytest.raises(ValueError, match="unknown analysis exclusions"):
-        visit_cohort._active_labeled(events, ["no_such_reason"])
+        analysis_exclusions.active_labeled(events, ["no_such_reason"], "the events")
     with pytest.raises(ValueError, match="unknown analysis exclusions"):
         cohort_selection.select_analyzed_events(
             events, active_exclusions=["no_such_reason"]

@@ -990,6 +990,7 @@ def load_fit(
     family: FitFamily,
     cohort: Any,
     make: Callable[[StoredFit, Any, Any], Any],
+    memo: dict | None = None,
 ) -> Any:
     """A stored fit with each unit's design built again and checked: its
     animal fit first (a day or session fit), then the fit, each by ``make``.
@@ -1006,6 +1007,12 @@ def load_fit(
         unit's design again and checks it against its record, at a read
         (``stored_designs.rebuilt_designs``) or fully
         (``stored_designs.checked_designs``).
+    memo : dict, optional
+        The fits loaded before by the same ``make`` with the same ``cohort``,
+        by (header file, its sha256), and the fits loaded here are added: an
+        animal fit found there (by the file and sha256 the day fit's header
+        names, which :func:`read_fit` checks) is not built and checked again
+        (``series_runner.verify_fits`` keeps one per animal and kind).
 
     Raises
     ------
@@ -1022,9 +1029,13 @@ def load_fit(
             f"{path}: the fit was made under the visit rules {fitted}, the cohort "
             f"it is read with under {given}: they are not one run's"
         )
-    animal = (
-        None
-        if stored.animal_fit is None
-        else load_fit(stored.animal_fit, family, cohort, make)
-    )
-    return make(stored, cohort, animal)
+    animal = None
+    if stored.animal_fit is not None:
+        key = (stored.animal_fit.resolve(), stored.header["animal_fit"]["sha256"])
+        animal = None if memo is None else memo.get(key)
+        if animal is None:
+            animal = load_fit(stored.animal_fit, family, cohort, make, memo)
+    fit = make(stored, cohort, animal)
+    if memo is not None:
+        memo[Path(path).resolve(), sha256_file(path)] = fit
+    return fit

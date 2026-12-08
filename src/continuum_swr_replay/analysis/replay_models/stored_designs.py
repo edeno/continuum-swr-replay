@@ -19,25 +19,35 @@ function it calls:
   ``content.family.load_content_fit``): the terms the unit step left out and
   its constants (``model_settings``), then
   ``regression.stored_design.check_rebuilt_terms`` (names, bases,
-  standardizations). No matrix of the rows is built.
+  standardizations). No matrix of the rows is built, but building each
+  design again computes every term's columns on every row of the unit
+  (``regression.design.build_design``'s check of the pooled rows): a read
+  costs about half the full check (simulated fits, 2026-12-08).
 - :func:`checked_designs` (the full check: ``rate.io.load_checked_fit``,
   ``content.family.load_checked_content_fit``, which the checks and
   held-out stages and the verify step read with): the same, then
   ``regression.stored_design.check_rebuilt_design`` (the support, the
   columns left out and the column sums, on the matrix of the rows the fit
   kept).
+
+:func:`load_stored_fit` is the one loader of both series: a stored fit read
+by ``series_io.load_fit``, each unit's design built again by the series'
+``rebuild_designs`` and checked at the level asked for (``full``), with one
+``DesignCache`` for the load (the rebuild and the full check compute each
+term's columns once).
 """
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.regression.design import Design
+from continuum_swr_replay.analysis.regression.design import Design, DesignCache
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -46,12 +56,16 @@ from continuum_swr_replay.analysis.regression.sessions import (
     UnitReplay,
 )
 from continuum_swr_replay.analysis.regression.stored_design import (
+    ADVICE,
     FLOAT_RTOL,
     RebuiltDesignMismatch,
     check_rebuilt_design,
     check_rebuilt_terms,
+    rebuilt_design_refusal,
 )
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
+
+from . import series_io
 
 __all__ = [
     "RebuiltUnit",
@@ -59,6 +73,7 @@ __all__ = [
     "check_unit",
     "check_unit_terms",
     "checked_designs",
+    "load_stored_fit",
     "rebuilt_designs",
     "rebuild_units",
     "unit_penalties",
@@ -117,11 +132,8 @@ def unit_penalties(record: FitRecord) -> dict[str, float]:
 
 
 def _refusal(fit: str, record: FitRecord, what: str) -> RebuiltDesignMismatch:
-    return RebuiltDesignMismatch(
-        f"{fit}, unit {'/'.join(record.unit_key)}: the design rebuilt from the "
-        f"cohort rows is not the stored fit's: {what}; read it with the code of "
-        "its commit (its provenance), or fit it again"
-    )
+    # a unit of no key is named by nothing here (``regression`` names it "(all)")
+    return rebuilt_design_refusal(fit, record, what, no_unit="")
 
 
 def rebuild_units(
@@ -173,8 +185,7 @@ def rebuild_units(
     if list(units) != list(by_unit):
         raise RebuiltDesignMismatch(
             f"{fit}: the cohort's units {['/'.join(u) for u in units]} are not the "
-            f"stored records' {['/'.join(u) for u in by_unit]}; read it with the "
-            "code of its commit (its provenance), or fit it again"
+            f"stored records' {['/'.join(u) for u in by_unit]}; {ADVICE}"
         )
     out: dict[tuple, RebuiltUnit | None] = {}
     for unit, keys in units.items():
@@ -219,6 +230,7 @@ def check_unit(
     unit: str,
     fit: str,
     recomputed_constraints: Mapping[str, np.ndarray] | None = None,
+    cache: DesignCache | None = None,
 ) -> UnitReplay:
     """Refuse a rebuilt unit design that is not the stored fit's: the terms
     the unit's design leaves out (exactly) and the unit step's constants
@@ -237,6 +249,8 @@ def check_unit(
     fit : str
         The stored fit's name in a refusal.
     recomputed_constraints : mapping, optional
+        As ``check_rebuilt_design``.
+    cache : DesignCache, optional
         As ``check_rebuilt_design``.
 
     Returns
@@ -257,6 +271,7 @@ def check_unit(
         unit=unit,
         fit=fit,
         recomputed_constraints=recomputed_constraints,
+        cache=cache,
     )
 
 
@@ -342,6 +357,7 @@ def checked_designs(
     response: str,
     unit: str,
     fit: str,
+    cache: DesignCache | None = None,
 ) -> dict[tuple, Design | None]:
     """Each unit's rebuilt design, fully checked against its record
     (:func:`check_unit`: the matrix of the rows the fit kept is built): what
@@ -358,6 +374,8 @@ def checked_designs(
         The fit's response and unit columns.
     fit : str
         The stored fit's name in a refusal.
+    cache : DesignCache, optional
+        As ``check_rebuilt_design``.
 
     Returns
     -------
@@ -374,6 +392,97 @@ def checked_designs(
     for record in records:
         again = rebuilt[record.unit_key]
         if again is not None:
-            check_unit(again, record, lik=lik, response=response, unit=unit, fit=fit)
+            check_unit(
+                again,
+                record,
+                lik=lik,
+                response=response,
+                unit=unit,
+                fit=fit,
+                cache=cache,
+            )
         out[record.unit_key] = None if again is None else again.design
     return out
+
+
+def load_stored_fit(
+    path: Path,
+    cohort: Mapping,
+    *,
+    family: series_io.FitFamily,
+    model_type: type,
+    rebuild: Callable[..., Mapping[tuple, RebuiltUnit | None]],
+    make_fit: Callable[..., Any],
+    lik: Likelihood,
+    response: str,
+    unit: str,
+    full: bool,
+    memo: dict | None = None,
+) -> Any:
+    """A stored fit of the rate or content series (``series_io.load_fit``),
+    each unit's design built again and checked: at a read
+    (:func:`rebuilt_designs`, ``full`` False) or fully
+    (:func:`checked_designs`).
+
+    Parameters
+    ----------
+    path : Path
+        The fit's header file.
+    cohort : mapping
+        The stored cohort rows of the fit's kind.
+    family : series_io.FitFamily
+        The family the fit must be of.
+    model_type : type
+        The series' model class (``series_io.model_from_entry``).
+    rebuild : callable
+        ``(cohort, *, spec, kind, settings, records, fit, cache)`` -> every
+        unit's rebuilt design (the series' ``rebuild_designs``).
+    make_fit : callable
+        ``(spec, kind, settings, designs, records, animal_fit)`` -> the fit.
+    lik : Likelihood
+    response, unit : str
+        The fit's response and unit columns (the full check's).
+    full : bool
+        Whether each design is fully checked.
+    memo : dict, optional
+        The fits loaded before at the same level with the same cohort
+        (``series_io.load_fit``).
+
+    Raises
+    ------
+    ValueError
+        As ``series_io.load_fit``.
+    RebuiltDesignMismatch
+        If a design built again is not the fit's.
+    """
+    cache = DesignCache()
+
+    def make(stored: series_io.StoredFit, cohort: Mapping, animal_fit: Any) -> Any:
+        spec = series_io.model_from_entry(model_type, stored.header["model"])
+        settings = series_io.settings_from_entry(stored.header["settings"])
+        kind = stored.header["kind"]
+        name = str(stored.path)
+        rebuilt = rebuild(
+            cohort,
+            spec=spec,
+            kind=kind,
+            settings=settings,
+            records=stored.records,
+            fit=name,
+            cache=cache,
+        )
+        if full:
+            designs = checked_designs(
+                rebuilt,
+                stored.records,
+                lik=lik,
+                response=response,
+                unit=unit,
+                fit=name,
+                cache=cache,
+            )
+        else:
+            designs = rebuilt_designs(rebuilt, stored.records, fit=name)
+        return make_fit(spec, kind, settings, designs, stored.records, animal_fit)
+
+    return series_io.load_fit(path, family, cohort, make, memo)

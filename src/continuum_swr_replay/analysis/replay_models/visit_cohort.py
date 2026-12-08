@@ -547,20 +547,15 @@ def not_at_risk_starts(
     )
 
 
-def _active_labeled(events: pd.DataFrame, active_exclusions) -> np.ndarray:
-    """Which events carry an active analysis exclusion; none while no run is
-    pinned (``analysis_exclusions.active_labeled``, the one decision of every
-    selection path)."""
-    return analysis_exclusions.active_labeled(events, active_exclusions, "the events")
-
-
 def _labeled_starts(events: pd.DataFrame, kind: str, active_exclusions) -> np.ndarray:
     """The starts of the kind's events of the default set that carry an active
     analysis exclusion."""
     kind_events = select_visit_context_uncapped(
         events[events["is_swr"] == EVENT_KINDS[kind]]
     )
-    active = _active_labeled(kind_events, active_exclusions)
+    active = analysis_exclusions.active_labeled(
+        kind_events, active_exclusions, "the events"
+    )
     return kind_events["event_start_s"].to_numpy(dtype=float)[active]
 
 
@@ -595,8 +590,11 @@ def _as_excluded_time(
     """
     if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
         return events, excluded_intervals
+    labeled = analysis_exclusions.active_labeled(
+        events, active_exclusions, "the events"
+    )
     return (
-        events.loc[~_active_labeled(events, active_exclusions)],
+        events.loc[~labeled],
         run_excluded_time(stop_table, excluded_intervals, active_exclusions),
     )
 

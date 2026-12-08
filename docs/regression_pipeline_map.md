@@ -758,7 +758,7 @@ The fitting loop: one design, one fit for each unit of the fit.
 
 The check of a design rebuilt for a stored fit against the fit's record.
 
-`RebuiltDesignMismatch`, `constraint_spans`, `check_rebuilt_terms`, `check_rebuilt_design`
+`RebuiltDesignMismatch`, `constraint_spans`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 
@@ -1764,7 +1764,7 @@ The runner of the model series (rate, content and mPFC): the plan of a run, the 
 
 The designs of a stored fit of the rate or content series, built again and checked.
 
-`RebuiltUnit`, `unit_penalties`, `rebuild_units`, `check_unit`, `check_unit_terms`, `rebuilt_designs`, `checked_designs`
+`RebuiltUnit`, `unit_penalties`, `rebuild_units`, `check_unit`, `check_unit_terms`, `rebuilt_designs`, `checked_designs`, `load_stored_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_cohort.py`
 

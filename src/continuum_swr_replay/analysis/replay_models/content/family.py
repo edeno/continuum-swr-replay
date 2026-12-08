@@ -243,9 +243,11 @@ def save_content_fit(fit: object, path: Path, cohort: Mapping) -> Path:
     return series_io.save_fit(fit, path, content_fit_family(), cohort)
 
 
-def _load_content(path: Path, cohort: Mapping, full: bool) -> object:
+def _load_content(
+    path: Path, cohort: Mapping, full: bool, memo: dict | None = None
+) -> object:
     """:func:`load_content_fit` (``full`` False) or
-    :func:`load_checked_content_fit`."""
+    :func:`load_checked_content_fit` (``stored_designs.load_stored_fit``)."""
     from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
     from continuum_swr_replay.analysis.replay_models.content import fit as cf
     from continuum_swr_replay.analysis.replay_models.content.models import (
@@ -254,30 +256,22 @@ def _load_content(path: Path, cohort: Mapping, full: bool) -> object:
 
     from .. import stored_designs as sd
 
-    def make(stored: series_io.StoredFit, cohort: Mapping, animal_fit) -> object:
-        spec = series_io.model_from_entry(ContentModel, stored.header["model"])
-        settings = series_io.settings_from_entry(stored.header["settings"])
-        name = str(stored.path)
-        kind = stored.header["kind"]
-        rebuilt = cf.rebuild_designs(
-            dict(cohort), spec=spec, settings=settings, records=stored.records, fit=name
-        )
-        if full:
-            designs = sd.checked_designs(
-                rebuilt,
-                stored.records,
-                lik=GroupedSoftmax(),
-                response=cc.RESPONSE,
-                unit=cc.UNIT,
-                fit=name,
-            )
-        else:
-            designs = sd.rebuilt_designs(rebuilt, stored.records, fit=name)
-        return cf.ContentSeriesFit(
-            spec, kind, settings, designs, stored.records, animal_fit
-        )
+    def rebuild(cohort: Mapping, *, kind: str, **given) -> dict:
+        return cf.rebuild_designs(dict(cohort), **given)
 
-    return series_io.load_fit(path, content_fit_family(), cohort, make)
+    return sd.load_stored_fit(
+        path,
+        cohort,
+        family=content_fit_family(),
+        model_type=ContentModel,
+        rebuild=rebuild,
+        make_fit=cf.ContentSeriesFit,
+        lik=GroupedSoftmax(),
+        response=cc.RESPONSE,
+        unit=cc.UNIT,
+        full=full,
+        memo=memo,
+    )
 
 
 def load_content_fit(path: Path, cohort: Mapping) -> object:
@@ -285,15 +279,20 @@ def load_content_fit(path: Path, cohort: Mapping) -> object:
     read takes it: each unit's design built again on ``cohort`` (the stored
     content rows of the fit's kind), its terms checked against its record
     (``fit.rebuild_designs``, ``stored_designs.rebuilt_designs``; no matrix
-    of the rows); a day fit with its animal fit."""
+    of the rows, though the rebuild computes every term's columns on every
+    row: about half the cost of the full check); a day fit with its animal
+    fit."""
     return _load_content(path, cohort, full=False)
 
 
-def load_checked_content_fit(path: Path, cohort: Mapping) -> object:
+def load_checked_content_fit(
+    path: Path, cohort: Mapping, memo: dict | None = None
+) -> object:
     """As :func:`load_content_fit`, each unit's design fully checked
     (``stored_designs.checked_designs``): the reader of the checks and
-    held-out stages and of the verify step."""
-    return _load_content(path, cohort, full=True)
+    held-out stages and of the verify step. ``memo``: the fits checked before
+    with the same cohort (``series_io.load_fit``)."""
+    return _load_content(path, cohort, full=True, memo=memo)
 
 
 #: The fields of a content cohort stored as JSON (every one but its rows).
@@ -325,7 +324,7 @@ def read_content_cohort(path: Path) -> dict:
     rules, which :func:`load_content_fit` checks against the fit's) and
     :data:`CONTENT_COHORT_FIELDS`."""
     stored = series_io.load_cohort(path)
-    rows = series_io.StoredRows(stored.tables.get("rows", {}), stored.visit_rules or {})
+    rows = series_io.StoredRows(stored.tables.get("rows", {}), stored.visit_rules)
     return {"cohort": rows, **stored.fields}
 
 
@@ -497,6 +496,7 @@ FAMILIES["content"] = Family(
     heldout=_content_heldout,
     load_fit=load_content_fit,
     load_checked_fit=load_checked_content_fit,
+    checked_fit_memo=True,
     read_cohort=read_content_cohort,
     plan_script="fit_content_series.py",
     scripts=stage_scripts("content"),
