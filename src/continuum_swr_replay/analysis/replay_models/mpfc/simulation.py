@@ -20,8 +20,9 @@ and :func:`forward_counts`), in log spikes per row::
             the row (rows or lead-in bins) of h(lag)           (own history)
 
 - ``g_arr``, ``g_rc``, ``g_leave``: fixed shapes over the clocks (s), held
-  flat beyond each clock's basis range (``series_form.CLOCK_BASES``), as the
-  model's curves are (:data:`ARRIVAL_TAU_S`, :data:`REWARD_CURVE_TAU_S`,
+  flat beyond each clock's basis range in the run (``series_form.clock_basis``:
+  the arrival clock's to the run's ``arrival_range_s``, carried by the
+  planted day, :attr:`PlantedDay.arrival_range_s`), as the model's curves are (:data:`ARRIVAL_TAU_S`, :data:`REWARD_CURVE_TAU_S`,
   :data:`LEAVING_TAU_S`). Each cell has its own amplitudes and well levels.
 - ``f_r,c``: a Gaussian bump over the lag (s), a FUNCTION of the lag, not
   basis coefficients, so a planted curve need not lie in the kernel's basis:
@@ -170,21 +171,31 @@ OVERLAP_RULE = "the responses of overlapping events add on the log scale"
 MAX_COUNT = 15
 
 
-def _clamped(clock: str, t: np.ndarray) -> np.ndarray:
-    lo, hi, _ = sf.CLOCK_BASES[clock]
+def _clamped(clock: str, t: np.ndarray, settings: sf.VisitRateSettings) -> np.ndarray:
+    """``t`` clamped to the clock's basis range in a run of ``settings``
+    (``series_form.clock_basis``)."""
+    lo, hi, _ = sf.clock_basis(clock, settings)
     return np.clip(np.asarray(t, dtype=float), lo, hi)
 
 
-def _arrival_shape(t: np.ndarray) -> np.ndarray:
-    return np.exp(-_clamped(sf.ARRIVAL, t) / ARRIVAL_TAU_S)
+def _arrival_settings(arrival_range_s: float) -> sf.VisitRateSettings:
+    return sf.VisitRateSettings(arrival_range_s=arrival_range_s)
 
 
-def _reward_shape(t: np.ndarray) -> np.ndarray:
-    return np.exp(-_clamped(sf.ARRIVAL, t) / REWARD_CURVE_TAU_S)
+def _arrival_shape(t: np.ndarray, arrival_range_s: float) -> np.ndarray:
+    t = _clamped(sf.ARRIVAL, t, _arrival_settings(arrival_range_s))
+    return np.exp(-t / ARRIVAL_TAU_S)
+
+
+def _reward_shape(t: np.ndarray, arrival_range_s: float) -> np.ndarray:
+    t = _clamped(sf.ARRIVAL, t, _arrival_settings(arrival_range_s))
+    return np.exp(-t / REWARD_CURVE_TAU_S)
 
 
 def _leaving_shape(t: np.ndarray) -> np.ndarray:
-    return np.exp(-_clamped(sf.LEAVING, t) / LEAVING_TAU_S)
+    # the leaving clock's range does not depend on the run's settings
+    t = _clamped(sf.LEAVING, t, sf.VisitRateSettings())
+    return np.exp(-t / LEAVING_TAU_S)
 
 
 @dataclass(frozen=True)
@@ -567,6 +578,10 @@ class PlantedDay:
         (``design.centered_weights``), the mean of the weight over the
         set's events that reach a row the fit keeps (NaN unweighted or with
         no such event).
+    arrival_range_s : float
+        The run's arrival range (s; ``VisitRateSettings.arrival_range_s``):
+        the planted shapes over the time since arrival are flat beyond it,
+        as the model's arrival basis is.
     """
 
     day: tuple[str, str]
@@ -579,6 +594,7 @@ class PlantedDay:
     responses: dict[PlantedResponse, ResponseCells]
     own_history: Callable[[np.ndarray], np.ndarray] | None
     weight_means: dict[PlantedResponse, float]
+    arrival_range_s: float
 
 
 def _weights(
@@ -616,6 +632,7 @@ def plant_day(
     *,
     seed: int,
     nuisance: Nuisance | None = None,
+    arrival_range_s: float | None = None,
 ) -> PlantedDay:
     """Draw the planted parameters of each cell of a day.
 
@@ -627,6 +644,9 @@ def plant_day(
         The data set's seed.
     nuisance : Nuisance, optional
         The defaults when None.
+    arrival_range_s : float, optional
+        The run's arrival range (s); the series' default
+        (``models.default_settings``) when None.
 
     Returns
     -------
@@ -634,6 +654,8 @@ def plant_day(
     """
     scenario = SCENARIOS[scenario] if isinstance(scenario, str) else scenario
     nuisance = Nuisance() if nuisance is None else nuisance
+    if arrival_range_s is None:
+        arrival_range_s = mpfc_models.default_settings().arrival_range_s
     key = mr.day_of(day.rows)
     sessions, _ = mr.epoch_codes(day.rows)
     cell_ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
@@ -718,6 +740,7 @@ def plant_day(
         responses=responses,
         own_history=own,
         weight_means=weight_means,
+        arrival_range_s=float(arrival_range_s),
     )
 
 
@@ -779,9 +802,9 @@ def _day_inputs(day: mr.DayRows, planted: PlantedDay) -> _DayInputs:
     return _DayInputs(
         offset=np.log((rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)),
         epoch=epoch,
-        arrival=_arrival_shape(t_arr),
+        arrival=_arrival_shape(t_arr, planted.arrival_range_s),
         rew=rew,
-        reward_curve=rew * _reward_shape(t_arr),
+        reward_curve=rew * _reward_shape(t_arr, planted.arrival_range_s),
         leaving=_leaving_shape(rows[sf.LEAVING].to_numpy(dtype=float)),
         well=well.astype(np.int64),
         pairs={
@@ -1089,6 +1112,7 @@ def draw_response(
     cell_chunk: int = 128,
     n_threads: int = 1,
     return_history: bool = False,
+    arrival_range_s: float | None = None,
 ) -> SimulatedDay:
     """Draw every cell's spikes on a day's rows and lead-in bins from a
     scenario's planted truth (module docstring, THE DRAW).
@@ -1110,12 +1134,16 @@ def draw_response(
         Chunks drawn at once.
     return_history : bool
         Keep each row's own-history term.
+    arrival_range_s : float, optional
+        The run's arrival range (s; :func:`plant_day`).
 
     Returns
     -------
     SimulatedDay
     """
-    planted = plant_day(day, scenario, seed=seed, nuisance=nuisance)
+    planted = plant_day(
+        day, scenario, seed=seed, nuisance=nuisance, arrival_range_s=arrival_range_s
+    )
     inputs = _day_inputs(day, planted)
     n_rows, n_cells = len(day.rows), planted.cell_ids.size
     support = history_support(day)
@@ -1364,7 +1392,8 @@ def truth_table(
         Names of ``models.MODELS`` or ``VARIANTS``, or models; every one
         of both when None.
     settings : VisitRateSettings, optional
-        The clocks' grids; the defaults when None.
+        The clocks' grids; the defaults when None. Its arrival range must be
+        the planted day's (:attr:`PlantedDay.arrival_range_s`).
     rows : pd.DataFrame, optional
         The rows the fit keeps, over which the clock curves are centered
         (``design.PreparedDay.rows`` when an epoch was left out);
@@ -1373,8 +1402,20 @@ def truth_table(
     Returns
     -------
     TruthTables
+
+    Raises
+    ------
+    ValueError
+        If the settings' arrival range is not the planted day's (the truth
+        would be read on another basis than the shapes were planted on).
     """
     settings = mpfc_models.default_settings() if settings is None else settings
+    if float(settings.arrival_range_s) != planted.arrival_range_s:
+        raise ValueError(
+            f"the settings' arrival range is {settings.arrival_range_s} s, the "
+            f"planted day's {planted.arrival_range_s} s"
+        )
+    arrival_range_s = planted.arrival_range_s
     rows = day.rows if rows is None else rows
     if models is None:
         models = [*mpfc_models.MODELS, *mpfc_models.VARIANTS]
@@ -1399,7 +1440,9 @@ def truth_table(
             term_name(pieces[mpfc_models.ARRIVAL_KEY]),
             arr_grid,
             np.outer(
-                v["arrival"], _arrival_shape(arr_grid) - _arrival_shape(t_arr).mean()
+                v["arrival"],
+                _arrival_shape(arr_grid, arrival_range_s)
+                - _arrival_shape(t_arr, arrival_range_s).mean(),
             ),
         ),
         mpfc_models.LEAVING_KEY: (
@@ -1413,10 +1456,15 @@ def truth_table(
         mpfc_models.REWARD_EFFECT_KEY: (
             "reward_effect",
             arr_grid,
-            v["rew"][:, None] + np.outer(v["reward_curve"], _reward_shape(arr_grid)),
+            v["rew"][:, None]
+            + np.outer(v["reward_curve"], _reward_shape(arr_grid, arrival_range_s)),
         ),
     }
-    rew_curve_mean = _reward_shape(t_arr[rew_rows]).mean() if rew_rows.any() else np.nan
+    rew_curve_mean = (
+        _reward_shape(t_arr[rew_rows], arrival_range_s).mean()
+        if rew_rows.any()
+        else np.nan
+    )
     rew_truth = v["rew"] + v["reward_curve"] * rew_curve_mean
     rew_why = "" if rew_rows.any() else "no row with rew 1"
     present = [w for w in mpfc_models.WELLS if np.any(rows[sf.WELL].to_numpy() == w)]

@@ -89,9 +89,10 @@ def write_register(path):
     return path
 
 
-def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
+def synthetic_day(keys, settings) -> tuple[mr.DayRows, dict]:
     """A day of ``validation.synthetic_days`` under the keys' animal and date, with real
-    counts of four cells at different rates."""
+    counts of four cells at different rates. Its visits (1.2 s) end before
+    any cap of the run's ``settings``, which it does not read."""
     animal, date = keys[0][0], keys[0][1]
     seed = DAYS[(animal, date)]
     day = mpfc_days.day_rows(
@@ -200,7 +201,7 @@ def _direct_fits():
     """The three models fitted by the series' functions directly, per day."""
     out = {}
     for (animal, date), _ in DAYS.items():
-        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
+        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS], None)
         drawn = sim.draw_response(day, "every_effect", seed=3)
         prepared = mpfc_design.prepare_day(drawn.day)
         variant = mpfc_fit.fit_day("Q-kinds on B0", prepared)
@@ -810,7 +811,7 @@ def test_the_cells_per_day_are_chosen_once_seeded_and_kept_at_every_stage(
     _run(run_dir, read_script, "read", "summarize")
     summary_cells = pd.read_parquet(run_dir / "summaries" / "cells.parquet")
     for animal, date in DAYS:
-        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
+        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS], None)
         want = mio.choose_cells(day, 2, seed=5)
         stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
         assert stored["cell_choice"] == want.record
@@ -874,7 +875,7 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     _run(run_dir, fit_script, "cohort", extra=[sp.ALLOW_REAL])
     stored = msf.cohort_file(msf.cohort_path(run_dir, "a1", "20200101"))
     assert stored["counts"] == "real"
-    day, _ = synthetic_day([("a1", "20200101", e) for e in EPOCHS])
+    day, _ = synthetic_day([("a1", "20200101", e) for e in EPOCHS], None)
     np.testing.assert_array_equal(stored["day"].counts, day.counts)
     assert not (run_dir / "truth").exists()
     # the real spikes on the lead-in bins are stored with the rows' (M22)
@@ -1257,7 +1258,7 @@ def test_the_plan_names_the_simulated_cells_nuisance_values(setup):
     assert rs.read_plan(run_dir).settings["nuisance"] == "measured"
     _run(run_dir, fit_script, "cohort")
     for (animal, date), _ in DAYS.items():
-        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
+        day, _ = synthetic_day([(animal, date, e) for e in EPOCHS], None)
         stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
         assert stored["nuisance"] == "measured"
         want = sim.draw_response(day, "nothing", seed=2, nuisance=sim.MEASURED)

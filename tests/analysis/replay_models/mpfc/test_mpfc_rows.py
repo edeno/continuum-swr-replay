@@ -8,6 +8,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import visit_cohort
@@ -120,7 +124,12 @@ def _visit_bins(key=KEY, shift=0.0) -> pd.DataFrame:
         {"start_time": [1.7 + shift], "end_time": [1.8 + shift]}
     ).assign(**dict(zip(("animal", "session_date", "epoch"), key, strict=True)))
     return visit_cohort.cohort_rows(
-        s.stop_table, s.events, pe, kind="SWR", excluded_intervals=excluded
+        s.stop_table,
+        s.events,
+        pe,
+        kind="SWR",
+        excluded_intervals=excluded,
+        visit_time_cap_s=None,
     ).rows
 
 
@@ -155,6 +164,7 @@ def test_rows_are_the_in_visit_stop_time_whose_kernel_avoids_excluded_time():
         "between_visits": 2,
         "after_last_visit": 3,
         "outside_stop": 1,
+        "after_visit_time_cap": 0,
         "kernel_reaches_excluded": 1,
         "rows_not_immobile": 1,
         "in_visit_immobile_outside_stop": 1,
@@ -308,6 +318,7 @@ def test_the_event_weights_are_the_content_and_rate_series_values():
     # rew at the start: pump of visit 0 at 10.3, of visit 2 at 30.7
     assert swr["rew"].tolist() == [1.0, 1.0, 0.0]
     assert noswr["rew"].tolist() == [1.0, 0.0]
+
     # len: log duration less the median log duration of all six events; a
     # duration is one sample more than end less start (the median's is
     # 0.1 s + a sample)
@@ -339,7 +350,9 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
     )
     non_local = pd.DataFrame({"start_time": [1.25, 2.55], "end_time": [1.4, 2.7]})
     dropped = pd.DataFrame({"start_time": [3.25], "end_time": [3.35]})
-    sets, counts = mr.lfp_event_sets(swrs, non_local, dropped, pe)
+    sets, counts = mr.lfp_event_sets(
+        swrs, non_local, dropped, pe, exclusions=NO_EXCLUSIONS
+    )
     # 1 starts before the first poke-in, 5 between the visits; 4 starts
     # before the final poke-out at 2.0
     assert sets["E_lfp"]["event_id"].tolist() == [2, 3, 4, 6]
@@ -350,6 +363,8 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
     assert counts == {
         "n_swr": 6,
         "n_swr_start_outside_visit": 2,
+        "n_swr_start_in_analysis_exclusion": 0,
+        "n_swr_start_after_visit_time_cap": 0,
         "n_lfp": 4,
         "n_swr_with_non_local": 1,
         "n_swr_no_non_local": 2,
@@ -386,6 +401,7 @@ def _epoch(key, pe, time, speed, excluded, content, swrs, visit_bins):
         dropped_windows=pd.DataFrame(
             {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
         ),
+        exclusions=NO_EXCLUSIONS,
     )
 
 
@@ -739,3 +755,103 @@ def test_the_day_keeps_each_epochs_dropped_windows_with_its_session():
     )
     day = mr.day_rows(units, [epoch])
     pd.testing.assert_frame_equal(day.dropped_windows, _dropped((KEY, 7.0, 7.2)))
+
+
+# --- the cap on the time since arrival (rule 5) ------------------------------------------
+
+
+def _long_visit():
+    """One visit of 100 s at well 2 (first poke-in at 1.0 s), one stop over
+    all of it; a time axis of 0.5 s bins from 0 to 110 s."""
+    pe = port_experiences([2], np.array([True]), dwell_s=[100.0])
+    s = session_tables(KEY, [1.0], [101.0], [True], [], stops=[(1.0, 101.0, 0)])
+    none = pd.DataFrame({"start_time": pd.Series(dtype=float)}).assign(
+        end_time=pd.Series(dtype=float)
+    )
+    bins = visit_cohort.cohort_rows(
+        s.stop_table,
+        s.events,
+        pe,
+        kind="SWR",
+        excluded_intervals=none.assign(
+            animal=KEY[0], session_date=KEY[1], epoch=KEY[2]
+        ),
+        visit_time_cap_s=None,
+    ).rows
+    time = np.arange(0.0, 110.0, 0.5)
+    return s, pe, bins, time
+
+
+def test_rows_after_the_cap_are_left_out_and_counted():
+    """The rows end at the cap: each row's time since arrival (its center) at
+    most 60 s, the one rule (``well_visits.within_visit_time_cap``); the stop
+    bins after it are counted as ``after_visit_time_cap``, the rate series'
+    reason. The rows' seconds are the rate design's in-visit seconds with the
+    cap (``visit_cohort.cohort_rows``, cut at the cap), and without the cap
+    every stop bin is a row."""
+    s, pe, bins, time = _long_visit()
+    excluded = pd.DataFrame({"start_time": [], "end_time": []})
+    speed = np.zeros(time.size)
+    visits = visit_table(KEY, pe)
+    rows, left_out = mr.epoch_rows(KEY, time, speed, pe, excluded, visits, bins)
+    assert rows[sf.ARRIVAL].max() <= 60.0
+    assert len(rows) == 120  # 1.0 to 61.0 s, centers 0.25 to 59.75 s
+    assert left_out["after_visit_time_cap"] == 80  # 61.0 to 101.0 s
+    assert left_out["outside_stop"] == 0
+    rate = visit_cohort.cohort_rows(
+        s.stop_table,
+        s.events,
+        pe,
+        kind="SWR",
+        excluded_intervals=pd.DataFrame({"start_time": [], "end_time": []}).assign(
+            animal=KEY[0], session_date=KEY[1], epoch=KEY[2]
+        ),
+        visit_time_cap_s=60.0,
+    )
+    rate_seconds = (rate.rows["bin_end_s"] - rate.rows["bin_start_s"]).sum()
+    row_seconds = (rows["bin_end_s"] - rows["bin_start_s"]).sum()
+    assert row_seconds == pytest.approx(rate_seconds)
+    assert rate.counts["bins_after_visit_time_cap"] > 0
+    uncapped, left = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visits, bins, visit_time_cap_s=None
+    )
+    assert len(uncapped) == 200
+    assert left["after_visit_time_cap"] == 0
+    # a cap of 20 s
+    short, left = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visits, bins, visit_time_cap_s=20.0
+    )
+    assert len(short) == 40 and left["after_visit_time_cap"] == 160
+
+
+def test_an_swr_after_the_cap_or_in_an_active_exclusion_is_not_in_e_lfp():
+    """``E_lfp`` reads the analyzed visit time at each SWR's first sample
+    (``well_visits.analyzed_visit_index``): an SWR 70 s after the first
+    poke-in is left out at a cap of 60 s, and one in an active analysis
+    exclusion too, each counted."""
+    _, pe, _, _ = _long_visit()
+    swrs = pd.DataFrame(
+        {
+            "SWR_event": [1, 2, 3, 4],
+            "start_time": [5.0, 30.0, 61.0, 71.0],
+            "end_time": [5.1, 30.1, 61.1, 71.1],
+        }
+    )
+    none = pd.DataFrame({"start_time": [], "end_time": []})
+    exclusions = ActiveExclusions(
+        intervals=pd.DataFrame(
+            {"start_time": [29.0], "end_time": [31.0], "reason": ["camera_gap"]}
+        ),
+        active=("camera_gap",),
+    )
+    sets, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
+    # 61.0 s is 60 s after the first poke-in: at the cap, in
+    assert sets["E_lfp"]["event_id"].tolist() == [1, 3]
+    assert counts["n_swr_start_outside_visit"] == 0
+    assert counts["n_swr_start_in_analysis_exclusion"] == 1
+    assert counts["n_swr_start_after_visit_time_cap"] == 1
+    assert counts["n_lfp"] == 2
+    sets, counts = mr.lfp_event_sets(
+        swrs, none, none, pe, exclusions=NO_EXCLUSIONS, visit_time_cap_s=None
+    )
+    assert sets["E_lfp"]["event_id"].tolist() == [1, 2, 3, 4]

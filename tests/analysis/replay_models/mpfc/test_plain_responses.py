@@ -22,10 +22,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mst,
 )
-from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
 H = mpfc_models.KERNEL_HALF_WIDTH_S
 FLAT = dict.fromkeys(("arrival", "rew", "reward_curve", "leaving", "well"), 0.0)

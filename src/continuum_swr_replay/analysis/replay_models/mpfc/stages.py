@@ -423,7 +423,8 @@ def heldout_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[P
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     settings, models, tag = rs.heldout_settings(args, FAMILY)
     cohort = _cohort(run_dir, piece)
-    day = cohort_file(cohort)["day"]
+    stored = cohort_file(cohort)
+    day = stored["day"]
     specs = [s for s in cmp.compared_models() if s.name in set(models)]
     # a fold's REML fit takes nothing from the full-day fit: only held
     # penalties read it
@@ -441,6 +442,8 @@ def heldout_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[P
     scores = cmp.heldout_scores(
         day,
         specs,
+        # the cohort's stored settings, as its fits were made with
+        settings=stored["settings"],
         heldout=settings,
         full_fits=full_fits,
         fit_settings=fit_settings(plan),

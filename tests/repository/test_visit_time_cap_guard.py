@@ -43,15 +43,19 @@ ALLOWED: dict[str, frozenset[str]] = {
             f"{PACKAGE}/behavior/covariates/context.py",
             f"{PACKAGE}/event_tables/visit_context.py",
             f"{PACKAGE}/replay_models/visit_design.py",
-            # the mPFC series' rows, owned by another session, until it moves
+            # the mPFC rows' two labels, no cap: each 2 ms bin's visit, for the
+            # counts of the bins left out (the cap is applied to the stop
+            # bins after it, well_visits.within_visit_time_cap), and the visit
+            # of an E_swr event's matched ripple start (counted only); E_lfp
+            # reads analyzed_visit_index with the cap and the exclusions
             f"{PACKAGE}/replay_models/mpfc/rows.py",
         }
     ),
-    # the earlier name of select_analyzed_events, kept for the mPFC rows only
+    # the earlier name of select_analyzed_events, no longer named by the mPFC
+    # rows
     "select_visit_context": frozenset(
         {
             f"{PACKAGE}/event_definition/cohort_selection.py",
-            f"{PACKAGE}/replay_models/mpfc/rows.py",
         }
     ),
 }
@@ -101,12 +105,6 @@ def test_every_allowed_module_exists():
 #: The per-sample selections, whose ``exclusions`` keyword every caller passes.
 PER_SAMPLE = frozenset({"in_analyzed_visit_time", "analyzed_visit_index"})
 
-#: The mPFC series' modules, owned by another session: listed for it, not checked.
-MPFC = (
-    "src/continuum_swr_replay/analysis/replay_models/mpfc/",
-    "scripts/replay_models/mpfc/",
-)
-
 
 def _calls_without_exclusions(path: Path) -> list[int]:
     """The lines of ``path`` that call a per-sample selection without
@@ -132,8 +130,6 @@ def test_every_per_sample_selection_names_its_analysis_exclusions():
     for root in ("src", "scripts"):
         for path in sorted((REPO / root).rglob("*.py")):
             relative = path.relative_to(REPO).as_posix()
-            if relative.startswith(MPFC):
-                continue
             if lines := _calls_without_exclusions(path):
                 offenders[relative] = lines
     assert not offenders, (

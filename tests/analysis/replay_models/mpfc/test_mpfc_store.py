@@ -23,6 +23,7 @@ from continuum_swr_replay.analysis.regression.stored_design import (
     RebuiltDesignMismatch,
 )
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_io as sio
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
@@ -323,6 +324,7 @@ def test_a_cohort_reads_back_equal(tmp_path):
     )
     stored = {
         "day": day,
+        "settings": mpfc_models.default_settings().resolved(),
         "cell_choice": mio_.choose_cells(day, 2, seed=0).record,
         "read": {"n_units": 3, "seconds": {"tables": 1.5}},
         "counts": "real",
@@ -332,7 +334,14 @@ def test_a_cohort_reads_back_equal(tmp_path):
     msf.save_cohort(path, stored)
     back = msf.cohort_file(path)
     assert back["format"] == msf.COHORT_FORMAT
-    _assert_same_cohort({"format": msf.COHORT_FORMAT, **stored}, back)
+    _assert_same_cohort(
+        {
+            "format": msf.COHORT_FORMAT,
+            **stored,
+            "visit_rules": sio.visit_rules_entry(),
+        },
+        back,
+    )
     assert path.name == "a1__20200101.cohort.json"
     # every part beside the header, the event sets by index
     names = sorted(p.name for p in path.parent.iterdir())
@@ -364,6 +373,7 @@ def test_a_drawn_cohort_reads_back_equal_and_an_old_one_is_refused(tmp_path):
     drawn = sim.draw_response(day, "every_effect", seed=3)
     stored = {
         "day": drawn.day,
+        "settings": mpfc_models.default_settings().resolved(),
         "cell_choice": {"rule": "every cell"},
         "read": {},
         "counts": "drawn",
@@ -372,7 +382,14 @@ def test_a_drawn_cohort_reads_back_equal_and_an_old_one_is_refused(tmp_path):
     }
     path = msf.cohort_path(_cohort_dir(tmp_path), "a1", "20200102")
     msf.save_cohort(path, stored)
-    _assert_same_cohort({"format": msf.COHORT_FORMAT, **stored}, msf.cohort_file(path))
+    _assert_same_cohort(
+        {
+            "format": msf.COHORT_FORMAT,
+            **stored,
+            "visit_rules": sio.visit_rules_entry(),
+        },
+        msf.cohort_file(path),
+    )
     # the store of pickles is refused, with the advice
     old = path.with_name("a1__20200103.pkl")
     old.write_bytes(pickle.dumps({"format": "mpfc_cohort_2"}))
@@ -382,3 +399,96 @@ def test_a_drawn_cohort_reads_back_equal_and_an_old_one_is_refused(tmp_path):
     path.write_text(json.dumps({**header, "format": "mpfc_cohort_2"}))
     with pytest.raises(ValueError, match=f"of format {msf.COHORT_FORMAT}"):
         msf.cohort_file(path)
+
+
+# --- The settings and the visit rules (the shared store's rules) ----------------------
+
+
+def _stored_cohort(tmp_path, day, settings, name="a1__20200101"):
+    from continuum_swr_replay.analysis.replay_models.mpfc import family as msf
+
+    path = _cohort_dir(tmp_path) / "cohorts" / f"{name}.cohort.json"
+    msf.save_cohort(
+        path,
+        {
+            "day": day,
+            "settings": settings,
+            "cell_choice": {"rule": "every cell"},
+            "read": {},
+            "counts": "real",
+        },
+    )
+    return path
+
+
+def test_a_cohort_and_a_fit_without_their_visit_rules_are_refused(prepared, tmp_path):
+    """A header written before the visit rules were stored is refused, the
+    cohort's and the fit's (``series_io.check_visit_rules``); a cohort
+    without its settings too."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import family as msf
+
+    day = md.with_counts(md.day_rows(0, n_visits=8), lambda b: BASELINE, 2, seed=1)
+    path = _stored_cohort(tmp_path, day, mpfc_models.default_settings())
+    header = json.loads(path.read_text())
+    for drop in (sio.VISIT_RULES, "settings"):
+        path.write_text(
+            json.dumps({k: v for k, v in header.items() if k != drop}, indent=1)
+        )
+        with pytest.raises(ValueError, match="visit rules|no settings"):
+            msf.cohort_file(path)
+    fit = mpfc_fit.fit_day("B0", prepared)
+    fit_path = mio.save_day_fit(fit, _path(tmp_path, "B0"), prepared)
+    header = json.loads(fit_path.read_text())
+    assert header[sio.VISIT_RULES] == sio.visit_rules_entry()
+    del header[sio.VISIT_RULES]
+    fit_path.write_text(json.dumps(header, indent=1))
+    with pytest.raises(ValueError, match="visit rules lack"):
+        mio.load_day_fit(fit_path, prepared)
+
+
+def test_a_fit_read_with_a_cohort_of_other_visit_rules_is_refused(prepared, stored):
+    path, _ = stored
+    other = dataclasses.replace(
+        prepared,
+        visit_rules={**sio.visit_rules_entry(), "visit_end": "final_beam_break"},
+    )
+    with pytest.raises(ValueError, match="not one run's"):
+        mio.load_day_fit(path, other)
+    # the stored cohort's rules, equal to the fit's, read
+    same = dataclasses.replace(prepared, visit_rules=sio.visit_rules_entry())
+    mio.load_day_fit(path, same)
+
+
+def test_a_stored_fit_reads_back_with_its_own_settings(tmp_path, monkeypatch):
+    """A cohort and its fit made at an arrival range of 20 s (43 basis
+    functions) and no cap read back with those settings when the code's
+    defaults are others (60 s, 51 functions, the cap at 60 s): the day is
+    made ready with the cohort's stored settings, the fit's design built
+    with the fit's (``family.prepared_day``, ``io.load_day_fit``)."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import family as msf
+
+    day = md.with_counts(md.day_rows(0, n_visits=8), lambda b: BASELINE, 2, seed=1)
+    settings = dataclasses.replace(
+        mpfc_models.default_settings(), visit_time_cap_s=None, arrival_range_s=20.0
+    )
+    path = _stored_cohort(tmp_path, day, settings)
+    prepared = msf.prepared_day(path)
+    assert prepared.settings == settings.resolved()
+    fit = mpfc_fit.fit_day("B1", prepared)
+    fit_path = mio.save_day_fit(fit, _path(tmp_path, "B1"), prepared)
+    # the code's defaults moved: a read takes the stored settings only
+    moved = dataclasses.replace(
+        mpfc_models.default_settings(), arrival_range_s=30.0, visit_time_cap_s=30.0
+    )
+    monkeypatch.setattr(mpfc_models, "default_settings", lambda: moved)
+    msf._PREPARED.clear()
+    again = msf.prepared_day(path)
+    back = mio.load_checked_day_fit(fit_path, again)
+    assert back.settings == settings.resolved()
+    assert back.settings.arrival_range_s == 20.0
+    assert back.settings.visit_time_cap_s is None
+    assert_same_fit(fit, back)
+    arrival = mpfc_models.ARRIVAL_KEY
+    assert (
+        back.design.term_columns[arrival].size == fit.design.term_columns[arrival].size
+    )

@@ -21,8 +21,9 @@ cells draws each of its cells as a run of the whole day does.
 :func:`load_checked_day_fit`) holds no pickle
 (``docs/design/2026-12-06-stored-fits-without-pickles.md``): a JSON header
 ``<stem>.fit.json`` (the format, the family and the digest of its table of
-models, the kind, the model's entry, the day, the settings, the cells and each
-part's sha256) and three parts beside it: ``units.parquet`` (one row per
+models, the kind, the model's entry, the day, the settings (every field,
+``series_io.settings_entry``), the visit rules it was made under
+(``series_io.VISIT_RULES``), the cells and each part's sha256) and three parts beside it: ``units.parquet`` (one row per
 cell: its status and reason texts, whether it is in the choice and on the
 grid, its silent epochs as JSON), ``arrays.nc`` (``beta(cell, column)``,
 ``covariance(cell, column, column_2)`` in float64, the per-cell and
@@ -626,6 +627,7 @@ def save_day_fit(
         "model": sio.model_entry(fit.model),
         "day": list(fit.day),
         "settings": sio.settings_entry(fit.settings),
+        sio.VISIT_RULES: sio.visit_rules_entry(),
         "n_units": B,
         "parts": {part: part_entry(file) for part, file in files.items()},
     }
@@ -665,13 +667,15 @@ def read_day_fit(path: Path) -> StoredDayFit:
     ------
     ValueError
         If the fit is of the store of pickles, not of :data:`FIT_FORMAT` or of
-        the series, the series' table of models has changed since (its digest
-        differs), a part is missing or has changed, or the parts hold another
-        number of cells than the header.
+        the series, its header has no visit rules (``series_io.check_visit_rules``:
+        written before they were stored), the series' table of models has
+        changed since (its digest differs), a part is missing or has changed,
+        or the parts hold another number of cells than the header.
     """
     path = Path(path)
     refuse_pickle(path, "fit")
     header = read_stored_header(path, FIT_FORMAT, "mPFC day fit")
+    sio.check_visit_rules(header, path)
     family = fit_family()
     if header.get("family") != family.name:
         raise ValueError(
@@ -899,6 +903,14 @@ def _full_check(
 def _load(path: Path, prepared: mpfc_design.PreparedDay, full: bool) -> mpfc_fit.DayFit:
     stored = read_day_fit(path)
     h, s, u, a = stored.header, stored.search, stored.units, stored.arrays
+    # a fit and its cohort of one run: the same visit rules (the shared
+    # store's rule, series_io.load_fit)
+    fitted, given = h[sio.VISIT_RULES], sio.cohort_visit_rules(prepared)
+    if fitted != given:
+        raise ValueError(
+            f"{path}: the fit was made under the visit rules {fitted}, the cohort "
+            f"it is read with under {given}: they are not one run's"
+        )
     model = sio.model_from_entry(mpfc_models.MpfcModel, h["model"])
     try:
         now = cmp.model_named(model.name)
@@ -979,8 +991,10 @@ def _load(path: Path, prepared: mpfc_design.PreparedDay, full: bool) -> mpfc_fit
 def load_day_fit(path: Path, prepared: mpfc_design.PreparedDay) -> mpfc_fit.DayFit:
     """A stored day fit as a read takes it: its design built again on the
     day (``prepared``, the fit's cohort made ready) with the stored
-    transforms (``design.build_day_design``), and checked against the
-    stored names and bases (the day, its epochs, rows and settings, the
+    transforms (``design.build_day_design``) and the fit's stored settings
+    (every field as stored, ``series_io.settings_from_entry``; never the
+    code's defaults), and checked against the stored names and bases (the
+    day, its epochs, rows and settings (the cohort's), the
     coefficient names, the term and block columns, the blocks' penalties
     and held flags, the curves' columns, the shared terms' bases and
     standardizations). The support, the pieces left out and the column sums
@@ -989,8 +1003,10 @@ def load_day_fit(path: Path, prepared: mpfc_design.PreparedDay) -> mpfc_fit.DayF
     Raises
     ------
     ValueError
-        As :func:`read_day_fit`; or the model is not of the series now, or
-        its terms differ from the table now.
+        As :func:`read_day_fit`; or the model is not of the series now, its
+        terms differ from the table now, or the fit's visit rules are not
+        the cohort's (``prepared.visit_rules``; a day made in this process
+        has the code's now, ``series_io.cohort_visit_rules``).
     RebuiltDesignMismatch
         If the design built again is not the fit's (a ``ValueError``).
     """

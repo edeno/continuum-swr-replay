@@ -91,9 +91,12 @@ def load_day(run_dir: Path, animal: str, date: str) -> mpfc_design.PreparedDay:
     """A day's stored cohort (the runner's ``cohort_path`` and
     ``cohort_file``, which refuses a cohort of another format or of the
     store of pickles), made ready as its models were (the support rule on
-    the epochs' baselines, ``design.prepare_day``)."""
+    the epochs' baselines, ``design.prepare_day``), with the cohort's stored
+    settings and visit rules."""
     stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
-    return mpfc_design.prepare_day(stored["day"])
+    return mpfc_design.prepare_day(
+        stored["day"], stored["settings"], stored["visit_rules"]
+    )
 
 
 def read_days(run_dir: Path, cells: pd.DataFrame) -> DaysReading:

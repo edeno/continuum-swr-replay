@@ -71,6 +71,14 @@ parent's fit on the same fold's training rows (never a full-day fit or
 another fold's); a shared curve flat in the parent's fold fit then stays
 flat in the child's.
 
+**The held-out rows' time since arrival** (:func:`clamp_arrival`): before any
+model reads them, a held-out row's time since arrival is clamped at the
+largest of the day's training rows in the fold, the shared rule
+(``series_comparison.clamp_arrival_to_training``, the unit of the fit a day):
+past the last training row the arrival curve is held by its penalty alone, so
+a held-out row there would score an extrapolation. The score rows count the
+rows clamped and the largest clamp per epoch.
+
 **The score**: per cell, epoch and fold, the Poisson log likelihood of the
 cell's held-out rows with the offset (``log`` of the row's length; the full
 probability, with ``-log y!``), summed, at the training fit's linear
@@ -150,6 +158,7 @@ from __future__ import annotations
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
@@ -726,12 +735,21 @@ class _HeldOut:
         train: mpfc_design.PreparedDay,
         held: np.ndarray,
         window: np.ndarray,
+        rows: pd.DataFrame | None = None,
+        clamps: Mapping[tuple, dict] | None = None,
     ) -> None:
         self.train = train
         # the held-out rows in the event window (:func:`event_window`)
         self.window = window[held]
         self.prepared = prepared
-        self.rows = prepared.rows.loc[held].reset_index(drop=True)
+        # the held-out rows, their time since arrival clamped to the fold's
+        # training range (:func:`clamp_arrival`) when given
+        self.rows = (prepared.rows.loc[held] if rows is None else rows).reset_index(
+            drop=True
+        )
+        if len(self.rows) != int(held.sum()):
+            raise ValueError("the held-out rows are not the fold's")
+        self.clamps = dict(clamps or {})
         self.counts = prepared.counts[held]
         epoch_of = prepared.session_index[held]
         self.length = (self.rows["bin_end_s"] - self.rows["bin_start_s"]).to_numpy(
@@ -799,6 +817,13 @@ class _HeldOut:
                     "n_spikes_outside_event_window": float(y.sum()) - in_window,
                     "held_out_s_event_window": float(seconds[window].sum()),
                     "held_out_s_outside_event_window": float(seconds[~window].sum()),
+                    **self.clamps.get(
+                        key,
+                        {
+                            sc.ARRIVAL_CLAMP_COLUMNS[0]: 0,
+                            sc.ARRIVAL_CLAMP_COLUMNS[1]: 0.0,
+                        },
+                    ),
                 }
             )
         return out
@@ -898,6 +923,45 @@ def _score_fold(
     return out
 
 
+def clamp_arrival(
+    prepared: mpfc_design.PreparedDay, row_folds: np.ndarray, fold: int
+) -> tuple[pd.DataFrame, dict[tuple, dict]]:
+    """The fold's held-out rows with their time since arrival clamped at the
+    largest of the day's training rows in the fold, by the shared rule
+    (``series_comparison.clamp_arrival_to_training``, the rate and content
+    series' clamp; the unit of the fit a day): past the day's last training
+    row the arrival curve is held by its penalty only, so a held-out row there
+    would score an extrapolation. Every compared model reads the same clamped
+    rows.
+
+    Parameters
+    ----------
+    prepared : PreparedDay
+        The day (its rows, each epoch's together).
+    row_folds : np.ndarray of int, shape (n_rows,)
+        Each row's fold.
+    fold : int
+
+    Returns
+    -------
+    held : pd.DataFrame
+        The fold's held-out rows, in the day's order, their ``t_arr`` clamped.
+    clamps : dict
+        Session key -> ``series_comparison.ARRIVAL_CLAMP_COLUMNS`` (the rows
+        clamped and the largest clamp, s).
+    """
+    by_epoch = {key: prepared.rows.iloc[sl] for key, sl in prepared.slices.items()}
+    folds = {key: row_folds[sl] for key, sl in prepared.slices.items()}
+    common = {key: np.ones(len(rows), dtype=bool) for key, rows in by_epoch.items()}
+    held = {key: rows.loc[folds[key] == fold] for key, rows in by_epoch.items()}
+    # the day's rows are the family's cohort entries as they are
+    family = SimpleNamespace(rows_of=lambda key, entry: entry)
+    clamped, clamps = sc.clamp_arrival_to_training(
+        by_epoch, folds, common, fold, held, family, "day"
+    )
+    return pd.concat([clamped[key] for key in by_epoch]), clamps
+
+
 def heldout_scores(
     day: mr.DayRows,
     models: Sequence[str | mpfc_models.MpfcModel],
@@ -980,6 +1044,9 @@ def heldout_scores(
         cell's held-out rows of the epoch), ``n_rows_not_common`` and
         ``n_train_rows_not_common`` (the epoch's rows in and out of the fold
         when the day's support rule leaves the epoch out of every model),
+        ``n_arrival_clamped`` and ``max_arrival_clamp_s`` (the epoch's
+        held-out rows whose time since arrival was clamped to the fold's
+        training range, and the largest clamp, s; :func:`clamp_arrival`),
         ``scored``, ``reason`` (empty when scored) and ``log_likelihood``
         (nats; NaN when not scored); and the same split in two regions,
         the held-out rows in the event window (:func:`event_window`) and the
@@ -1051,7 +1118,8 @@ def heldout_scores(
         if not held.any():
             continue
         train_day = _training_day(prepared, train)
-        held_out = _HeldOut(prepared, train_day, held, window)
+        held_rows, clamps = clamp_arrival(prepared, row_folds, k)
+        held_out = _HeldOut(prepared, train_day, held, window, held_rows, clamps)
         not_common_rows = {
             key: (
                 int((rows & (raw_folds == k)).sum()),
@@ -1135,6 +1203,8 @@ def heldout_scores(
                             },
                             "n_rows_not_common": n_held,
                             "n_train_rows_not_common": n_train,
+                            sc.ARRIVAL_CLAMP_COLUMNS[0]: 0,
+                            sc.ARRIVAL_CLAMP_COLUMNS[1]: 0.0,
                             "scored": False,
                             "reason": f"{NOT_SCORED}: the epoch is left out of the day "
                             "(its baseline fails the support rule)",

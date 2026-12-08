@@ -80,14 +80,20 @@ from continuum_swr_replay.runs.fit_provenance import record_inputs
 from continuum_swr_replay.tables.io import read_table, write_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from .. import series_form as sf
 from .. import series_readings as srd
 from .. import series_runner as rs
 from ..series_io import (
+    VISIT_RULES,
     check_part,
+    check_visit_rules,
     dumps_standard_json,
     part_entry,
     read_netcdf,
     read_stored_header,
+    settings_entry,
+    settings_from_entry,
+    visit_rules_entry,
     write_netcdf,
     write_text_atomically,
 )
@@ -288,8 +294,12 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
     path : Path
         The header file (:func:`cohort_path`); its folder is made.
     stored : mapping
-        ``day`` (``rows.DayRows``) and the record (``cell_choice``, ``read``,
-        ``counts``, ...), JSON.
+        ``day`` (``rows.DayRows``), ``settings`` (the run's
+        ``VisitRateSettings``, :func:`visit_settings`: stored as
+        ``series_io.settings_entry`` writes it, every field) and the record
+        (``cell_choice``, ``read``, ``counts``, ...), JSON. The header also
+        holds the visit rules of the code now (``series_io.visit_rules_entry``,
+        ``VISIT_RULES``).
 
     Returns
     -------
@@ -305,6 +315,8 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
     path = Path(path)
     if not path.name.endswith(sp.COHORT_HEADER):
         raise ValueError(f"{path}: a cohort's header ends in {sp.COHORT_HEADER}")
+    if not isinstance(stored.get("settings"), sf.VisitRateSettings):
+        raise ValueError(f"{path}: a cohort is stored with its run's settings")
     path.parent.mkdir(parents=True, exist_ok=True)
     day = stored["day"]
     counts, lead = np.asarray(day.counts), np.asarray(day.lead_in_counts)
@@ -347,7 +359,11 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
     parts["arrays.nc"] = part_entry(arrays)
     header = {
         "format": COHORT_FORMAT,
-        "fields": {k: v for k, v in stored.items() if k not in ("format", "day")},
+        "settings": settings_entry(stored["settings"]),
+        VISIT_RULES: visit_rules_entry(),
+        "fields": {
+            k: v for k, v in stored.items() if k not in ("format", "day", "settings")
+        },
         "left_out": _session_list(day.left_out),
         "event_counts": _session_list(day.event_counts),
         "tables": tables,
@@ -361,19 +377,30 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
 
 def cohort_file(path: Path) -> dict:
     """A stored cohort (:func:`save_cohort`), each part checked by its
-    sha256: ``format``, ``day`` (``rows.DayRows``) and the record's fields
+    sha256: ``format``, ``day`` (``rows.DayRows``), ``settings`` (the
+    ``VisitRateSettings`` the cohort was made with, every field as stored,
+    ``series_io.settings_from_entry``), ``visit_rules`` (the visit rules it
+    was made under, ``series_io.check_visit_rules``) and the record's fields
     (``cell_choice``, ``read``, ``counts``, ...).
 
     Raises
     ------
     ValueError
         If the cohort is of the store of pickles or not of
-        :data:`COHORT_FORMAT`, or a part is missing or has changed since it
-        was written.
+        :data:`COHORT_FORMAT`, a part is missing or has changed since it was
+        written, or its header lacks the settings, a field of them or the
+        visit rules (written before they were stored).
     """
     path = Path(path)
     mio.refuse_pickle(path, "cohort")
     header = read_stored_header(path, COHORT_FORMAT, "mPFC cohort")
+    rules = check_visit_rules(header, path)
+    if "settings" not in header:
+        raise ValueError(
+            f"{path}: the cohort stores no settings: written before they were "
+            "stored; run the cohort stage again"
+        )
+    settings = settings_from_entry(header["settings"])
     parts = header["parts"]
     tables = {
         name: read_table(check_part(path, parts[part]))
@@ -395,7 +422,13 @@ def cohort_file(path: Path) -> dict:
         event_counts={tuple(key): value for key, value in header["event_counts"]},
         dropped_windows=tables.get("dropped_windows"),
     )
-    return {"format": COHORT_FORMAT, "day": day, **header["fields"]}
+    return {
+        "format": COHORT_FORMAT,
+        "day": day,
+        "settings": settings,
+        "visit_rules": rules,
+        **header["fields"],
+    }
 
 
 #: The truth tables of a simulated day, by name: the file's suffix.
@@ -449,12 +482,16 @@ _PREPARED: dict = {}
 
 
 def prepared_day(path: Path) -> mpfc_design.PreparedDay:
-    """The day of a stored cohort made ready (``design.prepare_day``),
+    """The day of a stored cohort made ready (``design.prepare_day``) with
+    the cohort's stored settings and visit rules (never the code's defaults),
     kept for the next piece of the same day."""
     key = (str(path), Path(path).stat().st_mtime_ns)
     if key not in _PREPARED:
         _PREPARED.clear()
-        _PREPARED[key] = mpfc_design.prepare_day(cohort_file(path)["day"])
+        stored = cohort_file(path)
+        _PREPARED[key] = mpfc_design.prepare_day(
+            stored["day"], stored["settings"], stored["visit_rules"]
+        )
     return _PREPARED[key]
 
 
@@ -483,15 +520,16 @@ class Inputs:
     sorted_nwb_file_names : callable
         () -> the NWB files with curated cortical spike sorting.
     day_rows : callable
-        A day's session keys (its analyzed epochs, in time order) -> the day's
-        ``rows.DayRows`` with the real counts, and a record of what was
-        read (JSON-ready).
+        A day's session keys (its analyzed epochs, in time order) and the
+        run's settings (:func:`visit_settings`: the cap on the time since
+        arrival and the analysis exclusions) -> the day's ``rows.DayRows``
+        with the real counts, and a record of what was read (JSON-ready).
     """
 
     inputs: dict
     source_of: Callable[[Sequence[tuple]], dict]
     sorted_nwb_file_names: Callable[[], Sequence[str]]
-    day_rows: Callable[[Sequence[tuple]], tuple[mr.DayRows, dict]]
+    day_rows: Callable[[Sequence[tuple], sf.VisitRateSettings], tuple[mr.DayRows, dict]]
 
 
 def _decode_frame_record(keys: Sequence[tuple]) -> dict:
@@ -565,7 +603,10 @@ def _tables(cache: dict) -> dict:
 
 
 def real_day_rows(
-    keys: Sequence[tuple], cache: dict, brain_area: str = "mPFC"
+    keys: Sequence[tuple],
+    settings: sf.VisitRateSettings,
+    cache: dict,
+    brain_area: str = "mPFC",
 ) -> tuple[mr.DayRows, dict]:
     """A recording day's rows, real spike counts, cells and event sets
     (``rows.day_rows``) from the canonical tables, the session cache,
@@ -573,14 +614,21 @@ def real_day_rows(
     database read only).
 
     Each epoch's inputs are built as the rate and content series build
-    theirs: the rate design's in-visit bins with no event counted
-    (``visit_cohort.cohort_rows``) and their visit table
-    (``visit_covariates``); the content rows of both kinds
+    theirs, with the run's settings (``settings``): the rate design's
+    in-visit bins with no event counted and no cap
+    (``visit_cohort.cohort_rows(..., visit_time_cap_s=None,
+    active_exclusions=settings.analysis_exclusions)``; the rows apply the cap
+    themselves, ``rows.epoch_rows``) and their visit table
+    (``visit_covariates``, made before the cap, as the rate and content
+    series make theirs); the content rows of both kinds
     (``content_cohort.content_rows``, with ``len`` read against the median
-    log duration over every analyzed epoch's events) less the events the rate
-    design does not count (``content_cohort.leave_out_not_at_risk`` on
-    ``visit_cohort.not_at_risk_starts``); the SWR source's intervals and the
-    windows the analyzed-time rule dropped, from the decode frame.
+    log duration over every analyzed epoch's analyzed events) less the events
+    the rate design does not count (``content_cohort.leave_out_not_at_risk``
+    on ``visit_cohort.not_at_risk_starts`` with the run's cap and analysis
+    exclusions); the SWR source's intervals and the windows the analyzed-time
+    rule dropped, from the decode frame; the epoch's active analysis
+    exclusions (``analysis_exclusions.active_epoch_exclusions``, none while
+    no run of them is pinned).
 
     Returns
     -------
@@ -594,7 +642,10 @@ def real_day_rows(
     from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
         prepared_port_experiences,
     )
-    from continuum_swr_replay.analysis.event_definition import analyzed_time
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_exclusions,
+        analyzed_time,
+    )
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
@@ -639,7 +690,13 @@ def real_day_rows(
             visit_end=session_cache.VISIT_END,
         )
         bins = vc.cohort_rows(
-            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
+            stops,
+            events.iloc[:0],
+            experiences,
+            kind="SWR",
+            excluded_intervals=excluded,
+            visit_time_cap_s=None,
+            active_exclusions=settings.analysis_exclusions,
         ).rows
         visits = visit_covariates(bins, experiences, qvals)
         cohort = cc.content_rows(
@@ -651,7 +708,13 @@ def real_day_rows(
         kept = []
         for kind in ("SWR", "No SWR"):
             starts = vc.not_at_risk_starts(
-                stops, events, experiences, kind=kind, excluded_intervals=excluded
+                stops,
+                events,
+                experiences,
+                kind=kind,
+                excluded_intervals=excluded,
+                visit_time_cap_s=settings.visit_time_cap_s,
+                active_exclusions=settings.analysis_exclusions,
             )
             rows, _ = cc.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
             if key in rows:
@@ -687,12 +750,16 @@ def real_day_rows(
                         "n_swrs_overlapping",
                     ]
                 ],
+                exclusions=analysis_exclusions.active_epoch_exclusions(
+                    format_epoch_identifier(nwb, key[2], "HPC"),
+                    settings.analysis_exclusions,
+                ),
             )
         )
         del frame
     seconds["epoch_inputs"] = time.perf_counter() - clock
     clock = time.perf_counter()
-    day = mr.day_rows(units, epochs)
+    day = mr.day_rows(units, epochs, visit_time_cap_s=settings.visit_time_cap_s)
     seconds["day_rows"] = time.perf_counter() - clock
     record = {
         "nwb_file_name": nwb,
@@ -727,6 +794,41 @@ def load_inputs() -> Inputs:
 def inputs() -> Inputs:
     """This process's inputs (:func:`load_inputs`, made once)."""
     return load_inputs()
+
+
+#: The plan's settings of the visit rules (``VisitRateSettings`` fields), on
+#: the plan's command line as the rate and content series take them
+#: (``series_runner.plan_parser``; ``series_runner.plan_settings`` leaves out
+#: ``analysis_exclusions`` at its default while no run of them is pinned).
+VISIT_SETTINGS: tuple[str, ...] = (
+    "visit_time_cap_s",
+    "arrival_range_s",
+    "analysis_exclusions",
+)
+
+
+def visit_settings(plan: rs.Plan) -> sf.VisitRateSettings:
+    """The run's settings of the series: the series' defaults
+    (``models.default_settings``: its weak prior) with the plan's cap on the
+    time since arrival, arrival range and analysis exclusions
+    (:data:`VISIT_SETTINGS`).
+
+    Raises
+    ------
+    ValueError
+        If the plan records no cap or no arrival range (a plan of an earlier
+        form, made before the cap: its rows had none).
+    """
+    missing = [
+        k for k in ("visit_time_cap_s", "arrival_range_s") if k not in plan.settings
+    ]
+    if missing:
+        raise ValueError(
+            f"the plan records no {missing}: a plan of an earlier form; plan the "
+            "run again"
+        )
+    given = {k: plan.settings[k] for k in VISIT_SETTINGS if k in plan.settings}
+    return dataclasses.replace(mpfc_models.default_settings(), **given)
 
 
 def fit_settings(plan) -> dict:
@@ -843,6 +945,15 @@ def plan_parser() -> argparse.ArgumentParser:
         default=None,
         help="Default: <data root>/replay_content/models_mpfc_series.",
     )
+    # the visit rules' settings, as the rate and content series' plans take
+    # them (series_runner.plan_parser)
+    defaults = mpfc_models.default_settings()
+    for name in VISIT_SETTINGS:
+        parser.add_argument(
+            f"--{name.replace('_', '-')}",
+            type=sf.SETTING_TYPES.get(name, float),
+            default=getattr(defaults, name),
+        )
     return parser
 
 
@@ -917,6 +1028,8 @@ def make_plan(argv: Sequence[str]) -> Path:
         )
     order = list(table)
     models = sorted(dict.fromkeys(args.models), key=order.index)
+    visit = rs.plan_settings(args, VISIT_SETTINGS)
+    settings = dataclasses.replace(mpfc_models.default_settings(), **visit)
     plan = rs.Plan(
         run_id=args.run_id,
         response=args.response.text,
@@ -936,7 +1049,8 @@ def make_plan(argv: Sequence[str]) -> Path:
             "cells_per_day": args.cells_per_day,
             "cells": given,
             "cells_seed": args.cells_seed,
-            "visit_settings": srd.settings_id(mpfc_models.default_settings()),
+            "visit_settings": srd.settings_id(settings),
+            **visit,
             "peak_draws": mio.mss.PEAK_DRAWS,
             "likelihood": "poisson",
             **search_settings(args),
@@ -995,8 +1109,9 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
     )
     keys = day_keys(plan, piece.animal, piece.fit_by)
     nwb = nwb_file_name(piece.animal, piece.fit_by)
+    settings = visit_settings(plan)
     clock = time.perf_counter()
-    day, read = run_inputs.day_rows(keys)
+    day, read = run_inputs.day_rows(keys, settings)
     seconds = {"day_rows": time.perf_counter() - clock}
     choice = cell_choice(plan, day, nwb)
     day = mio.subset_cells(day, choice.cell_ids)
@@ -1009,6 +1124,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
         else mr.dropped_reach(day.rows, day.dropped_windows)
     )
     stored = {
+        "settings": settings,
         "cell_choice": choice.record,
         "read": read,
         "counts": "real",
@@ -1023,6 +1139,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
             response.scenario,
             seed=response.seed,
             nuisance=sim.NUISANCES[nuisance],
+            arrival_range_s=settings.arrival_range_s,
         )
         stored["nuisance"] = nuisance
         seconds["draw"] = time.perf_counter() - clock
@@ -1040,7 +1157,8 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
                 day,
                 drawn.planted,
                 models=with_readings,
-                rows=mpfc_design.prepare_day(day).rows,
+                settings=settings,
+                rows=mpfc_design.prepare_day(day, settings).rows,
             )
             if with_readings
             else sim.TruthTables(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())
