@@ -200,7 +200,7 @@ The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
 The well-visit and tracking rules: three measurement errors and the task's edges.
 
-`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`, `VisitRules`, `apply_visit_rules`
+`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
