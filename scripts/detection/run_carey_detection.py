@@ -302,7 +302,7 @@ def summary(record: dict) -> str:
         f"channel {record['theta']['electrode_id']} and "
         f"{record['n_multiunit_tetrodes']} multiunit tetrodes; "
         f"{record['wall_clock_s']:.0f} s, worker peak RSS "
-        f"{record['worker_peak_rss_gib']:.1f} GiB"
+        f"{record['peak_rss_gib']:.1f} GiB"
     )
 
 

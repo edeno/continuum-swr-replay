@@ -366,7 +366,7 @@ def test_epoch_record_of_a_run_that_returns():
     assert record["status"] == "ok"
     assert record["n"] is None  # json_ready: NaN -> null
     assert record["wall_clock_s"] >= 0
-    assert record["worker_peak_rss_gib"] > 0
+    assert record["peak_rss_gib"] > 0
     assert cleaned == []
     json.dumps(record, allow_nan=False)
 
@@ -389,5 +389,5 @@ def test_epoch_record_of_a_run_that_raises():
         "error",
         "traceback",
         "wall_clock_s",
-        "worker_peak_rss_gib",
+        "peak_rss_gib",
     }

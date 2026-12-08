@@ -299,7 +299,7 @@ def summary(record: dict) -> str:
         f"{record['masked_s']:.2f} s; "
         f"{record['n_spikes']} spikes on {record['n_tetrodes']} tetrodes, "
         f"{record['n_ood_spikes']} OOD; {record['wall_clock_s']:.0f} s, worker "
-        f"peak RSS {record['worker_peak_rss_gib']:.1f} GiB"
+        f"peak RSS {record['peak_rss_gib']:.1f} GiB"
     )
 
 
