@@ -90,6 +90,40 @@ def test_a_column_of_an_arrow_type_reads_back_as_that_type(tmp_path):
     pd.testing.assert_frame_equal(back, frame, check_exact=True)
 
 
+def test_an_arrow_column_changes_the_dtype_of_no_other_column(tmp_path):
+    """The arrow type of a column is read back by the column's name, not by
+    its arrow type: an object column of lists beside an arrow list column
+    stays object, and a plain float64 column beside a ``double[pyarrow]``
+    column stays float64, under a non-default index; a read of some columns
+    that leaves the arrow columns out is not refused."""
+    import pyarrow as pa
+
+    frame = pd.DataFrame(
+        {
+            "lags": pd.Series(
+                pd.arrays.ArrowExtensionArray(pa.array([[1.0, 2.0], [], None]))
+            ),
+            "other_lists": pd.Series([[3.0], [4.0], [5.0]], dtype=object),
+            "a": pd.Series([1.0, 2.0, 3.0], dtype="double[pyarrow]"),
+            "plain": [3.0, 4.0, np.nan],
+        }
+    ).set_index(pd.Index([7, 8, 9], name="row"))
+
+    path = write_table(frame, tmp_path / "mixed")
+    back = read_table(path)
+
+    assert list(back.columns) == list(frame.columns)
+    assert isinstance(back["lags"].dtype, pd.ArrowDtype)
+    assert back["a"].dtype == frame["a"].dtype
+    assert back["other_lists"].dtype == object
+    assert back["plain"].dtype == np.float64
+    assert back.index.equals(frame.index)
+    np.testing.assert_array_equal(back["plain"].to_numpy(), frame["plain"].to_numpy())
+    assert [list(v) for v in back["other_lists"]] == [[3.0], [4.0], [5.0]]
+    # a read of some columns that leaves the arrow columns out
+    assert read_table(path, columns=["plain"])["plain"].dtype == np.float64
+
+
 def test_non_default_index_is_preserved(tmp_path):
     """Some callers index by ``stop_id``; a dropped index would misalign joins."""
     df = _mixed_frame().set_index("string")

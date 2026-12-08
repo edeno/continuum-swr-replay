@@ -304,32 +304,44 @@ def read_table(
         )
 
     table = pq.read_table(parquet, columns=columns, filters=filters)
-    frame = table.to_pandas(types_mapper=_arrow_columns(table))
+    frame = _to_pandas(table)
 
     frame.attrs = _attrs_from_metadata(table.schema.metadata)
     return frame
 
 
-def _arrow_columns(table: pa.Table) -> Callable[[pa.DataType], Any] | None:
-    """The ``types_mapper`` that reads back each column written from a
-    pandas column of an arrow type (a ``pd.ArrowDtype``, such as the lists
-    of ``visit_cohort.lag_lists``) as that type: arrow's pandas metadata names
-    such a dtype by a string pandas cannot parse; None when no column is
-    one."""
-    metadata = (table.schema.metadata or {}).get(b"pandas")
-    if metadata is None:
-        return None
-    arrow = {
+def _to_pandas(table: pa.Table) -> pd.DataFrame:
+    """``table`` as a frame, each column written from a pandas column of an
+    arrow type (a ``pd.ArrowDtype``, such as the lists of
+    ``visit_cohort.lag_lists``) read back as that type, chosen by the column's
+    NAME: arrow's pandas metadata names such a dtype by a string pandas cannot
+    parse, and a ``types_mapper`` sees only arrow types, so it would also turn
+    every other column of the same arrow type (an object column of lists, a
+    plain float64 column) into an arrow column."""
+    schema_metadata = table.schema.metadata or {}
+    if b"pandas" not in schema_metadata:
+        return table.to_pandas()
+    pandas_metadata = json.loads(schema_metadata[b"pandas"])
+    named_arrow = {
         column.get("field_name", column["name"])
-        for column in json.loads(metadata)["columns"]
+        for column in pandas_metadata["columns"]
         if str(column.get("numpy_type", "")).endswith("[pyarrow]")
     }
-    types = {
-        table.schema.field(name).type for name in arrow if name in table.schema.names
-    }
-    if not types:
-        return None
-    return lambda arrow_type: pd.ArrowDtype(arrow_type) if arrow_type in types else None
+    if not named_arrow:
+        return table.to_pandas()
+    pandas_metadata["columns"] = [
+        column
+        for column in pandas_metadata["columns"]
+        if column.get("field_name", column["name"]) not in named_arrow
+    ]
+    arrow = [name for name in table.column_names if name in named_arrow]
+    rest = table.drop_columns(arrow).replace_schema_metadata(
+        {**schema_metadata, b"pandas": json.dumps(pandas_metadata).encode()}
+    )
+    frame = rest.to_pandas()
+    for name in arrow:
+        frame[name] = pd.arrays.ArrowExtensionArray(table.column(name))
+    return frame[[name for name in table.column_names if name in frame.columns]]
 
 
 def _attrs_from_metadata(metadata: dict[bytes, bytes] | None) -> dict[str, Any]:
