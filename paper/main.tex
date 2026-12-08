@@ -249,42 +249,37 @@ SWR content along the arms and at the center.
 
 \subsubsection{Both kinds become frequent in the first seconds of a visit, but only SWR events increase with reward}
 
-We next asked how the rate of events changes over a visit to a well. Population events
-detected from spiking have been reported to become frequent soon after an animal
-stops, to peak about 3 s into the stop and then to decline
-\cite{mallorySpatialGoalsTrap}. Both kinds broadly followed this time course: events
-of both kinds became frequent between 1 and 3 s after arrival
-(Fig.~\ref{fig:figure04}a). The
-two kinds differed at the start and at the end of a visit. In the first second
-SWR events were nearly absent (\BehaviorRateObservedFirstSecondSwr{} events per
-second), whereas no-SWR events occurred at
-\BehaviorRateObservedFirstSecondNoSwr{} per second.
-Just before the animal left, the rate of SWR events fell more than that of no-SWR
-events: in the last quarter second it was between
-\BehaviorRateObservedLeavingRatioSwrLowest{} and
-\BehaviorRateObservedLeavingRatioSwrHighest{} of its level 2 s earlier across animals,
-against \BehaviorRateObservedLeavingRatioNoSwrLowest{} to
+We next asked how the rate of events changes over a visit to a well. In a previous study, the
+rate of replay events rose soon after the rat reached a reward well, peaked about 3 s
+later and then declined \cite{mallorySpatialGoalsTrap}. Both kinds broadly followed this time course, becoming
+frequent between 1 and 3 s after arrival (Fig.~\ref{fig:figure04}a). The two kinds
+differed at the start and at the end of a visit. In the first second, SWR events were
+nearly absent (\BehaviorRateObservedFirstSecondSwr{} events per second), whereas
+no-SWR events occurred at \BehaviorRateObservedFirstSecondNoSwr{} per second. Just
+before the animal left, the rate of SWR events fell more than that of no-SWR events: in
+the last quarter second, the SWR rate was \BehaviorRateObservedLeavingRatioSwrLowest{}
+to \BehaviorRateObservedLeavingRatioSwrHighest{} times its rate 2 s earlier, depending
+on the animal, against \BehaviorRateObservedLeavingRatioNoSwrLowest{} to
 \BehaviorRateObservedLeavingRatioNoSwrHighest{} for no-SWR events
 (Fig.~\ref{fig:figure04}a). In a short visit, the moments before leaving are also the
-first moments after arrival, so these observed ratios mix the two. To separate the
-two, we modeled the rate as a function of both the time since arrival and the time
-until leaving, and compared, as for the observed rates, the rate 0.25 s before leaving
-with that 2 s before. The rate of SWR events still fell, to
-\BehaviorRateClockLeavingAgainstEarlierSwr{} of its earlier level (95\% confidence
-interval,
+first moments after arrival, so these observed ratios mix the end of a visit with its
+start. To separate them, we modeled the rate with a Poisson generalized additive model
+that included both the time since arrival and the time until leaving, and again compared the rate 0.25 s before leaving
+with that 2 s before. The rate of SWR events still fell (rate ratio,
+\BehaviorRateClockLeavingAgainstEarlierSwr; 95\% confidence interval,
 \BehaviorRateClockLeavingAgainstEarlierSwrLow--\BehaviorRateClockLeavingAgainstEarlierSwrHigh),
 whereas that of no-SWR events did not change detectably
 (\BehaviorRateClockLeavingAgainstEarlierNoSwr;
 \BehaviorRateClockLeavingAgainstEarlierNoSwrLow--\BehaviorRateClockLeavingAgainstEarlierNoSwrHigh).
-The fall of SWR events was thus larger than that of no-SWR events (ratio of the two
-kinds' ratios, \BehaviorRateClockLeavingAgainstEarlierDifference;
+The fall was larger for SWR events than for no-SWR events (ratio of the two rate
+ratios, \BehaviorRateClockLeavingAgainstEarlierDifference;
 \BehaviorRateClockLeavingAgainstEarlierDifferenceLow--\BehaviorRateClockLeavingAgainstEarlierDifferenceHigh).
 Some fall is expected from how we defined events: we excluded events during which the
 animal moved, so an event that began just before the animal left was often excluded,
-more often for SWR events, which last longer. This exclusion alone lowers the rate to at
-most \BehaviorRateRuleDropLeavingAgainstEarlierSwr{} of its earlier level for SWR events
-and \BehaviorRateRuleDropLeavingAgainstEarlierNoSwr{} for no-SWR events, less than the
-fall of SWR events.
+more often for SWR events, which last longer. This exclusion alone would give a rate
+ratio of at most \BehaviorRateRuleDropLeavingAgainstEarlierSwr{} for SWR
+events and \BehaviorRateRuleDropLeavingAgainstEarlierNoSwr{} for no-SWR events, a
+smaller fall than that of SWR events.
 
 Between the start and the end of a visit the two kinds did not differ
 detectably. In the observed rates SWR events declined after about 3 s (from
@@ -299,69 +294,94 @@ and \BehaviorRateClockLateAgainstMiddleNoSwr{} for no-SWR events
 (\BehaviorRateClockLateAgainstMiddleNoSwrLow--\BehaviorRateClockLateAgainstMiddleNoSwrHigh;
 ratio of the two, \BehaviorRateClockLateAgainstMiddleDifference;
 \BehaviorRateClockLateAgainstMiddleDifferenceLow--\BehaviorRateClockLateAgainstMiddleDifferenceHigh).
-Held out, the time course of a visit was the largest contribution to the prediction of both
-kinds (\BehaviorRateHeldoutVisitTimeSwr{} nats per held-out event for SWR events; 95\% confidence interval,
-\BehaviorRateHeldoutVisitTimeSwrLow{} to \BehaviorRateHeldoutVisitTimeSwrHigh; \BehaviorRateHeldoutVisitTimeNoSwr{} for no-SWR events; \BehaviorRateHeldoutVisitTimeNoSwrLow{} to
-\BehaviorRateHeldoutVisitTimeNoSwrHigh). The time until leaving improved the prediction of SWR events
-(\BehaviorRateHeldoutLeavingSwr; \BehaviorRateHeldoutLeavingSwrLow{} to \BehaviorRateHeldoutLeavingSwrHigh) but not reliably that of no-SWR events
-(\BehaviorRateHeldoutLeavingNoSwr; \BehaviorRateHeldoutLeavingNoSwrLow{} to \BehaviorRateHeldoutLeavingNoSwrHigh; Fig.~\ref{fig:figure04}d). Thus both kinds become frequent at the same time in a visit, but SWR events
-begin later and stop sooner before the animal leaves.
+
+We then asked how much each term of the model helps to predict when events occur. We
+added the terms one at a time and measured how much each improved the log likelihood
+of visits left out of the fit (five-fold cross-validation over blocks of five
+consecutive visits; gain in nats per held-out event, averaged over animals). The time
+since arrival gave the largest gain for both kinds
+(\BehaviorRateHeldoutVisitTimeSwr{} for SWR events; 95\% confidence interval,
+\BehaviorRateHeldoutVisitTimeSwrLow{} to \BehaviorRateHeldoutVisitTimeSwrHigh;
+\BehaviorRateHeldoutVisitTimeNoSwr{} for no-SWR events;
+\BehaviorRateHeldoutVisitTimeNoSwrLow{} to \BehaviorRateHeldoutVisitTimeNoSwrHigh).
+Adding the time until leaving improved the prediction of SWR events
+(\BehaviorRateHeldoutLeavingSwr; \BehaviorRateHeldoutLeavingSwrLow{} to
+\BehaviorRateHeldoutLeavingSwrHigh; \BehaviorRateHeldoutLeavingSwrAnimalsPositive{} of
+\EventsAnimals{} animals) and, by a smaller amount, that of no-SWR events
+(\BehaviorRateHeldoutLeavingNoSwr; \BehaviorRateHeldoutLeavingNoSwrLow{} to
+\BehaviorRateHeldoutLeavingNoSwrHigh; \BehaviorRateHeldoutLeavingNoSwrAnimalsPositive{}
+of \EventsAnimals{} animals; Fig.~\ref{fig:figure04}d). In summary, both kinds
+become frequent at the same time in a visit, but SWR events begin later and stop
+sooner before the animal leaves.
 
 % The reward effect here is the effect at the times at which the events occur
 % (rew_at_event_times); the plain coefficient is
 % \BehaviorRateRatioRewardPlainJointSwr{} (behavior.rate_ratio_reward_plain_joint_swr).
-Reward increases the rate of SWRs \cite{singerRewardedOutcomesEnhance2009}. If
-no-SWR events reflect the same process, reward should increase their rate as
-well. It did not (Fig.~\ref{fig:figure04}b). After reward was delivered, SWR events were
-\BehaviorRateRatioRewardAtEventsJointSwr{} times more frequent than without reward (the effect averaged over the times
-at which events occurred; 95\% confidence interval, \BehaviorRateRatioRewardAtEventsJointSwrLow--\BehaviorRateRatioRewardAtEventsJointSwrHigh), consistent with previous work,
-whereas the rate of no-SWR events did not change detectably (\BehaviorRateRatioRewardAtEventsJointNoSwr; \BehaviorRateRatioRewardAtEventsJointNoSwrLow--\BehaviorRateRatioRewardAtEventsJointNoSwrHigh; ratio of
-the two effects \BehaviorRateRatioRewardAtEventsJointDifference; \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh; Fig.~\ref{fig:figure04}c).
+Because reward was probabilistic, some visits were rewarded and others were not,
+so we could ask whether reward changes the rate of events. Reward increases the rate
+of SWRs \cite{singerRewardedOutcomesEnhance2009}; if no-SWR events reflect the same
+process, reward should increase their rate as well. It did not
+(Fig.~\ref{fig:figure04}b). After reward was delivered, SWR events were
+\BehaviorRateRatioRewardAtEventsJointSwr{} times as frequent as without reward (the
+effect averaged over the times at which events occurred; 95\% confidence interval,
+\BehaviorRateRatioRewardAtEventsJointSwrLow--\BehaviorRateRatioRewardAtEventsJointSwrHigh),
+whereas the rate of no-SWR events did not change detectably
+(\BehaviorRateRatioRewardAtEventsJointNoSwr;
+\BehaviorRateRatioRewardAtEventsJointNoSwrLow--\BehaviorRateRatioRewardAtEventsJointNoSwrHigh).
+The effect of reward was larger for SWR events (ratio of the two rate ratios,
+\BehaviorRateRatioRewardAtEventsJointDifference;
+\BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh;
+Fig.~\ref{fig:figure04}c).
 % Held out, the one animal with a negative gain is chimi: two rewarded visits of
 % 18 and 21 minutes hold nearly all of the loss (diagnostic of 2026-12-04 on
 % rate draft 6; without their two session-folds the gain is positive in every
 % animal). No visit is set aside here: the masking rule for long visits is in
 % work (branch visit-and-tracking-rules) and this sentence changes with it.
-Held out, however, the reward term improved prediction only slightly, and not
-in every animal (\BehaviorRateHeldoutRewardSwr{} nats per held-out event for SWR events;
-\BehaviorRateHeldoutRewardSwrLow{} to \BehaviorRateHeldoutRewardSwrHigh; \BehaviorRateHeldoutRewardSwrAnimalsPositive{} of \EventsAnimals{} animals;
-\BehaviorRateHeldoutRewardNoSwr{} for no-SWR events; \BehaviorRateHeldoutRewardNoSwrLow{} to \BehaviorRateHeldoutRewardNoSwrHigh;
-\BehaviorRateHeldoutRewardNoSwrAnimalsPositive{} of \EventsAnimals{} animals; Fig.~\ref{fig:figure04}d).
+However, the reward term improved the prediction of held-out visits only slightly,
+and not in every animal (\BehaviorRateHeldoutRewardSwr{} for SWR events;
+\BehaviorRateHeldoutRewardSwrLow{} to \BehaviorRateHeldoutRewardSwrHigh;
+\BehaviorRateHeldoutRewardSwrAnimalsPositive{} of \EventsAnimals{} animals;
+\BehaviorRateHeldoutRewardNoSwr{} for no-SWR events; \BehaviorRateHeldoutRewardNoSwrLow{}
+to \BehaviorRateHeldoutRewardNoSwrHigh;
+\BehaviorRateHeldoutRewardNoSwrAnimalsPositive{} of \EventsAnimals{} animals;
+Fig.~\ref{fig:figure04}d).
 
 % Value (the lead, 2026-12-04: mention it for the rate and for content, with a
 % supplementary panel, even though little was found). The value-only model is
 % Q-value (value alone on the base model); in the model with every term value
 % enters with a reward-by-value term, and the slope quoted is the one for the
 % time of a visit without reward.
-The rate of events could depend not only on the reward that the animal receives
-but also on the reward that it expects. We estimated this expectation as the
-value of a well: the probability of reward at the well, estimated from the
-animal's history of rewards with a model of its behavior (Methods). The rate of
-events depended on value weakly, if at all. With value alone added to the model,
-the rate of SWR events was slightly lower at wells of higher value (rate ratio
-per standard deviation of value, \BehaviorRateRatioValueOnlySwr; 95\% confidence
-interval, \BehaviorRateRatioValueOnlySwrLow--\BehaviorRateRatioValueOnlySwrHigh;
-\BehaviorRateRatioValueOnlySwrAnimalsSameSign{} of \EventsAnimals{} animals), and
-the rate of no-SWR events did not change (\BehaviorRateRatioValueOnlyNoSwr;
+The rate of events could also depend on the reward that the animal expects at a
+well, which we measured as the well's value: its probability of reward, inferred from
+the animal's past outcomes by a previously published behavioral model \cite{comrieHippocampalRepresentationsAlternative}
+(Methods). The rate of events depended on value weakly, if at all. With value added to
+the model of the rate, the rate of SWR events was
+slightly lower at wells of higher value (rate ratio per standard deviation of value,
+\BehaviorRateRatioValueOnlySwr; 95\% confidence interval,
+\BehaviorRateRatioValueOnlySwrLow--\BehaviorRateRatioValueOnlySwrHigh;
+\BehaviorRateRatioValueOnlySwrAnimalsSameSign{} of \EventsAnimals{} animals), and the
+rate of no-SWR events did not change detectably (\BehaviorRateRatioValueOnlyNoSwr;
 \BehaviorRateRatioValueOnlyNoSwrLow--\BehaviorRateRatioValueOnlyNoSwrHigh;
-Supplementary Fig.~\ref{fig:supp_figure04}d). With the other terms in the model
-the estimates for both kinds included no change
-(\BehaviorRateRatioValueUnrewardedTimeJointSwr;
-\BehaviorRateRatioValueUnrewardedTimeJointSwrLow--\BehaviorRateRatioValueUnrewardedTimeJointSwrHigh,
-for SWR events and \BehaviorRateRatioValueUnrewardedTimeJointNoSwr;
-\BehaviorRateRatioValueUnrewardedTimeJointNoSwrLow--\BehaviorRateRatioValueUnrewardedTimeJointNoSwrHigh,
-for no-SWR events). Held out, value improved prediction by a small amount for SWR
-events (\BehaviorRateHeldoutValueSwr{} nats per held-out event;
-\BehaviorRateHeldoutValueSwrLow{} to \BehaviorRateHeldoutValueSwrHigh;
-\BehaviorRateHeldoutValueSwrAnimalsPositive{} of \EventsAnimals{} animals) and not
-for no-SWR events (\BehaviorRateHeldoutValueNoSwr;
+Supplementary Fig.~\ref{fig:supp_figure04}d). When we also included the outcomes of
+earlier visits and other features of the task (Methods), the effect of value in the
+absence of reward was not detectable for either kind
+(\BehaviorRateRatioValueUnrewardedTimeJointSwr{} for SWR events;
+\BehaviorRateRatioValueUnrewardedTimeJointSwrLow--\BehaviorRateRatioValueUnrewardedTimeJointSwrHigh;
+\BehaviorRateRatioValueUnrewardedTimeJointNoSwr{} for no-SWR events;
+\BehaviorRateRatioValueUnrewardedTimeJointNoSwrLow--\BehaviorRateRatioValueUnrewardedTimeJointNoSwrHigh).
+Value improved the prediction of held-out visits by a small amount for SWR events
+(\BehaviorRateHeldoutValueSwr; \BehaviorRateHeldoutValueSwrLow{} to
+\BehaviorRateHeldoutValueSwrHigh; \BehaviorRateHeldoutValueSwrAnimalsPositive{} of
+\EventsAnimals{} animals) and not for no-SWR events (\BehaviorRateHeldoutValueNoSwr;
 \BehaviorRateHeldoutValueNoSwrLow{} to \BehaviorRateHeldoutValueNoSwrHigh;
 \BehaviorRateHeldoutValueNoSwrAnimalsPositive{} of \EventsAnimals{} animals).
 
-Thus the two kinds share the broad time course of a visit, but differ at its
-start and its end and in the dependence of their rate on reward, although
-neither reward nor the value of a well adds much to the prediction of when
-individual events occur.
+Thus the two kinds share the broad time course of a visit but differ at its start and
+its end and in their response to reward: SWR events were nearly absent in the first
+second, fell more before the animal left and became more frequent after reward, whereas
+no-SWR events occurred at a low rate from the first second, changed little before leaving and did
+not change detectably with reward. Neither kind depended much on the
+value of a well.
 
 \subsubsection{Both kinds follow similar rules of content}
 
