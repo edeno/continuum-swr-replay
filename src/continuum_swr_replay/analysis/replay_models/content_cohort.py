@@ -22,7 +22,7 @@ them (``mpfc.rows``), and neither imports the other for them.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
 
 import numpy as np
@@ -49,6 +49,7 @@ from ..behavior.covariates.history import prepare_port_experiences
 from . import declared_tests as dt
 from . import series_form as sf
 from .covariate_timing import assert_predictor_timing
+from .visit_cohort import IN_ANALYSIS_EXCLUSION
 from .visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -80,6 +81,7 @@ __all__ = [
     "LOG_COUNT",
     "NEVER_X_OTH",
     "NOT_AT_RISK_LEFT_OUT",
+    "NOT_IN_HISTORY_REASONS",
     "OTH",
     "OTH_VISITED",
     "PATCH_SWITCH_APPLIES",
@@ -249,9 +251,21 @@ class ContentCohort(NamedTuple):
 NOT_AT_RISK_LEFT_OUT = "events_not_at_risk_left_out"
 
 
+#: The rate design's reasons (``visit_cohort.not_at_risk_starts``) whose events
+#: are in no history: an event that carries an active analysis exclusion is
+#: treated as an event the analyzed-time rule drops (not in the event table),
+#: the previous event of nothing in both series (the rate series:
+#: ``visit_cohort._as_excluded_time``). The events left out for every other
+#: reason (no at-risk time before them, after the cap) are real events of
+#: analyzed quality and stay the previous event of the later events of their
+#: visit (``content.design.fitted_cohort``).
+NOT_IN_HISTORY_REASONS = (IN_ANALYSIS_EXCLUSION,)
+
+
 def leave_out_not_at_risk(
     sessions: Mapping[SessionKey, pd.DataFrame],
     starts: Mapping[SessionKey, pd.DataFrame],
+    reasons: Callable[[str], bool] | None = None,
 ) -> tuple[dict[SessionKey, pd.DataFrame], dict[str, dict]]:
     """One kind's rows without the events whose start the rate design does
     not count, and their counts.
@@ -264,10 +278,11 @@ def leave_out_not_at_risk(
     (``visit_cohort.not_at_risk_starts``): each listed start of an event of the
     default set (``in_default_set``) is matched to the content event that
     starts within the design's tolerance (``visit_design.TIME_TOLERANCE_S``)
-    of it, and must match exactly one. Call it
-    after :func:`with_previous_events`: a left-out event is still a real
-    earlier event, so it stays the previous event of the later events of its
-    visit.
+    of it, and must match exactly one. An event listed for a reason of
+    :data:`NOT_IN_HISTORY_REASONS` is left out before
+    ``content.design.with_previous_events``, every other one after it: such an
+    event is still a real earlier event, so it stays the previous event of
+    the later events of its visit.
 
     Parameters
     ----------
@@ -276,6 +291,11 @@ def leave_out_not_at_risk(
     starts : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's starts the rate design does not count, of the same
         kind (``event_start_s``, ``reason``, ``in_default_set``).
+    reasons : callable, optional
+        ``reason -> bool``: only the listed starts of the reasons it accepts
+        leave; None, every listed start (``content.design.fitted_cohort``
+        leaves out those of :data:`NOT_IN_HISTORY_REASONS` before the previous
+        events are found and the others after).
 
     Returns
     -------
@@ -298,6 +318,8 @@ def leave_out_not_at_risk(
             raise ValueError(f"session {'/'.join(key)}: no list of not-at-risk starts")
         listed = starts[key]
         listed = listed[listed["in_default_set"].astype(bool)]
+        if reasons is not None:
+            listed = listed[listed["reason"].map(reasons).astype(bool)]
         events = rows.groupby(UNIT, sort=False)[EVENT_START].first()
         near = (
             np.abs(
