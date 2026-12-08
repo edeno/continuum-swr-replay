@@ -51,13 +51,9 @@ ALLOWED: dict[str, frozenset[str]] = {
             f"{PACKAGE}/replay_models/mpfc/rows.py",
         }
     ),
-    # the earlier name of select_analyzed_events, no longer named by the mPFC
-    # rows
-    "select_visit_context": frozenset(
-        {
-            f"{PACKAGE}/event_definition/cohort_selection.py",
-        }
-    ),
+    # the earlier name of select_analyzed_events, removed (2026-12-07): no
+    # module may name it again
+    "select_visit_context": frozenset(),
 }
 
 

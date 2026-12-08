@@ -152,7 +152,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `table_visit_end_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 

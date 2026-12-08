@@ -414,16 +414,6 @@ def select_analyzed_events(
     return labeled.loc[keep].reset_index(drop=True)
 
 
-def select_visit_context(
-    table: pd.DataFrame, contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT
-) -> pd.DataFrame:
-    """:func:`select_analyzed_events` under its earlier name, kept only for
-    the mPFC series' rows (``replay_models/mpfc/rows.py``, owned by another
-    session) until they move; the repository test refuses every other
-    caller."""
-    return select_analyzed_events(table, contexts)
-
-
 def count_visit_context(
     table: pd.DataFrame,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,

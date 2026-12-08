@@ -437,8 +437,8 @@ since the last poke-out and until the next poke-in; the table contract
 (`table_contracts.require_visit_context_labels`) refuses a table without it. No row
 is dropped for its label: the analyses read the events that start inside a well
 visit (`in_visit` and `spans_visit_end`, `analysis/constants.py:STARTS_IN_WELL_VISIT`;
-an event belongs to the time when it starts) and no later than the cap after its
-first poke-in (below), selected by
+an event belongs to the time when it starts), no later than the cap after its
+first poke-in (below) and without an active analysis exclusion (above), selected by
 `analysis/event_definition/cohort_selection.py:select_analyzed_events`, the one
 selection of the analyzed events (and of the event-arm rows and the rate bins) that
 every analysis reads: the events summary, the event figures, the measure scripts and
