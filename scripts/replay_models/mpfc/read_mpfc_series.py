@@ -14,7 +14,9 @@ the stages are in ``analysis/replay_models/mpfc/stages.py``):
   side and the control side) and ``differences`` (event less control, and
   the log ratio, with bands from the counts). No theta-phase modulation.
 
-- ``read``: per recording day and model, from the stored fit, every reading
+- ``read``: per recording day and model, from the stored fit (read with its
+  day's stored cohort: ``io.load_day_fit`` builds its design again with the
+  stored transforms and checks the names and bases), every reading
   of ``io.reading_tables`` (``readings/<piece>/<table>.parquet``):
   ``cells`` (each cell's status and reason, spikes, search, silent epochs,
   edf), ``penalties`` (each cell's log penalty of each block, how it was

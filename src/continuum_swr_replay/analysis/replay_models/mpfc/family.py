@@ -61,6 +61,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from continuum_swr_replay.analysis.regression.responses import device_limit
 from continuum_swr_replay.data_loaders.epoch_register import (
@@ -74,13 +75,22 @@ from continuum_swr_replay.decoding.identifiers import (
 )
 from continuum_swr_replay.paths import mpfc_series_root, processed_data_dir, table_path
 from continuum_swr_replay.runs import series_pieces as sp
-from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import record_inputs
+from continuum_swr_replay.tables.io import read_table, write_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_readings as srd
 from .. import series_runner as rs
+from ..series_io import (
+    check_part,
+    dumps_standard_json,
+    part_entry,
+    read_netcdf,
+    read_stored_header,
+    write_netcdf,
+    write_text_atomically,
+)
 from ..series_runner import FAMILIES, SERIES_STAGES, Family, lazy, stage_scripts
 from . import comparison as cmp
 from . import design as mpfc_design
@@ -215,8 +225,11 @@ def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[sp.Piece]:
 
 
 def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
-    """A day's rows, cells, counts and event sets."""
-    return Path(run_dir) / "cohorts" / f"{sp.safe(animal)}__{date}.pkl"
+    """A day's stored cohort (rows, cells, counts and event sets): its header
+    file ``cohorts/<animal>__<date>.cohort.json`` (:func:`save_cohort`; the
+    shared runner's ``series_pieces.cohort_path`` with the date as the
+    kind)."""
+    return sp.cohort_path(run_dir, animal, date)
 
 
 def checks_dir(run_dir: Path, animal: str, date: str, model: str) -> Path:
@@ -226,12 +239,16 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str) -> Path:
     return Path(run_dir) / "checks" / piece.name
 
 
-#: The format of a cohort file (``fit_mpfc_series.py``'s cohort stage): 2
-#: since the day holds each cell's spikes on the lead-in bins (the bins within
-#: 150 ms before each stretch of rows the own history reads, M22). A file of
-#: another format is refused (:func:`cohort_file`): the cohort stage is run
-#: again.
-COHORT_FORMAT = "mpfc_cohort_2"
+#: The format of a stored cohort (:func:`save_cohort`): a JSON header and
+#: parts in open formats, no pickle (the day holds each cell's spikes on the
+#: lead-in bins the own history reads, M22, since ``mpfc_cohort_2``). A cohort
+#: of another format, or of the store of pickles, is refused
+#: (:func:`cohort_file`): the cohort stage is run again.
+COHORT_FORMAT = "mpfc_cohort_6"
+
+#: The tables of a day (``rows.DayRows``) a stored cohort holds, each
+#: ``<stem>.<name>.parquet`` (``dropped_windows`` only when recorded).
+COHORT_TABLES: tuple[str, ...] = ("cells", "rows", "lead_in", "dropped_windows")
 
 
 #: What a cohort file, or its provenance, holds for a count it was made
@@ -247,23 +264,138 @@ def dropped_reach_of(stored: dict) -> dict | str:
     return stored.get("dropped_reach", NOT_RECORDED)
 
 
-def cohort_file(path: Path) -> dict:
-    """A cohort file's contents (``day``, ``counts``, ``cell_choice``, ...).
+def _session_list(by_session: Mapping) -> list:
+    return [[list(key), value] for key, value in by_session.items()]
+
+
+def save_cohort(path: Path, stored: Mapping) -> Path:
+    """Store a cohort piece's day and record without pickles
+    (``docs/design/2026-12-06-stored-fits-without-pickles.md``): the day's
+    tables (:data:`COHORT_TABLES`) as parquet, each event set as one parquet
+    file listed by name in the header (``event_sets``), the counts on the rows
+    and on the lead-in bins in ``arrays.nc`` (``counts(row, cell)``,
+    ``lead_in_counts(lead_in_row, cell)``, in their integer type, compressed
+    and chunked one cell at a time), and the header ``path``
+    (``<stem>.cohort.json``) with the format, the record's fields (every key
+    of ``stored`` but ``format`` and ``day``), the day's counts by epoch
+    (``left_out``, ``event_counts``) and, under ``parts``, every file the
+    header owns with its sha256 (the form of a fit's header: part name ->
+    ``file`` and ``sha256``); ``tables``, ``event_sets`` and ``arrays`` name
+    their parts' keys.
+
+    Parameters
+    ----------
+    path : Path
+        The header file (:func:`cohort_path`); its folder is made.
+    stored : mapping
+        ``day`` (``rows.DayRows``) and the record (``cell_choice``, ``read``,
+        ``counts``, ...), JSON.
+
+    Returns
+    -------
+    Path
+        ``path``.
 
     Raises
     ------
     ValueError
-        If the file is not a cohort file of :data:`COHORT_FORMAT`.
+        If the counts are not of an integer type, or a field cannot be stored
+        as JSON.
     """
-    stored = stored_objects.load(path)
-    if not (isinstance(stored, dict) and stored.get("format") == COHORT_FORMAT):
-        found = stored.get("format") if isinstance(stored, dict) else None
-        raise ValueError(
-            f"{path} is a cohort file of format {found or 'none (before the lead-in)'}"
-            f", not {COHORT_FORMAT}: its day has no spikes on the lead-in bins the "
-            "own history reads; run the cohort stage again (--overwrite)"
-        )
-    return stored
+    path = Path(path)
+    if not path.name.endswith(sp.COHORT_HEADER):
+        raise ValueError(f"{path}: a cohort's header ends in {sp.COHORT_HEADER}")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    day = stored["day"]
+    counts, lead = np.asarray(day.counts), np.asarray(day.lead_in_counts)
+    for what, values in (("counts", counts), ("lead-in counts", lead)):
+        if values.dtype.kind not in "iu":
+            raise ValueError(f"{path}: the {what} are {values.dtype}, not integers")
+    parts: dict[str, dict] = {}
+    tables = {}
+    for name in COHORT_TABLES:
+        table = getattr(day, name)
+        if table is None:
+            continue
+        part = f"{name}.parquet"
+        write_table(table, sp.part_path(path, part))
+        parts[part] = part_entry(sp.part_path(path, part))
+        tables[name] = part
+    event_sets = []
+    for i, (name, frame) in enumerate(day.events.items()):
+        part = f"event_set_{i}.parquet"
+        write_table(frame, sp.part_path(path, part))
+        parts[part] = part_entry(sp.part_path(path, part))
+        event_sets.append({"name": name, "part": part})
+    arrays = sp.part_path(path, "arrays.nc")
+    dataset = xr.Dataset(
+        {
+            "counts": (("row", "cell"), counts),
+            "lead_in_counts": (("lead_in_row", "cell"), lead),
+        }
+    )
+    # one cell per chunk: a reader takes a cell at a time
+    write_netcdf(
+        arrays,
+        dataset,
+        chunks={
+            name: (variable.shape[0], 1)
+            for name, variable in dataset.data_vars.items()
+            if variable.size
+        },
+    )
+    parts["arrays.nc"] = part_entry(arrays)
+    header = {
+        "format": COHORT_FORMAT,
+        "fields": {k: v for k, v in stored.items() if k not in ("format", "day")},
+        "left_out": _session_list(day.left_out),
+        "event_counts": _session_list(day.event_counts),
+        "tables": tables,
+        "event_sets": event_sets,
+        "arrays": "arrays.nc",
+        "parts": parts,
+    }
+    write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
+    return path
+
+
+def cohort_file(path: Path) -> dict:
+    """A stored cohort (:func:`save_cohort`), each part checked by its
+    sha256: ``format``, ``day`` (``rows.DayRows``) and the record's fields
+    (``cell_choice``, ``read``, ``counts``, ...).
+
+    Raises
+    ------
+    ValueError
+        If the cohort is of the store of pickles or not of
+        :data:`COHORT_FORMAT`, or a part is missing or has changed since it
+        was written.
+    """
+    path = Path(path)
+    mio.refuse_pickle(path, "cohort")
+    header = read_stored_header(path, COHORT_FORMAT, "mPFC cohort")
+    parts = header["parts"]
+    tables = {
+        name: read_table(check_part(path, parts[part]))
+        for name, part in header["tables"].items()
+    }
+    events = {
+        entry["name"]: read_table(check_part(path, parts[entry["part"]]))
+        for entry in header["event_sets"]
+    }
+    arrays = read_netcdf(check_part(path, parts[header["arrays"]]))
+    day = mr.DayRows(
+        cells=tables["cells"],
+        rows=tables["rows"],
+        counts=arrays["counts"].values,
+        events=events,
+        lead_in=tables["lead_in"],
+        lead_in_counts=arrays["lead_in_counts"].values,
+        left_out={tuple(key): value for key, value in header["left_out"]},
+        event_counts={tuple(key): value for key, value in header["event_counts"]},
+        dropped_windows=tables.get("dropped_windows"),
+    )
+    return {"format": COHORT_FORMAT, "day": day, **header["fields"]}
 
 
 #: The truth tables of a simulated day, by name: the file's suffix.
@@ -296,15 +428,17 @@ def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") ->
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
-    """A day and model's stored fit (``io.save_day_fit``)."""
-    return Path(run_dir) / "fits" / f"{sp.safe(animal)}__{date}__{sp.safe(model)}.pkl"
+    """A day and model's stored fit: its header file
+    ``fits/<animal>__<date>__<model>.fit.json`` (``io.save_day_fit``)."""
+    name = f"{sp.safe(animal)}__{date}__{sp.safe(model)}{sp.FIT_HEADER}"
+    return Path(run_dir) / "fits" / name
 
 
 def heldout_full_fit_path(run_dir: Path, tag: str, piece: sp.Piece) -> Path:
-    """Where a ``heldout`` full-fit piece stores its day fit:
-    ``heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl``."""
-    name = f"{sp.safe(piece.animal)}__{piece.fit_by}__{sp.safe(piece.model)}.pkl"
-    return Path(run_dir) / "heldout" / tag / "full_fits" / name
+    """Where a ``heldout`` full-fit piece stores its day fit (``io.save_day_fit``):
+    ``heldout/<settings>/full_fits/<animal>__<date>__<model>.fit.json``."""
+    name = f"{sp.safe(piece.animal)}__{piece.fit_by}__{sp.safe(piece.model)}"
+    return Path(run_dir) / "heldout" / tag / "full_fits" / f"{name}{sp.FIT_HEADER}"
 
 
 # --- The prepared day a worker keeps ------------------------------------------------
@@ -315,13 +449,21 @@ _PREPARED: dict = {}
 
 
 def prepared_day(path: Path) -> mpfc_design.PreparedDay:
-    """The day of a cohort file made ready (``design.prepare_day``),
+    """The day of a stored cohort made ready (``design.prepare_day``),
     kept for the next piece of the same day."""
     key = (str(path), Path(path).stat().st_mtime_ns)
     if key not in _PREPARED:
         _PREPARED.clear()
         _PREPARED[key] = mpfc_design.prepare_day(cohort_file(path)["day"])
     return _PREPARED[key]
+
+
+def read_cohort(path: Path) -> dict:
+    """A stored cohort as the shared runner reads it (``Family.read_cohort``,
+    ``series_runner.verify_fits``): :func:`cohort_file`'s contents and
+    ``cohort``, the day made ready (:func:`prepared_day`), which the fits'
+    readers take (``io.load_day_fit``, ``io.load_checked_day_fit``)."""
+    return {**cohort_file(path), "cohort": prepared_day(path)}
 
 
 # --- The real inputs -----------------------------------------------------------------------
@@ -905,7 +1047,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
             outputs.append(path)
     path = cohort_path(run_dir, piece.animal, piece.fit_by)
     clock = time.perf_counter()
-    sp.write_pickle(path, {"format": COHORT_FORMAT, "day": day, **stored})
+    save_cohort(path, {"day": day, **stored})
     seconds["write"] = time.perf_counter() - clock
     rs.provenance(
         plan,
@@ -946,8 +1088,9 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
         source = sp.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
         parent_path = fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
         sp.require_source(run_dir, source, parent_path)
-        parent = mio.load_day_fit(parent_path)
     prepared = prepared_day(cohort)
+    if parent_path is not None:
+        parent = mio.load_day_fit(parent_path, prepared)
     clock = time.perf_counter()
     fit = mpfc_fit.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
     seconds = time.perf_counter() - clock
@@ -959,7 +1102,7 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
         )
         measured = time.perf_counter() - clock
     path = fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
-    mio.save_day_fit(fit, path)
+    mio.save_day_fit(fit, path, prepared)
     rs.provenance(
         plan,
         piece,
@@ -1003,10 +1146,6 @@ def _mpfc_scenarios() -> Mapping:
     return sim.SCENARIOS
 
 
-def _mpfc_load_fit(path: Path) -> object:
-    return mio.load_day_fit(path)
-
-
 #: The mPFC series (the plan's ``family`` ``mpfc``).
 FAMILIES["mpfc"] = Family(
     "mpfc",
@@ -1031,7 +1170,11 @@ FAMILIES["mpfc"] = Family(
     # the base and the model with every term, Q-kinds and joint on both bases
     check_models=("B6", "Q-kinds", "Q-kinds on B0", "joint", "joint on B0"),
     pins_model_terms=True,
-    load_fit=_mpfc_load_fit,
+    # a fit read with its day's cohort made ready (read_cohort's "cohort"):
+    # a read checks the names and bases, the full check the rows' sums too
+    load_fit=mio.load_day_fit,
+    load_checked_fit=mio.load_checked_day_fit,
+    read_cohort=read_cohort,
     plan_script="fit_mpfc_series.py",
     # its stages are run by its own scripts' piece functions (a day's fit
     # holds every cell of the day), on this runner's pieces, claims,

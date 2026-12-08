@@ -169,7 +169,8 @@ An mPFC fit has the same parts, and more per unit than the arrays
 (`mpfc/fit.py:DayFit`, `DaySearch`):
 
 - `arrays.nc`: `beta(cell, column)`, `covariance(cell, column, column_2)`,
-  `rho(cell, block)`, `edf`, `at_boundary`, `in_null_space`, `n_iter`,
+  `rho(cell, block)`, `edf` by term (`edf(cell, edf_term)`, the terms in
+  order in `search.json`'s `edf_terms`), `at_boundary`, `in_null_space`, `n_iter`,
   `newton_decrement`, `n_spikes`, the search's per-cell arrays (`converged`,
   `n_steps`, `n_evaluations`, `n_iterations`), and the design's transforms
   (next section).
@@ -180,8 +181,9 @@ An mPFC fit has the same parts, and more per unit than the arrays
   and the held-out reasons read these. `kept` is not stored: it is computed
   from the status (`DayFit.kept`).
 - `search.json`: the search's scalars (`choice`, `method`, `finish`, `start`,
-  `n_rounds`); the penalty blocks (below); `cell_terms_left_out`,
-  `rows_dropped`, `sessions`, `settings`.
+  `n_rounds`); the penalty blocks (below), each with the fit's
+  `penalty_set`; `cell_terms_left_out`, `rows_dropped`, `sessions`,
+  `settings`, `n_visits`, `collinearity`.
 
 An mPFC cohort holds `format`, `day` (`DayRows`), `cell_choice` (a
 `CellChoice`), the `read` record and, where the cohort stage wrote it,

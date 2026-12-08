@@ -1530,7 +1530,7 @@ Which mPFC cells Figure 7 shows, by a stated rule (the draft, ``scripts/figures/
 
 The mPFC series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the stages that make its days and fits, which its scripts (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in ``stages``.
 
-`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
+`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/fit.py`
 
@@ -1542,7 +1542,7 @@ The mPFC series' fit of a recording day and model.
 
 What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth, and the held-out summary of a cross-validation run.
 
-`responding_cells_of`, `CellChoice`, `cell_rates_hz`, `day_cell_rates`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `units_at_rate`, `summary_tables`, `plain_summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
+`responding_cells_of`, `CellChoice`, `cell_rates_hz`, `day_cell_rates`, `choose_cells`, `given_cells`, `subset_cells`, `fit_family`, `refuse_pickle`, `own_column_sums`, `save_day_fit`, `StoredDayFit`, `read_day_fit`, `load_day_fit`, `load_checked_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `units_at_rate`, `summary_tables`, `plain_summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/models.py`
 
@@ -1584,7 +1584,7 @@ A simulated response for the mPFC series: each cell's spikes drawn on the real r
 
 The mPFC series' stages that read and assess a run's stored fits, which its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py`` (``scripts/replay_models/mpfc/``) run on the shared runner's pieces (``series_runner``, the family ``mpfc`` of ``family``):
 
-`plain_tables`, `plain_piece`, `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `cell_rates_of`, `rate_tag`, `rate_of_tag`, `summary_folder`, `plain_summary`, `summarize_piece`, `heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`
+`plain_tables`, `plain_piece`, `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `cell_rates_of`, `rate_tag`, `rate_of_tag`, `summary_folder`, `plain_summary`, `summarize_piece`, `heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/summaries.py`
 
