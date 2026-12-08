@@ -1500,7 +1500,7 @@ The goodness of fit of a day fit of the mPFC series.
 
 The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
 
-`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
+`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `clamp_arrival`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/day_reader.py`
 
@@ -1530,7 +1530,7 @@ Which mPFC cells Figure 7 shows, by a stated rule (the draft, ``scripts/figures/
 
 The mPFC series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the stages that make its days and fits, which its scripts (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in ``stages``.
 
-`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
+`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `visit_settings`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/fit.py`
 
