@@ -272,6 +272,25 @@ def test_a_run_under_other_visit_rules_is_stale_naming_them(
     assert reason in note and note.endswith("refit before citing")
 
 
+def test_a_run_is_stale_when_the_pinned_intervals_run_has_other_settings(
+    tmp_path, monkeypatch
+):
+    """A pinned analysis-only intervals run made by other rules than the
+    code's makes a finished run stale, with that run's own reason."""
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.analysis.replay_models import series_run_reader
+
+    run = _stored_run(tmp_path)
+    monkeypatch.setattr(
+        analysis_exclusions,
+        "intervals_run_staleness",
+        lambda: "the analysis-only intervals run run_old was made with other settings",
+    )
+    note = series_run_reader.visit_rules_staleness(run, {"settings": {}})
+    assert "run_old was made with other settings" in note
+    assert note.endswith("refit before citing")
+
+
 def test_a_run_from_before_the_visit_rules_is_stale_to_refit(tmp_path):
     """A run whose store predates the records (no headers, as the pickled
     draft runs; or a header without its visit rules) is stale, to be

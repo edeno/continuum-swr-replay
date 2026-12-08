@@ -357,6 +357,10 @@ def visit_rules_staleness(
     against the end of the arrival clock's basis
     (``series_form.CLOCK_BASES``; a run made with another cap or range, a
     sensitivity run, reads stale here: it is not the run the paper reports).
+    A pinned analysis-only intervals run whose recorded settings are not the
+    code's makes the run stale too
+    (``analysis_exclusions.intervals_run_staleness``): its intervals were made
+    by other rules.
     A run whose store predates these records (no cohort or fit header, a
     header of another format, or one without the field) is stale, to be
     refitted, as a fit without a provenance record is
@@ -436,6 +440,8 @@ def visit_rules_staleness(
             f"ending at {stored_range} s; the basis ends at {arrival_range} s "
             "(series_form.CLOCK_BASES)"
         )
+    if (note := analysis_exclusions.intervals_run_staleness()) is not None:
+        notes.append(note)
     return f"{'; '.join(notes)}; {_REFIT}" if notes else None
 
 

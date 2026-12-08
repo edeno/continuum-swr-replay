@@ -136,3 +136,40 @@ def test_a_labeled_event_at_the_edge_is_treated_as_excluded_time_treats_it(
         active_exclusions=(),
     )
     pd.testing.assert_frame_equal(plain.rows, reference.rows)
+
+
+def test_the_rate_path_asks_the_one_decision_whether_labels_act(monkeypatch):
+    """The rate cohort's labeled events are the ones the shared decision
+    gives (``analysis_exclusions.active_labeled``), so the two selection paths
+    cannot differ: with no run pinned no label acts, and an unknown reason is
+    refused there as in ``cohort_selection.select_analyzed_events``."""
+    import pandas as pd
+
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_exclusions,
+        cohort_selection,
+    )
+    from continuum_swr_replay.analysis.replay_models import visit_cohort
+
+    events = pd.DataFrame(
+        {
+            "event_id": [1, 2],
+            "visit_context": ["in_visit", "in_visit"],
+            analysis_exclusions.LABEL_COLUMN: ["", "time_away"],
+        }
+    )
+    for pin, expected in ((None, [False, False]), ("run_y", [False, True])):
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", pin)
+        assert visit_cohort._active_labeled(events, None).tolist() == expected
+        assert (
+            analysis_exclusions.active_labeled(events, None, "the events").tolist()
+            == expected
+        )
+    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", None)
+    with pytest.raises(ValueError, match="unknown analysis exclusions"):
+        visit_cohort._active_labeled(events, ["no_such_reason"])
+    with pytest.raises(ValueError, match="unknown analysis exclusions"):
+        cohort_selection.select_analyzed_events(
+            events, active_exclusions=["no_such_reason"]
+        )

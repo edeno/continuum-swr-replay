@@ -521,6 +521,59 @@ def test_the_input_check_refuses_tables_built_with_another_visit_end(
         rs.check_inputs(plan, tables, sources=sources)
 
 
+def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
+    tmp_path, monkeypatch
+):
+    """Tables whose stamp of the analysis-only intervals run is not the pin
+    are refused, naming them: labeled by a run while none is pinned, by another
+    run than the pinned one, and not labeled while one is pinned."""
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.runs.io import sha256_file
+    from continuum_swr_replay.tables.io import write_table
+
+    monkeypatch.setattr(analysis_exclusions, "intervals_run_staleness", lambda: None)
+
+    def stamped(folder, run):
+        plan, tables, table = _plan_and_tables(folder)
+        frame = pd.DataFrame({"stop_start": [1.0]})
+        session_cache.stamp_visit_end(frame, session_cache.VISIT_END)
+        analysis_exclusions.stamp_exclusions_run(frame, run)
+        write_table(frame, table)
+        plan.inputs["stop_table"]["sha256"] = sha256_file(table)
+        return plan, tables
+
+    for pin, run, phrase in (
+        (None, "run_x", "labeled with the analysis-only intervals run run_x"),
+        ("run_y", "run_x", "the pin is the analysis-only intervals run run_y"),
+        ("run_y", None, "labeled with no analysis-only intervals run"),
+    ):
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", pin)
+        plan, tables = stamped(tmp_path / f"{pin}_{run}", run)
+        with pytest.raises(ValueError, match=f"stop_table.parquet .*{phrase}"):
+            rs.check_inputs(plan, tables, sources=False)
+        plan, tables = stamped(tmp_path / f"{pin}_{run}_same", pin)
+        rs.check_inputs(plan, tables, sources=False)
+
+
+def test_the_input_check_refuses_an_intervals_run_of_other_settings(
+    tmp_path, monkeypatch
+):
+    """A pinned analysis-only intervals run made with other settings than the
+    code's makes no run: its intervals follow other rules."""
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+
+    plan, tables, _ = _plan_and_tables(tmp_path)
+    rs.check_inputs(plan, tables, sources=False)
+    monkeypatch.setattr(
+        analysis_exclusions,
+        "intervals_run_staleness",
+        lambda: "the analysis-only intervals run run_old was made with other settings",
+    )
+    with pytest.raises(ValueError, match="run_old was made with other settings"):
+        rs.check_inputs(plan, tables, sources=False)
+
+
 # --- A fit records its cohort's visit rules, and is made only under them ----------
 
 

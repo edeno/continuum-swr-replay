@@ -549,16 +549,9 @@ def not_at_risk_starts(
 
 def _active_labeled(events: pd.DataFrame, active_exclusions) -> np.ndarray:
     """Which events carry an active analysis exclusion; none while no run is
-    pinned."""
-    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
-        return np.zeros(len(events), dtype=bool)
-    analysis_exclusions.require_labels_when_pinned(events, "the events")
-    return np.asarray(
-        analysis_exclusions.carries_active(
-            events[analysis_exclusions.LABEL_COLUMN], active_exclusions
-        ),
-        dtype=bool,
-    )
+    pinned (``analysis_exclusions.active_labeled``, the one decision of every
+    selection path)."""
+    return analysis_exclusions.active_labeled(events, active_exclusions, "the events")
 
 
 def _labeled_starts(events: pd.DataFrame, kind: str, active_exclusions) -> np.ndarray:
