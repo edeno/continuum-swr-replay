@@ -59,6 +59,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.constants import VISIT_WELL_RADIUS_CM
 from continuum_swr_replay.intervals import (
     contiguous_true_runs,
@@ -590,19 +591,10 @@ def visit_ends(classified: pd.DataFrame) -> pd.DataFrame:
         One row per visit, in visit order: ``final_poke_out_time``,
         ``last_nose_poke_out_time`` (s) and ``n_ignored_bouts``.
     """
-    visit = classified["visit"].to_numpy(dtype=np.int64)
-    ends = classified["end_time"].to_numpy(dtype=float)
-    ignored = classified["is_ignored"].to_numpy(dtype=bool)
-    frame = pd.DataFrame(
-        {"visit": visit, "end": ends, "kept_end": np.where(ignored, np.nan, ends)}
-    ).assign(ignored=ignored.astype(np.int64))
-    grouped = frame.groupby("visit", sort=True)
-    out = pd.DataFrame(
-        {
-            "final_poke_out_time": grouped["end"].max(),
-            "last_nose_poke_out_time": grouped["kept_end"].max(),
-            "n_ignored_bouts": grouped["ignored"].sum().astype(np.int64),
-        }
+    out = session_cache.bout_visit_ends(
+        classified["visit"].to_numpy(dtype=np.int64),
+        classified["end_time"].to_numpy(dtype=float),
+        classified["is_ignored"].to_numpy(dtype=bool),
     ).reset_index(drop=True)
     if out["last_nose_poke_out_time"].isna().any():
         raise ValueError("a visit has no bout that rule 1 keeps")

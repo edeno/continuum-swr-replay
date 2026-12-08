@@ -374,6 +374,44 @@ def _cache_entry_problem(cached: dict) -> str | None:
     return _poke_bouts_problem(experiences, cached.get("poke_bouts"))
 
 
+def bout_visit_ends(
+    visit: np.ndarray, end_time: np.ndarray, is_ignored: np.ndarray
+) -> pd.DataFrame:
+    """Each visit's two ends from its classified poke bouts: the end of its
+    last bout (``final_poke_out_time``, its final beam break), the end of its
+    last bout that the turned-around rule keeps (``last_nose_poke_out_time``;
+    NaN for a visit that keeps none) and its ignored bouts
+    (``n_ignored_bouts``).
+
+    Parameters
+    ----------
+    visit, end_time, is_ignored : np.ndarray, shape (n_bouts,)
+        Each bout's visit, end (s) and whether rule 1 ignores it.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per visit, indexed by ``visit`` in ascending order.
+    """
+    ends = np.asarray(end_time, dtype=float)
+    ignored = np.asarray(is_ignored, dtype=bool)
+    grouped = pd.DataFrame(
+        {
+            "visit": np.asarray(visit, dtype=np.int64),
+            "end": ends,
+            "kept_end": np.where(ignored, np.nan, ends),
+            "ignored": ignored.astype(np.int64),
+        }
+    ).groupby("visit", sort=True)
+    return pd.DataFrame(
+        {
+            "final_poke_out_time": grouped["end"].max(),
+            "last_nose_poke_out_time": grouped["kept_end"].max(),
+            "n_ignored_bouts": grouped["ignored"].sum().astype(np.int64),
+        }
+    )
+
+
 def _poke_bouts_problem(
     experiences: pd.DataFrame, bouts: pd.DataFrame | None
 ) -> str | None:
@@ -393,23 +431,17 @@ def _poke_bouts_problem(
     ids = experiences["experience_id"].to_numpy(dtype=np.int64)
     if not np.array_equal(np.unique(visit), np.sort(ids)):
         return "has poke bouts of other visits than its port experiences"
-    ends = bouts["end_time"].to_numpy(dtype=float)
-    ignored = bouts["is_ignored"].to_numpy(dtype=bool)
-    grouped = pd.DataFrame(
-        {
-            "visit": visit,
-            "start": bouts["start_time"].to_numpy(dtype=float),
-            "end": ends,
-            "kept_end": np.where(ignored, np.nan, ends),
-            "ignored": ignored.astype(np.int64),
-        }
-    ).groupby("visit")
+    ends = bout_visit_ends(
+        visit,
+        bouts["end_time"].to_numpy(dtype=float),
+        bouts["is_ignored"].to_numpy(dtype=bool),
+    )
     by_visit = experiences.set_index("experience_id")
     checks = {
-        "first_poke_in_time": grouped["start"].min(),
-        "final_poke_out_time": grouped["end"].max(),
-        "last_nose_poke_out_time": grouped["kept_end"].max(),
-        "n_ignored_bouts": grouped["ignored"].sum(),
+        "first_poke_in_time": pd.Series(bouts["start_time"].to_numpy(dtype=float))
+        .groupby(visit)
+        .min(),
+        **{column: ends[column] for column in ends.columns},
     }
     for column, value in checks.items():
         stored = by_visit.loc[value.index, column].to_numpy(dtype=float)
