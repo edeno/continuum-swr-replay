@@ -1002,7 +1002,18 @@ def check_epoch_frame(
         problems.append("the remade frame is not the one the remake recorded")
     if problems:
         return {"status": "fail", "problems": problems}
-    return compare_frames(pd.read_pickle(old_path), pd.read_pickle(new_path))
+    return compare_frames(
+        read_raw_frame_for_check(old_path), read_raw_frame_for_check(new_path)
+    )
+
+
+def read_raw_frame_for_check(path: Path) -> pd.DataFrame:
+    """A ``data_over_time`` frame as stored, NOT through the SWR source or the
+    analyzed-time rule (``analyzed_time.with_swr_source``): the remake check
+    compares the stored labels of the old and the remade frame themselves.
+    Only :func:`check_epoch_frame` calls it; no analysis may
+    (``tests/analysis/event_definition/test_swr_source_consumers.py``)."""
+    return pd.read_pickle(path)
 
 
 def check_frames(

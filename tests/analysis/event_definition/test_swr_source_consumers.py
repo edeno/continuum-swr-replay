@@ -551,6 +551,15 @@ DECODE_FRAME_READERS = {
         "power and the source's SWRs); read_pickle reads the environment and the "
         "cohort files"
     ),
+    # the frame-remake check compares the stored labels of the old and the
+    # remade frame, which the SWR source would replace: it reads both raw, in
+    # one function (read_raw_frame_for_check) that only the --check path calls
+    # (test_the_remake_check_alone_reads_a_raw_frame)
+    "scripts/decoding/run_decoding_bandit.py": (
+        "read_raw_frame_for_check, for --check of --remake-frames only: the "
+        "stored and the remade frame as saved, compared label by label; no "
+        "analysis"
+    ),
     "src/continuum_swr_replay/analysis/replay_models/mpfc/family.py": (
         "reads it through with_swr_source (the time grid, head speed and the "
         "source's SWRs of an mPFC day's epochs); artifact_event_drops of the frame "
@@ -586,6 +595,33 @@ def test_only_the_listed_modules_unpickle_a_decode_frame():
     }
 
     assert found - set(DECODE_FRAME_READERS) == set()
+
+
+def test_the_remake_check_alone_reads_a_raw_frame():
+    """In the decoding script, ``read_pickle`` is called only inside
+    ``read_raw_frame_for_check``, and that function is called only by
+    ``check_epoch_frame`` (the ``--check`` path), so the allowance above
+    cannot serve an analysis."""
+    tree = ast.parse((REPO / "scripts/decoding/run_decoding_bandit.py").read_text())
+    pickle_in, callers = set(), set()
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        for node in ast.walk(function):
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+                if name == "read_pickle":
+                    pickle_in.add(function.name)
+                elif name == "read_raw_frame_for_check":
+                    callers.add(function.name)
+    assert pickle_in == {"read_raw_frame_for_check"}
+    assert callers == {"check_epoch_frame"}
+    # and none outside a top-level function (a method or the module's body)
+    everywhere = sum(
+        isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "read_pickle"
+        for n in ast.walk(tree)
+    )
+    assert everywhere == 1
 
 
 def test_the_spike_evidence_baseline_lies_outside_excluded_time(source):
