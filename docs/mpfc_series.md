@@ -112,13 +112,15 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   | the kernels, weighted or not | nothing: held at zero at both ends, their penalty has no null space (full rank), so the penalty, at least `exp(-10)` times the matrix, bounds every direction and the fit is finite | |
   | `session` | nothing: each epoch's baseline stays free; a cell silent in an epoch has that epoch's rows and baseline left out of its fit (`responses.Inactive`, as before) | |
 
-  The prior is a guard, not a model of the cells: on a day of well-sampled cells (850 to 2,300 spikes, 5 s
-  visits; `tests/analysis/replay_models/mpfc/test_mpfc_weak_prior.py`) the readings moved by at most 0.017
-  (kernels), 0.053 (own history), 0.024 (simple values) and 0.27 (clock curves) of their standard errors at
-  SD 3 against the same fit with the null-space blocks at log penalty -10 (SD 148, the bound of a held log
-  penalty); on 1 s visits, where the rows cover a smaller part of the clocks' axes, the clock curves moved
-  by up to 8 standard errors: the prior binds where the rows do not identify a curve's line (simulation
-  numbers, one seed each).
+  The prior is a guard, not a model of the cells: on a day of well-sampled cells whose visits reach the cap
+  (8,400 to 20,600 spikes, 60 s visits, the default 60 s arrival basis;
+  `tests/analysis/replay_models/mpfc/test_mpfc_weak_prior.py`) the readings moved by at most 0.0020
+  (kernels), 0.0028 (own history), 0.0082 (simple values) and 0.093 (clock curves) of their standard errors
+  at SD 3 against the same fit with the null-space blocks at log penalty -10 (SD 148, the bound of a held
+  log penalty). On shorter visits, where the rows cover a smaller part of the clocks' axes, the prior moves
+  the readings more: on 5 s visits 0.017, 0.053, 0.024 and 0.27 under the earlier 20 s basis, and on 1 s
+  visits the clock curves by up to 8 standard errors: the prior binds where the rows do not identify a
+  curve's line (simulation numbers, one seed each).
 - A kernel `s(lag, by = E_x)`: a row's term is the sum of a curve over the events of the set whose start is
   within 250 ms of the row's center, at the lag from the event's start. The curve is a cubic P-spline with
   knots every 25 ms over -250 to 250 ms, held at zero at both ends, with a second-difference penalty, one
