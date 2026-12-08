@@ -257,25 +257,34 @@ of both kinds became frequent between 1 and 3 s after arrival
 (Fig.~\ref{fig:figure04}a). The
 two kinds differed at the start and at the end of a visit. In the first second
 SWR events were nearly absent (\BehaviorRateObservedFirstSecondSwr{} events per
-second), whereas no-SWR events occurred at about
+second), whereas no-SWR events occurred at
 \BehaviorRateObservedFirstSecondNoSwr{} per second.
-Just before the animal left, the rate of SWR events fell to about a tenth of its
-level 2 s earlier (range across animals,
-\BehaviorRateObservedLeavingRatioSwrLowest--\BehaviorRateObservedLeavingRatioSwrHighest), whereas no-SWR events continued at about half of theirs
-(range across animals, \BehaviorRateObservedLeavingRatioNoSwrLowest--\BehaviorRateObservedLeavingRatioNoSwrHighest; Fig.~\ref{fig:figure04}a).
-In a model of the rate that includes both the time since arrival and the time
-until leaving, the rate of SWR events 0.25 s before leaving was
-\BehaviorRateClockLeavingAgainstEarlierSwr{} times their rate 2 s before leaving
-(\BehaviorRateClockLeavingAgainstEarlierSwrLow--\BehaviorRateClockLeavingAgainstEarlierSwrHigh),
-and that of no-SWR events \BehaviorRateClockLeavingAgainstEarlierNoSwr{} times
-(\BehaviorRateClockLeavingAgainstEarlierNoSwrLow--\BehaviorRateClockLeavingAgainstEarlierNoSwrHigh;
-ratio of the two, \BehaviorRateClockLeavingAgainstEarlierDifference;
+Just before the animal left, the rate of SWR events fell more than that of no-SWR
+events: in the last quarter second it was between
+\BehaviorRateObservedLeavingRatioSwrLowest{} and
+\BehaviorRateObservedLeavingRatioSwrHighest{} of its level 2 s earlier across animals,
+against \BehaviorRateObservedLeavingRatioNoSwrLowest{} to
+\BehaviorRateObservedLeavingRatioNoSwrHighest{} for no-SWR events
+(Fig.~\ref{fig:figure04}a). In a short visit, the moments before leaving are also the
+first moments after arrival, so these observed ratios mix the two. To separate the
+two, we modeled the rate as a function of both the time since arrival and the time
+until leaving, and compared, as for the observed rates, the rate 0.25 s before leaving
+with that 2 s before. The rate of SWR events still fell, to
+\BehaviorRateClockLeavingAgainstEarlierSwr{} of its earlier level (95\% confidence
+interval,
+\BehaviorRateClockLeavingAgainstEarlierSwrLow--\BehaviorRateClockLeavingAgainstEarlierSwrHigh),
+whereas that of no-SWR events did not change detectably
+(\BehaviorRateClockLeavingAgainstEarlierNoSwr;
+\BehaviorRateClockLeavingAgainstEarlierNoSwrLow--\BehaviorRateClockLeavingAgainstEarlierNoSwrHigh).
+The fall of SWR events was thus larger than that of no-SWR events (ratio of the two
+kinds' ratios, \BehaviorRateClockLeavingAgainstEarlierDifference;
 \BehaviorRateClockLeavingAgainstEarlierDifferenceLow--\BehaviorRateClockLeavingAgainstEarlierDifferenceHigh).
-Some fall is expected from the definition of an event alone, because an event
-must end while the animal is still immobile and SWR events last longer. That
-alone gives a ratio of \BehaviorRateRuleDropLeavingAgainstEarlierSwr{} for SWR
-events and \BehaviorRateRuleDropLeavingAgainstEarlierNoSwr{} for no-SWR events,
-much less than the fall of SWR events.
+Some fall is expected from how we defined events: we excluded events during which the
+animal moved, so an event that began just before the animal left was often excluded,
+more often for SWR events, which last longer. This exclusion alone lowers the rate to at
+most \BehaviorRateRuleDropLeavingAgainstEarlierSwr{} of its earlier level for SWR events
+and \BehaviorRateRuleDropLeavingAgainstEarlierNoSwr{} for no-SWR events, less than the
+fall of SWR events.
 
 Between the start and the end of a visit the two kinds did not differ
 detectably. In the observed rates SWR events declined after about 3 s (from
