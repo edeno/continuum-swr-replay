@@ -127,7 +127,13 @@ from continuum_swr_replay.decoding.transitions import (
     NON_STATIONARY_REFUSAL,
     nonlocal_detector_kwargs,
 )
-from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
+from continuum_swr_replay.intervals import minimum_run_samples
+from continuum_swr_replay.parameters import (
+    DEFAULT_NON_LOCAL_THRESHOLD,
+    HSE_MINIMUM_DURATION_SEC,
+    HSE_ZSCORE_THRESHOLD,
+    NON_LOCAL_MINIMUM_DURATION_S,
+)
 from continuum_swr_replay.paths import processed_data_dir, repository_root
 from continuum_swr_replay.runs.batch import (
     lost_epoch_record,
@@ -834,9 +840,57 @@ def _differing_rows(old: pd.Series, new: pd.Series) -> int:
     return int(((a != b) & ~both_missing).sum())
 
 
-def _n_events(labels: pd.Series) -> int:
-    """How many events a label column holds (its distinct positive labels)."""
-    return int(labels[labels > 0].nunique())
+def _events(labels: pd.Series) -> dict[tuple[float, float, int], np.ndarray]:
+    """Each event of a label column, keyed by its first and last time and its
+    number of rows (so that a renumbering does not change it), with its rows'
+    positions."""
+    positions = np.flatnonzero(labels.to_numpy() > 0)
+    by_label = pd.Series(positions).groupby(labels.to_numpy()[positions])
+    time = labels.index.to_numpy()
+    return {
+        (float(time[rows[0]]), float(time[rows[-1]]), len(rows)): rows
+        for rows in (group.to_numpy() for _, group in by_label)
+    }
+
+
+def _longest_run(mask: np.ndarray) -> int:
+    """The longest run of True in a boolean array."""
+    edges = np.diff(np.concatenate(([0], mask.astype(np.int8), [0])))
+    starts, ends = np.flatnonzero(edges == 1), np.flatnonzero(edges == -1)
+    return int((ends - starts).max()) if starts.size else 0
+
+
+def _label_changes(old: pd.DataFrame, new: pd.DataFrame, column: str) -> dict:
+    """How the events of a label column changed: the rule only drops events.
+
+    A dropped event's run is what the minimum counts: a non-local event's
+    rows, an MUA event's longest run of ``MUA_zscore`` at or above the HSE
+    threshold (the detector's above-threshold core, which it extends to the
+    mean). Every dropped event's run must be shorter than the minimum on the
+    frame's grid (``intervals.minimum_run_samples``), and no remade event may be
+    missing from the stored frame.
+    """
+    stored, remade = _events(old[column]), _events(new[column])
+    dropped = [key for key in stored if key not in remade]
+    added = [key for key in remade if key not in stored]
+    time = old.index.to_numpy()
+    if column == "MUA_event":
+        minimum = minimum_run_samples(time, HSE_MINIMUM_DURATION_SEC)
+        above = old["MUA_zscore"].to_numpy() >= HSE_ZSCORE_THRESHOLD
+        runs = [_longest_run(above[stored[key]]) for key in dropped]
+    else:
+        minimum = minimum_run_samples(time, NON_LOCAL_MINIMUM_DURATION_S)
+        runs = [n for _, _, n in dropped]
+    counts = pd.Series(runs, dtype=int).value_counts().sort_index()
+    return {
+        "stored": len(stored),
+        "remade": len(remade),
+        "dropped": len(dropped),
+        "added": len(added),
+        "minimum_samples": minimum,
+        "dropped_runs": {str(run): int(n) for run, n in counts.items()},
+        "too_long": int(sum(run >= minimum for run in runs)),
+    }
 
 
 def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
@@ -847,7 +901,10 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
     columns of ``REMAKE_DROPPED_COLUMNS`` are gone and those of
     ``REMAKE_ADDED_COLUMNS`` new, the attrs differ only in the remade frame's
     event-rules stamp, which must be ``EVENT_RULES_VERSION``. The time index
-    must be equal.
+    must be equal. In each changed label column, the remade events must be
+    stored events and every dropped one shorter than the minimum
+    (:func:`_label_changes`). A label column's ``differing_rows`` counts the
+    renumbered labels after a dropped event too.
 
     Returns
     -------
@@ -855,7 +912,7 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
         ``status`` (``"pass"`` or ``"fail"``), ``problems`` (each names the
         column or attr), ``n_rows``, ``columns_only_old``, ``columns_only_new``,
         ``differing_rows`` (rows per shared column whose values differ),
-        ``changed_dtypes``, ``n_events`` (old and new, per label column),
+        ``changed_dtypes``, ``events`` (per label column, :func:`_label_changes`),
         ``event_rules``.
     """
     problems = []
@@ -893,6 +950,19 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
         for c, (a, b) in dtypes.items()
         if c not in REMAKE_CHANGED_COLUMNS
     ]
+    events = {}
+    if not problems:
+        events = {c: _label_changes(old, new, c) for c in REMAKE_CHANGED_COLUMNS}
+    for column, change in events.items():
+        if change["added"]:
+            problems.append(
+                f"column {column}: {change['added']} events not in the stored frame"
+            )
+        if change["too_long"]:
+            problems.append(
+                f"column {column}: {change['too_long']} dropped events of "
+                f"{change['minimum_samples']} or more samples"
+            )
     stamp = new.attrs.get(EVENT_RULES_ATTR)
     if stamp != EVENT_RULES_VERSION:
         problems.append(f"attr {EVENT_RULES_ATTR} is {stamp!r}")
@@ -909,11 +979,7 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
         "columns_only_new": only_new,
         "differing_rows": differing,
         "changed_dtypes": dtypes,
-        "n_events": {
-            c: [_n_events(old[c]), _n_events(new[c])]
-            for c in REMAKE_CHANGED_COLUMNS
-            if c in old.columns and c in new.columns
-        },
+        "events": events,
         "event_rules": stamp,
     }
 
@@ -1000,7 +1066,8 @@ def check_frames(
         raise SystemExit(
             f"{len(failed)} epochs fail the check: "
             + "; ".join(
-                f"{e}: {', '.join(c['problems'])}" for e, c in sorted(failed.items())
+                f"{e}: {', '.join(c.get('problems', [c.get('error', '')]))}"
+                for e, c in sorted(failed.items())
             )
         )
     return report

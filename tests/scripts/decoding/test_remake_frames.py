@@ -161,6 +161,7 @@ def _stored_frame(local_prob: np.ndarray) -> pd.DataFrame:
             "non_local_event": np.repeat([0, 1, 0, 2, 0], 4),
             "MUA_event": np.repeat([0, 1, 1, 0, 0], 4),
             "local_prob": local_prob,
+            "MUA_zscore": 0.0,
             "n_non_local": 2,
             "animal": "testrat",
         },
@@ -303,7 +304,11 @@ def test_the_check_passes_on_the_rule_columns(flow, tmp_path):
     assert result["differing_rows"] == {"non_local_event": 4}
     assert result["columns_only_old"] == ["n_non_local"]
     assert result["columns_only_new"] == ["in_excluded_time"]
-    assert result["n_events"] == {"non_local_event": [2, 1], "MUA_event": [1, 1]}
+    nonlocal_change = result["events"]["non_local_event"]
+    assert (nonlocal_change["stored"], nonlocal_change["remade"]) == (2, 1)
+    assert nonlocal_change["minimum_samples"] == 8
+    assert nonlocal_change["dropped_runs"] == {"4": 1}
+    assert result["events"]["MUA_event"]["dropped"] == 0
     assert check["complete"] is False  # one of the two analyzed epochs
 
 
@@ -353,3 +358,27 @@ def test_compare_frames_allows_only_the_rule_changes(flow):
 
     shorter = new.iloc[1:]
     assert flow.compare_frames(old, shorter)["status"] == "fail"
+
+
+def test_compare_frames_allows_only_dropped_short_events(flow):
+    old = _stored_frame(np.linspace(0.0, 1.0, TIME.size))
+    old["MUA_zscore"] = np.where(old["MUA_event"] > 0, 3.0, 0.0)
+    new = old.drop(columns="n_non_local").assign(in_excluded_time=False)
+    new.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
+
+    # an MUA event whose core above the threshold lasts 8 samples stays
+    dropped_mua = new.assign(MUA_event=0)
+    assert flow.compare_frames(old, dropped_mua)["problems"] == [
+        "column MUA_event: 1 dropped events of 8 or more samples"
+    ]
+    # a remade event the stored frame does not hold
+    added = new.copy()
+    added.iloc[16:20, added.columns.get_loc("non_local_event")] = 3
+    assert flow.compare_frames(old, added)["problems"] == [
+        "column non_local_event: 1 events not in the stored frame"
+    ]
+    # relabeled events are the same events
+    renumbered = new.assign(non_local_event=new["non_local_event"] * 5)
+    result = flow.compare_frames(old, renumbered)
+    assert result["status"] == "pass"
+    assert result["events"]["non_local_event"]["dropped"] == 0
