@@ -76,10 +76,10 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     """One animal's rows of every kind of the run (module docstring)."""
     tables = vt.load_content_tables()
     rs.check_inputs(plan, tables)
-    planned = [k for keys in plan.sessions.values() for k in map(tuple, keys)]
-    present = [k for k in planned if k in tables.event_arms]
+    # one reference event length for every run (the lead, 2026-12-08): over
+    # every session of the event x arm table, not the plan's sessions
     reference = cc.reference_log_duration(
-        pd.concat([tables.event_arms[k] for k in present], ignore_index=True)
+        pd.concat(list(tables.event_arms.values()), ignore_index=True)
     )
     keys = [k for k in plan.session_keys(piece.animal) if k in tables.event_arms]
     response = plan.parsed_response

@@ -130,6 +130,14 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     in_table = table.loc[~table["is_swr"].astype(bool)]
     in_table = in_table[in_table["visit_context"].isin(["in_visit", "spans_visit_end"])]
     assert rows[cc.UNIT].nunique() == in_table["event_id"].nunique() - 1
+    # one reference event length for every run: a run of one animal takes it
+    # over every session of the table, not over its own sessions
+    whole = cc.reference_log_duration(pd.concat(simulated.event_arms.values()))
+    own = cc.reference_log_duration(
+        pd.concat(v for k, v in simulated.event_arms.items() if k[0] == "chimi")
+    )
+    assert whole != own
+    assert stored["reference_log_duration"] == whole
 
 
 def test_the_rate_designs_list_is_read_from_the_rate_tables():
