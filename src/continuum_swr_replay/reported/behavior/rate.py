@@ -346,7 +346,7 @@ ARRIVAL_TERM = "s(log_time_since_visit_start)"
 LEAVING_TERM = "s(log_time_until_visit_end)"
 
 CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
-    "arrival": (("early", 0.75), ("middle", 3.0), ("late", 8.0)),
+    "arrival": (("middle", 3.0), ("late", 8.0)),
     "leaving": (
         ("quarter_second", LEAVING_CONTRAST_TIMES_S[0]),
         ("two_seconds", LEAVING_CONTRAST_TIMES_S[1]),
@@ -354,8 +354,8 @@ CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
 }
 """The times (s) at which the clock curves of the kind model and of the two
 kinds' difference are read, and the clock contrasts made (fixed settings,
-read at the nearest stored grid point): after arrival, early, in the middle
-and late; before leaving, the last quarter second against 2 s before (the
+read at the nearest stored grid point): after arrival, in the middle and
+late; before leaving, the last quarter second against 2 s before (the
 content series' times, ``content.summaries.LEAVING_CONTRAST_TIMES_S``)."""
 
 _CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}

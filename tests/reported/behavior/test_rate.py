@@ -698,8 +698,8 @@ def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(
     )
     values = build(tmp_path, found=found)
     got = {k: v.value for k, v in values.items()}
-    # 0.75 s is read at 0.8 s, 3 s at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie)
-    assert got["rate_kind_clock_arrival_point_early"] == 0.8
+    # 3 s is read at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie)
+    assert got["rate_kind_clock_arrival_point_middle"] == 3.0
     assert got["rate_kind_clock_arrival_kind_model_middle"] == pytest.approx(2.0)
     assert got["rate_kind_clock_arrival_kind_model_middle_high"] == pytest.approx(4.0)
     assert got["rate_kind_clock_leaving_point_quarter_second"] == 0.2

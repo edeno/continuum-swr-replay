@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Supplementary Figure S1, the supplement to Figure 1: a sliding-window
-sequence detector on the same run.
+detector on the same run.
 
 Figure 1 shows how the switching state-space model works on a simulated run.
-This figure runs the published sliding-window sequence detector (Widloski &
+This figure runs the published sliding-window detector (Widloski &
 Foster; ``analysis.detection.memoryless_sequence``) beside it, on replays whose
 shape is known:
 
