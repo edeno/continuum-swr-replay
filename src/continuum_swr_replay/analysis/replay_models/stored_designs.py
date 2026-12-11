@@ -44,7 +44,6 @@ from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.design import Design, DesignCache
@@ -229,7 +228,6 @@ def check_unit(
     response: str,
     unit: str,
     fit: str,
-    recomputed_constraints: Mapping[str, np.ndarray] | None = None,
     cache: DesignCache | None = None,
 ) -> UnitReplay:
     """Refuse a rebuilt unit design that is not the stored fit's: the terms
@@ -248,8 +246,6 @@ def check_unit(
         The fit's response and unit columns.
     fit : str
         The stored fit's name in a refusal.
-    recomputed_constraints : mapping, optional
-        As ``check_rebuilt_design``.
     cache : DesignCache, optional
         As ``check_rebuilt_design``.
 
@@ -270,7 +266,6 @@ def check_unit(
         response=response,
         unit=unit,
         fit=fit,
-        recomputed_constraints=recomputed_constraints,
         cache=cache,
     )
 

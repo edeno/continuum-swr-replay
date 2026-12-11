@@ -674,7 +674,7 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
 
-`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `pooled_constraints`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
@@ -776,7 +776,7 @@ The fitting loop: one design, one fit for each unit of the fit.
 
 The check of a design rebuilt for a stored fit against the fit's record.
 
-`RebuiltDesignMismatch`, `constraint_spans`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
+`RebuiltDesignMismatch`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 

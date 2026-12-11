@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import dataclasses
 import re
-import warnings
 
 import numpy as np
 import pandas as pd
@@ -16,7 +15,6 @@ from continuum_swr_replay.analysis.regression import design as regression_design
 from continuum_swr_replay.analysis.regression.design import (
     DesignCache,
     build_design,
-    pooled_constraints,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
@@ -32,7 +30,6 @@ from continuum_swr_replay.analysis.regression.stored_design import (
     check_rebuilt_design,
     check_rebuilt_terms,
     column_sums_of,
-    constraint_spans,
 )
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
@@ -246,8 +243,12 @@ def test_a_rotated_recomputed_constraint_does_not_change_a_reading(
     rotated = build_design(terms, pooled, intercept=True)
     assert rotated.coef_names == fitted.coef_names
     assert np.max(np.abs(curve(rotated) - curve(fitted))) > 1e-3
-    spans = constraint_spans(fitted.basis_record(), pooled_constraints(terms, pooled))
-    assert max(spans.values()) < 1e-10  # the same space, another basis
+    Z, R = (
+        np.asarray(d.basis_record()["s(time_since_s)"]["constraint"])
+        for d in (fitted, rotated)
+    )
+    # the same space, another basis
+    np.testing.assert_allclose(R @ R.T, Z @ Z.T, rtol=0, atol=1e-10)
     stored = build_design(
         terms, pooled, intercept=True, stored_basis=fitted.basis_record()
     )
@@ -341,14 +342,7 @@ def test_a_rebuilt_design_passes_the_check():
     )
     sums = _stored_sums(unit)
     assert unit.record.column_sums == sums
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        replay = _check(
-            rebuilt,
-            unit.record,
-            unit.sessions,
-            recomputed_constraints=pooled_constraints(_rate_terms(), pooled),
-        )
+    replay = _check(rebuilt, unit.record, unit.sessions)
     assert int(replay.kept.sum()) == unit.record.n_rows
     assert column_sums_of(replay.design.coef_names, replay.X) == sums
 
@@ -510,29 +504,6 @@ def test_the_check_refuses_another_column_sum(day_unit):
         check(zero)
     with _mismatch(re.escape(f"column sum '{curve}': rebuilt")):
         check({k: v for k, v in sums.items() if k != curve})
-
-
-def test_a_recomputed_constraint_of_another_span_is_a_warning(day_unit):
-    """Step 4: a constraint computed again whose span differs is named in a
-    warning, not refused; one rotated inside the span is not named."""
-    design, unit = day_unit
-    Z = np.asarray(unit.record.basis["s(time_since_s)"]["constraint"])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        _check(
-            design,
-            unit.record,
-            unit.sessions,
-            recomputed_constraints={"s(time_since_s)": Z @ _rotation(Z.shape[1])},
-        )
-    other = np.linalg.qr(np.random.default_rng(1).normal(size=Z.shape))[0]
-    with pytest.warns(UserWarning, match=r"spans another space .*s\(time_since_s\)"):
-        _check(
-            design,
-            unit.record,
-            unit.sessions,
-            recomputed_constraints={"s(time_since_s)": other},
-        )
 
 
 def test_the_terms_check_compares_what_needs_no_matrix(day_unit):
