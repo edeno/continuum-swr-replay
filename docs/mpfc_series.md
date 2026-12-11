@@ -279,8 +279,11 @@ is banded inside its clock's drawn range only, by the rule the rate and content 
 (`series_form.in_drawn_range`, `DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before leaving): its
 simultaneous band's critical value is taken over the drawn points, its table carries `drawn_end_s`, and the
 curve over the animals takes its critical value over the same points (`series_readings.curve_over_animals`).
-The mPFC clock tables do not carry the days and animals with data at each point (`n_days_reaching`,
-`n_animals_reaching`), which the rate and content tables do: they hold no count of rows by point. A value that
+The read stage gives each point of a clock curve the day's rows in its cell by the visit's state
+(`rows_<state>`, `readings.clock_row_counts`: the cells of `series_form.clock_cells`, the last also holding
+the rows beyond the range), the same for every unit of the day; the day tables keep them, and the curve over
+the animals sums them and counts the days and the animals with a row at or past each point
+(`n_days_reaching`, `n_animals_reaching`), as the rate and content tables do. A value that
 cannot exist has `why_no_value`, with a reason of `series_form.NO_VALUE_REASONS`. The terms left out are
 named in one vocabulary, the term keys (`s(lag, by = E_swr)`, `well`) that `series_form.term_left_out` looks
 up: `terms_left_out` of the records' `model_settings` (the day's design's and the cell's own), of the design

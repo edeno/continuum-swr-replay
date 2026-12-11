@@ -128,11 +128,12 @@ def read_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path
         sp.Piece("fit", piece.animal, model=piece.model, fit_by=piece.fit_by),
         path,
     )
-    fit = mio.load_day_fit(path, prepared_day(_cohort(run_dir, piece)))
+    prepared = prepared_day(_cohort(run_dir, piece))
+    fit = mio.load_day_fit(path, prepared)
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
     tables = mio.reading_tables(
-        fit, seed=plan.seed, peak_draws=plan.settings["peak_draws"]
+        fit, seed=plan.seed, peak_draws=plan.settings["peak_draws"], prepared=prepared
     )
     for name, table in tables.items():
         out = folder / f"{name}.parquet"

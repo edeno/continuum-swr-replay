@@ -1154,7 +1154,11 @@ def design_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
 
 
 def reading_tables(
-    fit: mpfc_fit.DayFit, *, seed: int, peak_draws: int = mss.PEAK_DRAWS
+    fit: mpfc_fit.DayFit,
+    *,
+    seed: int,
+    peak_draws: int = mss.PEAK_DRAWS,
+    prepared: mpfc_design.PreparedDay | None = None,
 ) -> dict[str, pd.DataFrame]:
     """Every reading of one fit, by table name: ``cells``
     (:func:`cell_table`), ``penalties`` (:func:`penalty_table`), ``design``
@@ -1171,6 +1175,10 @@ def reading_tables(
         The bands' and the peaks' draws.
     peak_draws : int
         The draws behind each peak's interval.
+    prepared : design.PreparedDay, optional
+        The fit's day: the clock curves then carry the day's rows by point
+        and state (``readings.clock_row_counts``), from which the summaries
+        read the days with data at or past each point.
     """
     out = {
         "cells": cell_table(fit),
@@ -1188,7 +1196,7 @@ def reading_tables(
         )
     if mpfc_models.OWN_KEY in terms:
         out["own_history_curves"] = mpfc_readings.own_history_curves(fit, seed=seed)
-    clocks = mpfc_readings.clock_curves(fit, seed=seed)
+    clocks = mpfc_readings.clock_curves(fit, seed=seed, prepared=prepared)
     if len(clocks):
         out["clock_curves"] = clocks
     values = mpfc_readings.simple_values(fit)

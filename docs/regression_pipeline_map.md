@@ -1578,7 +1578,7 @@ Observed firing around the events, with nothing fitted: the model-free companion
 
 What is read from one fit of the mPFC series (a ``fit.DayFit``).
 
-`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_row_counts`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/rows.py`
 
