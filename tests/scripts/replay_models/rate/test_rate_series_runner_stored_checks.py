@@ -87,7 +87,9 @@ def test_the_full_check_runs_in_the_checks_and_heldout_stages_not_at_a_read(
 
 
 def test_the_verify_step_records_every_fit_passed(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--kinds", "swr", models=("B0",))
+    run_dir = _plan(
+        tmp_path, "--kinds", "swr", "--fit-by", "animal", "day", models=("B0",)
+    )
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
     fit_script.main(["fit", "--run-dir", str(run_dir)])
     assert verify_script.main(["--run-dir", str(run_dir)]) == 0

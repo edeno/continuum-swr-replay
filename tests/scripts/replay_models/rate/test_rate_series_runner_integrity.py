@@ -52,7 +52,7 @@ def _run(run_dir, *stages):
 def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     simulated, tmp_path, monkeypatch
 ):
-    run_dir = _plan(tmp_path, *ONE, models=("B0",))
+    run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", "day", models=("B0",))
     _run(run_dir, "cohort", "fit", "read")
     day = sp.fit_path(run_dir, "chimi", "swr", "B0", "day")
     assert day.exists()
