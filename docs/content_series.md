@@ -25,11 +25,13 @@ so far are drafts, and no value from them is a reported number.
 - A term that is the same on an event's nine rows cancels, so an event-level covariate (reward on this visit,
   the clocks, the visit number, the two counters) enters only as a product with an arm indicator; the series
   refuses a column that is constant within every event.
-- SWR and No SWR events are fitted separately, per animal and per recording day; the kinds are compared by
-  the difference of their fits. Each session has its own arm levels (the baseline, not penalized). In an
-  animal's fit the role levels are fitted per day and read as the plain mean of the day copies (decision R1);
-  a day copy without support drops that role's rows on that day (the events become eight-arm events; for a
-  dropped current-arm copy they also leave the terms that act on the current arm), and is counted.
+- SWR and No SWR events are fitted separately, per animal; the kinds are compared by the difference of their
+  fits. A fit by recording day is available (`--fit-by animal day`) but not run by default (the lead's
+  decision, 2026-12-11); days are to be shrunk toward their animal once the models are settled. Each session
+  has its own arm levels (the baseline, not penalized). In an animal's fit the role levels are fitted per day
+  and read as the plain mean of the day copies (decision R1); a day copy without support drops that role's
+  rows on that day (the events become eight-arm events; for a dropped current-arm copy they also leave the
+  terms that act on the current arm), and is counted.
 - The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
   centered on its event's leaf mean, and the trunk rows carry none.
 - Reward on this visit enters as `rew:cur` and as a curve over the time since arrival on the same rows
@@ -190,8 +192,9 @@ range, and each table carries the range's end (`drawn_end_s`); past it the store
 reads or draws it. The reason is a diagnostic of 2026-12-10 on the session cache (in no summary file): all 42
 recording days have visits that reach 8 s after arrival, but only 33 have one at 15 s, 24 at 20 s, 21 at 30 s
 and 10 at 60 s, so a reading past about 10 s averages days with no data there. Each point of a clock reading
-over the animals carries the days and animals with an event row at or past it (`n_days_reaching`,
-`n_animals_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and coefficient"). The
+over the animals carries the animals with an event row at or past it (`n_animals_reaching`) and, only in a run
+with day fits, the days (`n_days_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and
+coefficient"). The
 leaving contrast (`leaving_quarter_s_vs_2_s`, at 0.25 and 2 s) lies inside its range.
 
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
@@ -226,8 +229,9 @@ Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary'
 (`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the real shares, made before the
 planned rebuild of the tables; every value read from it is marked pending.
 
-The plan (`run.json`) records these settings, each the `plan` command's default: all animals, kinds `swr` and `no_swr`, all 34
-models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
+The plan (`run.json`) records these settings, each but the units of the fit the `plan` command's default: all animals, kinds
+`swr` and `no_swr`, all 34 models of the table, fits by `animal` and `day` (`--fit-by animal day`; the default until
+2026-12-11, now `animal` alone), `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
 `--n-draws` 2000. The plan command is not stored, so it is written from these settings and
 `fit_content_series.py plan --help` (`plan` is its own subcommand; `--help` without it lists only `cohort` and `fit`). The
 launcher is the one of every series (`launch_series.py` launches the family its plan names). The stages, devices, resume rules and the
@@ -236,7 +240,8 @@ runs, the commands below are those of the real run.
 
 ```bash
 S=scripts/replay_models
-python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response
+python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response \
+    --fit-by animal day
 R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real
 python $S/launch_series.py --run-dir $R --allow-real-response \
     --stages cohort fit read rates summarize checks checks_summary \
@@ -336,8 +341,9 @@ The entries drawn and reported are declared once (`content.comparison.HELDOUT_EN
 every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
-`reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every
-planned animal has a gain for every entry and kind, and its values are then pending with that reason.
+`reported/behavior/content_series.py`); a stage of a run by animal alone (the default) is complete without
+day units. A stage of a run with day fits whose day units were not scored (the pinned draft) is read only when
+every planned animal has a gain for every entry and kind, and its values are then pending with that reason.
 
 ## Goodness of fit
 

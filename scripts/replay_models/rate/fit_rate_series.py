@@ -4,7 +4,9 @@
 The series is ``models.MODELS`` (``docs/rate_series.md``); the kind given
 an event is ``event_kind_model.KIND_MODELS``. This script plans a run, makes
 each animal's cohort rows once (every kind), and fits each animal, kind and
-model at each unit of the fit; the readings are made from the stored fits by
+model at each unit of the fit: the animal (the default since the lead's
+decision of 2026-12-11; a fit by day is run only with ``--fit-by animal day``,
+days to be shrunk toward the animal once the models are settled); the readings are made from the stored fits by
 ``read_rate_series.py``, the held-out comparison and the checks by
 ``assess_rate_series.py``. ``launch_series.py`` runs the stages in tmux
 with many workers.
@@ -35,7 +37,8 @@ Commands:
   drawn events are ``truth/<animal>.events.parquet``.
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
-  a day's fit holds the penalties of the animal fit of the same run
+  a day's fit (with ``--fit-by animal day``) holds the penalties of the animal fit
+  of the same run
   (``family.rate_fit``: ``fit.fit_visit_rate`` with
   ``animal_fit``). A worker keeps one design cache for the animal it fits
   (``fit.PreparedCohort``, both rate kinds,

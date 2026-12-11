@@ -7,7 +7,10 @@ their claims and status, the code state, the manifest and the launcher are the
 series' runner's (``analysis/replay_models/series_runner.py``, the family
 ``content`` of ``analysis/replay_models/content/family.py``,
 where its stages are); this script runs the content rows and the fits, and
-``read_content_series.py`` the readings.
+``read_content_series.py`` the readings. The fits are per animal (the default
+since the lead's decision of 2026-12-11); a fit by day is run only with
+``--fit-by animal day``, days to be shrunk toward the animal once the models
+are settled.
 
 Commands:
 
@@ -54,7 +57,8 @@ Commands:
   error), the last also, with its count, in the provenance.
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
-  a day's fit holds the curves' penalties of the animal fit of the same run
+  a day's fit (with ``--fit-by animal day``) holds the curves' penalties of the
+  animal fit of the same run
   (``content.fit.fit_content_series`` with ``animal_fit``,
   ``content.family.content_fit``). Stored without pickles as
   ``fits/<animal>__<kind>__<model>__<unit>.fit.json`` with

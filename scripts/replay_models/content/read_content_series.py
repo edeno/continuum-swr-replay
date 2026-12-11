@@ -44,7 +44,8 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``series_readings.summaries``): every unit table of every piece in one
-  table; each curve over the animals and its spread over days; the values
+  table; each curve over the animals and (in a run with day fits) its
+  spread over days; the values
   over the animals for each kind and their difference, per model; and, when
   the run has ``joint`` and ``joint:prev``, every reading of the one beside
   the other (``<table>__joint_vs_joint_prev``, :func:`model_comparisons`); and

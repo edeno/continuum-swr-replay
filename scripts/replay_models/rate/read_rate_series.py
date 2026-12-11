@@ -36,8 +36,9 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   ``raster_events``).
 - ``summarize``: the whole run (``summaries/``): every unit table of every
   piece in one table (``<table>.parquet``); each curve over the animals
-  (``<table>__over_animals__<unit>.parquet``, ``curve_over_animals``) and
-  its spread over days (``<table>__spread_over_days.parquet``); the values
+  (``<table>__over_animals__<unit>.parquet``, ``curve_over_animals``) and,
+  in a run with day fits, its spread over days
+  (``<table>__spread_over_days.parquet``); the values
   over the animals for each kind and their difference
   (``values__over_animals__<unit>.parquet``, ``summarize_estimands``, per
   model; the rate kinds only, as it needs both) and their spread over days;
