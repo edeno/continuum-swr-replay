@@ -17,8 +17,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_properties import start_and_rest_theta
 from continuum_swr_replay.decoding.files import decode_paths
@@ -176,7 +176,7 @@ def test_main_writes_every_epoch_and_the_manifest(
     measured = pd.read_parquet(folder / f"{IDENTIFIER}.parquet")
     assert measured.event_id.tolist() == ["e1", "e2"]
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["n_epochs"] == 1
     assert manifest["epochs"] == [IDENTIFIER]
     assert manifest["n_windows"] == 4

@@ -22,7 +22,8 @@ rule's evidence (``poke_bouts``, :data:`POKE_BOUT_CACHE_COLUMNS`). Which end
 defines a visit is one setting, :data:`VISIT_END` (one of :data:`VISIT_ENDS`),
 read when the visits are prepared
 (``analysis.behavior.covariates.history.prepare_port_experiences``) and
-recorded by :func:`session_cache_record`.
+recorded in every output's record of the rules
+(``analysis.event_definition.analysis_rules``).
 """
 
 from __future__ import annotations
@@ -83,22 +84,15 @@ VISIT_END = VISIT_END_LAST_NOSE_POKE
 """Which end defines a well visit: the one setting, read when called (as
 ``session_cache.VISIT_END``) where the visits are prepared
 (``prepare_port_experiences``), passed explicitly by the callers that build
-tables and time bins, and recorded by :func:`session_cache_record`. Changing
-it is a rebuild of the tables; every output made with the other end reads as
-stale (:func:`session_cache_staleness`)."""
+tables and time bins, and recorded in every output's record of the rules
+(``analysis.event_definition.analysis_rules``). Changing it is a rebuild of
+the tables; every output made with the other end reads as stale."""
 
 VISIT_END_COLUMN: dict[str, str] = {
     VISIT_END_LAST_NOSE_POKE: "last_nose_poke_out_time",
     VISIT_END_FINAL_BEAM_BREAK: "final_poke_out_time",
 }
 """The port-experience column that holds each end."""
-
-VISIT_END_TEXT: dict[str, str] = {
-    VISIT_END_LAST_NOSE_POKE: "a visit ends at its last nose poke (a beam break "
-    "by a turned-around animal is not a poke)",
-    VISIT_END_FINAL_BEAM_BREAK: "a visit ends at its final beam break",
-}
-"""How an output's recorded text names each end."""
 
 
 def check_visit_end(visit_end: str | None = None) -> str:
@@ -626,16 +620,16 @@ def session_cache_record(
     epoch_ids: Iterable[str],
     *,
     cache_dir: Path | None = None,
-    visit_end: str | None = None,
 ) -> dict[str, object]:
     """The record a time-masked output keeps of the well visits it read.
 
     An output whose content depends on the visits (quiet rest, immobile time
     or bouts inside a visit) records one SHA-256 over the session-cache
-    entries of the epochs it read (``runs.io.files_sha256``) and which end
-    defined a visit, under ``session_cache`` in its manifest, so that a
-    refreshed cache or the other end cannot pass as the visits it was made
-    from (:func:`session_cache_staleness`).
+    entries of the epochs it read (``runs.io.files_sha256``), under
+    ``session_cache`` in its manifest, so that a refreshed cache cannot pass as
+    the visits it was made from (:func:`session_cache_staleness`). Which end
+    defined a visit is in its record of the rules
+    (``analysis.event_definition.analysis_rules``).
 
     Parameters
     ----------
@@ -644,15 +638,11 @@ def session_cache_record(
     cache_dir : Path, optional
         The cache folder they were read from (default
         :func:`session_cache_dir`).
-    visit_end : str, optional
-        The end the output's visits used (:data:`VISIT_ENDS`); default the
-        setting :data:`VISIT_END`.
 
     Returns
     -------
     dict
-        ``path`` (the cache folder), ``n_files``, ``sha256`` and
-        ``visit_end``.
+        ``path`` (the cache folder), ``n_files`` and ``sha256``.
 
     Raises
     ------
@@ -668,7 +658,6 @@ def session_cache_record(
         "path": str(folder / BEHAVIORAL_CONTEXT_CACHE_VERSION),
         "n_files": len(paths),
         "sha256": files_sha256(paths),
-        "visit_end": check_visit_end(visit_end),
     }
 
 
@@ -708,16 +697,5 @@ def session_cache_staleness(
             f"{what} was made from other well visits than the current session "
             f"cache's (sha256 {recorded[:12]}, current {current['sha256'][:12]}); "
             "rerun it before citing"
-        )
-    record = manifest.get("session_cache") or manifest.get("inputs", {}).get(
-        "session_cache", {}
-    )
-    recorded_end = record.get("visit_end")
-    if recorded_end != current["visit_end"]:
-        return (
-            f"{what} was made with visits that end at "
-            f"{recorded_end or 'an unrecorded end'}, not at the setting's "
-            f"{current['visit_end']} (session_cache.VISIT_END); rerun it before "
-            "citing"
         )
     return None

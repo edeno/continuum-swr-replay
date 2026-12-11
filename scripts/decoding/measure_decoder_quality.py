@@ -46,9 +46,7 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
-)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
 )
@@ -128,7 +126,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         {
             "produced_by": produced_by(__file__),
             "commit": described_commit(),
-            "subset": analyzed_subset(),
+            "rules": analysis_rules(visits_of=sessions["epoch_id"]),
             "session_cache": session_cache_record(sessions["epoch_id"]),
             "n_epochs": len(sessions),
             "decodes": dict(

@@ -23,7 +23,7 @@ An event with no window of its length inside one visit has no ``"control"`` row:
 each epoch's record counts those per group (``n_without_control``) and, beside
 them, the events Local rest anywhere in the epoch would leave without one
 (``n_without_control_any_local_rest``). The settings record the subset
-(``cohort_selection.ANALYZED_SUBSET``) and the control rule
+(its record of the rules, ``analysis_rules.analysis_rules``) and the control rule
 (``participation.CONTROL_RULE``); the inputs, the event table's SHA-256 and the
 session-cache entries' (``session_cache.session_cache_record``, over every epoch
 of the event table).
@@ -54,13 +54,11 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
     read_dot_with_swr_source,
     read_swr_table,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
@@ -236,9 +234,9 @@ def main(argv: list[str] | None = None) -> None:
             "seed": SEED,
             "local_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
             "margin_s": pt.MARGIN_S,
-            "subset": analyzed_subset(),
             "control_rule": pt.CONTROL_RULE,
         },
+        "rules": analysis_rules(visits_of=every_epoch),
         "inputs": {
             "event_table": file_input(event_table),
             "session_cache": session_cache_record(every_epoch),

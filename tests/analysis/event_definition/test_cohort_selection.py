@@ -8,6 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     events_in_stops,
     output_staleness,
@@ -120,13 +123,10 @@ def _manifest_folder(tmp_path, manifest: dict):
 
 
 def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
-    """The event table first, then the subset (or, given epochs, the time mask)."""
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        analyzed_subset,
-    )
+    """The event table first, then the rules (or, given epochs, the time mask)."""
 
     current = {"event_table": {"path": "x", "sha256": CURRENT}}
-    fresh = _manifest_folder(tmp_path, {**current, "subset": analyzed_subset()})
+    fresh = _manifest_folder(tmp_path, {**current, "rules": analysis_rules()})
     assert output_staleness(fresh, event_table_sha256=CURRENT) is None
 
     (tmp_path / "other").mkdir()
@@ -136,8 +136,8 @@ def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
     )
     reason = output_staleness(other, event_table_sha256=CURRENT)
     assert "made from another event table" in reason
-    # without the event table, the subset is the first reason; it can be left out
-    assert "not made over the analyzed events" in output_staleness(other)
+    # without the event table, the rules are the first reason; they can be left out
+    assert "made before the rules were recorded" in output_staleness(other)
     assert output_staleness(other, subset=False) is None
 
 
@@ -164,7 +164,6 @@ def test_a_table_built_under_other_rules_reads_stale(tmp_path, monkeypatch):
     final beam break, its note naming the leaf and its constant."""
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        analyzed_subset,
         table_staleness,
     )
 
@@ -179,7 +178,7 @@ def test_a_table_built_under_other_rules_reads_stale(tmp_path, monkeypatch):
     )
     folder = _manifest_folder(
         tmp_path,
-        {"event_table": {"path": "x", "sha256": CURRENT}, "subset": analyzed_subset()},
+        {"event_table": {"path": "x", "sha256": CURRENT}, "rules": analysis_rules()},
     )
     assert (
         output_staleness(folder, event_table_sha256=CURRENT, event_table=nose) is None

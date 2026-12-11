@@ -27,12 +27,13 @@ Writes ``Processed-Data/<--out-name>/{epoch_id}_events.parquet`` per epoch,
 decode grid, so that gamma around the events can be drawn without the LFP),
 ``reference.parquet`` (one row per epoch) and ``manifest.json``. Each epoch's
 ``{epoch_id}_reference.json`` and the manifest record the SHA-256 of the
-canonical event table the events were read from, the subset they are
-(``cohort_selection.ANALYZED_SUBSET``) and the session-cache entry the visits
+canonical event table the events were read from, the rules they were
+made under (``rules``, ``analysis_rules.analysis_rules``) and the session-cache entry the visits
 were read from (the manifest one digest over the entries,
 ``session_cache.session_cache_record``). A failing epoch is recorded and the
-rest run; a rerun skips the epochs already written from the same event table,
-subset and cache entry unless ``--overwrite``.
+rest run; a rerun skips the epochs already written from the same event table
+and cache entry under the paper's rules (``analysis_rules.rules_staleness``)
+unless ``--overwrite``.
 
 Usage::
 
@@ -63,9 +64,12 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_so
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+    rules_staleness,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -205,15 +209,15 @@ def epochs_to_measure(
     ]
 
 
-def _written_from(ref_path: Path) -> tuple[str | None, str | None, str | None]:
-    """The event-table SHA-256, the subset and the session-cache entry's SHA-256
-    an epoch's written reference records."""
+def _written_from(ref_path: Path) -> tuple[str | None, Any, str | None]:
+    """The event-table SHA-256, the record of the rules and the session-cache
+    entry's SHA-256 an epoch's written reference records."""
     if not ref_path.exists():
         return None, None, None
     reference = json.loads(ref_path.read_text())
     return (
         reference.get("event_table_sha256"),
-        reference.get("subset"),
+        reference.get("rules"),
         reference.get("session_cache_sha256"),
     )
 
@@ -230,11 +234,12 @@ def _run(
     cache_sha256 = sha256_file(
         behavioral_context_cache_path({"session_id": identifier})
     )
+    written_sha256, written_rules, written_cache = _written_from(ref_path)
     if (
         path.exists()
         and per_bin_path.exists()
-        and _written_from(ref_path)
-        == (event_table_sha256, analyzed_subset(), cache_sha256)
+        and (written_sha256, written_cache) == (event_table_sha256, cache_sha256)
+        and rules_staleness(written_rules, str(ref_path)) is None
         and not overwrite
     ):
         return identifier, {"status": "ok", "reused": True}
@@ -249,7 +254,7 @@ def _run(
     write_parquet_atomically(table, path)
     write_parquet_atomically(per_bin, per_bin_path)
     reference["event_table_sha256"] = event_table_sha256
-    reference["subset"] = analyzed_subset()
+    reference["rules"] = analysis_rules(visits_of=[identifier])
     reference["session_cache_sha256"] = cache_sha256
     write_json(ref_path, reference, default=float, final_newline=True)
     return identifier, {"status": "ok", "wall_clock_s": time.perf_counter() - started}
@@ -313,10 +318,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     failed = {i: r for i, r in epochs.items() if r["status"] != "ok"}
     if not args.epoch_id and not failed:
         remove_unanalyzed_epoch_files(out_dir(args.out_name), "*_events.parquet")
+    ok = [i for i, r in sorted(epochs.items()) if r["status"] == "ok"]
+    # each epoch's record of the rules is the manifest's (its own visits'
+    # constants), checked when the epoch is reused; the table keeps the rest
     references = [
-        json.loads((out_dir(args.out_name) / f"{i}_reference.json").read_text())
-        for i, r in sorted(epochs.items())
-        if r["status"] == "ok"
+        {
+            key: value
+            for key, value in json.loads(
+                (out_dir(args.out_name) / f"{i}_reference.json").read_text()
+            ).items()
+            if key != "rules"
+        }
+        for i in ok
     ]
     write_parquet_atomically(
         pd.DataFrame(references), out_dir(args.out_name) / "reference.parquet"
@@ -328,12 +341,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             "commit": described_commit(),
             "swr_run": pinned_runs.SWR_INVENTORY_RUN,
             "event_table": {"path": str(event_table), "sha256": event_table_sha256},
-            "subset": analyzed_subset(),
-            "session_cache": session_cache_record(
-                identifier
-                for identifier, result in epochs.items()
-                if result["status"] == "ok"
-            ),
+            "rules": analysis_rules(visits_of=ok),
+            "session_cache": session_cache_record(ok),
             "visit_context_counts": {
                 label: int(n) for label, n in count_visit_context(table)["n"].items()
             },

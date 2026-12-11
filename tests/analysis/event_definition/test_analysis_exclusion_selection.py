@@ -18,6 +18,9 @@ import pytest
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
 from continuum_swr_replay.analysis.event_definition import cohort_selection as cs
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     analyzed_visit_index,
     in_analyzed_visit_time,
@@ -28,6 +31,7 @@ from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
 )
 from continuum_swr_replay.analysis.replay_models import series_form, series_readings
 from tests.support._swr_inventory_fixtures import (
+    ANALYSIS_ONLY_RUN_ID,
     use_analysis_only_run,
     write_analysis_only_run,
 )
@@ -67,11 +71,8 @@ def test_with_no_run_pinned_no_label_is_written_and_the_selection_is_unchanged()
     assert attach_exclusion_labels(events, "event_start_s", "event_end_s") is events
     kept = cs.select_analyzed_events(events)
     assert kept["event_id"].tolist() == [1, 2, 3, 4]  # the cap only
-    assert cs.analyzed_subset() == (
-        f"{cs.ANALYZED_SUBSET}; a visit ends at its last nose poke (a beam break "
-        "by a turned-around animal is not a poke)"
-    )
-    assert cs.analyzed_subset(["time_away"]) == cs.analyzed_subset()
+    rules = analysis_rules()
+    assert rules["intervals_run"] is None and rules["intervals_rules"] is None
 
 
 def test_with_a_run_pinned_the_labels_are_written_and_the_active_reasons_leave(pinned):
@@ -92,9 +93,13 @@ def test_with_a_run_pinned_the_labels_are_written_and_the_active_reasons_leave(p
     )["event_id"].tolist() == [2, 3, 4]
     with pytest.raises(ValueError, match="ANALYSIS_ONLY_INTERVALS_RUN"):
         cs.select_analyzed_events(_events())
-    subset = cs.analyzed_subset()
-    assert subset.startswith(cs.ANALYZED_SUBSET)
-    assert "lost_tracking_at_first_poke, lost_tracking_moved, camera_gap" in subset
+    rules = analysis_rules()
+    assert rules["intervals_run"] == ANALYSIS_ONLY_RUN_ID
+    assert rules["selection"]["active_reasons"][:3] == [
+        "lost_tracking_at_first_poke",
+        "lost_tracking_moved",
+        "camera_gap",
+    ]
 
 
 def test_a_malformed_label_is_refused(pinned):

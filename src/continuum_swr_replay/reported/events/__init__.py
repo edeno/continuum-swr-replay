@@ -81,9 +81,10 @@ events inside a well visit. Each value's description says which
 (:data:`~.common.EVENTS_SUBSET`, :data:`~.common.TIME_SUBSET`,
 :data:`~.common.DETECTOR_SUBSET`), and the
 summary counts the events of every well-visit label, kept and left out
-(:func:`~.cohort.visit_context_values`). An output re-run over the subset records it
-(``cohort_selection.ANALYZED_SUBSET``); one that does not makes the values read
-from it pending (``cohort_selection.subset_staleness``). The decoder's quality is over each
+(:func:`~.cohort.visit_context_values`). An output re-run over the subset records the rules it
+was made under (``rules``, ``analysis_rules.analysis_rules``); one made under other
+rules than the paper's, or before the rules were recorded, makes the values read
+from it pending (``analysis_rules.rules_staleness``). The decoder's quality is over each
 epoch's decode, not over events.
 
 Each derived output above that reads the canonical event table records the

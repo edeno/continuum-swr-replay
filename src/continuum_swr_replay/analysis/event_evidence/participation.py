@@ -32,8 +32,9 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    subset_staleness,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    RULES,
+    rules_staleness,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     Seed,
@@ -349,12 +350,12 @@ def participation_staleness(
     manifest: dict, epoch_ids: Iterable[str], what: str
 ) -> str | None:
     """Why the participation run's controls are not Local rest inside the
-    current well visits, or None: its settings record no subset or another
-    (``cohort_selection.subset_staleness``; the run records the subset in its
-    settings), or it read other visits than the current session cache's
+    current well visits, or None: it records no rules or other rules than the
+    paper's (``analysis_rules.rules_staleness`` of its ``rules``), or it read
+    other visits than the current session cache's
     (``session_cache.session_cache_staleness``)."""
     notes = (
-        subset_staleness(manifest.get("settings", {}), what),
+        rules_staleness(manifest.get(RULES), what),
         session_cache_staleness(manifest, epoch_ids, what),
     )
     return "; ".join(note for note in notes if note) or None

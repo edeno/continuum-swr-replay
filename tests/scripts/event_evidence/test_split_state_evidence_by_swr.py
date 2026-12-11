@@ -16,8 +16,8 @@ import json
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM
 from continuum_swr_replay.runs.io import files_sha256
@@ -27,6 +27,7 @@ from continuum_swr_replay.session_cache import (
 from continuum_swr_replay.tables.io import read_table, write_table
 from scripts.event_evidence import split_state_evidence_by_swr as splitter
 from tests.support._analyzed_epochs import analyze
+from tests.support._session_cache_fixtures import entry_bytes
 
 EPOCH = "chimi20200225_02_r1_HPC"
 TIME = 100.0 + 0.002 * np.arange(60)
@@ -90,7 +91,7 @@ def test_the_run_writes_its_statistics_over_the_bouts_in_visits_and_its_provenan
     )
     entry = behavioral_context_cache_path({"session_id": EPOCH})
     entry.parent.mkdir(parents=True)
-    entry.write_bytes(b"the epoch's visits")
+    entry.write_bytes(entry_bytes(b"the epoch's visits"))
 
     splitter.main([str(run_dir)])
 
@@ -122,7 +123,7 @@ def test_the_run_writes_its_statistics_over_the_bouts_in_visits_and_its_provenan
     provenance = json.loads(
         (run_dir / f"{NL_BOUTS_BY_SWR_STEM}.provenance.json").read_text()
     )
-    assert provenance["subset"] == analyzed_subset()
+    assert provenance["rules"] == analysis_rules()
     assert provenance["epochs"] == [EPOCH]
     assert provenance["session_cache"]["sha256"] == files_sha256([entry])
     counts = {

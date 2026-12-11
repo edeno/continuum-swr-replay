@@ -272,7 +272,7 @@ def test_a_run_made_with_other_rules_reads_stale_and_is_still_read(
 ):
     """A run records its rules (its visit end and every rule constant); a
     pinned run whose record is not the code's now is stale in every output's
-    staleness (subset_staleness, output_staleness), and its intervals are
+    staleness (the record's comparison, output_staleness), and its intervals are
     still read, as a finished series run whose rules differ reads stale, not
     refused."""
     from continuum_swr_replay import session_cache
@@ -299,17 +299,18 @@ def test_a_run_made_with_other_rules_reads_stale_and_is_still_read(
         "tables before citing"
     )
     assert len(ax.epoch_exclusions(EPOCH)) == 1  # read, not refused
-    manifest = {"subset": cs.analyzed_subset()}
-    assert cs.subset_staleness(manifest, "out") == note
+    manifest = {"rules": analysis_rules.analysis_rules()}
+    assert note in analysis_rules.rules_staleness(manifest["rules"], "out")
     folder = tmp_path / "output"
     folder.mkdir()
     (folder / "manifest.json").write_text(json.dumps(manifest))
-    assert cs.output_staleness(folder) == note
+    assert note in cs.output_staleness(folder)
 
     current_run = write_analysis_only_run(tmp_path, {EPOCH: []}, run_id="run_current")
     use_analysis_only_run(monkeypatch, current_run)
     assert analysis_rules.intervals_run_staleness() is None
-    assert cs.subset_staleness({"subset": cs.analyzed_subset()}, "out") is None
+    current = analysis_rules.analysis_rules()
+    assert analysis_rules.rules_staleness(current, "out") is None
     # the code's setting moves: the run that matched it is stale
     monkeypatch.setattr(
         session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK

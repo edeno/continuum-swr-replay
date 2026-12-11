@@ -50,12 +50,15 @@ the quiet rest of the brain-state reference, of the rest-theta windows and of
 the gamma reference, the immobile time bins of Figure 2i, and the SWRs and other
 detectors' events of Figure 2c and 2e, which count when their first sample is
 inside a visit (running, the theta-like benchmark, is the epoch's running
-wherever it is). Each producer re-run over the subset records
-`cohort_selection.ANALYZED_SUBSET` in its manifest (its text names the cap since
-2026-12-06: an output made before is stale), and one whose content depends
-on the visits the digest of the session-cache entries it read them from
-(`session_cache.session_cache_record`); Figure 2 and the gamma figure refuse a
-reference that records another subset or other visits than the current cache's
+wherever it is). Each producer re-run over the subset records the rules it was
+made under in its manifest (`rules`, the one record of the analysis rules:
+`analysis/event_definition/analysis_rules.py`,
+[design/2026-12-10-rules-record.md](design/2026-12-10-rules-record.md)), and one
+whose content depends on the visits the digest of the session-cache entries it
+read them from (`session_cache.session_cache_record`) and their turned-around
+constants (`rules.visit_end_rules`); Figure 2 and the gamma figure refuse a
+reference made under other rules than the paper's, before the rules were
+recorded, or from other visits than the current cache's
 (`cohort_selection.time_mask_staleness`), and the events summary marks the values
 read from one pending. What another inventory leaves out (question 2b.2) is over
 the selected non-local events and the non-local detector's exposure inside a
@@ -64,8 +67,8 @@ rebuilds the inventory comparison's exposure from its stored tables and refuses
 one that is not the stored one).
 The participation run (`event_participation/`) keeps a row for every event and
 draws each event's Local-rest control wholly inside one well visit
-(`analysis/event_evidence/participation.py:CONTROL_RULE`); its settings record
-the subset and the rule, its inputs the session-cache digest, and the summary
+(`analysis/event_evidence/participation.py:CONTROL_RULE`); it records its rules
+(`rules`) and its settings the control rule, its inputs the session-cache digest, and the summary
 marks the participation values pending when either is not current. The
 held-out tetrode run takes its controls from the participation tables, so its
 values say which controls they were made with.

@@ -10,10 +10,10 @@ the code that needs every event that happened (the event history); a
 repository test refuses its other callers.
 :func:`count_visit_context`
 counts the rows per label, kept and dropped, for a summary to record.
-:func:`subset_staleness` says why an output's manifest does not record the
-subset (:data:`ANALYZED_SUBSET`), :func:`time_mask_staleness` adds why an output
-whose content depends on the well visits was not made from the present session
-cache entries, :func:`output_staleness` composes them with the event table's
+:func:`time_mask_staleness` says why an output was not made under the paper's
+rules (its manifest's record of the rules, ``analysis_rules.rules_staleness``)
+from the present session cache entries, :func:`output_staleness` composes the
+record's check with the event table's
 check (``runs.staleness.event_table_staleness``) for every stored output the
 events summary and the figures read, and :func:`check_visit_context_starts`
 refuses a table whose labels disagree with the visits a time mask reads.
@@ -37,7 +37,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.constants import (
     STARTS_IN_WELL_VISIT,
     VISIT_CONTEXTS,
@@ -143,75 +142,6 @@ def events_in_stops(event_starts: np.ndarray, stops: pd.DataFrame) -> np.ndarray
 _VISIT_CONTEXT_COLUMN = "visit_context"
 _SINCE_ARRIVAL = "time_since_visit_start_s"
 
-ANALYZED_SUBSET = (
-    "the events that start inside a well visit (visit_context in_visit or "
-    "spans_visit_end) and no later than "
-    f"{VISIT_TIME_CAP_S:g} s after its first poke-in; seconds, time bins and SWRs "
-    "inside a well visit (from the first poke-in at a well to the final poke-out) "
-    f"and no later than {VISIT_TIME_CAP_S:g} s after the first poke-in (an SWR "
-    "counts when its first sample is inside)"
-)
-"""The analyses' one subset, the start of what an output made over it records as
-its ``subset`` (in its manifest; :func:`analyzed_subset`), so a reader can
-refuse or mark pending one made otherwise."""
-
-
-def analyzed_subset(active_exclusions: Sequence[str] | None = None) -> str:
-    """What an output made over the analyses' subset records as its ``subset``.
-
-    :data:`ANALYZED_SUBSET`; which end defines a visit (the setting
-    ``session_cache.VISIT_END``, read now); and, while an analysis-exclusion
-    run is pinned (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the active
-    reasons it leaves out (``analysis_exclusions.active_reasons`` of
-    ``active_exclusions``; None: the default set), so an output records what
-    it excluded.
-    """
-    visit_end = session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]
-    subset = f"{ANALYZED_SUBSET}; {visit_end}"
-    run = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
-    if run is None:
-        return subset
-    active = analysis_exclusions.active_reasons(active_exclusions)
-    named = ", ".join(active) if active else "none"
-    return (
-        f"{subset}; leaving out the rows and time that carry an active "
-        f"analysis exclusion of run {run} ({named})"
-    )
-
-
-def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
-    """Why an output is not over the analyses' subset, or None.
-
-    An output made over the subset records :func:`analyzed_subset` as its
-    ``subset``; one recording another or none was made over other events,
-    other time or visits with the other end. One made under a pinned
-    analysis-only intervals run whose recorded settings are not the code's is
-    stale too (``analysis_rules.intervals_run_staleness``). The events
-    summary marks the values read from such an output pending; a figure
-    refuses it.
-
-    Parameters
-    ----------
-    manifest : Mapping
-        The output's manifest.
-    what : str
-        The output, for the note.
-    """
-    return _off_subset(manifest, what) or analysis_rules.intervals_run_staleness()
-
-
-def _off_subset(manifest: Mapping[str, Any], what: str) -> str | None:
-    """Why an output's recorded ``subset`` is not :func:`analyzed_subset`, or
-    None (:func:`subset_staleness` without the run's settings)."""
-    if manifest.get("subset") == analyzed_subset():
-        return None
-    return (
-        f"{what} was not made over the analyzed events and time (those that "
-        "start inside a well visit, no later than the cap after its first "
-        "poke-in, the visit ending at the setting's end); rerun it before "
-        "citing"
-    )
-
 
 def _joined(*notes: str | None) -> str | None:
     """The notes that are not None, joined; None when there are none."""
@@ -225,12 +155,13 @@ def time_mask_staleness(
     *,
     cache_dir: Path | None = None,
 ) -> str | None:
-    """Why a time-masked output is not over the analyses' subset and the current
-    well visits, or None: ``cohort_selection.subset_staleness`` and
+    """Why a time-masked output was not made under the paper's rules from the
+    current well visits, or None: its record of the rules
+    (``analysis_rules.rules_staleness`` of its manifest's ``rules``) and
     ``session_cache.session_cache_staleness`` (in ``cache_dir``, default
     ``session_cache_dir``), joined."""
     return _joined(
-        subset_staleness(manifest, what),
+        analysis_rules.rules_staleness(manifest.get(analysis_rules.RULES), what),
         session_cache_staleness(manifest, epoch_ids, what, cache_dir=cache_dir),
     )
 
@@ -294,10 +225,10 @@ def output_staleness(
     (``analysis_rules.intervals_run_staleness``);
     it was not made from the current event table
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
-    for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
-    not over the analyses' subset from the current well visits
-    (:func:`time_mask_staleness`), otherwise, with ``subset``, not
-    over the subset (``cohort_selection.subset_staleness``); with
+    for a time-masked output (``epoch_ids`` given, the epochs it holds) it was
+    not made under the paper's rules from the current well visits
+    (:func:`time_mask_staleness`), otherwise, with ``subset``, not under the
+    paper's rules (``analysis_rules.rules_staleness`` of its ``rules``); with
     ``visits_of``, it was not made from the current visits of those epochs
     (``session_cache.session_cache_staleness``).
 
@@ -311,7 +242,7 @@ def output_staleness(
         The current canonical event table, whose record of the rules is
         checked.
     subset : bool, optional
-        Check that it was made over the analyses' subset (the default).
+        Check its record of the rules (the default).
     epoch_ids : iterable of str, optional
         The epochs a time-masked output holds.
     visits_of : iterable of str, optional
@@ -319,20 +250,15 @@ def output_staleness(
     """
     manifest = read_output_manifest(folder)
     what = rel(folder)
-    # The run's note comes before the subset's, so the subset is checked here
-    # without it (subset_staleness would read the run's manifest again).
     reasons = (
         *(() if event_table is None else table_staleness(event_table)),
         analysis_rules.intervals_run_staleness(),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),
-        _joined(
-            _off_subset(manifest, what),
-            session_cache_staleness(manifest, epoch_ids, what),
-        )
+        time_mask_staleness(manifest, epoch_ids, what)
         if epoch_ids is not None
-        else _off_subset(manifest, what)
+        else analysis_rules.rules_staleness(manifest.get(analysis_rules.RULES), what)
         if subset
         else None,
         None
