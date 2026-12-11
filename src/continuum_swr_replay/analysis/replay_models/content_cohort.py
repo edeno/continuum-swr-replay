@@ -386,7 +386,8 @@ def reference_log_duration(
     exclusions, never over a run's own sessions or settings, so that readings
     "at the reference length" are at one length in the main run, a
     sensitivity run and a run of some sessions. The content and the mPFC
-    series both pass the whole table."""
+    series both pass the table's rows of every epoch the register analyzes
+    (``visit_tables.register_reference_log_duration``)."""
     return _median_log_duration(select_analyzed_events(event_arm_table, contexts))
 
 

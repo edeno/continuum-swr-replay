@@ -1812,7 +1812,7 @@ The visit-influence check of a behavior model's fit, shared by the families.
 
 The visit rate and content series' input tables under the data root, read once per process (no database).
 
-`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
+`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `register_reference_log_duration`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
 
 ### `src/continuum_swr_replay/decoding/encoding_model.py`
 

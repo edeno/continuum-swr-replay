@@ -160,6 +160,20 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     assert stored["reference_log_duration"] == whole
 
 
+def test_the_reference_event_length_is_over_the_registers_analyzed_epochs(
+    simulated, tmp_path, monkeypatch
+):
+    excluded = KEYS[3]
+    register = write_register(tmp_path / "register.csv", first_exposure=excluded)
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
+    table = pd.concat(simulated.event_arms.values(), ignore_index=True)
+    analyzed = cc.reference_log_duration(
+        pd.concat(v for k, v in simulated.event_arms.items() if k != tuple(excluded))
+    )
+    assert vt.register_reference_log_duration(table) == analyzed
+    assert analyzed != cc.reference_log_duration(table)
+
+
 def test_the_rate_designs_list_is_read_from_the_rate_tables():
     from tests.support._event_history_simulation import simulate_session
 

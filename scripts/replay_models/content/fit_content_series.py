@@ -25,9 +25,10 @@ Commands:
   (``content_cohort.content_rows``: the event-arm table's rows of the events
   that start inside a well visit, the rate series' visit covariates of the
   session joined on the event's visit, the cached port experiences), with
-  ``len`` read against the median log duration over every planned session's
-  events (``content_cohort.reference_log_duration``: of the cohort's events
-  before the events the rate design does not count are left out, below). With a simulated
+  ``len`` read against the median log duration over the events of every epoch
+  the register analyzes, planned or not
+  (``visit_tables.register_reference_log_duration``: before the events the
+  rate design does not count are left out, below). With a simulated
   response the shares of each kind are drawn on these rows
   (``content.simulation.draw_response``, the scenario and seed of the
   response), and the planted truth of every reading, at each unit of the

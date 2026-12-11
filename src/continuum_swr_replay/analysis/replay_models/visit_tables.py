@@ -32,6 +32,7 @@ from continuum_swr_replay.decoding.identifiers import (
 from continuum_swr_replay.runs.series_pieces import WITHOUT_ROWS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from . import content_cohort as cc
 from . import visit_cohort as vc
 
 #: The rate series' key: the analyzed epochs with no row of the stop table.
@@ -219,6 +220,23 @@ def read_event_arms() -> tuple[Path, dict]:
     path = table_path("event_arm_table")
     table = read_session_table(path)
     return path, dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True)))
+
+
+def register_reference_log_duration(event_arm_table: pd.DataFrame) -> float:
+    """The one reference event length of the content and the mPFC series
+    (``content_cohort.reference_log_duration``), over the sessions of the
+    event-arm table that the epoch register analyzes: a session the table
+    holds and the register excludes is not in it.
+
+    Parameters
+    ----------
+    event_arm_table : pd.DataFrame
+        The whole event-arm table, its session columns as strings
+        (:func:`read_session_table`).
+    """
+    keys = pd.MultiIndex.from_frame(event_arm_table[list(SESSION_COLUMNS)])
+    analyzed = keys.isin(register_analyzed_keys())
+    return cc.reference_log_duration(event_arm_table[analyzed])
 
 
 #: The key, in the tables' ``source`` (and so in the plan's), of the
