@@ -266,6 +266,7 @@ def test_the_inputs_must_agree():
             np.zeros(4, bool),
             folds=np.zeros(5, dtype=int),
             margin_bins=0,
+            models=rc.MODELS,
         )
 
 
@@ -385,7 +386,7 @@ def _record(**changes):
 
 
 def test_a_clean_record_passes_the_checks():
-    assert nr.check_failures(_record()) == []
+    assert nr.check_failures(_record(), rc.MODELS) == []
 
 
 @pytest.mark.parametrize(
@@ -401,7 +402,7 @@ def test_a_clean_record_passes_the_checks():
     ],
 )
 def test_each_failed_check_is_named(changes, expected):
-    failures = nr.check_failures(_record(**changes))
+    failures = nr.check_failures(_record(**changes), rc.MODELS)
     assert len(failures) == 1 and expected in failures[0]
 
 
@@ -469,6 +470,7 @@ def test_place_sampling_uses_the_folds_and_margin_it_is_given(monkeypatch):
         margin_bins=margin,
         linear_position=linear_position,
         fit=fit,
+        models=rc.MODELS,
         log=lambda message: None,
     )
     expected = epoch_folds.place_sampling(
@@ -640,14 +642,14 @@ def _fold(k, converged=True, iterations=4, **changes):
 
 def test_each_fold_failure_is_named_by_its_fold():
     record = {"folds": [_fold(0), _fold(1, causal_mass_deviation_swr=2e-3)]}
-    failures = nr.fold_check_failures(record)
+    failures = nr.fold_check_failures(record, rc.MODELS)
     assert len(failures) == 1 and failures[0].startswith("fold 1: swr: filtered")
-    assert nr.fold_check_failures({"folds": [_fold(0)]}) == []
+    assert nr.fold_check_failures({"folds": [_fold(0)]}, rc.MODELS) == []
 
 
 def test_a_fold_whose_em_did_not_converge_fails_the_check():
     record = {"folds": [_fold(0), _fold(1), _fold(2, converged=False, iterations=20)]}
-    assert nr.fold_check_failures(record) == [
+    assert nr.fold_check_failures(record, rc.MODELS) == [
         "fold 2: EM did not converge in 20 iterations"
     ]
 
@@ -743,6 +745,7 @@ def test_fold_fit_scores_fits_each_fold_without_its_bins_and_stitches(monkeypatc
         folds=folds,
         margin_bins=margin,
         fit=fit,
+        models=rc.MODELS,
         log=lambda message: None,
     )
     masks = epoch_folds.fold_training_masks(is_training, folds, 5, margin)
@@ -769,7 +772,7 @@ def test_the_checks_cover_the_scored_models():
         "causal_mass_deviation_swr_allowed": 1e-6,
         "predicted_mass_deviation_swr_allowed": 1e-3,
     }
-    assert nr.check_failures(record) == []
+    assert nr.check_failures(record, rc.MODELS) == []
     failures = nr.check_failures(record, rc.ALL_MODELS)
     assert len(failures) == 1 and failures[0].startswith("swr_allowed: predictive")
     folds = {"folds": [{"fold": 0, "converged": True, "em_iterations": 4, **record}]}

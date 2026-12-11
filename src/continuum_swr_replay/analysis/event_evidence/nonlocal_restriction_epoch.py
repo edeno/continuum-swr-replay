@@ -175,14 +175,14 @@ def run_epoch(
     epoch_id: str,
     data_dir: Path,
     output: Path,
+    models: tuple[str, ...],
     stored_dir: Path | None = None,
-    models: tuple[str, ...] = rc.ALL_MODELS,
 ) -> dict:
-    """Score one epoch, write its two tables and return its record.
+    """Score one epoch under ``models``, write its two tables and return its
+    record.
 
     With ``stored_dir``, each fold's fit is rebuilt from that run's record of
-    the epoch (no EM) and ``models`` are scored; the record compares the
-    scores with the stored run's."""
+    the epoch (no EM); the record compares the scores with the stored run's."""
     started = clock.time()
     log = logging.getLogger(epoch_id).info
     epoch = epoch_inputs(epoch_id, data_dir, trials=True)

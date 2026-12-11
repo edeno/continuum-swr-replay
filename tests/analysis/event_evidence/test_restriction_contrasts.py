@@ -112,7 +112,7 @@ def test_the_share_is_nan_without_a_full_model_gain():
 
 def test_score_columns_and_the_models_a_table_holds():
     assert (
-        rc.score_columns()
+        rc.score_columns(rc.MODELS)
         == rc.SCORE_COLUMNS
         == (
             "none",

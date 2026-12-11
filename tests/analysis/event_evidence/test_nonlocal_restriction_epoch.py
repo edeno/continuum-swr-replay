@@ -161,7 +161,7 @@ def patched(tmp_path, monkeypatch):
         },
     )
 
-    def run(frame, record, stored_dir=None, models=None):
+    def run(frame, record, stored_dir=None, models=rc.ALL_MODELS):
         loaded = {
             "spike_times": [np.array([100.001])],
             "marks": [np.ones((1, 4))],
@@ -196,7 +196,7 @@ def patched(tmp_path, monkeypatch):
             margin_bins,
             linear_position,
             log,
-            models=rc.MODELS,
+            models,
             **fit,
         ):
             np.testing.assert_array_equal(
@@ -254,9 +254,8 @@ def patched(tmp_path, monkeypatch):
             nonlocal_restriction_epoch.nr, "fold_fit_scores", fold_fit_scores
         )
         output = tmp_path / "out"
-        given = {} if models is None else {"models": models}
         return nonlocal_restriction_epoch.run_epoch(
-            EPOCH, tmp_path, output, stored_dir, **given
+            EPOCH, tmp_path, output, models, stored_dir
         ), output
 
     calls = []
