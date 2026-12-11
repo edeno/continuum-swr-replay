@@ -476,6 +476,23 @@ def test_well_visit_times_reads_the_visits_from_the_cache(patched, fake_session)
     assert departures.tolist() == [2.0]
 
 
+def test_analyzed_visits_are_the_settings_visits_and_the_active_exclusions(
+    patched, fake_session, monkeypatch
+):
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
+    monkeypatch.setattr(
+        visit_intervals, "active_epoch_exclusions", lambda epoch: f"of {epoch}"
+    )
+    epoch = fake_session["session_id"]
+    for end in sc.VISIT_ENDS:
+        monkeypatch.setattr(sc, "VISIT_END", end)
+        arrivals, departures, exclusions = visit_intervals.analyzed_visits(epoch)
+        expected = visit_intervals.well_visit_times(epoch, visit_end=end)
+        assert arrivals.tolist() == expected[0].tolist()
+        assert departures.tolist() == expected[1].tolist()
+        assert exclusions == f"of {epoch}"
+
+
 def test_well_visit_times_refuse_a_missing_entry_and_never_fetch(patched, fake_session):
     calls, cache_dir = patched
     with pytest.raises(FileNotFoundError, match="no session cache entry"):

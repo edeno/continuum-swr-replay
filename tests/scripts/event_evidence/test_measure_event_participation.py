@@ -14,6 +14,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
@@ -86,7 +89,9 @@ def epoch_inputs(processed_data_root, monkeypatch):
     monkeypatch.setattr(
         script, "immobile_analyzed_bins", lambda frame: np.ones(len(frame), bool)
     )
-    monkeypatch.setattr(script, "well_visit_times", lambda identifier, **_: VISITS)
+    monkeypatch.setattr(
+        script, "analyzed_visits", lambda identifier: (*VISITS, NO_EXCLUSIONS)
+    )
     monkeypatch.setattr(
         script, "load_spike_times", lambda identifier: [TIME[::3], TIME[1::7]]
     )

@@ -14,6 +14,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
@@ -98,7 +101,9 @@ def decoded(processed_data_root, monkeypatch):
             "read_verified_dot_with_swr_source",
             lambda path, sha256: _frame(),
         )
-        monkeypatch.setattr(module, "well_visit_times", lambda identifier, **_: VISITS)
+        monkeypatch.setattr(
+            module, "analyzed_visits", lambda identifier: (*VISITS, NO_EXCLUSIONS)
+        )
         monkeypatch.setattr(module, "ProcessPoolExecutor", ThreadPoolExecutor)
     analyze(monkeypatch, [EPOCH])
     return write_session_cache_entries([EPOCH])

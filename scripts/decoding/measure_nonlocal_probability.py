@@ -6,7 +6,7 @@ the time is almost all near 0 or near 1. The bins are the immobile ones outside
 excluded time (``analyzed_time.immobile_analyzed_bins``) inside a well visit
 (first poke-in to final poke-out, ``event_definition.well_visits.in_well_visit``,
 the visits read from the session cache:
-``behavior.covariates.visit_intervals.well_visit_times``), counted in 50 equal
+``behavior.covariates.visit_intervals.analyzed_visits``), counted in 50 equal
 probability bins (``analysis.decode_quality.nonlocal_probability.probability_counts``).
 For the ``ok`` epochs of an event features run, from the same decodes (each
 decode's sha256 must be the one the run recorded), written to

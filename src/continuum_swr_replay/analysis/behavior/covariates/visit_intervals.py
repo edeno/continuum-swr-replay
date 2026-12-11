@@ -2,25 +2,39 @@
 
 :func:`well_visit_times` reads an epoch's port experiences from the session cache
 (``continuum_swr_replay.session_cache``) and gives each well visit's first
-poke-in and its end (the setting ``session_cache.VISIT_END``); ``event_definition.well_visits.in_well_visit`` takes
-the two arrays. Whether an output whose content depends on the visits was made
-from the present cache entries is ``cohort_selection.time_mask_staleness``.
+poke-in and its end; ``event_definition.well_visits.in_well_visit`` takes the two
+arrays. :func:`analyzed_visits` gives the visits of the setting
+(``session_cache.VISIT_END``) with the epoch's active analysis exclusions: what
+the per-sample selections (``well_visits.in_analyzed_visit_time``) take. Whether
+an output whose content depends on the visits was made from the present cache
+entries is ``cohort_selection.time_mask_staleness``.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.session_cache import (
     cached_port_experiences,
 )
 
 from .history import prepare_port_experiences
 
-__all__ = ["prepared_port_experiences", "well_visit_times"]
+__all__ = [
+    "AnalyzedVisits",
+    "analyzed_visits",
+    "prepared_port_experiences",
+    "well_visit_times",
+]
 
 
 def prepared_port_experiences(
@@ -93,4 +107,26 @@ def well_visit_times(
     return (
         experiences["arrival_time"].to_numpy(dtype=float),
         experiences["departure_time"].to_numpy(dtype=float),
+    )
+
+
+class AnalyzedVisits(NamedTuple):
+    """An epoch's well visits and the analysis exclusions that cut them."""
+
+    arrival_times: np.ndarray
+    """Each visit's first poke-in (s), shape (n_visits,), ascending."""
+    departure_times: np.ndarray
+    """Each visit's end (s), shape (n_visits,)."""
+    exclusions: ActiveExclusions
+    """The epoch's intervals of the active reasons."""
+
+
+def analyzed_visits(epoch_id: str) -> AnalyzedVisits:
+    """The epoch's well visits, each to the end the setting picks
+    (:func:`well_visit_times` at ``session_cache.VISIT_END``), and its active
+    analysis exclusions (``analysis_exclusions.active_epoch_exclusions``, the
+    default reasons)."""
+    return AnalyzedVisits(
+        *well_visit_times(epoch_id, visit_end=session_cache.VISIT_END),
+        exclusions=active_epoch_exclusions(epoch_id),
     )

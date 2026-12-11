@@ -588,7 +588,7 @@ Graph-spatial helpers for per-arm predictors and QC metrics.
 
 An epoch's well-visit intervals, from its cached port experiences.
 
-`prepared_port_experiences`, `well_visit_times`
+`prepared_port_experiences`, `well_visit_times`, `AnalyzedVisits`, `analyzed_visits`
 
 ### `src/continuum_swr_replay/analysis/behavior/spatial_mapping.py`
 

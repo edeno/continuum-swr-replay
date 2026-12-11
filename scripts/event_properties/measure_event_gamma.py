@@ -12,7 +12,7 @@ Is a non-local event at rest accompanied by a rise in slow or fast gamma
    that start inside a well visit, ``cohort_selection.select_analyzed_events``),
    and the epoch's running and quiet-rest levels (``brain_state_reference``;
    quiet rest is the rest inside a well visit, the epoch's port experiences
-   read from the session cache: ``behavior.covariates.visit_intervals.well_visit_times``);
+   read from the session cache: ``behavior.covariates.visit_intervals.analyzed_visits``);
 4. the level of quiet-rest and of running windows as long as each class's
    events, ``--n-windows`` drawn per event (``gamma_power.matched_level``): an
    event's mean over its bins is compared with these, not with the median of
@@ -55,15 +55,12 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
-)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
     rules_staleness,
@@ -134,10 +131,12 @@ def epoch_gamma(
         pd.read_pickle(inventory_run.decode_path(identifier))
     )
     grid_time, _ = inventory_run.speed_trace(dot)
+    arrivals, departures, exclusions = analyzed_visits(identifier)
     in_visit = in_analyzed_visit_time(
         grid_time,
-        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
-        exclusions=active_epoch_exclusions(identifier),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     columns, reference, on_grid = epoch_gamma_measures(
         lfp,

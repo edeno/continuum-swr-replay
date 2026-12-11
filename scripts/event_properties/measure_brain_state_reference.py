@@ -4,7 +4,7 @@ The references an event's ``theta_z``, ``ripple_power_z`` and ``mua_rate_z`` are
 read against (``analysis.event_properties.brain_state_reference``): is a non-local
 event at rest a theta-like event, or a quiet-rest one? Quiet rest is the rest
 inside a well visit (the epoch's port experiences, read from the session cache:
-``behavior.covariates.visit_intervals.well_visit_times``); each row records the quiet-rest
+``behavior.covariates.visit_intervals.analyzed_visits``); each row records the quiet-rest
 bins kept (``n_rest_bins``) and left out as outside every visit
 (``n_rest_bins_outside_visit``), and the manifest records the session-cache
 entries the visits were read from (``session_cache.session_cache_record``). One
@@ -30,15 +30,11 @@ from typing import Any
 
 import pandas as pd
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
-)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
@@ -70,10 +66,12 @@ def _epoch(job: tuple[str, str]) -> dict[str, Any]:
         inventory_run.decode_path(identifier), expected_sha256
     )
     animal, day, epoch = (dot[c].iloc[0] for c in ("animal", "day", "epoch"))
+    arrivals, departures, exclusions = analyzed_visits(identifier)
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
-        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
-        exclusions=active_epoch_exclusions(identifier),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     return {
         "epoch_id": identifier,

@@ -4,7 +4,7 @@ Ripple power and MUA of confident Local time against confident non-local time
 (the top strips of Figure 2i and of its supplement's MUA panel, and the events
 summary's values of how well a threshold on either tells them apart), over the
 immobile time inside the well visits (the epoch's port experiences, read from
-the session cache: ``behavior.covariates.visit_intervals.well_visit_times``). One pass
+the session cache: ``behavior.covariates.visit_intervals.analyzed_visits``). One pass
 over each decode frame counts, for each signal, the bins by signal bin (those
 of ``nonlocal_by_signal``) and by state class: Local, non-local or No-Spike
 probability above 0.8, or none of them

@@ -12,7 +12,7 @@ counts when its first sample is inside a well visit, a running bout wherever it
 happens (running is counted wherever it happens: the animal does not run inside
 a visit), and its matched window goes with it
 (:func:`~continuum_swr_replay.analysis.event_evidence.state_evidence.mark_bouts_in_well_visits`,
-each epoch's visits from ``behavior.covariates.visit_intervals.well_visit_times``).
+each epoch's visits from ``behavior.covariates.visit_intervals.analyzed_visits``).
 ``bout_statistics`` then runs on each subset of those bouts as on any state
 (animal-level interval, the paired bout - matched-window difference) over the
 primary metrics, their per-held-out-spike versions and MAP_S's distance from the
@@ -48,12 +48,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
-)
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
@@ -101,11 +97,13 @@ def label_epoch(run_dir: Path, epoch_id: str, decode_dir: Path) -> pd.DataFrame:
     frame = read_dot_with_swr_source(decode_paths(epoch_id, decode_dir).data_over_time)
     try:
         labeled = split_non_local_by_swr(windows, frame["SWR_event"].to_numpy() > 0)
+        arrivals, departures, exclusions = analyzed_visits(epoch_id)
         return mark_bouts_in_well_visits(
             labeled,
             frame.index.to_numpy(dtype=float),
-            *well_visit_times(epoch_id, visit_end=session_cache.VISIT_END),
-            exclusions=active_epoch_exclusions(epoch_id),
+            arrivals,
+            departures,
+            exclusions=exclusions,
         )
     except ValueError as exc:
         raise ValueError(f"{epoch_id}: {exc}") from exc

@@ -17,6 +17,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
@@ -65,8 +68,8 @@ def stored(processed_data_root, monkeypatch) -> str:
     # one well visit holding the whole frame (it spans 0 to 0.038 s)
     monkeypatch.setattr(
         script,
-        "well_visit_times",
-        lambda identifier, **_: (np.array([-1.0]), np.array([1.0])),
+        "analyzed_visits",
+        lambda identifier: (np.array([-1.0]), np.array([1.0]), NO_EXCLUSIONS),
     )
     monkeypatch.setattr(
         start_and_rest_theta,
@@ -121,8 +124,8 @@ def test_the_rest_windows_are_drawn_inside_the_epochs_well_visits(stored, monkey
     rest windows are empty."""
     monkeypatch.setattr(
         script,
-        "well_visit_times",
-        lambda identifier, **_: (np.array([-1.0]), np.array([-0.5])),
+        "analyzed_visits",
+        lambda identifier: (np.array([-1.0]), np.array([-0.5]), NO_EXCLUSIONS),
     )
     table = script.measure_epoch((IDENTIFIER, stored, EVENTS, 4))
     assert table.rest_windows.eq(0).all()

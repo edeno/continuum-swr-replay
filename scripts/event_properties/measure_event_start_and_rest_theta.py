@@ -8,7 +8,7 @@ the one the event features run recorded) and environment: the start distance
 and the share of ``--n-windows`` duration-matched windows of quiet rest whose
 theta is theta-like; quiet rest is the rest inside a well visit (the epoch's
 port experiences, read from the session cache:
-``behavior.covariates.visit_intervals.well_visit_times``). The measures are
+``behavior.covariates.visit_intervals.analyzed_visits``). The measures are
 ``analysis/event_properties/start_and_rest_theta.py``'s; this script selects the
 epochs, reads the frames and writes the tables.
 
@@ -33,14 +33,11 @@ from functools import partial
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.event_definition import analyzed_time
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
-)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
@@ -95,10 +92,12 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame, int]) -> pd.DataFrame:
         paths.data_over_time, expected_sha256
     )
     env = pd.read_pickle(paths.environment)
+    arrivals, departures, exclusions = analyzed_visits(identifier)
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
-        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
-        exclusions=active_epoch_exclusions(identifier),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     rng = np.random.default_rng([SEED, zlib.crc32(identifier.encode())])
     try:

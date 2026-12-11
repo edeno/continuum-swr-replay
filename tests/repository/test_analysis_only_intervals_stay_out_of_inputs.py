@@ -37,6 +37,7 @@ READERS = frozenset(
         "read_epoch_intervals",
         "epoch_exclusions",
         "active_epoch_exclusions",
+        "analyzed_visits",
     }
 )
 """The pin and every function that reads the pinned run, or names it."""

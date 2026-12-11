@@ -37,14 +37,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
-)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
@@ -88,10 +84,12 @@ def _epoch(job: tuple[str, str]) -> pd.DataFrame:
     identifier, expected_sha256 = job
     raw = read_verified_dot(inventory_run.decode_path(identifier), expected_sha256)
     animal, day, epoch = (raw[c].iloc[0] for c in ("animal", "day", "epoch"))
+    arrivals, departures, exclusions = analyzed_visits(identifier)
     counts = epoch_sweep_counts(
         raw,
-        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
-        exclusions=active_epoch_exclusions(identifier),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     counts.insert(0, "epoch", str(epoch))
     counts.insert(0, "session_date", int(day))

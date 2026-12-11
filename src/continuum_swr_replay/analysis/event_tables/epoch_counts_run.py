@@ -5,7 +5,7 @@
 epoch of the epoch register, which the event features run must mark ``ok``
 (``runs.io.analyzed_decodes``), from its decode (each decode's sha256 must be
 the one the run recorded), over the time inside the well visits read from the
-session cache (``behavior.covariates.visit_intervals.well_visit_times``), and write one
+session cache (``behavior.covariates.visit_intervals.analyzed_visits``), and write one
 ``counts.parquet`` with a ``manifest.json`` beside it; an epoch that fails is
 recorded in the manifest's ``failed``, the others are written, and the run
 exits with an error (``runs.per_epoch_run``). :func:`run` does that;
@@ -25,15 +25,11 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
-)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
@@ -74,14 +70,17 @@ def _epoch(
         inventory_run.decode_path(identifier), expected_sha256
     )
     animal, day, epoch = (dot[c].iloc[0] for c in ("animal", "day", "epoch"))
-    visits = well_visit_times(identifier, visit_end=session_cache.VISIT_END)
+    arrivals, departures, exclusions = analyzed_visits(identifier)
     in_visit = in_analyzed_visit_time(
         dot.index.to_numpy(),
-        *visits,
-        exclusions=active_epoch_exclusions(identifier),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     counts, record = (
-        measure(dot, in_visit, visits) if with_visits else measure(dot, in_visit)
+        measure(dot, in_visit, (arrivals, departures))
+        if with_visits
+        else measure(dot, in_visit)
     )
     counts.insert(0, "decode_sha256", expected_sha256)
     counts.insert(0, "epoch", str(epoch))

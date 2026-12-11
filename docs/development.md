@@ -487,7 +487,7 @@ purpose, because they test the place-field fit, not the events at the wells (the
 decision, 2026-11-22); only the immobile state fractions cited beside Figure 2a (and drawn in S2e) are inside
 the analyzed visit time. An epoch's visits are read
 from the session cache only, by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`
-(a missing or off-contract entry is refused: nothing is fetched from Spyglass or
+(`analyzed_visits` adds the epoch's active analysis exclusions; a missing or off-contract entry is refused: nothing is fetched from Spyglass or
 written; a script loads the visits and passes the arrays or the mask down), and where
 the event table and the visits meet (the events summary, Figure 2) every event's label
 must agree with its start (`cohort_selection.check_visit_context_starts`). An SWR, or

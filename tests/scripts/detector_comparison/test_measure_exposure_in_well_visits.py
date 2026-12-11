@@ -102,8 +102,8 @@ def stubbed(processed_data_root, monkeypatch):
     )
     monkeypatch.setattr(
         script,
-        "well_visit_times",
-        lambda identifier, **_: (np.array([20.0]), np.array([70.0])),
+        "analyzed_visits",
+        lambda identifier: (np.array([20.0]), np.array([70.0]), NO_EXCLUSIONS),
     )
     monkeypatch.setattr(script, "ProcessPoolExecutor", ThreadPoolExecutor)
     analyze(monkeypatch, [EPOCH])

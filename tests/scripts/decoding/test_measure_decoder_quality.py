@@ -13,6 +13,9 @@ from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     compute_calibration_curve,
     session_decoder_quality,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from scripts.decoding import measure_decoder_quality as script
 
 IDENTIFIER = "j1620210706_02_r1_HPC"
@@ -46,8 +49,8 @@ def test_an_epoch_s_rows_carry_its_id_and_its_decode_s_hash(tmp_path, monkeypatc
     # one visit holding the first four bins (0 to 0.008 s)
     monkeypatch.setattr(
         script,
-        "well_visit_times",
-        lambda epoch_id, **_: (np.array([0.0]), np.array([0.008])),
+        "analyzed_visits",
+        lambda epoch_id: (np.array([0.0]), np.array([0.008]), NO_EXCLUSIONS),
     )
 
     sessions, calibration = script.measure_epoch(path)

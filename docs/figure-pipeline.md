@@ -45,7 +45,7 @@ property bootstrap, the one-class-or-two tests) is made over them by its
 producer. Time and SWRs count only inside the analyzed visit time (a well visit, up to
 the cap after its first poke-in;
 `analysis/event_definition/well_visits.py:in_analyzed_visit_time`, the visits read from
-the session cache by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`):
+the session cache by `analysis/behavior/covariates/visit_intervals.py:analyzed_visits`):
 the quiet rest of the brain-state reference, of the rest-theta windows and of
 the gamma reference, the immobile time bins of Figure 2i, and the SWRs and other
 detectors' events of Figure 2c and 2e, which count when their first sample is

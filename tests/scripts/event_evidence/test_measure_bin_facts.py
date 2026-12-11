@@ -11,6 +11,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
@@ -42,7 +45,9 @@ def folders(tmp_path, monkeypatch):
     restriction.mkdir()
     output = tmp_path / "out"
     output.mkdir()
-    monkeypatch.setattr(runner, "well_visit_times", lambda epoch_id, **_: VISITS)
+    monkeypatch.setattr(
+        runner, "analyzed_visits", lambda epoch_id: (*VISITS, NO_EXCLUSIONS)
+    )
     (tmp_path / "cache.pkl").write_bytes(b"x")
 
     def epoch_inputs(epoch_id, data_dir, *, detector):

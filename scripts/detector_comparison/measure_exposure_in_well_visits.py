@@ -9,7 +9,7 @@ from the tables the inventory run stored and each decode frame's speed trace
 (``nonlocal_comparison.exposure_in_well_visits``); a rebuilt exposure that is not
 the stored one is refused. Its part inside the visits is its intersection with the
 epoch's visits (the session cache's port experiences:
-``behavior.covariates.visit_intervals.well_visit_times``), each at most the cap long
+``behavior.covariates.visit_intervals.analyzed_visits``), each at most the cap long
 (``constants.VISIT_TIME_CAP_S``) and less the active analysis exclusions: the time
 the events are counted in.
 
@@ -37,9 +37,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison import (
@@ -47,9 +46,6 @@ from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison impor
 )
 from continuum_swr_replay.analysis.detector_comparison.schema import STATE_SPACE
 from continuum_swr_replay.analysis.event_definition import analyzed_time
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
-)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.paths import (
     EXPOSURE_IN_VISITS_DIR,
@@ -96,13 +92,15 @@ def _epoch(job: tuple[str, str, Path]) -> dict[str, Any]:
         read_table(output_path(identifier, inventory_dir, name))
         for name in ("observations", "set_aside", "counts")
     )
+    arrivals, departures, exclusions = analyzed_visits(identifier)
     exposure_s, in_visit_s = exposure_in_well_visits(
         observations,
         set_aside,
         time,
         speed,
-        *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
-        exclusions=active_epoch_exclusions(identifier),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     (stored_s,) = counts.loc[counts["detector"] == STATE_SPACE, "exposure_s"]
     if not np.isclose(exposure_s, stored_s, rtol=0.0, atol=EXPOSURE_ATOL_S):

@@ -6,7 +6,7 @@ read through the SWR source) and one control window of the same length drawn fro
 Local rest inside one well visit of the same epoch
 (``analysis.event_evidence.participation``: every bin of the window is Local rest
 and in the same visit, the visits read from the session cache only,
-``visit_intervals.well_visit_times``), count each HPC tetrode's spikes and write:
+``visit_intervals.analyzed_visits``), count each HPC tetrode's spikes and write:
 
 - ``{epoch_id}_participation.parquet`` per epoch: one row per window (``kind`` ``"event"`` or
   ``"control"``), with ``event_id``, ``group`` (``"SWR"`` or ``"no SWR"``, the
@@ -47,12 +47,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
-)
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    active_epoch_exclusions,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
@@ -150,10 +146,12 @@ def epoch_table(
     s, e = event_bins(
         time, events["event_start_s"].to_numpy(), events["event_end_s"].to_numpy()
     )
+    arrivals, departures, exclusions = analyzed_visits(epoch_id)
     visit_index = analyzed_visit_index(
         time,
-        *well_visit_times(epoch_id, visit_end=session_cache.VISIT_END),
-        exclusions=active_epoch_exclusions(epoch_id),
+        arrivals,
+        departures,
+        exclusions=exclusions,
     )
     seed = (SEED, epoch_id)
     controls = pt.control_windows(s, e, local_rest, visit_index, seed=seed)

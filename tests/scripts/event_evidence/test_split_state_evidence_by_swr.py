@@ -16,6 +16,9 @@ import json
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
@@ -86,8 +89,8 @@ def test_the_run_writes_its_statistics_over_the_bouts_in_visits_and_its_provenan
     analyze(monkeypatch, [EPOCH])
     monkeypatch.setattr(
         splitter,
-        "well_visit_times",
-        lambda epoch_id, **_: (np.array([VISIT[0]]), np.array([VISIT[1]])),
+        "analyzed_visits",
+        lambda epoch_id: (np.array([VISIT[0]]), np.array([VISIT[1]]), NO_EXCLUSIONS),
     )
     entry = behavioral_context_cache_path({"session_id": EPOCH})
     entry.parent.mkdir(parents=True)

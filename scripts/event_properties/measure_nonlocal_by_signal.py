@@ -5,7 +5,7 @@ much of it has ripple power below the SWR threshold, and the share of bins that
 are non-local at each power (Figure 2i), and the same for MUA (Figure 2's
 supplement), over the immobile time inside the well visits (the epoch's port
 experiences, read from the session cache:
-``behavior.covariates.visit_intervals.well_visit_times``). One pass over each decode
+``behavior.covariates.visit_intervals.analyzed_visits``). One pass over each decode
 frame counts, for each signal, the bins by signal bin and non-local probability
 bin, 0.8 an edge (``analysis.event_properties.nonlocal_by_signal.rest_signal_counts``),
 so every count the figures and the events summary read is a sum over one
