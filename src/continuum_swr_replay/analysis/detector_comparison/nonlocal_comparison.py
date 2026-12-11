@@ -35,6 +35,7 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from continuum_swr_replay import intervals
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.detector_comparison.availability import (
     still_intervals,
     stored_coverage,
@@ -58,6 +59,7 @@ from continuum_swr_replay.analysis.detector_comparison.schema import (
     typed_table,
 )
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
     active_epoch_exclusions,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
@@ -608,14 +610,21 @@ def exposure_in_well_visits(
     speed: NDArray,
     arrival_times: NDArray,
     departure_times: NDArray,
+    cap_s: float | None = VISIT_TIME_CAP_S,
+    *,
+    exclusions: ActiveExclusions,
 ) -> tuple[float, float]:
-    """One epoch's non-local detector exposure, and its part inside the well visits.
+    """One epoch's non-local detector exposure, and its part inside the visits'
+    analyzed time.
 
     The exposure is the inventory comparison's: the time the detector observed,
     less excluded time and the spans of the events set aside, inside the
     epoch's still intervals (``availability.stored_coverage``, rebuilt from the
     tables the comparison stored and the decode frame's speed trace). The
-    part inside the visits is its intersection with ``[arrival, departure)``.
+    part inside the visits is its intersection with the time the events are
+    counted in (``well_visits.window_in_analyzed_visit_time``): each visit from its
+    first poke-in to its final poke-out, at most the cap long, less the active
+    analysis exclusions.
 
     Parameters
     ----------
@@ -627,6 +636,10 @@ def exposure_in_well_visits(
         (``inventory_run.speed_trace``).
     arrival_times, departure_times : NDArray, shape (n_visits,)
         The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
+    cap_s : float or None
+        The cap on a visit's time (s); None: no cap (a sensitivity check only).
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``active_epoch_exclusions``).
 
     Returns
     -------
@@ -642,15 +655,16 @@ def exposure_in_well_visits(
     }
     coverage = stored_coverage(observations, set_aside, still)
     exposure = coverage[(*session, STATE_SPACE)].exposure
-    visits = np.column_stack(
-        [
-            np.asarray(arrival_times, dtype=np.float64),
-            np.asarray(departure_times, dtype=np.float64),
-        ]
-    ).reshape(-1, 2)
+    arrival = np.asarray(arrival_times, dtype=np.float64)
+    end = np.asarray(departure_times, dtype=np.float64)
+    if cap_s is not None:
+        end = np.minimum(end, arrival + cap_s)
+    analyzed = intervals.subtract(
+        np.column_stack([arrival, end]), exclusions.active_intervals.to_numpy()
+    )
     return (
         intervals.total_duration(exposure),
-        intervals.total_duration(intervals.intersect(exposure, visits)),
+        intervals.total_duration(intervals.intersect(exposure, analyzed)),
     )
 
 

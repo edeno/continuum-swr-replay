@@ -15,6 +15,9 @@ import pytest
 from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison import (
     exposure_in_well_visits,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
@@ -75,7 +78,13 @@ def _lay_out(offset_s: float) -> list:
     set_aside.to_parquet(output_path(EPOCH, inventory, "set_aside"))
     observations = pd.read_parquet(output_path(EPOCH, inventory, "observations"))
     rebuilt_s, _ = exposure_in_well_visits(
-        observations, set_aside, TIME, SPEED, np.array([0.0]), np.array([1.0])
+        observations,
+        set_aside,
+        TIME,
+        SPEED,
+        np.array([0.0]),
+        np.array([1.0]),
+        exclusions=NO_EXCLUSIONS,
     )
     pd.DataFrame(
         {**SESSION, "detector": ["state_space"], "exposure_s": rebuilt_s + offset_s}

@@ -15,6 +15,10 @@ from continuum_swr_replay.analysis.detector_comparison import (
 from continuum_swr_replay.analysis.detector_comparison.features import (
     STATE_SHARE_COLUMNS,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+    ActiveExclusions,
+)
 
 LOCAL, NO_SPIKE, NON_LOCAL, UNCERTAIN = STATE_SHARE_COLUMNS
 NAN = np.nan
@@ -524,12 +528,37 @@ def test_the_exposure_inside_the_visits_is_the_stored_exposure_cut_to_the_visits
     )
     time = np.arange(0.0, 100.0 + 1e-9, 0.002)
     speed = np.where((time > 30.0) & (time < 60.0), 20.0, 1.0)
-    exposure_s, in_visit_s = comparison.exposure_in_well_visits(
-        observations, set_aside, time, speed, np.array([20.0]), np.array([70.0])
-    )
+
+    def measure(arrival, departure, **rule):
+        rule = {"exclusions": NO_EXCLUSIONS, **rule}
+        return comparison.exposure_in_well_visits(
+            observations,
+            set_aside,
+            time,
+            speed,
+            np.array([arrival]),
+            np.array([departure]),
+            **rule,
+        )
+
+    exposure_s, in_visit_s = measure(20.0, 70.0)
     # still: [0, 30] and [60, 100] less [10, 12]: 68 s; in the visit: 10 + 10
     assert exposure_s == pytest.approx(68.0, abs=0.01)
     assert in_visit_s == pytest.approx(20.0, abs=0.01)
+
+    # the hours are of the time the events are counted in: a visit's first 60 s
+    # (25 to 85 s: 5 + 25), less an active exclusion (65 to 70 s)
+    assert measure(25.0, 100.0)[1] == pytest.approx(30.0, abs=0.01)
+    assert measure(25.0, 100.0, cap_s=None)[1] == pytest.approx(45.0, abs=0.01)
+    excluded = ActiveExclusions(
+        intervals=pd.DataFrame(
+            {"start_time": [65.0], "end_time": [70.0], "reason": ["time_away"]}
+        ),
+        active=("time_away",),
+    )
+    exposure_s, in_visit_s = measure(25.0, 100.0, exclusions=excluded)
+    assert exposure_s == pytest.approx(68.0, abs=0.01)
+    assert in_visit_s == pytest.approx(25.0, abs=0.01)
 
 
 def test_nonlocal_events_overlapped_averages_each_animals_epochs_then_animals():

@@ -261,7 +261,7 @@ class ActiveExclusions:
     """The active reasons (:func:`active_reasons`)."""
 
     @cached_property
-    def _active_intervals(self) -> pd.DataFrame:
+    def active_intervals(self) -> pd.DataFrame:
         """``start_time``, ``end_time`` of the active reasons' intervals,
         filtered once (the reasons checked by :func:`active_reasons`)."""
         chosen = active_reasons(self.active)
@@ -279,7 +279,7 @@ class ActiveExclusions:
         """True for each window ``[start, end]`` that shares any time with an
         active reason's widened interval (both closed): :func:`carries_active`
         of :func:`exclusion_labels`, without making the labels."""
-        rows = self._active_intervals
+        rows = self.active_intervals
         starts = np.asarray(starts, dtype=np.float64)
         ends = np.asarray(ends, dtype=np.float64)
         if not len(rows) or not starts.size:

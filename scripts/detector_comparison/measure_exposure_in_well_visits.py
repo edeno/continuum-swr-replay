@@ -9,7 +9,9 @@ from the tables the inventory run stored and each decode frame's speed trace
 (``nonlocal_comparison.exposure_in_well_visits``); a rebuilt exposure that is not
 the stored one is refused. Its part inside the visits is its intersection with the
 epoch's visits (the session cache's port experiences:
-``behavior.covariates.visit_intervals.well_visit_times``).
+``behavior.covariates.visit_intervals.well_visit_times``), each at most the cap long
+(``constants.VISIT_TIME_CAP_S``) and less the active analysis exclusions: the time
+the events are counted in.
 
 For the ``ok`` epochs of an event features run, from the decodes it recorded
 (each decode's sha256 must be the one the run recorded): one row per epoch in
@@ -45,6 +47,9 @@ from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison impor
 )
 from continuum_swr_replay.analysis.detector_comparison.schema import STATE_SPACE
 from continuum_swr_replay.analysis.event_definition import analyzed_time
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.paths import (
     EXPOSURE_IN_VISITS_DIR,
@@ -97,6 +102,7 @@ def _epoch(job: tuple[str, str, Path]) -> dict[str, Any]:
         time,
         speed,
         *well_visit_times(identifier, visit_end=session_cache.VISIT_END),
+        exclusions=active_epoch_exclusions(identifier),
     )
     (stored_s,) = counts.loc[counts["detector"] == STATE_SPACE, "exposure_s"]
     if not np.isclose(exposure_s, stored_s, rtol=0.0, atol=EXPOSURE_ATOL_S):
@@ -149,8 +155,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             "detector (observed, less excluded time and the events set aside, "
             "inside the still intervals), rebuilt from its stored tables and "
             "equal to its stored exposure_s",
-            "exposure_in_visit": "its intersection with the well visits (first "
-            "poke-in to final poke-out)",
+            "exposure_in_visit": "its intersection with the well visits' analyzed "
+            "time (first poke-in to final poke-out, at most the rules' cap, less "
+            "the active analysis exclusions)",
             **({"failed": failed} if failed else {}),
         },
         indent=1,
