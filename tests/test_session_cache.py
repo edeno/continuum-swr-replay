@@ -720,3 +720,33 @@ def test_the_record_names_the_end_and_another_end_reads_stale(patched, fake_sess
     )
     with pytest.raises(ValueError, match="visit_end must be one of"):
         sc.session_cache_record(epochs, visit_end="first_poke_out")
+
+
+def test_an_entry_keeps_the_visit_end_rules_it_was_made_with(patched, fake_session):
+    """The classifier's constants (its bouts' ``attrs``) are the entry's
+    ``visit_end_rules``; an entry with malformed ones is off the contract and
+    fetched again; one without them is read (an output made from it records
+    none)."""
+    calls, _ = patched
+    rules = {"turned_around_distance_cm": 12.0}
+
+    def classify(session, experiences, graph):
+        experiences, bouts = _classify(session, experiences, graph)
+        bouts.attrs[sc.VISIT_END_RULES] = rules
+        return experiences, bouts
+
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=classify)
+    path = sc.behavioral_context_cache_path(fake_session)
+    entry = pickle.loads(path.read_bytes())
+    assert entry[sc.VISIT_END_RULES] == rules
+    assert sc.entries_visit_end_rules([fake_session["session_id"]]) == rules
+
+    entry[sc.VISIT_END_RULES] = "twelve"
+    path.write_bytes(pickle.dumps(entry))
+    sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
+    assert calls["n"] == 2  # off the contract: fetched again
+    entry = pickle.loads(path.read_bytes())
+    assert entry[sc.VISIT_END_RULES] is None  # the stand-in records none
+    sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
+    assert calls["n"] == 2  # read as usual
+    assert sc.entries_visit_end_rules([fake_session["session_id"]]) is None

@@ -20,6 +20,7 @@ import pytest
 
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+from continuum_swr_replay.analysis.event_definition import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVAL_COLUMNS,
     AnalysisOnlyRunError,
@@ -276,8 +277,8 @@ def test_a_run_made_with_other_settings_reads_stale_and_is_still_read(
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition import cohort_selection as cs
 
-    assert ax.intervals_run_staleness() is None  # no run pinned
-    current = ax.intervals_run_settings()
+    assert analysis_rules.intervals_run_staleness() is None  # no run pinned
+    current = analysis_rules.intervals_run_settings()
     other = json.loads(json.dumps(current))
     other["visit_end"] = session_cache.VISIT_END_FINAL_BEAM_BREAK
     other["visit_rules"]["excursion_distance_cm"] = 999.0
@@ -287,7 +288,7 @@ def test_a_run_made_with_other_settings_reads_stale_and_is_still_read(
     )
     use_analysis_only_run(monkeypatch, directory)
 
-    note = ax.intervals_run_staleness()
+    note = analysis_rules.intervals_run_staleness()
     assert note == (
         f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} was made with "
         "other settings than the code's (noise_rules.n2_core: 'not recorded', "
@@ -305,14 +306,14 @@ def test_a_run_made_with_other_settings_reads_stale_and_is_still_read(
 
     current_run = write_analysis_only_run(tmp_path, {EPOCH: []}, run_id="run_current")
     use_analysis_only_run(monkeypatch, current_run)
-    assert ax.intervals_run_staleness() is None
+    assert analysis_rules.intervals_run_staleness() is None
     assert cs.subset_staleness({"subset": cs.analyzed_subset()}, "out") is None
     # the code's setting moves: the run that matched it is stale
     monkeypatch.setattr(
         session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
     )
     assert "visit_end: 'last_nose_poke', now 'final_beam_break'" in (
-        ax.intervals_run_staleness()
+        analysis_rules.intervals_run_staleness()
     )
 
 
@@ -322,7 +323,7 @@ def test_a_run_that_records_no_settings_reads_stale(tmp_path, monkeypatch):
     del manifest["settings"]
     (directory / "manifest.json").write_text(json.dumps(manifest))
     use_analysis_only_run(monkeypatch, directory)
-    assert ax.intervals_run_staleness() == (
+    assert analysis_rules.intervals_run_staleness() == (
         f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} records no "
         "settings; rerun it and rebuild the tables"
     )

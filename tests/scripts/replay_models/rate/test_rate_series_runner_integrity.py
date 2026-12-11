@@ -528,11 +528,14 @@ def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
     are refused, naming them: labeled by a run while none is pinned, by another
     run than the pinned one, and not labeled while one is pinned."""
     from continuum_swr_replay import pinned_runs
-    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_exclusions,
+        analysis_rules,
+    )
     from continuum_swr_replay.runs.io import sha256_file
     from continuum_swr_replay.tables.io import write_table
 
-    monkeypatch.setattr(analysis_exclusions, "intervals_run_staleness", lambda: None)
+    monkeypatch.setattr(analysis_rules, "intervals_run_staleness", lambda: None)
 
     def stamped(folder, run):
         plan, tables, table = _plan_and_tables(folder)
@@ -561,12 +564,12 @@ def test_the_input_check_refuses_an_intervals_run_of_other_settings(
 ):
     """A pinned analysis-only intervals run made with other settings than the
     code's makes no run: its intervals follow other rules."""
-    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.analysis.event_definition import analysis_rules
 
     plan, tables, _ = _plan_and_tables(tmp_path)
     rs.check_inputs(plan, tables, sources=False)
     monkeypatch.setattr(
-        analysis_exclusions,
+        analysis_rules,
         "intervals_run_staleness",
         lambda: "the analysis-only intervals run run_old was made with other settings",
     )

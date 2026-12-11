@@ -2656,3 +2656,14 @@ Branch `rebuild-stored-pieces`.
 | `analysis/replay_models/series_io.py`: `NON_FINITE`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `write_netcdf`, `read_netcdf` (and their private helpers `_encoded`, `_decoded`, `_refused`, `_COMPLEVEL`) | `runs/stored_pieces.py`, the same names |
 | `analysis/replay_models/series_io._ADVICE` | `runs/stored_pieces.ADVICE` (public: `series_io` reads it too) |
 | `tests/analysis/replay_models/test_series_store.py`: the tests of the standard JSON's keys and of `write_netcdf` | `tests/runs/test_stored_pieces.py` |
+
+## The record of the analysis rules, 2026-12-10
+
+The intervals run's settings and their check moved from `analysis_exclusions.py` into the new
+module of the one record of the analysis rules,
+`analysis/event_definition/analysis_rules.py` (`docs/design/2026-12-10-rules-record.md`). No
+re-export is left. Branch `rebuild-rules-record`.
+
+| Old | New |
+|---|---|
+| `analysis/event_definition/analysis_exclusions.py`: `intervals_run_settings`, `intervals_run_staleness`, `_leaves`, `_VISIT_RULE_CONSTANTS` | `analysis/event_definition/analysis_rules.py`, the same names |

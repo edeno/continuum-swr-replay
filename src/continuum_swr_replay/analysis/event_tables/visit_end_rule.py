@@ -32,7 +32,7 @@ from continuum_swr_replay.analysis.event_definition.visit_rule_inputs import (
     read_lost_stretches,
 )
 from continuum_swr_replay.data_loaders import tracking
-from continuum_swr_replay.session_cache import POKE_BOUT_CACHE_COLUMNS
+from continuum_swr_replay.session_cache import POKE_BOUT_CACHE_COLUMNS, VISIT_END_RULES
 
 __all__ = ["classify_session_bouts", "entry_visit_ends"]
 
@@ -68,7 +68,8 @@ def entry_visit_ends(
         added; every other column unchanged.
     poke_bouts : pd.DataFrame
         ``session_cache.POKE_BOUT_CACHE_COLUMNS``, one row per bout of the
-        visits, in time order; ``experience_id`` is its visit's.
+        visits, in time order; ``experience_id`` is its visit's; its ``attrs``
+        hold the rule's constants (``session_cache.VISIT_END_RULES``).
 
     Raises
     ------
@@ -108,6 +109,7 @@ def entry_visit_ends(
     poke_bouts = classified.assign(
         experience_id=experience_id[classified["visit"].to_numpy(dtype=np.int64)]
     )[list(POKE_BOUT_CACHE_COLUMNS)].reset_index(drop=True)
+    poke_bouts.attrs[VISIT_END_RULES] = visit_rules.visit_end_rule_constants()
     return experiences, poke_bouts
 
 

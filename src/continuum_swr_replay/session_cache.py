@@ -281,7 +281,16 @@ calls (``visit_rules.classify_poke_bouts``)."""
 ClassifyBouts = Callable[[dict, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]]
 """What turns a fetched session's port experiences and track graph into
 its port experiences with both visit ends and its classified poke bouts
-(``analysis.event_tables.visit_end_rule.classify_session_bouts``)."""
+(``analysis.event_tables.visit_end_rule.classify_session_bouts``), the bouts'
+``attrs`` holding the rule's constants (:data:`VISIT_END_RULES`)."""
+
+VISIT_END_RULES = "visit_end_rules"
+"""The key of an entry that holds the constants of the turned-around rule it
+was made with (``event_definition.visit_rules.visit_end_rule_constants``, by
+their lower-case names): the classifier puts them in the poke bouts' ``attrs``
+and the entry keeps them. An entry without them was made before they were
+recorded: it is read as usual, and an output made from it records no
+``visit_end_rules`` (:func:`entries_visit_end_rules`), so it reads as stale."""
 
 
 # Written by ``load_data`` under the Comrie-aligned final-exit trial contract.
@@ -371,6 +380,9 @@ def _cache_entry_problem(cached: dict) -> str | None:
         validate_port_experience_pump_audit(experiences)
     except (KeyError, ValueError) as exc:
         return f"has invalid post-recovery pump audit metadata ({exc})"
+    rules = cached.get(VISIT_END_RULES)
+    if rules is not None and not isinstance(rules, Mapping):
+        return f"has malformed {VISIT_END_RULES} ({rules!r})"
     return _poke_bouts_problem(experiences, cached.get("poke_bouts"))
 
 
@@ -539,6 +551,7 @@ def load_behavioral_context(
             "port_experiences": port_experiences,
             "poke_bouts": poke_bouts,
             "track_graph": track_graph,
+            VISIT_END_RULES: poke_bouts.attrs.get(VISIT_END_RULES),
         }
 
         def write_cache(path: Path) -> None:
@@ -630,6 +643,39 @@ def cached_entry(epoch_id: str, *, cache_dir: Path | None = None) -> dict:
             "behavioral-context cache"
         )
     return cached
+
+
+def entries_visit_end_rules(
+    epoch_ids: Iterable[str], *, cache_dir: Path | None = None
+) -> dict | str | None:
+    """The constants of the turned-around rule that the session cache entries
+    of these epochs were made with (:data:`VISIT_END_RULES`): what an output
+    made from them records (``analysis_rules``, ``visit_end_rules``).
+
+    Returns
+    -------
+    dict, str or None
+        The entries' one set; None when an entry records none (made before
+        they were recorded); a text when the entries record different sets.
+
+    Raises
+    ------
+    FileNotFoundError
+        If an epoch has no cache entry.
+    """
+    found = []
+    for identifier in sorted(set(epoch_ids)):
+        path = behavioral_context_cache_path(
+            {"session_id": identifier}, cache_dir=cache_dir
+        )
+        rules = _read_cache_entry(path).get(VISIT_END_RULES)
+        if rules is None:
+            return None
+        if dict(rules) not in found:
+            found.append(dict(rules))
+    if len(found) > 1:
+        return "the session cache entries were made with different visit-end rules"
+    return found[0] if found else None
 
 
 def session_cache_record(

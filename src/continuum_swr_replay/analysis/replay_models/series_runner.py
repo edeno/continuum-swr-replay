@@ -57,7 +57,9 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay import pinned_runs
-from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.event_definition import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     table_staleness,
 )
@@ -795,7 +797,7 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
     tables of the code's settings, and the cohort stage and every later stage
     check their inputs here), a pinned analysis-only intervals run made with
     other settings than the code's
-    (``analysis_exclusions.intervals_run_staleness``), and, unless ``sources`` is False, a source (the
+    (``analysis_rules.intervals_run_staleness``), and, unless ``sources`` is False, a source (the
     session cache's record) that is not the plan's. A stage that only reads
     the tables checks their bytes: the session cache's record holds its
     checkout's path."""
@@ -819,7 +821,7 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
         if name in VISIT_STAMPED_INPUTS
         for note in table_staleness(Path(path))
     ]
-    if (note := analysis_exclusions.intervals_run_staleness()) is not None:
+    if (note := analysis_rules.intervals_run_staleness()) is not None:
         stale.append(note)
     if stale:
         raise ValueError(

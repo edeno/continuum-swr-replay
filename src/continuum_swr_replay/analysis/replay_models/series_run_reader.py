@@ -32,7 +32,10 @@ import pandas as pd
 
 from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
-from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.event_definition import (
+    analysis_exclusions,
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
 from continuum_swr_replay.analysis.replay_models.series_form import ARRIVAL, CLOCK_BASES
@@ -360,7 +363,7 @@ def visit_rules_staleness(
     sensitivity run, reads stale here: it is not the run the paper reports).
     A pinned analysis-only intervals run whose recorded settings are not the
     code's makes the run stale too
-    (``analysis_exclusions.intervals_run_staleness``): its intervals were made
+    (``analysis_rules.intervals_run_staleness``): its intervals were made
     by other rules.
     A run whose store predates these records (no cohort or fit header, a
     header of another format, or one without the field) is stale, to be
@@ -441,7 +444,7 @@ def visit_rules_staleness(
             f"ending at {stored_range} s; the basis ends at {arrival_range} s "
             "(series_form.CLOCK_BASES)"
         )
-    if (note := analysis_exclusions.intervals_run_staleness()) is not None:
+    if (note := analysis_rules.intervals_run_staleness()) is not None:
         notes.append(note)
     return f"{'; '.join(notes)}; {_REFIT}" if notes else None
 

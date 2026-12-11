@@ -17,8 +17,10 @@ from continuum_swr_replay.analysis.event_definition import noise_rules
 from continuum_swr_replay.analysis.event_definition import visit_rule_inputs as inputs
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVAL_COLUMNS,
-    intervals_run_settings,
     read_epoch_intervals,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    intervals_run_settings,
 )
 from continuum_swr_replay.data_loaders.tracking import DlcTracking, LedFrames
 

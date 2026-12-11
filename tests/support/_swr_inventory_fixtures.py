@@ -30,9 +30,11 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVALS_NAME,
     intervals_path,
-    intervals_run_settings,
     make_intervals,
     write_intervals,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    intervals_run_settings,
 )
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     cores_path,

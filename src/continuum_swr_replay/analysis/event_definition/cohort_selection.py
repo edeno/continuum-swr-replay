@@ -44,7 +44,10 @@ from continuum_swr_replay.analysis.constants import (
     VISIT_CONTEXTS,
     VISIT_TIME_CAP_S,
 )
-from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.event_definition import (
+    analysis_exclusions,
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_well_visit,
@@ -184,7 +187,7 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
     ``subset``; one recording another or none was made over other events,
     other time or visits with the other end. One made under a pinned
     analysis-only intervals run whose recorded settings are not the code's is
-    stale too (``analysis_exclusions.intervals_run_staleness``). The events
+    stale too (``analysis_rules.intervals_run_staleness``). The events
     summary marks the values read from such an output pending; a figure
     refuses it.
 
@@ -195,7 +198,7 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
     what : str
         The output, for the note.
     """
-    return _off_subset(manifest, what) or analysis_exclusions.intervals_run_staleness()
+    return _off_subset(manifest, what) or analysis_rules.intervals_run_staleness()
 
 
 def _off_subset(manifest: Mapping[str, Any], what: str) -> str | None:
@@ -285,7 +288,7 @@ def output_staleness(
     analysis-only intervals run than the pinned one (:func:`table_staleness`),
     so every output made from it is too; the pinned analysis-only intervals
     run was made with other settings than the code's
-    (``analysis_exclusions.intervals_run_staleness``);
+    (``analysis_rules.intervals_run_staleness``);
     it was not made from the current event table
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
     for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
@@ -316,7 +319,7 @@ def output_staleness(
     # without it (subset_staleness would read the run's manifest again).
     reasons = (
         *(() if event_table is None else table_staleness(event_table)),
-        analysis_exclusions.intervals_run_staleness(),
+        analysis_rules.intervals_run_staleness(),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),

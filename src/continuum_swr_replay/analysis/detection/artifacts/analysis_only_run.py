@@ -30,7 +30,7 @@ The visits are the session cache's, each ending at the setting's end
 (``session_cache.VISIT_END``: by default its last nose poke, the end of the
 last bout that the turned-around rule, rule 1 of ``visit_rules``, keeps,
 applied when the cache was built), and the run records it
-(``analysis_exclusions.intervals_run_settings``, in the run's header).
+(``analysis_rules.intervals_run_settings``, in the run's header).
 
 Every input is read, never written: the decode frame (the head position, as
 the decoders saved it), the session cache's visits, poke bouts and track
@@ -62,9 +62,11 @@ from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVALS_NAME,
     OUTPUT_KEY,
     intervals_path,
-    intervals_run_settings,
     make_intervals,
     write_intervals,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    intervals_run_settings,
 )
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     read_manifest as read_artifact_manifest,

@@ -81,6 +81,7 @@ __all__ = [
     "PORT_POINT_MIN_REWARDED_BOUTS",
     "TURNED_AROUND_ANGLE_DEG",
     "TURNED_AROUND_DISTANCE_CM",
+    "VISIT_END_RULE_CONSTANTS",
     "POKE_BOUT_COLUMNS",
     "bout_geometry",
     "camera_gaps",
@@ -125,6 +126,25 @@ PORT_POINT_MIN_ANY_BOUTS = 3
 """The fewest first bouts of any visit at a port from which its port point is
 taken; below it the well node of the track graph is the port point
 (turned-around study, 2026-12-04, ``geometry.py``)."""
+
+VISIT_END_RULE_CONSTANTS: tuple[str, ...] = (
+    "TURNED_AROUND_DISTANCE_CM",
+    "TURNED_AROUND_ANGLE_DEG",
+    "PORT_POINT_MIN_REWARDED_BOUTS",
+    "PORT_POINT_MIN_ANY_BOUTS",
+)
+"""The constants of rule 1 (the turned-around rule), which decide each visit's
+last nose poke. They act when the session cache is built
+(``event_tables.visit_end_rule``), so each entry stores the values it was made
+with (``session_cache.VISIT_END_RULES``, :func:`visit_end_rule_constants`)."""
+
+
+def visit_end_rule_constants() -> dict[str, float | int]:
+    """Each of :data:`VISIT_END_RULE_CONSTANTS`' value now, by its lower-case
+    name."""
+    values = globals()
+    return {name.lower(): values[name] for name in VISIT_END_RULE_CONSTANTS}
+
 
 EXCURSION_DISTANCE_CM = 50.0
 """How far (cm along the track graph from the visit's well) the animal must go,

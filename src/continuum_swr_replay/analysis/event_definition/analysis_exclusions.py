@@ -27,11 +27,9 @@ This module holds:
   writer and its reader, as the other per-epoch runs (a manifest that names
   its folder, each file's sha256); ``detection.artifacts.analysis_only_run``
   makes it (``scripts/detection/run_analysis_only_intervals.py``);
-- the settings a run records (:func:`intervals_run_settings`: the visit end and
-  every rule constant) and why the pinned run is stale, when its recorded
-  settings are not the code's (:func:`intervals_run_staleness`; read by the
-  staleness of every output, ``cohort_selection.subset_staleness`` and
-  ``cohort_selection.output_staleness``);
+- (the rules a run records, and why the pinned run is stale, are
+  ``analysis_rules.intervals_run_settings`` and
+  ``analysis_rules.intervals_run_staleness``);
 - the pinned run's intervals of an epoch, widened (:func:`epoch_exclusions`;
   ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``, None: no interval and no label
   anywhere);
@@ -42,7 +40,6 @@ This module holds:
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
@@ -53,16 +50,14 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay import pinned_runs, session_cache
-from continuum_swr_replay.analysis.event_definition import noise_rules, visit_rules
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition.eligibility import (
     ARTIFACT_REACH_S,
 )
-from continuum_swr_replay.data_loaders import tracking
 from continuum_swr_replay.intervals import overlaps_intervals
 from continuum_swr_replay.paths import analysis_only_intervals_root
 from continuum_swr_replay.runs import io as runs_io
-from continuum_swr_replay.runs.io import json_ready, sha256_file
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.tables.io import write_table
 
 __all__ = [
@@ -89,8 +84,6 @@ __all__ = [
     "epoch_exclusions",
     "exclusion_labels",
     "intervals_path",
-    "intervals_run_settings",
-    "intervals_run_staleness",
     "make_intervals",
     "read_epoch_intervals",
     "stamp_exclusions_run",
@@ -611,99 +604,6 @@ TRACKING_MARGIN_S = 1.0
 """Seconds of raw LED frames read beyond the analyzed span on each side, so a
 lost stretch crossing the span's edge is measured whole (the tracking-rule
 vetting's window, 2026-12-07); its interval is then clipped to the span."""
-
-_VISIT_RULE_CONSTANTS = (
-    "EXCURSION_DISTANCE_CM",
-    "EXCURSION_MIN_DURATION_S",
-    "EXCURSION_RETURN_RADIUS_CM",
-    "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
-    "LOST_STRETCH_MIN_DURATION_S",
-    "LOST_STRETCH_MIN_DISPLACEMENT_CM",
-    "CAMERA_GAP_MIN_S",
-    "DLC_LIKELIHOOD_THRESHOLD",
-)
-
-
-def intervals_run_settings() -> dict[str, Any]:
-    """What every epoch of a run of analysis-only intervals shares: the visit
-    end and every rule constant, as JSON types.
-
-    Read when called, so a run records the values it ran with
-    (``detection.artifacts.analysis_only_run`` writes it in the run's header),
-    and :func:`intervals_run_staleness` compares a run's record with the
-    code's values now.
-    """
-    settings: dict[str, Any] = json_ready(
-        {
-            "visit_rules": {
-                name.lower(): getattr(visit_rules, name)
-                for name in _VISIT_RULE_CONSTANTS
-            },
-            "noise_rules": noise_rules.noise_rule_constants(),
-            "tracking": {
-                "max_led_separation_cm": tracking.MAX_LED_SEPARATION_CM,
-                "max_led_speed_cm_s": tracking.MAX_LED_SPEED_CM_S,
-                "led_speed_smoothing_s": tracking.LED_SPEED_SMOOTHING_S,
-                "tracking_margin_s": TRACKING_MARGIN_S,
-            },
-            "visits": "the session cache's port experiences and poke bouts, "
-            f"{session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]}",
-            "visit_end": session_cache.check_visit_end(),
-            "artifact_run": pinned_runs.ARTIFACT_INTERVALS_RUN,
-        }
-    )
-    return settings
-
-
-_MISSING = object()
-
-
-def _leaves(value: Any, prefix: str = "") -> dict[str, Any]:
-    """A nested mapping's leaves by their dotted key."""
-    if not isinstance(value, Mapping):
-        return {prefix: value}
-    out: dict[str, Any] = {}
-    for key, item in value.items():
-        out.update(_leaves(item, f"{prefix}.{key}" if prefix else str(key)))
-    return out
-
-
-def intervals_run_staleness() -> str | None:
-    """Why the pinned run of analysis-only intervals is stale, or None.
-
-    The run records its settings (:func:`intervals_run_settings`, in its
-    manifest's ``settings``): the visit end and every rule constant. A run
-    whose record differs from the code's values now, or that records none, was
-    made by other rules; every output made from its intervals (the tables'
-    labels, the per-sample selections) is stale with it. None while no run is
-    pinned. A stale run is reported, not refused, as a finished series run
-    whose visit rules are not the code's (the readers mark its values pending).
-    """
-    run_dir = analysis_only_run_dir()
-    if run_dir is None:
-        return None
-    what = f"the analysis-only intervals run {run_dir.name}"
-    try:
-        manifest = runs_io.read_manifest(run_dir, names_folder=True)
-    except ValueError as error:
-        return f"{what} cannot be read ({error})"
-    recorded = manifest.get("settings")
-    if not isinstance(recorded, Mapping):
-        return f"{what} records no settings; rerun it and rebuild the tables"
-    current = _leaves(json.loads(json.dumps(intervals_run_settings())))
-    stored = _leaves(recorded)
-    differ = [
-        f"{key}: {stored.get(key, 'not recorded')!r}, now {current.get(key, 'none')!r}"
-        for key in sorted(set(current) | set(stored))
-        if stored.get(key, _MISSING) != current.get(key, _MISSING)
-    ]
-    if not differ:
-        return None
-    return (
-        f"{what} was made with other settings than the code's ("
-        + "; ".join(differ)
-        + "); rerun it and rebuild the tables before citing"
-    )
 
 
 class AnalysisOnlyRunError(ValueError):

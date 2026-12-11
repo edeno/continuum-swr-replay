@@ -277,12 +277,12 @@ def test_a_run_is_stale_when_the_pinned_intervals_run_has_other_settings(
 ):
     """A pinned analysis-only intervals run made by other rules than the
     code's makes a finished run stale, with that run's own reason."""
-    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.analysis.event_definition import analysis_rules
     from continuum_swr_replay.analysis.replay_models import series_run_reader
 
     run = _stored_run(tmp_path)
     monkeypatch.setattr(
-        analysis_exclusions,
+        analysis_rules,
         "intervals_run_staleness",
         lambda: "the analysis-only intervals run run_old was made with other settings",
     )
