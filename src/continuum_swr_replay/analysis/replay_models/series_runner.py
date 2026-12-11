@@ -284,11 +284,9 @@ class Family:
         (path, cohort) -> as ``load_fit``, each unit's design fully checked
         (``stored_designs.checked_designs``: the support, the columns left
         out and the column sums too): the checks and held-out stages read
-        with it, and :func:`verify_fits` (every family).
-    checked_fit_memo : bool
-        Whether ``load_checked_fit`` takes ``memo=`` (``series_io.load_fit``):
-        :func:`verify_fits` then keeps one per animal and kind, so that a day
-        fit's animal fit is not checked again.
+        with it, and :func:`verify_fits` (every family), which gives ``memo=``
+        (``series_io.load_fit``), one per animal and kind, so that a day fit's
+        animal fit is not checked again.
     read_cohort : callable or None
         path -> the stored cohort of a kind, as the cohort stage's dict
         (:func:`read_cohort`); None for a family whose stages read their own.
@@ -368,7 +366,6 @@ class Family:
     heldout: Callable[[], sc.HeldoutFamily] | None = None
     load_fit: Callable[..., object] | None = None
     load_checked_fit: Callable[..., object] | None = None
-    checked_fit_memo: bool = False
     read_cohort: Callable[[Path], dict] | None = None
     plan_script: str = "fit_rate_series.py"
     pieces: Callable[[Plan, str, str], list[Piece]] | None = None
@@ -2075,10 +2072,7 @@ def verify_fits(run_dir: Path, family: str | None = None) -> dict:
                 memo.clear()
                 cohorts[animal, kind] = read(cohort_path(run_dir, animal, kind))
             cohort = cohorts[animal, kind]["cohort"]
-            if hooks.checked_fit_memo:
-                load(path, cohort, memo=memo)
-            else:
-                load(path, cohort)
+            load(path, cohort, memo=memo)
         except (ValueError, FileNotFoundError) as failed:
             # RebuiltDesignMismatch is a ValueError
             error = f"{type(failed).__name__}: {failed}"

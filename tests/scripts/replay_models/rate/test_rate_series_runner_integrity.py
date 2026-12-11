@@ -176,6 +176,22 @@ def test_a_stage_with_a_failed_piece_exits_with_an_error_and_the_driver_stops(
     assert script.count("exit 1") == 2
 
 
+def test_the_driver_gives_the_workers_the_launchers_data_root(
+    simulated, tmp_path, monkeypatch
+):
+    """A tmux session has its server's environment: without the line the
+    workers would read the tables of another data root."""
+    run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("Q-value",))
+    args = launch.parser().parse_args(["--run-dir", str(run_dir), "--stages", "cohort"])
+    args.started = "2026-01-01T00:00:00+00:00"
+    plan = rs.read_plan(run_dir)
+    monkeypatch.setenv("CSR_PROCESSED_DATA_DIR", str(tmp_path / "a root"))
+    script = launch.driver(args, plan)
+    assert f"export CSR_PROCESSED_DATA_DIR='{tmp_path / 'a root'}'" in script
+    monkeypatch.delenv("CSR_PROCESSED_DATA_DIR")
+    assert "unset CSR_PROCESSED_DATA_DIR" in launch.driver(args, plan)
+
+
 # --- M2: the code a run ran ---------------------------------------------------------
 
 

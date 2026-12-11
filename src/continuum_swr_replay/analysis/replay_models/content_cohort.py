@@ -364,12 +364,6 @@ def leave_out_not_at_risk(
     return kept, counts
 
 
-def _median_log_duration(table: pd.DataFrame) -> float:
-    """The median over the events of ``table`` of their log duration (s)."""
-    per_event = table.groupby(UNIT, sort=False)["event_duration_s"].first()
-    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
-
-
 def reference_log_duration(
     event_arm_table: pd.DataFrame,
     *,
@@ -388,7 +382,9 @@ def reference_log_duration(
     sensitivity run and a run of some sessions. The content and the mPFC
     series both pass the table's rows of every epoch the register analyzes
     (``visit_tables.register_reference_log_duration``)."""
-    return _median_log_duration(select_analyzed_events(event_arm_table, contexts))
+    analyzed = select_analyzed_events(event_arm_table, contexts)
+    per_event = analyzed.groupby(UNIT, sort=False)["event_duration_s"].first()
+    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
 
 
 def missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
@@ -638,8 +634,8 @@ def content_rows(
     port_experiences: Mapping[SessionKey, pd.DataFrame],
     visits: pd.DataFrame,
     *,
+    reference_log_duration: float,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
-    reference_log_duration: float | None = None,
 ) -> ContentCohort:
     """The cohort rows of the content series (``content.models``'
     module docstring).
@@ -655,12 +651,11 @@ def content_rows(
         The rate series' visit covariates of the sessions
         (``visit_covariates.visit_covariates`` of each session's bins,
         concatenated): one row per analyzed visit.
+    reference_log_duration : float
+        ``L0`` (:func:`reference_log_duration`), of the whole cohort's table
+        when the rows given are part of it (one animal's of a run).
     contexts : str or sequence of str
         The ``visit_context`` labels kept (``select_visit_context_uncapped``).
-    reference_log_duration : float, optional
-        ``L0``, when the rows given are part of a larger cohort (one animal's
-        of a run): :func:`reference_log_duration` of the whole cohort's
-        table. Default: that of ``event_arm_table``'s analyzed events.
 
     Returns
     -------
@@ -759,11 +754,7 @@ def content_rows(
         rows[LOG_COUNT[count]] = np.log1p(rows[count].fillna(0.0).to_numpy())
 
     log_duration = np.log(table["event_duration_s"].to_numpy(dtype=float))
-    reference = (
-        _median_log_duration(select_analyzed_events(table, contexts))
-        if reference_log_duration is None
-        else float(reference_log_duration)
-    )
+    reference = float(reference_log_duration)
     rows[LEN] = log_duration - reference
     for role_name, column in LEN_X_ROLE.items():
         rows[column] = rows[LEN] * is_role[role_name]

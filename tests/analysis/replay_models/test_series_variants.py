@@ -59,7 +59,16 @@ def _content_sessions() -> dict:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200101", "04_r2"))
     table, pe, visits = synthetic_sessions(keys, n_visits=80, swr_share=0.0, seed=11)
     rows = pd.concat(
-        list(cc.content_rows(table, pe, visits).kind_rows("No SWR").values()),
+        list(
+            cc.content_rows(
+                table,
+                pe,
+                visits,
+                reference_log_duration=cc.reference_log_duration(table),
+            )
+            .kind_rows("No SWR")
+            .values()
+        ),
         ignore_index=True,
     )
     effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])

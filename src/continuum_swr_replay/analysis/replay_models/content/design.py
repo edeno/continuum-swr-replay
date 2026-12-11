@@ -283,8 +283,8 @@ def fitted_cohort(
     visits: pd.DataFrame,
     not_at_risk: Callable[[SessionKey, str], pd.DataFrame],
     *,
+    reference_log_duration: float,
     kinds: Sequence[str] = dt.KINDS,
-    reference_log_duration: float | None = None,
     draw: Callable[[str, dict[SessionKey, pd.DataFrame]], dict] | None = None,
 ) -> FittedCohort:
     """The rows the content series fits, from the tables: the cohort rows
@@ -305,10 +305,10 @@ def fitted_cohort(
         ``(session key, kind) -> the starts the rate design does not count``
         (``visit_cohort.not_at_risk_starts``), for each session of a kind's
         rows.
+    reference_log_duration : float
+        As :func:`content_rows`.
     kinds : sequence of str
         The kinds whose fitted rows are returned (of ``KINDS``).
-    reference_log_duration : float, optional
-        As :func:`content_rows`.
     draw : callable, optional
         ``(kind, that kind's rows by session) -> the rows with the drawn
         shares``, called for every kind with rows (both kinds: the previous

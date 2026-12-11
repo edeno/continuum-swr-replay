@@ -29,7 +29,10 @@ from continuum_swr_replay.analysis.replay_models.content.models import (
     PREV_OTHER_LAG,
     PREV_SELF_LAG,
 )
-from continuum_swr_replay.analysis.replay_models.content_cohort import UNIT
+from continuum_swr_replay.analysis.replay_models.content_cohort import (
+    UNIT,
+    reference_log_duration,
+)
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S, NON_LOCAL_DEAD_TIME_S
 from tests.support._content_series_tables import event_arm_rows, visit_table
 from tests.support._event_history_simulation import simulate_session
@@ -105,6 +108,7 @@ def _content_lag(s, events, b, a, left_out=None, **kw) -> float:
             excluded_intervals=s.excluded_intervals,
             **kw,
         ),
+        reference_log_duration=reference_log_duration(table),
     )
     if left_out is not None:
         left_out.update(fitted.left_out)

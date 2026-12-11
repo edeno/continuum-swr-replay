@@ -52,7 +52,12 @@ def _session(seed: int = 0, on_stop_start: bool = True):
     ]
     wells = pe["port"].astype(int).tolist()
     table = event_arm_rows(KEY, wells, pe["is_reward"].to_numpy(bool), pe, listed)
-    cohort = cc.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    cohort = cc.content_rows(
+        table,
+        {KEY: pe},
+        visit_table(KEY, pe),
+        reference_log_duration=cc.reference_log_duration(table),
+    )
     starts = {
         kind: {
             KEY: vc.not_at_risk_starts(

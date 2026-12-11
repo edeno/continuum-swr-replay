@@ -498,7 +498,6 @@ FAMILIES["content"] = Family(
     heldout=_content_heldout,
     load_fit=load_content_fit,
     load_checked_fit=load_checked_content_fit,
-    checked_fit_memo=True,
     read_cohort=read_content_cohort,
     plan_script="fit_content_series.py",
     scripts=stage_scripts("content"),

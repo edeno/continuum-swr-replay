@@ -217,7 +217,12 @@ ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])
 def unit_rows() -> pd.DataFrame:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=150, swr_share=0.0, seed=3)
-    cohort = content_cohort.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    )
     return pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
 
 

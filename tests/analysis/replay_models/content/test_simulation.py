@@ -33,7 +33,9 @@ SETTINGS = rate_models.VisitRateSettings(fit_by="animal")
 
 def _cohort(n_visits: int = 60, seed: int = 3, keys=KEYS) -> cc.ContentCohort:
     table, pe, visits = synthetic_sessions(keys, n_visits=n_visits, seed=seed)
-    return cc.content_rows(table, pe, visits)
+    return cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
 
 
 @pytest.fixture(scope="module")
@@ -500,7 +502,9 @@ GENTLE = cn.NoiseParameters((0.0,), (-20.0,), (6.0,))
 def recovery_rows():
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=200, swr_share=0.0, seed=21)
-    cohort = cc.content_rows(table, pe, visits)
+    cohort = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     return cohort.kind_rows("No SWR"), cohort.reference_log_duration
 
 
@@ -809,7 +813,9 @@ def both_kinds():
     table, pe, visits = synthetic_sessions(
         keys, n_visits=160, swr_share=0.5, seed=23, no_overlap=True
     )
-    cohort = cc.content_rows(table, pe, visits)
+    cohort = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     return {k: cohort.kind_rows(k) for k in ("SWR", "No SWR")}, cohort
 
 

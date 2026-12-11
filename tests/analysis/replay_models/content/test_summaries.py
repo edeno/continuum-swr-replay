@@ -46,7 +46,16 @@ def sessions() -> dict:
     arm's level and the arrival curve centered over the current-arm rows."""
     table, pe, visits = synthetic_sessions(KEYS, n_visits=150, swr_share=0.0, seed=4)
     rows = pd.concat(
-        list(cc.content_rows(table, pe, visits).kind_rows("No SWR").values()),
+        list(
+            cc.content_rows(
+                table,
+                pe,
+                visits,
+                reference_log_duration=cc.reference_log_duration(table),
+            )
+            .kind_rows("No SWR")
+            .values()
+        ),
         ignore_index=True,
     )
     cur = rows[cc.CUR].to_numpy()
