@@ -105,7 +105,15 @@ cell's session-folds (one epoch, one fold) that have a gain. A session-fold
 has a gain under the shared rule (``series_comparison``): both models scored
 there, the larger model's training fit has each own term (for a rival, each
 model has each of its own terms), and each term of both models is in both
-fits or in neither; else no gain, not a gain of 0, with the reason. The gain
+fits or in neither; else no gain, not a gain of 0, with the reason. A
+comparison with ``replaced`` terms (``series_comparison.Comparison.replaced``:
+terms of the smaller model that the larger holds in another form, as a
+special case) is read as nested, the replaced terms the smaller model's own:
+each must be in its training fit. The place models are such pairs: Q-kinds
+is Q-place with the nine arm kernels of each kind equal (the plain kernel
+replaced), and Q-content is inside Q-place-content (the plain kernels as
+above, and ``trunk_oth``'s centered kernel held by the three trunk arms'
+kernels, the ``trunk_cur`` kernel and a kernel equal on the nine arms). The gain
 is given in nats, in nats per held-out spike (``gain_per_spike``, the
 default) and in nats per held-out second (``gain_per_second``). Per spike is
 the default because it is the rate and content series' scale (nats per
@@ -263,6 +271,7 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
             question=None,
             question_model=None,
             base=base,
+            replaced=(),
         ):
             a, b = _named(first, base), _named(second, base)
             q = question_model or first
@@ -275,6 +284,7 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
                         question or mpfc_models.MODELS[q].question,
                         a,
                         b,
+                        tuple(replaced),
                     ),
                     role,
                     base,
@@ -318,6 +328,24 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
         )
         for q in ("Q-content", "Q-reward"):
             add(q, "Q-kinds", "alone", "depends on, alone")
+        kinds = tuple(mpfc_models.kernel_key(s) for s in ("E_swr", "E_noswr"))
+        add(
+            mpfc_models.PLACE,
+            "Q-kinds",
+            "alone",
+            "depends on the arm, alone",
+            replaced=kinds,
+        )
+        add(
+            mpfc_models.PLACE_CONTENT,
+            "Q-content",
+            "alone",
+            "depends on the arm beyond its relation to the animal",
+            replaced=(
+                *kinds,
+                *(mpfc_models.kernel_key(s, "trunk_oth") for s in ("E_swr", "E_noswr")),
+            ),
+        )
     return tuple(out)
 
 
@@ -328,7 +356,9 @@ _TABLE = _comparisons()
 #: Q-lfp), its three sources (Q-control against Q-lfp, Q-lfp-only against
 #: Q-kinds, Q-kinds against Q-lfp-start), Q-kinds against Q-event, Q-kinds
 #: against Q-lfp, and each "depends on" model (Q-content, Q-reward)
-#: against Q-kinds. The joint model is in no comparison: the "joint without
+#: against Q-kinds, and the place models: Q-place against Q-kinds and
+#: Q-place-content against Q-content, each read as nested with the terms it
+#: replaces (``Comparison.replaced``). The joint model is in no comparison: the "joint without
 #: one term" models are gone (the project lead, 2026-12-03 16:40 PST,
 #: "9. Remove").
 #: A comparison of two models that
@@ -338,7 +368,9 @@ COMPARISONS: tuple[Comparison, ...] = tuple(c for c, _, _ in _TABLE)
 
 #: Each comparison's name -> its role in the reading (``"base step"``,
 #: ``"alone"``, ``"headline rival"``, ``"source: ..."``, ``"two kinds against
-#: one kernel"``, ``"second rival"``, ``"depends on, alone"``).
+#: one kernel"``, ``"second rival"``, ``"depends on, alone"``, ``"depends on
+#: the arm, alone"``, ``"depends on the arm beyond its relation to the
+#: animal"``).
 ROLES: dict[str, str] = {c.name: role for c, role, _ in _TABLE}
 
 _BASE_OF: dict[str, str] = {c.name: base for c, _, base in _TABLE}
@@ -346,10 +378,15 @@ _BASE_OF: dict[str, str] = {c.name: base for c, _, base in _TABLE}
 
 def comparison_table() -> pd.DataFrame:
     """:data:`COMPARISONS` as a table: one row per comparison with its
-    fields, ``role`` and ``base``."""
+    fields (``replaced`` as a JSON list), ``role`` and ``base``."""
     return pd.DataFrame(
         [
-            {**c._asdict(), "role": ROLES[c.name], "base": _BASE_OF[c.name]}
+            {
+                **c._asdict(),
+                "replaced": json.dumps(list(c.replaced)),
+                "role": ROLES[c.name],
+                "base": _BASE_OF[c.name],
+            }
             for c in COMPARISONS
         ]
     )
@@ -1455,7 +1492,17 @@ def heldout_gains(
                 t for t in terms[comparison.against] if t in terms[comparison.model]
             ]
         else:
-            shared = list(terms[comparison.against])
+            # the replaced terms are the smaller model's own (the shared rule,
+            # series_comparison.heldout_gains)
+            replaced = set(comparison.replaced)
+            if not replaced <= set(terms[comparison.against]) - set(
+                terms[comparison.model]
+            ):
+                raise ValueError(
+                    f"{comparison.name}: a replaced term is not a term of "
+                    f"{comparison.against} only: {sorted(replaced)}"
+                )
+            shared = [t for t in terms[comparison.against] if t not in replaced]
             if not set(shared) <= set(terms[comparison.model]):
                 raise ValueError(
                     f"{comparison.name}: the terms of {comparison.against} are not "
@@ -1554,6 +1601,7 @@ def heldout_gains(
             out.append(
                 {
                     **comparison._asdict(),
+                    "replaced": json.dumps(list(comparison.replaced)),
                     "comparison": comparison.name,
                     "role": ROLES.get(comparison.name, ""),
                     "base": _BASE_OF.get(comparison.name, ""),

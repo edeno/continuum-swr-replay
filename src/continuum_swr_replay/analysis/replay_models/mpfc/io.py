@@ -1100,8 +1100,11 @@ def design_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
     design), ``left_out`` (the term's reason when a piece of it is left out
     of the day's design, empty otherwise), and, the same on each row, the
     terms left out (``terms_left_out``, JSON, by term key: the vocabulary of
-    the records and the held-out scores) and the pieces left out
-    (``pieces_left_out``, JSON, by design name).
+    the records and the held-out scores), the pieces left out
+    (``pieces_left_out``, JSON, by design name) and, for a model with place
+    kernels, the content on the arms whose kernel is left out
+    (``place_share_left_out``, JSON, by event set:
+    ``design.place_shares_left_out``; ``{}`` for every other model).
 
     The rule (the rate and content series'): a term with a piece left out
     (one well's column, a kernel) is left out as a term, the fit having only
@@ -1110,6 +1113,7 @@ def design_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
     d = fit.design
     left = json.dumps(json_ready(dict(d.terms_left_out)))
     pieces = json.dumps(json_ready(dict(d.left_out)))
+    place = json.dumps(json_ready(mpfc_design.place_shares_left_out(d)))
     rows = []
     for key in fit.model.terms:
         columns = d.term_columns.get(key)
@@ -1124,6 +1128,7 @@ def design_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
                 "left_out": d.terms_left_out.get(key, ""),
                 "terms_left_out": left,
                 "pieces_left_out": pieces,
+                "place_share_left_out": place,
             }
         )
     return pd.DataFrame(rows)

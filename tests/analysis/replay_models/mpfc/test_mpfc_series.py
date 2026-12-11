@@ -79,6 +79,8 @@ def test_the_table_has_the_plans_models():
         "Q-lfp-start",
         "Q-content",
         "Q-reward",
+        "Q-place",
+        "Q-place-content",
         "joint",
     ]
     assert mpfc_models.MODELS["Q-control"].added(mpfc_models.MODELS) == (

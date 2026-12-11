@@ -150,7 +150,7 @@ _DAY = list(sr.UNIT_KEY_COLUMNS)
 
 #: The labels of a curve this series' tables carry beside the shared ones: a
 #: kernel's event set and weight (functions of its ``term``).
-_KERNEL_LABELS = ("event_set", "weight")
+_KERNEL_LABELS = ("event_set", "weight", "place")
 
 #: The columns that tell apart the readings of one day table that the
 #: shared readings would otherwise reduce together.
@@ -683,6 +683,7 @@ def peak_times(
                     "term": piece.name,
                     "event_set": piece.event_set,
                     "weight": piece.weight or "",
+                    "place": mpfc_models.kernel_label(piece),
                     **found,
                     "n_draws": n_draws,
                     "seed": seed,

@@ -44,6 +44,7 @@ from .models import (
     OwnHistoryTerm,
     kernel_basis,
     kernel_key,
+    kernel_label,
     own_basis,
 )
 
@@ -209,8 +210,12 @@ def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
 
     The value at a lag is the log rate ratio of a row with one event of the
     set at that lag against a row with none within the half-width; for a
-    weighted kernel, the change of that ratio per unit of the weight.
-    A kernel left out of the day's design has NaN and ``term left out``.
+    weighted kernel, the change of that ratio per unit of the weight; for a
+    place kernel (a share weight, not centered), that ratio for an event
+    wholly on its arm (share 1). A kernel left out of the day's design has
+    NaN and ``term left out``. ``place`` names a place kernel's arm plainly
+    (``models.kernel_label``: ``"arm 3 (leaf arm, well 3)"``), ``""`` for
+    every other kernel.
     """
     tables = []
     for key, piece in _kernels_of(fit):
@@ -224,7 +229,11 @@ def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                 piece.name,
                 key,
                 seed,
-                {"event_set": piece.event_set, "weight": piece.weight or ""},
+                {
+                    "event_set": piece.event_set,
+                    "weight": piece.weight or "",
+                    "place": kernel_label(piece),
+                },
                 left_out=fit.design.left_out.get(piece.name, ""),
             )
         )

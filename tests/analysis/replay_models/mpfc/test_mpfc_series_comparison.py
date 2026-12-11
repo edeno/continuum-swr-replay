@@ -54,6 +54,8 @@ def test_the_comparisons_are_the_plans_on_both_bases():
             f"{on('Q-kinds')} against {on('Q-event')}",
             f"{on('Q-kinds')} against {on('Q-lfp')}",
             *(f"{on(q)} against {on('Q-kinds')}" for q in ("Q-content", "Q-reward")),
+            f"{on('Q-place')} against {on('Q-kinds')}",
+            f"{on('Q-place-content')} against {on('Q-content')}",
         }
         # only these: no "joint without one term" model (the lead, 2026-12-03 16:40 PST)
         steps = set(table.loc[table["reading"] == "step", "name"])
@@ -65,13 +67,23 @@ def test_the_comparisons_are_the_plans_on_both_bases():
 
 
 def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
+    """Nested once the replaced terms (``Comparison.replaced``: the smaller
+    model's terms the larger holds in another form, the place comparisons')
+    are set aside; a replaced term is the smaller model's only."""
     for c in mc.COMPARISONS:
         a = set(mpfc_models.model_of(c.model).terms)
         b = set(mpfc_models.model_of(c.against).terms)
+        replaced = set(c.replaced)
         if c.reading == "rival":
-            assert not b <= a and not a <= b, c.name
+            assert not b <= a and not a <= b and not replaced, c.name
         else:
-            assert b < a, c.name
+            assert replaced <= b - a, c.name
+            assert b - replaced < a, c.name
+    assert {c.name for c in mc.COMPARISONS if c.replaced} == {
+        f"{q}{base} against {against}{base}"
+        for q, against in (("Q-place", "Q-kinds"), ("Q-place-content", "Q-content"))
+        for base in ("", " on B0")
+    }
 
 
 def test_the_compared_models_are_the_tables_and_its_variants():

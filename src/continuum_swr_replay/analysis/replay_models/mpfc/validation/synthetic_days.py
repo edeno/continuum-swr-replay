@@ -11,6 +11,13 @@ from collections.abc import Callable, Sequence
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.data_loaders.constants import (
+    LEAF_ARMS,
+    PATCH_TO_TRUNK_ARM,
+    TRACK_SEGMENT_TO_PATCH,
+    TRUNK_ARMS,
+)
+
 from ... import series_form as sf
 from .. import rows as mr
 
@@ -35,7 +42,8 @@ def day_rows(
     ``visit % 6``, every other visit rewarded with its pump 0.4 s after
     arrival. Each visit has ``events_per_visit`` non-local events, alternately
     SWR and No SWR, with the weights ``rows.ARM_WEIGHTS`` and ``rew`` (an epoch's first visit's events with no previous well, ``prev``
-    NaN), and each SWR event's ripple starts ``ripple_lead_s``
+    NaN) and the nine shares ``rows.ARM_SHARES`` that agree with them
+    (:func:`_arm_shares`), and each SWR event's ripple starts ``ripple_lead_s``
     before it and lasts 80 ms: a constant (20 ms by default), or a pair
     ``(low, high)`` from which each SWR event draws its own lead, uniform, from
     a stream of its own (keyed by ``seed``; the day's other draws do not
@@ -134,6 +142,7 @@ def day_rows(
         0.0,
         recency.uniform(0.0, 0.6, len(ev)) * recency.normal(0.0, 1.0, len(ev)),
     )
+    ev = _arm_shares(ev, seed)
     sets = {
         "E_swr": ev[ev["kind"] == "SWR"].reset_index(drop=True),
         "E_noswr": ev[ev["kind"] == "No SWR"].reset_index(drop=True),
@@ -178,6 +187,51 @@ def day_rows(
         lead_in_counts=np.zeros((len(lead), n_cells), dtype=np.uint8),
     )
     return mr.with_matched_sets(day, seed) if matched else day
+
+
+def _arm_shares(events: pd.DataFrame, seed: int) -> pd.DataFrame:
+    """The events with their share on each of the nine arms
+    (``rows.ARM_SHARES``), consistent with their class weights as the content
+    rows make them: ``cur`` on the arm of the visit's well (``visit % 6``),
+    ``prev`` on the arm of the previous visit's well (none on an epoch's first
+    visit), ``trunk_cur`` on the trunk arm of the current well's patch,
+    ``trunk_oth`` split over the two other trunk arms, and the rest (the
+    reference class) over the leaf arms that are neither the current nor the
+    previous well's. The splits are drawn from streams of their own (keyed by
+    ``seed``), so the day's other draws do not change. The nine shares of an
+    event sum to 1."""
+    n = len(events)
+    visit = events[sf.UNIT].to_numpy().astype(int)
+    current = visit % 6
+    has_prev = visit > 0
+    previous = (visit - 1) % 6
+    cur = events["cur"].to_numpy(dtype=float)
+    prev = np.nan_to_num(events["prev"].to_numpy(dtype=float))
+    trunk_cur = events["trunk_cur"].to_numpy(dtype=float)
+    trunk_oth = events["trunk_oth"].to_numpy(dtype=float)
+    reference = 1.0 - cur - prev - trunk_cur - trunk_oth
+    shares = np.zeros((n, len(LEAF_ARMS) + len(TRUNK_ARMS)))
+    rows = np.arange(n)
+    shares[rows, current] += cur
+    shares[rows[has_prev], previous[has_prev]] += prev[has_prev]
+    patch = np.array([TRACK_SEGMENT_TO_PATCH[int(a)] for a in current])
+    here = np.array([PATCH_TO_TRUNK_ARM[int(p)] for p in patch])
+    shares[rows, here] += trunk_cur
+    # trunk_oth over the two other trunk arms
+    split = np.random.default_rng([seed, 24]).uniform(size=n)
+    for i in range(n):
+        others = [a for a in TRUNK_ARMS if a != here[i]]
+        shares[i, others[0]] += trunk_oth[i] * split[i]
+        shares[i, others[1]] += trunk_oth[i] * (1.0 - split[i])
+    # the reference class over the leaf arms that are not the current or the
+    # previous well's
+    weights = np.random.default_rng([seed, 25]).dirichlet(np.ones(5), n)
+    for i in range(n):
+        taken = {int(current[i])} | ({int(previous[i])} if has_prev[i] else set())
+        leaves = [a for a in LEAF_ARMS if a not in taken]
+        w = weights[i, : len(leaves)] / weights[i, : len(leaves)].sum()
+        shares[i, leaves] += reference[i] * w
+    return events.assign(**{name: shares[:, k] for k, name in enumerate(mr.ARM_SHARES)})
 
 
 def spikeless_lead_in(rows: pd.DataFrame, n_cells: int) -> dict:

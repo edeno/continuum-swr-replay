@@ -14,7 +14,9 @@ loses its rows in every model of the day (:func:`prepare_day`); a simple term
 or curve that fails is left out of the day's design; a kernel passes when
 ``MIN_UNITS`` visits have a row in reach of one of its events and as many a
 row out of reach (a weighted kernel: a row where the summed centered weights
-are below zero and one where they are above). A term left out is recorded
+are below zero and one where they are above; a place kernel, whose shares are
+not centered: a row with a summed share above zero and one with none, the
+unweighted rule). A term left out is recorded
 with its reason and has no reading. No spike count is read by the rule, and
 no cell is left out for few spikes. A kernel whose columns are zero on every
 row of one cell's fit (its events reach only epochs in which the cell is
@@ -79,6 +81,7 @@ from .models import (
     OWN_KEY,
     OWN_MAX_LAG_S,
     SESSION_KEY,
+    SHARE_WEIGHTS,
     START_LOG_PENALTY,
     STEP_TOLERANCE,
     TERMS,
@@ -115,6 +118,7 @@ __all__ = [
     "epoch_slices",
     "kernel_columns",
     "kernel_pairs",
+    "place_shares_left_out",
     "prepare_day",
 ]
 
@@ -135,8 +139,10 @@ class KernelColumns:
     counts : dict
         ``n_events`` (the set's events of the day), ``n_without_start`` and
         ``n_without_weight`` (left out of this kernel), ``n_used``,
-        ``n_reaching_a_row``, ``n_pairs`` (row, event pairs), and for a
-        weighted kernel ``weight_mean`` (the centering constant).
+        ``n_reaching_a_row``, ``n_pairs`` (row, event pairs), for a centered
+        weighted kernel ``weight_mean`` (the centering constant), and for a
+        place kernel (not centered, ``KernelTerm.centered``) ``share_sum``:
+        the summed share over the events in the kernel that reach a row.
     """
 
     values: np.ndarray
@@ -251,7 +257,10 @@ def centered_weights(
 
     An event is in the kernel when its start (``term.start_column``) is
     finite and, for a weighted kernel, its weight too. Unweighted, ``w_e`` is
-    1. Weighted, ``w_e`` is the weight less the centering constant: the mean
+    1. Weighted and not centered (a place kernel, ``term.centered`` False),
+    ``w_e`` is the weight itself (the event's share on the arm), and
+    ``weight_mean`` and ``rows`` are not read. Weighted and centered, ``w_e``
+    is the weight less the centering constant: the mean
     of the weight over the events in the kernel that reach at least one of
     ``rows`` (:func:`kernel_pairs`: the events the kernel's columns on those
     rows are built from), or ``weight_mean``; every ``w_e`` is 0 when the
@@ -279,8 +288,8 @@ def centered_weights(
     use : np.ndarray of bool, shape (n_events,)
         The events in the kernel.
     mean : float
-        The centering constant (NaN unweighted, and with no event to take a
-        mean over).
+        The centering constant (NaN unweighted, not centered, and with no
+        event to take a mean over).
 
     Raises
     ------
@@ -293,6 +302,8 @@ def centered_weights(
         return np.where(use, 1.0, 0.0), use, np.nan
     m = pd.to_numeric(events[term.weight], errors="coerce").to_numpy(dtype=float)
     use &= np.isfinite(m)
+    if not term.centered:
+        return np.where(use, m, 0.0), use, np.nan
     if weight_mean is not None:
         mean = float(weight_mean)
     elif rows is None:
@@ -339,7 +350,7 @@ def kernel_columns(
         rows a fit was made on, applied unchanged to other rows); None: the
         mean of the weight over the events with a start and a weight that
         reach at least one of ``rows`` (:func:`centered_weights`). Not read
-        for an unweighted kernel.
+        for an unweighted kernel or a place kernel (not centered).
     slices : mapping of tuple to slice, optional
         Each epoch's rows, when the caller has them (:func:`kernel_pairs`).
     constraint : np.ndarray, optional
@@ -367,7 +378,7 @@ def kernel_columns(
         "n_without_start": int((~has_start).sum()),
         "n_without_weight": int((has_start & ~use).sum()),
     }
-    if term.weight is not None:
+    if term.weight is not None and term.centered:
         counts["weight_mean"] = mean
     counts["n_used"] = int(use.sum())
     row, event, lag = kernel_pairs(
@@ -378,8 +389,11 @@ def kernel_columns(
         [np.bincount(row, weights=values[:, b], minlength=n) for b in range(Z.shape[1])]
     )
     reach = np.bincount(row, weights=weight[event], minlength=n)
-    counts["n_reaching_a_row"] = int(np.unique(event).size)
+    reaching = np.unique(event)
+    counts["n_reaching_a_row"] = int(reaching.size)
     counts["n_pairs"] = int(row.size)
+    if not term.centered:
+        counts["share_sum"] = float(weight[reaching].sum())
     return KernelColumns(out, reach, counts)
 
 
@@ -1253,7 +1267,9 @@ def build_day_design(
             if not isinstance(p, KernelTerm):
                 continue
             kc = prepared.kernel(p, kernel_given)
-            entry = _kernel_support(kc.reach, prepared.unit, p.weight is not None)
+            entry = _kernel_support(
+                kc.reach, prepared.unit, p.weight is not None and p.centered
+            )
             support_record[p.name] = entry.record()
             kernel_counts[p.name] = {
                 **kc.counts,
@@ -1328,6 +1344,49 @@ def build_day_design(
         kernel_constraint=Z_kernel if kernel_used else None,
         own_constraint=Z_own,
     )
+
+
+def place_shares_left_out(design: DayDesign) -> dict[str, dict]:
+    """Per kind of a model with place kernels (``models.SHARE_WEIGHTS``), the
+    content on the arms whose kernel the support rule left out of the day's
+    design: that content has no kernel in the fit.
+
+    Parameters
+    ----------
+    design : DayDesign
+
+    Returns
+    -------
+    dict
+        Each event set with a place kernel (``E_swr``, ``E_noswr``) ->
+        ``arms_left_out`` (the share weights whose kernel is left out),
+        ``share_left_out`` (their summed share over the events in the kernels
+        that reach a row, ``KernelColumns.counts["share_sum"]``),
+        ``share_total`` (the same over the nine arms: the number of those
+        events, the nine shares of an event summing to 1) and
+        ``fraction_left_out`` (the first over the second; NaN with no share).
+        Empty for a model without place kernels.
+    """
+    out: dict[str, dict] = {}
+    for key in design.model.terms:
+        for p in TERMS[key].build(default_settings()):
+            if not (isinstance(p, KernelTerm) and p.weight in SHARE_WEIGHTS):
+                continue
+            entry = out.setdefault(
+                p.event_set,
+                {"arms_left_out": [], "share_left_out": 0.0, "share_total": 0.0},
+            )
+            share = float(design.kernel_counts[p.name]["share_sum"])
+            entry["share_total"] += share
+            if p.name in design.left_out:
+                entry["arms_left_out"].append(p.weight)
+                entry["share_left_out"] += share
+    for entry in out.values():
+        total = entry["share_total"]
+        entry["fraction_left_out"] = (
+            entry["share_left_out"] / total if total > 0 else np.nan
+        )
+    return out
 
 
 def design_transforms(design: DayDesign) -> DayTransforms:

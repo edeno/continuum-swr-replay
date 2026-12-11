@@ -167,7 +167,10 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     within_visit_time_cap,
 )
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
+from continuum_swr_replay.data_loaders.constants import (
+    ALL_ARMS,
+    TRACK_SEGMENT_TO_PATCH,
+)
 from continuum_swr_replay.intervals import (
     interval_mask,
     merge_intervals,
@@ -190,6 +193,7 @@ from ..visit_cohort import (
 )
 
 __all__ = [
+    "ARM_SHARES",
     "ARTIFACT_DROP_COLUMNS",
     "ARM_WEIGHTS",
     "CELL",
@@ -284,6 +288,14 @@ MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for
 #: "arm of the current well", "arm of the previous well", "trunk arm, same
 #: patch", "trunk arms, other patches", "arms not visited recently".
 ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
+
+#: The event's share on each of the nine arms (``data_loaders.constants.ALL_ARMS``,
+#: the six leaf arms then the three trunk arms): ``arm_<a>`` is the content
+#: rows' ``arm_fraction`` on the row whose ``candidate_arm`` is ``a`` (the
+#: outcome of the content models; the junction placeholder bins are left out
+#: there), 0 for an arm with no row of the event. The nine shares of an event
+#: sum to 1. The place models' weights (``models``, Q-place): NOT centered.
+ARM_SHARES: tuple[str, ...] = tuple(f"arm_{a}" for a in ALL_ARMS)
 
 #: The content rows' recency of the arm (``content_cohort.SINCE_VISIT``: the
 #: log of the trials since the arm's well was last visited, clipped) and the
@@ -794,8 +806,9 @@ def nonlocal_event_sets(
         well's patch), ``trunk_oth`` (summed over its ``trunk`` rows of the
         other patches),
         ``rec`` (summed over its rows where the recency curve acts, the share
-        times the recency less ``c``; 0 with no such row) and ``rew`` (module
-        docstring).
+        times the recency less ``c``; 0 with no such row), ``rew`` (module
+        docstring) and the nine shares :data:`ARM_SHARES` (``arm_<a>``: the
+        share on arm ``a``, 0 with no row on it).
 
     Raises
     ------
@@ -855,13 +868,25 @@ def nonlocal_event_sets(
         .sum()
         .reindex(events.index, fill_value=0.0)
     )
+    # the share on each of the nine arms, 0 for an arm with no row
+    arm = content_rows["candidate_arm"].astype(int).to_numpy()
+    unknown_arms = set(np.unique(arm).tolist()) - set(ALL_ARMS)
+    if unknown_arms:
+        raise ValueError(f"content rows on arms not of the track: {unknown_arms}")
+    for a, name in zip(ALL_ARMS, ARM_SHARES, strict=True):
+        events[name] = (
+            pd.Series(np.where(arm == a, share, 0.0), index=on)
+            .groupby(level=keys, sort=False)
+            .sum()
+            .reindex(events.index, fill_value=0.0)
+        )
     events = (
         events.reset_index()
         .rename(columns={sf.REWARD: "rew"})
         .sort_values([*SESSION_COLUMNS, "event_start_s"], kind="stable")
         .reset_index(drop=True)
     )
-    columns = [*_EVENT_COLUMNS, *ARM_WEIGHTS, "rew"]
+    columns = [*_EVENT_COLUMNS, *ARM_WEIGHTS, "rew", *ARM_SHARES]
     events = events[columns]
     out = {
         name: events[events["kind"] == kind].reset_index(drop=True)

@@ -1137,3 +1137,51 @@ def test_an_swr_whose_window_overlaps_an_active_exclusion_is_not_in_e_lfp():
     assert counts["n_swr_start_after_visit_time_cap"] == 0
     assert counts["n_lfp"] == 2
     assert "n_swr_start_in_analysis_exclusion" not in counts
+
+
+def test_the_share_weights_are_the_content_rows_shares_on_each_arm():
+    """``arm_0`` to ``arm_8`` (the place models, the lead 2026-12-11): an
+    event's summed ``arm_fraction`` on each arm of the content rows, 0 (not
+    NaN) on an arm the event has no row on; the nine sum to 1."""
+    _, _, content = _nonlocal_session()
+    content = _random_shares(content)
+    # event 3 has no row on arm 8: its share there is 0, and its arm 8
+    # content moved to arm 7 so its shares still sum to 1
+    gone = (content["event_id"] == 3) & (content["candidate_arm"] == 8)
+    assert gone.sum() == 1
+    moved = content.loc[gone, "arm_fraction"].iloc[0]
+    to = (content["event_id"] == 3) & (content["candidate_arm"] == 7)
+    content.loc[to, "arm_fraction"] += moved
+    content = content[~gone].reset_index(drop=True)
+    sets = mr.nonlocal_event_sets(content)
+    assert mr.ARM_SHARES == tuple(f"arm_{a}" for a in range(9))
+    for name in ("E_swr", "E_noswr", "E_nonlocal"):
+        assert set(mr.ARM_SHARES) <= set(sets[name].columns)
+    ours = sets["E_nonlocal"].set_index("event_id")[list(mr.ARM_SHARES)]
+    assert ours.notna().all().all()
+    theirs = (
+        content.pivot_table(
+            index="event_id",
+            columns="candidate_arm",
+            values="arm_fraction",
+            aggfunc="sum",
+        )
+        .reindex(index=ours.index, columns=range(9))
+        .fillna(0.0)
+    )
+    np.testing.assert_allclose(ours.to_numpy(), theirs.to_numpy())
+    np.testing.assert_allclose(ours.sum(axis=1), 1.0)
+    assert ours.loc[3, "arm_8"] == 0.0
+    # the class weights are sums of the shares: cur is the current arm's
+    events = sets["E_nonlocal"].set_index("event_id")
+    current = (
+        content[content["role"] == "current"]
+        .set_index("event_id")["candidate_arm"]
+        .loc[ours.index]
+    )
+    np.testing.assert_allclose(
+        events["cur"],
+        [ours.loc[e, f"arm_{a}"] for e, a in current.items()],
+    )
+    trunk = ours[["arm_6", "arm_7", "arm_8"]].sum(axis=1)
+    np.testing.assert_allclose(events["trunk_cur"] + events["trunk_oth"], trunk)

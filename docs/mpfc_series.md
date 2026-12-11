@@ -2,7 +2,8 @@
 
 > This branch's doc (`mpfc-next-run`) describes the model of the NEXT mPFC run: five content weights per
 > non-local event (`cur`, `prev`, `trunk_cur`, `trunk_oth`, `rec`), no event length, no "joint without one
-> term" models, the matched-count control, cohort format `mpfc_cohort_8` (plan rows M36, M39, M40, M44). The
+> term" models, the matched-count control, the two place models (Q-place and Q-place-content, the lead's
+> decisions of 2026-12-11), cohort format `mpfc_cohort_8` (plan rows M36, M39, M40, M44). The
 > pinned draft runs, Figure 7 and the mPFC reported values on master were made with the earlier model
 > (`cur`, `len`, `rew`; cohort format `mpfc_cohort_2`), whose cohort files this code refuses.
 
@@ -204,6 +205,28 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   row the recency curve acts on with no finite recency is refused. `rec` is then centered again at the
   event level by `centered_weights`, as every weight. `test_mpfc_rows.py` checks `rec` against the content
   series' columns (`content_cohort.SINCE_VISIT`, `OTH_VISITED`) on the same rows.
+- The share weights (`rows.ARM_SHARES`, `arm_0` to `arm_8`; the project lead, 2026-12-11): a non-local
+  event's share on each of the nine arms, as the content series has them (the content rows' `candidate_arm`
+  and `arm_fraction`): the summed `arm_fraction` of the event's rows on that arm, 0 (not NaN) when the event
+  has no row on it. The nine sum to 1 for every event (`test_mpfc_rows.py` checks them against the content
+  rows). Plain labels name the arm and its kind (`models.kernel_label`): "arm 3 (leaf arm, well 3)", "arm 6
+  (trunk arm, patch 1)". They are read only by the place kernels `s(lag, by = E_kind:arm_a)` of Q-place and
+  Q-place-content, and **they are not centered** (`KernelTerm.centered` False, set by the weight in
+  `models.kernel_term`; every other weighted kernel stays centered, and its design columns are unchanged,
+  tested bit for bit): a place kernel is built with each event weighted by its raw share, so it is the
+  response to an event wholly on its arm, and the nine kernels of a kind together are the kind's response,
+  each event's the share-weighted mix of them. Centering them would make no kernel the response at the mean
+  and leave the level of the kind's response in no term, because the model has no plain kernel of the kind
+  beside them (the nine shares sum to 1, so a plain kernel beside the nine would be their sum: not
+  identified). The support rule of a place kernel is the unweighted one (visits with a row the kernel
+  reaches, here an event of the kind with a share above 0 on the arm, and visits without), not the weighted rule of a centered kernel (visits with a summed
+  weight below and above 0, which a share, never negative, cannot meet); an arm kernel that fails is left
+  out and recorded as every kernel is (`DayDesign.left_out`, `terms_left_out`), and the other arms' kernels
+  stay. The content on the arms whose kernel is left out is in no term: it is recorded per day and kind
+  (`design.place_shares_left_out`: the arms left out, their summed share over the kind's events that reach
+  a kept row, the kind's total and the fraction; stored in each fit's `design` reading table as
+  `place_share_left_out`), and in each place kernel's counts (`share_sum`, the summed
+  share over those events). A share kernel is never in the joint model.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
   whatever those bins are (75 at a bin of exactly 2 ms; the count is the whole bins within 150 ms, and a
@@ -297,7 +320,20 @@ table are on the full base B6.
 | Q-lfp-start | question | B6 | `s(lag, by = E_swr@lfp) + s(lag, by = E_noswr)` | Is the non-local event's start a better alignment than its ripple's start? |
 | Q-content | question | Q-kinds | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:trunk_cur) + s(lag, by = E_noswr:trunk_cur) + s(lag, by = E_swr:trunk_oth) + s(lag, by = E_noswr:trunk_oth) + s(lag, by = E_swr:rec) + s(lag, by = E_noswr:rec)` | Does the response depend on how much of the event represents the arm of the current well, the arm of the previous well, the trunk arm of the same patch, the trunk arms of the other patches (each instead of the other wells' arms) and arms not visited recently? |
 | Q-reward | question | Q-kinds | `s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | Does it depend on reward on this visit? |
+| Q-place | question | B6 | `s(lag, by = E_swr:arm_0) + s(lag, by = E_swr:arm_1) + s(lag, by = E_swr:arm_2) + s(lag, by = E_swr:arm_3) + s(lag, by = E_swr:arm_4) + s(lag, by = E_swr:arm_5) + s(lag, by = E_swr:arm_6) + s(lag, by = E_swr:arm_7) + s(lag, by = E_swr:arm_8) + s(lag, by = E_noswr:arm_0) + s(lag, by = E_noswr:arm_1) + s(lag, by = E_noswr:arm_2) + s(lag, by = E_noswr:arm_3) + s(lag, by = E_noswr:arm_4) + s(lag, by = E_noswr:arm_5) + s(lag, by = E_noswr:arm_6) + s(lag, by = E_noswr:arm_7) + s(lag, by = E_noswr:arm_8)` | Does a unit respond differently depending on which arm the event represents? |
+| Q-place-content | question | Q-place | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:trunk_cur) + s(lag, by = E_noswr:trunk_cur) + s(lag, by = E_swr:rec) + s(lag, by = E_noswr:rec)` | Does the response depend on the arm the event represents beyond the arm's relation to the animal? |
 | joint | joint | Q-kinds | `s(lag, by = E_lfp_only) + s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:trunk_cur) + s(lag, by = E_noswr:trunk_cur) + s(lag, by = E_swr:trunk_oth) + s(lag, by = E_noswr:trunk_oth) + s(lag, by = E_swr:rec) + s(lag, by = E_noswr:rec) + s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | What is each with every other term in the model? |
+
+**The place models** (the project lead, 2026-12-11). A place is one of the nine arms. Q-place replaces each
+kind's plain kernel by nine kernels, one for each arm, on the event's share on the arm (the share weights,
+not centered, above): its parent is B6, and Q-kinds is Q-place with the nine kernels of each kind equal.
+Q-place-content adds the centered content weights `cur`, `prev`, `trunk_cur` and `rec` of each kind, but not
+`trunk_oth`: an event's `trunk_cur + trunk_oth` is its share on the three trunk arms, `arm_6 + arm_7 +
+arm_8`, so with the nine arm kernels the pair is not identified, and `trunk_oth` is left out (with
+`trunk_cur` kept, the trunk arms' kernels and the `trunk_cur` kernel together hold what `trunk_oth`'s would).
+The other content weights change with the animal's well from visit to visit while the arm does not, so they
+are identified beside the arm kernels on a day whose visits are at several wells (tested on a synthetic day:
+the fit converges with no NaN). Q-content is unchanged, and the joint model has no place kernel.
 
 The event's length is in no model (the project lead, 2026-12-03 16:40 PST: "5. Take it out", and 16:53:
 "Standalone length can go"): the series has no `len` weight, no Q-length and no length in the joint model.
@@ -319,7 +355,7 @@ changes no other set (tested), so every other model's inputs are those without i
 
 The variants that are fitted beside the table (`models.VARIANTS`, made by `on_base`): every question
 model but the matched-count control, and the joint model, on the session base, named `<model> on B0` (B0's terms and the terms the model adds
-to B6), and `Q-kinds on B5` (the visit terms without the own history). Every model that is fitted, the table's
+to B6; among them `Q-place on B0` and `Q-place-content on B0`, whose parent is `Q-place on B0`), and `Q-kinds on B5` (the visit terms without the own history). Every model that is fitted, the table's
 and the variants, is in `models.ALL_MODELS`.
 
 ## The code
@@ -382,6 +418,12 @@ counts of days (`n_units`, `n_units_without_value`). No cell is left out for few
 summaries take one setting that leaves units out, a firing rate over the day's rows below which a unit is
 not summarized (the `summarize` stage's `--min-rate-hz`, default none); the units it leaves out are counted
 per day (`units_below_rate`).
+
+A kernel's rows carry its `event_set` and `weight` and, for a place kernel, its arm named plainly in `place`
+(`models.kernel_label`: "arm 3 (leaf arm, well 3)", "arm 7 (trunk arm, patch 2)"; empty for every other
+kernel), and every reading reduces the place kernels arm by arm as any kernel. An arm kernel left out of a
+day's design by the support rule has NaN that day, with the reason in `why_no_value`, as every kernel left out
+(`readings.kernel_curves`; tested in `test_mpfc_place_models.py`).
 
 | Reading | Per day | What it cannot say |
 | --- | --- | --- |
@@ -465,7 +507,13 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   `previous_arm_only` (the response changes with the share on the previous well's arm alone: do the
   current-arm or trunk weights take it?); `recency_only` (the response changes with `rec` alone, M44:
   do the four share weights take it?; `every_effect` plants the five content weights, `cur`, `prev`,
-  `trunk_cur`, `trunk_oth` and `rec`); `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
+  `trunk_cur`, `trunk_oth` and `rec`); `place` (the place models, 2026-12-11: each kind's response the
+  share-weighted mix of nine arm responses, `PlantedResponse` on the share weights, not centered, as the
+  model reads them; a cell's nine arm responses of a kind are its one drawn response to the kind,
+  `stream`, times the arm's `scale`, `PLACE_SCALES`: three times on arm 0, a leaf arm, and arm 7, a trunk
+  arm, once on the others: Q-place must recover the arm kernels); `role_only` (a plain response and a `cur`
+  response on each kind, with no other dependence on the arm: Q-place-content's nine arm kernels of a kind
+  must agree within noise while its `cur` kernel holds the change); `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
   the full base); `own_history_only` (the same for a strong own history); `outside_basis` (a response 3 to 8
   ms wide); `low_rate` (cells at 0.1 to 1 Hz).
 - **The truth** (`truth_table`): for every model of the table and its variants, every cell and every
@@ -766,7 +814,14 @@ reference; in short:
   the matched-count control are in no comparison: the "joint without one term" models are gone (the project
   lead, 2026-12-03 16:40 PST, "9. Remove"), and the content weights are compared together, Q-content
   against Q-kinds ("8. Three together first"; since M44 the five content weights, `cur`, `prev`,
-  `trunk_cur`, `trunk_oth` and `rec`, together). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
+  `trunk_cur`, `trunk_oth` and `rec`, together); and the place models (2026-12-11): Q-place against Q-kinds
+  and Q-place-content against Q-content. The place comparisons are read as nested, not as rivals, with the
+  terms of the smaller model that the larger holds in another form named (`Comparison.replaced` of the
+  shared `series_comparison`): Q-kinds is Q-place with each kind's nine arm kernels equal, so each kind's plain
+  kernel is replaced; Q-content is inside Q-place-content, so the plain kernels and `trunk_oth`'s kernels are
+  replaced (`trunk_oth`'s by the three trunk arms' kernels with `trunk_cur`'s and a kernel equal on the nine
+  arms). A replaced term is the smaller model's own: a session-fold where it is out of the smaller model's
+  training fit has no gain, with the reason (`heldout_gains`). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.
 - **The reduction** (`animal_gains`, `gain_summary`), at the animal unit of the rate and content series'

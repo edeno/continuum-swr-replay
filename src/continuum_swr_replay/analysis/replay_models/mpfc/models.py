@@ -49,6 +49,15 @@ content series derives its length-adjusted variant from a model of the table.
   the response at the mean ``m`` and the weighted one is the change per unit
   of ``m`` (not scaled by an SD). An event with no value of ``m`` is left out
   of the weighted kernel only, and counted.
+- ``s(lag, by = E_x:arm_a)``: a place kernel (Q-place, Q-place-content), each
+  event weighted by its share on arm ``a`` (:data:`SHARE_WEIGHTS`,
+  ``rows.ARM_SHARES``), NOT centered (``KernelTerm.centered`` False): the
+  nine shares of an event sum to 1, so with the nine kernels of a kind in
+  place of its plain kernel the response to an event is the share-weighted
+  mix of the nine arm kernels, and an event wholly on arm ``a`` gets arm
+  ``a``'s kernel. Centering the shares would take out the mean response,
+  which no other kernel of the model holds. The plain kernel of the kind is
+  the nine arm kernels all equal.
 - ``s(lag, by = own_spikes)``: the cell's own spike history, the last step
   of the base (``B6``). A row's term is the sum of a curve ``g`` over the
   cell's spikes in the bins of the epoch's time axis within
@@ -95,7 +104,12 @@ from continuum_swr_replay.analysis.regression.pspline import (
 )
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.terms import Category, Slope
-from continuum_swr_replay.data_loaders.constants import WELL_ARMS
+from continuum_swr_replay.data_loaders.constants import (
+    LEAF_ARMS,
+    TRACK_SEGMENT_TO_PATCH,
+    TRUNK_ARMS,
+    WELL_ARMS,
+)
 
 from .. import series_form as sf
 from . import rows as mr
@@ -120,6 +134,10 @@ __all__ = [
     "OWN_MAX_LAG_S",
     "OWN_N_BASIS",
     "OwnHistoryTerm",
+    "PLACE",
+    "PLACE_CONTENT",
+    "SHARE_LABELS",
+    "SHARE_WEIGHTS",
     "START_LOG_PENALTY",
     "STEP_TOLERANCE",
     "STORED_TRANSFORM_ATOL",
@@ -133,6 +151,8 @@ __all__ = [
     "default_settings",
     "kernel_basis",
     "kernel_key",
+    "kernel_label",
+    "kernel_term",
     "lag_cells",
     "model_of",
     "model_terms",
@@ -212,6 +232,19 @@ _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
 #: the other leaf arms; and the share-weighted recency of the visited other
 #: leaf arms), and reward on the visit.
 WEIGHTS: tuple[str, ...] = (*mr.ARM_WEIGHTS, "rew")
+#: The weights of a place kernel: the event's share on each of the nine arms
+#: (``rows.ARM_SHARES``). Not centered (module docstring).
+SHARE_WEIGHTS: tuple[str, ...] = mr.ARM_SHARES
+#: Each share weight's plain name: the arm, leaf or trunk, and its well or
+#: patch (``data_loaders.constants``: arm ``i`` of the six leaf arms ends at
+#: well ``i``; the trunk arms join a patch to the center).
+SHARE_LABELS: dict[str, str] = {
+    **{f"arm_{a}": f"arm {a} (leaf arm, well {a})" for a in LEAF_ARMS},
+    **{
+        f"arm_{a}": f"arm {a} (trunk arm, patch {TRACK_SEGMENT_TO_PATCH[a]})"
+        for a in TRUNK_ARMS
+    },
+}
 
 
 def start_column_of(event_set: str) -> str:
@@ -476,17 +509,32 @@ class KernelTerm:
     event_set : str
         One of ``rows.EVENT_SETS``.
     weight : str or None
-        One of :data:`WEIGHTS`; None for the unweighted kernel.
+        One of :data:`WEIGHTS` or :data:`SHARE_WEIGHTS`; None for the
+        unweighted kernel.
+    centered : bool
+        Whether each event's weight is centered on the mean over the events
+        the kernel is built from (``design.centered_weights``). True for the
+        weights of :data:`WEIGHTS` (the change per unit of the weight beside
+        the plain kernel), False for the share weights of
+        :data:`SHARE_WEIGHTS` (the place kernels, which stand in place of the
+        plain kernel; module docstring); True and unread for an unweighted
+        kernel. :func:`kernel_term` sets it by the weight.
     """
 
     event_set: str
     weight: str | None = None
+    centered: bool = True
 
     def __post_init__(self) -> None:
         if self.event_set not in KERNEL_SETS:
             raise ValueError(f"event set must be one of {KERNEL_SETS}")
-        if self.weight is not None and self.weight not in WEIGHTS:
-            raise ValueError(f"weight must be one of {WEIGHTS}")
+        if self.weight is not None and self.weight not in (*WEIGHTS, *SHARE_WEIGHTS):
+            raise ValueError(f"weight must be one of {(*WEIGHTS, *SHARE_WEIGHTS)}")
+        if self.centered != (self.weight not in SHARE_WEIGHTS):
+            raise ValueError(
+                f"{self.name}: a share weight ({SHARE_WEIGHTS}) is not centered, "
+                "every other weight is"
+            )
 
     @property
     def name(self) -> str:
@@ -501,6 +549,20 @@ class KernelTerm:
         """The events' column the lags are measured from
         (:func:`start_column_of`)."""
         return start_column_of(self.event_set)
+
+
+def kernel_term(event_set: str, weight: str | None = None) -> KernelTerm:
+    """The kernel on ``event_set`` weighted by ``weight``, centered or not by
+    the weight (:attr:`KernelTerm.centered`: a share weight of
+    :data:`SHARE_WEIGHTS` is not centered)."""
+    return KernelTerm(event_set, weight, centered=weight not in SHARE_WEIGHTS)
+
+
+def kernel_label(term: KernelTerm) -> str:
+    """A kernel's plain label for the tables: ``""`` but for a place kernel,
+    whose label is its arm's (:data:`SHARE_LABELS`, for example ``"arm 3
+    (leaf arm, well 3)"``)."""
+    return SHARE_LABELS.get(term.weight or "", "")
 
 
 @dataclass(frozen=True)
@@ -569,9 +631,11 @@ def _kernel_definition(event_set: str, weight: str | None = None) -> sf.TermDefi
         f"a kernel on {event_set}: the sum of a curve over -250 to 250 ms from "
         "each event's start over the events near the row, zero at both ends"
     )
-    if weight is not None:
+    if weight in SHARE_WEIGHTS:
+        what += f", each event weighted by its {weight} (its share on that arm, not centered)"
+    elif weight is not None:
         what += f", each event weighted by its {weight} less the day's mean"
-    term = KernelTerm(event_set, weight)
+    term = kernel_term(event_set, weight)
     return sf.TermDefinition(
         kernel_key(event_set, weight),
         what,
@@ -649,6 +713,11 @@ TERMS: dict[str, sf.TermDefinition] = {
             for weight in WEIGHTS
             for event_set in ("E_swr", "E_noswr")
         ),
+        *(
+            _kernel_definition(event_set, weight)
+            for event_set in ("E_swr", "E_noswr")
+            for weight in SHARE_WEIGHTS
+        ),
     )
 }
 
@@ -685,6 +754,8 @@ _SWR, _NOSWR = kernel_key("E_swr"), kernel_key("E_noswr")
 
 #: The matched-count control's name.
 MATCHED = "Q-lfp-only matched"
+#: The place models' names (the project lead's decisions of 2026-12-11).
+PLACE, PLACE_CONTENT = "Q-place", "Q-place-content"
 
 
 def _weighted(weight: str) -> tuple[str, str]:
@@ -750,10 +821,33 @@ _QUESTIONS = (
         "Does it depend on reward on this visit?",
         "Q-kinds",
     ),
+    # The place models (the project lead, 2026-12-11): each kind's plain
+    # kernel replaced by nine kernels on the event's shares on the nine arms,
+    # not centered (module docstring). Q-kinds is Q-place with the nine
+    # kernels of each kind equal.
+    (
+        PLACE,
+        tuple(kernel_key(s, w) for s in ("E_swr", "E_noswr") for w in SHARE_WEIGHTS),
+        "Does a unit respond differently depending on which arm the event represents?",
+        BASE,
+    ),
+    # Q-place with the centered weights of Q-content but trunk_oth: with the
+    # nine arm kernels in the model, trunk_cur + trunk_oth is the event's
+    # share on the three trunk arms, a sum of the arm weights, so a kernel on
+    # trunk_oth is not identified beside the trunk arms' kernels and the
+    # trunk_cur kernel.
+    (
+        PLACE_CONTENT,
+        tuple(k for w in mr.ARM_WEIGHTS if w != "trunk_oth" for k in _weighted(w)),
+        "Does the response depend on the arm the event represents beyond the "
+        "arm's relation to the animal?",
+        PLACE,
+    ),
 )
 
 #: The joint model: Q-kinds and the terms of Q-lfp-only, Q-content and
-#: Q-reward. The event's length is in no model of the series (the project
+#: Q-reward (not the place kernels of Q-place). The event's length is in no
+#: model of the series (the project
 #: lead, 2026-12-03, 16:40 PST "5. Take it out", 16:53 "Standalone length
 #: can go").
 _JOINT_OF = ("Q-lfp-only", "Q-content", "Q-reward")
