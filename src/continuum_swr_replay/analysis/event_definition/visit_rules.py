@@ -37,15 +37,17 @@ assembly of them:
    first poke-in and after the last poke-out. Its own switch.
 
 The rules make no decode gap: the decoder is not trained or run again. A
-masked interval leaves analyzed time; the visit table keeps every visit, so the
+masked interval labels the rows and the time it touches, and the analyses leave
+those out (``analysis_exclusions``); the visit table keeps every visit, so the
 reward history built from the visits does not change.
 
 Rule 1 is applied when the session cache is built
 (``event_tables.visit_end_rule``): each visit keeps both ends, and the setting
 ``session_cache.VISIT_END`` picks one. Rules 2 to 4, on the setting's visits, are stored as the
 run of analysis-only intervals
-(``detection.artifacts.analysis_only_run``), which analyzed time reads
-(``analyzed_time.excluded_intervals``) once it is pinned. The thresholds come from the studies on the branch
+(``detection.artifacts.analysis_only_run``), which ``analysis_exclusions`` reads
+once it is pinned; excluded time (``analyzed_time.excluded_intervals``) does not
+read it. The thresholds come from the studies on the branch
 ``visit-and-tracking-rules`` (``.claude/research/2026-12-04-*``); the numbers
 in the docstrings below are dated diagnostics of those studies.
 """

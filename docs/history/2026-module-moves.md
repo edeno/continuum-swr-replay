@@ -2639,7 +2639,7 @@ commands, records, files and messages are the same. Paths are under
 | Old | New |
 |---|---|
 | `scripts/decoding/run_decoding_bandit.py`: `organize_results`, `load_epoch_data`, `RUNNER` | `analysis/detection/decode_frame.py` |
-| `scripts/decoding/run_decoding_bandit.py`: `REMAKE_RECORD_DIR`, `REMAKE_RECORD_NAME`, `REMAKE_CHANGED_COLUMNS`, `REMAKE_DROPPED_COLUMNS`, `REMAKE_ADDED_COLUMNS`, `remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch` and their private helpers | `analysis/detection/frame_remake.py` |
+| `scripts/decoding/run_decoding_bandit.py`: `REMAKE_RECORD_DIR`, `REMAKE_RECORD_NAME`, `REMAKE_CHANGED_COLUMNS`, `REMAKE_DROPPED_COLUMNS`, `REMAKE_ADDED_COLUMNS`, `remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch` and their private helpers | `analysis/detection/frame_remake.py` (`check_recorded_epoch` is now part of `check_epoch_frame`) |
 | `tests/scripts/decoding/test_remake_frames.py` (all but the command line's tests, which stay) | `tests/analysis/detection/test_frame_remake.py` |
 
 

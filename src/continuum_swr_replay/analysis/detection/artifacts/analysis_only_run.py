@@ -5,9 +5,11 @@ For each analyzed epoch the run stores one table of intervals
 (``event_definition.analysis_exclusions``): where the rules of
 ``event_definition.visit_rules`` (on the present visits of the session cache)
 and of ``noise_rules`` fire, each with its ``reason`` and the statistic values
-that made it fire, clipped to the epoch's analyzed span. Analyzed time reads
-the pinned run (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``); the decodes, the
-decode masks and the detectors never do. The lead's decision of 2026-12-07.
+that made it fire, clipped to the epoch's analyzed span. The analyses' selections
+read the pinned run (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``) through
+``analysis_exclusions``; excluded time (``analyzed_time.excluded_intervals``),
+the decodes, the decode masks and the detectors never do. The lead's decision
+of 2026-12-07.
 
 What it holds, by reason:
 

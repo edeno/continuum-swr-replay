@@ -21,11 +21,6 @@ refuses a table whose labels disagree with the visits a time mask reads.
 carries ``event_id``) whose event is among those selected, so a table made over
 every event is read over the same events.
 :func:`events_in_stops` marks the events that start inside a set of stops.
-
-The older occupancy-state stop cohort (``select_stop_cohort``,
-``select_event_cohort``) and the retired ladders' complete-case selection
-(``freeze_common_cohort``) were here until 2026-12-05
-(``docs/history/2026-12-retired-model-families.md``).
 """
 
 from __future__ import annotations

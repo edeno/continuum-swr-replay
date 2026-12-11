@@ -4,8 +4,8 @@ the decode frame's head position, and the camera's lost stretches.
 Two readers share them: the session cache's builder, for rule 1 on a fetched
 session (``event_tables.visit_end_rule``), and the run of analysis-only
 intervals, for rules 2 to 4 on every analyzed epoch
-(``detection.artifacts.analysis_only_run``). They moved here from the run on
-2026-12-08, so that the table builders do not import the detection package.
+(``detection.artifacts.analysis_only_run``). They are here, not with the run, so
+that the table builders do not import the detection package.
 
 Every input is read, never written: the decode frame (the head position, as
 the decoders saved it), the session cache's visits and poke bouts (given by

@@ -10,7 +10,6 @@ per-animal shards a split build writes (:func:`read_disjoint_shards`), checks a
 full build's stops against its events (:func:`check_selected_event_sum`) and
 publishes a finished table set (:func:`publish_replay_tables`). The tables
 themselves are built by ``continuum_swr_replay.analysis.event_tables.prepare_data``.
-(The ContFrag table build that shared these was retired on 2026-12-05.)
 
 It sets no log format: each driver's ``main`` does.
 """

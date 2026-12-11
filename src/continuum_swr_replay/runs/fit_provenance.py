@@ -24,8 +24,9 @@ time, so a reader can see the window the two bracket.
 
 The hashed file is the file that was read: a table input is its ``.parquet``
 path (the readers refuse ``.pkl``); a ``.pkl`` input is a pickled fitted bundle
-(the mPFC series' fits, the retired model families'), hashed as it is. The rate
-and content series' fits are not pickles (``replay_models.series_io``).
+(the retired model families', the pinned draft runs of the series), hashed as it
+is. The series' fits are written without pickles (``replay_models.series_io``,
+``mpfc.io``).
 """
 
 from __future__ import annotations
