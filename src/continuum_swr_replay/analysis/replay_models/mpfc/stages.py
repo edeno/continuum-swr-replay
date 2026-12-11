@@ -30,6 +30,7 @@ import pandas as pd
 
 from continuum_swr_replay.runs import series_pieces as sp
 
+from .. import series_io as sio
 from .. import series_runner as rs
 from . import checks as chk
 from . import comparison as cmp
@@ -128,11 +129,12 @@ def read_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path
         sp.Piece("fit", piece.animal, model=piece.model, fit_by=piece.fit_by),
         path,
     )
-    fit = mio.load_day_fit(path, prepared_day(_cohort(run_dir, piece)))
+    prepared = prepared_day(_cohort(run_dir, piece))
+    fit = mio.load_day_fit(path, prepared)
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
     tables = mio.reading_tables(
-        fit, seed=plan.seed, peak_draws=plan.settings["peak_draws"]
+        fit, seed=plan.seed, peak_draws=plan.settings["peak_draws"], prepared=prepared
     )
     for name, table in tables.items():
         out = folder / f"{name}.parquet"
@@ -393,6 +395,7 @@ def heldout_full_fit_piece(
         else _full_fit(plan, run_dir, piece, parent_name, tag)
     )
     prepared = prepared_day(cohort)
+    sio.require_current_rules(prepared, cohort, plan.settings)
     clock = time.perf_counter()
     fit = mpfc_fit.fit_day(
         cmp.model_named(piece.model), prepared, parent=parent, **fit_settings(plan)
@@ -424,6 +427,8 @@ def heldout_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[P
     settings, models, tag = rs.heldout_settings(args, FAMILY)
     cohort = _cohort(run_dir, piece)
     stored = cohort_file(cohort)
+    # a run is held out only under its own rules (the shared stage's rule)
+    sio.require_current_rules(prepared_day(cohort), cohort, plan.settings)
     day = stored["day"]
     specs = [s for s in cmp.compared_models() if s.name in set(models)]
     # a fold's REML fit takes nothing from the full-day fit: only held

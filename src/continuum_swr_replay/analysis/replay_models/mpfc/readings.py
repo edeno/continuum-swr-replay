@@ -22,9 +22,9 @@ from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL, simultane
 from continuum_swr_replay.analysis.regression.terms import term_name
 
 from .. import series_form as sf
-from ..series_readings import settings_id
+from ..series_readings import DRAWN_END, settings_id
 from . import rows as mr
-from .design import DayDesign
+from .design import DayDesign, PreparedDay
 from .fit import DayFit
 from .models import (
     ARRIVAL_KEY,
@@ -114,6 +114,7 @@ def _curve_table(
     block_name: str | None = None,
     left_out: str = "",
     keys: Sequence[str] = (),
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """One row per cell and grid point of ``C @ beta`` with its pointwise
     and simultaneous bands (``bands.simultaneous_band``), or NaN and the
@@ -121,7 +122,29 @@ def _curve_table(
     curve is left out of the day's design, for the reason ``left_out``.
     ``keys``: the terms the curve reads (``(key,)`` when empty); a cell
     whose fit lacks one of them (:meth:`DayFit.why_term_no_value`) has NaN
-    and that reason."""
+    and that reason.
+
+    Given ``clock`` (a visit clock's column), ``grid`` is in seconds on that
+    clock and the simultaneous band is simultaneous over the points of the
+    clock's drawn range only (``series_form.in_drawn_range``, the rule of
+    ``series_readings.unit_curve_rows``): its critical value is
+    ``bands.simultaneous_band``'s over those points, and the band at every
+    point is the estimate plus or minus that critical value times ``se``.
+    The table then has ``series_readings.DRAWN_END``, the range's end.
+
+    Raises
+    ------
+    ValueError
+        If no point of ``grid`` lies in the clock's drawn range.
+    """
+    drawn_end = None if clock is None else sf.drawn_clock_end_s(clock)
+    inside = (
+        np.ones(np.size(grid), dtype=bool)
+        if drawn_end is None
+        else sf.in_drawn_range(grid, drawn_end)
+    )
+    if not inside.any():
+        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
     n, g = fit.cell_ids.size, grid.size
     estimate, se, low, high = (np.full((n, g), np.nan) for _ in range(4))
     critical = np.full(n, np.nan)
@@ -135,13 +158,14 @@ def _curve_table(
             why = fit.why_term_no_value(b, keys or (key,))
         else:
             band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
-            estimate[b], se[b], low[b], high[b] = (
-                band.estimate,
-                band.se,
-                band.low,
-                band.high,
-            )
             critical[b] = band.critical
+            if not inside.all():
+                critical[b] = simultaneous_band(
+                    C[inside], fit.beta[b], fit.covariance[b], seed=seed
+                ).critical
+            estimate[b], se[b] = band.estimate, band.se
+            low[b] = band.estimate - critical[b] * band.se
+            high[b] = band.estimate + critical[b] * band.se
             why = ""
         whys.append(why)
         cells.append(
@@ -166,6 +190,8 @@ def _curve_table(
     why = np.repeat(np.array(whys, dtype=object), g)
     why[(why == "") & ~np.isfinite(estimate.ravel())] = sf.no_value(sf.VALUE_NOT_FINITE)
     out["why_no_value"] = why
+    if drawn_end is not None:
+        out[DRAWN_END] = drawn_end
     return out
 
 
@@ -314,12 +340,58 @@ def _smooth_rows(design: DayDesign, name: str, x: np.ndarray) -> np.ndarray:
     return out
 
 
-def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
+#: The counts a clock curve's points carry: the day's rows in the point's
+#: cell, in each reward state (:func:`clock_row_counts`). They are the
+#: day's, the same for every unit, unlike the ``rows`` of a residual curve
+#: (``checks``), which are each unit's own.
+CLOCK_COUNT_COLUMNS: tuple[str, ...] = tuple(f"rows_{state}" for state in sf.STATES)
+
+
+def clock_row_counts(prepared: PreparedDay, clock: str) -> pd.DataFrame:
+    """The day's rows in each cell of a clock's grid, by the visit's state.
+
+    Parameters
+    ----------
+    prepared : PreparedDay
+        The day (its rows carry the clock's column and the state's columns).
+    clock : str
+        ``series_form.ARRIVAL`` or ``LEAVING``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per point of ``series_form.clock_cells(clock, settings)``:
+        ``point`` (s) and ``rows_<state>`` for each of ``series_form.STATES``,
+        the rows whose clock lies in the point's cell (the last cell also
+        holds the rows beyond the range, ``series_form.grid_cells``). The
+        columns are count columns of the shared curve tables
+        (``series_readings.COUNT_COLUMNS``): the readings over the days sum
+        them and read from them which days have data at or past a point.
+    """
+    points, edges = sf.clock_cells(clock, prepared.settings)
+    rows = prepared.rows
+    codes, _ = sf.grid_cells(rows[clock].to_numpy(dtype=float), edges, points, {})
+    states = sf.state_index(rows)
+    out = {"point": np.asarray(points, dtype=float)}
+    for s, column in enumerate(CLOCK_COUNT_COLUMNS):
+        out[column] = np.bincount(
+            codes[(states == s) & (codes >= 0)], minlength=points.size
+        ).astype(float)
+    return pd.DataFrame(out)
+
+
+def clock_curves(
+    fit: DayFit, *, seed: int = 0, prepared: PreparedDay | None = None
+) -> pd.DataFrame:
     """The base's curves over time per cell, with their bands: the arrival
     curve and the leaving curve (``point`` s on each clock's grid,
     ``series_form.clock_grid``; ``axis`` the clock), and the reward effect
     (``rew`` plus its curve) over time since arrival. A curve the model lacks
-    is not read; one left out of the day's design has NaN and its reason."""
+    is not read; one left out of the day's design has NaN and its reason.
+    Each curve is banded inside its clock's drawn range (:func:`_curve_table`
+    with ``clock``) and carries ``drawn_end_s``. Given ``prepared`` (the
+    fit's day), each point also carries the day's rows in its cell by state
+    (:func:`clock_row_counts`), the same for every cell of the day."""
     settings = fit.settings
     out = []
     pieces = {
@@ -341,20 +413,27 @@ def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                     C = None
         label = "reward_effect" if key == REWARD_EFFECT_KEY else name
         left = fit.design.left_out.get(name) or fit.design.left_out.get(sf.REWARD, "")
-        out.append(
-            _curve_table(
-                fit,
-                C,
-                grid,
-                "point",
-                label,
-                key,
-                seed,
-                {"axis": clock},
-                block_name=name,
-                left_out=left,
-            )
+        table = _curve_table(
+            fit,
+            C,
+            grid,
+            "point",
+            label,
+            key,
+            seed,
+            {"axis": clock},
+            block_name=name,
+            left_out=left,
+            clock=clock,
         )
+        if prepared is not None and len(table):
+            table = table.merge(
+                clock_row_counts(prepared, clock),
+                on="point",
+                how="left",
+                validate="many_to_one",
+            )
+        out.append(table)
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
 

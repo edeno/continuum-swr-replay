@@ -22,7 +22,9 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   uncertainty slope, which left the joint model on 2026-12-03) and the wells,
   over the animals of the animal fits and of the day fits;
 - :func:`curve_values`: each curve the figures draw, over the animals of the
-  animal fits, at the reading points :data:`CURVES` declares;
+  animal fits, at the reading points :data:`CURVES` declares (a curve on a
+  visit clock only inside the clock's drawn range,
+  ``series_form.in_drawn_range``);
 - :func:`observed_values`: the observed rates of Figure 4a (every visit
   together): the first second after arrival, the highest cell of the mean
   curve, the last drawn cell and each animal's drop before leaving
@@ -81,8 +83,10 @@ from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
     FIRST_SECOND,
+    in_drawn_range,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
+    DRAWN_END,
     as_ratio,
     count_effect_table,
     curve_contrast_units,
@@ -305,7 +309,8 @@ class Curve:
         other column the line is selected by (``term``, ``past_kind``).
     reading_points : tuple or None
         Where the curve is read: ``(word, grid value)`` pairs, or None for the
-        first, the middle and the last point of the stored grid.
+        first, the middle and the last point of the stored grid (of a curve
+        on a visit clock, of its points inside the clock's drawn range).
     reason : str
         Why these reading points.
     tags : Tags
@@ -321,6 +326,12 @@ class Curve:
     ratio : bool
         Whether the curve's values are given as ratios (``exp`` of the stored
         log values, ``series_readings.as_ratio``) rather than on the log scale.
+    clock : str or None
+        The visit clock the curve is on (``"arrival"`` or ``"leaving"``, a key
+        of ``series_form.DRAWN_CLOCK_ENDS_S``), or None for a curve on another
+        axis: a clock curve is read only at the points of its stored grid
+        inside the clock's drawn range (``series_form.in_drawn_range``), and
+        its stored band must be the one simultaneous over that range.
     """
 
     word: str
@@ -335,12 +346,25 @@ class Curve:
     unit: str = "log rate ratio"
     nearest: bool = False
     ratio: bool = False
+    clock: str | None = None
 
 
 _ENDS = (
     "the first, the middle and the last point of the stored grid: places to read "
     "the curve, not analysis windows"
 )
+
+
+def _drawn_ends(clock: str) -> str:
+    """The reason of a clock curve read at the ends of its drawn range."""
+    return (
+        "the first, the middle and the last point of the stored grid of the "
+        f"drawn range (0 to {DRAWN_CLOCK_ENDS_S[clock]:g} s, "
+        "series_form.DRAWN_CLOCK_ENDS_S; past it many recording days have no "
+        "visit): places to read the curve, not analysis windows"
+    )
+
+
 _RATE_LINES = {word: {"kind": TESTED[word]} for word in KIND_WORDS}
 ARRIVAL_TERM = "s(log_time_since_visit_start)"
 LEAVING_TERM = "s(log_time_until_visit_end)"
@@ -374,7 +398,8 @@ def _clock_curve(
         "point",
         {line: {"kind": kind, "term": _CLOCK_TERMS[clock]}},
         CLOCK_READING_S[clock],
-        f"the grid points nearest {times}: fixed settings, places to read the "
+        f"the grid points nearest {times} of the drawn range (0 to "
+        f"{DRAWN_CLOCK_ENDS_S[clock]:g} s): fixed settings, places to read the "
         "curve, not analysis windows",
         TAGS["rate_kind_clock"],
         f"{what}, by the time {_CLOCK_WORDS[clock]} (a centered curve: a ratio "
@@ -383,6 +408,7 @@ def _clock_curve(
         unit=unit,
         nearest=True,
         ratio=True,
+        clock=clock,
     )
 
 
@@ -393,11 +419,12 @@ CURVES: tuple[Curve, ...] = (
         "point",
         {k: {**v, "term": ARRIVAL_TERM} for k, v in _RATE_LINES.items()},
         None,
-        _ENDS,
+        _drawn_ends("arrival"),
         TAGS["rate_visit_time"],
         "the time course of a visit: the curve over the time since arrival "
         "(summing to zero over the unit's bins)",
         "s",
+        clock="arrival",
     ),
     Curve(
         "leaving",
@@ -405,12 +432,13 @@ CURVES: tuple[Curve, ...] = (
         "point",
         {k: {**v, "term": LEAVING_TERM} for k, v in _RATE_LINES.items()},
         None,
-        _ENDS,
+        _drawn_ends("leaving"),
         TAGS["rate_leaving"],
         "the rate before leaving: the curve over the time until the final poke-out "
         "(summing to zero over the unit's bins; the event rule's drop is not "
         "taken out)",
         "s",
+        clock="leaving",
     ),
     Curve(
         "reward_curve",
@@ -418,11 +446,12 @@ CURVES: tuple[Curve, ...] = (
         "time_since_arrival_s",
         _RATE_LINES,
         None,
-        _ENDS,
+        _drawn_ends("arrival"),
         TAGS["rate_reward_curve"],
         "the model's reward ratio (rewarded over unrewarded: rew plus the "
         "reward-effect curve) over the time since arrival",
         "s",
+        clock="arrival",
     ),
     Curve(
         "reward_history",
@@ -898,7 +927,11 @@ def coefficient_values(run: RateRun) -> list[Value]:
 
 
 def _reading_points(curve: Curve, grid: np.ndarray) -> list[tuple[str, float]]:
-    """The declared reading points of ``curve`` on its stored ``grid``."""
+    """The declared reading points of ``curve`` on its stored ``grid``; of a
+    curve on a visit clock, on the grid's points inside the clock's drawn
+    range (``series_form.in_drawn_range``)."""
+    if curve.clock is not None:
+        grid = grid[in_drawn_range(grid, DRAWN_CLOCK_ENDS_S[curve.clock])]
     if curve.reading_points is None:
         return [
             ("first", grid[0]),
@@ -918,6 +951,20 @@ def _reading_points(curve: Curve, grid: np.ndarray) -> list[tuple[str, float]]:
     return list(curve.reading_points)
 
 
+def _require_drawn_band(table: pd.DataFrame, name: str, clock: str) -> None:
+    """Refuse a clock curve table whose band is not the one simultaneous over
+    the clock's drawn range (its ``drawn_end_s``, ``series_readings``): a run
+    summarized before the rule of 2026-12-10 is an older design."""
+    end = DRAWN_CLOCK_ENDS_S[clock]
+    stored = table[DRAWN_END].unique() if DRAWN_END in table else []
+    if len(stored) != 1 or not np.isclose(float(stored[0]), end):
+        raise ValueError(
+            f"{name}: the clock curve's band is not simultaneous over the drawn "
+            f"range (0 to {end:g} s; {DRAWN_END} {list(stored)}): an older design, "
+            "summarize the run again"
+        )
+
+
 def curve_values(run: RateRun) -> list[Value]:
     """Each curve of :data:`CURVES`, from the model with every term fit per
     animal: at each declared reading point, the point itself and, for each line,
@@ -929,16 +976,19 @@ def curve_values(run: RateRun) -> list[Value]:
         name = f"{curve.table}__over_animals__animal"
         table = run.tables[name]
         table = table[(table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)]
-        grids = {}
+        grids, lines = {}, []
         for word, where in curve.lines.items():
             line = rows_where(table, **where)
             grids[word] = np.sort(line[curve.point].to_numpy(dtype=float))
+            lines.append(line)
         grid = next(iter(grids.values()))
         if len(grid) == 0 or any(not np.array_equal(g, grid) for g in grids.values()):
             raise ValueError(
                 f"The lines of the curve {curve.word!r} ({name}) are not on one "
                 "stored grid."
             )
+        if curve.clock is not None:
+            _require_drawn_band(pd.concat(lines), name, curve.clock)
         for point_word, point in _reading_points(curve, grid):
             values.append(
                 make(
@@ -1169,6 +1219,7 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
     for word, clock, point_word, against_word, tags in CLOCK_CONTRASTS:
         term = _CLOCK_TERMS[clock]
         grid = np.sort(units.loc[units["term"] == term, "point"].unique())
+        grid = grid[in_drawn_range(grid, DRAWN_CLOCK_ENDS_S[clock])]
         times = dict(CLOCK_READING_S[clock])
         point, against = nearest_points(grid, [times[point_word], times[against_word]])
         summary = summarize_curve_contrasts(
@@ -1179,7 +1230,8 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
         setting = (
             f"the clock curve {_CLOCK_WORDS[clock]} at {point:.3g} s (nearest "
             f"{times[point_word]:g} s) over the same curve at {against:.3g} s "
-            f"(nearest {times[against_word]:g} s): fixed settings"
+            f"(nearest {times[against_word]:g} s), of the drawn range (0 to "
+            f"{DRAWN_CLOCK_ENDS_S[clock]:g} s): fixed settings"
         )
         for kind_word, (tested, text) in _CONTRAST_KINDS.items():
             row = one_row(summary, "clock contrasts", tested=tested)

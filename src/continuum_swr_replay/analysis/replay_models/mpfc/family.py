@@ -63,6 +63,10 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    RULES,
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.regression.responses import device_limit
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
@@ -93,12 +97,10 @@ from .. import series_form as sf
 from .. import series_readings as srd
 from .. import series_runner as rs
 from ..series_io import (
-    VISIT_RULES,
-    check_visit_rules,
-    require_current_visit_rules,
+    check_rules_selection,
+    require_current_rules,
     settings_entry,
     settings_from_entry,
-    visit_rules_entry,
 )
 from ..series_runner import FAMILIES, SERIES_STAGES, Family, lazy, stage_scripts
 from . import comparison as cmp
@@ -253,7 +255,7 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str) -> Path:
 #: lead-in bins the own history reads, M22, since ``mpfc_cohort_2``). A cohort
 #: of another format, or of the store of pickles, is refused
 #: (:func:`cohort_file`): the cohort stage is run again.
-COHORT_FORMAT = "mpfc_cohort_6"
+COHORT_FORMAT = "mpfc_cohort_7"
 
 #: The tables of a day (``rows.DayRows``) a stored cohort holds, each
 #: ``<stem>.<name>.parquet`` (``dropped_windows`` only when recorded).
@@ -301,8 +303,8 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
         ``VisitRateSettings``, :func:`visit_settings`: stored as
         ``series_io.settings_entry`` writes it, every field) and the record
         (``cell_choice``, ``read``, ``counts``, ...), JSON. The header also
-        holds the visit rules of the code now (``series_io.visit_rules_entry``,
-        ``VISIT_RULES``).
+        holds the record of the rules the day is made under (``rules``,
+        ``analysis_rules.analysis_rules`` of these settings, read now).
 
     Returns
     -------
@@ -363,7 +365,7 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
     header = {
         "format": COHORT_FORMAT,
         "settings": settings_entry(stored["settings"]),
-        VISIT_RULES: visit_rules_entry(),
+        RULES: analysis_rules(stored["settings"]),
         "fields": {
             k: v for k, v in stored.items() if k not in ("format", "day", "settings")
         },
@@ -382,8 +384,9 @@ def cohort_file(path: Path) -> dict:
     """A stored cohort (:func:`save_cohort`), each part checked by its
     sha256: ``format``, ``day`` (``rows.DayRows``), ``settings`` (the
     ``VisitRateSettings`` the cohort was made with, every field as stored,
-    ``series_io.settings_from_entry``), ``visit_rules`` (the visit rules it
-    was made under, ``series_io.check_visit_rules``) and the record's fields
+    ``series_io.settings_from_entry``), ``rules`` (the record of the rules it
+    was made under, whose selection must agree with the settings,
+    ``series_io.check_rules_selection``) and the record's fields
     (``cell_choice``, ``read``, ``counts``, ...).
 
     Raises
@@ -391,18 +394,19 @@ def cohort_file(path: Path) -> dict:
     ValueError
         If the cohort is of the store of pickles or not of
         :data:`COHORT_FORMAT`, a part is missing or has changed since it was
-        written, or its header lacks the settings, a field of them or the
-        visit rules (written before they were stored).
+        written, its header lacks the settings, a field of them or the record
+        of the rules (written before they were stored), or that record's
+        selection disagrees with the settings.
     """
     path = Path(path)
     mio.refuse_pickle(path, "cohort")
     header = read_stored_header(path, COHORT_FORMAT, "mPFC cohort")
-    rules = check_visit_rules(header, path)
     if "settings" not in header:
         raise ValueError(
             f"{path}: the cohort stores no settings: written before they were "
             "stored; run the cohort stage again"
         )
+    check_rules_selection(header, path)
     settings = settings_from_entry(header["settings"])
     parts = header["parts"]
     tables = {
@@ -429,7 +433,7 @@ def cohort_file(path: Path) -> dict:
         "format": COHORT_FORMAT,
         "day": day,
         "settings": settings,
-        "visit_rules": rules,
+        RULES: header[RULES],
         **header["fields"],
     }
 
@@ -486,14 +490,14 @@ _PREPARED: dict = {}
 
 def prepared_day(path: Path) -> mpfc_design.PreparedDay:
     """The day of a stored cohort made ready (``design.prepare_day``) with
-    the cohort's stored settings and visit rules (never the code's defaults),
+    the cohort's stored settings and rules (never the code's defaults),
     kept for the next piece of the same day."""
     key = (str(path), Path(path).stat().st_mtime_ns)
     if key not in _PREPARED:
         _PREPARED.clear()
         stored = cohort_file(path)
         _PREPARED[key] = mpfc_design.prepare_day(
-            stored["day"], stored["settings"], stored["visit_rules"]
+            stored["day"], stored["settings"], stored["rules"]
         )
     return _PREPARED[key]
 
@@ -555,8 +559,10 @@ def _decode_frame_record(keys: Sequence[tuple]) -> dict:
 
 
 def source_record(keys: Sequence[tuple]) -> dict:
-    """The session cache's record of the epochs (``session_cache_record``) and
-    each epoch's decode frame file (:func:`_decode_frame_record`)."""
+    """The session cache's record of the epochs (``session_cache_record``), the
+    rules of the visits it gives (``analysis_rules``, as the rate and content
+    series' tables record them, ``visit_tables``) and each epoch's decode
+    frame file (:func:`_decode_frame_record`)."""
     from continuum_swr_replay import session_cache
 
     ids = [
@@ -564,6 +570,8 @@ def source_record(keys: Sequence[tuple]) -> dict:
     ]
     return {
         "session_cache": session_cache.session_cache_record(ids),
+        # a change refuses the run's cohort stage (series_runner.check_inputs)
+        "rules": analysis_rules(selects=False, visits_of=ids),
         "session_data_over_time": _decode_frame_record(keys),
     }
 
@@ -1153,6 +1161,7 @@ def make_plan(argv: Sequence[str]) -> Path:
             "likelihood": "poisson",
             **search_settings(args),
         },
+        rules=analysis_rules(settings),
         seed=args.seed
         if args.seed is not None
         else (args.response.seed if args.response.simulated else 0),
@@ -1311,9 +1320,8 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
         parent_path = fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
         sp.require_source(run_dir, source, parent_path)
     prepared = prepared_day(cohort)
-    # a run is not continued under other visit rules than its cohort's (the
-    # shared fit stage's rule)
-    require_current_visit_rules(prepared, cohort)
+    # a run is fitted only under its own rules (the shared fit stage's rule)
+    require_current_rules(prepared, cohort, plan.settings)
     if parent_path is not None:
         parent = mio.load_day_fit(parent_path, prepared)
     clock = time.perf_counter()

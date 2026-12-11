@@ -184,19 +184,10 @@ def _dicts_with_session_cache(tree: ast.AST):
         yield node.lineno, has_rules
 
 
-#: Files whose record of the session cache gains its rules in a later step.
-LATER = {
-    # removed with the mPFC call sites (step 6)
-    "src/continuum_swr_replay/analysis/replay_models/mpfc/family.py",
-}
-
-
 def test_every_record_of_the_session_cache_records_the_rules():
     missing = []
     for path in sorted([*SRC.rglob("*.py"), *(REPO / "scripts").rglob("*.py")]):
         name = str(path.relative_to(REPO))
-        if name in LATER:
-            continue
         for line, has_rules in _dicts_with_session_cache(ast.parse(path.read_text())):
             if not has_rules:
                 missing.append(f"{name}:{line}")

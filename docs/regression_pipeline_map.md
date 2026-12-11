@@ -1584,7 +1584,7 @@ Observed firing around the events, with nothing fitted: the model-free companion
 
 What is read from one fit of the mPFC series (a ``fit.DayFit``).
 
-`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_row_counts`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/rows.py`
 
@@ -1752,19 +1752,19 @@ The held-out comparison of a series' models: one harness for every family.
 
 The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.models``).
 
-`arrival_n_basis`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`arrival_n_basis`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_io.py`
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `StoredRows`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `count_effect_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`
+`FitOfASeries`, `count_effect_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 

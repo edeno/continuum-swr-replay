@@ -354,6 +354,27 @@ variability."), and no unit is left out for few data: a unit with few data stays
   day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
   largest. The days of an animal are fitted at the stiffness its animal fit chose.
 
+The clock curves (the arrival and the leaving curve, `clock_curves`, and the reward effect over the time since
+arrival, `reward_effect_curves`) are read and banded only inside the ranges the figures draw,
+`series_form.DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before leaving (the lead, 2026-12-10). One
+rule, `series_form.in_drawn_range`, serves both series: a unit's simultaneous band takes its critical value
+over the grid points inside the range (`series_readings.unit_curve_rows` with the curve's `clock`), the band
+over the animals likewise (`curve_over_animals`, for a table with `drawn_end_s`, the range's end, which every
+clock curve table carries), and the summary builder reads a clock curve only at its grid points inside the
+range (`reported/behavior/rate.py`: `Curve.clock`). Past the range the stored curve and its band (the same
+critical value on each point's SE or SD) are kept, and nothing reads or draws them. The reason, from a
+diagnostic of 2026-12-10 on the session cache (238 epochs, 43,791 visits, 42 recording days; in no summary
+file): every day has visits that reach 8 s after arrival (a median of 28 per day), but only 33 of the 42 days
+have a visit at 15 s, 24 at 20 s, 21 at 30 s and 10 at 60 s, so a reading past about 10 s averages days whose
+curve there is the model's extension, not data, and a critical value over the whole 0 to 60 s grid widens the
+band inside the drawn range for points no figure shows. Each point of a clock curve over the animals also
+carries the units with data at or past it (`n_days_reaching`, `n_animals_reaching`: a unit has data there
+when a count of the point's cell or a later one is positive; at the animal the days are read from the day
+fits' summary of the same curve, `series_readings.with_days_reaching`, since an animal fit's counts are
+summed over its days), so that a thin point can be shown. The curves on other axes (the lag after a past
+event, the visit number, the visits since a patch switch, the trials since a rule change, the reward history's
+visits back) keep their grids.
+
 The simple coefficients that are read (`rew`, `rew_at_event_times` (read with the cohort's rows; `rew`'s
 scales), `value`, `rew:value`, `uncert`, the levels after a change,
 and the well's levels with their SD, above) are read the same way: `unit_estimands(fit, estimand, scale=...)` gives each unit's value with its
@@ -1405,7 +1426,10 @@ pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the 
 checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
-those of the simultaneous band. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
+those of the simultaneous band. A curve on a visit clock declares its clock and is read only at its grid points
+inside the clock's drawn range (above, "The readings of every curve and coefficient"): its first, middle and
+last point are those of the drawn range, and a time is read at the nearest grid point inside it; a run
+summarized before 2026-12-10 (no `drawn_end_s`) is refused as an older design. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate.comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
 `SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4d and Figure 6e
 (Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE4_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`). Two numbers the text will need are
