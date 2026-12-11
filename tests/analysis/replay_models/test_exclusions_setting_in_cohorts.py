@@ -1,8 +1,9 @@
-"""A run's setting of the active analysis exclusions reaches every cohort its
-rows are made from: the visit covariates the content series reads
-(``visit_tables.Tables.visits``) and a simulated response's events
-(``rate.simulation.simulated_cohort``), with a run of analysis-only intervals
-pinned."""
+"""A run of analysis-only intervals pinned, one of which covers a whole visit:
+the run's setting of the active analysis exclusions reaches the bins and a
+simulated response's events (``rate.simulation.simulated_cohort``), and the
+visit covariates the content series joins to its events
+(``visit_tables.Tables.visits``) hold every visit, so that the covered visit's
+events are joined before they leave."""
 
 from __future__ import annotations
 
@@ -22,6 +23,8 @@ from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     QVALS_COVARIATES,
     QVALS_TRIAL,
+    VISIT_COLUMNS,
+    visit_covariates,
 )
 from continuum_swr_replay.analysis.replay_models.visit_tables import Tables
 from tests.support._event_history_simulation import simulate_session
@@ -74,7 +77,7 @@ def _rate_rows(s, events, kind, exclusions):
     ).rows
 
 
-def test_the_visit_covariates_are_of_the_visits_of_the_runs_rows(pinned):
+def test_the_visit_covariates_hold_the_visit_an_exclusion_covers(pinned):
     s, events, covered = pinned
     tables = Tables(
         stops={KEY: s.stop_table},
@@ -85,11 +88,18 @@ def test_the_visit_covariates_are_of_the_visits_of_the_runs_rows(pinned):
         experiences_of=lambda key: s.port_experiences,
         inputs={},
     )
-    for exclusions, has_it in ((None, False), ((), True)):
-        rows = _rate_rows(s, events, "SWR", exclusions)
-        assert (covered in _visits(rows)) is has_it
-        assert _visits(tables.visits(KEY, exclusions)) == _visits(rows)
-    assert _visits(tables.visits(KEY)) == _visits(tables.visits(KEY, None))
+    visits = tables.visits(KEY)
+    cut, whole = (_rate_rows(s, events, "SWR", ex) for ex in (None, ()))
+    assert _visits(cut) == _visits(whole) - {covered}
+    assert _visits(visits) == _visits(whole)
+    # and a visit that keeps its bins has the covariates those bins give it
+    of_cut = visit_covariates(cut, s.port_experiences, tables.qvals)
+    kept = visits[visits["well_visit_id"].astype(int) != covered]
+    pd.testing.assert_frame_equal(
+        kept[list(VISIT_COLUMNS)].reset_index(drop=True),
+        of_cut[list(VISIT_COLUMNS)].reset_index(drop=True),
+        check_dtype=False,
+    )
 
 
 def test_a_simulated_cohort_is_made_with_the_runs_exclusions(pinned):

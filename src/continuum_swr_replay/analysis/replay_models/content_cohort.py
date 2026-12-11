@@ -648,9 +648,11 @@ def content_rows(
     port_experiences : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's port experiences (the rate series reads the same).
     visits : pd.DataFrame
-        The rate series' visit covariates of the sessions
-        (``visit_covariates.visit_covariates`` of each session's bins,
-        concatenated): one row per analyzed visit.
+        The sessions' visit covariates
+        (``visit_cohort.session_visit_covariates``, concatenated): one row per
+        visit with a bin outside excluded time, also a visit an analysis
+        exclusion covers (its events are joined here and leave afterwards,
+        :func:`leave_out_not_at_risk`).
     reference_log_duration : float
         ``L0`` (:func:`reference_log_duration`), of the whole cohort's table
         when the rows given are part of it (one animal's of a run).

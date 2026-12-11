@@ -128,31 +128,15 @@ class Tables:
             self.excluded.get(key, none_excluded),
         )
 
-    def visits(
-        self, key: tuple, active_exclusions: Sequence[str] | None = None
-    ) -> pd.DataFrame:
-        """A session's visit covariates: those of its in-visit bins with no
-        event counted (every analyzed visit, whatever the kind), with no cap
-        on the time since arrival (the cap leaves out rows, not visits: a
-        visit's place among the session's visits stays) and with the run's
-        analysis exclusions (``active_exclusions``, as ``visit_cohort.cohort_rows``
-        takes them; None the default set). The content series' rows and
-        Figure S5a read them."""
-        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-            visit_covariates,
-        )
-
+    def visits(self, key: tuple) -> pd.DataFrame:
+        """A session's visit covariates, joined to its events: every visit
+        outside excluded time, also one that an analysis exclusion covers
+        (``visit_cohort.session_visit_covariates``). The content series' rows
+        and Figure S5a read them."""
         stops, events, experiences, excluded = self.session(key)
-        bins = vc.cohort_rows(
-            stops,
-            events.iloc[:0],
-            experiences,
-            kind="SWR",
-            excluded_intervals=excluded,
-            visit_time_cap_s=None,
-            active_exclusions=active_exclusions,
-        ).rows
-        return visit_covariates(bins, experiences, self.qvals)
+        return vc.session_visit_covariates(
+            stops, events, experiences, self.qvals, excluded_intervals=excluded
+        )
 
 
 def cached_experiences(
@@ -255,8 +239,8 @@ class ContentTables:
     experiences_of : callable
         Session key -> its port experiences (the session cache).
     visits_of : callable
-        (session key, active analysis exclusions) -> the rate series' visit
-        covariates of the session (:meth:`Tables.visits`).
+        Session key -> the visit covariates of the session
+        (:meth:`Tables.visits`).
     not_at_risk_of : callable
         (session key, kind, cap, active analysis exclusions) -> the event
         starts of the kind that the rate design does not count with the cap

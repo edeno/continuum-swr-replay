@@ -47,7 +47,7 @@ def gappy(monkeypatch, tmp_path_factory):
     tables = vt.ContentTables(
         event_arms=event_arms,
         experiences_of=lambda key: experiences[key],
-        visits_of=lambda key, exclusions=None: by_session[key],
+        visits_of=lambda key: by_session[key],
         not_at_risk_of=lambda key, kind, cap, exclusions=None: none,
         inputs={},
     )

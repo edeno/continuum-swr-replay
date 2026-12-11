@@ -738,9 +738,6 @@ def real_day_rows(
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
     from continuum_swr_replay.analysis.replay_models import visit_tables as vt
-    from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-        visit_covariates,
-    )
     from continuum_swr_replay.data_loaders.spikes import get_pfc_units
     from continuum_swr_replay.decoding.files import decode_paths
 
@@ -783,7 +780,11 @@ def real_day_rows(
             visit_time_cap_s=None,
             active_exclusions=settings.analysis_exclusions,
         ).rows
-        visits = visit_covariates(bins, experiences, qvals)
+        # every visit, also one an exclusion covers: its events are joined to it
+        # before they are left out (epoch_nonlocal_rows)
+        visits = vc.session_visit_covariates(
+            stops, events, experiences, qvals, excluded_intervals=excluded
+        )
         cohort = cc.content_rows(
             of(tables["event_arm_table"], key),
             {key: experiences},
