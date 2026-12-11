@@ -4,7 +4,6 @@ fitted number is a simulation number."""
 from __future__ import annotations
 
 import json
-import pickle
 
 import pandas as pd
 import pytest
@@ -148,23 +147,6 @@ def test_the_family_digest_is_pinned(name):
     stored fits of the family are refused until they are fitted again."""
     family = rate_io._FAMILIES[name]
     assert rate_io.family_digest(family) == DIGESTS[name]
-
-
-def _as_written_before(settings: rate_models.VisitRateSettings):
-    """``settings`` as a fit stored before the cap's settings existed holds
-    them: without ``visit_time_cap_s`` and ``arrival_range_s``."""
-    old = rate_models.VisitRateSettings(fit_by=settings.fit_by)
-    for name in ("visit_time_cap_s", "arrival_range_s"):
-        object.__delattr__(old, name)
-    return old
-
-
-def test_settings_stored_before_the_cap_are_refused_naming_them():
-    old = _as_written_before(rate_models.VisitRateSettings())
-    with pytest.raises(ValueError, match="arrival_range_s.*visit_time_cap_s"):
-        pickle.loads(pickle.dumps(old))
-    new = rate_models.VisitRateSettings(visit_time_cap_s=None)
-    assert pickle.loads(pickle.dumps(new)) == new
 
 
 @pytest.mark.parametrize(

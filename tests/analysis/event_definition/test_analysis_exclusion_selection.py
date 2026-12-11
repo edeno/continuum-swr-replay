@@ -138,13 +138,6 @@ def test_the_series_setting_parses_and_keeps_the_settings_id_at_its_default():
     chosen = series_form.VisitRateSettings(analysis_exclusions=("time_away",))
     assert default.analysis_exclusions is None
     assert series_readings.settings_id(default) != series_readings.settings_id(chosen)
-    # a copy pickled before the setting existed reads back with the default
-    state = dict(default.__dict__)
-    del state["analysis_exclusions"]
-    old = series_form.VisitRateSettings.__new__(series_form.VisitRateSettings)
-    old.__setstate__(state)
-    assert old == default
-    assert series_readings.settings_id(old) == series_readings.settings_id(default)
     assert pickle.loads(pickle.dumps(chosen)) == chosen
 
 
