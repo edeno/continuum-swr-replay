@@ -8,7 +8,7 @@ and its held-out stage's ``summary/`` (``assess_rate_series.py
 heldout_summary``). Those were computed at the run's stages by the tested
 functions of ``analysis.replay_models.rate`` (``rate.summaries``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
-``summarize_plain_rates``; ``rate.comparison``: ``gain_summary``). This
+``summarize_plain_rates``, ``summarize_rate_ratio``; ``rate.comparison``: ``gain_summary``). This
 module selects rows and counts its inputs; what it reads that no stored table
 holds whole is computed at the build by the functions of ``analysis``: the
 observed rates' windows and ratios (``plain_rates``), the highest point of a
@@ -77,6 +77,7 @@ from continuum_swr_replay.analysis.replay_models.rate.models import (
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
+    summarize_rate_ratio,
     visits_at_risk_shares,
     window_rates,
 )
@@ -679,6 +680,7 @@ def table_names() -> list[str]:
     are read when stored)."""
     names = [
         "units",
+        "plain_rates",
         *OBSERVED_TABLES,
         *CLOCK_UNIT_TABLES,
         "plain_rates__over_animals__animal",
@@ -762,7 +764,8 @@ def cohort_values(run: RateRun) -> list[Value]:
     """The cohort of the fits (animals, sessions, recording days, visits, at-risk
     seconds, events of each kind), the sessions the plan leaves out, the fits'
     health (fit pieces planned and done, unit fits made and converged, the
-    summary rows read with a unit without a value) and the plain rates."""
+    summary rows read with a unit without a value), the plain rates and the
+    ratio of the two kinds' plain rates within each animal."""
     make = value_factory(cohort_values, run.source, TAGS["rate_cohort"])
     sessions = run.tables["plain_rates__over_animals__session"]
     rows = {k: one_row(sessions, "plain_rates", kind=TESTED[k]) for k in _RATE_LINES}
@@ -871,6 +874,18 @@ def cohort_values(run: RateRun) -> list[Value]:
             "events per s",
             TAGS["rate_cohort"],
         )
+    values += summary_values(
+        make,
+        "rate_ratio_plain_no_swr_over_swr",
+        pd.Series(summarize_rate_ratio(run.tables["plain_rates"])),
+        "the plain rate of No SWR events over that of SWR events within each "
+        "animal (each animal's log ratio, then the mean over the animals, "
+        "exponentiated; nothing adjusted)",
+        "the t interval over the animals",
+        "rate ratio",
+        TAGS["rate_cohort"],
+        ratio=True,
+    )
     return values
 
 

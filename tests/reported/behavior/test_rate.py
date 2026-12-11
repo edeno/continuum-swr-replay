@@ -170,6 +170,24 @@ def tables() -> dict[str, pd.DataFrame]:
                 **{k: [v] * 3 for k, v in WHOLE.items()},
             }
         ),
+        "plain_rates": pd.DataFrame(
+            [
+                {
+                    "animal": animal,
+                    "fit_by": "animal",
+                    "kind": kind,
+                    "at_risk_s": 100.0,
+                    "rate": rate,
+                    **WHOLE,
+                }
+                for animal, kind, rate in (
+                    ("ana", "SWR", 0.2),
+                    ("ana", "No SWR", 0.8),
+                    ("bob", "SWR", 0.3),
+                    ("bob", "No SWR", 0.3),
+                )
+            ]
+        ),
         "plain_rates__over_animals__session": pd.DataFrame(
             [
                 {
@@ -353,6 +371,9 @@ def test_the_cohort_and_the_fits_health_are_counted_from_the_run(tmp_path):
     # a fit with a cause of no fit, or not converged, is not counted converged
     assert (got["rate_unit_fits"], got["rate_unit_fits_converged"]) == (3, 1)
     assert (got["rate_plain_swr"], got["rate_plain_no_swr"]) == (0.25, 0.34)
+    # the geometric mean of the animals' own ratios, 4 and 1
+    assert got["rate_ratio_plain_no_swr_over_swr"] == pytest.approx(2.0)
+    assert got["rate_ratio_plain_no_swr_over_swr_animals"] == 2
 
 
 def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_path):

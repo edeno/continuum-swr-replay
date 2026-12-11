@@ -448,8 +448,10 @@ session alike. Over the
 animals, `summarize_plain_rates` gives the mean of the animals' rates with the t interval over the animals
 (`units.summarize_units` at the animal; at a day, the animal-balanced mean of the days' rates). A unit with no
 at-risk second has no rate and is counted (`n_units_without_value`, `n_without_value_no_at_risk_time`); a
-kind with no unit has a row with every entry and no value. The real rates are
-not computed yet.
+kind with no unit has a row with every entry and no value.
+`summarize_rate_ratio` compares the two kinds within each animal: the animal's No SWR rate over its SWR
+rate, which share their at-risk seconds, summarized over the animals on the log scale
+(`rate_ratio_plain_no_swr_over_swr` of the behavior summary; the lead, 2026-12-11).
 
 The observed rates over a visit (`plain_rates.observed_rates`, stored by the `rates` stage): each animal's
 events of a kind over its at-risk seconds in each cell of a visit clock, nothing adjusted, for rewarded visits
