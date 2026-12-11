@@ -34,7 +34,7 @@ def test_rows_are_clipped_to_the_analyzed_span():
             (90.0, 99.0, "camera_gap"),  # before the span
             (95.0, 100.0, "camera_gap"),  # only touches it
             (95.0, 105.0, "camera_gap"),  # crosses its start
-            (150.0, 160.0, "excursion"),
+            (150.0, 160.0, "time_away"),
             (195.0, 230.0, "after_last_poke_out"),
         ]
     )
@@ -155,13 +155,13 @@ def test_the_visit_rules_on_the_present_visits():
         zip(out["reason"], zip(out["start_s"], out["end_s"], strict=True), strict=True)
     )
     assert set(by_reason) == {
-        "excursion",
+        "time_away",
         "lost_tracking_at_first_poke",
         "camera_gap",
         "before_first_poke_in",
         "after_last_poke_out",
     }
-    assert by_reason["excursion"] == pytest.approx((125.0, 130.0))
+    assert by_reason["time_away"] == pytest.approx((125.0, 130.0))
     assert by_reason["lost_tracking_at_first_poke"] == (139.5, 140.5)
     assert by_reason["before_first_poke_in"] == (100.0, 120.0)
     assert by_reason["after_last_poke_out"] == pytest.approx((150.0, time[-1]))
@@ -176,7 +176,7 @@ def test_the_noise_window_grid_starts_at_the_origin_and_holds_whole_windows():
 
 def test_noise_blocks_become_intervals_with_their_evidence():
     blocks = pd.DataFrame(
-        [("N2", 15.0, 18.0, 14.0, 19.0, 3, 40.0, "17,64", "1,2,3")],
+        [(15.0, 18.0, 14.0, 19.0, 3, 40.0, "17,64", "1,2,3")],
         columns=noise_rules.NOISE_BLOCK_COLUMNS,
     )
     out = run.noise_rows(blocks)
@@ -185,12 +185,6 @@ def test_noise_blocks_become_intervals_with_their_evidence():
     np.testing.assert_allclose(out[["start_s", "end_s"]], [[14, 19]])
     assert out["tetrodes"].tolist() == ["1,2,3"]
     assert out["statistic_max"].tolist() == [40.0]
-
-
-def test_the_stored_reasons_are_the_analysis_exclusions_names():
-    rows = pd.DataFrame({"start_s": [110.0], "end_s": [120.0], "reason": ["excursion"]})
-    table = run.epoch_table([rows], SPAN)
-    assert table["reason"].tolist() == ["time_away"]
 
 
 def test_a_days_n2_finds_the_same_size_burst():
@@ -233,7 +227,7 @@ def test_a_day_writes_each_epochs_table_and_record(tmp_path, monkeypatch):
     noise = run.DayNoise(
         blocks={
             "02_r1": pd.DataFrame(
-                [("N2", 150.0, 160.0, 149.0, 161.0, 10, 30.0, "17", "1,2,3")],
+                [(150.0, 160.0, 149.0, 161.0, 10, 30.0, "17", "1,2,3")],
                 columns=noise_rules.NOISE_BLOCK_COLUMNS,
             ),
             "04_r2": pd.DataFrame(columns=noise_rules.NOISE_BLOCK_COLUMNS),
@@ -255,7 +249,9 @@ def test_a_day_writes_each_epochs_table_and_record(tmp_path, monkeypatch):
     output.mkdir()
     header = run.run_header("trial1", "tests", {"commit": "x"})
 
-    statuses = run.run_day("x20200101_.nwb", ["02_r1", "04_r2"], {}, output, header)
+    statuses = run.run_day(
+        "x20200101_.nwb", {"02_r1": None, "04_r2": None}, output, header
+    )
     manifest = run.gather_manifest(output, run.INTERVALS_NAME, header)
 
     assert statuses == {"x20200101_02_r1_HPC": "ok", "x20200101_04_r2_HPC": "failed"}
@@ -284,7 +280,7 @@ def test_each_day_runs_its_analyzed_epochs():
         ),
     )
     jobs = run.day_jobs(register, ["a20200101_02_r1_HPC"])
-    assert jobs == [("a20200101_.nwb", ["02_r1"], {"02_r1": None})]
+    assert jobs == [("a20200101_.nwb", {"02_r1": None})]
 
 
 def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes():
@@ -317,6 +313,6 @@ def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes():
         assert visits["departure_time"].tolist() == [
             121.0 if end == sc.VISIT_END_LAST_NOSE_POKE else 141.0
         ]
-    assert "excursion" not in set(reasons[sc.VISIT_END_LAST_NOSE_POKE]["reason"])
-    assert "excursion" in set(reasons[sc.VISIT_END_FINAL_BEAM_BREAK]["reason"])
+    assert "time_away" not in set(reasons[sc.VISIT_END_LAST_NOSE_POKE]["reason"])
+    assert "time_away" in set(reasons[sc.VISIT_END_FINAL_BEAM_BREAK]["reason"])
     assert run.run_header("r", "tests", {})["rules"]["visit_end"] == sc.VISIT_END

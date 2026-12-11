@@ -123,7 +123,6 @@ def noise_rule_constants() -> dict[str, float | int | tuple[float, float]]:
 
 
 NOISE_BLOCK_COLUMNS = [
-    "rule",
     "block_start",
     "block_end",
     "start_time",
@@ -133,9 +132,8 @@ NOISE_BLOCK_COLUMNS = [
     "references",
     "tetrodes",
 ]
-"""A noise-rule block table, one row per block, in time order:
+"""A block table of rule N2, one row per block, in time order:
 
-- ``rule``: ``"N2"``;
 - ``block_start``, ``block_end`` (s): the block's first window's start and its
   last window's end;
 - ``start_time``, ``end_time`` (s): the mask, the block widened by
@@ -150,7 +148,6 @@ NOISE_BLOCK_COLUMNS = [
 """
 
 _BLOCK_DTYPES = {
-    "rule": object,
     "block_start": np.float64,
     "block_end": np.float64,
     "start_time": np.float64,
@@ -205,8 +202,7 @@ def same_size_mark_blocks(
     Returns
     -------
     pd.DataFrame
-        :data:`NOISE_BLOCK_COLUMNS`, rule ``"N2"``, in time order; no rows when
-        none fires.
+        :data:`NOISE_BLOCK_COLUMNS`, in time order; no rows when none fires.
 
     Raises
     ------
@@ -243,7 +239,6 @@ def same_size_mark_blocks(
         block_end = start[stop - 1] + NOISE_WINDOW_S
         rows.append(
             {
-                "rule": "N2",
                 "block_start": block_start,
                 "block_end": block_end,
                 "start_time": block_start - NOISE_WIDENING_S,

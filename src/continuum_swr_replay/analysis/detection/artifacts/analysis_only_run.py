@@ -94,19 +94,12 @@ from continuum_swr_replay.runs.threads import pool_context
 
 __all__ = [
     "clip_to_span",
-    "REASON_OF_RULE",
     "day_noise_intervals",
     "epoch_table",
     "noise_rows",
     "noise_window_edges",
     "visit_rule_intervals",
 ]
-
-REASON_OF_RULE = {"excursion": "time_away"}
-"""The stored reason of a visit rule whose own name differs: ``visit_rules``'
-``excursion`` is ``time_away`` (the noise rule's rows are written as
-``noise_n2`` by :func:`noise_rows`)."""
-
 
 # ---------------------------------------------------------------- pure parts
 
@@ -243,12 +236,9 @@ def noise_rows(blocks: pd.DataFrame) -> pd.DataFrame:
 def epoch_table(
     parts: Iterable[pd.DataFrame], span: tuple[float, float]
 ) -> pd.DataFrame:
-    """One epoch's intervals table: the rules' rows (their reasons as stored,
-    :data:`REASON_OF_RULE`), clipped to the analyzed span, in time order."""
-    frames = [
-        make_intervals(part.assign(reason=part["reason"].replace(REASON_OF_RULE)))
-        for part in parts
-    ]
+    """One epoch's intervals table: the rules' rows, clipped to the analyzed
+    span, in time order."""
+    frames = [make_intervals(part) for part in parts]
     table = pd.concat(frames, ignore_index=True) if frames else make_intervals({})
     return (
         clip_to_span(table, span)
@@ -361,12 +351,12 @@ def epoch_tracking_and_visits(
 
 def run_day(
     nwb_file_name: str,
-    analyzed: Sequence[str],
     day_epochs: Mapping[str, tuple[float, float] | None],
     output_dir: Path,
     header: Mapping[str, Any],
 ) -> dict[str, str]:
-    """Every analyzed epoch of one day: its table and its record, written.
+    """Every epoch of ``day_epochs`` (as :func:`day_noise_intervals` takes
+    them): its table and its record, written.
 
     An epoch that fails is recorded with its error and writes no table; a
     failure of the day's noise rules fails each of its epochs.
@@ -378,13 +368,11 @@ def run_day(
     """
     statuses = {}
     try:
-        noise: DayNoise | None = day_noise_intervals(
-            nwb_file_name, {name: day_epochs.get(name) for name in analyzed}
-        )
+        noise: DayNoise | None = day_noise_intervals(nwb_file_name, day_epochs)
         noise_error = None
     except Exception as error:  # recorded per epoch
         noise, noise_error = None, error
-    for epoch_name in analyzed:
+    for epoch_name in day_epochs:
         epoch_id = format_epoch_identifier(nwb_file_name, epoch_name, "HPC")
         path = intervals_path(output_dir, epoch_id)
         started = clock.perf_counter()
@@ -430,8 +418,8 @@ def run_day(
 
 
 def _run_day_job(job: tuple, output_dir: Path, header: Mapping[str, Any]) -> dict:
-    nwb_file_name, analyzed, day_epochs = job
-    return run_day(nwb_file_name, analyzed, day_epochs, output_dir, header)
+    nwb_file_name, day_epochs = job
+    return run_day(nwb_file_name, day_epochs, output_dir, header)
 
 
 def run_header(
@@ -464,9 +452,9 @@ def run_header(
 
 def day_jobs(
     register: pd.DataFrame, epoch_ids: Iterable[str]
-) -> list[tuple[str, list[str], dict[str, tuple[float, float] | None]]]:
-    """One job per NWB file: its analyzed epochs to run, with the artifact run's
-    span of each.
+) -> list[tuple[str, dict[str, tuple[float, float] | None]]]:
+    """One job per NWB file: its analyzed epochs to run, each with the artifact
+    run's span (None: the run holds none).
 
     Parameters
     ----------
@@ -497,7 +485,7 @@ def day_jobs(
             name: (tuple(spans[ids[name]]) if spans.get(ids[name]) else None)
             for name in run
         }
-        jobs.append((str(nwb_file_name), run, day))
+        jobs.append((str(nwb_file_name), day))
     return jobs
 
 

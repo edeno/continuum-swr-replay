@@ -702,7 +702,7 @@ def excursion_intervals(
     -------
     pd.DataFrame
         One row per excursion, the masked-interval columns (``reason``
-        ``"excursion"``, ``visit``, ``max_distance_cm``, ``far_duration_s``:
+        ``"time_away"``, ``visit``, ``max_distance_cm``, ``far_duration_s``:
         the longest far stretch).
     """
     time = np.asarray(time, dtype=float)
@@ -742,7 +742,7 @@ def excursion_intervals(
                     "end_s": float(t[o1])
                     if o1 < len(t)
                     else float(visit.departure_time),
-                    "reason": "excursion",
+                    "reason": "time_away",
                     "visit": k,
                     "max_distance_cm": float(distance[o0:o1].max()),
                     "far_duration_s": float(

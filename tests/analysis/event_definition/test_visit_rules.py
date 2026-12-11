@@ -186,7 +186,7 @@ def test_excursion_with_a_return_is_masked():
     assert len(out) == 1
     row = out.iloc[0]
     assert (row.start_s, row.end_s, row.reason, row.visit) == pytest.approx(
-        (12.0, 17.0, "excursion", 0)
+        (12.0, 17.0, "time_away", 0)
     )
     assert row.max_distance_cm == 60.0
     assert row.far_duration_s == pytest.approx(3.0)

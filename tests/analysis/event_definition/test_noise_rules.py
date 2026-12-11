@@ -130,7 +130,6 @@ class TestSameSizeRule:
         blocks = _n2(20, [0, 1, 2, 12, 13])
         assert len(blocks) == 1
         row = blocks.iloc[0]
-        assert row["rule"] == "N2"
         assert (row["block_start"], row["block_end"]) == (T0 + 10, T0 + 16)
         assert (row["start_time"], row["end_time"]) == (T0 + 9, T0 + 17)
         assert row["statistic_max"] == 20.0
