@@ -49,9 +49,10 @@ LABELED = (90.6, 90.7)
 INTERVAL = (90.68, 90.72, "lost_tracking_moved")
 
 
-def _day(tmp_path, monkeypatch, interval=INTERVAL) -> mr.DayRows:
+def _day(tmp_path, monkeypatch, *intervals) -> mr.DayRows:
     use_analysis_only_run(
-        monkeypatch, write_analysis_only_run(tmp_path, {EPOCH: [interval]})
+        monkeypatch,
+        write_analysis_only_run(tmp_path, {EPOCH: [*(intervals or (INTERVAL,))]}),
     )
     s = session_tables(
         KEY,
@@ -179,6 +180,18 @@ def test_an_event_while_the_animal_is_away_is_a_dropped_window(tmp_path, monkeyp
     for name, events in day.events.items():
         assert not np.isclose(events["event_start_s"], LABELED[0]).any(), name
     assert _reasons(day.dropped_windows, LABELED) == [vc.AWAY_FROM_WELL]
+    # and the SWR E_lfp leaves out for the same excursion
+    assert _reasons(day.dropped_windows, (90.62, 90.69)) == [vc.AWAY_FROM_WELL]
+
+
+def test_an_swr_away_from_the_well_with_another_reason_is_in_the_exclusion(
+    tmp_path, monkeypatch
+):
+    """The SWR and the non-local event touch an excursion and lost tracking:
+    neither is left out only for the excursion."""
+    day = _day(tmp_path, monkeypatch, (*INTERVAL[:2], "time_away"), INTERVAL)
+    for span in (LABELED, (90.62, 90.69)):
+        assert _reasons(day.dropped_windows, span) == [vc.IN_ANALYSIS_EXCLUSION]
 
 
 def test_the_rows_in_their_reach_are_counted_with_their_reason(day):

@@ -121,6 +121,7 @@ from continuum_swr_replay.analysis.constants import (
     VISIT_TIME_CAP_S,
 )
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    KEPT_IN_HISTORY_REASONS,
     NO_EXCLUSIONS,
     ActiveExclusions,
 )
@@ -964,8 +965,8 @@ def lfp_event_sets(
     left_out : pd.DataFrame
         The SWRs that start inside a visit and are not in ``E_lfp`` for an
         active exclusion or the cap, as dropped windows (``start_time``,
-        ``end_time``, ``reason``: :data:`LEFT_OUT_AS_DROPPED`; the lead's
-        decision of 2026-12-08), in start order.
+        ``end_time``, ``reason``: :data:`LEFT_OUT_AS_DROPPED`, by the non-local
+        events' rule; the lead's decision of 2026-12-08), in start order.
     counts : dict
         ``n_swr``, ``n_swr_start_outside_visit``,
         ``n_swr_overlaps_analysis_exclusion`` (starts inside a visit, its
@@ -1025,12 +1026,23 @@ def lfp_event_sets(
         **only_counts,
     }
     excluded = (in_any_visit >= 0) & ~not_excluded
+    # left out only because the animal was away from the well: no other active
+    # reason's interval (the non-local events' rule, analysis_exclusions.history_only)
+    others = ActiveExclusions(
+        exclusions.intervals,
+        tuple(r for r in exclusions.active if r not in KEPT_IN_HISTORY_REASONS),
+    )
+    away = excluded & ~others.window_mask(starts, ends)
     capped = not_excluded & ~keep
     left_out = pd.DataFrame(
         {
             "start_time": starts,
             "end_time": ends,
-            "reason": np.where(excluded, IN_ANALYSIS_EXCLUSION, AFTER_VISIT_TIME_CAP),
+            "reason": np.select(
+                [away, excluded],
+                [AWAY_FROM_WELL, IN_ANALYSIS_EXCLUSION],
+                AFTER_VISIT_TIME_CAP,
+            ),
         }
     ).loc[excluded | capped]
     return (

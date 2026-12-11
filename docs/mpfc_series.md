@@ -56,8 +56,9 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   reasons of `rows.LEFT_OUT_AS_DROPPED`, by the rate and content series' names; `family.epoch_nonlocal_rows`; the
   rate and content series keep the events of the first and the last in their event history, this series has
   none) and an
-  SWR `E_lfp` leaves out for either (`rows.lfp_event_sets`) enter the day's `dropped_windows` with that
-  reason, beside the analyzed-time rule's (their `reason` its drop reason: `artifact`, `near_artifact`,
+  SWR `E_lfp` leaves out for one of them, by the same rule (`rows.lfp_event_sets`: `away_from_well` when its
+  window overlaps no other active reason's interval), enter the day's `dropped_windows` with that reason,
+  beside the analyzed-time rule's (their `reason` its drop reason: `artifact`, `near_artifact`,
   `overlaps_dropped_event`). So the rows in their kernel's reach are counted by reason
   (`rows.dropped_reach`, `by_reason`), and no matched control window overlaps them. Those rows stay in
   the fit, as the rows near an event the analyzed-time rule dropped do (they are counted, not removed). An
