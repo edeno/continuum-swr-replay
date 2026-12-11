@@ -246,6 +246,8 @@ def test_the_check_passes_on_the_rule_columns(remake, tmp_path):
 
     remake.check_frames(out, decode_dir=stored)
 
+    # the check records no memory, so its processes are reused
+    assert InProcessExecutor.made_with[-1]["max_tasks_per_child"] is None
     check = json.loads((out / "frame_remake" / "check.json").read_text())
     result = check["epochs"][EPOCH]
     assert result["status"] == "pass", result["problems"]

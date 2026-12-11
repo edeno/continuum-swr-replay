@@ -657,12 +657,12 @@ def run_excluded_time(
         excluded_intervals = excluded_intervals_by_session(stop_table)
     keys = stop_table[list(SESSION_COLUMNS)].drop_duplicates()
     parts = [excluded_intervals[[*SESSION_COLUMNS, "start_time", "end_time"]]]
-    chosen = analysis_exclusions.active_reasons(active_exclusions)
     for key in keys.itertuples(index=False):
-        intervals = analysis_exclusions.epoch_exclusions(swr_epoch_id_of_session(*key))
-        intervals = intervals.loc[intervals["reason"].isin(chosen)]
+        exclusions = analysis_exclusions.active_epoch_exclusions(
+            swr_epoch_id_of_session(*key), active_exclusions
+        )
         parts.append(
-            intervals[["start_time", "end_time"]].assign(
+            exclusions.active_intervals.assign(
                 **dict(zip(SESSION_COLUMNS, key, strict=True))
             )[[*SESSION_COLUMNS, "start_time", "end_time"]]
         )

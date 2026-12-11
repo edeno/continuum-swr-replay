@@ -92,7 +92,7 @@ What the replay detection runners read from a saved HPC decode and from each oth
 
 The frame remake: an epoch's decode frame made again from its stored decode, and the check of a remake against the stored frames.
 
-`remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch`
+`remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`
 
 ### `src/continuum_swr_replay/analysis/detection/nonlocal_events.py`
 

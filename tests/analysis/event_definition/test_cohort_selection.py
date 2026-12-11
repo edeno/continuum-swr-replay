@@ -170,8 +170,8 @@ def test_a_table_built_under_other_rules_reads_stale(tmp_path, monkeypatch):
     present = _table(tmp_path / "present.parquet")
     nose = _table(tmp_path / "nose.parquet", "last_nose_poke")
     assert session_cache.VISIT_END == "last_nose_poke"
-    assert table_staleness(nose) == []
-    (note,) = table_staleness(present)
+    assert table_staleness(nose) is None
+    note = table_staleness(present)
     assert note.endswith(
         "present.parquet was made before the rules were recorded; rebuild the "
         "tables before citing"
@@ -183,13 +183,12 @@ def test_a_table_built_under_other_rules_reads_stale(tmp_path, monkeypatch):
     assert (
         output_staleness(folder, event_table_sha256=CURRENT, event_table=nose) is None
     )
-    assert (
-        output_staleness(folder, event_table_sha256=CURRENT, event_table=present)
-        == table_staleness(present)[0]
-    )
+    assert output_staleness(
+        folder, event_table_sha256=CURRENT, event_table=present
+    ) == table_staleness(present)
 
     monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
-    (note,) = table_staleness(nose)
+    note = table_staleness(nose)
     assert note.endswith(
         "nose.parquet was made under other rules than the paper's: visit_end: "
         "'last_nose_poke', now 'final_beam_break' (session_cache.VISIT_END); "

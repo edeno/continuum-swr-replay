@@ -189,19 +189,17 @@ def stamp_table_rules(frame: pd.DataFrame, rules: Mapping[str, Any]) -> pd.DataF
     return frame
 
 
-def table_staleness(table: Path) -> list[str]:
+def table_staleness(table: Path) -> str | None:
     """Why a canonical table's record of the rules is not the code's, read
     from its footer alone (``tables.io.read_attrs``;
-    ``analysis_rules.rules_staleness`` without a selection): empty when it is
-    current, else one note."""
+    ``analysis_rules.rules_staleness`` without a selection), or None."""
     attrs = read_attrs(resolved_table_path(table))
-    note = analysis_rules.rules_staleness(
+    return analysis_rules.rules_staleness(
         attrs.get(analysis_rules.RULES),
         rel(table),
         selects=False,
         advice="rebuild the tables before citing",
     )
-    return [] if note is None else [note]
 
 
 def output_staleness(
@@ -251,7 +249,7 @@ def output_staleness(
     manifest = read_output_manifest(folder)
     what = rel(folder)
     reasons = (
-        *(() if event_table is None else table_staleness(event_table)),
+        None if event_table is None else table_staleness(event_table),
         analysis_rules.intervals_run_staleness(),
         None
         if event_table_sha256 is None

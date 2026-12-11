@@ -188,12 +188,6 @@ def _stamped_table(path, *, labels: bool, run: str | None):
     return write_table(frame, path)
 
 
-def _only_note(path):
-    """The table's one note of its record of the rules."""
-    (note,) = cs.table_staleness(path)
-    return note
-
-
 def test_a_table_labeled_by_another_run_than_the_pin_reads_stale(tmp_path, monkeypatch):
     """The table's record of the rules names the run whose intervals labeled
     it; a table whose run is not the pin is stale, in the tables' check of
@@ -202,8 +196,8 @@ def test_a_table_labeled_by_another_run_than_the_pin_reads_stale(tmp_path, monke
     by_x = _stamped_table(tmp_path / "by_x.parquet", labels=True, run="run_X")
 
     # no run pinned: only the table built with none is current
-    assert cs.table_staleness(plain) == []
-    note = _only_note(by_x)
+    assert cs.table_staleness(plain) is None
+    note = cs.table_staleness(by_x)
     assert "by_x.parquet was made under other rules than the paper's: " in note
     assert (
         "intervals_run: 'run_X', now None (pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)"
@@ -212,8 +206,8 @@ def test_a_table_labeled_by_another_run_than_the_pin_reads_stale(tmp_path, monke
     assert note.endswith("rebuild the tables before citing")
 
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_Y")
-    assert "intervals_run: 'run_X', now 'run_Y'" in _only_note(by_x)
-    assert "intervals_run: None, now 'run_Y'" in _only_note(plain)
+    assert "intervals_run: 'run_X', now 'run_Y'" in cs.table_staleness(by_x)
+    assert "intervals_run: None, now 'run_Y'" in cs.table_staleness(plain)
 
 
 def test_output_staleness_reads_the_event_tables_record(tmp_path, monkeypatch):
@@ -236,7 +230,7 @@ def test_output_staleness_reads_the_event_tables_record(tmp_path, monkeypatch):
 
     assert note() is None
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", None)
-    assert note() == _only_note(by_x)
+    assert note() == cs.table_staleness(by_x)
 
 
 def test_a_labeled_table_cannot_be_stamped_as_built_with_no_run():

@@ -829,7 +829,7 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
         note
         for name, path in tables.inputs.items()
         if name in VISIT_STAMPED_INPUTS
-        for note in table_staleness(Path(path))
+        and (note := table_staleness(Path(path))) is not None
     ]
     if stale:
         raise ValueError(

@@ -218,14 +218,21 @@ def _remake_header(decode_dir: Path) -> dict[str, Any]:
 
 
 def _run_epochs(
-    task: Callable[[str], dict], epochs: Sequence[str], jobs: int
+    task: Callable[[str], dict],
+    epochs: Sequence[str],
+    jobs: int,
+    *,
+    max_tasks_per_child: int | None,
 ) -> Iterator[tuple[str, dict]]:
     """Yield each epoch's record as it arrives: ``task(epoch_id)``, or the
     record of its failure (``runs.per_epoch_run.attempt``), in `jobs` worker
-    processes, started by spawning, one epoch per process (so a record's
-    ``peak_rss_gib`` is its epoch's alone)."""
+    processes, started by spawning. With ``max_tasks_per_child`` 1 each epoch
+    has its own process, so a record's ``peak_rss_gib`` is its epoch's alone;
+    None reuses the processes, each of which imports once."""
     with ProcessPoolExecutor(
-        max_workers=jobs, mp_context=pool_context(), max_tasks_per_child=1
+        max_workers=jobs,
+        mp_context=pool_context(),
+        max_tasks_per_child=max_tasks_per_child,
     ) as pool:
         futures = {
             pool.submit(attempt, task, epoch_id): epoch_id for epoch_id in epochs
@@ -307,6 +314,7 @@ def remake_frames(
             partial(remake_epoch_frame, decode_dir=decode_dir, output_dir=output_dir),
             to_run,
             jobs,
+            max_tasks_per_child=1,
         ),
         start=1,
     ):
@@ -468,10 +476,12 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
 
 
 def check_epoch_frame(
-    epoch_id: str, decode_dir: Path, output_dir: Path, record: dict
+    epoch_id: str, *, decode_dir: Path, output_dir: Path, records: dict
 ) -> dict:
     """:func:`compare_frames` of an epoch's remade frame with its stored one,
-    after checking that both files are the ones the remake recorded."""
+    after checking that both files are the ones the remake recorded (the
+    epoch's record in `records`, the manifest's epochs)."""
+    record = records[epoch_id]
     old_path = _frame_path(epoch_id, decode_dir)
     new_path = _frame_path(epoch_id, output_dir)
     problems = []
@@ -534,12 +544,12 @@ def check_frames(
         if epoch_id not in ok
     }
     check = partial(
-        check_recorded_epoch,
+        check_epoch_frame,
         decode_dir=decode_dir,
         output_dir=output_dir,
         records=records,
     )
-    for epoch_id, result in _run_epochs(check, ok, jobs):
+    for epoch_id, result in _run_epochs(check, ok, jobs, max_tasks_per_child=None):
         checks[epoch_id] = result
         print(f"{epoch_id}: {result}", flush=True)
     failed = {e: c for e, c in checks.items() if c["status"] != "pass"}
@@ -569,11 +579,3 @@ def check_frames(
             )
         )
     return report
-
-
-def check_recorded_epoch(
-    epoch_id: str, decode_dir: Path, output_dir: Path, records: dict
-) -> dict:
-    """:func:`check_epoch_frame` with the epoch's record looked up, so a
-    worker is sent the run's records once per epoch, not a closure."""
-    return check_epoch_frame(epoch_id, decode_dir, output_dir, records[epoch_id])
