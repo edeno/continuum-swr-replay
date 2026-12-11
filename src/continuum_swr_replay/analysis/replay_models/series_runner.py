@@ -56,8 +56,9 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs
-from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.event_definition import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     table_staleness,
 )
@@ -542,6 +543,10 @@ class Plan:
     model_terms : dict of str to list of str
         Each planned model's terms when the plan was written, for a family
         that pins them (``Family.pins_model_terms``); empty otherwise.
+    rules : dict
+        The record of the rules of the run (``analysis_rules.analysis_rules``
+        of its settings); a plan without it was written before the rules were
+        recorded, and its run is not continued (:func:`check_inputs`).
     """
 
     run_id: str
@@ -561,6 +566,7 @@ class Plan:
     not_analyzed: dict = field(default_factory=dict)
     family: str = "rate"
     model_terms: dict = field(default_factory=dict)
+    rules: dict = field(default_factory=dict)
 
     @property
     def animals(self) -> list[str]:
@@ -579,17 +585,9 @@ class Plan:
 
 
 def plan_settings(args: argparse.Namespace, names: Sequence[str]) -> dict:
-    """A plan's settings from its command line: each of the family's settings,
-    except ``analysis_exclusions`` at its default (None) while no run of them is
-    pinned, so that a plan made then is the plan made before the setting
-    existed (``VisitRateSettings.analysis_exclusions``)."""
-    settings = {name: getattr(args, name) for name in names}
-    if (
-        settings.get("analysis_exclusions", ()) is None
-        and pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None
-    ):
-        del settings["analysis_exclusions"]
-    return settings
+    """A plan's settings from its command line: each of the family's
+    settings."""
+    return {name: getattr(args, name) for name in names}
 
 
 def run_folder(
@@ -779,26 +777,43 @@ def input_hashes(plan: Plan) -> dict[str, str]:
     return {name: record["sha256"] for name, record in plan.inputs.items()}
 
 
-#: The input tables whose visits are stamped with the end they used and with
-#: the analysis-only intervals run that labeled them
+#: The input tables that keep the record of the rules they were built under
 #: (``cohort_selection.stamp_table_rules``, by
 #: ``table_runner.publish_replay_tables``).
 VISIT_STAMPED_INPUTS = ("stop_table", "event_table", "event_arm_table")
 
 
 def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
-    """Refuse tables that are not the bytes the plan recorded, tables of
-    :data:`VISIT_STAMPED_INPUTS` whose stamps are stale
-    (``cohort_selection.table_staleness``: built with another visit end than
-    the setting, or labeled by another analysis-only intervals run than the
-    pinned one; a run is made from
-    tables of the code's settings, and the cohort stage and every later stage
-    check their inputs here), a pinned analysis-only intervals run made with
-    other settings than the code's
-    (``analysis_exclusions.intervals_run_staleness``), and, unless ``sources`` is False, a source (the
-    session cache's record) that is not the plan's. A stage that only reads
-    the tables checks their bytes: the session cache's record holds its
+    """Refuse a plan without its record of the rules or with other rules than
+    its run's now (``analysis_rules.rules_staleness`` in CONTINUE mode: a run
+    is continued only under its own rules; a pinned analysis-only intervals
+    run made under other rules than the code's included), tables that are not
+    the bytes the plan recorded, tables of :data:`VISIT_STAMPED_INPUTS` whose
+    record of the rules is not the code's (``cohort_selection.table_staleness``;
+    a run is made from tables of the code's rules, and the cohort stage and
+    every later stage check their inputs here), and, unless ``sources`` is
+    False, a source (the session cache's record and the rules of the visits
+    the tables read) that is not the plan's. A stage that only reads the
+    tables checks their bytes: the session cache's record holds its
     checkout's path."""
+    if not plan.rules:
+        # an mPFC plan records no rules yet: removed with the mPFC call sites
+        # (step 6)
+        if plan.family != "mpfc":
+            raise ValueError(
+                "the plan (run.json) was written before the rules were recorded: "
+                "its run is not continued; a new plan is a new run"
+            )
+    elif (
+        note := analysis_rules.rules_staleness(
+            plan.rules,
+            "the plan (run.json)",
+            run_settings=plan.settings,
+            advice="a run is not continued under other rules than its own; a new "
+            "plan is a new run",
+        )
+    ) is not None:
+        raise ValueError(note)
     for name in sorted(set(plan.source) | set(tables.source)) if sources else ():
         if json_ready(tables.source.get(name)) != plan.source.get(name):
             raise ValueError(
@@ -819,8 +834,6 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
         if name in VISIT_STAMPED_INPUTS
         for note in table_staleness(Path(path))
     ]
-    if (note := analysis_exclusions.intervals_run_staleness()) is not None:
-        stale.append(note)
     if stale:
         raise ValueError(
             f"the input tables are not of the code's settings: {'; '.join(stale)}"
@@ -1248,7 +1261,8 @@ def make_plan(
         kinds=list(args.kinds),
         models=list(args.models),
         fit_bys=[f for f in FIT_BYS if f in args.fit_by],
-        settings=plan_settings(args, FAMILIES[family].settings),
+        settings=(settings := plan_settings(args, FAMILIES[family].settings)),
+        rules=analysis_rules.analysis_rules(settings),
         seed=args.seed
         if args.seed is not None
         else (args.response.seed if args.response.simulated else 0),
@@ -1410,7 +1424,7 @@ def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> lis
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
     cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
-    series_io.require_current_visit_rules(cohort, path)
+    series_io.require_current_rules(cohort, path, plan.settings)
     clock = time.perf_counter()
     fit = harness.fit_full(
         cohort,
@@ -1722,7 +1736,7 @@ def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     (:attr:`Family.save_fit`) at :func:`fit_path`; ``args.collinearity``
     "skip": the records' collinearity is not measured (refused for the real
     response). A cohort made under other visit rules than the code's is
-    refused (``series_io.require_current_visit_rules``), and each fit's header
+    refused (``series_io.require_current_rules``), and each fit's header
     records its cohort's rules. A day fit's stored header names its animal fit's file
     (``series_io.save_fit``): in a plan without the animal unit, the animal
     fit the day fit made is stored too, at its path, before it."""
@@ -1734,8 +1748,8 @@ def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
     cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
-    # a run is fitted only under its cohort's visit rules
-    series_io.require_current_visit_rules(cohort, path)
+    # a run is fitted only under its own rules
+    series_io.require_current_rules(cohort, path, plan.settings)
     animal_fit, outputs = None, []
 
     def stored(fit, fit_by: str, seconds: float) -> None:
@@ -1821,15 +1835,17 @@ def write_cohort(
     piece: Piece,
     run_dir: Path,
     kind: str,
-    write: Callable[[Path], object],
+    write: Callable[[Path, dict], object],
     extra: Mapping,
 ) -> Path:
     """Store a cohort piece's cohort of one kind at :func:`cohort_path` (its
-    header file) by the family's writer, ``write(path)`` (``rate.io.save_cohort``,
-    ``content.family.save_content_cohort``), with its provenance (``extra``);
-    returns the header file."""
+    header file) by the family's writer, ``write(path, rules)``
+    (``rate.io.save_cohort``, ``content.family.save_content_cohort``; the
+    record of the run's rules, ``analysis_rules.analysis_rules`` of the
+    plan's settings), with its provenance (``extra``); returns the header
+    file."""
     path = cohort_path(run_dir, piece.animal, kind)
-    write(path)
+    write(path, analysis_rules.analysis_rules(plan.settings))
     provenance(plan, piece, path, extra)
     return path
 

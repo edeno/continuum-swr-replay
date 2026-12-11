@@ -22,7 +22,8 @@ rule's evidence (``poke_bouts``, :data:`POKE_BOUT_CACHE_COLUMNS`). Which end
 defines a visit is one setting, :data:`VISIT_END` (one of :data:`VISIT_ENDS`),
 read when the visits are prepared
 (``analysis.behavior.covariates.history.prepare_port_experiences``) and
-recorded by :func:`session_cache_record`.
+recorded in every output's record of the rules
+(``analysis.event_definition.analysis_rules``).
 """
 
 from __future__ import annotations
@@ -83,22 +84,15 @@ VISIT_END = VISIT_END_LAST_NOSE_POKE
 """Which end defines a well visit: the one setting, read when called (as
 ``session_cache.VISIT_END``) where the visits are prepared
 (``prepare_port_experiences``), passed explicitly by the callers that build
-tables and time bins, and recorded by :func:`session_cache_record`. Changing
-it is a rebuild of the tables; every output made with the other end reads as
-stale (:func:`session_cache_staleness`)."""
+tables and time bins, and recorded in every output's record of the rules
+(``analysis.event_definition.analysis_rules``). Changing it is a rebuild of
+the tables; every output made with the other end reads as stale."""
 
 VISIT_END_COLUMN: dict[str, str] = {
     VISIT_END_LAST_NOSE_POKE: "last_nose_poke_out_time",
     VISIT_END_FINAL_BEAM_BREAK: "final_poke_out_time",
 }
 """The port-experience column that holds each end."""
-
-VISIT_END_TEXT: dict[str, str] = {
-    VISIT_END_LAST_NOSE_POKE: "a visit ends at its last nose poke (a beam break "
-    "by a turned-around animal is not a poke)",
-    VISIT_END_FINAL_BEAM_BREAK: "a visit ends at its final beam break",
-}
-"""How an output's recorded text names each end."""
 
 
 def check_visit_end(visit_end: str | None = None) -> str:
@@ -113,62 +107,6 @@ def check_visit_end(visit_end: str | None = None) -> str:
     if chosen not in VISIT_ENDS:
         raise ValueError(f"visit_end must be one of {VISIT_ENDS}, not {chosen!r}")
     return chosen
-
-
-VISIT_END_PHRASE: dict[str, str] = {
-    VISIT_END_LAST_NOSE_POKE: "the last nose poke",
-    VISIT_END_FINAL_BEAM_BREAK: "the final beam break",
-}
-"""Each end in a sentence."""
-
-TABLE_VISIT_END_ATTR = "visit_end"
-"""The ``attrs`` key of a canonical table's stamp: the end its visits used
-(:func:`stamp_visit_end`, kept in the parquet file by ``tables.io``)."""
-
-UNSTAMPED_TABLE_VISIT_END = VISIT_END_FINAL_BEAM_BREAK
-"""The end of a table without the stamp: every table built before 2026-12-07
-ended its visits at the final beam break."""
-
-
-def stamp_visit_end(frame: pd.DataFrame, visit_end: str) -> pd.DataFrame:
-    """Stamp a canonical table (in place, and return it) with the end its
-    visits used."""
-    frame.attrs[TABLE_VISIT_END_ATTR] = check_visit_end(visit_end)
-    return frame
-
-
-def table_visit_end(attrs: Mapping[str, Any]) -> str:
-    """The end a table's visits used: its stamp, or
-    :data:`UNSTAMPED_TABLE_VISIT_END` when it has none."""
-    return str(attrs.get(TABLE_VISIT_END_ATTR, UNSTAMPED_TABLE_VISIT_END))
-
-
-def table_visit_end_staleness(
-    attrs: Mapping[str, Any], what: str, visit_end: str | None = None
-) -> str | None:
-    """Why a canonical table was not built with the setting's visit end, or None.
-
-    Parameters
-    ----------
-    attrs : Mapping
-        The table's ``attrs`` (``tables.io.read_attrs`` reads them alone).
-    what : str
-        The table, for the note.
-    visit_end : str, optional
-        The end it must have used; default the setting :data:`VISIT_END`.
-    """
-    built = table_visit_end(attrs)
-    setting = check_visit_end(visit_end)
-    if built == setting:
-        return None
-    unstamped = (
-        "" if TABLE_VISIT_END_ATTR in attrs else " (no stamp: built before 2026-12-07)"
-    )
-    return (
-        f"{what} was built with the visit ending at {VISIT_END_PHRASE[built]}"
-        f"{unstamped}; the setting is {VISIT_END_PHRASE[setting]} "
-        "(session_cache.VISIT_END); rebuild the tables before citing"
-    )
 
 
 VISIT_END_LABEL = "visit_end"
@@ -281,7 +219,16 @@ calls (``visit_rules.classify_poke_bouts``)."""
 ClassifyBouts = Callable[[dict, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]]
 """What turns a fetched session's port experiences and track graph into
 its port experiences with both visit ends and its classified poke bouts
-(``analysis.event_tables.visit_end_rule.classify_session_bouts``)."""
+(``analysis.event_tables.visit_end_rule.classify_session_bouts``), the bouts'
+``attrs`` holding the rule's constants (:data:`VISIT_END_RULES`)."""
+
+VISIT_END_RULES = "visit_end_rules"
+"""The key of an entry that holds the constants of the turned-around rule it
+was made with (``event_definition.visit_rules.visit_end_rule_constants``, by
+their lower-case names): the classifier puts them in the poke bouts' ``attrs``
+and the entry keeps them. An entry without them was made before they were
+recorded: it is read as usual, and an output made from it records no
+``visit_end_rules`` (:func:`entries_visit_end_rules`), so it reads as stale."""
 
 
 # Written by ``load_data`` under the Comrie-aligned final-exit trial contract.
@@ -371,6 +318,9 @@ def _cache_entry_problem(cached: dict) -> str | None:
         validate_port_experience_pump_audit(experiences)
     except (KeyError, ValueError) as exc:
         return f"has invalid post-recovery pump audit metadata ({exc})"
+    rules = cached.get(VISIT_END_RULES)
+    if rules is not None and not isinstance(rules, Mapping):
+        return f"has malformed {VISIT_END_RULES} ({rules!r})"
     return _poke_bouts_problem(experiences, cached.get("poke_bouts"))
 
 
@@ -539,6 +489,7 @@ def load_behavioral_context(
             "port_experiences": port_experiences,
             "poke_bouts": poke_bouts,
             "track_graph": track_graph,
+            VISIT_END_RULES: poke_bouts.attrs.get(VISIT_END_RULES),
         }
 
         def write_cache(path: Path) -> None:
@@ -632,20 +583,53 @@ def cached_entry(epoch_id: str, *, cache_dir: Path | None = None) -> dict:
     return cached
 
 
+def entries_visit_end_rules(
+    epoch_ids: Iterable[str], *, cache_dir: Path | None = None
+) -> dict | str | None:
+    """The constants of the turned-around rule that the session cache entries
+    of these epochs were made with (:data:`VISIT_END_RULES`): what an output
+    made from them records (``analysis_rules``, ``visit_end_rules``).
+
+    Returns
+    -------
+    dict, str or None
+        The entries' one set; None when an entry records none (made before
+        they were recorded); a text when the entries record different sets.
+
+    Raises
+    ------
+    FileNotFoundError
+        If an epoch has no cache entry.
+    """
+    found = []
+    for identifier in sorted(set(epoch_ids)):
+        path = behavioral_context_cache_path(
+            {"session_id": identifier}, cache_dir=cache_dir
+        )
+        rules = _read_cache_entry(path).get(VISIT_END_RULES)
+        if rules is None:
+            return None
+        if dict(rules) not in found:
+            found.append(dict(rules))
+    if len(found) > 1:
+        return "the session cache entries were made with different visit-end rules"
+    return found[0] if found else None
+
+
 def session_cache_record(
     epoch_ids: Iterable[str],
     *,
     cache_dir: Path | None = None,
-    visit_end: str | None = None,
 ) -> dict[str, object]:
     """The record a time-masked output keeps of the well visits it read.
 
     An output whose content depends on the visits (quiet rest, immobile time
     or bouts inside a visit) records one SHA-256 over the session-cache
-    entries of the epochs it read (``runs.io.files_sha256``) and which end
-    defined a visit, under ``session_cache`` in its manifest, so that a
-    refreshed cache or the other end cannot pass as the visits it was made
-    from (:func:`session_cache_staleness`).
+    entries of the epochs it read (``runs.io.files_sha256``), under
+    ``session_cache`` in its manifest, so that a refreshed cache cannot pass as
+    the visits it was made from (:func:`session_cache_staleness`). Which end
+    defined a visit is in its record of the rules
+    (``analysis.event_definition.analysis_rules``).
 
     Parameters
     ----------
@@ -654,15 +638,11 @@ def session_cache_record(
     cache_dir : Path, optional
         The cache folder they were read from (default
         :func:`session_cache_dir`).
-    visit_end : str, optional
-        The end the output's visits used (:data:`VISIT_ENDS`); default the
-        setting :data:`VISIT_END`.
 
     Returns
     -------
     dict
-        ``path`` (the cache folder), ``n_files``, ``sha256`` and
-        ``visit_end``.
+        ``path`` (the cache folder), ``n_files`` and ``sha256``.
 
     Raises
     ------
@@ -678,7 +658,6 @@ def session_cache_record(
         "path": str(folder / BEHAVIORAL_CONTEXT_CACHE_VERSION),
         "n_files": len(paths),
         "sha256": files_sha256(paths),
-        "visit_end": check_visit_end(visit_end),
     }
 
 
@@ -718,16 +697,5 @@ def session_cache_staleness(
             f"{what} was made from other well visits than the current session "
             f"cache's (sha256 {recorded[:12]}, current {current['sha256'][:12]}); "
             "rerun it before citing"
-        )
-    record = manifest.get("session_cache") or manifest.get("inputs", {}).get(
-        "session_cache", {}
-    )
-    recorded_end = record.get("visit_end")
-    if recorded_end != current["visit_end"]:
-        return (
-            f"{what} was made with visits that end at "
-            f"{recorded_end or 'an unrecorded end'}, not at the setting's "
-            f"{current['visit_end']} (session_cache.VISIT_END); rerun it before "
-            "citing"
         )
     return None

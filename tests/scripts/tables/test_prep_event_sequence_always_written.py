@@ -17,6 +17,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_tables._common import (
     EVENT_SEQUENCE_TABLE_COLUMNS,
 )
@@ -90,6 +93,14 @@ def _run_prepare(monkeypatch, tmp_path, tables):
         prepare_cli,
         "standardize_event_arm",
         lambda table, contingency, reference_path: table,
+    )
+    # the record of the rules reads no session cache entry here
+    monkeypatch.setattr(
+        prepare_cli,
+        "table_rules",
+        lambda sessions, visit_end, cache_dir: analysis_rules(
+            selects=False, visit_end=visit_end
+        ),
     )
     monkeypatch.setattr(
         inspect.getmodule(prepare_cli.publish_replay_tables),

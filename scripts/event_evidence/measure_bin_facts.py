@@ -53,6 +53,7 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     SWR_OBSERVED_COLUMN,
 )
@@ -158,6 +159,7 @@ def main(argv: list[str] | None = None) -> None:
             "SWR source",
             "swr_source": swr_source_name(),
         },
+        "rules": analysis_rules(visits_of=every_epoch),
         "inputs": {"session_cache": session_cache_record(every_epoch)},
     }
     if args.gather:

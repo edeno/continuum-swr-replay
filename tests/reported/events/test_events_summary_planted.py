@@ -30,12 +30,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
 from continuum_swr_replay.analysis.event_definition import cohort_selection, swr_source
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_evidence import (
     heldout_runs,
@@ -84,6 +83,7 @@ from continuum_swr_replay.session_cache import (
 )
 from continuum_swr_replay.tables.io import write_table
 from tests.support._events_values import _events
+from tests.support._rules import with_current_rules
 from tests.support._session_cache_fixtures import write_session_cache_entries
 from tests.support._tetrode_holdout_tables import run_table
 
@@ -325,11 +325,10 @@ class _Run:
         entries = write_session_cache_entries(EPOCHS)
         assert entries
         fresh = {
-            "subset": analyzed_subset(),
+            "rules": analysis_rules(),
             "session_cache": session_cache_record(EPOCHS),
             "event_table": {"sha256": "current"},
             "event_participation": {"sha256": "participation"},
-            "settings": {"subset": analyzed_subset()},
             "tetrode_holdout": {"sha256": "current"},
             "nonlocal_restriction": {"sha256": "current"},
             "bin_facts": {"sha256": "current"},
@@ -424,9 +423,7 @@ class _Run:
         # the event table's stamp of the visit end it was built with (its rows
         # are stubbed: read_swr_table)
         write_table(
-            session_cache.stamp_visit_end(
-                pd.DataFrame({"a": [1]}), session_cache.VISIT_END
-            ),
+            with_current_rules(pd.DataFrame({"a": [1]})),
             root / "event_table.parquet",
         )
 
@@ -778,18 +775,18 @@ HOLDOUT_VALUES = {
 
 #: (folder, (manifest key, value or None to drop it)) -> the values made pending
 PENDING_CASES = [
-    (EVENT_START_REST_THETA_DIR, ("subset", None), {"rest_theta"}),
+    (EVENT_START_REST_THETA_DIR, ("rules", None), {"rest_theta"}),
     (EVENT_START_REST_THETA_DIR, ("session_cache", _other_cache()), {"rest_theta"}),
     (
         EVENT_START_REST_THETA_DIR,
         ("event_table", {"sha256": "old"}),
         {"rest_theta", "start_distance"},
     ),
-    (EVENT_SPEED_DIR, ("subset", None), {"speed"}),
+    (EVENT_SPEED_DIR, ("rules", None), {"speed"}),
     (EVENT_SPEED_DIR, ("event_table", {"sha256": "old"}), {"speed"}),
     (
         EVENT_PROPERTY_BOOTSTRAP_DIR,
-        ("subset", None),
+        ("rules", None),
         {"property_interval"},
     ),
     (
@@ -797,18 +794,18 @@ PENDING_CASES = [
         ("event_table", {"sha256": "old"}),
         {"property_interval"},
     ),
-    (BRAIN_STATE_REFERENCE_DIR, ("subset", None), {"brain_state", "gamma_z"}),
+    (BRAIN_STATE_REFERENCE_DIR, ("rules", None), {"brain_state", "gamma_z"}),
     (
         BRAIN_STATE_REFERENCE_DIR,
         ("session_cache", _other_cache()),
         {"brain_state", "gamma_z"},
     ),
-    (EVENT_GAMMA_DIR, ("subset", None), {"gamma_z", "gamma_db"}),
+    (EVENT_GAMMA_DIR, ("rules", None), {"gamma_z", "gamma_db"}),
     (EVENT_GAMMA_DIR, ("session_cache", None), {"gamma_z", "gamma_db"}),
     (EVENT_GAMMA_DIR, ("event_table", {"sha256": "old"}), {"gamma_z", "gamma_db"}),
     (
         RIPPLE_CLASS_STRUCTURE_DIR,
-        ("subset", None),
+        ("rules", None),
         {"class_distribution", "class_step"},
     ),
     (
@@ -816,35 +813,35 @@ PENDING_CASES = [
         ("event_table", {"sha256": "old"}),
         {"class_distribution", "class_step"},
     ),
-    (NONLOCAL_BY_SIGNAL_DIR, ("subset", None), {"nonlocal_power", "nonlocal_mua"}),
+    (NONLOCAL_BY_SIGNAL_DIR, ("rules", None), {"nonlocal_power", "nonlocal_mua"}),
     (
         NONLOCAL_BY_SIGNAL_DIR,
         ("session_cache", _other_cache()),
         {"nonlocal_power", "nonlocal_mua"},
     ),
-    (STATE_BY_SIGNAL_DIR, ("subset", None), {"state_by_signal"}),
-    (NONLOCAL_PROBABILITY_DIR, ("subset", None), {"nonlocal_probability"}),
+    (STATE_BY_SIGNAL_DIR, ("rules", None), {"state_by_signal"}),
+    (NONLOCAL_PROBABILITY_DIR, ("rules", None), {"nonlocal_probability"}),
     (
         NONLOCAL_PROBABILITY_DIR,
         ("session_cache", _other_cache()),
         {"nonlocal_probability"},
     ),
-    (DECODER_QUALITY_DIR, ("subset", None), {"immobile_state_fraction"}),
+    (DECODER_QUALITY_DIR, ("rules", None), {"immobile_state_fraction"}),
     (
         DECODER_QUALITY_DIR,
         ("session_cache", _other_cache()),
         {"immobile_state_fraction"},
     ),
-    (STATE_CALIBRATION_IN_VISITS_DIR, ("subset", None), {"state_calibration"}),
+    (STATE_CALIBRATION_IN_VISITS_DIR, ("rules", None), {"state_calibration"}),
     (
         STATE_CALIBRATION_IN_VISITS_DIR,
         ("session_cache", _other_cache()),
         {"state_calibration"},
     ),
-    (EVENT_RULE_SWEEP_DIR, ("subset", None), {"rule_sweep"}),
+    (EVENT_RULE_SWEEP_DIR, ("rules", None), {"rule_sweep"}),
     (EVENT_RULE_SWEEP_DIR, ("event_table", {"sha256": "old"}), {"rule_sweep"}),
     (EVENT_RULE_SWEEP_DIR, ("session_cache", _other_cache()), {"rule_sweep"}),
-    (EXPOSURE_IN_VISITS_DIR, ("subset", None), {"left_out"}),
+    (EXPOSURE_IN_VISITS_DIR, ("rules", None), {"left_out"}),
     (EXPOSURE_IN_VISITS_DIR, ("session_cache", _other_cache()), {"left_out"}),
     (
         CONTENT_MASS_ALONG_ARMS_DIR,
@@ -854,8 +851,12 @@ PENDING_CASES = [
     (EVENT_PARTICIPATION_DIR, ("event_table", {"sha256": "old"}), {"participation"}),
     # a participation run off the subset or the visits: its controls are not
     # Local rest inside the current visits, so the values against them pend
-    (EVENT_PARTICIPATION_DIR, ("settings", None), CONTROL_VALUES),
-    (EVENT_PARTICIPATION_DIR, ("settings", {"subset": "every event"}), CONTROL_VALUES),
+    (EVENT_PARTICIPATION_DIR, ("rules", None), CONTROL_VALUES),
+    (
+        EVENT_PARTICIPATION_DIR,
+        ("rules", analysis_rules({"visit_time_cap_s": None})),
+        CONTROL_VALUES,
+    ),
     (EVENT_PARTICIPATION_DIR, ("session_cache", _other_cache()), CONTROL_VALUES),
     (
         EVENT_LIKELIHOOD_ADVANTAGE_DIR,
@@ -874,7 +875,7 @@ PENDING_CASES = [
         HOLDOUT_VALUES,
     ),
     (EVENT_CONTENT_PLACE_RATE_DIR, ("event_table", {"sha256": "old"}), {"low_rate"}),
-    ("state_evidence", ("subset", None), {"heldout_by_swr"}),
+    ("state_evidence", ("rules", None), {"heldout_by_swr"}),
     ("state_evidence", ("session_cache", _other_cache()), {"heldout_by_swr"}),
     *(
         (EVENT_NONLOCAL_RESTRICTION_WINDOWS_DIR, (name, {"sha256": "old"}), pending)

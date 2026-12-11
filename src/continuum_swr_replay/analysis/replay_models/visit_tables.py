@@ -20,6 +20,9 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.data_loaders.epoch_register import Status, read_register
 from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,
@@ -192,6 +195,11 @@ def load_tables() -> Tables:
         source={
             "session_cache": session_cache.session_cache_record(
                 [epoch_id(k) for k in by_session]
+            ),
+            # the rules of the visits read (the cache entries' turned-around
+            # constants among them); a change refuses the run's later stages
+            "rules": analysis_rules(
+                selects=False, visits_of=[epoch_id(k) for k in by_session]
             ),
             WITHOUT_STOP_ROWS: analyzed_without_rows(by_session),
         },

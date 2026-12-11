@@ -37,6 +37,9 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     swr_event_labels,
 )
@@ -47,6 +50,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import SwrSourceE
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.tables.io import read_table, write_table
+from tests.support._rules import with_current_rules
 from tests.support._swr_inventory_fixtures import (
     stamp_event_rules,
     use_swr_source,
@@ -319,18 +323,16 @@ def test_the_replay_tables_are_published_with_the_sources_stamp(
             ("event_table", "event", _stop_frame()),
         ),
         tmp_path,
-        visit_end="last_nose_poke",
-        exclusions_run="run_X",
+        rules=analysis_rules(selects=False, intervals_run="run_X"),
     )
 
     assert {name: attrs["swr_source"] for name, attrs in published.items()} == {
         "stop_table": swr_source.swr_source_name(),
         "event_table": swr_source.swr_source_name(),
     }
-    assert {attrs["visit_end"] for attrs in published.values()} == {"last_nose_poke"}
-    assert {attrs["analysis_exclusions_run"] for attrs in published.values()} == {
-        "run_X"
-    }
+    assert [attrs["rules"] for attrs in published.values()] == [
+        analysis_rules(selects=False, intervals_run="run_X")
+    ] * 2
 
 
 def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
@@ -352,6 +354,14 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
     )
     monkeypatch.setattr(
         script, "build_stop_table", lambda *args, **kwargs: _stop_frame()
+    )
+    # the record of the rules reads no session cache entry here
+    monkeypatch.setattr(
+        script,
+        "table_rules",
+        lambda sessions, visit_end, cache_dir: analysis_rules(
+            selects=False, visit_end=visit_end
+        ),
     )
 
     script.build_stop_table_scope(
@@ -382,7 +392,7 @@ def test_the_stop_shard_assembly_needs_every_shard_from_the_source(
         frame = _stop_frame(stamp or swr_source.swr_source_name())
         frame["epoch"] = f"0{2 * index + 2}_r{index + 1}"
         frame["stop_id"] = index + 1
-        write_table(frame, shard / "stop_table.parquet")
+        write_table(with_current_rules(frame), shard / "stop_table.parquet")
         shards.append(shard)
 
     if stale_shard:

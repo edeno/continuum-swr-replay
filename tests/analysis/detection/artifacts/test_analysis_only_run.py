@@ -17,7 +17,6 @@ from continuum_swr_replay.analysis.event_definition import noise_rules
 from continuum_swr_replay.analysis.event_definition import visit_rule_inputs as inputs
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVAL_COLUMNS,
-    intervals_run_settings,
     read_epoch_intervals,
 )
 from continuum_swr_replay.data_loaders.tracking import DlcTracking, LedFrames
@@ -320,4 +319,4 @@ def test_the_visits_end_at_the_setting_and_rule_1_decides_the_pokes():
         ]
     assert "excursion" not in set(reasons[sc.VISIT_END_LAST_NOSE_POKE]["reason"])
     assert "excursion" in set(reasons[sc.VISIT_END_FINAL_BEAM_BREAK]["reason"])
-    assert intervals_run_settings()["visit_end"] == sc.VISIT_END
+    assert run.run_header("r", "tests", {})["rules"]["visit_end"] == sc.VISIT_END

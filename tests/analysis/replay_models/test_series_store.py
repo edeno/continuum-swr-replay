@@ -18,6 +18,9 @@ import pytest
 
 from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     swr_epoch_id_of_session,
 )
@@ -137,7 +140,7 @@ def rate_store(tmp_path_factory):
     run = folder / "run"
     cohort_file = sp.cohort_path(run, "rat", "swr")
     rooms, durations = _rooms(cohort), _durations(cohort)
-    rate_io.save_cohort(cohort_file, cohort, rooms, durations)
+    rate_io.save_cohort(cohort_file, cohort, rooms, durations, rules=analysis_rules())
     day = sp.fit_path(run, "rat", "swr", "B3", "day")
     day.parent.mkdir(parents=True)
     rate_io.save_fit(fit.animal_fit, sp.animal_fit_path(day, "day"), cohort)
@@ -159,7 +162,7 @@ def content_store(tmp_path_factory):
         },
         "sessions_without_events": [],
     }
-    cfam.save_content_cohort(cohort_file, stored)
+    cfam.save_content_cohort(cohort_file, analysis_rules(), stored)
     day = sp.fit_path(run, "a1", "no_swr", "C4", "day")
     day.parent.mkdir(parents=True)
     cfam.save_content_fit(fit.animal_fit, sp.animal_fit_path(day, "day"), sessions)
@@ -202,7 +205,7 @@ def test_a_kind_cohort_stores_its_design_rows(tmp_path, rate_store):
         for key, rows in cohort.items()
     }
     path = sp.cohort_path(tmp_path, "rat", "kind")
-    rate_io.save_cohort(path, kind)
+    rate_io.save_cohort(path, kind, rules=analysis_rules())
     back = rate_io.read_cohort(path)
     assert set(back) == {"cohort"}
     for key, rows in kind.items():
@@ -531,22 +534,61 @@ def test_nan_and_both_infinities_read_back_as_written(rate_store, tmp_path):
         )
 
 
-def test_a_fit_header_records_its_cohorts_visit_rules(rate_store, tmp_path):
-    """The header's visit rules are those of the cohort the fit was made
-    from (a stored cohort's), not the code's now."""
+def test_a_fit_header_records_its_cohorts_rules(rate_store, tmp_path):
+    """The header's record of the rules is that of the cohort the fit was
+    made from (a stored cohort's), not the code's now; a stage refuses to
+    continue a run whose cohort has other rules than the run's."""
     cohort, _, _, fit, _, _ = rate_store
-    other = {
-        "visit_end": session_cache.VISIT_END_FINAL_BEAM_BREAK,
-        "analysis_exclusions_run": "a_run",
-    }
-    assert other != series_io.visit_rules_entry()
+    other = analysis_rules(visit_end=session_cache.VISIT_END_FINAL_BEAM_BREAK)
     path = sp.fit_path(tmp_path, "rat", "swr", "B3", "animal")
     path.parent.mkdir(parents=True)
     rate_io.save_fit(fit.animal_fit, path, series_io.StoredRows(cohort, other))
-    assert series_io.fit_header(path)[series_io.VISIT_RULES] == other
-    with pytest.raises(ValueError, match="a run is not continued under other rules"):
-        series_io.require_current_visit_rules(series_io.StoredRows(cohort, other), path)
-    series_io.require_current_visit_rules(cohort, path)
+    assert series_io.fit_header(path)["rules"] == other
+    with pytest.raises(
+        ValueError,
+        match=r"the cohort was made under other rules than its run's: visit_end: "
+        r"'final_beam_break', now 'last_nose_poke' \(session_cache.VISIT_END\); a "
+        "run is not continued under other rules than its own",
+    ):
+        series_io.require_current_rules(
+            series_io.StoredRows(cohort, other), path, fit.settings
+        )
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
+        series_io.require_current_rules(
+            series_io.StoredRows(cohort, None), path, fit.settings
+        )
+    series_io.require_current_rules(cohort, path, fit.settings)
+    capped = {"visit_time_cap_s": 20.0, "arrival_range_s": 20.0}
+    run = series_io.StoredRows(cohort, analysis_rules(capped))
+    series_io.require_current_rules(run, path, capped)  # its run's own rules
+
+
+def test_a_header_whose_rules_disagree_with_its_settings_is_refused(
+    rate_store, tmp_path
+):
+    """A fit header holds the cap, the arrival range and the active
+    exclusions twice, in its settings and its rules: the store refuses to
+    write or read one whose two disagree (series_io.check_rules_selection)."""
+    cohort, _, _, fit, _, day = rate_store
+    path = sp.fit_path(tmp_path, "rat", "swr", "B3", "animal")
+    path.parent.mkdir(parents=True)
+    other = analysis_rules({"visit_time_cap_s": 20.0})
+    with pytest.raises(
+        ValueError,
+        match=r"does not agree with its settings: selection.visit_time_cap_s: 20.0, "
+        r"its settings' visit_time_cap_s give 60.0",
+    ):
+        rate_io.save_fit(fit.animal_fit, path, series_io.StoredRows(cohort, other))
+    copy = _copy_fit(day, tmp_path / "copy")
+    header = json.loads(copy.read_text())
+    header["rules"]["selection"]["arrival_range_s"] = 20.0
+    copy.write_text(json.dumps(header))
+    with pytest.raises(ValueError, match="selection.arrival_range_s: 20.0"):
+        series_io.read_fit(copy, rate_io.rate_fit_family(fit.family))
+    del header["rules"]
+    copy.write_text(json.dumps(header))
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
+        series_io.read_fit(copy, rate_io.rate_fit_family(fit.family))
 
 
 # --- The settings and cohort fields of the visit rules ----------------------------
@@ -603,39 +645,29 @@ def test_settings_stored_without_a_field_are_refused(missing):
     assert str(raised.value).endswith(ADVICE)
 
 
-def test_a_header_holds_the_visit_rules(rate_store, content_store):
-    """A cohort's and a fit's header name the visit's end and the pinned run
-    of analysis exclusions they were made under."""
-    expected = {
-        "visit_end": session_cache.VISIT_END,
-        "analysis_exclusions_run": pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN,
-    }
+def test_a_header_holds_the_rules(rate_store, content_store):
+    """A cohort's and a fit's header hold the record of the rules they were
+    made under."""
     _, _, _, _, cohort_file, day = rate_store
     for path in (cohort_file, day, content_store[2], content_store[3]):
-        header = json.loads(path.read_text())
-        assert header[series_io.VISIT_RULES] == expected
+        assert json.loads(path.read_text())["rules"] == analysis_rules()
 
 
-@pytest.mark.parametrize("missing", [None, "visit_end", "analysis_exclusions_run"])
-def test_a_header_without_its_visit_rules_is_refused(content_store, tmp_path, missing):
-    stored, _, cohort_file, day = content_store
-    path = _copy_fit(day, tmp_path / "fits")
+def test_a_cohort_without_its_rules_is_read_and_refused_by_a_stage(
+    content_store, tmp_path
+):
+    stored, _, cohort_file, _ = content_store
     cohort = tmp_path / "cohort" / cohort_file.name
     cohort.parent.mkdir()
     for part in cohort_file.parent.glob(cohort_file.name.split(".")[0] + ".*"):
         (cohort.parent / part.name).write_bytes(part.read_bytes())
-    for header_file in (path, cohort):
-        header = json.loads(header_file.read_text())
-        if missing is None:
-            del header[series_io.VISIT_RULES]
-        else:
-            del header[series_io.VISIT_RULES][missing]
-        header_file.write_text(json.dumps(header))
-    with pytest.raises(ValueError, match="stored visit rules lack") as raised:
-        cfam.load_content_fit(path, stored["cohort"])
-    assert str(raised.value).endswith(ADVICE)
-    with pytest.raises(ValueError, match="stored visit rules lack"):
-        cfam.read_content_cohort(cohort)
+    header = json.loads(cohort.read_text())
+    del header["rules"]
+    cohort.write_text(json.dumps(header))
+    rows = cfam.read_content_cohort(cohort)["cohort"]
+    assert rows.rules is None
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
+        series_io.require_current_rules(rows, cohort, VisitRateSettings())
 
 
 def _labeled_sessions(root: Path, monkeypatch):
@@ -708,7 +740,7 @@ def test_a_capped_and_excluded_rate_fit_reads_back_and_passes_the_full_check(
         assert rows.counts["events_in_analysis_exclusion"] == 1
     run = tmp_path / "run"
     cohort_file = sp.cohort_path(run, "rat", "no_swr")
-    rate_io.save_cohort(cohort_file, cohort)
+    rate_io.save_cohort(cohort_file, cohort, rules=analysis_rules(settings))
     back = rate_io.read_cohort(cohort_file)["cohort"]
     for key, rows in cohort.items():
         assert same(back[key].counts, rows.counts)
@@ -727,10 +759,7 @@ def test_a_capped_and_excluded_rate_fit_reads_back_and_passes_the_full_check(
         read.settings == settings
         and read.animal_fit.settings.analysis_exclusions == ACTIVE
     )
-    assert (
-        json.loads(day.read_text())[series_io.VISIT_RULES]["analysis_exclusions_run"]
-        == pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
-    )
+    assert json.loads(day.read_text())["rules"] == analysis_rules(settings)
 
     # the reader's cohort made with the default cap: refused by the full check
     default = _capped_cohort(labeled, VisitRateSettings().visit_time_cap_s, ACTIVE)
@@ -742,8 +771,14 @@ def test_a_capped_and_excluded_rate_fit_reads_back_and_passes_the_full_check(
     other = _copy_fit(day, tmp_path / "other")
     header = json.loads(other.read_text())
     header["settings"]["arrival_range_s"] = VisitRateSettings().arrival_range_s
+    # its rules say the same (the store refuses a header whose two disagree)
+    header["rules"]["selection"]["arrival_range_s"] = (
+        VisitRateSettings().arrival_range_s
+    )
     other.write_text(json.dumps(header))
-    with pytest.raises(ValueError, match="stored constraint has shape"):
+    # read with the cohort it was made from: refused for its rules, before
+    # the basis is rebuilt
+    with pytest.raises(ValueError, match="other rules than the cohort it is read"):
         rate_io.load_fit(other, back)
 
 
@@ -792,7 +827,7 @@ def test_a_capped_and_excluded_content_fit_reads_back_and_passes_the_full_check(
     }
     run = tmp_path / "run"
     cohort_file = sp.cohort_path(run, "a1", "no_swr")
-    cfam.save_content_cohort(cohort_file, stored)
+    cfam.save_content_cohort(cohort_file, analysis_rules(settings), stored)
     back = cfam.read_content_cohort(cohort_file)
     for name in cfam.CONTENT_COHORT_FIELDS:
         assert same(back[name], stored[name])
@@ -856,34 +891,33 @@ def test_a_fit_of_the_default_set_keeps_its_reasons_when_the_default_moves(
 
 
 @pytest.mark.parametrize(
-    "rule, other",
+    ("leaf", "other"),
     [
         ("visit_end", session_cache.VISIT_END_FINAL_BEAM_BREAK),
-        ("analysis_exclusions_run", "another_run"),
+        ("intervals_run", "another_run"),
     ],
 )
-def test_a_fit_read_with_a_cohort_of_other_visit_rules_is_refused(
-    rate_store, tmp_path, monkeypatch, rule, other
+def test_a_fit_read_with_a_cohort_of_other_rules_is_refused(
+    rate_store, tmp_path, monkeypatch, leaf, other
 ):
-    """The fit's and the cohort's visit rules must be one run's: a stored
-    cohort, or a cohort made now, under another visit end or another run of
-    analysis exclusions is refused. Read with its own cohort under code whose
-    setting has moved, the fit reads (a staleness, not a read error)."""
+    """The fit's and the cohort's rules must be one run's: a stored cohort,
+    or a cohort made now, under another visit end or another run of analysis
+    exclusions is refused. Read with its own cohort under code whose setting
+    has moved, the fit reads (a staleness, not a read error)."""
     _, _, _, _, cohort_file, day = rate_store
-    assert session_cache.VISIT_END != session_cache.VISIT_END_FINAL_BEAM_BREAK
     copy = tmp_path / "cohort" / cohort_file.name
     copy.parent.mkdir()
     for part in cohort_file.parent.glob(cohort_file.name.split(".")[0] + ".*"):
         (copy.parent / part.name).write_bytes(part.read_bytes())
     header = json.loads(copy.read_text())
-    header[series_io.VISIT_RULES][rule] = other
+    header["rules"][leaf] = other
     copy.write_text(json.dumps(header))
     with pytest.raises(ValueError, match="not one run's"):
         rate_io.load_fit(day, rate_io.read_cohort(copy)["cohort"])
 
     own = rate_io.read_cohort(cohort_file)["cohort"]
     made_now = dict(own)  # a cohort made in this process has the code's rules
-    if rule == "visit_end":
+    if leaf == "visit_end":
         monkeypatch.setattr(session_cache, "VISIT_END", other)
     else:
         monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", other)

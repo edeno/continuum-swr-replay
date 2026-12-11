@@ -55,7 +55,8 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   in no summary file): 18 of the 42 recording days have no bin past 20 s; past 60 s lie 11 % of
   chimi's bins and about 17 % of its SWR and 19 % of its No SWR starts, 3 % of j16's bins and 6 % of
   its starts, under 1 % of peanut's and senor's, and none of wilbur's.
-- The arrival curve's basis covers 0 to 60 s with 51 basis functions (`series_form.CLOCK_BASES`): the
+- The arrival curve's basis covers 0 to 60 s with 51 basis functions (`series_form.CLOCK_BASES`, the
+  range `analysis.constants.ARRIVAL_RANGE_S`): the
   knots are 0.1333 apart on the log axis, as near as a whole number of intervals gives to the 0.1326 of
   the 43 functions over 0 to 20 s before the cap; only the knot at 0 s is where it was. Its grid has 48
   points (`CLOCK_GRID_POINTS`, one per interval). A run's settings carry the cap and the range together
@@ -63,7 +64,12 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   `--visit-time-cap-s` and `--arrival-range-s`, `none` for no cap), and `series_form.clock_basis` gives
   the basis of a range with the same spacing (43 functions at 20 s). The two sensitivity checks are a cap
   of 20 s with a range of 20 s, and no cap with a range of 20 s (the series before the cap: the rows past
-  20 s clamped onto the basis's end). Many days have no visit longer than 20 s, and a day's fit holds its
+  20 s clamped onto the basis's end). A run records its rules (`rules` in its plan, cohort and fit
+  headers: the cap, the range, the active exclusions, the visit end and the intervals run;
+  `event_definition.analysis_rules`, [design/2026-12-10-rules-record.md](design/2026-12-10-rules-record.md)):
+  its stages refuse to continue it under other rules than its own, and the readers mark the values of a
+  run made under other rules than the paper's (a sensitivity run) pending
+  (`series_run_reader.series_run_staleness`). Many days have no visit longer than 20 s, and a day's fit holds its
   animal's penalty: past a unit's last row the curve is the straight line of the penalty's null space on
   the log axis, and its band widens with the distance from that row; the fit converges and no basis
   function is left out (`tests/analysis/replay_models/rate/test_unsupported_arrival_basis.py`, on

@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_evidence import per_event_run
 from continuum_swr_replay.analysis.event_evidence.participation import CONTROL_RULE
@@ -28,7 +28,10 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import files_sha256, sha256_file
 from scripts.event_evidence import measure_event_participation as script
 from tests.support._analyzed_epochs import analyze
-from tests.support._session_cache_fixtures import write_session_cache_entries
+from tests.support._session_cache_fixtures import (
+    entry_bytes,
+    write_session_cache_entries,
+)
 
 EPOCH = "j1620210706_02_r1_HPC"
 TIME = np.round(np.arange(500) * 0.002, 6)
@@ -116,7 +119,7 @@ def test_the_controls_lie_inside_a_visit_and_the_events_without_one_are_counted(
     # the 51-bin event has no window inside the visit; Local rest anywhere had one
     assert record["n_without_control"] == {"SWR": 0, "no SWR": 1}
     assert record["n_without_control_any_local_rest"] == {"SWR": 0, "no SWR": 0}
-    assert manifest["settings"]["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["settings"]["control_rule"] == CONTROL_RULE
     assert manifest["inputs"]["event_table"]["sha256"] == event_table_sha256
     assert manifest["inputs"]["session_cache"]["sha256"] == files_sha256(entries)
@@ -136,6 +139,6 @@ def test_a_run_is_repeated_when_the_visits_change(epoch_inputs, monkeypatch):
     script.main([])
     assert calls == []  # the same table and visits: the epoch is reused
     assert (folder / f"{EPOCH}_participation.parquet").read_bytes() == written
-    entries[0].write_bytes(b"other visits")
+    entries[0].write_bytes(entry_bytes(b"other visits"))
     script.main([])
     assert len(calls) == 1

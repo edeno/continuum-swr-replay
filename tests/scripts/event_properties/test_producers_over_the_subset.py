@@ -14,8 +14,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_tables import epoch_counts_run as epoch_counts
 from continuum_swr_replay.paths import (
@@ -37,7 +37,10 @@ from scripts.event_properties import measure_nonlocal_by_signal as power
 from scripts.event_properties import measure_ripple_class_structure as structure
 from scripts.event_properties import measure_trigger_windows as trigger
 from tests.support._analyzed_epochs import analyze
-from tests.support._session_cache_fixtures import write_session_cache_entries
+from tests.support._session_cache_fixtures import (
+    entry_bytes,
+    write_session_cache_entries,
+)
 
 EPOCH = "j1620210706_02_r1_HPC"
 TIME = np.arange(0.0, 1.0, 0.002)
@@ -116,7 +119,7 @@ def test_the_brain_state_reference_is_over_the_rest_inside_the_visits(
     np.testing.assert_array_equal(seen[0], (TIME >= 0.1) & (TIME < 0.5))
     folder = brain_state.processed_data_dir() / BRAIN_STATE_REFERENCE_DIR
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["session_cache"]["sha256"] == files_sha256(decoded)
     assert pd.read_parquet(folder / "reference.parquet")["epoch_id"].tolist() == [EPOCH]
 
@@ -137,7 +140,7 @@ def test_the_counts_by_signal_are_over_the_immobile_time_inside_the_visits(
     np.testing.assert_array_equal(seen[0], (TIME >= 0.1) & (TIME < 0.5))
     folder = epoch_counts.processed_data_dir() / NONLOCAL_BY_SIGNAL_DIR
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["session_cache"]["sha256"] == files_sha256(decoded)
     # immobile below 0.3 s: 0.1 to 0.3 s inside the visit, 0 to 0.1 s outside
     assert manifest["epochs"][EPOCH] == {
@@ -163,7 +166,7 @@ def test_the_trigger_windows_are_stored_with_the_epochs_visits(decoded, monkeypa
     assert seen == [VISITS]
     folder = epoch_counts.processed_data_dir() / EVENT_TRIGGER_WINDOWS_DIR
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["session_cache"]["sha256"] == files_sha256(decoded)
     assert manifest["epochs"][EPOCH] == {"status": "ok", "no_spike_level": 0.5}
     stored = pd.read_parquet(folder / "windows.parquet")
@@ -201,26 +204,26 @@ def test_the_gamma_pass_measures_the_selected_events_and_reuses_by_table_subset_
     assert calls == [[1, 2]]
     folder = gamma.out_dir()
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["event_table"]["sha256"] == event_table_sha256
     assert manifest["session_cache"]["sha256"] == files_sha256(entries)
     assert manifest["visit_context_counts"]["track_center"] == 1
     reference = json.loads((folder / f"{EPOCH}_reference.json").read_text())
-    assert reference["subset"] == analyzed_subset()
+    assert reference["rules"] == analysis_rules()
     assert reference["session_cache_sha256"] == sha256_file(entries[0])
 
     # the same table, subset and visits: the epoch is reused
     gamma.main([])
     assert len(calls) == 1
-    # another subset, another event table, other visits: each is measured again
-    reference["subset"] = "every event"
+    # other rules, another event table, other visits: each is measured again
+    reference["rules"] = analysis_rules({"visit_time_cap_s": None})
     (folder / f"{EPOCH}_reference.json").write_text(json.dumps(reference))
     gamma.main([])
     assert len(calls) == 2
     table_path("event_table", replay_content_dir()).write_bytes(b"another table")
     gamma.main([])
     assert len(calls) == 3
-    entries[0].write_bytes(b"other visits")
+    entries[0].write_bytes(entry_bytes(b"other visits"))
     gamma.main([])
     assert len(calls) == 4
     gamma.main([])
@@ -283,7 +286,7 @@ def test_the_bootstrap_resamples_the_selected_events(processed_data_root, monkey
     assert seen["durations"].tolist() == [0.05, 0.15]
     folder = bootstrap.processed_data_dir() / EVENT_PROPERTY_BOOTSTRAP_DIR
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["event_table"]["sha256"] == event_table_sha256
     assert manifest["n_events"] == 2
     assert manifest["event_speed"]["n_files"] == 1
@@ -339,7 +342,7 @@ def test_the_class_structure_analysis_reads_the_selected_events(
 
     assert seen == [[5]]
     manifest = json.loads((structure.out_dir() / "manifest.json").read_text())
-    assert manifest["subset"] == analyzed_subset()
+    assert manifest["rules"] == analysis_rules()
     assert manifest["checks"]["n_events"] == 1
     assert manifest["checks"]["visit_context_counts"]["track_center"] == 1
     assert manifest["inputs"]["event_table"]["sha256"] == sha256_file(path)

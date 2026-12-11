@@ -29,8 +29,10 @@ What it holds, by reason:
 The visits are the session cache's, each ending at the setting's end
 (``session_cache.VISIT_END``: by default its last nose poke, the end of the
 last bout that the turned-around rule, rule 1 of ``visit_rules``, keeps,
-applied when the cache was built), and the run records it
-(``analysis_exclusions.intervals_run_settings``, in the run's header).
+applied when the cache was built), and the run records its rules
+(``analysis_rules.intervals_run_rules``, ``rules`` in the run's header: the
+visit end, the turned-around rule's constants of the cache entries it read
+and every rule constant of its intervals).
 
 Every input is read, never written: the decode frame (the head position, as
 the decoders saved it), the session cache's visits, poke bouts and track
@@ -62,9 +64,12 @@ from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     INTERVALS_NAME,
     OUTPUT_KEY,
     intervals_path,
-    intervals_run_settings,
     make_intervals,
     write_intervals,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    RULES,
+    intervals_run_rules,
 )
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     read_manifest as read_artifact_manifest,
@@ -429,13 +434,27 @@ def _run_day_job(job: tuple, output_dir: Path, header: Mapping[str, Any]) -> dic
     return run_day(nwb_file_name, analyzed, day_epochs, output_dir, header)
 
 
-def run_header(run_id: str, produced_by: str, provenance: Mapping) -> dict[str, Any]:
-    """The run's header: what its records and manifest share."""
+def run_header(
+    run_id: str,
+    produced_by: str,
+    provenance: Mapping,
+    visits_of: Iterable[str] | None = None,
+) -> dict[str, Any]:
+    """The run's header: what its records and manifest share, with the record
+    of its rules (``analysis_rules.intervals_run_rules``; the turned-around
+    rule's constants of the cache entries of ``visits_of``, the epochs it
+    runs; None: the code's).
+
+    Raises
+    ------
+    FileNotFoundError
+        If an epoch of ``visits_of`` has no session cache entry.
+    """
     artifact_run = pinned_runs.ARTIFACT_INTERVALS_RUN
     return {
         "produced_by": produced_by,
         "run_id": run_id,
-        "settings": intervals_run_settings(),
+        RULES: intervals_run_rules(run_id, visits_of=visits_of),
         "inputs": {
             "artifact_intervals_run": {"run_id": artifact_run},
         },

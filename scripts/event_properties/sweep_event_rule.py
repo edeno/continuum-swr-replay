@@ -45,12 +45,12 @@ from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
     read_verified_dot,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
     select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties.rule_sweep import (
@@ -133,7 +133,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "produced_by": produced_by(__file__),
             "commit": described_commit(),
             "event_features_run": args.event_features_run,
-            "subset": analyzed_subset(),
+            "rules": analysis_rules(visits_of=identifiers),
             "session_cache": session_cache_record(identifiers),
             "inputs": {
                 "event_table": {

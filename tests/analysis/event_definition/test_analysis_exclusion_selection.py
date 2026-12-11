@@ -18,6 +18,9 @@ import pytest
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
 from continuum_swr_replay.analysis.event_definition import cohort_selection as cs
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     analyzed_visit_index,
     in_analyzed_visit_time,
@@ -28,6 +31,7 @@ from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
 )
 from continuum_swr_replay.analysis.replay_models import series_form, series_readings
 from tests.support._swr_inventory_fixtures import (
+    ANALYSIS_ONLY_RUN_ID,
     use_analysis_only_run,
     write_analysis_only_run,
 )
@@ -67,11 +71,8 @@ def test_with_no_run_pinned_no_label_is_written_and_the_selection_is_unchanged()
     assert attach_exclusion_labels(events, "event_start_s", "event_end_s") is events
     kept = cs.select_analyzed_events(events)
     assert kept["event_id"].tolist() == [1, 2, 3, 4]  # the cap only
-    assert cs.analyzed_subset() == (
-        f"{cs.ANALYZED_SUBSET}; a visit ends at its last nose poke (a beam break "
-        "by a turned-around animal is not a poke)"
-    )
-    assert cs.analyzed_subset(["time_away"]) == cs.analyzed_subset()
+    rules = analysis_rules()
+    assert rules["intervals_run"] is None and rules["intervals_rules"] is None
 
 
 def test_with_a_run_pinned_the_labels_are_written_and_the_active_reasons_leave(pinned):
@@ -92,9 +93,13 @@ def test_with_a_run_pinned_the_labels_are_written_and_the_active_reasons_leave(p
     )["event_id"].tolist() == [2, 3, 4]
     with pytest.raises(ValueError, match="ANALYSIS_ONLY_INTERVALS_RUN"):
         cs.select_analyzed_events(_events())
-    subset = cs.analyzed_subset()
-    assert subset.startswith(cs.ANALYZED_SUBSET)
-    assert "lost_tracking_at_first_poke, lost_tracking_moved, camera_gap" in subset
+    rules = analysis_rules()
+    assert rules["intervals_run"] == ANALYSIS_ONLY_RUN_ID
+    assert rules["selection"]["active_reasons"][:3] == [
+        "lost_tracking_at_first_poke",
+        "lost_tracking_moved",
+        "camera_gap",
+    ]
 
 
 def test_a_malformed_label_is_refused(pinned):
@@ -171,94 +176,97 @@ def test_with_a_run_pinned_the_one_decision_names_the_active_labels(pinned):
 
 
 def _stamped_table(path, *, labels: bool, run: str | None):
-    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
     from continuum_swr_replay.tables.io import write_table
 
-    frame = session_cache.stamp_visit_end(
-        pd.DataFrame({"a": [1]}), session_cache.VISIT_END
-    )
+    frame = pd.DataFrame({"a": [1]})
     if labels:
         frame[ax.LABEL_COLUMN] = [""]
-    if run is not None:
-        ax.stamp_exclusions_run(frame, run)
+    cs.stamp_table_rules(frame, analysis_rules(selects=False, intervals_run=run))
     return write_table(frame, path)
 
 
 def _only_note(path):
-    """The table's one stamp note (its visit end is the setting's)."""
+    """The table's one note of its record of the rules."""
     (note,) = cs.table_staleness(path)
     return note
 
 
 def test_a_table_labeled_by_another_run_than_the_pin_reads_stale(tmp_path, monkeypatch):
-    """The table records the run whose intervals labeled it; a table whose run
-    is not the pin, or that carries labels and records no run, is stale, in the
-    tables' stamp check of every output's staleness."""
+    """The table's record of the rules names the run whose intervals labeled
+    it; a table whose run is not the pin is stale, in the tables' check of
+    every output's staleness."""
     plain = _stamped_table(tmp_path / "plain.parquet", labels=False, run=None)
     by_x = _stamped_table(tmp_path / "by_x.parquet", labels=True, run="run_X")
-    unknown = _stamped_table(tmp_path / "unknown.parquet", labels=True, run=None)
 
     # no run pinned: only the table built with none is current
     assert cs.table_staleness(plain) == []
-    assert _only_note(by_x).endswith(
-        "by_x.parquet was labeled with the analysis-only intervals run run_X; the "
-        "pin is no analysis-only intervals run "
-        "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN); rebuild the tables before citing"
+    note = _only_note(by_x)
+    assert "by_x.parquet was made under other rules than the paper's: " in note
+    assert (
+        "intervals_run: 'run_X', now None (pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)"
+        in note
     )
-    assert "records no analysis-only intervals run" in (_only_note(unknown))
+    assert note.endswith("rebuild the tables before citing")
 
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_Y")
-    assert _only_note(by_x).endswith(
-        "by_x.parquet was labeled with the analysis-only intervals run run_X; the "
-        "pin is the analysis-only intervals run run_Y "
-        "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN); rebuild the tables before citing"
-    )
-    assert "was labeled with no analysis-only intervals run" in (_only_note(plain))
-    assert "records no analysis-only intervals run" in (_only_note(unknown))
-    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_X")
-    assert cs.table_staleness(by_x) == []
+    assert "intervals_run: 'run_X', now 'run_Y'" in _only_note(by_x)
+    assert "intervals_run: None, now 'run_Y'" in _only_note(plain)
 
 
-def test_output_staleness_reads_the_event_tables_run_stamp(tmp_path, monkeypatch):
+def test_output_staleness_reads_the_event_tables_record(tmp_path, monkeypatch):
     import json
 
+    use_analysis_only_run(
+        monkeypatch, write_analysis_only_run(tmp_path / "data", {}, run_id="run_X")
+    )
     by_x = _stamped_table(tmp_path / "by_x.parquet", labels=True, run="run_X")
     folder = tmp_path / "output"
     folder.mkdir()
     (folder / "manifest.json").write_text(
         json.dumps({"event_table": {"path": "x", "sha256": "abc"}})
     )
-    note = cs.output_staleness(
-        folder, event_table_sha256="abc", event_table=by_x, subset=False
-    )
-    assert note == _only_note(by_x)
-    use_analysis_only_run(
-        monkeypatch, write_analysis_only_run(tmp_path / "data", {}, run_id="run_X")
-    )
-    assert (
-        cs.output_staleness(
+
+    def note():
+        return cs.output_staleness(
             folder, event_table_sha256="abc", event_table=by_x, subset=False
         )
-        is None
-    )
+
+    assert note() is None
+    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", None)
+    assert note() == _only_note(by_x)
 
 
 def test_a_labeled_table_cannot_be_stamped_as_built_with_no_run():
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+
     frame = _events().assign(**{ax.LABEL_COLUMN: ""})
     with pytest.raises(ValueError, match="name the analysis-only intervals run"):
-        ax.stamp_exclusions_run(frame, None)
-    assert ax.table_exclusions_run(ax.stamp_exclusions_run(frame, "r").attrs) == "r"
+        cs.stamp_table_rules(frame, analysis_rules(selects=False))
+    stamped = cs.stamp_table_rules(
+        frame, analysis_rules(selects=False, intervals_run="r")
+    )
+    assert stamped.attrs["rules"]["intervals_run"] == "r"
 
 
-def test_the_published_tables_and_shards_carry_the_labeling_run():
+def test_the_published_tables_and_shards_carry_one_record_of_the_rules():
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
     from continuum_swr_replay.analysis.event_tables.table_runner import (
         shards_rules,
     )
 
-    labeled = ax.stamp_exclusions_run(
-        _events().assign(**{ax.LABEL_COLUMN: ""}), "run_X"
-    )
-    assert shards_rules([{"event_table": labeled}])[1] == "run_X"
-    assert shards_rules([{"event_table": _events()}])[1] is None
-    with pytest.raises(ValueError, match="different analysis-only intervals runs"):
+    by_x = analysis_rules(selects=False, intervals_run="run_X")
+    labeled = cs.stamp_table_rules(_events().assign(**{ax.LABEL_COLUMN: ""}), by_x)
+    plain = cs.stamp_table_rules(_events(), analysis_rules(selects=False))
+    assert shards_rules([{"event_table": labeled}]) == by_x
+    assert shards_rules([{"event_table": plain}])["intervals_run"] is None
+    with pytest.raises(ValueError, match="other rules than the first shard's: "):
+        shards_rules([{"event_table": labeled}, {"event_table": plain}])
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
         shards_rules([{"event_table": labeled}, {"event_table": _events()}])

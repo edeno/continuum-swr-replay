@@ -26,7 +26,7 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
 from continuum_swr_replay.analysis.behavior.design_constants import (
     REWARD_HISTORY_N_LAGS,
 )
-from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.constants import ARRIVAL_RANGE_S, VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     check_visit_time_cap,
@@ -218,7 +218,7 @@ AXIS_CONSTANT_SENSITIVITY_S: tuple[float, float] = (0.05, 0.25)
 #: arrival clock another range (``VisitRateSettings.arrival_range_s``, a
 #: sensitivity check): :func:`clock_basis` is the basis of a run.
 CLOCK_BASES: dict[str, tuple[float, float, int]] = {
-    ARRIVAL: (0.0, 60.0, 51),
+    ARRIVAL: (0.0, ARRIVAL_RANGE_S, 51),
     LEAVING: (0.0, 3.0, 33),
 }
 

@@ -8,11 +8,13 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.constants import VISIT_CONTEXTS
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+    rules_staleness,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
-    subset_staleness,
 )
 from continuum_swr_replay.reported import events as builder
 from continuum_swr_replay.reported.events import (
@@ -110,10 +112,12 @@ def test_summary_reads_the_selected_events(monkeypatch):
     assert "; over" not in values["events_label_in_visit"].description
 
 
-def test_an_output_not_made_over_the_subset_is_pending():
-    assert subset_staleness({"subset": analyzed_subset()}, "out") is None
-    assert "rerun it" in subset_staleness({}, "out")
-    assert "rerun it" in subset_staleness({"subset": "every event"}, "out")
+def test_an_output_not_made_under_the_rules_is_pending():
+    assert rules_staleness(analysis_rules(), "out") is None
+    assert "rerun it" in rules_staleness(None, "out")
+    assert "rerun it" in rules_staleness(
+        analysis_rules({"visit_time_cap_s": 20}), "out"
+    )
 
 
 def test_the_spike_evidence_left_out_are_counted_per_group():

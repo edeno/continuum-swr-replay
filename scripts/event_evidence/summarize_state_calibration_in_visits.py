@@ -15,7 +15,7 @@ Reads every epoch the run's ``manifest.json`` marks ``ok``. Writes to
 
 - ``calibration_bins.csv`` and ``calibration_trends.csv``: the statistics;
 - ``manifest.json``: the run read (its folder and the sha256 of its manifest),
-  the subset (``cohort_selection.ANALYZED_SUBSET``), the session-cache entries
+  the record of the rules (``analysis_rules.analysis_rules``), the session-cache entries
   the visits were read from (``session_cache.session_cache_record``) and each
   epoch's immobile calibration windows kept and left out, and the kept ones
   with no scored spike for each metric (per spike, those have no value).
@@ -42,9 +42,7 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
-)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     IN_VISIT_CALIBRATION_METRICS,
     calibration_statistics,
@@ -140,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "path": str(run_dir),
                 "manifest_sha256": sha256_file(run_dir / "manifest.json"),
             },
-            "subset": analyzed_subset(),
+            "rules": analysis_rules(visits_of=epochs),
             "session_cache": session_cache_record(epochs),
             "n_epochs": len(epochs),
             "windows": "immobile calibration windows whose first sample is inside "

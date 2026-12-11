@@ -41,9 +41,9 @@ from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -162,7 +162,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "path": str(event_table),
                     "sha256": sha256_file(event_table),
                 },
-                "subset": analyzed_subset(),
+                "rules": analysis_rules(visits_of=identifiers),
                 "session_cache": session_cache_record(identifiers),
                 "visit_context_counts": {
                     label: int(n)

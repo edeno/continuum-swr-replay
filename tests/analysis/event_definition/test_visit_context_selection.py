@@ -128,16 +128,21 @@ def test_select_events_in_refuses_a_table_without_event_id():
         select_events_in(pd.DataFrame({"stop_id": [1]}), [1])
 
 
-def test_an_output_not_made_over_the_subset_is_named():
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        analyzed_subset,
-        subset_staleness,
+def test_an_output_not_made_under_the_rules_is_named():
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+        rules_staleness,
     )
 
-    assert subset_staleness({"subset": analyzed_subset()}, "out") is None
-    for manifest in ({}, {"subset": "every event"}):
-        note = subset_staleness(manifest, "out")
-        assert note.startswith("out was not made over")
+    assert rules_staleness(analysis_rules(), "out") is None
+    assert rules_staleness(None, "out").startswith(
+        "out was made before the rules were recorded"
+    )
+    other = analysis_rules({"visit_time_cap_s": None})
+    assert rules_staleness(other, "out").startswith(
+        "out was made under other rules than the paper's: "
+        "selection.visit_time_cap_s: None, now 60.0"
+    )
 
 
 def _timed_events() -> pd.DataFrame:
@@ -191,47 +196,32 @@ def test_a_label_that_disagrees_with_the_visits_is_refused_with_the_count():
         )
 
 
-#: The subset an output recorded before the cap on the time since arrival
-#: (2026-12-06): every output made without the cap.
-SUBSET_BEFORE_THE_CAP = (
-    "the events that start inside a well visit (visit_context in_visit or "
-    "spans_visit_end); seconds, time bins and SWRs inside a well visit (from the "
-    "first poke-in at a well to the final poke-out; an SWR counts when its first "
-    "sample is inside)"
-)
-
-
 def test_an_output_made_without_the_cap_is_stale():
-    from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-        analyzed_subset,
-        subset_staleness,
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+        rules_staleness,
     )
 
-    assert ANALYZED_SUBSET != SUBSET_BEFORE_THE_CAP
-    assert f"{VISIT_TIME_CAP_S:g} s after" in ANALYZED_SUBSET
-    note = subset_staleness({"subset": SUBSET_BEFORE_THE_CAP}, "an old output")
-    assert note is not None and "no later than the cap" in note
-    assert subset_staleness({"subset": analyzed_subset()}, "a new output") is None
+    without_the_cap = analysis_rules({"visit_time_cap_s": None})
+    note = rules_staleness(without_the_cap, "an old output")
+    assert "selection.visit_time_cap_s: None, now 60.0" in note
+    assert "(analysis.constants.VISIT_TIME_CAP_S)" in note
+    assert rules_staleness(analysis_rules(), "a new output") is None
 
 
 def test_an_output_made_with_the_other_visit_end_is_stale(monkeypatch):
     from continuum_swr_replay import session_cache
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-        analyzed_subset,
-        subset_staleness,
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+        rules_staleness,
     )
 
-    made_with_the_nose_end = {"subset": analyzed_subset()}
-    assert subset_staleness({"subset": ANALYZED_SUBSET}, "a capped output") is not None
+    made_with_the_nose_end = analysis_rules()
     monkeypatch.setattr(
         session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
     )
-    assert analyzed_subset().endswith("a visit ends at its final beam break")
-    note = subset_staleness(made_with_the_nose_end, "out")
-    assert note is not None and "the visit ending at the setting's end" in note
+    note = rules_staleness(made_with_the_nose_end, "out")
+    assert "visit_end: 'last_nose_poke', now 'final_beam_break'" in note
 
 
 def test_the_analyzed_events_are_the_labeled_ones_up_to_the_cap():

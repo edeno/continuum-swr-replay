@@ -11,6 +11,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
@@ -436,7 +439,9 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
         "axis_constant_s": 0.05,
         "visit_time_cap_s": 60.0,
         "arrival_range_s": 60.0,
+        "analysis_exclusions": None,
     }
+    assert plan.rules == analysis_rules(plan.settings)
     help_text = rs.plan_parser("content").format_help()
     assert "content.simulation" in help_text
     assert "forward on the real visits" not in help_text

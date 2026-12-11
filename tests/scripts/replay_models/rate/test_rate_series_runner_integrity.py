@@ -15,6 +15,12 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    stamp_table_rules,
+)
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
@@ -444,7 +450,7 @@ def _stop_table(path, visit_end=None, value=1.0):
 
     frame = pd.DataFrame({"stop_start": [value]})
     if visit_end is not None:
-        session_cache.stamp_visit_end(frame, visit_end)
+        stamp_table_rules(frame, analysis_rules(selects=False, visit_end=visit_end))
     return write_table(frame, path)
 
 
@@ -460,6 +466,9 @@ def _plan_and_tables(tmp_path, cache_path="/a/checkout", visit_end=None):
     plan = SimpleNamespace(
         source={"session_cache": {"path": "/a/checkout", "n_files": 3}},
         inputs={"stop_table": {"sha256": sha256_file(table)}},
+        family="rate",
+        settings={},
+        rules=analysis_rules(),
     )
     tables = SimpleNamespace(
         source={"session_cache": {"path": cache_path, "n_files": 3}},
@@ -488,13 +497,14 @@ def test_a_stage_that_checks_the_tables_bytes_only_reads_from_another_checkout(
 
 
 @pytest.mark.parametrize("sources", [True, False])
-def test_the_input_check_refuses_tables_built_with_another_visit_end(
+def test_the_input_check_refuses_tables_built_under_other_rules(
     tmp_path, monkeypatch, sources
 ):
-    """Tables whose visit-end stamp is not the setting are refused, naming
-    them, whichever end the setting is (both directions), and a table without
-    the stamp (built with the final beam break) reads as that end; every
-    stage that checks its inputs refuses them, the tables-only check too."""
+    """Tables whose record of the rules is not the code's are refused, naming
+    them and the differing rule, whichever end the setting is (both
+    directions), and a table without a record was made before the rules were
+    recorded; every stage that checks its inputs refuses them, the
+    tables-only check too."""
     from continuum_swr_replay.runs.io import sha256_file
 
     last, final = (
@@ -508,8 +518,8 @@ def test_the_input_check_refuses_tables_built_with_another_visit_end(
         plan, tables, _ = _plan_and_tables(tmp_path / other, visit_end=other)
         with pytest.raises(
             ValueError,
-            match=r"stop_table.parquet was built with the visit ending at "
-            + session_cache.VISIT_END_PHRASE[other],
+            match=f"stop_table.parquet was made under other rules than the "
+            f"paper's: visit_end: '{other}', now '{setting}'",
         ):
             rs.check_inputs(plan, tables, sources=sources)
 
@@ -517,94 +527,119 @@ def test_the_input_check_refuses_tables_built_with_another_visit_end(
     plan, tables, table = _plan_and_tables(tmp_path / "unstamped", visit_end=last)
     _stop_table(table, None)
     plan.inputs["stop_table"]["sha256"] = sha256_file(table)
-    with pytest.raises(ValueError, match="no stamp"):
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
         rs.check_inputs(plan, tables, sources=sources)
 
 
 def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
     tmp_path, monkeypatch
 ):
-    """Tables whose stamp of the analysis-only intervals run is not the pin
-    are refused, naming them: labeled by a run while none is pinned, by another
-    run than the pinned one, and not labeled while one is pinned."""
+    """Tables whose record names another analysis-only intervals run than the
+    pin are refused, naming them."""
     from continuum_swr_replay import pinned_runs
-    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+    from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
     from continuum_swr_replay.runs.io import sha256_file
     from continuum_swr_replay.tables.io import write_table
 
-    monkeypatch.setattr(analysis_exclusions, "intervals_run_staleness", lambda: None)
+    monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
+    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
 
     def stamped(folder, run):
         plan, tables, table = _plan_and_tables(folder)
         frame = pd.DataFrame({"stop_start": [1.0]})
-        session_cache.stamp_visit_end(frame, session_cache.VISIT_END)
-        analysis_exclusions.stamp_exclusions_run(frame, run)
+        stamp_table_rules(frame, analysis_rules(selects=False, intervals_run=run))
         write_table(frame, table)
         plan.inputs["stop_table"]["sha256"] = sha256_file(table)
         return plan, tables
 
-    for pin, run, phrase in (
-        (None, "run_x", "labeled with the analysis-only intervals run run_x"),
-        ("run_y", "run_x", "the pin is the analysis-only intervals run run_y"),
-        ("run_y", None, "labeled with no analysis-only intervals run"),
-    ):
+    for pin, run in ((None, "run_x"), ("run_y", "run_x"), ("run_y", None)):
         monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", pin)
         plan, tables = stamped(tmp_path / f"{pin}_{run}", run)
-        with pytest.raises(ValueError, match=f"stop_table.parquet .*{phrase}"):
+        with pytest.raises(
+            ValueError,
+            match=f"stop_table.parquet .*intervals_run: {run!r}, now {pin!r}",
+        ):
             rs.check_inputs(plan, tables, sources=False)
         plan, tables = stamped(tmp_path / f"{pin}_{run}_same", pin)
         rs.check_inputs(plan, tables, sources=False)
 
 
-def test_the_input_check_refuses_an_intervals_run_of_other_settings(
-    tmp_path, monkeypatch
-):
-    """A pinned analysis-only intervals run made with other settings than the
-    code's makes no run: its intervals follow other rules."""
-    from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+def test_the_input_check_refuses_an_intervals_run_of_other_rules(tmp_path, monkeypatch):
+    """A pinned analysis-only intervals run made under other rules than the
+    code's makes no run: its intervals follow other rules (the plan's record
+    names the run, and its check adds the run's own)."""
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
 
+    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_old")
+    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
+    monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
     plan, tables, _ = _plan_and_tables(tmp_path)
+    plan.inputs, tables.inputs = {}, {}
     rs.check_inputs(plan, tables, sources=False)
     monkeypatch.setattr(
-        analysis_exclusions,
+        ar,
         "intervals_run_staleness",
-        lambda: "the analysis-only intervals run run_old was made with other settings",
+        lambda: "the analysis-only intervals run run_old was made with other rules",
     )
-    with pytest.raises(ValueError, match="run_old was made with other settings"):
+    with pytest.raises(ValueError, match="run_old was made with other rules"):
+        rs.check_inputs(plan, tables, sources=False)
+
+
+def test_a_plan_without_its_rules_or_of_other_rules_is_not_continued(
+    tmp_path, monkeypatch
+):
+    """A plan written before the rules were recorded is refused; one whose
+    rules are not its run's now (the code moved) is refused, naming the rule;
+    one of a sensitivity run is continued under its own settings."""
+    plan, tables, _ = _plan_and_tables(tmp_path)
+    plan.inputs, tables.inputs = {}, {}
+    plan.rules = {}
+    with pytest.raises(ValueError, match="written before the rules were recorded"):
+        rs.check_inputs(plan, tables, sources=False)
+    plan.settings = {"visit_time_cap_s": 20.0, "arrival_range_s": 20.0}
+    plan.rules = analysis_rules(plan.settings)
+    rs.check_inputs(plan, tables, sources=False)
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"the plan \(run.json\) was made under other rules than its run's: "
+        "visit_end: 'last_nose_poke', now 'final_beam_break'",
+    ):
         rs.check_inputs(plan, tables, sources=False)
 
 
 # --- A fit records its cohort's visit rules, and is made only under them ----------
 
 
-def test_a_cohort_of_other_visit_rules_is_refused_at_the_fit_stage(
+def test_a_cohort_of_other_rules_is_refused_at_the_fit_stage(
     simulated, tmp_path, monkeypatch
 ):
-    """A cohort written under another visit end (the setting changed after
-    the cohort stage) is refused at the fit stage, with the store's wording;
-    under its own rules each fit's header records its cohort's visit rules."""
-    from continuum_swr_replay.analysis.replay_models import series_io
-
+    """A cohort made under other rules than its run's now (the setting
+    changed after the cohort stage) is refused at the fit stage, with the
+    store's wording; under its own rules each fit's header records its
+    cohort's rules."""
     run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
-    monkeypatch.setattr(
-        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
-    )
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
     monkeypatch.setattr(
-        session_cache, "VISIT_END", session_cache.VISIT_END_LAST_NOSE_POKE
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
     )
     with pytest.raises(SystemExit):
         fit_script.main(["fit", "--run-dir", str(run_dir)])
     errors = [s["error"] for s in _status(run_dir, "fit").values()]
     assert errors and all(
-        "the cohort was made under the visit rules" in e
-        and "a run is not continued under other rules than its cohort's" in e
+        "the cohort was made under other rules than its run's: visit_end: "
+        "'last_nose_poke', now 'final_beam_break'"
+        in e
+        and "a run is not continued under other rules than its own" in e
         for e in errors
     )
     assert not list((run_dir / "fits").glob(f"*{sp.FIT_HEADER}"))
 
     monkeypatch.setattr(
-        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+        session_cache, "VISIT_END", session_cache.VISIT_END_LAST_NOSE_POKE
     )
     fit_script.main(["fit", "--run-dir", str(run_dir), "--overwrite"])
     fits = sorted((run_dir / "fits").glob(f"*{sp.FIT_HEADER}"))
@@ -613,7 +648,4 @@ def test_a_cohort_of_other_visit_rules_is_refused_at_the_fit_stage(
         animal, kind = fit.name.split("__")[:2]
         cohort = json.loads(sp.cohort_path(run_dir, animal, kind).read_text())
         header = json.loads(fit.read_text())
-        assert header[series_io.VISIT_RULES] == cohort[series_io.VISIT_RULES]
-        assert header[series_io.VISIT_RULES]["visit_end"] == (
-            session_cache.VISIT_END_FINAL_BEAM_BREAK
-        )
+        assert header["rules"] == cohort["rules"] == analysis_rules()

@@ -15,14 +15,14 @@ A cohort (:class:`StoredCohort`): tables of rows by session, ragged 1-D arrays
 by session (stored padded with NaN, with each session's length) and JSON
 fields. Each series says how its cohort dict maps to one
 (``rate.io.stored_cohort``, ``content.family.stored_content_cohort``).
-Its header also holds the rules of the visits it was made under
-(:data:`VISIT_RULES`: the visit's end and the pinned run of analysis
-exclusions).
+Its header also holds the record of the rules it was made under (``rules``,
+``event_definition.analysis_rules``: the run's selection included).
 
 A fit (:data:`FIT_FORMAT`): ``<stem>.fit.json`` (the family's name and the
 digest of its definition, the model's entry, the kind, the settings (every
 field of ``VisitRateSettings``: a header without one is refused,
-:func:`settings_from_entry`), its cohort's visit rules (:data:`VISIT_RULES`), a day
+:func:`settings_from_entry`), its cohort's record of the rules (``rules``,
+whose selection must agree with the settings, :func:`check_rules_selection`), a day
 fit's animal fit by its header file and sha256, and the parts' digests),
 ``<stem>.units.parquet`` (the scalar fields of each ``FitRecord``),
 ``<stem>.records.jsonl`` (every other field but ``coef`` and ``vcov``, one
@@ -58,6 +58,12 @@ import xarray as xr
 
 from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    RULES,
+    analysis_rules,
+    rules_staleness,
+    selection_disagreement,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.series_pieces import (
@@ -91,6 +97,9 @@ __all__ = [
     "StoredCohort",
     "StoredFit",
     "StoredRows",
+    "check_rules_selection",
+    "cohort_rules",
+    "require_current_rules",
     "require_current_visit_rules",
     "check_visit_rules",
     "cohort_visit_rules",
@@ -108,9 +117,9 @@ __all__ = [
     "visit_rules_entry",
 ]
 
-#: The header key of the rules of the visits a cohort or a fit was made under
-#: (:func:`visit_rules_entry`): the visit's end and the pinned run of analysis
-#: exclusions. A reader refuses a header without it (:func:`check_visit_rules`).
+# removed with the mPFC call sites (step 6): VISIT_RULES, visit_rules_entry,
+# check_visit_rules, cohort_visit_rules and require_current_visit_rules, which
+# only the mPFC store calls; the rate and content stores record ``rules``.
 VISIT_RULES = "visit_rules"
 
 #: The format of a stored fit; :func:`read_fit` refuses another.
@@ -173,16 +182,16 @@ class StoredCohort(NamedTuple):
         Each array's float64 values by session, 1-D, of any length.
     fields : dict
         JSON: every other field of the cohort.
-    visit_rules : dict or None
-        The rules of the visits the cohort was made under, as read back
-        (:data:`VISIT_RULES`); None for a cohort to be written (the writer
-        records the rules of the code now).
+    rules : dict or None
+        The record of the rules the cohort was made under, as read back
+        (``rules``); None for a cohort to be written (:func:`save_cohort` is
+        given it) or one stored before the rules were recorded.
     """
 
     tables: dict[str, dict[SessionKey, pd.DataFrame]]
     arrays: dict[str, dict[SessionKey, np.ndarray]]
     fields: dict
-    visit_rules: dict | None = None
+    rules: dict | None = None
 
 
 class StoredFit(NamedTuple):
@@ -280,6 +289,68 @@ def settings_from_entry(entry: Mapping) -> VisitRateSettings:
     return VisitRateSettings(**entry)
 
 
+def check_rules_selection(header: Mapping, path: Path) -> None:
+    """Refuse a stored header whose record of the rules does not say what its
+    own settings say: the header holds the cap, the arrival range and the
+    active exclusions twice, in ``settings`` and in ``rules.selection``
+    (``analysis_rules.selection_disagreement``). The rate, content and mPFC
+    stores call it on every header that holds both.
+
+    Raises
+    ------
+    ValueError
+        If the header records no rules, or their selection disagrees with its
+        settings, naming each differing leaf.
+    """
+    if not isinstance(header.get(RULES), Mapping):
+        raise ValueError(f"{path} was made before the rules were recorded; {ADVICE}")
+    differ = selection_disagreement(header[RULES], header["settings"])
+    if differ:
+        raise ValueError(
+            f"{path}: its record of the rules does not agree with its settings: "
+            + "; ".join(differ)
+        )
+
+
+def cohort_rules(cohort: Mapping, settings: Any = None) -> dict | None:
+    """The record of the rules a cohort was made under: a stored cohort's
+    (:class:`StoredRows`; None when it records none), else that of the code
+    now for ``settings`` (a cohort made in this process)."""
+    if isinstance(cohort, StoredRows):
+        return cohort.rules
+    return analysis_rules(settings)
+
+
+def require_current_rules(cohort: Mapping, path: Path, run_settings: Any) -> None:
+    """Refuse to fit or hold out a cohort made under other rules than its
+    run's now: a run is not continued under other rules than its own
+    (``analysis_rules.rules_staleness`` in CONTINUE mode).
+
+    Parameters
+    ----------
+    cohort : the series' cohort rows (a stored cohort's, :class:`StoredRows`)
+    path : Path
+        The cohort's file, for the message.
+    run_settings : mapping or VisitRateSettings
+        The run's settings (the plan's).
+
+    Raises
+    ------
+    ValueError
+        If the cohort records no rules, or others than the run's.
+    """
+    note = rules_staleness(
+        cohort_rules(cohort, run_settings),
+        f"{path}: the cohort",
+        run_settings=run_settings,
+        advice="a run is not continued under other rules than its own; make the "
+        "cohort again (a new run)",
+    )
+    if note is not None:
+        raise ValueError(note)
+
+
+# removed with the mPFC call sites (step 6)
 def visit_rules_entry() -> dict:
     """The rules of the visits a cohort or a fit was made under, as its header
     stores them (:data:`VISIT_RULES`): ``visit_end`` (``session_cache.VISIT_END``,
@@ -292,6 +363,7 @@ def visit_rules_entry() -> dict:
     }
 
 
+# removed with the mPFC call sites (step 6)
 def check_visit_rules(header: Mapping, path: Path) -> dict:
     """A stored header's :data:`VISIT_RULES` entry, each of its fields there.
 
@@ -317,14 +389,15 @@ def check_visit_rules(header: Mapping, path: Path) -> dict:
 
 class StoredRows(dict):
     """A stored cohort's rows of one kind (session key -> rows), as a series'
-    reader of cohorts gives them to a reader of fits, with the rules of the
-    visits the cohort was made under (``visit_rules``, :data:`VISIT_RULES`)."""
+    reader of cohorts gives them to a reader of fits, with the record of the
+    rules the cohort was made under (``rules``; None: it records none)."""
 
-    def __init__(self, rows: Mapping, visit_rules: Mapping) -> None:
+    def __init__(self, rows: Mapping, rules: Mapping | None) -> None:
         super().__init__(rows)
-        self.visit_rules = dict(visit_rules)
+        self.rules = None if rules is None else dict(rules)
 
 
+# removed with the mPFC call sites (step 6)
 def cohort_visit_rules(cohort: Mapping) -> dict:
     """The visit rules a cohort was made under: a stored cohort's
     (:class:`StoredRows`), else those of the code now (a cohort made in this
@@ -333,6 +406,7 @@ def cohort_visit_rules(cohort: Mapping) -> dict:
     return visit_rules_entry() if rules is None else dict(rules)
 
 
+# removed with the mPFC call sites (step 6)
 def require_current_visit_rules(cohort: Mapping, path: Path) -> None:
     """Refuse to fit a cohort made under other visit rules than the code's
     now: a run is not continued under other rules than its cohort's.
@@ -371,7 +445,7 @@ def _key(key: SessionKey) -> list[str]:
     return [str(part) for part in key]
 
 
-def save_cohort(path: Path, cohort: StoredCohort) -> Path:
+def save_cohort(path: Path, cohort: StoredCohort, rules: Mapping) -> Path:
     """Store a cohort: each table as one parquet file of its sessions' rows,
     the arrays in one netCDF file, and the header ``path``
     (``<stem>.cohort.json``) with the fields, each table's and array's
@@ -384,6 +458,9 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
         The header file (``runs.series_pieces.cohort_path``); its folder is
         made.
     cohort : StoredCohort
+    rules : mapping
+        The record of the rules it was made under
+        (``analysis_rules.analysis_rules`` of the run's settings).
 
     Returns
     -------
@@ -405,7 +482,7 @@ def save_cohort(path: Path, cohort: StoredCohort) -> Path:
         "tables": {},
         "arrays": None,
         "fields": cohort.fields,
-        VISIT_RULES: visit_rules_entry(),
+        RULES: dict(rules),
         "parts": {},
     }
     for name, frames in cohort.tables.items():
@@ -464,7 +541,6 @@ def load_cohort(path: Path) -> StoredCohort:
     """
     path = Path(path)
     header = read_stored_header(path, COHORT_FORMAT, "cohort")
-    rules = check_visit_rules(header, path)
     tables: dict[str, dict[SessionKey, pd.DataFrame]] = {}
     for name, entry in header["tables"].items():
         rows = read_table(check_part(path, header["parts"][f"{name}.parquet"]))
@@ -491,7 +567,7 @@ def load_cohort(path: Path) -> StoredCohort:
                     zip(entry["sessions"], entry["n_values"], strict=True)
                 )
             }
-    return StoredCohort(tables, arrays, header["fields"], rules)
+    return StoredCohort(tables, arrays, header["fields"], header.get(RULES))
 
 
 # --- Fits -------------------------------------------------------------------------
@@ -515,9 +591,10 @@ def save_fit(fit: Any, path: Path, family: FitFamily, cohort: Any) -> Path:
     family : FitFamily
         The family the header names.
     cohort : the series' cohort rows the fit was made from
-        Its visit rules (:func:`cohort_visit_rules`) are the header's
-        :data:`VISIT_RULES`: a fit records the rules of its cohort, not the
-        code's.
+        Its record of the rules (:func:`cohort_rules`) is the header's
+        ``rules``: a fit records the rules of its cohort, not the code's; its
+        selection must agree with the fit's settings
+        (:func:`check_rules_selection`).
 
     Returns
     -------
@@ -529,7 +606,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily, cohort: Any) -> Path:
     ValueError
         If ``path`` is not a fit header, or a day or session fit's animal fit
         is not stored at its path as that fit (its family, model, kind and
-        settings).
+        settings); or the cohort's rules do not agree with the fit's settings.
     """
     path = Path(path)
     if not path.name.endswith(FIT_HEADER):
@@ -597,7 +674,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily, cohort: Any) -> Path:
         "model": model_entry(fit.spec),
         "kind": fit.kind,
         "settings": settings_entry(fit.settings),
-        VISIT_RULES: cohort_visit_rules(cohort),
+        RULES: cohort_rules(cohort, fit.settings),
         "animal_fit": animal,
         "n_units": len(records),
         "parts": {
@@ -606,6 +683,7 @@ def save_fit(fit: Any, path: Path, family: FitFamily, cohort: Any) -> Path:
             "arrays": part_entry(arrays_file),
         },
     }
+    check_rules_selection(header, path)
     write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
     return path
 
@@ -639,7 +717,8 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
         not ``family`` or is defined otherwise than in the code now (its
         digest differs), a part or the animal fit's header is missing or has
         changed since the header was written, or the coefficient names of
-        the arrays are not the records'.
+        the arrays are not the records'; or it records no rules, or their
+        selection disagrees with its settings (:func:`check_rules_selection`).
     """
     path = Path(path)
     header = fit_header(path)
@@ -652,7 +731,7 @@ def read_fit(path: Path, family: FitFamily) -> StoredFit:
             f"{path}: the fit's family {family.name!r} is defined otherwise in the "
             f"code now (its digest differs); {ADVICE}"
         )
-    check_visit_rules(header, path)
+    check_rules_selection(header, path)
     parts = header["parts"]
     units = read_table(check_part(path, parts["units"]))
     lines = check_part(path, parts["records"]).read_text().splitlines()
@@ -718,18 +797,21 @@ def load_fit(
     Raises
     ------
     ValueError
-        As :func:`read_fit`; or if the fit's visit rules are not the
-        cohort's (:func:`cohort_visit_rules`): a fit and a cohort of two runs.
+        As :func:`read_fit`; or if the fit's record of the rules is not the
+        cohort's (:func:`cohort_rules`): a fit and a cohort of two runs.
     RebuiltDesignMismatch
         If a design built again is not the fit's.
     """
     stored = read_fit(path, family)
-    fitted, given = stored.header[VISIT_RULES], cohort_visit_rules(cohort)
-    if fitted != given:
-        raise ValueError(
-            f"{path}: the fit was made under the visit rules {fitted}, the cohort "
-            f"it is read with under {given}: they are not one run's"
-        )
+    note = rules_staleness(
+        stored.header[RULES],
+        f"{path}: the fit",
+        against=cohort_rules(cohort, stored.header["settings"]),
+        against_what="the cohort it is read with",
+        advice="they are not one run's",
+    )
+    if note is not None:
+        raise ValueError(note)
     animal = None
     if stored.animal_fit is not None:
         key = (stored.animal_fit.resolve(), stored.header["animal_fit"]["sha256"])

@@ -35,9 +35,21 @@ def _digests(inputs: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     return {key: value.get("sha256") for key, value in inputs.items()}
 
 
+_RUN_KEYS = ("settings", "rules")
+"""What a run's header may hold that each record and the manifest copy and
+that two runs must share: its ``settings`` and its record of the analysis
+rules (``rules``, ``analysis.event_definition.analysis_rules``)."""
+
+
+def _run_keys(header: Mapping[str, Any]) -> dict[str, Any]:
+    """The :data:`_RUN_KEYS` ``header`` holds."""
+    return {key: header[key] for key in _RUN_KEYS if key in header}
+
+
 def same_run(record: Mapping[str, Any], header: Mapping[str, Any]) -> bool:
-    """Whether ``record`` was made under ``header``'s settings and inputs."""
-    return record.get("settings") == header["settings"] and _digests(
+    """Whether ``record`` was made under ``header``'s settings, rules and
+    inputs."""
+    return all(record.get(key) == header.get(key) for key in _RUN_KEYS) and _digests(
         record.get("inputs", {})
     ) == _digests(header["inputs"])
 
@@ -55,13 +67,13 @@ def write_record(
     header: Mapping[str, Any],
     record: Mapping[str, Any],
 ) -> None:
-    """Write an epoch's record: ``record`` with the run's settings, inputs and
-    provenance (``header``)."""
+    """Write an epoch's record: ``record`` with the run's settings or rules,
+    inputs and provenance (``header``)."""
     write_json(
         record_path(output_dir, epoch_id, name),
         {
             **record,
-            "settings": header["settings"],
+            **_run_keys(header),
             "inputs": header["inputs"],
             "provenance": header["provenance"],
         },
@@ -98,7 +110,8 @@ def gather_manifest(
     """Write ``manifest.json`` from every epoch's record in ``output_dir``.
 
     The manifest's ``epochs`` are the records (each with its own
-    ``provenance``); its ``settings`` and ``inputs`` are ``header``'s (and its
+    ``provenance``); its ``settings`` (or ``rules``) and ``inputs`` are
+    ``header``'s (and its
     ``run_id``, when the header names one, so a reader can check the manifest
     names its folder), and its ``provenance`` lists every distinct one the
     records hold.
@@ -125,7 +138,7 @@ def gather_manifest(
     manifest = {
         "produced_by": header["produced_by"],
         **({"run_id": header["run_id"]} if "run_id" in header else {}),
-        "settings": header["settings"],
+        **_run_keys(header),
         "inputs": header["inputs"],
         "provenance": provenances,
         "epochs": records,

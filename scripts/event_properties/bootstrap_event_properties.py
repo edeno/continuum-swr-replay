@@ -33,9 +33,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -169,7 +169,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "n_files": len(speed_paths),
                 "sha256": files_sha256(speed_paths),
             },
-            "subset": analyzed_subset(),
+            "rules": analysis_rules(),
             "visit_context_counts": {
                 label: int(n) for label, n in visit_counts["n"].items()
             },
