@@ -276,8 +276,10 @@ def write_cohorts(
                 "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
             }
 
-        def write(path: Path, cohort: dict = by_kind[kind], given: dict = given):
-            return rate_io.save_cohort(path, cohort, **given)
+        def write(
+            path: Path, rules: dict, cohort: dict = by_kind[kind], given: dict = given
+        ):
+            return rate_io.save_cohort(path, cohort, **given, rules=rules)
 
         extra = {
             "n_sessions": len(by_kind[kind]),

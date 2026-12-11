@@ -304,10 +304,11 @@ CONTENT_COHORT_FIELDS = (
 )
 
 
-def save_content_cohort(path: Path, stored: Mapping) -> Path:
+def save_content_cohort(path: Path, rules: Mapping, stored: Mapping) -> Path:
     """Store one kind's content cohort (``series_io.save_cohort``): its rows
     (``cohort``, session key -> rows) as parquet and
-    :data:`CONTENT_COHORT_FIELDS` as JSON."""
+    :data:`CONTENT_COHORT_FIELDS` as JSON, with the record of the rules it was
+    made under (``rules``)."""
     return series_io.save_cohort(
         path,
         series_io.StoredCohort(
@@ -315,16 +316,17 @@ def save_content_cohort(path: Path, stored: Mapping) -> Path:
             {},
             {name: stored[name] for name in CONTENT_COHORT_FIELDS},
         ),
+        rules,
     )
 
 
 def read_content_cohort(path: Path) -> dict:
     """A content cohort stored by :func:`save_content_cohort`: ``cohort``
-    (session key -> rows, a ``series_io.StoredRows`` with the cohort's visit
-    rules, which :func:`load_content_fit` checks against the fit's) and
+    (session key -> rows, a ``series_io.StoredRows`` with the cohort's record
+    of the rules, which :func:`load_content_fit` checks against the fit's) and
     :data:`CONTENT_COHORT_FIELDS`."""
     stored = series_io.load_cohort(path)
-    rows = series_io.StoredRows(stored.tables.get("rows", {}), stored.visit_rules)
+    rows = series_io.StoredRows(stored.tables.get("rows", {}), stored.rules)
     return {"cohort": rows, **stored.fields}
 
 

@@ -30,15 +30,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import pinned_runs, session_cache
-from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
-from continuum_swr_replay.analysis.event_definition import (
-    analysis_exclusions,
-    analysis_rules,
-)
+from continuum_swr_replay.analysis.event_definition import analysis_rules
+from continuum_swr_replay.analysis.event_definition.analysis_rules import RULES
 from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
-from continuum_swr_replay.analysis.replay_models.series_form import ARRIVAL, CLOCK_BASES
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.paths import (
     content_series_run_dir,
@@ -48,7 +43,9 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.series_pieces import COHORT_HEADER, FIT_HEADER
-from continuum_swr_replay.runs.stored_pieces import read_stored_header
+from continuum_swr_replay.runs.stored_pieces import (
+    loads_standard_json,
+)
 
 __all__ = [
     "BY_ANIMAL",
@@ -65,11 +62,11 @@ __all__ = [
     "read_heldout_scores",
     "read_summaries",
     "series_run",
+    "rules_staleness_of_run",
     "series_run_staleness",
     "stored_fit_files",
     "summary_paths",
     "verified_fits_staleness",
-    "visit_rules_staleness",
 ]
 
 
@@ -334,119 +331,49 @@ def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
     return pinned[family](), series_heldout_dir(family)
 
 
-#: The advice of every reason :func:`visit_rules_staleness` gives.
+#: The advice of every reason :func:`rules_staleness_of_run` gives.
 _REFIT = "refit before citing"
 
 
-def visit_rules_staleness(
-    run_dir: Path,
-    plan: Mapping,
-    *,
-    cohort_format: int | str = series_io.COHORT_FORMAT,
-    fit_format: int | str = series_io.FIT_FORMAT,
-) -> str | None:
-    """Why a finished rate or content series run is stale for the rules of
-    the visits, or None: the rules its store recorded against the code's
-    current ones. Read from one cohort header (``visit_rules``: the visit's
-    end and the pinned run of analysis-only intervals) and one fit header
-    (its settings: the active analysis exclusions, the cap on the time
-    since arrival and the arrival clock's range), not from every fit.
-
-    The stored visit end against ``session_cache.VISIT_END``; the stored
-    analysis-only intervals run against
-    ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``; the stored active exclusions
-    against the plan's setting resolved now (``analysis_exclusions.active_reasons``:
-    for the default, the default set of the code now); the stored cap against
-    ``analysis.constants.VISIT_TIME_CAP_S`` and the stored arrival range
-    against the end of the arrival clock's basis
-    (``series_form.CLOCK_BASES``; a run made with another cap or range, a
-    sensitivity run, reads stale here: it is not the run the paper reports).
-    A pinned analysis-only intervals run whose recorded settings are not the
-    code's makes the run stale too
-    (``analysis_rules.intervals_run_staleness``): its intervals were made
-    by other rules.
-    A run whose store predates these records (no cohort or fit header, a
-    header of another format, or one without the field) is stale, to be
-    refitted, as a fit without a provenance record is
-    (``reported.behavior.inputs.fit_staleness``).
+def rules_staleness_of_run(run_dir: Path) -> str | None:
+    """Why a finished rate, content or mPFC series run is stale for the rules,
+    or None: the record of the rules of one cohort header against the paper's
+    (``analysis_rules.rules_staleness`` in REPORT mode: a run made under
+    another cap, arrival range, active exclusions, visit end or intervals run,
+    a sensitivity run among them, is not the run the paper reports), and one
+    fit header's record against its own settings
+    (``series_io.check_rules_selection``). Read from the headers' JSON, not
+    from every fit. A run whose store predates the record (no cohort or fit
+    header, or a header without ``rules``) is stale, to be refitted, as a fit
+    without a provenance record is (``reported.behavior.inputs.fit_staleness``).
 
     Parameters
     ----------
     run_dir : Path
         The run's folder.
-    plan : mapping
-        The run's ``run.json``.
-    cohort_format, fit_format : int or str
-        The ``format`` of the family's cohort and fit headers: the rate and
-        content series' by default (``series_io.COHORT_FORMAT``,
-        ``series_io.FIT_FORMAT``); the mPFC series passes its own
-        (``mpfc.family.COHORT_FORMAT``, ``mpfc.io.FIT_FORMAT``), whose
-        headers hold the same ``visit_rules`` and ``settings``.
     """
     run_dir = Path(run_dir)
-    name = run_dir.name
+    what = f"the series run {run_dir.name!r}"
     if not _stores_headers(run_dir):
         return (
-            f"the series run {name!r} stores no cohort or fit header (written "
-            f"before the store recorded the visit rules); {_REFIT}"
+            f"{what} stores no cohort or fit header (written before the store "
+            f"recorded the rules); {_REFIT}"
         )
-    cohorts = sorted((run_dir / "cohorts").glob(f"*{COHORT_HEADER}"))
-    fits = sorted((run_dir / "fits").glob(f"*{FIT_HEADER}"))
+    cohort_file = sorted((run_dir / "cohorts").glob(f"*{COHORT_HEADER}"))[0]
+    fit_file = sorted((run_dir / "fits").glob(f"*{FIT_HEADER}"))[0]
     try:
-        cohort = read_stored_header(cohorts[0], cohort_format, "cohort")
-        fit = read_stored_header(fits[0], fit_format, "fit")
-        rules = series_io.check_visit_rules(cohort, cohorts[0])
-        settings = fit["settings"]
-        stored_set, stored_cap, stored_range = (
-            settings["analysis_exclusions"],
-            settings["visit_time_cap_s"],
-            settings["arrival_range_s"],
-        )
-    except (KeyError, TypeError, ValueError) as error:
-        return (
-            f"the series run {name!r} has a store from before its visit rules "
-            f"were recorded ({error}); {_REFIT}"
-        )
-    notes = []
-    if rules["visit_end"] != session_cache.VISIT_END:
-        notes.append(
-            f"the series run {name!r} was fitted with the visit ending at "
-            f"{rules['visit_end']}; the setting is {session_cache.VISIT_END} "
-            "(session_cache.VISIT_END)"
-        )
-    pinned = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
-    if rules["analysis_exclusions_run"] != pinned:
-        notes.append(
-            f"the series run {name!r} was fitted with the analysis-only intervals "
-            f"run {rules['analysis_exclusions_run']}; the pin is {pinned} "
-            "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)"
-        )
-    current = list(
-        analysis_exclusions.active_reasons(
-            plan.get("settings", {}).get("analysis_exclusions")
-        )
-    )
-    if stored_set is None or list(stored_set) != current:
-        notes.append(
-            f"the series run {name!r} was fitted with the analysis exclusions "
-            f"{stored_set}; the setting gives {current} now"
-        )
-    if stored_cap != VISIT_TIME_CAP_S:
-        notes.append(
-            f"the series run {name!r} was fitted with the cap {stored_cap} s on the "
-            f"time since arrival; the cap is {VISIT_TIME_CAP_S} s "
-            "(analysis.constants.VISIT_TIME_CAP_S)"
-        )
-    arrival_range = CLOCK_BASES[ARRIVAL][1]
-    if stored_range != arrival_range:
-        notes.append(
-            f"the series run {name!r} was fitted with the arrival clock's basis "
-            f"ending at {stored_range} s; the basis ends at {arrival_range} s "
-            "(series_form.CLOCK_BASES)"
-        )
-    if (note := analysis_rules.intervals_run_staleness()) is not None:
-        notes.append(note)
-    return f"{'; '.join(notes)}; {_REFIT}" if notes else None
+        cohort = loads_standard_json(cohort_file.read_text())
+        fit = loads_standard_json(fit_file.read_text())
+    except (OSError, ValueError) as error:
+        return f"{what} has a header that cannot be read ({error}); {_REFIT}"
+    note = analysis_rules.rules_staleness(cohort.get(RULES), what, advice=_REFIT)
+    if note is not None:
+        return note
+    try:
+        series_io.check_rules_selection(fit, fit_file)
+    except (KeyError, ValueError) as error:
+        return f"{what}: {error}; {_REFIT}"
+    return None
 
 
 def _stores_headers(run_dir: Path) -> bool:
@@ -530,29 +457,27 @@ def verified_fits_staleness(run_dir: Path) -> str | None:
 
 def series_run_staleness(
     run_dir: Path,
-    plan: Mapping,
+    plan: Mapping | None = None,
     *,
-    cohort_format: int | str = series_io.COHORT_FORMAT,
-    fit_format: int | str = series_io.FIT_FORMAT,
+    cohort_format: int | str | None = None,
+    fit_format: int | str | None = None,
 ) -> str | None:
     """Why a finished series run's values are pending, or None: the run's
-    visit rules (:func:`visit_rules_staleness`) and the verify record of its
-    fits (:func:`verified_fits_staleness`). A run that stores no cohort or
-    fit header (a pickled draft) has one reason, that it is to be refitted:
+    record of the rules (:func:`rules_staleness_of_run`) and the verify record
+    of its fits (:func:`verified_fits_staleness`). A run that stores no cohort
+    or fit header (a pickled draft) has one reason, that it is to be refitted:
     its fits cannot be verified, so no second reason is added.
 
     Parameters
     ----------
     run_dir : Path
         The run's folder.
-    plan : mapping
-        The run's ``run.json``.
-    cohort_format, fit_format : int or str
-        As :func:`visit_rules_staleness`.
+    plan, cohort_format, fit_format
+        Not read: kept for the mPFC summary's call until its headers record
+        the rules.
     """
-    rules = visit_rules_staleness(
-        run_dir, plan, cohort_format=cohort_format, fit_format=fit_format
-    )
+    # plan, cohort_format, fit_format: removed with the mPFC call sites (step 6)
+    rules = rules_staleness_of_run(run_dir)
     if not _stores_headers(Path(run_dir)):
         return rules
     notes = [n for n in (rules, verified_fits_staleness(run_dir)) if n is not None]
