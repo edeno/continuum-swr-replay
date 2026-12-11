@@ -711,9 +711,10 @@ def real_day_rows(
     in-visit bins with no event counted and no cap
     (``visit_cohort.cohort_rows(..., visit_time_cap_s=None,
     active_exclusions=settings.analysis_exclusions)``; the rows apply the cap
-    themselves, ``rows.epoch_rows``) and their visit table
-    (``visit_covariates``, made before the cap, as the rate and content
-    series make theirs); the content rows of both kinds
+    themselves, ``rows.epoch_rows``) and the covariates of every visit
+    (``visit_cohort.session_visit_covariates``, with no cap and no analysis
+    exclusion cut out, as the content series makes them; the rate series makes
+    its own from the bins the exclusions cut); the content rows of both kinds
     (``content_cohort.content_rows``, with ``len`` read against the median
     log duration over every analyzed epoch's analyzed events) less the events
     the rate design does not count (``content_cohort.leave_out_not_at_risk``
