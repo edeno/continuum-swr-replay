@@ -6,6 +6,7 @@ sessions (``tests/support``), so every fitted number is a simulation number."""
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import os
@@ -612,6 +613,28 @@ def test_a_plan_without_its_rules_or_of_other_rules_is_not_continued(
 
 
 # --- A fit records its cohort's visit rules, and is made only under them ----------
+
+
+def test_a_cohort_of_other_rules_is_refused_by_the_heldout_folds(
+    simulated, tmp_path, monkeypatch
+):
+    """The fold pieces of the held-out stage refuse it too. With the
+    penalties chosen in each fold they read no stored fit, so no check of a
+    fit against its cohort stands in for this one."""
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+    fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    plan = rs.read_plan(run_dir)
+    args = argparse.Namespace(
+        n_folds=2, block_visits=2, penalties="reml", models=["B0"]
+    )
+    piece = sp.Piece("heldout", "j16", "swr", None, "animal", 0)
+    with pytest.raises(
+        ValueError, match="the cohort was made under other rules than its run's"
+    ):
+        rs.heldout_piece(plan, piece, run_dir, args)
 
 
 def test_a_cohort_of_other_rules_is_refused_at_the_fit_stage(

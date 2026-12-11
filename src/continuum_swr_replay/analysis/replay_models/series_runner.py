@@ -1489,7 +1489,9 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     :func:`heldout_full_fit_piece`), or one animal's, kind's, unit's and
     fold's held-out scores (``series_comparison.heldout_fold_scores`` on the
     family's part; under ``"held"`` from the stored full-data fits, under
-    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``."""
+    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``. A cohort
+    made under other rules than the run's is refused
+    (``series_io.require_current_rules``)."""
     if piece.model is not None:
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     harness = FAMILIES[plan.family].hook("heldout")()
@@ -1497,6 +1499,7 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
     cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    series_io.require_current_rules(cohort, path, plan.settings)
     scores = sc.heldout_fold_scores(
         cohort,
         family=harness,
