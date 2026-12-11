@@ -218,11 +218,7 @@ def run_epoch(
     time, loaded, detector = epoch.time, epoch.loaded, epoch.detector
     del epoch, frame
 
-    from_stored = (
-        {}
-        if stored is None
-        else {"fit": nr.stored_fold_fit(stored["folds"]), "models": models}
-    )
+    from_stored = {} if stored is None else {"fit": nr.stored_fold_fit(stored["folds"])}
     scores, record = nr.fold_fit_scores(
         detector,
         time,
@@ -235,6 +231,7 @@ def run_epoch(
         folds=folds,
         margin_bins=margin_bins,
         linear_position=linear_position,
+        models=models,
         log=log,
         **from_stored,
     )
@@ -283,11 +280,11 @@ def run_epoch(
             **record,
             **share,
             "fit": rc.FIT,
+            "models": list(models),
             **(
                 {}
                 if stored is None
                 else {
-                    "models": list(models),
                     "stored_folds_check": folds_check,
                     "copied_from_stored": copied,
                     "stored_score_difference_max": max(

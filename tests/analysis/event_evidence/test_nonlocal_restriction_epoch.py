@@ -114,6 +114,14 @@ def _scores() -> pd.DataFrame:
     )
 
 
+#: The names of a model's checks, each followed by ``_<model>``.
+CHECKS = (
+    "filter_identity_deviation",
+    "causal_mass_deviation",
+    "predicted_mass_deviation",
+)
+
+
 def _record(**changes) -> dict:
     record = {"continuous_block_deviation": 1e-15, "n_in_swr": int(IN_SWR.sum())}
     for model in rc.ALL_MODELS:
@@ -153,7 +161,7 @@ def patched(tmp_path, monkeypatch):
         },
     )
 
-    def run(frame, record, stored_dir=None, models=rc.MODELS):
+    def run(frame, record, stored_dir=None, models=None):
         loaded = {
             "spike_times": [np.array([100.001])],
             "marks": [np.ones((1, 4))],
@@ -188,7 +196,8 @@ def patched(tmp_path, monkeypatch):
             margin_bins,
             linear_position,
             log,
-            **from_stored,
+            models=rc.MODELS,
+            **fit,
         ):
             np.testing.assert_array_equal(
                 folds,
@@ -210,28 +219,32 @@ def patched(tmp_path, monkeypatch):
             assert training is loaded["is_training"]
             assert missing is loaded["is_missing"]
             np.testing.assert_array_equal(in_swr, IN_SWR)
-            calls.append(from_stored)
+            calls.append({"models": models, **fit})
             scores = _scores()
-            if from_stored:
-                assert from_stored["models"] == models
+            if fit:
                 scores["block"] = folds  # a real run's blocks are its folds
-                scores["swr_allowed"] = scores["swr_allowed_two_sided"] = np.float32(
-                    -0.25
-                )
-                # what the run scored: its models only, the full table's order
-                kept = ["time", *rc.score_columns(models)]
-                scores = scores[
-                    kept
-                    + [
-                        c
-                        for c in scores
-                        if c not in kept and c not in rc.score_columns(rc.ALL_MODELS)
-                    ]
+            scores["swr_allowed"] = scores["swr_allowed_two_sided"] = np.float32(-0.25)
+            # what the run scored: its models only, the full table's order
+            kept = ["time", *rc.score_columns(models)]
+            scores = scores[
+                kept
+                + [
+                    c
+                    for c in scores
+                    if c not in kept and c not in rc.score_columns(rc.ALL_MODELS)
                 ]
+            ]
+            # and the checks of its models only
+            not_scored = tuple(f"_{m}" for m in rc.ALL_MODELS if m not in models)
+            scored = {
+                k: v
+                for k, v in record.items()
+                if not (k.startswith(CHECKS) and k.endswith(not_scored or ("//",)))
+            }
             return scores, {
                 "folds": [
-                    {"fold": k, "converged": True, "em_iterations": 4, **record}
-                    for k in range(int(folds.max()) + 1 if from_stored else 1)
+                    {"fold": k, "converged": True, "em_iterations": 4, **scored}
+                    for k in range(int(folds.max()) + 1 if fit else 1)
                 ],
                 "fit_s": 1.0,
                 "n_in_swr": int(IN_SWR.sum()),
@@ -241,10 +254,9 @@ def patched(tmp_path, monkeypatch):
             nonlocal_restriction_epoch.nr, "fold_fit_scores", fold_fit_scores
         )
         output = tmp_path / "out"
-        if stored_dir is None:
-            return nonlocal_restriction_epoch.run_epoch(EPOCH, tmp_path, output), output
+        given = {} if models is None else {"models": models}
         return nonlocal_restriction_epoch.run_epoch(
-            EPOCH, tmp_path, output, stored_dir, models
+            EPOCH, tmp_path, output, stored_dir, **given
         ), output
 
     calls = []
@@ -310,6 +322,16 @@ def test_run_epoch_labels_sums_and_records_the_epoch(patched):
     json.dumps(record, allow_nan=False)
 
 
+def test_a_full_run_scores_and_checks_the_four_decoders(patched):
+    """The run with EM scores every decoder by default, the fourth too."""
+    record, output = patched(_frame(), _record())
+    assert record["status"] == "ok"
+    assert patched.calls == [{"models": rc.ALL_MODELS}]
+    assert record["models"] == list(rc.ALL_MODELS)
+    bins = pd.read_parquet(output_path(EPOCH, output, NONLOCAL_RESTRICTION_BINS_NAME))
+    assert set(rc.score_columns(rc.ALL_MODELS)) <= set(bins.columns)
+
+
 def test_a_failed_check_is_recorded_with_its_message(patched):
     record, output = patched(_frame(), _record(predicted_mass_deviation_full=1e-3))
     assert record["status"] == "failed_check"
@@ -351,9 +373,9 @@ FOLDS = fo.trial_folds(
 
 
 def _stored_run(tmp_path, patched, **record_changes):
-    """A canonical run of the epoch written to ``tmp_path / "stored"``, its
-    ``full`` scores 0.001 off the ones the stored-fit run will score."""
-    record, stored = patched(_frame(), _record())
+    """A run of the epoch under the three decoders, written to
+    ``tmp_path / "stored"``, its ``full`` scores 0.001 off the ones the stored-fit run will score."""
+    record, stored = patched(_frame(), _record(), models=rc.MODELS)
     bins_path = output_path(EPOCH, stored, NONLOCAL_RESTRICTION_BINS_NAME)
     bins = pd.read_parquet(bins_path)
     bins["full"] = bins["full"] + np.float32(0.001)
