@@ -780,7 +780,7 @@ gam(is_swr ~ <terms>, family = binomial)
   at the animal and held at a day, the weak penalty (SD 2) on every simple coefficient that is read, the
   neutral filling of a missing visit covariate (`fit_event_kind`, which runs `rate.fit.fit_visit_rate`
   with the family `KIND_FAMILY`: Bernoulli, no offset).
-- The rows (`kind_cohort_rows`): one row for each event start that the two rate models count, with its
+- The rows (`kind_cohort_from`): one row for each event start that the two rate models count, with its
   start bin's columns (the same cohort step and the same bins). So `rew` and the clocks are those of the
   start bin (`rew` at its left edge: an event that starts in the bin that holds the pump onset has `rew`
   0), and its history is read at the bin's first at-risk instant (an event whose dead time ended inside

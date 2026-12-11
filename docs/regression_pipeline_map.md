@@ -674,7 +674,7 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
 
-`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `pooled_constraints`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
 
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
@@ -776,7 +776,7 @@ The fitting loop: one design, one fit for each unit of the fit.
 
 The check of a design rebuilt for a stored fit against the fit's record.
 
-`RebuiltDesignMismatch`, `constraint_spans`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
+`RebuiltDesignMismatch`, `first_key_difference`, `standardization_equal`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 
@@ -1656,7 +1656,7 @@ The event-history terms of the visit rate series (``B5``, ``B6``).
 
 The kind given an event: a Bernoulli model of SWR against No SWR.
 
-`kind_cohort_rows`, `kind_cohort_from`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
+`kind_cohort_from`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_rasters.py`
 
@@ -1674,7 +1674,7 @@ The drop of the rate before leaving that the event rule alone gives.
 
 The rate series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/rate/``) run.
 
-`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `save_drawn_events`, `read_drawn_events`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
+`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `save_drawn_events`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/fit.py`
 
@@ -1758,13 +1758,13 @@ The form both behavior model series share: the rate series (``rate.models``) and
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `StoredRows`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `require_fit_rules`, `StoredRows`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `count_effect_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
+`FitOfASeries`, `count_effect_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 
@@ -1812,7 +1812,7 @@ The visit-influence check of a behavior model's fit, shared by the families.
 
 The visit rate and content series' input tables under the data root, read once per process (no database).
 
-`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
+`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `register_reference_log_duration`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
 
 ### `src/continuum_swr_replay/decoding/encoding_model.py`
 

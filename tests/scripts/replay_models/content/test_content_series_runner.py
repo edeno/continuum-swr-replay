@@ -3,6 +3,7 @@ folder serving a second family, on simulated sessions."""
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from collections.abc import Callable
 from functools import partial
@@ -54,7 +55,7 @@ def tables() -> tuple[vt.ContentTables, Callable]:
     return vt.ContentTables(
         event_arms=event_arms,
         experiences_of=lambda key: experiences[key],
-        visits_of=lambda key: by_session[key],
+        visits_of=lambda key, exclusions=None: by_session[key],
         not_at_risk_of=partial(_not_at_risk, event_arms),
         inputs={},
     ), partial(_bins, event_arms, experiences)
@@ -112,6 +113,22 @@ def _bins(event_arms, experiences, key, kind) -> rate_models.CohortRows:
     return rate_models.CohortRows(kind, rows, {})
 
 
+def test_the_cohort_reads_the_visits_with_the_runs_exclusions(
+    simulated, tmp_path, monkeypatch
+):
+    read = []
+
+    def visits_of(key, exclusions=None):
+        read.append(exclusions)
+        return simulated.visits_of(key)
+
+    recorded = dataclasses.replace(simulated, visits_of=visits_of)
+    monkeypatch.setattr(vt, "load_content_tables", lambda: recorded)
+    run_dir = _plan(tmp_path, "--animals", "chimi", "--analysis-exclusions", "none")
+    _run(run_dir, fit_script, "cohort")
+    assert read == [(), ()]
+
+
 def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     simulated, tmp_path
 ):
@@ -141,6 +158,20 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     )
     assert whole != own
     assert stored["reference_log_duration"] == whole
+
+
+def test_the_reference_event_length_is_over_the_registers_analyzed_epochs(
+    simulated, tmp_path, monkeypatch
+):
+    excluded = KEYS[3]
+    register = write_register(tmp_path / "register.csv", first_exposure=excluded)
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
+    table = pd.concat(simulated.event_arms.values(), ignore_index=True)
+    analyzed = cc.reference_log_duration(
+        pd.concat(v for k, v in simulated.event_arms.items() if k != tuple(excluded))
+    )
+    assert vt.register_reference_log_duration(table) == analyzed
+    assert analyzed != cc.reference_log_duration(table)
 
 
 def test_the_rate_designs_list_is_read_from_the_rate_tables():

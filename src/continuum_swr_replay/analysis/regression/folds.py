@@ -181,8 +181,7 @@ def task_segment_starts(
     A departure more than :data:`MAX_DEPARTURE_LEAD_S` before the first row
     raises. This rule (departures before the axis left out, the stretch before
     the first departure inside it of class :data:`BEFORE_FIRST_TRIAL`, and the
-    bound) was decided by the lead on 2026-11-30, as reported by the lead's
-    Figure 2 session.
+    bound) was decided by the lead on 2026-11-30.
 
     Parameters
     ----------
