@@ -10,6 +10,7 @@ fitted number here is a simulation number.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -41,6 +42,7 @@ from tests.support._event_history_simulation import (
     KINDS,
     Effect,
     Planted,
+    kind_cohort,
     session_tables,
     simulate_session,
 )
@@ -85,12 +87,7 @@ def _reward(ratio: dict[str, float]) -> Effect:
 def _kind_cohort(sessions, covariates=None) -> dict[tuple, rate_models.CohortRows]:
     out = {}
     for s in sessions:
-        rows = ek.kind_cohort_rows(
-            s.stop_table,
-            s.events,
-            s.port_experiences,
-            excluded_intervals=s.excluded_intervals,
-        )
+        rows = kind_cohort(s)
         if covariates is not None:
             c = covariates[s.key]
             rows = rate_models.CohortRows(
@@ -214,12 +211,7 @@ def test_a_bin_with_two_starts_gives_two_rows() -> None:
             (11.001, 11.05, False, 0),
         ],
     )
-    rows = ek.kind_cohort_rows(
-        session.stop_table,
-        session.events,
-        session.port_experiences,
-        excluded_intervals=session.excluded_intervals,
-    ).rows
+    rows = kind_cohort(session).rows
     np.testing.assert_allclose(
         rows["bin_start_s"], [10.3, 10.3, 10.6, 10.6, 10.99], atol=1e-9
     )
@@ -248,12 +240,7 @@ def test_an_event_in_the_bin_where_rew_becomes_1_has_rew_0() -> None:
     experiences = session.port_experiences.copy()
     experiences["reward_on_time"] = 10.307
     experiences["outcome_known_time"] = 10.307
-    rows = ek.kind_cohort_rows(
-        session.stop_table,
-        session.events,
-        experiences,
-        excluded_intervals=session.excluded_intervals,
-    ).rows
+    rows = kind_cohort(replace(session, port_experiences=experiences)).rows
     assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
     assert rows[rate_models.REWARD].tolist() == [0.0, 1.0]
     np.testing.assert_allclose(rows["bin_start_s"], [10.3, 10.495], atol=1e-9)
@@ -277,12 +264,7 @@ def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_the_dead_time()
         [False],
         [(10.29, 10.305, True, 0), (10.311, 10.35, False, 0)],
     )
-    cohort = ek.kind_cohort_rows(
-        session.stop_table,
-        session.events,
-        session.port_experiences,
-        excluded_intervals=session.excluded_intervals,
-    )
+    cohort = kind_cohort(session)
     rows = cohort.rows
     assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
     np.testing.assert_allclose(rows["bin_start_s"], [10.285, 10.3], atol=1e-9)
@@ -387,22 +369,6 @@ def _both_kinds(session) -> list[rate_models.CohortRows]:
         )
         for kind in ("SWR", "No SWR")
     ]
-
-
-def test_the_kind_rows_from_the_two_kinds_are_those_of_the_tables() -> None:
-    for seed in (0, 1):
-        session = simulate_session(KEY, n_visits=30, seed=seed)
-        given = ek.kind_cohort_rows(
-            session.stop_table,
-            session.events,
-            session.port_experiences,
-            excluded_intervals=session.excluded_intervals,
-        )
-        built = ek.kind_cohort_from(*_both_kinds(session))
-        assert built.kind == given.kind
-        assert built.counts == given.counts
-        pd.testing.assert_frame_equal(built.rows, given.rows)
-        pd.testing.assert_frame_equal(built.design_rows, given.design_rows)
 
 
 def test_the_kind_rows_refuse_other_bins_and_other_counts() -> None:

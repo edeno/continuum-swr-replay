@@ -1656,7 +1656,7 @@ The event-history terms of the visit rate series (``B5``, ``B6``).
 
 The kind given an event: a Bernoulli model of SWR against No SWR.
 
-`kind_cohort_rows`, `kind_cohort_from`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
+`kind_cohort_from`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_rasters.py`
 
@@ -1674,7 +1674,7 @@ The drop of the rate before leaving that the event rule alone gives.
 
 The rate series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/rate/``) run.
 
-`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `save_drawn_events`, `read_drawn_events`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
+`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `save_drawn_events`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/fit.py`
 

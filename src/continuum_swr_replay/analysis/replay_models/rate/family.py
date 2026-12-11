@@ -6,7 +6,7 @@ own stages, which its scripts (``scripts/replay_models/rate/``) run.
   animal, the bins' rooms and the events' durations (``rate.io.save_cohort``);
   with a simulated response, made from events drawn on the real visits
   (:func:`simulated_cohort_piece`), with the planted truth and the drawn
-  events (:func:`save_drawn_events`, :func:`read_drawn_events`);
+  events (:func:`save_drawn_events`);
 - the fit (:func:`rate_fit`): one model's fit of one kind at one unit, with
   the animal's design cache (:func:`design_cohort`);
 - the readings of a stored fit (:func:`reading_tables`, the curve tables of
@@ -28,7 +28,7 @@ import pandas as pd
 from continuum_swr_replay.paths import rate_series_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
-from continuum_swr_replay.tables.io import read_table, write_table
+from continuum_swr_replay.tables.io import write_table
 from continuum_swr_replay.tables.session_keys import unit_fields, unit_key
 
 from .. import observed_cells, series_readings
@@ -232,18 +232,6 @@ def save_drawn_events(path: Path, events: Mapping[tuple, pd.DataFrame]) -> Path:
     )
     table.attrs = {"/".join(key): dict(frame.attrs) for key, frame in events.items()}
     return write_table(table, path)
-
-
-def read_drawn_events(path: Path) -> dict[tuple, pd.DataFrame]:
-    """The drawn events :func:`save_drawn_events` stored: session key ->
-    table, each with its ``attrs``, in the stored order."""
-    table = read_table(path)
-    out = {}
-    for name, frame in table.groupby(level=SESSION_LEVEL, sort=False):
-        events = frame.droplevel(SESSION_LEVEL)
-        events.attrs = dict(table.attrs[name])
-        out[tuple(str(name).split("/"))] = events
-    return out
 
 
 def write_cohorts(

@@ -319,9 +319,13 @@ def test_a_simulated_output_is_labeled_and_cannot_be_read_as_real(simulated, tmp
 def test_every_count_of_a_simulated_run_is_of_the_drawn_events(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--fit-by", "animal", models=("B0",))
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
-    events = rate_family.read_drawn_events(
+    stored = pd.read_parquet(
         sp.truth_path(run_dir, "j16").with_suffix(".events.parquet")
     )
+    events = {
+        tuple(name.split("/")): frame.droplevel(rate_family.SESSION_LEVEL)
+        for name, frame in stored.groupby(level=rate_family.SESSION_LEVEL, sort=False)
+    }
     kind_rows = rate_io.read_cohort(sp.cohort_path(run_dir, "j16", "kind"))["cohort"]
     drawn_starts = {}
     for kind, flag in (("swr", True), ("no_swr", False)):
