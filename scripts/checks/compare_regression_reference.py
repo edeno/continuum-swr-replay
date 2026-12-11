@@ -51,10 +51,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import session_cache
-from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    prepared_port_experiences,
-)
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
@@ -84,9 +80,8 @@ from continuum_swr_replay.analysis.regression.validation import (
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     visit_timebins,
 )
-from continuum_swr_replay.decoding.identifiers import (
-    format_epoch_identifier,
-    nwb_file_name,
+from continuum_swr_replay.analysis.replay_models.visit_tables import (
+    cached_experiences,
 )
 from continuum_swr_replay.paths import processed_data_dir, table_path
 from continuum_swr_replay.runs.device import default_jax_platforms
@@ -119,15 +114,11 @@ def rate_sessions() -> dict[tuple, pd.DataFrame]:
     out = {}
     for key in SESSIONS:
         session_stops = stops[(stops[KEYS] == key).all(axis=1)]
-        experiences = prepared_port_experiences(
-            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC"),
-            visit_end=session_cache.VISIT_END,
-        )
         bins = select_analyzed_events(
             visit_timebins(
                 session_stops,
                 events[(events[KEYS] == key).all(axis=1)],
-                experiences,
+                cached_experiences(key),
                 kind="SWR",
                 excluded_intervals=excluded[(excluded[KEYS] == key).all(axis=1)],
                 visit_time_cap_s=VISIT_TIME_CAP_S,
