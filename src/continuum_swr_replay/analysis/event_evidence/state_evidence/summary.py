@@ -1501,18 +1501,21 @@ def calibration_windows_in_well_visits(
 ) -> pd.DataFrame:
     """One epoch's immobile calibration windows that start inside a well visit.
 
-    A window counts when its first sample (``start_time``) is inside a visit
-    (``event_definition.well_visits.in_well_visit``), as an immobile bout does
-    (:func:`mark_bouts_in_well_visits`).
+    A window counts when its first sample (``start_time``) is in a visit's
+    analyzed time and its whole scored span, to its last sample (``end_time``),
+    touches no active analysis exclusion
+    (``event_definition.well_visits.window_in_analyzed_visit_time``), as an
+    immobile bout does (:func:`mark_bouts_in_well_visits`).
 
     Parameters
     ----------
     windows : pd.DataFrame
-        One epoch's windows: ``kind``, ``regime`` and ``start_time`` (s).
+        One epoch's windows: ``kind``, ``regime``, ``start_time`` and
+        ``end_time`` (s).
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
         The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
     exclusions : ActiveExclusions
-        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
+        The epoch's active analysis exclusions.
 
     Returns
     -------
@@ -1520,8 +1523,9 @@ def calibration_windows_in_well_visits(
         The rows of ``windows`` kept.
     """
     calibration = (windows["kind"] == "calib") & (windows["regime"] == "immobile")
-    inside = in_analyzed_visit_time(
+    inside = window_in_analyzed_visit_time(
         windows["start_time"].to_numpy(dtype=float),
+        windows["end_time"].to_numpy(dtype=float),
         arrival_times,
         departure_times,
         exclusions=exclusions,

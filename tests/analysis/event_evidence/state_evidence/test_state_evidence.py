@@ -23,6 +23,7 @@ from scipy.stats import ttest_1samp
 
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     NO_EXCLUSIONS,
+    ActiveExclusions,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     CALIBRATION_METRICS,
@@ -1445,9 +1446,27 @@ def test_calibration_windows_in_well_visits_keep_the_immobile_ones_that_start_in
             "regime": ["immobile", "immobile", "immobile", "running", "immobile"],
             "start_time": [1.0, 5.0, 9.0, 5.0, 5.0],
         }
-    )
+    ).assign(end_time=lambda w: w["start_time"] + 0.018)
     kept = calibration_windows_in_well_visits(
         windows, np.array([4.0]), np.array([9.0]), exclusions=NO_EXCLUSIONS
+    )
+    assert kept.index.tolist() == [1]
+
+
+def test_a_calibration_window_that_runs_into_an_exclusion_is_not_kept():
+    """Windows of 18 ms from 5.000 and 6.000 s; a camera gap starts at
+    5.010 s, after the first window's first sample: its score reads the gap."""
+    windows = pd.DataFrame(
+        {"kind": "calib", "regime": "immobile", "start_time": [5.0, 6.0]}
+    ).assign(end_time=lambda w: w["start_time"] + 0.018)
+    gap = pd.DataFrame(
+        {"start_time": [5.010], "end_time": [5.5], "reason": ["camera_gap"]}
+    )
+    kept = calibration_windows_in_well_visits(
+        windows,
+        np.array([4.0]),
+        np.array([9.0]),
+        exclusions=ActiveExclusions(gap, ("camera_gap",)),
     )
     assert kept.index.tolist() == [1]
 

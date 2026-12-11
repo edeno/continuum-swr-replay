@@ -424,7 +424,7 @@ def epoch_rows(
     cumulative_speed = np.r_[0.0, np.cumsum(np.where(np.isfinite(speed), speed, 0.0))]
     table.insert(0, "epoch_id", epoch_id)
     table.insert(1, "animal", parse_epoch_identifier(epoch_id).animal)
-    table["start_time"] = time[s]
+    table["start_time"], table["end_time"] = time[s], time[e]
     table["mean_speed"] = (cumulative_speed[e + 1] - cumulative_speed[s]) / (e - s + 1)
     table["animal_center_cm"] = centers_cm[table.animal_center_bin.to_numpy()]
 
