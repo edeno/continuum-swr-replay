@@ -9,6 +9,7 @@ import inspect
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction_epoch
 from continuum_swr_replay.analysis.event_evidence import restriction_contrasts as rc
 from scripts.event_evidence import score_nonlocal_restriction as runner
 
@@ -17,7 +18,7 @@ def test_the_header_names_the_fit():
     """The header's settings name the fit and its EM settings, as the finished
     fold-fit run's do, so its records still gather and resume, and a run of
     the earlier design (no fit setting) is not gathered with them."""
-    assert runner.fit_settings() == {
+    assert nonlocal_restriction_epoch.fit_settings() == {
         "fit": "folds",
         "em": nr.em_settings(),
     }

@@ -136,13 +136,10 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from continuum_swr_replay.analysis.event_definition import swr_source
-from continuum_swr_replay.analysis.event_evidence import epoch_folds
-from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
 from continuum_swr_replay.analysis.event_evidence import restriction_contrasts as rc
 from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction_epoch import (
-    SPARSE_SAMPLING_S,
     run_epoch,
+    run_header,
 )
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_gpu_arguments,
@@ -151,29 +148,16 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     gather,
     gpu_pool,
     run,
-    run_input,
     select_epochs,
 )
-from continuum_swr_replay.analysis.regression.folds import N_FOLDS
-from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import (
     EVENT_NONLOCAL_RESTRICTION_DIR,
     NONLOCAL_RESTRICTION_NAME,
     processed_data_dir,
-    repository_root,
 )
-from continuum_swr_replay.runs.provenance import produced_by, provenance_record
+from continuum_swr_replay.runs.provenance import produced_by
 
 PRODUCED_BY = produced_by(__file__)
-
-
-def fit_settings() -> dict:
-    """The header's settings of the fit: its name and the EM settings of every
-    fold's fit (``nonlocal_restriction.em_settings``)."""
-    return {
-        "fit": rc.FIT,
-        "em": nr.em_settings(),
-    }
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -223,28 +207,7 @@ def main(argv: list[str] | None = None) -> None:
                 f"--output-dir {output} is the restriction run or the stored "
                 "one; a run from a stored fit writes elsewhere"
             )
-    header = {
-        "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(repository_root()),
-        "settings": {
-            "n_folds": N_FOLDS,
-            **fit_settings(),
-            **epoch_folds.fold_settings(),
-            "sparse_sampling_s": SPARSE_SAMPLING_S,
-            "immobility_threshold_cm_per_s": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-            "swr_source": swr_source.swr_source_name(),
-            "models": list(models),
-            **({} if stored_dir is None else {"fit_source": "stored"}),
-            "filter_identity_tolerance": nr.FILTER_IDENTITY_TOLERANCE,
-            "causal_mass_tolerance": nr.CAUSAL_MASS_TOLERANCE,
-            "predicted_mass_tolerance": nr.PREDICTED_MASS_TOLERANCE,
-            "continuous_block_tolerance": nr.CONTINUOUS_BLOCK_TOLERANCE,
-        },
-        # every input is the epoch's own (its decode, detector and SWR files):
-        # each record holds their digests under "epoch_inputs"; a run from a
-        # stored fit also names the stored run (its folder and manifest digest)
-        "inputs": {} if stored_dir is None else {"stored_fit": run_input(stored_dir)},
-    }
+    header = run_header(PRODUCED_BY, models, stored_dir)
     if args.gather:
         gather(output, NONLOCAL_RESTRICTION_NAME, header)
         return

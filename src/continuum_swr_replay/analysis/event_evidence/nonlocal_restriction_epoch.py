@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import logging
 import time as clock
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -32,24 +33,30 @@ from continuum_swr_replay.analysis.event_evidence import restriction_contrasts a
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     epoch_inputs,
     file_input,
+    run_input,
     trials_input,
 )
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import interval_mask
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import (
     NONLOCAL_RESTRICTION_BINS_NAME,
     NONLOCAL_RESTRICTION_NAME,
+    repository_root,
 )
 from continuum_swr_replay.runs.epoch_records import read_record
 from continuum_swr_replay.runs.io import json_ready, output_path
+from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import write_table
 
 __all__ = [
     "SPARSE_SAMPLING_S",
     "STORED_BIN_COLUMNS",
     "current_epoch_inputs",
+    "fit_settings",
     "run_epoch",
+    "run_header",
     "stored_record",
 ]
 
@@ -60,6 +67,47 @@ at most this many seconds of training data at the animal's place."""
 
 STORED_BIN_COLUMNS = ["time", "block", "in_swr", *rc.SCORE_COLUMNS]
 """The stored per-bin table's columns a run from a stored fit reads."""
+
+
+def fit_settings() -> dict:
+    """The header's settings of the fit: its name and the EM settings of every
+    fold's fit (``nonlocal_restriction.em_settings``)."""
+    return {
+        "fit": rc.FIT,
+        "em": nr.em_settings(),
+    }
+
+
+def run_header(
+    produced_by: str,
+    models: Sequence[str] = rc.ALL_MODELS,
+    stored_dir: Path | None = None,
+) -> dict:
+    """A restriction run's header: the settings, inputs and provenance each
+    record and the manifest keep. ``produced_by`` is the script; ``stored_dir``
+    the run of ``--from-stored-fit``."""
+    return {
+        "produced_by": produced_by,
+        "provenance": provenance_record(repository_root()),
+        "settings": {
+            "n_folds": N_FOLDS,
+            **fit_settings(),
+            **epoch_folds.fold_settings(),
+            "sparse_sampling_s": SPARSE_SAMPLING_S,
+            "immobility_threshold_cm_per_s": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+            "swr_source": swr_source.swr_source_name(),
+            "models": list(models),
+            **({} if stored_dir is None else {"fit_source": "stored"}),
+            "filter_identity_tolerance": nr.FILTER_IDENTITY_TOLERANCE,
+            "causal_mass_tolerance": nr.CAUSAL_MASS_TOLERANCE,
+            "predicted_mass_tolerance": nr.PREDICTED_MASS_TOLERANCE,
+            "continuous_block_tolerance": nr.CONTINUOUS_BLOCK_TOLERANCE,
+        },
+        # every input is the epoch's own (its decode, detector and SWR files):
+        # each record holds their digests under "epoch_inputs"; a run from a
+        # stored fit also names the stored run (its folder and manifest digest)
+        "inputs": {} if stored_dir is None else {"stored_fit": run_input(stored_dir)},
+    }
 
 
 def current_epoch_inputs(epoch_id: str, paths, trials: pd.DataFrame) -> dict:
