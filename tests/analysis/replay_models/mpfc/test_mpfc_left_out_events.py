@@ -81,7 +81,12 @@ def _day(tmp_path, monkeypatch, *intervals) -> mr.DayRows:
         table, "event_start_s", "event_end_s", exclusions, [EPOCH] * len(table)
     )
     settings = mm.default_settings()
-    cohort = cc.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    cohort = cc.content_rows(
+        table,
+        {KEY: pe},
+        visit_table(KEY, pe),
+        reference_log_duration=cc.reference_log_duration(table),
+    )
     artifact = pd.DataFrame(
         {
             "start_time": pd.Series(dtype=float),

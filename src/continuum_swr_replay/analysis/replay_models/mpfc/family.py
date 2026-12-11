@@ -68,10 +68,7 @@ from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
 )
 from continuum_swr_replay.analysis.regression.responses import device_limit
-from continuum_swr_replay.data_loaders.epoch_register import (
-    analyzed_epoch_ids,
-    read_register,
-)
+from continuum_swr_replay.data_loaders.epoch_register import read_register
 from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,
     nwb_file_name,
@@ -578,36 +575,23 @@ def source_record(keys: Sequence[tuple]) -> dict:
 
 def _tables(cache: dict) -> dict:
     """The canonical tables (read once per process), the reference log
-    duration of the content series over every analyzed epoch's events, and
-    each session's excluded time."""
+    duration of the content series
+    (``visit_tables.register_reference_log_duration``), and each session's
+    excluded time."""
     if cache:
         return cache
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
-    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
-    from continuum_swr_replay.tables.io import read_table
+    from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 
-    tables = {}
-    for name in ("stop_table", "event_table", "event_arm_table"):
-        frame = analyzed_time.read_swr_table(table_path(name))
-        for column in SESSION_COLUMNS:
-            frame[column] = frame[column].astype(str)
-        tables[name] = frame
-    analyzed = set(analyzed_epoch_ids())
-    arm = tables["event_arm_table"]
-    sessions = arm[list(SESSION_COLUMNS)].drop_duplicates()
-    sessions = sessions[
-        [
-            format_epoch_identifier(nwb_file_name(a, d), e, "HPC") in analyzed
-            for a, d, e in sessions.itertuples(index=False)
-        ]
-    ]
+    tables = {
+        name: vt.read_session_table(table_path(name))
+        for name in ("stop_table", "event_table", "event_arm_table")
+    }
     cache.update(
         tables=tables,
         qvals=read_table(table_path("qvals_table")),
-        reference=cc.reference_log_duration(
-            arm.merge(sessions, on=list(SESSION_COLUMNS))
-        ),
+        reference=vt.register_reference_log_duration(tables["event_arm_table"]),
         excluded=analyzed_time.excluded_intervals_by_session(tables["stop_table"]),
     )
     return cache
@@ -747,16 +731,13 @@ def real_day_rows(
         spike times) and the seconds of each step.
     """
 
-    from continuum_swr_replay import session_cache
-    from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-        prepared_port_experiences,
-    )
     from continuum_swr_replay.analysis.event_definition import (
         analysis_exclusions,
         analyzed_time,
     )
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+    from continuum_swr_replay.analysis.replay_models import visit_tables as vt
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         visit_covariates,
     )
@@ -792,12 +773,7 @@ def real_day_rows(
         stops = of(tables["stop_table"], key)
         events = of(tables["event_table"], key)
         excluded = of(loaded["excluded"], key)
-        # the visits from the session cache, each ending at the one setting
-        # (session_cache.VISIT_END), as the rate and content series read them
-        experiences = prepared_port_experiences(
-            format_epoch_identifier(nwb, key[2], "HPC"),
-            visit_end=session_cache.VISIT_END,
-        )
+        experiences = vt.cached_experiences(key)
         bins = vc.cohort_rows(
             stops,
             events.iloc[:0],

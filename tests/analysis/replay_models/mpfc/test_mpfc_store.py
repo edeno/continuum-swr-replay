@@ -334,6 +334,15 @@ def test_a_fit_s_support_or_sum_that_differs_is_refused(prepared, stored):
         mio.load_checked_day_fit(path, prepared)
 
 
+def test_the_full_check_takes_the_shared_readers_memo(prepared, stored):
+    """``series_runner.verify_fits`` gives every family's reader a memo; a
+    day's fit reads no other fit, so it stays empty."""
+    path, fit = stored
+    memo: dict = {}
+    assert_same_fit(mio.load_checked_day_fit(path, prepared, memo=memo), fit)
+    assert memo == {}
+
+
 # --- The cohort --------------------------------------------------------------------
 
 

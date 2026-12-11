@@ -263,7 +263,12 @@ def _nonlocal_session():
     # other eight arms 0.05 each
     current = table["candidate_arm"] == table["occupancy_well_arm"]
     table["arm_fraction"] = np.where(current, 0.6, 0.05)
-    cohort = cc.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    cohort = cc.content_rows(
+        table,
+        {KEY: pe},
+        visit_table(KEY, pe),
+        reference_log_duration=cc.reference_log_duration(table),
+    )
     kept = []
     for kind in ("SWR", "No SWR"):
         starts = visit_cohort.not_at_risk_starts(
