@@ -312,6 +312,10 @@ def test_a_replaced_term_is_the_smaller_models_own_in_the_gain():
     first = (relabeled["model"] == kinds) & (relabeled["fold"] == 0)
     relabeled.loc[first, "terms_left_out"] = json.dumps({_key("E_swr"): "support"})
     gains = mc.heldout_gains(relabeled, [comparison])
-    assert gains["why_no_gain_by_session_fold"].str.contains(_key("E_swr"), regex=False).all()
+    assert (
+        gains["why_no_gain_by_session_fold"]
+        .str.contains(_key("E_swr"), regex=False)
+        .all()
+    )
     with pytest.raises(ValueError, match="not all terms"):
         mc.heldout_gains(relabeled, [comparison._replace(replaced=())])

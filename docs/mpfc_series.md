@@ -516,6 +516,15 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   must agree within noise while its `cur` kernel holds the change); `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
   the full base); `own_history_only` (the same for a strong own history); `outside_basis` (a response 3 to 8
   ms wide); `low_rate` (cells at 0.1 to 1 Hz).
+- **The place models' limited run** (`scripts/replay_models/mpfc/run_place_simulation.py`, prepared
+  2026-12-11, not yet run): one synthetic day (`validation/synthetic_days.py`, 2 epochs of 80 visits of 2 s,
+  six events a visit, 20 cells; no real table is read), the planted truths `nonlocal_truth` (no place
+  effect), `place` and `role_only`, and Q-kinds, Q-content, Q-place and Q-place-content on B6 with their
+  fits, readings, truth, the content left out by support, and the two place comparisons held out (`run`;
+  `time` times one fit of one cell). Measured on 14 CPU cores (2026-12-11): one Q-place-content fit of one
+  cell took 57 s (696 columns, 160,000 rows, converged, the compilation included); a smoke run of one cell,
+  Q-kinds and Q-place on `place`, took 15 s and 35 s to fit and 192 s for the held-out folds. Read
+  linearly in the cells, the whole run is about 2.5 h of fits and 9 h of held-out folds.
 - **The truth** (`truth_table`): for every model of the table and its variants, every cell and every
   reading (each kernel on its grid, the kernel difference, the own history, the clock curves, the reward
   effect, `rew`, the well levels), the planted value on the reading's scale and the model's centering: a
