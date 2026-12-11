@@ -1728,7 +1728,7 @@ A simulated response for the rate series: events of both kinds drawn forward in 
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
+`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_shape_curves`, `count_effect_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/validation/measures.py`
 
@@ -1764,7 +1764,7 @@ The store of the rate and content series: a cohort and a fit, each a JSON header
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `count_effect_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
+`FitOfASeries`, `count_effect_table`, `count_shape_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 

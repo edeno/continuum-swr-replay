@@ -90,6 +90,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     DRAWN_END,
     as_ratio,
     count_effect_table,
+    count_shape_table,
     curve_contrast_units,
     curve_peak,
     nearest_points,
@@ -572,6 +573,31 @@ CURVES: tuple[Curve, ...] = (
         TAGS["rate_patch_stay"],
         "the rate during a stay in a patch, by the visits since the patch switch "
         "(the level after the session's first real switch plus the curve)",
+        "visits",
+    ),
+    Curve(
+        "rule_change_shape",
+        count_shape_table(SINCE_RULE_CHANGE),
+        "trials_since_block_change",
+        _RATE_LINES,
+        None,
+        _ENDS,
+        TAGS["rate_rule_change_shape"],
+        "the rate by the trials since a rule change, against its own mean after the "
+        "session's first real change (the curve without its level)",
+        "trials",
+    ),
+    Curve(
+        "patch_stay_shape",
+        count_shape_table(SINCE_PATCH_SWITCH),
+        "visits_since_patch_entry",
+        _RATE_LINES,
+        None,
+        _ENDS,
+        TAGS["rate_patch_stay_shape"],
+        "the rate during a stay in a patch, by the visits since the patch switch, "
+        "against its own mean over the stays after the session's first real switch "
+        "(the curve without its level)",
         "visits",
     ),
 )

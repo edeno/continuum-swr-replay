@@ -1460,14 +1460,17 @@ def test_a_curve_point_without_counts_is_refused(reasons_fit) -> None:
 
 
 def test_an_unknown_count_is_refused(reasons_fit) -> None:
-    """``count_effect_curves`` refuses a count that is not one of the
-    series' counts with a ValueError."""
+    """``count_effect_curves`` and ``count_shape_curves`` refuse a count that
+    is not one of the series' counts with a ValueError."""
     from continuum_swr_replay.analysis.replay_models.rate.summaries import (
         count_effect_curves,
+        count_shape_curves,
     )
 
     with pytest.raises(ValueError, match="count must be one of"):
         count_effect_curves(reasons_fit, "bogus", seed=0)
+    with pytest.raises(ValueError, match="count must be one of"):
+        count_shape_curves(reasons_fit, "bogus", seed=0)
 
 
 # --- The value slope in rewarded time (D43) -------------------------------------

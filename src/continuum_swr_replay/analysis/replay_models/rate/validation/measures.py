@@ -60,6 +60,7 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     count_effect_table,
+    count_shape_table,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
@@ -102,6 +103,8 @@ CURVES: dict[str, str] = {
     "value_curves": "point",
     count_effect_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
     count_effect_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
+    count_shape_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
+    count_shape_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
 }
 #: What one measure is made per (never pooled over models).
 GROUP: list[str] = [

@@ -85,6 +85,7 @@ from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
 
 __all__ = [
     "count_effect_table",
+    "count_shape_table",
     "COUNT_COLUMNS",
     "CURVE_IDENTITY_COLUMNS",
     "CURVE_LABEL_COLUMNS",
@@ -273,6 +274,13 @@ def count_effect_table(count: str) -> str:
     ``content.readings.CURVE_TABLES``, the rate simulation's truth) and the
     figures, the summaries and the validation read it."""
     return f"count_effect_curves_{count}"
+
+
+def count_shape_table(count: str) -> str:
+    """The name of the rate series' table of the curve by the count column
+    ``count`` alone, without its level: ``count_shape_curves_<count>``
+    (``rate.summaries.count_shape_curves``)."""
+    return f"count_shape_curves_{count}"
 
 
 def event_averaged_value(

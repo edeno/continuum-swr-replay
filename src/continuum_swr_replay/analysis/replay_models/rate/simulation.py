@@ -912,6 +912,8 @@ def _truth_rows(
                 dtype=float
             )
             level = float(effect(n).mean()) if n.size else np.nan
+        shape = effect(counts) - level
+        add(series_readings.count_shape_table(count), count, counts, shape)
         add("values", rate_models.APPLIES[count], [np.nan], [level])
     lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
     for past_kind, which in (("same", "self"), ("other", "other")):
@@ -1011,6 +1013,8 @@ def truth_table(
       (the curve sums to zero over its unit's rows).
     - ``count_effect_curves_<count>``: the level plus the curve where it
       applies, at each count.
+    - ``count_shape_curves_<count>``: the same less its mean over the unit's
+      bins where the curve applies (NaN for a unit without such a bin).
     - ``history_curves``: the planted kernel (:func:`history_kernel`) of one
       past event of the same kind and of the other kind at each lag (zero
       with the noise ``"independent"``); for the kind model, by the past

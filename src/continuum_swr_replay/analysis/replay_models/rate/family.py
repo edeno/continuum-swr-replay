@@ -307,6 +307,15 @@ CURVE_TABLES = {
         )
         for key, count in rate_models.COUNT_TERMS.items()
     },
+    **{
+        series_readings.count_shape_table(count): (
+            (key,),
+            lambda fit, seed, count=count: vst.count_shape_curves(
+                fit, count, seed=seed
+            ),
+        )
+        for key, count in rate_models.COUNT_TERMS.items()
+    },
 }
 
 

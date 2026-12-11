@@ -336,6 +336,8 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
         applies = rate_models.curve_applies(pooled, count)
         level = sr.EFFECTS[key](pooled.loc[applies, count].to_numpy()).mean()
         assert _value(truth, rate_models.APPLIES[count]) == pytest.approx(level)
+        n, value = _curve(truth, f"count_shape_curves_{count}")
+        np.testing.assert_allclose(value, sr.EFFECTS[key](n) - level)
         assert level > 0.01
     for past_kind, which in (("same", "self"), ("other", "other")):
         lag_s, value = _curve(truth, "history_curves", past_kind=past_kind)

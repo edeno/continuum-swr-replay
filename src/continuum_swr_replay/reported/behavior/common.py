@@ -20,6 +20,8 @@ TAGS = {
     "rate_drift": Tags(("3.17",), ("S4o",)),
     "rate_rule_change": Tags(("3.17",), ("S4f",)),
     "rate_patch_stay": Tags(("3.17",), ("S4g",)),
+    "rate_rule_change_shape": Tags(("3.17",)),
+    "rate_patch_stay_shape": Tags(("3.17",)),
     "rate_value_only": Tags(("3.18",), ("S4d",)),
     "rate_value_joint": Tags(("3.18",)),
     "rate_uncertainty": Tags(("3.19",), ("S4e",)),

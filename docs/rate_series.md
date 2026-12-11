@@ -333,8 +333,8 @@ variability."), and no unit is left out for few data: a unit with few data stays
 - (a) The unit's curve with its pointwise band and its simultaneous band (`estimate`, `se`,
   `pointwise_low`, `pointwise_high`, `low`, `high`, `critical`), from one function for every curve:
   `clock_curves` (arrival, leaving), `reward_effect_curves`, `lag_curves` (reward history),
-  `history_curves` (event history), `drift_curves` and `count_effect_curves` (since the rule change,
-  since the patch switch). Every row names its `term`.
+  `history_curves` (event history), `drift_curves`, `count_effect_curves` and `count_shape_curves` (since the
+  rule change, since the patch switch). Every row names its `term`.
 - (b) The counts along the axis, joined to each point: the visits, bins and at-risk seconds of the point's
   cell in each state (`visits_<state>`, `bins_<state>`, `at_risk_s_<state>`; on the reward history's lag
   axis the state is the past outcome); the history curves carry the counts of their lag axis (pairs, bins,
@@ -562,8 +562,12 @@ checks every term's timing when it builds it.
   session's first real change" (or switch) with the weak penalty, and the curve is centered over the rows
   where it applies, as `rew` and the reward-effect curve (the level is the author's form of D32, R15,
   described to the lead before D32); the total effect (level plus curve) and the level alone are read with
-  `rate.summaries.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
-  few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
+  `rate.summaries.count_effect_curves`. The curve is read alone as well, without its level
+  (`rate.summaries.count_shape_curves`; the lead, 2026-12-11): each point against the curve's own mean over
+  the bins where it applies. The total effect compares a visit with the visits before the first change, so its
+  band holds the level's uncertainty too; the curve alone says how the rate changes over a stay in a patch, or
+  with the trials since a rule change. The axis is the author's choice for now, the same idea as log time:
+  most visits and any fast change are in the first few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
 - The visits before the session's first real rule change and before its
   first patch switch (DECIDED, D32 of the plan, lead, 2026-11-29, 18:14: "neutral - the curve applies only
