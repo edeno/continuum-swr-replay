@@ -347,8 +347,7 @@ The trial folds of the held-out scores (`analysis/regression/folds.py:task_segme
 trial departures before the decode's first sample; the stretch before the first departure inside the axis
 keeps the class `BEFORE_FIRST_TRIAL`, so the segments of the axis are those of the trials inside it. A
 departure more than `MAX_DEPARTURE_LEAD_S` (120 s) before the axis raises: the lab's interval starts at most
-72.85 s before the first sample (all 242 epochs, 2026-11-30). Decided by the lead on 2026-11-30, as reported
-by the lead's Figure 2 session.
+72.85 s before the first sample (all 242 epochs, 2026-11-30). Decided by the lead on 2026-11-30.
 
 The rule is applied once, where a decode frame is read
 (`analysis/event_definition/analyzed_time.py:with_swr_source`), so every table
