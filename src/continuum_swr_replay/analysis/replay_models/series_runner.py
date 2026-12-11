@@ -797,14 +797,11 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
     tables checks their bytes: the session cache's record holds its
     checkout's path."""
     if not plan.rules:
-        # an mPFC plan records no rules yet: removed with the mPFC call sites
-        # (step 6)
-        if plan.family != "mpfc":
-            raise ValueError(
-                "the plan (run.json) was written before the rules were recorded: "
-                "its run is not continued; a new plan is a new run"
-            )
-    elif (
+        raise ValueError(
+            "the plan (run.json) was written before the rules were recorded: "
+            "its run is not continued; a new plan is a new run"
+        )
+    if (
         note := analysis_rules.rules_staleness(
             plan.rules,
             "the plan (run.json)",

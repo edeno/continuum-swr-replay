@@ -13,6 +13,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     checks as chk,
@@ -225,6 +228,7 @@ def direct():
 
 def test_the_plan_holds_the_sorted_days_analyzed_epochs(run):
     plan = rs.read_plan(run)
+    assert plan.rules == analysis_rules(msf.visit_settings(plan))
     assert plan.family == "mpfc"
     assert plan.sessions == {
         "a1": [["a1", "20200101", e] for e in EPOCHS],
@@ -779,16 +783,16 @@ def test_a_child_fit_depends_on_its_parents_fit_and_fails_naming_it(setup):
     assert not msf.fit_path(run_dir, "a1", "20200101", child.model).exists()
 
 
-def test_a_cohort_made_under_other_visit_rules_is_not_fitted(setup):
-    """The fit stage refuses a cohort whose visit rules are not the code's
-    now, as the rate and content series' does
-    (``series_io.require_current_visit_rules``)."""
+def test_a_cohort_made_under_other_rules_is_neither_fitted_nor_held_out(setup):
+    """The fit stage and the held-out stage (its folds and its full-day
+    fits) refuse a cohort whose record of the rules is not the run's now, as
+    the rate and content series' do (``series_io.require_current_rules``)."""
     run_dir = _plan(models=("B0",))
     _run(run_dir, fit_script, "cohort")
     path = msf.cohort_path(run_dir, "a2", "20200102")
     # another visit end of the same length, the file's size and time kept, so
     # that the piece's own check of its source passes and the rules refuse
-    end = json.loads(path.read_text())["visit_rules"]["visit_end"]
+    end = json.loads(path.read_text())["rules"]["visit_end"]
     stat = path.stat()
     text = path.read_text()
     assert text.count(f'"{end}"') == 1
@@ -797,9 +801,18 @@ def test_a_cohort_made_under_other_visit_rules_is_not_fitted(setup):
     with pytest.raises(SystemExit):
         _run(run_dir, fit_script, "fit")
     assert _status(run_dir, "fit", "a1__B0__20200101")["status"] == "ok"
-    refused = _status(run_dir, "fit", "a2__B0__20200102")
-    assert refused["status"] == "failed"
-    assert "visit rules" in refused["error"]
+    refused = [_status(run_dir, "fit", "a2__B0__20200102")]
+    for extra, name in (
+        (HELDOUT, "a2__20200102__fold0"),
+        (HELD, "a2__Q-event_on_B0__20200102"),
+    ):
+        with pytest.raises(SystemExit):
+            _run(run_dir, assess_script, "heldout", extra=extra)
+        stage = f"heldout__{_tag(None, *extra)}"
+        refused.append(_status(run_dir, stage, name))
+    for status in refused:
+        assert status["status"] == "failed"
+        assert "other rules than its run's: visit_end" in status["error"]
 
 
 def test_a_failed_day_stops_neither_the_other_day_nor_the_stage(setup, tmp_path):
