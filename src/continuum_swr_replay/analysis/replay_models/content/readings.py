@@ -93,7 +93,8 @@ def reading_tables(
         if terms & set(keys):
             out[name] = make(fit, seed=seed)
     if fit.model == FITTED_MODEL and (out["units"]["fit_by"] == FITTED_FIT_BY).all():
-        out.update(fitted_share_tables(checks.fitted_rows(fit, cohort)))
+        rows = checks.fitted_rows(fit, cohort, zero_share_rows=True)
+        out.update(fitted_share_tables(rows))
     return out
 
 
@@ -117,6 +118,9 @@ def fitted_share_tables(
     ``fitted_recency_shares`` (``plain_shares.observed_recency_shares``' cells
     of the trials since another well arm's last visit), ``fit_by``
     ``"animal"``. The events are those of the fit's rows; none without them.
+    An arm the fit left out of an epoch because no event there has share on it
+    counts with the predicted share 0 (``checks.fitted_rows``,
+    ``zero_share_rows``), as it counts in the observed shares.
     """
     sessions = {
         key: rows
