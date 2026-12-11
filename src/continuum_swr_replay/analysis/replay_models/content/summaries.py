@@ -458,6 +458,7 @@ def _curve_table(
     counts: str,
     seed: int,
     axis: str | None = None,
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """The one curve of the term ``key`` in each unit, with the counts of
     each point's cell (:func:`_with_counts`).
@@ -480,6 +481,9 @@ def _curve_table(
     seed : int
     axis : str, optional
         Given, the table's column ``axis``.
+    clock : str, optional
+        Given, the visit clock the curve is on: its band is simultaneous over
+        the clock's drawn range (``series_readings.unit_curve_rows``).
     """
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
@@ -491,7 +495,7 @@ def _curve_table(
         def read(design: Design) -> np.ndarray:
             return sr.curve_rows(design, term, _probe)(at)
 
-    table = sr.unit_curve_rows(fit, read, grid, point, seed, (term,), key)
+    table = sr.unit_curve_rows(fit, read, grid, point, seed, (term,), key, clock=clock)
     table = _with_counts(table, fit, counts, point)
     return table if axis is None else table.assign(axis=axis)
 
@@ -517,7 +521,15 @@ def clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFram
         grid = sf.clock_grid(clock, fit.settings)
         tables.append(
             _curve_table(
-                fit, key, fit.settings.axis(grid), grid, "point", clock, seed, clock
+                fit,
+                key,
+                fit.settings.axis(grid),
+                grid,
+                "point",
+                clock,
+                seed,
+                clock,
+                clock=clock,
             )
         )
     if not tables:
@@ -612,6 +624,7 @@ def current_arm_clock_curves(
             (ESTIMANDS["role_current"][0], term),
             key,
             active_copies=True,
+            clock=clock,
         )
         tables.append(_with_counts(table, fit, clock, "point").assign(axis=clock))
     if not tables:
@@ -674,6 +687,7 @@ def reward_effect_curves(
         seed,
         (content_cohort.REW_X_CUR, term),
         content_models.REWARD_EFFECT_KEY,
+        clock=content_cohort.ARRIVAL,
     )
     return _with_counts(table, fit, content_design.REWARD_AXIS, "time_since_arrival_s")
 

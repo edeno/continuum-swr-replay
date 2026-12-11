@@ -14,6 +14,9 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
+)
 from continuum_swr_replay.reported.behavior import rate
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.questions import tag_problems
@@ -115,6 +118,10 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
                         curve.point: float(x),
                         **_summary_row(0.5 if model == "joint" else 8.0),
                     }
+                    if curve.clock is not None:
+                        # the band of a clock curve is simultaneous over the
+                        # clock's drawn range (series_readings.DRAWN_END)
+                        row["drawn_end_s"] = DRAWN_CLOCK_ENDS_S[curve.clock]
                     if row not in rows.get(name, []):
                         rows.setdefault(name, []).append(row)
     return {name: pd.DataFrame(r) for name, r in rows.items()}
@@ -315,11 +322,12 @@ def test_each_value_is_read_from_its_table_row_and_scale(tmp_path):
     assert got["rate_uncertainty_animal_no_swr"] == 0.07
     assert got["rate_coefficients_not_stored"] == 0
     assert got["rate_well_sd_animal_swr"] == SCALE_FILLER["per_raw_unit"]
-    # a curve read at the first, middle and last stored point of the joint model
+    # a clock curve read at the first, middle and last stored point of the
+    # joint model inside its drawn range (0 to 3 s before leaving)
     assert got["rate_leaving_point_first"] == 0.1
     assert got["rate_leaving_point_middle"] == 0.5
-    assert got["rate_leaving_point_last"] == 8.0
-    assert got["rate_leaving_swr_last"] == -8.0
+    assert got["rate_leaving_point_last"] == 3.0
+    assert got["rate_leaving_swr_last"] == -3.0
     assert got["rate_leaving_swr_middle_low"] == pytest.approx(-1.5)
     assert got["rate_leaving_no_swr_first"] == 0.5
     # after a No SWR event, the SWR rate is the SWR model's other-kind curve
@@ -499,6 +507,80 @@ def test_a_declared_reading_point_off_the_stored_grid_refuses(tmp_path):
     drift = found["drift_curves__over_animals__animal"]
     found["drift_curves__over_animals__animal"] = drift[drift["point"] != 90]
     with pytest.raises(ValueError, match=r"reading points \[90.0\]"):
+        build(tmp_path, found=found)
+
+
+def _past_the_drawn_end(table: pd.DataFrame, point: str, **where) -> pd.DataFrame:
+    """``table`` with the rows ``where`` moved off 8 s onto 7.5 s and copied
+    onto 8.4, 20 and 56 s: a stored arrival grid that runs past the drawn end
+    (8 s), as a run with the 60 s arrival range has."""
+    mask = np.ones(len(table), dtype=bool)
+    for column, wanted in where.items():
+        mask &= (table[column] == wanted).to_numpy()
+    at_end = mask & (table[point] == 8.0).to_numpy()
+    moved = table.copy()
+    moved.loc[at_end, point] = 7.5
+    copies = [table[at_end].assign(**{point: x}) for x in (8.4, 20.0, 56.0)]
+    return pd.concat([moved, *copies], ignore_index=True)
+
+
+def test_a_clock_curve_is_read_inside_its_drawn_range(tmp_path):
+    """A stored arrival grid past the drawn end (8 s): the last reading point
+    is the last grid point at or before 8 s, and a reading nearest 8 s takes
+    the nearest point of the drawn range, not 8.4 s."""
+    found = tables()
+    name = "clock_curves__over_animals__animal"
+    found[name] = _past_the_drawn_end(found[name], "point", term=rate.ARRIVAL_TERM)
+    name = "reward_effect_curves__over_animals__animal"
+    table = found[name]
+    found[name] = pd.concat(
+        [
+            table,
+            *(
+                table[table["time_since_arrival_s"] == 0.5].assign(
+                    time_since_arrival_s=x
+                )
+                for x in (3.0, 7.5, 8.4, 20.0, 56.0)
+            ),
+        ],
+        ignore_index=True,
+    )
+    values = build(tmp_path, found=found)
+    got = {k: v.value for k, v in values.items()}
+    assert got["rate_visit_time_point_last"] == 7.5
+    assert got["rate_reward_curve_point_last"] == 7.5
+    assert got["rate_visit_time_point_first"] == 0.1
+    assert got["rate_kind_clock_arrival_point_late"] == 7.5
+    assert got["rate_clock_difference_arrival_point_late"] == 7.5
+    assert "of the drawn range (0 to 8 s" in (
+        values["rate_visit_time_point_last"].description
+    )
+    # the leaving curve: its grid's last point inside 0 to 3 s
+    assert got["rate_leaving_point_last"] == 3.0
+
+
+def test_a_curve_on_another_axis_keeps_its_stored_grid_s_ends(tmp_path):
+    """A curve that is not on a visit clock (the rate after a past event, by
+    its lag) is read at its stored grid's ends, however far they run."""
+    found = tables()
+    name = "history_curves__over_animals__animal"
+    table = found[name]
+    found[name] = pd.concat(
+        [table, table[table["lag_s"] == 1.0].assign(lag_s=30.0)], ignore_index=True
+    )
+    got = {k: v.value for k, v in build(tmp_path, found=found).items()}
+    assert got["rate_after_swr_point_first"] == 0.01
+    assert got["rate_after_swr_point_middle"] == 1.0
+    assert got["rate_after_swr_point_last"] == 30.0
+
+
+def test_a_clock_curve_banded_over_another_range_refuses(tmp_path):
+    """A run summarized before the rule of 2026-12-10 (no ``drawn_end_s``:
+    its clock bands are simultaneous over the whole stored grid) refuses."""
+    found = tables()
+    name = "clock_curves__over_animals__animal"
+    found[name] = found[name].drop(columns="drawn_end_s")
+    with pytest.raises(ValueError, match="not simultaneous over the drawn range"):
         build(tmp_path, found=found)
 
 

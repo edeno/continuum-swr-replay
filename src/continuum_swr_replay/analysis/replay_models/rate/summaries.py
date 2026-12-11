@@ -879,16 +879,18 @@ def _curve_table(
     seed: int,
     counts: str,
     axis: str | None = None,
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """The one curve of the term ``key`` (the design term ``term``) in each
     unit (:func:`unit_curve_rows`: ``read`` gives a unit design's rows at the
     points ``grid``, shape ``(n_points,)``, named ``point``), with the counts
     of each point's cell on the axis ``counts`` (:func:`_with_axis_counts`);
-    given ``axis``, the table's column ``axis``. A model without the term is
-    refused."""
+    given ``axis``, the table's column ``axis``; given ``clock``, a curve on
+    that visit clock, banded over its drawn range (``unit_curve_rows``). A
+    model without the term is refused."""
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {term}")
-    table = unit_curve_rows(fit, read, grid, point, seed, (term,), key)
+    table = unit_curve_rows(fit, read, grid, point, seed, (term,), key, clock=clock)
     if axis is not None:
         table = table.assign(axis=axis)
     return _with_axis_counts(table, fit, counts, point)
@@ -944,6 +946,7 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
                 grid,
                 "point",
                 seed,
+                clock,
                 clock,
                 clock,
             )
@@ -1203,6 +1206,7 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         "time_since_arrival_s",
         seed,
         ARRIVAL,
+        clock=ARRIVAL,
     )
 
 

@@ -74,7 +74,9 @@ from .series_form import (
     VisitRateSettings,
     coefficient_left_out,
     curve_terms,
+    drawn_clock_end_s,
     fit_not_kept,
+    in_drawn_range,
     no_value,
     no_value_reason,
     term_left_out,
@@ -87,6 +89,7 @@ __all__ = [
     "COUNT_COLUMNS",
     "CURVE_IDENTITY_COLUMNS",
     "CURVE_LABEL_COLUMNS",
+    "DRAWN_END",
     "NO_EVENT_OF_THE_KIND",
     "NO_ROW_OF_A_KIND",
     "NO_VALUE_COUNT_COLUMNS",
@@ -149,10 +152,17 @@ UNIT_KEY_COLUMNS: tuple[str, ...] = (*SESSION_COLUMNS, "fit_by")
 #: the curve's design term.
 CURVE_IDENTITY_COLUMNS: tuple[str, ...] = ("kind", "model", "settings", "term")
 
+#: The column of a curve on a visit clock that holds the end (s) of the
+#: clock's drawn range (``series_form.drawn_clock_end_s``), inside which the
+#: curve is read and banded (``series_form.in_drawn_range``); a table of
+#: curves on another axis has no such column.
+DRAWN_END = "drawn_end_s"
+
 #: The columns that describe a curve where a table has them (the clock
 #: column or the visit index of the axis; the past event's kind of a history
-#: curve). Each is a function of the curve's term: one value per curve.
-CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind")
+#: curve; the end of a clock curve's drawn range). Each is a function of the
+#: curve's term: one value per curve.
+CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END)
 
 #: The point column of each curve table: a curve table has exactly one.
 POINT_COLUMNS: tuple[str, ...] = (
@@ -784,6 +794,7 @@ def unit_curve_rows(
     key: str,
     *,
     active_copies: bool = False,
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """One row per unit and grid point of the curve ``C @ beta`` (``C`` from
     the unit's design, ``C_of(design)``) with its simultaneous band (``low``,
@@ -808,9 +819,26 @@ def unit_curve_rows(
     level's value is read; by default every copy is read (a copy left out
     makes the curve NaN).
 
+    Given ``clock`` (a visit clock's column, ``series_form.ARRIVAL`` or
+    ``LEAVING``), ``grid`` is in seconds on that clock and the simultaneous
+    band is simultaneous over the points of the clock's drawn range only
+    (``series_form.in_drawn_range``): its critical value is
+    ``bands.simultaneous_band``'s over those points, and the band at every
+    point is the estimate plus or minus that critical value times ``se``
+    (past the drawn range it is not simultaneous, and nothing reads or draws
+    it there). The table then has :data:`DRAWN_END`, the range's end.
+
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
     (no such correction is implemented)."""
+    drawn_end = None if clock is None else drawn_clock_end_s(clock)
+    inside = (
+        np.ones(grid.size, dtype=bool)
+        if drawn_end is None
+        else in_drawn_range(grid, drawn_end)
+    )
+    if not inside.any():
+        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
     rows = []
     for record in fit_records(fit):
         design = fit.design_of(record)
@@ -827,10 +855,20 @@ def unit_curve_rows(
             )
             used = np.any(C_fit != 0.0, axis=0)
             if np.isfinite(beta[used]).all():
-                band = simultaneous_band(
-                    C_fit, beta, np.asarray(record.vcov), seed=seed
+                vcov = np.asarray(record.vcov)
+                band = simultaneous_band(C_fit, beta, vcov, seed=seed)
+                critical = band.critical
+                if not inside.all():
+                    critical = simultaneous_band(
+                        C_fit[inside], beta, vcov, seed=seed
+                    ).critical
+                values = (
+                    band.estimate,
+                    band.se,
+                    band.estimate - critical * band.se,
+                    band.estimate + critical * band.se,
+                    critical,
                 )
-                values = (band.estimate, band.se, band.low, band.high, band.critical)
                 why = ""
             else:
                 lost = np.flatnonzero(used & ~np.isfinite(beta))
@@ -858,6 +896,7 @@ def unit_curve_rows(
                     "critical": critical,
                     "why_no_value": why
                     or ("" if np.isfinite(estimate[j]) else no_value(VALUE_NOT_FINITE)),
+                    **({} if drawn_end is None else {DRAWN_END: drawn_end}),
                 }
             )
     table = pd.DataFrame(rows)
@@ -930,16 +969,21 @@ def _simultaneous(
     sd: np.ndarray,
     n_draws: int,
     seed: int,
+    inside: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """The simultaneous band over the animals on the same SD as the
     pointwise interval at each point (``unit_summary``'s ``sd``), so that it
     contains the pointwise interval at every point.
 
     The half width is ``c * sqrt(A / (A - 1)) * sd``, ``c`` the larger of
-    ``bands.across_session_band``'s critical value (on the points where the
-    units differ) and ``t(0.975, A - 1)``, the pointwise interval's. A point
-    where every unit has the same value has ``sd`` 0 and a band of zero
-    width; with fewer than two animals the band is NaN.
+    ``bands.across_session_band``'s critical value (on the points ``inside``
+    where the units differ) and ``t(0.975, A - 1)``, the pointwise
+    interval's. ``inside`` is every point but on a visit clock, where it is
+    the clock's drawn range (``series_form.in_drawn_range``): the band is
+    simultaneous over that range, and past it (where nothing reads or draws
+    it) it has the same ``c``. A point where every unit has the same value
+    has ``sd`` 0 and a band of zero width; with fewer than two animals the
+    band is NaN.
 
     Parameters
     ----------
@@ -951,6 +995,8 @@ def _simultaneous(
     estimate, sd : np.ndarray, shape (n_points,)
         ``unit_summary``'s at each point.
     n_draws, seed : int
+    inside : np.ndarray of bool, shape (n_points,)
+        The points the critical value is taken over.
 
     Returns
     -------
@@ -963,10 +1009,10 @@ def _simultaneous(
         return nan, nan.copy(), float("nan")
     critical = float(student_t.ppf(0.5 + BAND_LEVEL / 2, n_animals - 1))
     varying = np.isfinite(sd) & (sd > 0)
-    if varying.any():
+    if (varying & inside).any():
         day = keys["animal"] if fit_by == "animal" else keys["session_date"]
         found = across_session_band(
-            values[:, varying],
+            values[:, varying & inside],
             keys["animal"].to_numpy(),
             day.astype(str).to_numpy(),
             n_draws=n_draws,
@@ -992,7 +1038,9 @@ def curve_over_animals(
     simultaneous band has the same SD at each point and a critical value for
     the whole curve, the larger of ``bands.across_session_band``'s and the
     pointwise t quantile, so it contains the pointwise band at every point
-    (:func:`_simultaneous`). A point where every unit has the same value has
+    (:func:`_simultaneous`); for a curve on a visit clock (a table with
+    :data:`DRAWN_END`) the critical value is taken over the points of the
+    clock's drawn range only (``series_form.in_drawn_range``). A point where every unit has the same value has
     bands of zero width. A unit enters when its curve has a value at every
     point, at every point alike; the others are counted, in all and for each
     reason (the reason of the unit's first point without a value, its
@@ -1088,6 +1136,12 @@ def _curve_summary_rows(
     reason of each unit's first point without a value, ``sums`` the count
     columns summed by point (or None)."""
     points = wide.columns.to_numpy()
+    end = named.get(DRAWN_END)
+    inside = (
+        np.ones(points.size, dtype=bool)
+        if end is None or pd.isna(end)
+        else in_drawn_range(points, float(end))
+    )
     values = wide.to_numpy(dtype=float)
     with_value = np.isfinite(values).all(axis=1)
     values[~with_value] = np.nan
@@ -1100,7 +1154,14 @@ def _curve_summary_rows(
     estimate = np.array([s["estimate"] for s in summaries], dtype=float)
     sd = np.array([s["sd"] for s in summaries], dtype=float)
     low, high, critical = _simultaneous(
-        values[with_value], keys[with_value], fit_by, estimate, sd, n_draws, seed
+        values[with_value],
+        keys[with_value],
+        fit_by,
+        estimate,
+        sd,
+        n_draws,
+        seed,
+        inside,
     )
     out = []
     for j, at in enumerate(points):

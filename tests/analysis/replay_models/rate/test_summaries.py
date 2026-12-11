@@ -1051,6 +1051,74 @@ def test_the_simultaneous_band_holds_the_pointwise_band(fit_by) -> None:
         assert (over["high"] >= over["pointwise_high"] - 1e-12).all(), rep
 
 
+@pytest.mark.parametrize("fit_by", ["animal", "day"])
+def test_a_clock_curve_over_animals_is_banded_over_its_drawn_range(fit_by) -> None:
+    """A clock curve (a table with ``drawn_end_s``) whose grid runs past the
+    drawn end: its simultaneous band over the animals is the one of the same
+    curve cut at the drawn end, and past the drawn end the band has the same
+    critical value on each point's SD."""
+    points = np.array([0.5, 1.0, 2.0, 5.0, 7.9, 9.0, 20.0, 56.0])
+    rng = np.random.default_rng(3)
+    if fit_by == "animal":
+        keys = [(f"rat{i}", "") for i in range(5)]
+    else:
+        keys = [(f"rat{i % 5}", f"2020010{i // 5}") for i in range(10)]
+    values = {
+        key: rng.normal(0.1 * i, 0.3, points.size) * (1 + points / 10)
+        for i, key in enumerate(keys)
+    }
+    table = _made_up_curves(fit_by, values, points=points)
+    clock = curve_over_animals(table.assign(drawn_end_s=8.0), n_draws=300, seed=2)
+    cut = curve_over_animals(table[table["point"] <= 8.0], n_draws=300, seed=2)
+    assert (clock["drawn_end_s"] == 8.0).all()
+    inside = clock[clock["point"] <= 8.0].reset_index(drop=True)
+    for column in ("estimate", "low", "high", "critical"):
+        np.testing.assert_allclose(inside[column], cut[column], err_msg=column)
+    beyond = clock[clock["point"] > 8.0]
+    scale = (beyond["high"] - beyond["estimate"]) / beyond["sd"]
+    np.testing.assert_allclose(scale, scale.iloc[0])
+    np.testing.assert_allclose(
+        (inside["high"] - inside["estimate"]) / inside["sd"], scale.iloc[0]
+    )
+
+
+def test_a_clock_curve_s_unit_band_is_simultaneous_over_its_drawn_range(
+    cohort,
+) -> None:
+    """A unit's reward effect on the arrival clock (grid to 60 s): its
+    critical value is the one fit's simultaneous band's over the grid points
+    inside the drawn range (0 to 8 s), its band that critical value times the
+    standard error at every point; the clock curves carry their range's end."""
+    from continuum_swr_replay.analysis.regression.bands import simultaneous_band
+
+    fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=SETTINGS)
+    grid = rate_models.clock_grid(rate_models.ARRIVAL, SETTINGS)
+    inside = grid <= 8.0
+    assert 0 < inside.sum() < grid.size
+    curves = reward_effect_curves(fit, seed=0)
+    assert (curves["drawn_end_s"] == 8.0).all()
+    record = next(r for r in fit.records if r.kept)
+    C = rate_readings.reward_effect_rows(fit.design_of(record), grid, SETTINGS)
+    beta, vcov = np.asarray(record.coef), np.asarray(record.vcov)
+    drawn = simultaneous_band(C[inside], beta, vcov, seed=0)
+    unit = curves[
+        (curves["animal"] == record.animal)
+        & (curves["session_date"] == record.session_date)
+        & (curves["epoch"] == record.epoch)
+    ].sort_values("time_since_arrival_s")
+    assert (unit["critical"] == drawn.critical).all()
+    assert drawn.critical != simultaneous_band(C, beta, vcov, seed=0).critical
+    np.testing.assert_allclose(
+        unit["high"] - unit["estimate"], drawn.critical * unit["se"]
+    )
+    np.testing.assert_allclose(
+        unit["estimate"] - unit["low"], drawn.critical * unit["se"]
+    )
+    ends = clock_curves(fit, seed=0).groupby("axis")["drawn_end_s"].unique()
+    assert ends[rate_models.ARRIVAL].tolist() == [8.0]
+    assert ends[rate_models.LEAVING].tolist() == [3.0]
+
+
 def test_a_point_where_every_unit_is_equal_has_a_zero_width_band() -> None:
     """At a point where every animal has the same value the bands have zero
     width there; the other points have their bands."""
