@@ -208,7 +208,8 @@ def content_fit(
 ) -> object:
     """One content series model's fit of one kind at one unit
     (``fit.fit_content_series``; the content family's
-    :attr:`Family.fit`)."""
+    :attr:`Family.fit`). A day whose fit ends at the step limit is recorded
+    without a value."""
     from continuum_swr_replay.analysis.replay_models.content.fit import (
         fit_content_series,
     )
@@ -221,6 +222,7 @@ def content_fit(
         animal_fit=animal_fit,
         table_sha256=table_sha256,
         collinearity=collinearity,
+        record_step_limit=True,
     )
 
 

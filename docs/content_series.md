@@ -319,7 +319,9 @@ reference; in short:
   units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
   stage's provenance). The summary refuses when every training fit of a model was refused in an animal, kind
   and unit (with `--allow-partial` it leaves that unit out whole and lists it, `units_left_out`). A full fit still stops on
-  each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
+  each refusal but one: a day whose fit ends at the Newton step limit is recorded without a value, with that
+  status as the reason, and the animal's other days are fitted (`sessions.fit_units`, `record_step_limit`; the
+  lead, 2026-12-11). With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
   whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
   are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored
   events are over every session-fold, with or without a gain. In the real data this happens for per-day

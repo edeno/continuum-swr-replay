@@ -301,6 +301,15 @@ start).
   "information not positive definite") is an error naming it: a numerical failure is not
   a property of the data to be reported around.
 
+  The loop over the units (`sessions.fit_units`) has one exception, when asked
+  (`record_step_limit`, as the full-data fits of the rate and the content series ask; the
+  lead, 2026-12-11): a day or a session whose first fit ends as "step limit reached" is
+  recorded without a kept fit, and the other units are fitted. There the step limit can be
+  a property of the data: in a simulated content run, one day had three SWR events in
+  unrewarded visits, two early ones with no share on the current arm and a late one with
+  its whole share there, so the reward curve that fits them best lies out of the steps'
+  reach. An animal's fit, which gives its days their penalties, still stops.
+
 After the search, each set-aside session is fitted at the chosen log strengths (a
 session's penalty does not depend on its own data), by the refit rule of
 `refit_session` (section "Sessions without a finite maximum" below): columns running away

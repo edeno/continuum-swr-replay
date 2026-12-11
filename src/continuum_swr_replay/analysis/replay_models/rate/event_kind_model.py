@@ -470,6 +470,7 @@ def fit_event_kind(
     table_sha256: Mapping[str, str] | None = None,
     animal_fit: rate_fit.VisitRateFit | None = None,
     collinearity: bool = True,
+    record_step_limit: bool = False,
 ) -> rate_fit.VisitRateFit:
     """Fit one model of the series to the kind given an event, in every unit.
 
@@ -496,6 +497,8 @@ def fit_event_kind(
     collinearity : bool
         Measure the terms' collinearity in each record
         (``fit.fit_visit_rate``).
+    record_step_limit : bool
+        As ``fit.fit_visit_rate``.
 
     Returns
     -------
@@ -511,4 +514,5 @@ def fit_event_kind(
         animal_fit=animal_fit,
         family=KIND_FAMILY,
         collinearity=collinearity,
+        record_step_limit=record_step_limit,
     )

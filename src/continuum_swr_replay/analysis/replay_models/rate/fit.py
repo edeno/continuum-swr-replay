@@ -1082,6 +1082,7 @@ def fit_visit_rate(
     animal_fit: VisitRateFit | None = None,
     family: SeriesFamily = RATE_FAMILY,
     collinearity: bool = True,
+    record_step_limit: bool = False,
 ) -> VisitRateFit:
     """Fit one model of one kind in every unit of the sessions given.
 
@@ -1130,6 +1131,10 @@ def fit_visit_rate(
         Measure the terms' collinearity in each unit's record
         (``sessions.fit_units``); False for a fit no reader of the
         collinearity reads (a held-out fold fit).
+    record_step_limit : bool
+        As ``sessions.fit_units``: a day whose fit ends at the step limit has
+        a record without a value. The full-data fits of a run are made so; a
+        held-out fold fit is not (the held-out loop records the refusal).
 
     Returns
     -------
@@ -1198,6 +1203,7 @@ def fit_visit_rate(
         penalties_from=None if animal_fit is None else animal_fit.records,
         cache=cache,
         collinearity=collinearity,
+        record_step_limit=record_step_limit,
     )
     designs, records = {}, []
     for fit in fits:

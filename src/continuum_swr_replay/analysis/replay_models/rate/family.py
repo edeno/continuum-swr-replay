@@ -86,7 +86,8 @@ def rate_fit(
     """One rate series model's fit of one kind at one unit (the rate family's
     :attr:`Family.fit`): the kind given an event
     (``event_kind_model.fit_event_kind``) or a rate
-    (``fit.fit_visit_rate``, with the animal's design cache)."""
+    (``fit.fit_visit_rate``, with the animal's design cache). A day whose fit
+    ends at the step limit is recorded without a value."""
     if piece.kind == "kind":
         return ekm.fit_event_kind(
             cohort,
@@ -95,6 +96,7 @@ def rate_fit(
             table_sha256=table_sha256,
             animal_fit=animal_fit,
             collinearity=collinearity,
+            record_step_limit=True,
         )
     return rate_fitting.fit_visit_rate(
         design_cohort(piece.animal, cohort),
@@ -104,6 +106,7 @@ def rate_fit(
         table_sha256=table_sha256,
         animal_fit=animal_fit,
         collinearity=collinearity,
+        record_step_limit=True,
     )
 
 

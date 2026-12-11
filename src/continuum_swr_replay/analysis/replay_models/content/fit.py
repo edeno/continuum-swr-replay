@@ -183,6 +183,7 @@ def fit_content_series(
     table_sha256: Mapping[str, str] | None = None,
     collinearity: bool = True,
     count_axes: bool = True,
+    record_step_limit: bool = False,
 ) -> ContentSeriesFit:
     """Fit one model of one kind in every unit of the sessions given.
 
@@ -212,6 +213,10 @@ def fit_content_series(
         Recorded.
     collinearity : bool
         As ``sessions.fit_units``.
+    record_step_limit : bool
+        As ``sessions.fit_units``: a day whose fit ends at the step limit has
+        a record without a value. The full-data fits of a run are made so; a
+        held-out fold fit is not (the held-out loop records the refusal).
     count_axes : bool
         Whether each unit's record carries :func:`axis_counts` (its
         ``cohort_counts``, :data:`AXIS_COUNTS`; an empty dict without). A fit
@@ -279,6 +284,7 @@ def fit_content_series(
         penalties_from=None if animal_fit is None else animal_fit.records,
         cache=cache,
         collinearity=collinearity,
+        record_step_limit=record_step_limit,
     )
     designs, records = {}, []
     for fit in fits:

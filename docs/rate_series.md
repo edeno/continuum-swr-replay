@@ -404,7 +404,8 @@ else `"<reason>: <detail>"` with one reason of `series_form.NO_VALUE_REASONS`, t
 `rate.readings.slope_readings`:
 
 - `fit not kept`: the unit's fit did not converge or has a `no_fit` cause (the detail is the status and the
-  cause);
+  cause); a day whose first fit ends at the Newton step limit is one (`sessions.fit_units`,
+  `record_step_limit`), and the other days are fitted;
 - `term left out`: the unit's design leaves the term out (the detail is the design's reason, for example
   the reward-effect curve of a unit with no row of `rew` 1);
 - `coefficient left out`: the fitter left out a coefficient the reading uses (the detail is the fitter's
