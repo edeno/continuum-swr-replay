@@ -128,7 +128,7 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `history_only`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analysis_rules.py`
 

@@ -20,7 +20,8 @@ run's manifest, a series plan, cohort and fit header), and checked by
   record does not hold it);
 - with ``selects=True``, the selection (``selection``): the well-visit labels
   analyzed (``analysis.constants.STARTS_IN_WELL_VISIT``), the active analysis
-  exclusions (``analysis_exclusions.DEFAULT_ACTIVE_REASONS``), the cap on the
+  exclusions (``analysis_exclusions.DEFAULT_ACTIVE_REASONS``), those whose events
+  stay in the event history (``analysis_exclusions.KEPT_IN_HISTORY_REASONS``), the cap on the
   time since arrival (``analysis.constants.VISIT_TIME_CAP_S``) and the range
   of the arrival clock (``analysis.constants.ARRIVAL_RANGE_S``), each the
   paper's default unless a run's settings give another.
@@ -124,6 +125,7 @@ RULE_SOURCES: dict[str, str] = {
     },
     "selection.visit_contexts": "analysis.constants.STARTS_IN_WELL_VISIT",
     "selection.active_reasons": "analysis_exclusions.DEFAULT_ACTIVE_REASONS",
+    "selection.kept_in_history": "analysis_exclusions.KEPT_IN_HISTORY_REASONS",
     "selection.visit_time_cap_s": "analysis.constants.VISIT_TIME_CAP_S",
     "selection.arrival_range_s": "analysis.constants.ARRIVAL_RANGE_S",
 }
@@ -241,8 +243,8 @@ def analysis_rules(
         ``format``, ``visit_end``, ``visit_end_rules``, ``intervals_run``,
         ``intervals_rules``, ``exclusion_reach_s`` and, with ``selects``,
         ``selection``
-        (``visit_contexts``, ``active_reasons``, ``visit_time_cap_s``,
-        ``arrival_range_s``).
+        (``visit_contexts``, ``active_reasons``, ``kept_in_history``,
+        ``visit_time_cap_s``, ``arrival_range_s``).
 
     Raises
     ------
@@ -271,6 +273,7 @@ def analysis_rules(
             "active_reasons": list(
                 analysis_exclusions.active_reasons(given.get("analysis_exclusions"))
             ),
+            "kept_in_history": list(analysis_exclusions.KEPT_IN_HISTORY_REASONS),
             "visit_time_cap_s": given.get(
                 "visit_time_cap_s", constants.VISIT_TIME_CAP_S
             ),

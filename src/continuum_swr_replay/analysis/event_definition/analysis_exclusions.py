@@ -64,6 +64,7 @@ __all__ = [
     "DEFAULT_ACTIVE_REASONS",
     "INTERVALS_NAME",
     "INTERVAL_COLUMNS",
+    "KEPT_IN_HISTORY_REASONS",
     "LABEL_COLUMN",
     "LABEL_SEPARATOR",
     "OUTPUT_KEY",
@@ -82,6 +83,7 @@ __all__ = [
     "empty_intervals",
     "epoch_exclusions",
     "exclusion_labels",
+    "history_only",
     "intervals_path",
     "make_intervals",
     "read_epoch_intervals",
@@ -123,6 +125,14 @@ DEFAULT_ACTIVE_REASONS: tuple[str, ...] = (
 approved one. The epoch's tails (``before_first_poke_in``,
 ``after_last_poke_out``) are stored and labeled but not active (the lead,
 2026-12-07: out this round)."""
+
+KEPT_IN_HISTORY_REASONS: tuple[str, ...] = ("time_away",)
+"""The reasons that say nothing against an event itself, only that the animal was
+not at the well: an event they leave out of the analyses still happened and stays
+a past event of the later events of its visit, as one after the visit-time cap
+does (the lead, 2026-12-11). An event with any other active reason (lost
+tracking, a camera gap, noise) is in no history, as one the analyzed-time rule
+drops."""
 
 LABEL_COLUMN = "analysis_exclusions"
 """The column of a table that carries each row's reasons."""
@@ -375,6 +385,21 @@ def active_labeled(
         return np.zeros(len(table), dtype=bool)
     require_labels_when_pinned(table, what)
     return carries_active(table[LABEL_COLUMN], chosen)
+
+
+def history_only(
+    table: pd.DataFrame, active: Sequence[str] | None, what: str
+) -> NDArray[np.bool_]:
+    """Which rows of `table` are left out of the analyses but stay past events:
+    their active reasons are all of :data:`KEPT_IN_HISTORY_REASONS`. Arguments
+    and refusals as :func:`active_labeled`.
+
+    Returns
+    -------
+    ndarray of bool, shape (len(table),)
+    """
+    others = [r for r in active_reasons(active) if r not in KEPT_IN_HISTORY_REASONS]
+    return active_labeled(table, active, what) & ~active_labeled(table, others, what)
 
 
 def analysis_only_run_dir() -> Path | None:

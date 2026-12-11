@@ -151,7 +151,11 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import declared_tests as dt
 from .. import series_form as sf
 from .. import visit_covariates as vc
-from ..visit_cohort import AFTER_VISIT_TIME_CAP, IN_ANALYSIS_EXCLUSION
+from ..visit_cohort import (
+    AFTER_VISIT_TIME_CAP,
+    AWAY_FROM_WELL,
+    IN_ANALYSIS_EXCLUSION,
+)
 
 __all__ = [
     "ARTIFACT_DROP_COLUMNS",
@@ -717,10 +721,16 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
 #: dropped (the lead's decision of 2026-12-08): it is in the day's
 #: ``dropped_windows`` with its reason, the rows in its kernel's reach are
 #: counted (:func:`dropped_reach`), and no control window overlaps it. The
-#: events of an active analysis exclusion (``content_cohort.NOT_IN_HISTORY_REASONS``)
-#: and those that start after the cap. An event left out only for starting
+#: events of an active analysis exclusion, those left out only because the
+#: animal was away from the well among them, and those that start after the cap
+#: (the last two stay in the rate and content series' event history; here they are
+#: dropped). An event left out only for starting
 #: with no at-risk time before it (the rate design's other reasons) is not.
-LEFT_OUT_AS_DROPPED: tuple[str, ...] = (IN_ANALYSIS_EXCLUSION, AFTER_VISIT_TIME_CAP)
+LEFT_OUT_AS_DROPPED: tuple[str, ...] = (
+    IN_ANALYSIS_EXCLUSION,
+    AWAY_FROM_WELL,
+    AFTER_VISIT_TIME_CAP,
+)
 
 #: The decode-frame cohorts whose dropped events the series counts and keeps
 #: its control windows clear of: non-local events and SWRs.

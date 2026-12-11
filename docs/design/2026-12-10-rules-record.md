@@ -30,6 +30,7 @@ Every stored output keeps one key, `rules`:
  "selection": {"visit_contexts": ["in_visit", "spans_visit_end"],
                "active_reasons": ["lost_tracking_at_first_poke", "lost_tracking_moved",
                                   "camera_gap", "time_away", "noise_n2"],
+               "kept_in_history": ["time_away"],
                "visit_time_cap_s": 60.0, "arrival_range_s": 60.0}}
 ```
 

@@ -113,6 +113,7 @@ from .series_form import RATE_BIN_S
 
 __all__ = [
     "EVENT_KINDS",
+    "HISTORY_ONLY",
     "KIND_GIVEN_AN_EVENT",
     "TIME_TOLERANCE_S",
     "VISIT_BIN_COLUMNS",
@@ -194,6 +195,12 @@ _EVENT_COLUMNS = (
     "time_since_visit_start_s",
     "time_until_visit_end_s",
 )
+
+
+#: The optional column of the events that marks one that happened but is not
+#: analyzed: it takes its time and is a past event of the later bins, and is
+#: never counted (``visit_cohort._as_excluded_time`` sets it).
+HISTORY_ONLY = "history_only"
 
 
 def interval_coverage_by_bin(
@@ -284,7 +291,9 @@ def visit_timebins(
         other sessions are ignored; a non-empty frame must hold rows of this
         session (a session with no events passes an empty frame). Events of
         every kind reduce the at-risk time; only the kind's are counted; all of
-        them are checked against the visits.
+        them are checked against the visits. An event True in the optional
+        column :data:`HISTORY_ONLY` reduces the at-risk time and is never
+        counted (nor listed as a start not at risk); it may lie in excluded time.
     port_experiences : pd.DataFrame
         The session's port experiences (one per visit, ``experience_id`` 0, 1,
         ... in time order), as the table builders take them
@@ -500,6 +509,8 @@ def visit_timebins(
     risk_start = risk_start + origin
 
     kind_events = every if kind is None else every[every["is_swr"] == EVENT_KINDS[kind]]
+    if HISTORY_ONLY in kind_events:
+        kind_events = kind_events[~kind_events[HISTORY_ONLY].to_numpy(dtype=bool)]
     ev_start = kind_events["event_start_s"].to_numpy(dtype=float)
 
     # Each start in the bin that holds the at-risk time just before it.

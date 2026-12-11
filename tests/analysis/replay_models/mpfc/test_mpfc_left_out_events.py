@@ -49,9 +49,9 @@ LABELED = (90.6, 90.7)
 INTERVAL = (90.68, 90.72, "lost_tracking_moved")
 
 
-def _day(tmp_path, monkeypatch) -> mr.DayRows:
+def _day(tmp_path, monkeypatch, interval=INTERVAL) -> mr.DayRows:
     use_analysis_only_run(
-        monkeypatch, write_analysis_only_run(tmp_path, {EPOCH: [INTERVAL]})
+        monkeypatch, write_analysis_only_run(tmp_path, {EPOCH: [interval]})
     )
     s = session_tables(
         KEY,
@@ -169,6 +169,16 @@ def test_an_event_after_the_cap_or_in_an_active_exclusion_is_a_dropped_window(da
     assert _reasons(windows, (61.08, 61.16)) == [vc.AFTER_VISIT_TIME_CAP]
     assert _reasons(windows, (90.62, 90.69)) == [vc.IN_ANALYSIS_EXCLUSION]
     assert len(windows) == 4
+
+
+def test_an_event_while_the_animal_is_away_is_a_dropped_window(tmp_path, monkeypatch):
+    """Left out only because the animal was away from the well: in the event
+    history of the rate and content series, and here a dropped window, as an
+    event after the cap is."""
+    day = _day(tmp_path, monkeypatch, (*INTERVAL[:2], "time_away"))
+    for name, events in day.events.items():
+        assert not np.isclose(events["event_start_s"], LABELED[0]).any(), name
+    assert _reasons(day.dropped_windows, LABELED) == [vc.AWAY_FROM_WELL]
 
 
 def test_the_rows_in_their_reach_are_counted_with_their_reason(day):

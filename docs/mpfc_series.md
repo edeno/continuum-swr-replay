@@ -52,8 +52,10 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   kept clear of excluded time only.
 - The events left out for the cap or an active analysis exclusion (the lead's decision of 2026-12-08) are
   treated as the events the analyzed-time rule dropped are: a non-local event the rate design lists for
-  `after_visit_time_cap` or `in_analysis_exclusion` (`visit_cohort.not_at_risk_starts`; the reason names
-  `rows.LEFT_OUT_AS_DROPPED`, the same as the rate and content series'; `family.epoch_nonlocal_rows`) and an
+  `after_visit_time_cap`, `in_analysis_exclusion` or `away_from_well` (`visit_cohort.not_at_risk_starts`; the
+  reasons of `rows.LEFT_OUT_AS_DROPPED`, by the rate and content series' names; `family.epoch_nonlocal_rows`; the
+  rate and content series keep the events of the first and the last in their event history, this series has
+  none) and an
   SWR `E_lfp` leaves out for either (`rows.lfp_event_sets`) enter the day's `dropped_windows` with that
   reason, beside the analyzed-time rule's (their `reason` its drop reason: `artifact`, `near_artifact`,
   `overlaps_dropped_event`). So the rows in their kernel's reach are counted by reason

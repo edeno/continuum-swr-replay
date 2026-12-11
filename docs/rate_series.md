@@ -179,7 +179,10 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   bin's left edge. The visit rule is the author's reading (R15); the first at-risk instant is the author's
   fuller application of the lead's D30 ("time since event ended"), from 2026-11-30. History crosses excluded time inside a visit (an event before an
   excluded gap is history for the bins after it); an event dropped by the event rule or by the
-  excluded-time rule is in neither the history nor the exposure.
+  excluded-time rule is in neither the history nor the exposure. An event left out only because the
+  animal was away from the well during the visit (`time_away`) still happened, as one after the visit-time
+  cap did: it is not counted, and stays in the history and blocks its own time (the lead, 2026-12-11;
+  `analysis_exclusions.KEPT_IN_HISTORY_REASONS`, in the content series too).
 - The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
   (`VisitRateSettings.history_axis_constant_s`; 0.0075 and 0.03 s are the sensitivity pair), a cubic
   P-spline with 20 basis functions (19 coefficients after the zero at 5 s) and knots even on that axis

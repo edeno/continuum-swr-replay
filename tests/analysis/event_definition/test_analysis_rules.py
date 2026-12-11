@@ -41,6 +41,7 @@ def test_the_record_holds_every_rule_at_the_papers_defaults():
         "selection": {
             "visit_contexts": list(constants.STARTS_IN_WELL_VISIT),
             "active_reasons": list(analysis_exclusions.DEFAULT_ACTIVE_REASONS),
+            "kept_in_history": ["time_away"],
             "visit_time_cap_s": constants.VISIT_TIME_CAP_S,
             "arrival_range_s": constants.ARRIVAL_RANGE_S,
         },

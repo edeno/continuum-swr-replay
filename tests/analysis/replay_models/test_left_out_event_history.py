@@ -4,9 +4,11 @@ An event that carries an active analysis exclusion is treated as the artifact
 path treats a dropped event (decision 11): it is in no history window, the
 previous event of nothing, in the rate series (``visit_cohort._as_excluded_time``)
 and in the content series (``content.design.fitted_cohort``, the reason
-``visit_cohort.IN_ANALYSIS_EXCLUSION``). An event left out because it starts
-with no at-risk time before it is a real event of analyzed quality: it stays
-the previous event of the later events of its visit, in both series.
+``visit_cohort.IN_ANALYSIS_EXCLUSION``). Two kinds of left-out events are real
+events of analyzed quality and stay the previous event of the later events of
+their visit, in both series: one that starts with no at-risk time before it,
+and one whose only active exclusion is the time the animal is away from the well
+(``analysis_exclusions.KEPT_IN_HISTORY_REASONS``; the lead, 2026-12-11).
 
 Each test takes a visit's events A (left out) and B (the next event of the
 visit, analyzed) and reads B's history: in the rate series the lags of the
@@ -28,7 +30,7 @@ from continuum_swr_replay.analysis.replay_models.content.models import (
     PREV_SELF_LAG,
 )
 from continuum_swr_replay.analysis.replay_models.content_cohort import UNIT
-from continuum_swr_replay.parameters import DECODE_SAMPLE_S
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S, NON_LOCAL_DEAD_TIME_S
 from tests.support._content_series_tables import event_arm_rows, visit_table
 from tests.support._event_history_simulation import simulate_session
 from tests.support._swr_inventory_fixtures import (
@@ -174,6 +176,103 @@ def test_a_labeled_event_is_in_no_history_in_either_series(tmp_path, monkeypatch
     # with no reason active, A is B's previous event again, in both series
     assert _content_lag(s, labeled, b, a, active_exclusions=()) == pytest.approx(lag)
     assert _rate_has_a(s, labeled, b, a, active_exclusions=())
+
+
+def _labeled(monkeypatch, folder, events, intervals):
+    """The events labeled under a pinned run of these intervals."""
+    use_analysis_only_run(
+        monkeypatch, write_analysis_only_run(folder, {EPOCH: intervals})
+    )
+    return ax.with_exclusion_labels(
+        events,
+        "event_start_s",
+        "event_end_s",
+        {EPOCH: ax.epoch_exclusions(EPOCH)},
+        [EPOCH] * len(events),
+    )
+
+
+@pytest.mark.parametrize("starts_before", [True, False])
+def test_an_event_while_the_animal_is_away_stays_in_the_history_uncounted(
+    tmp_path, monkeypatch, starts_before
+):
+    """The event is in the later history of both series and is an event of
+    neither: not counted, whether its start lies inside the time away or just
+    before it. Its own time and the dead time after it stay out of the
+    at-risk time, as for every event that happened."""
+    s = simulate_session(KEY, n_visits=30, seed=3)
+    events = s.events.sort_values("event_start_s").reset_index(drop=True)
+    a, b = _a_and_b(events)
+    lag = float(b.event_start_s - a.event_end_s)
+    middle = float((a.event_start_s + a.event_end_s) / 2)
+    end = float(a.event_end_s)
+    away = (middle if starts_before else float(a.event_start_s) - 0.005, end)
+    labeled = _labeled(monkeypatch, tmp_path, events, [(*away, "time_away")])
+    assert labeled[ax.LABEL_COLUMN].ne("").sum() == 1
+
+    assert _rate_has_a(s, labeled, b, a)
+    left_out: dict = {}
+    assert _content_lag(s, labeled, b, a, left_out=left_out) == pytest.approx(lag)
+    by_reason = left_out[_kind(a)]["/".join(KEY)]["by_reason"]
+    assert by_reason.get(vc.AWAY_FROM_WELL) == 1
+    assert vc.IN_ANALYSIS_EXCLUSION not in by_reason
+
+    def rows(table, **kw):
+        return vc.cohort_rows(
+            s.stop_table,
+            table,
+            s.port_experiences,
+            kind=_kind(a),
+            excluded_intervals=s.excluded_intervals,
+            **kw,
+        )
+
+    got = rows(labeled)
+    everything = rows(labeled, active_exclusions=())
+    assert got.counts["events_in_analysis_exclusion"] == 1
+    assert got.rows["count"].sum() == everything.rows["count"].sum() - 1
+    # no at-risk time inside the event or its dead time
+    blocked_end = a.event_end_s + NON_LOCAL_DEAD_TIME_S
+    in_visit = got.rows
+    risk = in_visit["risk_start_s"].to_numpy()
+    assert not ((risk >= a.event_start_s) & (risk < blocked_end - 1e-5)).any()
+
+
+def test_an_event_away_and_after_the_cap_is_listed_once(tmp_path, monkeypatch):
+    s = simulate_session(KEY, n_visits=30, seed=3)
+    events = s.events.sort_values("event_start_s").reset_index(drop=True)
+    a, _ = _a_and_b(events)
+    window = (float(a.event_start_s), float(a.event_end_s), "time_away")
+    labeled = _labeled(monkeypatch, tmp_path, events, [window])
+    left_out = vc.not_at_risk_starts(
+        s.stop_table,
+        labeled,
+        s.port_experiences,
+        kind=_kind(a),
+        excluded_intervals=s.excluded_intervals,
+        visit_time_cap_s=float(a.time_since_visit_start_s) / 2,
+    )
+    assert left_out["event_start_s"].is_unique
+    at_a = np.isclose(left_out["event_start_s"], a.event_start_s)
+    assert left_out.loc[at_a, "reason"].tolist() == [vc.AWAY_FROM_WELL]
+
+
+def test_an_event_away_that_another_exclusion_touches_is_in_no_history(
+    tmp_path, monkeypatch
+):
+    s = simulate_session(KEY, n_visits=30, seed=3)
+    events = s.events.sort_values("event_start_s").reset_index(drop=True)
+    a, b = _a_and_b(events)
+    window = (float((a.event_start_s + a.event_end_s) / 2), float(a.event_end_s))
+    both = [(*window, "time_away"), (*window, "camera_gap")]
+    labeled = _labeled(monkeypatch, tmp_path, events, both)
+    assert not _rate_has_a(s, labeled, b, a)
+    left_out: dict = {}
+    _content_lag(s, labeled, b, a, left_out=left_out)
+    by_reason = left_out[_kind(a)]["/".join(KEY)]["by_reason"]
+    assert by_reason.get(vc.IN_ANALYSIS_EXCLUSION) == 1
+    # with the camera gap not active, it is an event while the animal is away
+    assert _rate_has_a(s, labeled, b, a, active_exclusions=("time_away",))
 
 
 def test_an_event_with_no_at_risk_time_stays_the_previous_event(tmp_path):

@@ -54,6 +54,7 @@ from .series_form import outcome_columns
 from .visit_covariates import attach_visit_covariates, visit_covariates
 from .visit_design import (
     EVENT_KINDS,
+    HISTORY_ONLY,
     KIND_GIVEN_AN_EVENT,
     TIME_TOLERANCE_S,
     past_events_in_visit,
@@ -62,6 +63,7 @@ from .visit_design import (
 
 __all__ = [
     "AFTER_VISIT_TIME_CAP",
+    "AWAY_FROM_WELL",
     "EXPOSURE",
     "MAX_LAG_S",
     "MIN_LAG_S",
@@ -85,6 +87,10 @@ AFTER_VISIT_TIME_CAP = "after_visit_time_cap"
 #: The reason :func:`not_at_risk_starts` gives an event of the default set that
 #: carries an active analysis exclusion (``analysis_exclusions``).
 IN_ANALYSIS_EXCLUSION = "in_analysis_exclusion"
+
+#: The reason it gives one left out only because the animal was away from the
+#: well (``analysis_exclusions.history_only``): it stays in the history.
+AWAY_FROM_WELL = "away_from_well"
 
 #: The bin's at-risk seconds, the Poisson offset's column.
 EXPOSURE = "exposure"
@@ -382,7 +388,10 @@ def cohort_rows(
         (:func:`_as_excluded_time`, one convention): their widened intervals are
         cut out of the bins, and an event carrying one is not in the design
         (no count, no history, no blocked exposure), so its start bin, when it
-        lies outside the interval, stays at risk with the event not counted.
+        lies outside the interval, stays at risk with the event not counted;
+        an event left out only because the animal was away from the well
+        (``analysis_exclusions.KEPT_IN_HISTORY_REASONS``) is not counted either,
+        but stays in the history and blocks its time, as one after the cap.
         Applied only while a run of them is pinned; then ``counts`` also holds
         ``events_in_analysis_exclusion`` (the kind's events of the default set
         left out).
@@ -424,7 +433,7 @@ def cohort_rows(
         min_gap_s=min_gap_s,
         visit_time_cap_s=visit_time_cap_s,
     )
-    kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
+    kind_events = _counted_events(events, kind)
     selected = select_visit_context_uncapped(bins).reset_index(drop=True)
     selected = pd.concat(
         [
@@ -486,7 +495,9 @@ def not_at_risk_starts(
     :data:`AFTER_VISIT_TIME_CAP`; an event listed for the first reason keeps
     it), and, while an analysis-exclusion run is pinned, those whose
     ``analysis_exclusions`` label names an active reason (``active_exclusions``,
-    as :func:`cohort_rows` takes it; reason :data:`IN_ANALYSIS_EXCLUSION`). The
+    as :func:`cohort_rows` takes it; reason :data:`AWAY_FROM_WELL` when its only
+    active reasons are ``analysis_exclusions.KEPT_IN_HISTORY_REASONS``, so that
+    it stays in the history, else :data:`IN_ANALYSIS_EXCLUSION`). The
     content series leaves out the same events, so that both families analyze
     the same events.
 
@@ -495,7 +506,8 @@ def not_at_risk_starts(
     pd.DataFrame
         One row per start: ``event_start_s``, ``reason`` (one of the
         design's reasons: ``stop_start``, ``poke_in``, ``poke_out``,
-        ``excluded_end``, ``after_event``, or :data:`AFTER_VISIT_TIME_CAP`)
+        ``excluded_end``, ``after_event``, or :data:`AFTER_VISIT_TIME_CAP`,
+        :data:`IN_ANALYSIS_EXCLUSION` or :data:`AWAY_FROM_WELL`)
         and ``in_default_set``: whether
         the start is that of an event of the kind in the default set
         (``select_visit_context_uncapped``), within the design's tolerance
@@ -503,7 +515,7 @@ def not_at_risk_starts(
         :func:`cohort_rows`' ``events_not_at_risk_in_default_set``.
     """
     _kind(kind)
-    labeled = _labeled_starts(events, kind, active_exclusions)
+    labeled, labeled_reason = _labeled_starts(events, kind, active_exclusions)
     events, excluded_intervals = _as_excluded_time(
         stop_table, events, excluded_intervals, active_exclusions
     )
@@ -517,9 +529,7 @@ def not_at_risk_starts(
     )
     start = np.asarray(bins.attrs["starts_not_at_risk_s"], dtype=float)
     reason = np.asarray(bins.attrs["starts_not_at_risk_reason"], object)
-    default = select_visit_context_uncapped(
-        events[events["is_swr"] == EVENT_KINDS[kind]]
-    )
+    default = select_visit_context_uncapped(_counted_events(events, kind))
     capped = ~within_visit_time_cap(
         default["time_since_visit_start_s"].to_numpy(dtype=float), visit_time_cap_s
     )
@@ -533,7 +543,7 @@ def not_at_risk_starts(
                 [
                     reason,
                     np.full(late.size, AFTER_VISIT_TIME_CAP, dtype=object),
-                    np.full(labeled.size, IN_ANALYSIS_EXCLUSION, dtype=object),
+                    labeled_reason,
                 ]
             ),
             "in_default_set": np.concatenate(
@@ -547,16 +557,32 @@ def not_at_risk_starts(
     )
 
 
-def _labeled_starts(events: pd.DataFrame, kind: str, active_exclusions) -> np.ndarray:
+def _counted_events(events: pd.DataFrame, kind: str) -> pd.DataFrame:
+    """The kind's events of :func:`_as_excluded_time` that the design counts:
+    all but those that stay only for the history (``HISTORY_ONLY``)."""
+    kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
+    if HISTORY_ONLY not in kind_events:
+        return kind_events
+    return kind_events[~kind_events[HISTORY_ONLY].to_numpy(dtype=bool)]
+
+
+def _labeled_starts(
+    events: pd.DataFrame, kind: str, active_exclusions
+) -> tuple[np.ndarray, np.ndarray]:
     """The starts of the kind's events of the default set that carry an active
-    analysis exclusion."""
+    analysis exclusion, and each one's reason (:data:`AWAY_FROM_WELL` or
+    :data:`IN_ANALYSIS_EXCLUSION`)."""
     kind_events = select_visit_context_uncapped(
         events[events["is_swr"] == EVENT_KINDS[kind]]
     )
     active = analysis_exclusions.active_labeled(
         kind_events, active_exclusions, "the events"
     )
-    return kind_events["event_start_s"].to_numpy(dtype=float)[active]
+    away = analysis_exclusions.history_only(
+        kind_events, active_exclusions, "the events"
+    )
+    reason = np.where(away, AWAY_FROM_WELL, IN_ANALYSIS_EXCLUSION).astype(object)
+    return kind_events["event_start_s"].to_numpy(dtype=float)[active], reason[active]
 
 
 def _labeled_counts(events: pd.DataFrame, kind: str, active_exclusions) -> dict:
@@ -566,7 +592,7 @@ def _labeled_counts(events: pd.DataFrame, kind: str, active_exclusions) -> dict:
         return {}
     return {
         "events_in_analysis_exclusion": int(
-            _labeled_starts(events, kind, active_exclusions).size
+            _labeled_starts(events, kind, active_exclusions)[0].size
         )
     }
 
@@ -586,15 +612,20 @@ def _as_excluded_time(
     widened intervals join the session's excluded time, so the bins are cut
     there (as at excluded time). A start bin that lies outside the interval
     stays at risk with the event not counted, exactly as at the edge of
-    excluded time. With no run pinned both are returned as given.
+    excluded time. An event whose active reasons are all of
+    ``analysis_exclusions.KEPT_IN_HISTORY_REASONS`` (the animal was away from the
+    well) stays, marked :data:`HISTORY_ONLY`: not counted, and in the history and
+    the blocked exposure as every event that happened. With no run pinned both
+    are returned as given.
     """
     if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None:
         return events, excluded_intervals
     labeled = analysis_exclusions.active_labeled(
         events, active_exclusions, "the events"
     )
+    away = analysis_exclusions.history_only(events, active_exclusions, "the events")
     return (
-        events.loc[~labeled],
+        events.assign(**{HISTORY_ONLY: away}).loc[~labeled | away],
         run_excluded_time(stop_table, excluded_intervals, active_exclusions),
     )
 
