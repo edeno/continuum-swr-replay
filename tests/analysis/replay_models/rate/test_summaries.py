@@ -1119,6 +1119,92 @@ def test_a_clock_curve_s_unit_band_is_simultaneous_over_its_drawn_range(
     assert ends[rate_models.LEAVING].tolist() == [3.0]
 
 
+#: Three recording days whose longest visits differ: the cells (of the points
+#: 1, 3, 6 and 9 s) where each day has bins, by kind. rat0 has days A and B,
+#: rat1 day C; day C's No SWR rows stop at 3 s.
+REACH_POINTS = (1.0, 3.0, 6.0, 9.0)
+REACH_CELLS = {
+    ("rat0", "20200101"): {"SWR": (1.0,), "No SWR": (1.0,)},
+    ("rat0", "20200102"): {"SWR": (1.0, 3.0, 6.0), "No SWR": (1.0, 3.0, 6.0)},
+    ("rat1", "20200103"): {"SWR": (1.0, 9.0), "No SWR": (1.0, 3.0)},
+}
+
+
+def _reach_table(fit_by: str) -> pd.DataFrame:
+    """The arrival curves of :data:`REACH_CELLS` at the day (each day a
+    unit) or at the animal (each animal's days' bins summed), with their
+    drawn range's end."""
+    rows = []
+    for (animal, day), cells in REACH_CELLS.items():
+        for kind, filled in cells.items():
+            for x in REACH_POINTS:
+                rows.append(
+                    {
+                        "animal": animal,
+                        "session_date": day if fit_by == "day" else "",
+                        "epoch": "",
+                        "fit_by": fit_by,
+                        "kind": kind,
+                        "model": "B4",
+                        "settings": fit_by,
+                        "term": rate_models.ARRIVAL_TERM,
+                        "axis": rate_models.ARRIVAL,
+                        "drawn_end_s": 8.0,
+                        "point": x,
+                        "estimate": 0.1 * len(rows) % 0.7,
+                        "bins_omission": 5 if x in filled else 0,
+                    }
+                )
+    table = pd.DataFrame(rows)
+    if fit_by == "animal":
+        keys = [c for c in table.columns if c not in ("estimate", "bins_omission")]
+        table = table.groupby(keys, as_index=False).agg(
+            estimate=("estimate", "mean"), bins_omission=("bins_omission", "sum")
+        )
+    return _with_reasons(table)
+
+
+def test_the_days_and_animals_with_data_at_each_point_of_a_clock_curve() -> None:
+    """At each point the days and animals with a bin in its cell or a later
+    one: 3 days and 2 animals at 1 s, 2 and 2 at 3 and 6 s, 1 and 1 at 9 s
+    (day C's bins at 9 s count at 3 and 6 s too); the difference between the
+    kinds counts a day where both kinds have data. The animal fits' summary
+    takes the days from the day fits' (``series_readings.summaries``)."""
+    day = curve_over_animals(_reach_table("day"), n_draws=50, seed=0)
+    swr = day[day["kind"] == "SWR"].sort_values("point")
+    assert swr["n_days_reaching"].tolist() == [3, 2, 2, 1]
+    assert swr["n_animals_reaching"].tolist() == [2, 2, 2, 1]
+    no_swr = day[day["kind"] == "No SWR"].sort_values("point")
+    assert no_swr["n_days_reaching"].tolist() == [3, 2, 1, 0]
+    both = day[day["kind"] == DIFFERENCE].sort_values("point")
+    assert both["n_days_reaching"].tolist() == [3, 2, 1, 0]
+    assert both["n_animals_reaching"].tolist() == [2, 2, 1, 0]
+    animal = curve_over_animals(_reach_table("animal"), n_draws=50, seed=0)
+    assert animal["n_days_reaching"].isna().all()
+    swr = animal[animal["kind"] == "SWR"].sort_values("point")
+    assert swr["n_animals_reaching"].tolist() == [2, 2, 2, 1]
+    out, errors = sr.summaries(
+        {"clock_curves": pd.concat([_reach_table("day"), _reach_table("animal")])},
+        ["clock_curves"],
+        n_draws=50,
+        seed=0,
+    )
+    assert not errors
+    summary = out["clock_curves__over_animals__animal"]
+    assert list(summary.columns) == list(animal.columns)
+    swr = summary[summary["kind"] == "SWR"].sort_values("point")
+    assert swr["n_days_reaching"].tolist() == [3, 2, 2, 1]
+    assert swr["estimate"].tolist() == pytest.approx(
+        animal[animal["kind"] == "SWR"].sort_values("point")["estimate"].tolist()
+    )
+
+
+def test_a_curve_on_another_axis_has_no_counts_of_days_with_data() -> None:
+    """The counts of days with data are made for the clock curves only."""
+    over = curve_over_animals(_made_up_curves("animal", FIVE), n_draws=10, seed=0)
+    assert not set(sr.REACH_COLUMNS) & set(over.columns)
+
+
 def test_a_point_where_every_unit_is_equal_has_a_zero_width_band() -> None:
     """At a point where every animal has the same value the bands have zero
     width there; the other points have their bands."""
