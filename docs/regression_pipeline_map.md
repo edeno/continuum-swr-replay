@@ -1584,7 +1584,7 @@ Observed firing around the events, with nothing fitted: the model-free companion
 
 What is read from one fit of the mPFC series (a ``fit.DayFit``).
 
-`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_row_counts`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/rows.py`
 
@@ -1758,7 +1758,7 @@ The form both behavior model series share: the rate series (``rate.models``) and
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `StoredRows`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 

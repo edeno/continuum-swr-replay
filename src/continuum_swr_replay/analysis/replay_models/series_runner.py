@@ -797,14 +797,11 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
     tables checks their bytes: the session cache's record holds its
     checkout's path."""
     if not plan.rules:
-        # an mPFC plan records no rules yet: removed with the mPFC call sites
-        # (step 6)
-        if plan.family != "mpfc":
-            raise ValueError(
-                "the plan (run.json) was written before the rules were recorded: "
-                "its run is not continued; a new plan is a new run"
-            )
-    elif (
+        raise ValueError(
+            "the plan (run.json) was written before the rules were recorded: "
+            "its run is not continued; a new plan is a new run"
+        )
+    if (
         note := analysis_rules.rules_staleness(
             plan.rules,
             "the plan (run.json)",
@@ -1489,7 +1486,9 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     :func:`heldout_full_fit_piece`), or one animal's, kind's, unit's and
     fold's held-out scores (``series_comparison.heldout_fold_scores`` on the
     family's part; under ``"held"`` from the stored full-data fits, under
-    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``."""
+    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``. A cohort
+    made under other rules than the run's is refused
+    (``series_io.require_current_rules``)."""
     if piece.model is not None:
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     harness = FAMILIES[plan.family].hook("heldout")()
@@ -1497,6 +1496,7 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
     cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    series_io.require_current_rules(cohort, path, plan.settings)
     scores = sc.heldout_fold_scores(
         cohort,
         family=harness,

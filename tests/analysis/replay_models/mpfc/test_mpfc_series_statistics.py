@@ -11,6 +11,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
 from continuum_swr_replay.analysis.regression.units import unit_series, unit_summary
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
@@ -41,6 +42,126 @@ _HAND = [
     cell_row("b", "d1", 0, 0.0),
     cell_row("b", "d1", 1, 3.0),
 ]
+
+
+def test_a_clock_curve_over_the_animals_is_banded_inside_its_drawn_range():
+    """A clock curve's table carries the end of its drawn range
+    (``series_readings.DRAWN_END``) through the day table to the curve over
+    the animals, whose simultaneous band takes its critical value over the
+    drawn points only: the same as the curve cut to those points."""
+    end = sf.drawn_clock_end_s(sf.ARRIVAL)
+    seconds = dict(zip(GRID.tolist(), [1.0, 5.0, 20.0], strict=True))
+    assert sf.in_drawn_range(list(seconds.values()), end).tolist() == [
+        True,
+        True,
+        False,
+    ]
+    cells = [
+        cell_row("a", "d1", 0, [1.0, 0.5, 9.0]),
+        cell_row("a", "d2", 0, [2.0, 1.5, -7.0]),
+        cell_row("b", "d1", 0, [0.0, 2.5, 30.0]),
+        cell_row("c", "d1", 0, [3.0, 0.0, -20.0]),
+    ]
+    clock = (
+        curve_rows(cells, term="s(log_time_since_visit_start)")
+        .drop(columns=["event_set", "weight"])
+        .rename(columns={"lag_s": "point"})
+        .assign(axis=sf.ARRIVAL)
+    )
+    clock["point"] = clock["point"].map(seconds)
+    marked = clock.assign(**{sr.DRAWN_END: end})
+    by_day = mss.cell_curves_by_day(marked)
+    assert set(by_day[sr.DRAWN_END]) == {end}
+    over = mss.curves_over_animals(by_day, n_draws=200, seed=3)
+    assert set(over[sr.DRAWN_END]) == {end}
+    cut = mss.curves_over_animals(
+        mss.cell_curves_by_day(clock[clock["point"] <= end]), n_draws=200, seed=3
+    )
+    whole = mss.curves_over_animals(mss.cell_curves_by_day(clock), n_draws=200, seed=3)
+    assert over["critical"].nunique() == 1
+    assert over["critical"].iloc[0] == pytest.approx(cut["critical"].iloc[0])
+    assert over["critical"].iloc[0] != whole["critical"].iloc[0]
+    np.testing.assert_allclose(over["estimate"], whole["estimate"])
+
+
+def test_a_clock_curve_s_points_carry_the_days_and_animals_with_data_there():
+    """A fit's clock curves, read with its day, carry the day's rows in each
+    point's cell by state (``readings.clock_row_counts``); the day tables
+    keep them, and the curve over the animals counts the days and the animals
+    with a row at or past each point (``series_readings.REACH_COLUMNS``)."""
+    day = md.with_counts(
+        md.day_rows(0), lambda b: float(np.log(20.0 * md.STEP)), 3, seed=4
+    )
+    prepared = mpfc_design.prepare_day(day)
+    fit = mpfc_fit.fit_day("B6", prepared)
+    counted = [f"rows_{state}" for state in sf.STATES]
+    assert set(counted) <= set(sr.COUNT_COLUMNS)
+    for clock in (sf.ARRIVAL, sf.LEAVING):
+        counts = mpfc_readings.clock_row_counts(prepared, clock)
+        np.testing.assert_array_equal(
+            counts["point"], sf.clock_grid(clock, fit.settings)
+        )
+        # every row of the day is in one cell and one state
+        assert counts[counted].to_numpy().sum() == len(prepared.rows)
+    plain = mpfc_readings.clock_curves(fit)
+    assert not set(counted) & set(plain.columns)
+    curves = mpfc_readings.clock_curves(fit, prepared=prepared)
+    pd.testing.assert_frame_equal(curves[plain.columns], plain)
+    arrival = mpfc_readings.clock_row_counts(prepared, sf.ARRIVAL).set_index("point")
+    one = curves[curves["axis"] == sf.ARRIVAL].drop_duplicates(
+        [mr.CELL, "term", "point"]
+    )
+    for _, cell in one.groupby([mr.CELL, "term"]):
+        np.testing.assert_array_equal(
+            cell.set_index("point")[counted].to_numpy(), arrival[counted].to_numpy()
+        )
+    # the same day as the day of a second and a third animal, each curve
+    # shifted and tilted so that the animals differ at every point
+    days = pd.concat(
+        [
+            curves.assign(
+                animal=a,
+                session_date=d,
+                estimate=curves["estimate"] * (1.0 + 0.3 * k) + 0.1 * k,
+            )
+            for k, (a, d) in enumerate((("a", "d1"), ("b", "d1"), ("c", "d2")))
+        ],
+        ignore_index=True,
+    )
+    by_day = mss.cell_curves_by_day(days)
+    assert set(counted) <= set(by_day.columns)
+    over = mss.curves_over_animals(by_day, n_draws=20, seed=0)
+    assert set(sr.REACH_COLUMNS) <= set(over.columns)
+    curve = over[(over["axis"] == sf.ARRIVAL) & (over["term"] != "reward_effect")]
+    curve = curve.sort_values("point")
+    has = arrival[counted].sum(axis=1).to_numpy() > 0
+    reached = np.logical_or.accumulate(has[::-1])[::-1]
+    np.testing.assert_array_equal(curve["n_days_reaching"], np.where(reached, 3.0, 0.0))
+    np.testing.assert_array_equal(
+        curve["n_animals_reaching"], np.where(reached, 3.0, 0.0)
+    )
+    # the synthetic day's visits are short: no day has a row at the last point
+    assert reached[0] and not reached[-1]
+    # the counts are summed over the days
+    np.testing.assert_array_equal(
+        curve[counted].to_numpy(), 3 * arrival[counted].to_numpy()
+    )
+
+
+def test_counts_that_are_each_units_own_do_not_enter_the_day_curve():
+    """A residual curve's ``rows`` differ between the cells of a day (the
+    rows at a lag after the cell's own last spike): the day's mean curve is
+    the one without them and carries no such column, while clock counts that
+    differ between the cells, which are the day's, are refused."""
+    curves = curve_rows(_HAND)
+    per_cell = np.arange(len(curves), dtype=float)
+    pd.testing.assert_frame_equal(
+        mss.cell_curves_by_day(curves.assign(rows=per_cell)),
+        mss.cell_curves_by_day(curves),
+    )
+    clock_count = mpfc_readings.CLOCK_COUNT_COLUMNS[0]
+    with pytest.raises(ValueError, match="differ in a count"):
+        mss.cell_curves_by_day(curves.assign(**{clock_count: per_cell}))
 
 
 def test_a_days_curve_is_the_mean_of_its_cells_and_an_animal_the_mean_of_its_days():

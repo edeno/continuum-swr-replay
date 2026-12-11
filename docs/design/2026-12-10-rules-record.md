@@ -26,6 +26,7 @@ Every stored output keeps one key, `rules`:
                      "port_point_min_rewarded_bouts": 5, "port_point_min_any_bouts": 3},
  "intervals_run": null,
  "intervals_rules": null,
+ "exclusion_reach_s": {"lost_tracking_at_first_poke": 0.0, "noise_n2": 0.3, "...": 0.0},
  "selection": {"visit_contexts": ["in_visit", "spans_visit_end"],
                "active_reasons": ["lost_tracking_at_first_poke", "lost_tracking_moved",
                                   "camera_gap", "time_away", "noise_n2"],
@@ -43,6 +44,9 @@ Every stored output keeps one key, `rules`:
   entry records the code's.
 - `intervals_rules`: the rules the pinned intervals run was made with, copied from its
   manifest (a run id can be reused, so the run is kept by id and by value).
+- `exclusion_reach_s`: how far each reason's intervals are widened on each side when
+  they are read (`analysis_exclusions.REACH_S`). The intervals run stores them
+  unwidened, so its own record does not hold it.
 - Run-level facts, under `selection`, only in an output that selects: the labels
   analyzed (`analysis.constants.STARTS_IN_WELL_VISIT`), the active analysis exclusions
   (resolved), the cap (`VISIT_TIME_CAP_S`) and the arrival clock's range

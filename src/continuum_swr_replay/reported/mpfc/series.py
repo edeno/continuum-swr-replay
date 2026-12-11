@@ -37,7 +37,6 @@ and so is one whose summary row has a unit without a value.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,9 +45,6 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as msc,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    family as msf,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as msio,
@@ -187,14 +183,8 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
     tables = reading.tables
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
     summary = reading.heldout_summary_dir
-    plan = json.loads((Path(run_dir) / "run.json").read_text())
     return SeriesRun(
-        run_note=series_run_staleness(
-            run_dir,
-            plan,
-            cohort_format=msf.COHORT_FORMAT,
-            fit_format=msio.FIT_FORMAT,
-        ),
+        run_note=series_run_staleness(run_dir),
         tables=tables,
         heldout=reading.heldout,
         planned=planned.split(","),

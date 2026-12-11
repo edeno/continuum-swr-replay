@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression import collinearity, newton
+from continuum_swr_replay.analysis.regression.bands import simultaneous_band
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.penalty_search import (
@@ -24,6 +25,7 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.regression.runtime import in_float64
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import (
@@ -1039,6 +1041,31 @@ def test_the_simple_values_read_rew_and_the_well_levels():
         "s(log_time_until_visit_end)",
     }
     assert set(clocks["why_no_value"]) == {""}
+    # each curve is banded inside its clock's drawn range (the shared rule,
+    # series_form.in_drawn_range): the critical value is the simultaneous
+    # band's over the drawn points, the same at every point of the curve
+    assert clocks.groupby("axis")[sr.DRAWN_END].unique().map(list).to_dict() == {
+        sf.ARRIVAL: [sf.drawn_clock_end_s(sf.ARRIVAL)],
+        sf.LEAVING: [sf.drawn_clock_end_s(sf.LEAVING)],
+    }
+    name = "s(log_time_since_visit_start)"
+    cell = int(fit.cell_ids[0])
+    one = clocks[(clocks["term"] == name) & (clocks[mr.CELL] == cell)]
+    grid = one["point"].to_numpy()
+    inside = sf.in_drawn_range(grid, sf.drawn_clock_end_s(sf.ARRIVAL))
+    assert 0 < inside.sum() < grid.size
+    C = mpfc_readings._smooth_rows(fit.design, name, fit.settings.axis(grid))
+    drawn = simultaneous_band(C[inside], fit.beta[0], fit.covariance[0], seed=0)
+    whole = simultaneous_band(C, fit.beta[0], fit.covariance[0], seed=0)
+    assert one["critical"].nunique() == 1
+    assert one["critical"].iloc[0] == pytest.approx(drawn.critical, rel=1e-12)
+    assert drawn.critical != whole.critical
+    np.testing.assert_allclose(
+        one["high"] - one["estimate"], drawn.critical * one["se"], rtol=1e-12
+    )
+    np.testing.assert_allclose(
+        one["estimate"] - one["low"], drawn.critical * one["se"], rtol=1e-12
+    )
 
 
 def test_a_cell_silent_in_one_epoch_has_its_simple_values_and_its_day_summary():

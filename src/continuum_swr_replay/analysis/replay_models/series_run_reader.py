@@ -25,7 +25,7 @@ are :func:`summary_paths` and :func:`heldout_paths`. Nothing here draws: the fig
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -455,13 +455,7 @@ def verified_fits_staleness(run_dir: Path) -> str | None:
     return f"{'; '.join(notes)}; {_VERIFY}" if notes else None
 
 
-def series_run_staleness(
-    run_dir: Path,
-    plan: Mapping | None = None,
-    *,
-    cohort_format: int | str | None = None,
-    fit_format: int | str | None = None,
-) -> str | None:
+def series_run_staleness(run_dir: Path) -> str | None:
     """Why a finished series run's values are pending, or None: the run's
     record of the rules (:func:`rules_staleness_of_run`) and the verify record
     of its fits (:func:`verified_fits_staleness`). A run that stores no cohort
@@ -472,11 +466,7 @@ def series_run_staleness(
     ----------
     run_dir : Path
         The run's folder.
-    plan, cohort_format, fit_format
-        Not read: kept for the mPFC summary's call until its headers record
-        the rules.
     """
-    # plan, cohort_format, fit_format: removed with the mPFC call sites (step 6)
     rules = rules_staleness_of_run(run_dir)
     if not _stores_headers(Path(run_dir)):
         return rules

@@ -45,6 +45,9 @@ import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.regression.collinearity import concurvity, vif
 from continuum_swr_replay.analysis.regression.design import (
     Design,
@@ -728,6 +731,12 @@ class PreparedDay:
     lead_in : pd.DataFrame
         The lead-in bins of the epochs kept (``rows.DayRows.lead_in``).
     lead_in_counts : np.ndarray, shape (n_lead_in, n_cells)
+    rules : dict
+        The record of the rules the day was made under
+        (``analysis_rules.analysis_rules``): its stored cohort's, or the
+        code's when the day was made in this process (:func:`prepare_day`).
+        No default, so that no day passes a check of its rules by lacking
+        them. A stored fit read with the day must have the same.
     cache : DesignCache
         The shared terms' pieces, reused by every model of the day.
     kernels : dict of KernelTerm to KernelColumns
@@ -737,13 +746,6 @@ class PreparedDay:
     own_sums : dict
         Each cell's own-history columns' sums by epoch, made when a stored
         fit first needs them (``io.own_column_sums``), by own constraint.
-    visit_rules : dict or None
-        The visit rules the day's cohort was made under
-        (``series_io.VISIT_RULES``: the visit's end and the pinned run of
-        analysis exclusions), as its stored header gives them; None for a day
-        made in this process (the rules of the code now,
-        ``series_io.cohort_visit_rules``). A stored fit read with the day must
-        have the same.
     """
 
     day: tuple[str, str]
@@ -760,11 +762,11 @@ class PreparedDay:
     settings: sf.VisitRateSettings
     lead_in: pd.DataFrame
     lead_in_counts: np.ndarray
+    rules: dict
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
     own_sums: dict = field(default_factory=dict)
-    visit_rules: dict | None = None
 
     def kernel(
         self, term: KernelTerm, constraint: np.ndarray | None = None
@@ -832,7 +834,7 @@ def _base_design(
 def prepare_day(
     day: mr.DayRows,
     settings: sf.VisitRateSettings | None = None,
-    visit_rules: dict | None = None,
+    rules: dict | None = None,
 ) -> PreparedDay:
     """A recording day made ready for its models.
 
@@ -848,9 +850,10 @@ def prepare_day(
         :func:`default_settings` when None; held resolved
         (``VisitRateSettings.resolved``: the analysis exclusions as the list
         of reasons, as a stored fit holds them).
-    visit_rules : dict, optional
-        The stored cohort's visit rules (:attr:`PreparedDay.visit_rules`);
-        None for a day made in this process.
+    rules : dict, optional
+        The stored cohort's record of the rules (:attr:`PreparedDay.rules`);
+        None for a day made in this process: the code's now, of
+        ``settings``.
 
     Returns
     -------
@@ -913,7 +916,7 @@ def prepare_day(
         settings=settings,
         lead_in=lead_in,
         lead_in_counts=lead_in_counts,
-        visit_rules=None if visit_rules is None else dict(visit_rules),
+        rules=analysis_rules(settings) if rules is None else dict(rules),
     )
 
 

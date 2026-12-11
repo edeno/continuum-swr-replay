@@ -13,8 +13,11 @@ run's manifest, a series plan, cohort and fit header), and checked by
   session cache entries were made with (``visit_end_rules``,
   ``visit_rules.visit_end_rule_constants``, copied from the entries an output
   read), the pinned run of analysis-only intervals
-  (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``) and the rules that run was
-  made with (``intervals_rules``, copied from its manifest);
+  (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the rules that run was
+  made with (``intervals_rules``, copied from its manifest) and how far each
+  reason's intervals are widened when they are read (``exclusion_reach_s``,
+  ``analysis_exclusions.REACH_S``; the run stores them unwidened, so its own
+  record does not hold it);
 - with ``selects=True``, the selection (``selection``): the well-visit labels
   analyzed (``analysis.constants.STARTS_IN_WELL_VISIT``), the active analysis
   exclusions (``analysis_exclusions.DEFAULT_ACTIVE_REASONS``), the cap on the
@@ -115,6 +118,10 @@ RULE_SOURCES: dict[str, str] = {
         for key, source in _TRACKING_CONSTANTS.items()
     },
     "intervals_rules.artifact_run": "pinned_runs.ARTIFACT_INTERVALS_RUN",
+    **{
+        f"exclusion_reach_s.{reason}": "analysis_exclusions.REACH_S"
+        for reason in analysis_exclusions.REASONS
+    },
     "selection.visit_contexts": "analysis.constants.STARTS_IN_WELL_VISIT",
     "selection.active_reasons": "analysis_exclusions.DEFAULT_ACTIVE_REASONS",
     "selection.visit_time_cap_s": "analysis.constants.VISIT_TIME_CAP_S",
@@ -232,7 +239,8 @@ def analysis_rules(
     -------
     dict
         ``format``, ``visit_end``, ``visit_end_rules``, ``intervals_run``,
-        ``intervals_rules`` and, with ``selects``, ``selection``
+        ``intervals_rules``, ``exclusion_reach_s`` and, with ``selects``,
+        ``selection``
         (``visit_contexts``, ``active_reasons``, ``visit_time_cap_s``,
         ``arrival_range_s``).
 
@@ -254,6 +262,7 @@ def analysis_rules(
         "visit_end_rules": _visit_end_rules(visits_of, cache_dir),
         "intervals_run": run,
         "intervals_rules": _pinned_intervals_rules(run),
+        "exclusion_reach_s": dict(analysis_exclusions.REACH_S),
     }
     if selects:
         given = _settings_mapping(settings)
@@ -279,12 +288,14 @@ def intervals_run_rules(
     """The record a run of analysis-only intervals keeps of its own rules:
     :func:`analysis_rules` without a selection, naming ``run`` and holding the
     code's rule constants now (:func:`intervals_run_settings`), not a pinned
-    run's copy."""
+    run's copy. Its intervals are stored unwidened, so it records no
+    ``exclusion_reach_s``."""
     record = analysis_rules(
         selects=False, intervals_run=None, visits_of=visits_of, cache_dir=cache_dir
     )
     record["intervals_run"] = run
     record["intervals_rules"] = intervals_run_settings()
+    del record["exclusion_reach_s"]
     return record
 
 

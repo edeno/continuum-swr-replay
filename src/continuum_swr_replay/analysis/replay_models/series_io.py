@@ -56,7 +56,6 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     RULES,
@@ -92,7 +91,6 @@ __all__ = [
     "COHORT_FORMAT",
     "FIT_FORMAT",
     "UNIT_FIELDS",
-    "VISIT_RULES",
     "FitFamily",
     "StoredCohort",
     "StoredFit",
@@ -100,9 +98,6 @@ __all__ = [
     "check_rules_selection",
     "cohort_rules",
     "require_current_rules",
-    "require_current_visit_rules",
-    "check_visit_rules",
-    "cohort_visit_rules",
     "fit_header",
     "load_cohort",
     "load_fit",
@@ -114,13 +109,7 @@ __all__ = [
     "save_fit",
     "settings_entry",
     "settings_from_entry",
-    "visit_rules_entry",
 ]
-
-# removed with the mPFC call sites (step 6): VISIT_RULES, visit_rules_entry,
-# check_visit_rules, cohort_visit_rules and require_current_visit_rules, which
-# only the mPFC store calls; the rate and content stores record ``rules``.
-VISIT_RULES = "visit_rules"
 
 #: The format of a stored fit; :func:`read_fit` refuses another.
 FIT_FORMAT = 3
@@ -314,9 +303,10 @@ def check_rules_selection(header: Mapping, path: Path) -> None:
 
 def cohort_rules(cohort: Mapping, settings: Any = None) -> dict | None:
     """The record of the rules a cohort was made under: a stored cohort's
-    (:class:`StoredRows`; None when it records none), else that of the code
-    now for ``settings`` (a cohort made in this process)."""
-    if isinstance(cohort, StoredRows):
+    (:class:`StoredRows`; None when it records none) or an mPFC day's
+    (``mpfc.design.PreparedDay``, whose ``rules`` is always set), else that
+    of the code now for ``settings`` (a cohort made in this process)."""
+    if hasattr(cohort, "rules"):
         return cohort.rules
     return analysis_rules(settings)
 
@@ -350,43 +340,6 @@ def require_current_rules(cohort: Mapping, path: Path, run_settings: Any) -> Non
         raise ValueError(note)
 
 
-# removed with the mPFC call sites (step 6)
-def visit_rules_entry() -> dict:
-    """The rules of the visits a cohort or a fit was made under, as its header
-    stores them (:data:`VISIT_RULES`): ``visit_end`` (``session_cache.VISIT_END``,
-    read now) and ``analysis_exclusions_run`` (the pinned run of analysis
-    exclusions, ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``, read now; None:
-    none pinned, so no exclusion applied whatever the settings name)."""
-    return {
-        "visit_end": session_cache.VISIT_END,
-        "analysis_exclusions_run": pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN,
-    }
-
-
-# removed with the mPFC call sites (step 6)
-def check_visit_rules(header: Mapping, path: Path) -> dict:
-    """A stored header's :data:`VISIT_RULES` entry, each of its fields there.
-
-    Raises
-    ------
-    ValueError
-        If the header has no entry, or the entry lacks a field: it was stored
-        before the field existed.
-    """
-    entry = header.get(VISIT_RULES)
-    missing = (
-        sorted(visit_rules_entry())
-        if not isinstance(entry, Mapping)
-        else sorted(set(visit_rules_entry()) - set(entry))
-    )
-    if missing:
-        raise ValueError(
-            f"{path}: the stored visit rules lack {missing}: written before "
-            f"these were stored; {ADVICE}"
-        )
-    return dict(entry)
-
-
 class StoredRows(dict):
     """A stored cohort's rows of one kind (session key -> rows), as a series'
     reader of cohorts gives them to a reader of fits, with the record of the
@@ -395,40 +348,6 @@ class StoredRows(dict):
     def __init__(self, rows: Mapping, rules: Mapping | None) -> None:
         super().__init__(rows)
         self.rules = None if rules is None else dict(rules)
-
-
-# removed with the mPFC call sites (step 6)
-def cohort_visit_rules(cohort: Mapping) -> dict:
-    """The visit rules a cohort was made under: a stored cohort's
-    (:class:`StoredRows`), else those of the code now (a cohort made in this
-    process)."""
-    rules = getattr(cohort, "visit_rules", None)
-    return visit_rules_entry() if rules is None else dict(rules)
-
-
-# removed with the mPFC call sites (step 6)
-def require_current_visit_rules(cohort: Mapping, path: Path) -> None:
-    """Refuse to fit a cohort made under other visit rules than the code's
-    now: a run is not continued under other rules than its cohort's.
-
-    Parameters
-    ----------
-    cohort : the series' cohort rows (a stored cohort's, :class:`StoredRows`)
-    path : Path
-        The cohort's file, for the message.
-
-    Raises
-    ------
-    ValueError
-        If :func:`cohort_visit_rules` is not :func:`visit_rules_entry`.
-    """
-    made, now = cohort_visit_rules(cohort), visit_rules_entry()
-    if made != now:
-        raise ValueError(
-            f"{path}: the cohort was made under the visit rules {made}, the code's "
-            f"are {now}: a run is not continued under other rules than its "
-            "cohort's; make the cohort again (a new run)"
-        )
 
 
 def _padded(values: Sequence[np.ndarray], width: int) -> np.ndarray:

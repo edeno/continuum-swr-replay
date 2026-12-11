@@ -14,11 +14,15 @@ import dataclasses
 import json
 import pickle
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.regression.stored_design import (
     RebuiltDesignMismatch,
 )
@@ -209,15 +213,16 @@ def test_a_fit_of_other_cells_than_the_cohort_s_is_refused(prepared, tmp_path):
                 load(path, other)
 
 
-def test_a_fit_records_the_visit_rules_of_its_cohort(prepared, tmp_path):
+def test_a_fit_records_the_rules_of_its_cohort(prepared, tmp_path):
     """The fit's rows are the cohort's, so the header holds the cohort's
-    visit rules, not the code's now."""
-    rules = {**sio.visit_rules_entry(), "visit_end": "final_beam_break"}
-    assert rules != sio.visit_rules_entry()
-    other = dataclasses.replace(prepared, visit_rules=rules)
+    record of the rules, not the code's now."""
+    assert prepared.rules == analysis_rules(prepared.settings)
+    rules = {**prepared.rules, "visit_end": "final_beam_break"}
+    assert rules != prepared.rules
+    other = dataclasses.replace(prepared, rules=rules)
     fit = mpfc_fit.fit_day("B0", other)
     path = mio.save_day_fit(fit, _path(tmp_path, "B0"), other)
-    assert json.loads(path.read_text())[sio.VISIT_RULES] == rules
+    assert json.loads(path.read_text())["rules"] == rules
     mio.load_day_fit(path, other)
 
 
@@ -390,7 +395,7 @@ def test_a_cohort_reads_back_equal(tmp_path):
         {
             "format": msf.COHORT_FORMAT,
             **stored,
-            "visit_rules": sio.visit_rules_entry(),
+            "rules": analysis_rules(stored["settings"]),
         },
         back,
     )
@@ -438,7 +443,7 @@ def test_a_drawn_cohort_reads_back_equal_and_an_old_one_is_refused(tmp_path):
         {
             "format": msf.COHORT_FORMAT,
             **stored,
-            "visit_rules": sio.visit_rules_entry(),
+            "rules": analysis_rules(stored["settings"]),
         },
         msf.cohort_file(path),
     )
@@ -453,7 +458,7 @@ def test_a_drawn_cohort_reads_back_equal_and_an_old_one_is_refused(tmp_path):
         msf.cohort_file(path)
 
 
-# --- The settings and the visit rules (the shared store's rules) ----------------------
+# --- The settings and the record of the rules (the shared store's rules) ----------------------
 
 
 def _stored_cohort(tmp_path, day, settings, name="a1__20200101"):
@@ -473,41 +478,74 @@ def _stored_cohort(tmp_path, day, settings, name="a1__20200101"):
     return path
 
 
-def test_a_cohort_and_a_fit_without_their_visit_rules_are_refused(prepared, tmp_path):
-    """A header written before the visit rules were stored is refused, the
-    cohort's and the fit's (``series_io.check_visit_rules``); a cohort
-    without its settings too."""
+def _with_cap(header: dict, cap: float) -> dict:
+    """A header whose record of the rules holds another cap than its settings."""
+    rules = header["rules"]
+    selection = {**rules["selection"], "visit_time_cap_s": cap}
+    return {**header, "rules": {**rules, "selection": selection}}
+
+
+def test_a_day_is_not_made_without_the_record_of_its_rules(prepared):
+    """``rules`` has no default, so a day cannot pass a check of its rules by
+    lacking them; ``series_io.cohort_rules`` reads the day's, not the code's."""
+    given = {
+        f.name: getattr(prepared, f.name)
+        for f in dataclasses.fields(prepared)
+        if f.name != "rules"
+    }
+    with pytest.raises(TypeError, match="rules"):
+        type(prepared)(**given)
+    other = {**prepared.rules, "visit_end": "final_beam_break"}
+    day = dataclasses.replace(prepared, rules=other)
+    assert sio.cohort_rules(day, day.settings) == other
+    with pytest.raises(ValueError, match="visit_end"):
+        sio.require_current_rules(day, Path("a.cohort.json"), day.settings)
+
+
+def test_a_cohort_and_a_fit_without_their_rules_are_refused(prepared, tmp_path):
+    """A header written before the rules were recorded is refused, the
+    cohort's and the fit's, and so is one whose record disagrees with its own
+    settings (``series_io.check_rules_selection``); a cohort without its
+    settings too."""
     from continuum_swr_replay.analysis.replay_models.mpfc import family as msf
 
     day = md.with_counts(md.day_rows(0, n_visits=8), lambda b: BASELINE, 2, seed=1)
     path = _stored_cohort(tmp_path, day, mpfc_models.default_settings())
     header = json.loads(path.read_text())
-    for drop in (sio.VISIT_RULES, "settings"):
+    for drop, message in (
+        ("rules", "before the rules were recorded"),
+        ("settings", "no settings"),
+    ):
         path.write_text(
             json.dumps({k: v for k, v in header.items() if k != drop}, indent=1)
         )
-        with pytest.raises(ValueError, match="visit rules|no settings"):
+        with pytest.raises(ValueError, match=message):
             msf.cohort_file(path)
+    path.write_text(json.dumps(_with_cap(header, 20.0), indent=1))
+    with pytest.raises(ValueError, match="does not agree with its settings"):
+        msf.cohort_file(path)
     fit = mpfc_fit.fit_day("B0", prepared)
     fit_path = mio.save_day_fit(fit, _path(tmp_path, "B0"), prepared)
     header = json.loads(fit_path.read_text())
-    assert header[sio.VISIT_RULES] == sio.visit_rules_entry()
-    del header[sio.VISIT_RULES]
+    assert header["rules"] == analysis_rules(prepared.settings)
+    fit_path.write_text(json.dumps(_with_cap(header, 20.0), indent=1))
+    with pytest.raises(ValueError, match="does not agree with its settings"):
+        mio.load_day_fit(fit_path, prepared)
+    del header["rules"]
     fit_path.write_text(json.dumps(header, indent=1))
-    with pytest.raises(ValueError, match="visit rules lack"):
+    with pytest.raises(ValueError, match="before the rules were recorded"):
         mio.load_day_fit(fit_path, prepared)
 
 
-def test_a_fit_read_with_a_cohort_of_other_visit_rules_is_refused(prepared, stored):
+def test_a_fit_read_with_a_cohort_of_other_rules_is_refused(prepared, stored):
     path, _ = stored
     other = dataclasses.replace(
-        prepared,
-        visit_rules={**sio.visit_rules_entry(), "visit_end": "final_beam_break"},
+        prepared, rules={**prepared.rules, "visit_end": "final_beam_break"}
     )
     with pytest.raises(ValueError, match="not one run's"):
         mio.load_day_fit(path, other)
     # the stored cohort's rules, equal to the fit's, read
-    same = dataclasses.replace(prepared, visit_rules=sio.visit_rules_entry())
+    same = dataclasses.replace(prepared, rules=analysis_rules(prepared.settings))
     mio.load_day_fit(path, same)
 
 
