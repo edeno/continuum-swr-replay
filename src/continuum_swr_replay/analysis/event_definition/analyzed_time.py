@@ -127,6 +127,7 @@ __all__ = [
     "DECODE_EVENT_COUNT_COLUMNS",
     "DECODE_SWR_COUNT_COLUMNS",
     "IN_EXCLUDED_TIME_COLUMN",
+    "NORMALIZED_COLUMNS",
     "SWR_OBSERVED_COLUMN",
     "analyzed_bins",
     "artifact_event_drops",
@@ -763,6 +764,24 @@ def _normalize_outside_mask(frame: pd.DataFrame, in_mask: NDArray[np.bool_]) -> 
     if _RUN_SPEED_BASELINE_COLUMN in frame.columns:
         speed = frame["head_speed"].to_numpy(dtype=float)
         frame[_RUN_SPEED_BASELINE_COLUMN] = run_speed_baseline(speed[~in_mask])
+
+
+NORMALIZED_COLUMNS = (_THETA_COLUMN, _RUN_SPEED_BASELINE_COLUMN)
+"""The columns :func:`with_swr_source` takes again without the artifact mask."""
+
+
+def normalized_outside_mask(frame: pd.DataFrame) -> pd.DataFrame:
+    """One epoch's :data:`NORMALIZED_COLUMNS` as :func:`with_swr_source` gives
+    them (without the epoch's artifact mask), whatever rules made the frame's
+    event labels; those the frame has, in a new frame."""
+    animal, day, epoch = _session_epoch_ids(frame, "normalized_outside_mask")[0]
+    source = swr_source.epoch_source(swr_epoch_id_of_session(animal, day, epoch))
+    columns = [c for c in NORMALIZED_COLUMNS if c in frame.columns]
+    out = frame[[*columns, "head_speed"]].copy()
+    if len(source.artifacts) > 0:
+        in_mask = interval_mask(frame.index.to_numpy(dtype=float), source.artifacts)
+        _normalize_outside_mask(out, in_mask)
+    return out[columns]
 
 
 def with_swr_source(
