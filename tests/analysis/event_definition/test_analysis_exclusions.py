@@ -111,6 +111,31 @@ def test_a_window_carries_each_reason_it_touches_in_the_fixed_order():
     assert not ax.carries_active(labels, []).any()
 
 
+def test_each_label_is_read_by_itself_whatever_the_column_holds():
+    """Every set of reasons, repeated and shuffled, with missing labels: row by
+    row the label names an active reason or not."""
+    every = [
+        ax.LABEL_SEPARATOR.join(r for k, r in enumerate(ax.REASONS) if bits >> k & 1)
+        for bits in range(2 ** len(ax.REASONS))
+    ]
+    labels = np.random.default_rng(0).permutation(
+        np.array([*every, *every, None, np.nan, pd.NA, "other"], dtype=object)
+    )
+    for active in (None, [], ["time_away"], list(ax.REASONS)):
+        chosen = set(ax.active_reasons(active))
+        expected = [
+            bool(chosen & set(str(label).split(ax.LABEL_SEPARATOR))) for label in labels
+        ]
+        shuffled_index = pd.Series(labels, index=np.arange(labels.size)[::-1])
+        for given in (labels, list(labels), iter(labels), shuffled_index):
+            got = ax.carries_active(given, active)
+            assert got.dtype == bool
+            assert got.tolist() == expected
+    for empty in ([], pd.Series(dtype=object), pd.Series(dtype=float)):
+        got = ax.carries_active(empty)
+        assert got.shape == (0,) and got.dtype == bool
+
+
 def test_samples_carry_an_active_reason_by_the_same_rule():
     times = np.array([19.7, 19.69, 35.0, 2.0])
     exclusions = ax.ActiveExclusions(EXCLUSIONS, ax.active_reasons(None))

@@ -237,13 +237,19 @@ def carries_active(
     """True for each label that names an active reason (:func:`active_reasons`
     of ``active``; None: the default set)."""
     chosen = set(active_reasons(active))
-    out = np.array(
+    # each distinct label is split once; a missing label (code -1) names none
+    codes, distinct = pd.factorize(pd.Series(labels, dtype=object))
+    carries = np.array(
         [
-            bool(chosen.intersection(str(label).split(LABEL_SEPARATOR)))
-            for label in labels
+            *(
+                bool(chosen.intersection(str(label).split(LABEL_SEPARATOR)))
+                for label in distinct
+            ),
+            False,
         ],
         dtype=bool,
     )
+    out: NDArray[np.bool_] = carries[codes]
     return out
 
 
