@@ -67,19 +67,19 @@ builders called from a wheel still compute every value.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
-  suite is long: on the lab's Linux host, in 20 parallel processes on about 50 cores, it
-  took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
+  suite is long: on the lab's Linux host, in 20 parallel processes on 76 cores, it
+  took 18 minutes on 2026-12-11, and as one process it takes hours; run a single file
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
 - **Run more than a file or two in parallel** with `pytest-xdist`:
   `uv run --frozen pytest -n N --dist loadfile <paths>` runs the test files in N
   pytest processes, a file in one process ([tests/README.md](../tests/README.md),
-  "Running in parallel"). Give the run more cores than processes: the model tests'
-  time is the fitter's REML search, which JAX runs on every core the process may
-  use (`OMP_NUM_THREADS` does not limit it), so a run pinned to one core takes
-  several times longer. On a shared host, pin the whole run to a set of idle
-  cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
+  "Running in parallel"). Each process takes its own share of the run's cores
+  (`tests/conftest.py`), because JAX's threads wait by spinning and processes that
+  share cores stop each other; give the run three to four cores for each process.
+  On a shared host, pin the whole run to a set of idle
+  cores with `taskset`, a different set for each run, and set `JAX_PLATFORMS=cpu` where the GPU build is
   installed.
 - **mypy** runs in CI and in `make check` (not in pre-commit) as `mypy src/`. It
   checks the packages that pass today: the package root, `columns`, `data_types`,
