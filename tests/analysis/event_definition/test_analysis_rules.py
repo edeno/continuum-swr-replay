@@ -37,6 +37,7 @@ def test_the_record_holds_every_rule_at_the_papers_defaults():
         },
         "intervals_run": None,
         "intervals_rules": None,
+        "exclusion_reach_s": dict(analysis_exclusions.REACH_S),
         "selection": {
             "visit_contexts": list(constants.STARTS_IN_WELL_VISIT),
             "active_reasons": list(analysis_exclusions.DEFAULT_ACTIVE_REASONS),
@@ -45,6 +46,12 @@ def test_the_record_holds_every_rule_at_the_papers_defaults():
         },
     }
     assert "selection" not in record_now(selects=False)
+
+
+def test_the_intervals_run_records_no_reach():
+    """Its intervals are stored unwidened: another reach makes the tables
+    stale, not the run."""
+    assert "exclusion_reach_s" not in analysis_rules.intervals_run_rules("a_run")
 
 
 def test_a_runs_settings_overlay_the_selection():

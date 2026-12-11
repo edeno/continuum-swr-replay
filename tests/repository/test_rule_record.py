@@ -1,8 +1,8 @@
 """The guard of the one record of the analysis rules
 (``docs/design/2026-12-10-rules-record.md``).
 
-(a) Every module-level upper-case number, string or tuple of the rule modules
-is recorded (a source of ``analysis_rules.RULE_SOURCES``) or listed in
+(a) Every module-level upper-case number, string, tuple or mapping of the rule
+modules is recorded (a source of ``analysis_rules.RULE_SOURCES``) or listed in
 :data:`NOT_RECORDED` with the reason; (b) changing each recorded constant
 changes its leaf of the record; (c) every dict literal that records the
 session cache (``"session_cache": session_cache_record(...)``) also records
@@ -15,6 +15,7 @@ from __future__ import annotations
 import ast
 import importlib
 import re
+from collections.abc import Mapping
 from pathlib import Path
 
 import pytest
@@ -66,6 +67,7 @@ NOT_RECORDED = {
     "analysis_exclusions.LABEL_COLUMN": "a column name",
     "analysis_exclusions.LABEL_SEPARATOR": "the labels' format",
     "analysis_exclusions.INTERVALS_NAME": "a file name",
+    "analysis_exclusions.INTERVAL_COLUMNS": "column names",
     "analysis_exclusions.OUTPUT_KEY": "a record's key",
     "tracking.POSITION_GROUP": "where the NWB file keeps the position",
     "tracking.LED_DESCRIPTION_NAMES": "the NWB file's column names",
@@ -75,7 +77,7 @@ NOT_RECORDED = {
 
 def _value_constants(module) -> list[str]:
     """The upper-case public names the module itself binds at its top level
-    (not those it imports) to a number, a string or a tuple."""
+    (not those it imports) to a number, a string, a tuple or a mapping."""
     tree = ast.parse(Path(module.__file__).read_text())
     bound = set()
     for node in tree.body:
@@ -92,7 +94,7 @@ def _value_constants(module) -> list[str]:
         for name in sorted(bound)
         if name.isupper()
         and not name.startswith("_")
-        and isinstance(getattr(module, name), int | float | str | tuple)
+        and isinstance(getattr(module, name), int | float | str | tuple | Mapping)
         and not isinstance(getattr(module, name), bool)
     ]
 
@@ -114,6 +116,8 @@ def test_every_rule_constant_is_recorded_or_said_why_not():
 
 
 def _other(value):
+    if isinstance(value, Mapping):
+        return {key: _other(item) for key, item in value.items()}
     if isinstance(value, tuple):
         return value[:-1] if len(value) > 1 else (*value, *value)
     if isinstance(value, str):
