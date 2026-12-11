@@ -26,7 +26,7 @@ an event's state shares are the shares of its rows in each state, and in none
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -118,8 +118,6 @@ Visits = tuple[np.ndarray, np.ndarray]
 def visit_starts(
     run_dir: Path,
     visits: Mapping[str, Visits],
-    *,
-    active_exclusions: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """Whether each compared event of the run starts inside a well visit.
 
@@ -131,9 +129,6 @@ def visit_starts(
         ``event_end_s``.
     visits : Mapping
         Each ok epoch's id to its visits' ``(arrival_times, departure_times)``.
-    active_exclusions : sequence of str, optional
-        The active analysis exclusions (``analysis_exclusions.active_reasons``;
-        None: the default set): an event touching one is not read.
 
     Returns
     -------
@@ -165,7 +160,7 @@ def visit_starts(
             table["event_start_s"].to_numpy(dtype=np.float64),
             table["event_end_s"].to_numpy(dtype=np.float64),
             *visits[identifier],
-            exclusions=active_epoch_exclusions(identifier, active_exclusions),
+            exclusions=active_epoch_exclusions(identifier),
         )
         tables.append(table[_EVENT_KEYS].assign(starts_in_well_visit=starts))
     return pd.concat(tables, ignore_index=True)
@@ -683,8 +678,6 @@ def left_out_epoch_seconds(
     run_dir: Path,
     event_ids: Iterable[object],
     visits: Mapping[str, Visits],
-    *,
-    active_exclusions: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """Seconds of the selected non-local events' time outside each other
     inventory, in each of the run's ``ok`` epochs.
@@ -707,8 +700,6 @@ def left_out_epoch_seconds(
         The selected non-local events' ``event_id``.
     visits : Mapping
         Each ok epoch's id to its visits' ``(arrival_times, departure_times)``.
-    active_exclusions : sequence of str, optional
-        As :func:`visit_starts`.
 
     Returns
     -------
@@ -751,7 +742,7 @@ def left_out_epoch_seconds(
                 kay["event_start_s"].to_numpy(dtype=np.float64),
                 kay["event_end_s"].to_numpy(dtype=np.float64),
                 *visits[identifier],
-                exclusions=active_epoch_exclusions(identifier, active_exclusions),
+                exclusions=active_epoch_exclusions(identifier),
             )
         ]
         row = dict(table[list(SESSION_COLUMNS_DAY)].iloc[0])

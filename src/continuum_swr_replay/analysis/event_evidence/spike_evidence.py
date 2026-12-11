@@ -350,8 +350,6 @@ def in_analyzed_subset(
     metrics: pd.DataFrame,
     event_ids: Sequence[int],
     visits: Mapping[str, tuple[np.ndarray, np.ndarray]],
-    *,
-    active_exclusions: Sequence[str] | None = None,
 ) -> np.ndarray:
     """Which scored windows the analyses read.
 
@@ -373,9 +371,6 @@ def in_analyzed_subset(
     visits : Mapping
         Each epoch's id to its visits' ``(arrival_times, departure_times)``
         (``behavior.covariates.visit_intervals.well_visit_times``).
-    active_exclusions : sequence of str, optional
-        The active analysis exclusions (``analysis_exclusions.active_reasons``;
-        None: the default set): a quiet window touching one is not read.
 
     Returns
     -------
@@ -402,6 +397,6 @@ def in_analyzed_subset(
             baseline["start_time"].to_numpy(dtype=float)[at],
             baseline["end_time"].to_numpy(dtype=float)[at],
             *visits[epoch_id],
-            exclusions=active_epoch_exclusions(epoch_id, active_exclusions),
+            exclusions=active_epoch_exclusions(epoch_id),
         )
     return keep

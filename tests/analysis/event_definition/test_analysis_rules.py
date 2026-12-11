@@ -18,7 +18,6 @@ from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules as record_now,
 )
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
-    rules_id,
     rules_staleness,
     selection_disagreement,
 )
@@ -125,13 +124,6 @@ def test_a_table_record_has_no_selection():
     stored = record_now(selects=False)
     assert rules_staleness(stored, "the table", selects=False) is None
     assert "selection.visit_time_cap_s" in rules_staleness(stored, "the table")
-
-
-def test_the_rules_id_is_short_and_follows_the_content():
-    record = record_now()
-    assert len(rules_id(record)) == 16
-    assert rules_id(record) == rules_id(dict(reversed(list(record.items()))))
-    assert rules_id(record) != rules_id(record_now({"visit_time_cap_s": 20.0}))
 
 
 def test_the_selection_must_say_what_the_settings_say():

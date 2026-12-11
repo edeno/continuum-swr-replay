@@ -54,8 +54,7 @@ Every stored output keeps one key, `rules`:
   (`ARRIVAL_RANGE_S`), each the paper's default unless a run's settings give another.
 
 `analysis_rules(settings=None, *, selects=True, ...)` builds it, reading every fact when
-called. No id is stored; `rules_id(record)` (16 hex digits of the SHA-256 of its
-canonical JSON) names a record in a message.
+called. No id is stored.
 
 ## Where it is stored
 

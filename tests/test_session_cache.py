@@ -649,7 +649,7 @@ def test_the_entry_keeps_both_ends_and_the_classified_bouts(patched, fake_sessio
         entry["port_experiences"].columns
     )
     pd.testing.assert_frame_equal(
-        sc.cached_poke_bouts(fake_session["session_id"]), entry["poke_bouts"]
+        sc.cached_entry(fake_session["session_id"])["poke_bouts"], entry["poke_bouts"]
     )
 
 

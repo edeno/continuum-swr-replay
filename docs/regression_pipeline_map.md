@@ -134,7 +134,7 @@ Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
 One record of the analysis rules, kept by every stored output, and the one comparison of a stored record with the rules now.
 
-`intervals_run_settings`, `analysis_rules`, `intervals_run_rules`, `rules_id`, `differing_rules`, `rules_staleness`, `selection_disagreement`, `intervals_run_staleness`
+`intervals_run_settings`, `analysis_rules`, `intervals_run_rules`, `differing_rules`, `rules_staleness`, `selection_disagreement`, `intervals_run_staleness`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 

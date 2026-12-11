@@ -534,23 +534,6 @@ def cached_port_experiences(
     return cached_entry(epoch_id, cache_dir=cache_dir)["port_experiences"]
 
 
-def cached_poke_bouts(epoch_id: str, *, cache_dir: Path | None = None) -> pd.DataFrame:
-    """An epoch's classified poke bouts (:data:`POKE_BOUT_CACHE_COLUMNS`), read
-    from the session cache only, as :func:`cached_port_experiences` reads its
-    visits: the evidence for each visit's last nose poke (the end of its last
-    bout that the turned-around rule keeps).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the epoch has no cache entry.
-    ValueError
-        If its entry is off the current behavioral-context contract.
-    """
-    bouts: pd.DataFrame = cached_entry(epoch_id, cache_dir=cache_dir)["poke_bouts"]
-    return bouts
-
-
 def cached_entry(epoch_id: str, *, cache_dir: Path | None = None) -> dict:
     """An epoch's whole session cache entry (its ``port_experiences``,
     ``poke_bouts``, ``track_graph``, ...), read once from the cache only and

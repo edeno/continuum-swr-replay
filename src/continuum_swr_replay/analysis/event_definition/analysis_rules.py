@@ -35,7 +35,6 @@ rule is also a field of the series' settings. No writer or reader changes.
 from __future__ import annotations
 
 import dataclasses
-import hashlib
 import json
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -61,7 +60,6 @@ __all__ = [
     "intervals_run_rules",
     "intervals_run_settings",
     "intervals_run_staleness",
-    "rules_id",
     "rules_staleness",
     "selection_disagreement",
 ]
@@ -300,13 +298,6 @@ def intervals_run_rules(
     record["intervals_rules"] = intervals_run_settings()
     del record["exclusion_reach_s"]
     return record
-
-
-def rules_id(record: Mapping[str, Any]) -> str:
-    """The first 16 hex digits of the SHA-256 of the record's canonical JSON:
-    a short name for a record in a message, never stored."""
-    text = json.dumps(_plain(record), sort_keys=True, separators=(",", ":"))
-    return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
 def _leaves(value: Any, prefix: str = "") -> dict[str, Any]:
