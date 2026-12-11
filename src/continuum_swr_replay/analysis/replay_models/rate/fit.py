@@ -80,11 +80,13 @@ from .models import (
     APPLIES,
     ARRIVAL_KEY,
     BASELINE,
-    COUNT_AFTER,
+    COUNT_FLAG,
     COUNT_TERMS,
     DRIFT_KEY,
     EVIDENCE,
     EVIDENCE_KEY,
+    FIRST_VISIT,
+    FIRST_VISIT_KEY,
     HISTORY_OTHER_KEY,
     HISTORY_OTHER_TERM,
     HISTORY_SELF_KEY,
@@ -102,6 +104,7 @@ from .models import (
     WELLS,
     SeriesModel,
     curve_applies,
+    first_visit,
     model_spec,
     model_terms,
     require_weak_penalty,
@@ -473,7 +476,8 @@ def model_rows(
         its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
         with the well term, each well's 0/1 column, :data:`WELL_COLUMNS`;
         for a model with the evidence slope, :data:`EVIDENCE`, NaN where the
-        value or the uncertainty is missing).
+        value or the uncertainty is missing; for a model with the indicator of
+        the first visit after a patch switch, :data:`FIRST_VISIT`).
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
         event starts ``missing_any`` (dropped: a missing column other than
@@ -511,6 +515,8 @@ def model_rows(
                 kept[UNCERTAINTY].to_numpy(dtype=float),
             )
         )
+    if FIRST_VISIT_KEY in model_spec(model).terms:
+        kept[FIRST_VISIT] = first_visit(kept)
     counts |= bins_and_events(kept, "model", family.event_count)
     visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
     counts["visits_rewarded"] = int((visits == 1).sum())
@@ -605,7 +611,8 @@ def unit_rows(
       unit's mean value over its visits (the centering constant, recorded).
     - a count curve: the count on ``log(1 + n)`` (:data:`LOG_COUNT`) and its
       level and ``by`` (:data:`APPLIES`): 1 where the count is known and the
-      visit is after the session's first real change or switch; else 0, where
+      visit is after the session's first real change or switch (for the
+      visits until a switch, in a stay that a switch ends); else 0, where
       neither the level nor the curve contributes (a missing rule-change count
       is neutral).
 
@@ -654,7 +661,7 @@ def unit_rows(
     pooled_reads = list(filled_columns)
     for key, count in COUNT_TERMS.items():
         if key in terms:
-            pooled_reads += [count, COUNT_AFTER[count]]
+            pooled_reads += [count, COUNT_FLAG[count]]
     if not pooled_reads:
         return dict(sessions), record
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -742,8 +749,7 @@ def _add_count_columns(
 ) -> dict:
     """A count curve's columns in place in ``out``: the count on
     ``log(1 + n)`` (:data:`LOG_COUNT`, 0 where missing) and its level and
-    ``by`` (:data:`APPLIES`: 1 where the count is known and the visit is
-    after the session's first real change or switch). Returns the rows
+    ``by`` (:data:`APPLIES`: 1 where :func:`models.curve_applies`). Returns the rows
     whose count is missing and those where the curve does not apply
     (:func:`_filled_counts` of each)."""
     for rows in out.values():

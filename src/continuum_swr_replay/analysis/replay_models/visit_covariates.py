@@ -2,8 +2,8 @@
 well visit.
 
 :func:`visit_covariates` gives, for the analyzed visits of one session (the
-visits with an in-visit bin of ``visit_design.visit_timebins``), four
-covariates and two flags, each constant over the bins of its visit. The
+visits with an in-visit bin of ``visit_design.visit_timebins``), five
+covariates and three flags, each constant over the bins of its visit. The
 series' names (:data:`SERIES_COLUMNS`) and the columns:
 
 - ``value``: :data:`VALUE`, the pre-outcome Beta belief mean of the visited
@@ -31,6 +31,14 @@ series' names (:data:`SERIES_COLUMNS`) and the columns:
   of the session is counted, also one with no analyzed bin.
   :data:`AFTER_PATCH_SWITCH` is 1 on the visits after the session's first
   patch switch, else 0.
+- ``until_patch_switch``: :data:`UNTIL_PATCH_SWITCH`, the port experiences
+  until the animal leaves the patch of the visited well, 0 at the last visit
+  in the patch (:func:`visits_until_patch_switch`); in the session's last
+  patch, which no switch ends, it counts to the session's last visit.
+  :data:`BEFORE_PATCH_SWITCH` is 1 on the visits of a stay that a switch
+  ends, 0 in the session's last patch. The one covariate here that reads
+  later visits: as the time until leaving, it describes and does not predict
+  (the term that reads it is ``descriptive``).
 
 How a model treats the visits before the first real change or switch (the
 curve applies only after it, or from the session start) is a setting of the
@@ -91,6 +99,7 @@ from ..behavior.covariates.history import prepare_port_experiences
 __all__ = [
     "AFTER_PATCH_SWITCH",
     "AFTER_RULE_CHANGE",
+    "BEFORE_PATCH_SWITCH",
     "MISSING_REASONS",
     "QVALS_COVARIATES",
     "QVALS_TRIAL",
@@ -99,6 +108,7 @@ __all__ = [
     "SINCE_RULE_CHANGE",
     "TRIAL",
     "UNCERTAINTY",
+    "UNTIL_PATCH_SWITCH",
     "VALUE",
     "VISIT_COLUMNS",
     "VISIT_COVARIATES",
@@ -107,6 +117,7 @@ __all__ = [
     "evidence_count",
     "visit_covariates",
     "visits_since_patch_entry",
+    "visits_until_patch_switch",
 ]
 
 #: The belief mean of the visited well before the outcome.
@@ -124,6 +135,11 @@ SINCE_PATCH_SWITCH = "visits_since_patch_entry"
 AFTER_RULE_CHANGE = "after_first_rule_change"
 #: 1 after the session's first patch switch, else 0.
 AFTER_PATCH_SWITCH = "after_first_patch_switch"
+#: The port experiences until the animal leaves the present patch (it reads
+#: the later visits).
+UNTIL_PATCH_SWITCH = "visits_until_patch_switch"
+#: 1 in a stay in a patch that a switch ends, 0 in the session's last patch.
+BEFORE_PATCH_SWITCH = "before_a_patch_switch"
 #: The behavioral model's trial (``qvals_table``), kept as a check.
 QVALS_TRIAL = "trial_number_by_epoch"
 #: The analyzed visits of the session after this one.
@@ -136,6 +152,7 @@ SERIES_COLUMNS: dict[str, str] = {
     "trial": TRIAL,
     "since_rule_change": SINCE_RULE_CHANGE,
     "since_patch_switch": SINCE_PATCH_SWITCH,
+    "until_patch_switch": UNTIL_PATCH_SWITCH,
 }
 #: The covariates :func:`visit_covariates` gives.
 VISIT_COVARIATES: tuple[str, ...] = (
@@ -149,6 +166,8 @@ VISIT_COLUMNS: tuple[str, ...] = (
     *VISIT_COVARIATES,
     AFTER_RULE_CHANGE,
     AFTER_PATCH_SWITCH,
+    UNTIL_PATCH_SWITCH,
+    BEFORE_PATCH_SWITCH,
     "qvals_missing_reason",
 )
 #: The covariates read from ``qvals_table``.
@@ -235,6 +254,29 @@ def _after_first_switch(patch: np.ndarray) -> np.ndarray:
     patch = np.asarray(patch)
     switched = np.r_[False, patch[1:] != patch[:-1]]
     return np.maximum.accumulate(switched).astype(float)
+
+
+def visits_until_patch_switch(patch: np.ndarray) -> np.ndarray:
+    """The visits until the animal leaves the present patch, for each visit:
+    :func:`visits_since_patch_entry` of the visits in the reverse order.
+
+    Parameters
+    ----------
+    patch : np.ndarray, shape (n_visits,)
+        The patch of each visit of a session, in time order.
+
+    Returns
+    -------
+    np.ndarray of float, shape (n_visits,)
+        0 at the last visit in a patch, 1 at the one before it, ...; the
+        session's last patch counts to its last visit.
+    """
+    return visits_since_patch_entry(np.asarray(patch)[::-1])[::-1]
+
+
+def _before_last_switch(patch: np.ndarray) -> np.ndarray:
+    """1 on the visits before the session's last patch switch."""
+    return _after_first_switch(np.asarray(patch)[::-1])[::-1]
 
 
 def _visit_trials(
@@ -331,6 +373,7 @@ def visit_covariates(
         One row per analyzed visit, in visit order: the session columns,
         ``well_visit_id``, ``port``, ``patch``, :data:`VISIT_COVARIATES`,
         :data:`AFTER_RULE_CHANGE`, :data:`AFTER_PATCH_SWITCH`,
+        :data:`UNTIL_PATCH_SWITCH`, :data:`BEFORE_PATCH_SWITCH`,
         :data:`QVALS_TRIAL`, ``qvals_trial_reward``, ``is_reward``,
         ``qvals_missing_reason``, ``n_qvals_trials`` (the distinct trials of
         the visit's stops) and :data:`VISITS_TO_SESSION_END`.
@@ -370,6 +413,8 @@ def visit_covariates(
     )
     out[SINCE_PATCH_SWITCH] = visits_since_patch_entry(patch)[visit]
     out[AFTER_PATCH_SWITCH] = _after_first_switch(patch)[visit]
+    out[UNTIL_PATCH_SWITCH] = visits_until_patch_switch(patch)[visit]
+    out[BEFORE_PATCH_SWITCH] = _before_last_switch(patch)[visit]
     out["port"] = port[visit]
     out["patch"] = patch[visit]
     out["is_reward"] = experiences["is_reward"].to_numpy(dtype=bool)[visit]
@@ -384,6 +429,8 @@ def visit_covariates(
             *VISIT_COVARIATES,
             AFTER_RULE_CHANGE,
             AFTER_PATCH_SWITCH,
+            UNTIL_PATCH_SWITCH,
+            BEFORE_PATCH_SWITCH,
             QVALS_TRIAL,
             "qvals_trial_reward",
             "is_reward",

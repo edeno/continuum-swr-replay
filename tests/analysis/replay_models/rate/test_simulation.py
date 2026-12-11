@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,
+    UNTIL_PATCH_SWITCH,
     VALUE,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
@@ -329,7 +330,15 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
     pooled = pd.concat(rows.values(), ignore_index=True)
     lag, value = _curve(truth, "lag_curves")
     np.testing.assert_allclose(value, sr.EFFECTS[rate_models.REWARD_HISTORY_KEY](lag))
+    # no scenario plants the visits until a switch: that curve's truth is 0
+    for reading in ("effect", "shape"):
+        _, flat = _curve(truth, f"count_{reading}_curves_{UNTIL_PATCH_SWITCH}")
+        assert flat.size and (flat == 0).all()
+    # the planted curve since a switch is not a step: no exact truth of one
+    assert np.isnan(_value(truth, rate_models.FIRST_VISIT))
     for key, count in rate_models.COUNT_TERMS.items():
+        if key not in sr.EFFECTS:
+            continue
         n, value = _curve(truth, f"count_effect_curves_{count}")
         np.testing.assert_allclose(value, sr.EFFECTS[key](n))
         # the level after the change: the curve's mean over the applied bins

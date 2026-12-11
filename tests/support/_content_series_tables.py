@@ -77,6 +77,8 @@ def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.Data
             vc.SINCE_PATCH_SWITCH: since_patch,
             vc.AFTER_RULE_CHANGE: (np.arange(n) >= BLOCK).astype(float),
             vc.AFTER_PATCH_SWITCH: np.maximum.accumulate(switched).astype(float),
+            vc.UNTIL_PATCH_SWITCH: vc.visits_until_patch_switch(patch),
+            vc.BEFORE_PATCH_SWITCH: vc._before_last_switch(patch),
             "qvals_missing_reason": None,
         }
     )

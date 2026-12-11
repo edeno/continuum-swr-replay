@@ -78,6 +78,7 @@ def test_timing_class_membership_is_pinned() -> None:
             "time_until_stretch_end_s",
             "time_until_visit_end_s",
             "visit_last_poke_out_s",
+            "visits_until_patch_switch",
             "wsls_deviation",
         }
     )

@@ -58,6 +58,7 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import (
     DIFFERENCE,
     KINDS,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import FIRST_VISIT
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     count_effect_table,
     count_shape_table,
@@ -65,6 +66,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
 )
 
 __all__ = [
@@ -105,6 +107,8 @@ CURVES: dict[str, str] = {
     count_effect_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
     count_shape_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
     count_shape_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
+    count_effect_table(UNTIL_PATCH_SWITCH): UNTIL_PATCH_SWITCH,
+    count_shape_table(UNTIL_PATCH_SWITCH): UNTIL_PATCH_SWITCH,
 }
 #: What one measure is made per (never pooled over models).
 GROUP: list[str] = [
@@ -222,6 +226,15 @@ def unit_readings(run: Path) -> pd.DataFrame:
     return pd.concat([p[columns] for p in parts], ignore_index=True)
 
 
+def _no_exact_truth(out: pd.DataFrame) -> pd.Series:
+    """The values whose truth can be NaN: a count curve's level (a unit with
+    no row where the curve applies), and the indicator of the first visit
+    after a patch switch where a curve over the visits is planted."""
+    return (out["reading"] == "values") & (
+        out["name"].str.endswith("_applies") | (out["name"] == FIRST_VISIT)
+    )
+
+
 def with_truth(readings: pd.DataFrame, truth: pd.DataFrame) -> pd.DataFrame:
     """The readings joined to their truth (a curve on its reading, past kind
     and point; a value on its estimand id).
@@ -240,9 +253,7 @@ def with_truth(readings: pd.DataFrame, truth: pd.DataFrame) -> pd.DataFrame:
     out = readings.merge(truth.drop(columns="point"), on=on, how="left")
     if len(out) != len(readings):
         raise ValueError("the truth is not one to one with the readings")
-    missing = out["truth"].isna() & ~(
-        (out["reading"] == "values") & out["name"].str.endswith("_applies")
-    )
+    missing = out["truth"].isna() & ~_no_exact_truth(out)
     if missing.any():
         first = out.loc[missing].iloc[0]
         raise ValueError(
@@ -548,7 +559,7 @@ def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
     missing = (
         out["truth"].isna()
         & np.isfinite(out["estimate"].astype(float))
-        & ~((out["reading"] == "values") & out["name"].str.endswith("_applies"))
+        & ~_no_exact_truth(out)
     )
     if missing.any():
         first = out.loc[missing].iloc[0]

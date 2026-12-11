@@ -140,7 +140,7 @@ One record of the analysis rules, kept by every stored output, and the one compa
 
 The analyzed-time read point: a decode frame held to the one analyzed-time rule.
 
-`stamp_swr_source`, `require_swr_source`, `read_swr_table`, `publish_swr_table`, `excluded_intervals`, `swr_observed_stretches`, `swr_observed_mask`, `sampled_bounds`, `swr_event_labels`, `artifact_event_drops`, `read_artifact_event_drops`, `dropped_for_excluded_time`, `dropped_on_grid`, `with_swr_source`, `excluded_intervals_of`, `excluded_intervals_by_session`, `read_dot_with_swr_source`, `read_verified_dot`, `read_verified_dot_with_swr_source`, `analyzed_bins`, `immobile_analyzed_bins`, `rest_bins`, `swr_intervals`
+`stamp_swr_source`, `require_swr_source`, `read_swr_table`, `publish_swr_table`, `excluded_intervals`, `swr_observed_stretches`, `swr_observed_mask`, `sampled_bounds`, `swr_event_labels`, `artifact_event_drops`, `read_artifact_event_drops`, `dropped_for_excluded_time`, `dropped_on_grid`, `normalized_outside_mask`, `with_swr_source`, `excluded_intervals_of`, `excluded_intervals_by_session`, `read_dot_with_swr_source`, `read_verified_dot`, `read_verified_dot_with_swr_source`, `analyzed_bins`, `immobile_analyzed_bins`, `rest_bins`, `swr_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/artifact_intervals.py`
 
@@ -1704,13 +1704,13 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
+`curve_applies`, `first_visit`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
 Plain rates of each kind: events per at-risk second inside the well visits.
 
-`session_counts`, `plain_rates`, `summarize_plain_rates`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
+`session_counts`, `plain_rates`, `summarize_plain_rates`, `summarize_rate_ratio`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/readings.py`
 
@@ -1788,13 +1788,13 @@ The designs of a stored fit of the rate or content series, built again and check
 
 The cohort step of the model series: one session's rows of one kind, the in-visit bins of the visit time-bin design, from the session's tables.
 
-`lag_lists`, `history_columns`, `CohortRows`, `cohort_rows_tables`, `cohort_rows_from_tables`, `bins_and_events`, `cohort_rows`, `not_at_risk_starts`, `run_excluded_time`
+`lag_lists`, `history_columns`, `CohortRows`, `cohort_rows_tables`, `cohort_rows_from_tables`, `bins_and_events`, `cohort_rows`, `session_visit_covariates`, `not_at_risk_starts`, `run_excluded_time`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 
 The visit covariates of the rate and content series: one row per analyzed well visit.
 
-`evidence_count`, `visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`
+`evidence_count`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_visit_covariates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 

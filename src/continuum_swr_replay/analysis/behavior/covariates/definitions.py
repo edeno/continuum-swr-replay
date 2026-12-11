@@ -671,6 +671,21 @@ _DEFINITIONS.extend(
             missingness="none",
         ),
         _definition(
+            "visits_until_patch_switch",
+            "Port experiences until the animal leaves the patch of the visited "
+            "well: 0 at the last visit in the patch, 1 at the one before it. On "
+            "the visits of the session's last patch it is counted to the "
+            "session's last visit.",
+            grain=_VISIT,
+            units="port experiences",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.FUTURE_REFERENCING,
+            support="every well visit",
+            producer="replay_models.visit_covariates.visits_until_patch_switch",
+            window="the session's port experiences from this one on",
+            missingness="none",
+        ),
+        _definition(
             "visit_well",
             "The well of the visit: the port of its port experience (0 to 5). "
             "Which well it is reads the realized destination, so it is known "

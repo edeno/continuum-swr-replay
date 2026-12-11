@@ -58,7 +58,11 @@ from continuum_swr_replay.tables.session_keys import (
 )
 
 from .fit_by import BEHAVIOR_FIT_BY
-from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
+from .visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
+)
 from .visit_covariates import TRIAL as _VISIT_INDEX
 
 __all__ = [
@@ -260,7 +264,7 @@ LAGS: tuple[int, ...] = tuple(range(1, REWARD_HISTORY_N_LAGS + 1))
 #: largest visit index of the analyzed visits.
 DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
 
-#: The two curves over a count of trials or visits, by the count's column:
+#: The curves over a count of trials or visits, by the count's column:
 #: the count's range and the number of basis functions. The axis is
 #: ``log(1 + n)`` with the knots even on it (the author's choice, as for log
 #: time: most visits and any fast change are in the first few trials); beyond
@@ -270,11 +274,13 @@ DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
 COUNT_BASES: dict[str, tuple[float, float, int]] = {
     SINCE_RULE_CHANGE: (0.0, 100.0, 12),
     SINCE_PATCH_SWITCH: (0.0, 100.0, 12),
+    UNTIL_PATCH_SWITCH: (0.0, 100.0, 12),
 }
 #: Each count's column on the axis ``log(1 + n)`` (the families' unit steps).
 LOG_COUNT: dict[str, str] = {
     SINCE_RULE_CHANGE: "log1p_trials_since_block_change",
     SINCE_PATCH_SWITCH: "log1p_visits_since_patch_entry",
+    UNTIL_PATCH_SWITCH: "log1p_visits_until_patch_switch",
 }
 
 #: The value as a smooth (``joint:value-smooth``, the lead's decision of

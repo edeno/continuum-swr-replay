@@ -356,6 +356,8 @@ _KIND_QUESTIONS = {
     "changes?",
     "Q-patch-switch": "Is the share of SWR events different just after the "
     "animal moves to a new patch?",
+    "Q-first-visit": "Is the share of SWR events different on the first visit "
+    "after the animal moves to a new patch?",
     "joint": "What is each question's effect on the share with every other "
     "question's term in the model?",
 }

@@ -141,6 +141,8 @@ from .models import (
     DRIFT_TERM,
     EVIDENCE,
     EVIDENCE_KEY,
+    FIRST_VISIT,
+    FIRST_VISIT_KEY,
     HISTORY_OTHER_KEY,
     HISTORY_OTHER_TERM,
     HISTORY_SELF_KEY,
@@ -293,6 +295,7 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     VALUE: (VALUE, VALUE_KEY),
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
     EVIDENCE: (EVIDENCE, EVIDENCE_KEY),
+    FIRST_VISIT: (FIRST_VISIT, FIRST_VISIT_KEY),
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
     VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
@@ -1240,7 +1243,8 @@ def count_shape_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFr
     ----------
     fit : VisitRateFit
     count : str
-        ``visit_covariates.SINCE_RULE_CHANGE`` or ``SINCE_PATCH_SWITCH``.
+        ``visit_covariates.SINCE_RULE_CHANGE``, ``SINCE_PATCH_SWITCH`` or
+        ``UNTIL_PATCH_SWITCH``.
     seed : int
 
     Returns
@@ -1281,7 +1285,8 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
     ----------
     fit : VisitRateFit
     count : str
-        ``visit_covariates.SINCE_RULE_CHANGE`` or ``SINCE_PATCH_SWITCH``.
+        ``visit_covariates.SINCE_RULE_CHANGE``, ``SINCE_PATCH_SWITCH`` or
+        ``UNTIL_PATCH_SWITCH``.
     seed : int
 
     Returns

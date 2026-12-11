@@ -239,7 +239,8 @@ def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
     the mean over the animals from ``low`` to ``high``, on Figure 4j's axis."""
     ax = figure.panel_axes(drawn, "heldout")
     assert [c for _, c in VARIANTS] == [
-        f"{name} against joint" for name in rate_models.VARIANTS
+        f"{name} against joint"
+        for name in ("joint:unc", "joint:value-smooth", "joint:evidence")
     ]
     assert _held_out_labels(ax) == [label for label, _ in VARIANTS]
     gains = tables["heldout_gains"]

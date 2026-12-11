@@ -846,6 +846,11 @@ def _truth_rows(
     # no scenario plants the evidence count (joint:evidence's slope); as for
     # every term, its truth is the same in every model that has it
     add("values", rate_models.EVIDENCE, [np.nan], [0.0])
+    # the first visit after a patch switch (joint:first-visit): 0 where the
+    # curve over the visits since it is not planted; a planted curve is not a
+    # step, so there it has no exact truth
+    step = np.nan if rate_models.PATCH_SWITCH_KEY in planted else 0.0
+    add("values", rate_models.FIRST_VISIT, [np.nan], [step])
     add(
         "values",
         rate_models.REW_X_VALUE,

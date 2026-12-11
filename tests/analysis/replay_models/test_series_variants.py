@@ -143,7 +143,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
             for spec in models.values()
             if spec.layer == "question"
             and spec.name not in ("Q-uncertainty",)
-            and spec.name != "Q-uncertainty-drift"
+            and spec.name not in ("Q-uncertainty-drift", "Q-first-visit")
             for t in spec.terms
         }
         assert others == set(models["joint"].terms), family
@@ -155,7 +155,11 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
     assert content_models.MODELS["Q-uncertainty"].added(content_models.MODELS) == (
         content_models.UNCERTAINTY_KEY,
     )
-    assert set(rate_models.SUPPLEMENTAL) == {"Q-uncertainty", "Q-uncertainty-drift"}
+    assert set(rate_models.SUPPLEMENTAL) == {
+        "Q-uncertainty",
+        "Q-uncertainty-drift",
+        "Q-first-visit",
+    }
     assert content_models.SUPPLEMENTAL == ("Q-uncertainty",)
 
 
@@ -168,6 +172,8 @@ def test_the_variants_of_each_family():
         "joint:unc": (rate_models.UNCERTAINTY_KEY,),
         "joint:value-smooth": (rate_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (rate_models.EVIDENCE_KEY,),
+        "joint:before-switch": (rate_models.BEFORE_SWITCH_KEY,),
+        "joint:first-visit": (rate_models.FIRST_VISIT_KEY,),
     }
     content = {
         name: spec.added(content_models.MODELS)

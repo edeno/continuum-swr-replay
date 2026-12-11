@@ -81,7 +81,11 @@ from .series_form import (
     term_left_out,
     unit_columns,
 )
-from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
+from .visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
+)
 
 __all__ = [
     "count_effect_table",
@@ -177,6 +181,7 @@ POINT_COLUMNS: tuple[str, ...] = (
     "lag_s",
     SINCE_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
+    UNTIL_PATCH_SWITCH,
 )
 
 #: The columns that name one coefficient of a value table

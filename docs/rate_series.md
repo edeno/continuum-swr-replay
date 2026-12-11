@@ -130,10 +130,12 @@ terms is; the builder refuses the others and names what each missing term needs.
 | Q-uncertainty-drift | question | Q-drift | `uncert` | yes | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | question | B7 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
 | Q-patch-switch | question | B7 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
+| Q-first-visit | question | B7 | `first_visit` | yes | Is the rate different on the first visit after the animal moves to a new patch? |
 | joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
 
 The three layers: the base (B0 to B7, a chain), one model for each question (the base and that
-question's term), and the joint model (the base and every question's term, less the uncertainty). The base model is B7.
+question's term), and the joint model (the base and every question's term, less the uncertainty and
+`Q-first-visit`'s indicator, which is a point of the curve since the patch switch). The base model is B7.
 
 Uncertainty is not in the joint model (the lead, 2026-12-03, decision D53 of the plan, C14 of the content
 plan: one decision for both families). In the behavior model a well's uncertainty, the variance of its reward
@@ -141,18 +143,30 @@ belief, is exactly value (1 - value) / (n + 1), with n the belief's evidence cou
 for the visited well n follows the visits since the patch switch (which alone explain about 0.83 of the
 uncertainty within a session on the fifth draft's rows, a diagnostic count). `Q-uncertainty` and
 `Q-uncertainty-drift` stay as question models read alone (`rate.models.SUPPLEMENTAL` names them:
-`series_form.series_models` leaves the terms that only they add out of `joint`). Three variants of `joint`
+`series_form.series_models` leaves the terms that only they add out of `joint`). Five variants of `joint`
 (`rate.models.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
 compared with `joint` on held-out data (`series_comparison.variant_comparisons`,
-`rate.comparison.SUPPLEMENT_HELDOUT_TERMS`):
+`rate.comparison.SUPPLEMENT_HELDOUT_TERMS` and `PATCH_SWITCH_HELDOUT_TERMS`):
 
 | Variant | Against `joint` | Question |
 | --- | --- | --- |
 | `joint:unc` | adds `uncert` (the joint model as it was until 2026-12-03) | Does the uncertainty of the visited well add prediction beyond value and the slow curves? |
 | `joint:value-smooth` | `s(value)` in place of `value` (a penalized curve whose limit is the straight line, so the gain is read as nested: `Comparison.replaced`) | Is the effect of value a straight line? |
 | `joint:evidence` | adds a slope on the standardized log(n + 1) (`visit_covariates.evidence_count`) | Does the evidence count, the one part of uncertainty that is not value, add prediction? |
+| `joint:before-switch` | adds `s(until_patch_switch)`, a level and a curve over the visits until the next patch switch (0 the last visit in the patch), in the stays that a switch ends | Does the rate change over the last visits before the animal moves to another patch? |
+| `joint:first-visit` | `first_visit`, one indicator of the first visit after a patch switch, in place of `s(since_patch_switch)` | Is the effect of a move to a new patch a step on the first visit only? |
 
-The two last are experiments (the lead: "for the variants let's do some experiments there and maybe it'll go in
+The last two are about the patch switch (the lead, 2026-12-11). Stays are short, so a visit just after a switch
+is often just before the next one: `joint:before-switch` has both curves, and each is read with the other in the
+model. Its curve reads the later visits, as the time until leaving does, so it describes and does not predict
+(`TermDefinition.descriptive`); the session's last stay, which no switch ends, is neutral
+(`visit_covariates.BEFORE_PATCH_SWITCH`), as the visits before the first switch are for the curve since it.
+`joint:first-visit` and `joint` are not nested (a step is not a limit of the curve), so their comparison is a
+`rival`: a gain near zero says the step describes the effect as well as the curve does. Whether the step itself
+helps is read twice: `Q-first-visit` against `B7`, and `joint:first-visit` against `joint without Q-patch-switch`,
+with every other question's term in both models (the one to rely on). No figure draws these.
+
+`joint:value-smooth` and `joint:evidence` are experiments (the lead: "for the variants let's do some experiments there and maybe it'll go in
 the supplemental"). The kind model has no variants.
 
 ## The event history
@@ -577,8 +591,8 @@ checks every term's timing when it builds it.
   rule-change count equals the visit index plus a constant in the session's first block, so in the joint
   model `s(since_rule_change)` and `s(trial)` would be the same curve there. The share of the visits
   before the first real rule change is a design count in the thirty-fifth round of the decision record.
-- The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
-  Q-patch-switch have the base B7 and build, as the joint model does (every model of the table builds on
+- The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change,
+  Q-patch-switch and Q-first-visit have the base B7 and build, as the joint model does (every model of the table builds on
   a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
   Their own terms are also fitted and tested on B4 (`rate.models.on_b4`, a test path for bins without event
   times, which cannot carry the history terms): on synthetic rows a planted
@@ -889,6 +903,7 @@ gam(is_swr ~ <terms>, family = binomial)
 | Q-uncertainty-drift | Q-drift | `uncert` | Is the share of SWR events different when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | B7 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
 | Q-patch-switch | B7 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
+| Q-first-visit | B7 | `first_visit` | Is the share of SWR events different on the first visit after the animal moves to a new patch? |
 | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
 
 ## Goodness of fit

@@ -140,6 +140,7 @@ def test_the_table_has_the_three_layers() -> None:
         "Q-uncertainty-drift": ("s(trial)", "uncert"),
         "Q-rule-change": ("s(since_rule_change)",),
         "Q-patch-switch": ("s(since_patch_switch)",),
+        "Q-first-visit": ("first_visit",),
     }
     for name, added in questions.items():
         spec = rate_models.MODELS[name]
@@ -169,7 +170,11 @@ def test_the_table_has_the_three_layers() -> None:
     assert joint.terms == (*base_terms, *every)
     assert set(rate_models.MODELS) == {*base, *questions, "joint"}
     # the variants' own terms are in no model of the table
-    variant_terms = {rate_models.VALUE_SMOOTH_KEY, rate_models.EVIDENCE_KEY}
+    variant_terms = {
+        rate_models.VALUE_SMOOTH_KEY,
+        rate_models.EVIDENCE_KEY,
+        rate_models.BEFORE_SWITCH_KEY,
+    }
     assert {t for m in rate_models.MODELS.values() for t in m.terms} == set(
         rate_models.TERMS
     ) - (variant_terms)

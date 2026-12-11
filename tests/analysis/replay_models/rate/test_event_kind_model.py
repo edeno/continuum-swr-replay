@@ -60,6 +60,8 @@ COVARIATES = (
     rate_models.AFTER_RULE_CHANGE,
     rate_models.SINCE_PATCH_SWITCH,
     rate_models.AFTER_PATCH_SWITCH,
+    rate_models.UNTIL_PATCH_SWITCH,
+    rate_models.BEFORE_PATCH_SWITCH,
     "qvals_missing_reason",
     "true_value",
 )

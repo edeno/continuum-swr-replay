@@ -33,6 +33,7 @@ GRIDS = {
     "lag": list(range(1, 11)),
     "trials_since_block_change": [0, 1, 2, 4, 8],
     "visits_since_patch_entry": [0, 1, 2, 4, 8],
+    "visits_until_patch_switch": [0, 1, 2, 4, 8],
 }
 DRIFT_GRID = [0, 30, 60, 90, 120, 150, 180, 210]
 PLAN = {
@@ -107,7 +108,7 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
         name = f"{curve.table}__over_animals__animal"
         grid = DRIFT_GRID if curve.table == "drift_curves" else GRIDS[curve.point]
         for where in curve.lines.values():
-            for model, fit_by in (("joint", "animal"), ("B7", "animal")):
+            for model, fit_by in ((curve.model, "animal"), ("B7", "animal")):
                 for x in grid:
                     row = {
                         "model": model,
@@ -116,7 +117,7 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
                         "past_kind": "",
                         **where,
                         curve.point: float(x),
-                        **_summary_row(0.5 if model == "joint" else 8.0),
+                        **_summary_row(0.5 if model == curve.model else 8.0),
                     }
                     if curve.clock is not None:
                         # the band of a clock curve is simultaneous over the
@@ -139,7 +140,12 @@ def _set(table: pd.DataFrame, values: dict, **where) -> None:
 
 def _gains() -> pd.DataFrame:
     comparisons = [
-        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+        c
+        for _, c in (
+            *rsc.HELDOUT_TERMS,
+            *rsc.SUPPLEMENT_HELDOUT_TERMS,
+            *rsc.PATCH_SWITCH_HELDOUT_TERMS,
+        )
     ] + [rate.RIVAL]
     return pd.DataFrame(
         [
@@ -285,9 +291,15 @@ def _without_variants(
     found: dict[str, pd.DataFrame], gains: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """A run made before 2026-12-03: no variant of the joint model fitted."""
-    variants = {c for _, c in rsc.SUPPLEMENT_HELDOUT_TERMS}
+    variants = {
+        c for _, c in (*rsc.SUPPLEMENT_HELDOUT_TERMS, *rsc.PATCH_SWITCH_HELDOUT_TERMS)
+    }
     return (
-        {k: v for k, v in found.items() if not k.endswith("__joint:unc")},
+        {
+            k: v
+            for k, v in found.items()
+            if not k.endswith(("__joint:unc", "__joint:first-visit"))
+        },
         gains[~gains["comparison"].isin(variants)],
     )
 
@@ -445,7 +457,9 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     found, gains = _without_variants(tables(), _gains())
     values = build(tmp_path, found=found, gains=gains)
     missing = values["rate_coefficients_not_stored"]
-    assert missing.value == 1 and "uncertainty (joint:unc)" in missing.description
+    assert missing.value == 2 and "uncertainty (joint:unc)" in missing.description
+    assert "patch_first_visit (joint:first-visit)" in missing.description
+    assert values["rate_heldout_patch_switch_not_stored"].value == 4
     variants = values["rate_heldout_variants_not_stored"]
     assert variants.value == 3
     assert "Uncertainty (joint:unc against joint)" in variants.description
@@ -619,7 +633,12 @@ def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     # for no other comparison (the uncertainty's old adjusted reading left
     # with it, the lead's decision of 2026-12-03)
     assert set(rate.HELDOUT_WORDS) == {
-        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+        c
+        for _, c in (
+            *rsc.HELDOUT_TERMS,
+            *rsc.SUPPLEMENT_HELDOUT_TERMS,
+            *rsc.PATCH_SWITCH_HELDOUT_TERMS,
+        )
     }
     rate_tags = {k: t for k, t in TAGS.items() if k.startswith("rate_")}
     assert rate_tags
