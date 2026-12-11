@@ -274,7 +274,13 @@ The readings of one fit, per cell (`readings`): `kernel_curves` (each kernel on 
 240 ms), `kernel_difference_curves` (SWR less No SWR, its band from the joint covariance),
 `own_history_curves`, `clock_curves` (the arrival and leaving curves and the reward effect), each with the
 estimate, its standard error, the pointwise band and the simultaneous band (`regression.bands`); and
-`simple_values` (`rew`, each well's level less the mean of the day's wells with a level). A value that
+`simple_values` (`rew`, each well's level less the mean of the day's wells with a level). A clock curve
+is banded inside its clock's drawn range only, by the rule the rate and content series use
+(`series_form.in_drawn_range`, `DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before leaving): its
+simultaneous band's critical value is taken over the drawn points, its table carries `drawn_end_s`, and the
+curve over the animals takes its critical value over the same points (`series_readings.curve_over_animals`).
+The mPFC clock tables do not carry the days and animals with data at each point (`n_days_reaching`,
+`n_animals_reaching`), which the rate and content tables do: they hold no count of rows by point. A value that
 cannot exist has `why_no_value`, with a reason of `series_form.NO_VALUE_REASONS`. The terms left out are
 named in one vocabulary, the term keys (`s(lag, by = E_swr)`, `well`) that `series_form.term_left_out` looks
 up: `terms_left_out` of the records' `model_settings` (the day's design's and the cell's own), of the design

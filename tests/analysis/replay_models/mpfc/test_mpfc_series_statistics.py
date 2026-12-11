@@ -11,6 +11,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
 from continuum_swr_replay.analysis.regression.units import unit_series, unit_summary
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
@@ -41,6 +42,46 @@ _HAND = [
     cell_row("b", "d1", 0, 0.0),
     cell_row("b", "d1", 1, 3.0),
 ]
+
+
+def test_a_clock_curve_over_the_animals_is_banded_inside_its_drawn_range():
+    """A clock curve's table carries the end of its drawn range
+    (``series_readings.DRAWN_END``) through the day table to the curve over
+    the animals, whose simultaneous band takes its critical value over the
+    drawn points only: the same as the curve cut to those points."""
+    end = sf.drawn_clock_end_s(sf.ARRIVAL)
+    seconds = dict(zip(GRID.tolist(), [1.0, 5.0, 20.0], strict=True))
+    assert sf.in_drawn_range(list(seconds.values()), end).tolist() == [
+        True,
+        True,
+        False,
+    ]
+    cells = [
+        cell_row("a", "d1", 0, [1.0, 0.5, 9.0]),
+        cell_row("a", "d2", 0, [2.0, 1.5, -7.0]),
+        cell_row("b", "d1", 0, [0.0, 2.5, 30.0]),
+        cell_row("c", "d1", 0, [3.0, 0.0, -20.0]),
+    ]
+    clock = (
+        curve_rows(cells, term="s(log_time_since_visit_start)")
+        .drop(columns=["event_set", "weight"])
+        .rename(columns={"lag_s": "point"})
+        .assign(axis=sf.ARRIVAL)
+    )
+    clock["point"] = clock["point"].map(seconds)
+    marked = clock.assign(**{sr.DRAWN_END: end})
+    by_day = mss.cell_curves_by_day(marked)
+    assert set(by_day[sr.DRAWN_END]) == {end}
+    over = mss.curves_over_animals(by_day, n_draws=200, seed=3)
+    assert set(over[sr.DRAWN_END]) == {end}
+    cut = mss.curves_over_animals(
+        mss.cell_curves_by_day(clock[clock["point"] <= end]), n_draws=200, seed=3
+    )
+    whole = mss.curves_over_animals(mss.cell_curves_by_day(clock), n_draws=200, seed=3)
+    assert over["critical"].nunique() == 1
+    assert over["critical"].iloc[0] == pytest.approx(cut["critical"].iloc[0])
+    assert over["critical"].iloc[0] != whole["critical"].iloc[0]
+    np.testing.assert_allclose(over["estimate"], whole["estimate"])
 
 
 def test_a_days_curve_is_the_mean_of_its_cells_and_an_animal_the_mean_of_its_days():

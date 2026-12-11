@@ -22,7 +22,7 @@ from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL, simultane
 from continuum_swr_replay.analysis.regression.terms import term_name
 
 from .. import series_form as sf
-from ..series_readings import settings_id
+from ..series_readings import DRAWN_END, settings_id
 from . import rows as mr
 from .design import DayDesign
 from .fit import DayFit
@@ -114,6 +114,7 @@ def _curve_table(
     block_name: str | None = None,
     left_out: str = "",
     keys: Sequence[str] = (),
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """One row per cell and grid point of ``C @ beta`` with its pointwise
     and simultaneous bands (``bands.simultaneous_band``), or NaN and the
@@ -121,7 +122,29 @@ def _curve_table(
     curve is left out of the day's design, for the reason ``left_out``.
     ``keys``: the terms the curve reads (``(key,)`` when empty); a cell
     whose fit lacks one of them (:meth:`DayFit.why_term_no_value`) has NaN
-    and that reason."""
+    and that reason.
+
+    Given ``clock`` (a visit clock's column), ``grid`` is in seconds on that
+    clock and the simultaneous band is simultaneous over the points of the
+    clock's drawn range only (``series_form.in_drawn_range``, the rule of
+    ``series_readings.unit_curve_rows``): its critical value is
+    ``bands.simultaneous_band``'s over those points, and the band at every
+    point is the estimate plus or minus that critical value times ``se``.
+    The table then has ``series_readings.DRAWN_END``, the range's end.
+
+    Raises
+    ------
+    ValueError
+        If no point of ``grid`` lies in the clock's drawn range.
+    """
+    drawn_end = None if clock is None else sf.drawn_clock_end_s(clock)
+    inside = (
+        np.ones(np.size(grid), dtype=bool)
+        if drawn_end is None
+        else sf.in_drawn_range(grid, drawn_end)
+    )
+    if not inside.any():
+        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
     n, g = fit.cell_ids.size, grid.size
     estimate, se, low, high = (np.full((n, g), np.nan) for _ in range(4))
     critical = np.full(n, np.nan)
@@ -135,13 +158,14 @@ def _curve_table(
             why = fit.why_term_no_value(b, keys or (key,))
         else:
             band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
-            estimate[b], se[b], low[b], high[b] = (
-                band.estimate,
-                band.se,
-                band.low,
-                band.high,
-            )
             critical[b] = band.critical
+            if not inside.all():
+                critical[b] = simultaneous_band(
+                    C[inside], fit.beta[b], fit.covariance[b], seed=seed
+                ).critical
+            estimate[b], se[b] = band.estimate, band.se
+            low[b] = band.estimate - critical[b] * band.se
+            high[b] = band.estimate + critical[b] * band.se
             why = ""
         whys.append(why)
         cells.append(
@@ -166,6 +190,8 @@ def _curve_table(
     why = np.repeat(np.array(whys, dtype=object), g)
     why[(why == "") & ~np.isfinite(estimate.ravel())] = sf.no_value(sf.VALUE_NOT_FINITE)
     out["why_no_value"] = why
+    if drawn_end is not None:
+        out[DRAWN_END] = drawn_end
     return out
 
 
@@ -319,7 +345,9 @@ def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
     curve and the leaving curve (``point`` s on each clock's grid,
     ``series_form.clock_grid``; ``axis`` the clock), and the reward effect
     (``rew`` plus its curve) over time since arrival. A curve the model lacks
-    is not read; one left out of the day's design has NaN and its reason."""
+    is not read; one left out of the day's design has NaN and its reason.
+    Each curve is banded inside its clock's drawn range (:func:`_curve_table`
+    with ``clock``) and carries ``drawn_end_s``."""
     settings = fit.settings
     out = []
     pieces = {
@@ -353,6 +381,7 @@ def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                 {"axis": clock},
                 block_name=name,
                 left_out=left,
+                clock=clock,
             )
         )
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
