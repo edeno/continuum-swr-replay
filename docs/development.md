@@ -424,9 +424,8 @@ break; `last_nose_poke_out_time`) and the epoch's poke bouts with the rule's evi
 one setting, `session_cache.VISIT_END` (`"last_nose_poke"` or `"final_beam_break"`),
 picks the end, applied only by `prepare_port_experiences` and passed explicitly
 (`visit_end=`) by the table build (`--visit-end`), the time bins and the readers of
-visits (`well_visit_times`, `prepared_port_experiences`); outputs record it
-(`session_cache_record`, the recorded subset), so one made with the other end reads as
-stale. Changing it is a rebuild of the tables. The trials stay on the final beam
+visits (`well_visit_times`, `prepared_port_experiences`); outputs record it (their
+record of the rules, below), so one made with the other end reads as stale. Changing it is a rebuild of the tables. The trials stay on the final beam
 break. `tests/repository/test_visit_end_guard.py` fails when a module reads a visit's
 end around the preparing function. Every event and every
 stop carries `visit_context` (`analysis/event_tables/visit_context.py`; the values
@@ -495,12 +494,26 @@ must agree with its start (`cohort_selection.check_visit_context_starts`). An SW
 another detector's event, counts when its first sample is inside a visit. A stored
 table made over every event is read over the selected ones with
 `cohort_selection.select_events_in` (every row of a selected `event_id`), and an
-output re-run over the subset records `cohort_selection.ANALYZED_SUBSET` as its
-`subset` (since 2026-12-06 its text names the cap, so every output made before the cap
-is stale by that check); an output whose content depends on the visits also records one digest of the
+output whose content depends on the visits also records one digest of the
 session-cache entries it read (`session_cache.session_cache_record`). The readers check
-both (`cohort_selection.subset_staleness`, `cohort_selection.time_mask_staleness`;
+it with the output's record of the rules (`cohort_selection.time_mask_staleness`;
 [figure-pipeline.md](figure-pipeline.md)).
+
+**One record of the analysis rules.** Every stored output keeps one key, `rules`
+(`analysis/event_definition/analysis_rules.py`,
+[design/2026-12-10-rules-record.md](design/2026-12-10-rules-record.md)): the visit's
+end, the turned-around rule's constants the session cache entries were made with
+(each entry stores them), the pinned analysis-only intervals run and the rules it was
+made with, and, in an output that selects, the selection (the well-visit labels
+analyzed, the active exclusions, the cap on the time since arrival and the arrival
+clock's range). A canonical table keeps it in its `attrs`, a per-epoch run and a
+measure script in its manifest, the intervals run in its header, a series run in its
+plan, cohort and fit headers. One comparison, `analysis_rules.rules_staleness`, names
+every differing rule with its constant: the readers of stored outputs compare with the
+paper's rules (an output made otherwise, or before the rules were recorded, reads as
+stale and its values pending), and a stage of a series run with its run's (a cohort,
+fit or plan of other rules is refused). A new rule is one line of `analysis_rules()`
+and one entry of `RULE_SOURCES`; `tests/repository/test_rule_record.py` guards it.
 
 ### Spatial Variables
 

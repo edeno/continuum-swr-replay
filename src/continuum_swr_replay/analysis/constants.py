@@ -86,6 +86,14 @@ visit's true final poke-out, and an event after the cap still happened: it
 stays in the history of the rows after it. 20 s and no cap are the
 sensitivity checks (``replay_models.series_form.VisitRateSettings``)."""
 
+ARRIVAL_RANGE_S = 60.0
+"""The end of the arrival clock's basis (s): the clock is clamped beyond it
+(``replay_models.series_form.CLOCK_BASES``). The cap on the time since arrival
+(:data:`VISIT_TIME_CAP_S`, the lead's decision of 2026-12-06); a run's
+settings may give another range (``VisitRateSettings.arrival_range_s``, a
+sensitivity check), which its record of the rules keeps
+(``event_definition.analysis_rules``)."""
+
 VISIT_WELL_RADIUS_CM = 10.0
 """How near (cm, projected position to the well node) the animal must be to be
 next to a well when it is outside a visit (``visit_context``)."""

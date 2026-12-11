@@ -30,6 +30,7 @@ from tests.support._events_values import (
     _restriction_windows,
     step_fits,
 )
+from tests.support._rules import with_current_rules
 
 CURRENT = "a" * 64
 
@@ -271,13 +272,10 @@ def test_the_summary_reads_and_output_staleness_give_the_same_reasons(tmp_path):
     )
     from types import SimpleNamespace
 
-    from continuum_swr_replay import session_cache
     from continuum_swr_replay.tables.io import write_table
 
     table = write_table(
-        session_cache.stamp_visit_end(
-            pd.DataFrame({"a": [1]}), session_cache.VISIT_END
-        ),
+        with_current_rules(pd.DataFrame({"a": [1]})),
         tmp_path / "event_table.parquet",
     )
     reads = SummaryReads(

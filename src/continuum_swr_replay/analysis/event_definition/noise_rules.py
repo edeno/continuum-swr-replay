@@ -23,7 +23,7 @@ most :data:`NOISE_GAP` windows apart merged; the mask is the block widened by
 It lives here, beside the visit rules (``visit_rules``), as a rule of the
 analysis-only intervals, so that their reader (``analysis_exclusions``) can
 compare a run's recorded constants with the code's
-(``analysis_exclusions.intervals_run_settings``); it moved from
+(``analysis_rules.intervals_run_settings``); it moved from
 ``detection/artifacts/`` on 2026-12-08.
 
 **Analysis-only.** The lead decided on 2026-12-06 and 2026-12-07 that these

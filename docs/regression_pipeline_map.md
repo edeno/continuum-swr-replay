@@ -128,7 +128,13 @@ One epoch's SWR detection: the four detectors on shared inputs.
 
 Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
-`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `stamp_exclusions_run`, `table_exclusions_run`, `table_exclusions_run_staleness`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `intervals_run_settings`, `intervals_run_staleness`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+`active_reasons`, `widened`, `exclusion_labels`, `carries_active`, `ActiveExclusions`, `active_epoch_exclusions`, `require_labels_when_pinned`, `active_labeled`, `analysis_only_run_dir`, `epoch_exclusions`, `with_exclusion_labels`, `AnalysisOnlyRunError`, `intervals_path`, `empty_intervals`, `make_intervals`, `validate_intervals`, `write_intervals`, `read_epoch_intervals`, `stored_intervals`
+
+### `src/continuum_swr_replay/analysis/event_definition/analysis_rules.py`
+
+One record of the analysis rules, kept by every stored output, and the one comparison of a stored record with the rules now.
+
+`intervals_run_settings`, `analysis_rules`, `intervals_run_rules`, `rules_id`, `differing_rules`, `rules_staleness`, `selection_disagreement`, `intervals_run_staleness`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -158,7 +164,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `stamp_table_rules`, `table_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `time_mask_staleness`, `stamp_table_rules`, `table_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -218,7 +224,7 @@ What the visit rules read on a recorded epoch: its visits and poke bouts, the de
 
 The well-visit and tracking rules: three measurement errors and the task's edges.
 
-`visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`
+`visit_end_rule_constants`, `visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
@@ -1380,7 +1386,7 @@ The analysis-exclusion labels of the event, event x arm, event x patch and stop 
 
 The runner parts the table drivers share.
 
-`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `shards_stamp`, `shards_rules`, `check_selected_event_sum`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `table_rules`, `shards_rules`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
@@ -1752,7 +1758,7 @@ The form both behavior model series share: the rate series (``rate.models``) and
 
 The store of the rate and content series: a cohort and a fit, each a JSON header and parts in open formats (:func:`save_cohort`, :func:`load_cohort`, :func:`save_fit`, :func:`read_fit`, :func:`load_fit`).
 
-`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
+`FitFamily`, `StoredCohort`, `StoredFit`, `models_digest`, `model_entry`, `model_from_entry`, `settings_entry`, `settings_from_entry`, `check_rules_selection`, `cohort_rules`, `require_current_rules`, `visit_rules_entry`, `check_visit_rules`, `StoredRows`, `cohort_visit_rules`, `require_current_visit_rules`, `save_cohort`, `load_cohort`, `save_fit`, `fit_header`, `read_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 
@@ -1764,7 +1770,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `visit_rules_staleness`, `stored_fit_files`, `verified_fits_staleness`, `series_run_staleness`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `rules_staleness_of_run`, `stored_fit_files`, `verified_fits_staleness`, `series_run_staleness`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 

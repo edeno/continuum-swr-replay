@@ -29,7 +29,7 @@ Reads every epoch the run's ``manifest.json`` marks ``ok``. Writes, beside the r
   start inside a well visit and every running bout (the events summary reads
   it, question 2c.3);
 - ``nl_bouts_by_swr.provenance.json``: the commit, the SWR source, the epochs,
-  the subset (``cohort_selection.ANALYZED_SUBSET``), the session-cache entries
+  the record of the rules (``analysis_rules.analysis_rules``), the session-cache entries
   the visits were read from (``session_cache.session_cache_record``) and the
   bouts kept and left out per state, SWR label and regime (``bouts``, from
   ``bout_visit_counts``).
@@ -55,11 +55,9 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
 from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     active_epoch_exclusions,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_dot_with_swr_source,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_source_name
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
@@ -139,7 +137,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "swr_source": swr_source_name(),
             "decode_dir": str(decode_dir),
             "epochs": epochs,
-            "subset": analyzed_subset(),
+            "rules": analysis_rules(visits_of=epochs),
             "session_cache": session_cache_record(epochs),
             "bouts": json_ready(counts.to_dict(orient="records")),
         },

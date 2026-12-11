@@ -372,7 +372,7 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
             check_complete(table, name)
     return ContentRun(
         plan=plan,
-        run_note=series_run_staleness(run_dir, plan),
+        run_note=series_run_staleness(run_dir),
         tables=tables,
         gains=gains,
         gain_summary=summary,

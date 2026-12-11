@@ -10,6 +10,9 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_tables import epoch_counts_run as epoch_counts
 
 GOOD, BAD = "j1620210706_02_r1_HPC", "j1620210706_04_r2_HPC"
@@ -32,6 +35,10 @@ def stubbed(tmp_path, monkeypatch):
     monkeypatch.setattr(epoch_counts, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(
         epoch_counts, "session_cache_record", lambda identifiers: list(identifiers)
+    )
+    # the stub entries hold no rules: the record of the code's
+    monkeypatch.setattr(
+        epoch_counts, "analysis_rules", lambda visits_of: analysis_rules()
     )
     return tmp_path / "out"
 

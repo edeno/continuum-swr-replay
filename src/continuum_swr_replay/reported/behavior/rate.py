@@ -735,7 +735,7 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     ]
     return RateRun(
         plan=plan,
-        run_note=series_run_staleness(run_dir, plan),
+        run_note=series_run_staleness(run_dir),
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,

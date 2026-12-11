@@ -13,6 +13,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.paths import (
     BRAIN_STATE_REFERENCE_DIR,
     DECODER_QUALITY_DIR,
@@ -113,6 +116,8 @@ def test_a_failed_epoch_is_recorded_the_rest_written_and_the_run_exits(
     module, argv, folder = RUNNERS[name](monkeypatch)
     monkeypatch.setattr(module, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(module, "session_cache_record", lambda ids: sorted(ids))
+    # the stub entries hold no rules: the record of the code's
+    monkeypatch.setattr(module, "analysis_rules", lambda visits_of: analysis_rules())
     analyze(monkeypatch, [GOOD, BAD])
 
     with pytest.raises(SystemExit, match=f"1 epochs failed: {BAD}"):

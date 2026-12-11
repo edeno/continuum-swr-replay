@@ -14,6 +14,9 @@ import matplotlib.pyplot as plt
 import pytest
 
 from continuum_swr_replay import paths, pinned_runs
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import (
     models as rate_models,
@@ -332,7 +335,7 @@ def write_cohorts(run, animals=("aa",)) -> None:
                 kind={"swr": "SWR", "no_swr": "No SWR"}[kind], rows=rows, counts={}
             )
             path = sp.cohort_path(run, animal, kind)
-            rate_io.save_cohort(path, {key: cohort})
+            rate_io.save_cohort(path, {key: cohort}, rules=analysis_rules())
             fit_provenance_path(path).write_text(json.dumps({"git_hash": "x"}))
 
 

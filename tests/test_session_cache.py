@@ -700,23 +700,47 @@ def test_an_entry_of_the_previous_version_is_refused_with_rebuild(
         assert "rebuild the behavioral-context cache" in str(refused.value)
 
 
-def test_the_record_names_the_end_and_another_end_reads_stale(patched, fake_session):
+def test_the_record_holds_the_entries_digest_and_a_refreshed_cache_reads_stale(
+    patched, fake_session
+):
+    """The record is the entries' digest (the visit's end is in the record of
+    the rules, ``analysis_rules``)."""
     sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=_classify)
     epochs = [fake_session["session_id"]]
     record = sc.session_cache_record(epochs)
-    assert record["visit_end"] == sc.VISIT_END == "last_nose_poke"
+    assert set(record) == {"path", "n_files", "sha256"}
     assert sc.session_cache_staleness({"session_cache": record}, epochs, "out") is None
+    changed = {**record, "sha256": "0" * 64}
+    assert "other well visits" in sc.session_cache_staleness(
+        {"session_cache": changed}, epochs, "out"
+    )
 
-    other = sc.session_cache_record(epochs, visit_end=sc.VISIT_END_FINAL_BEAM_BREAK)
-    assert other["sha256"] == record["sha256"]
-    note = sc.session_cache_staleness({"session_cache": other}, epochs, "out")
-    assert note == (
-        "out was made with visits that end at final_beam_break, not at the "
-        "setting's last_nose_poke (session_cache.VISIT_END); rerun it before citing"
-    )
-    unrecorded = {k: v for k, v in record.items() if k != "visit_end"}
-    assert "an unrecorded end" in sc.session_cache_staleness(
-        {"inputs": {"session_cache": unrecorded}}, epochs, "out"
-    )
-    with pytest.raises(ValueError, match="visit_end must be one of"):
-        sc.session_cache_record(epochs, visit_end="first_poke_out")
+
+def test_an_entry_keeps_the_visit_end_rules_it_was_made_with(patched, fake_session):
+    """The classifier's constants (its bouts' ``attrs``) are the entry's
+    ``visit_end_rules``; an entry with malformed ones is off the contract and
+    fetched again; one without them is read (an output made from it records
+    none)."""
+    calls, _ = patched
+    rules = {"turned_around_distance_cm": 12.0}
+
+    def classify(session, experiences, graph):
+        experiences, bouts = _classify(session, experiences, graph)
+        bouts.attrs[sc.VISIT_END_RULES] = rules
+        return experiences, bouts
+
+    sc.load_behavioral_context(fake_session, from_cache=False, classify_bouts=classify)
+    path = sc.behavioral_context_cache_path(fake_session)
+    entry = pickle.loads(path.read_bytes())
+    assert entry[sc.VISIT_END_RULES] == rules
+    assert sc.entries_visit_end_rules([fake_session["session_id"]]) == rules
+
+    entry[sc.VISIT_END_RULES] = "twelve"
+    path.write_bytes(pickle.dumps(entry))
+    sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
+    assert calls["n"] == 2  # off the contract: fetched again
+    entry = pickle.loads(path.read_bytes())
+    assert entry[sc.VISIT_END_RULES] is None  # the stand-in records none
+    sc.load_behavioral_context(fake_session, from_cache=True, classify_bouts=_classify)
+    assert calls["n"] == 2  # read as usual
+    assert sc.entries_visit_end_rules([fake_session["session_id"]]) is None

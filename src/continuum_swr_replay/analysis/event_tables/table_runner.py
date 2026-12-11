@@ -18,14 +18,12 @@ It sets no log format: each driver's ``main`` does.
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
-from typing import Any, TypeVar
+from typing import Any
 
 import pandas as pd
 import pyarrow.parquet as pq
-
-from continuum_swr_replay import pinned_runs
 
 try:  # datajoint does not connect on import; guard so offline runs still work
     from datajoint.errors import DataJointError
@@ -41,8 +39,10 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     validate_dot_event_contract,
 )
-from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
-    table_exclusions_run,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    RULES,
+    analysis_rules,
+    rules_staleness,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
@@ -64,11 +64,9 @@ from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
 from continuum_swr_replay.paths import processed_data_dir, table_path
-from continuum_swr_replay.session_cache import load_behavioral_context, table_visit_end
+from continuum_swr_replay.session_cache import load_behavioral_context
 from continuum_swr_replay.tables.io import read_table
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, session_key_set
-
-T = TypeVar("T")
 
 
 def find_sessions(max_per_animal: int | None = None) -> list[dict]:
@@ -289,7 +287,7 @@ def build_stop_table_scope(
     output_dir.mkdir(parents=True, exist_ok=True)
     # Built above from decode frames read through the SWR source.
     stamp_swr_source(stop_table)
-    stamp_table_rules(stop_table, visit_end, pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)
+    stamp_table_rules(stop_table, table_rules(sessions, visit_end, cache_dir))
     path = publish_swr_table(
         stop_table,
         output_dir,
@@ -368,58 +366,51 @@ def read_disjoint_shards(
     return shards
 
 
-def shards_stamp(
-    shards: Sequence[Mapping[str, pd.DataFrame]],
-    read: Callable[[Mapping[str, Any]], T],
-    what: str,
-) -> T:
-    """The one stamp every table of the shards carries.
-
-    Parameters
-    ----------
-    shards : sequence of mapping of str to pd.DataFrame
-        The shards' tables.
-    read : callable
-        Reads the stamp from a table's ``attrs``: ``session_cache.table_visit_end``
-        or ``analysis_exclusions.table_exclusions_run``.
-    what : str
-        How the shards differ, for the refusal ("built with different visit
-        ends", "labeled by different analysis-only intervals runs").
-
-    Raises
-    ------
-    ValueError
-        If the shards' tables carry different stamps.
-    """
-    stamps = {read(frame.attrs) for shard in shards for frame in shard.values()}
-    if len(stamps) != 1:
-        raise ValueError(f"the shards were {what}: {sorted(stamps, key=str)}")
-    return stamps.pop()
-
-
-def shards_rules(
-    shards: Sequence[Mapping[str, pd.DataFrame]],
-) -> tuple[str, str | None]:
-    """The one visit end every table of the shards was built with
-    (``session_cache.table_visit_end``) and the one analysis-only intervals run
-    that labeled them (``analysis_exclusions.table_exclusions_run``; None:
-    none), each by :func:`shards_stamp`: what the joined tables are stamped
-    with (``cohort_selection.stamp_table_rules``).
-
-    Raises
-    ------
-    ValueError
-        If the shards' tables were built with different ends or name different
-        runs.
-    """
-    return (
-        shards_stamp(shards, table_visit_end, "built with different visit ends"),
-        shards_stamp(
-            shards,
-            table_exclusions_run,
-            "labeled by different analysis-only intervals runs",
-        ),
+def table_rules(
+    sessions: Sequence[Mapping[str, Any]], visit_end: str, cache_dir: Path | None
+) -> dict[str, Any]:
+    """The record of the rules a table set built from ``sessions`` keeps
+    (``analysis_rules.analysis_rules`` without a selection): its visit end,
+    the turned-around rule's constants of the sessions' cache entries in
+    ``cache_dir`` and the pinned analysis-only intervals run."""
+    return analysis_rules(
+        selects=False,
+        visit_end=visit_end,
+        visits_of=[session["session_id"] for session in sessions],
+        cache_dir=cache_dir,
     )
+
+
+def shards_rules(shards: Sequence[Mapping[str, pd.DataFrame]]) -> dict[str, Any]:
+    """The one record of the rules every table of the shards carries
+    (``attrs["rules"]``): what the joined tables are stamped with
+    (``cohort_selection.stamp_table_rules``).
+
+    Raises
+    ------
+    ValueError
+        If a table of the shards records no rules, or the shards' tables
+        record different rules (``analysis_rules.rules_staleness`` against the
+        first one's).
+    """
+    first = None
+    for shard in shards:
+        for name, frame in shard.items():
+            record = frame.attrs.get(RULES)
+            if first is None:
+                first = record
+            note = rules_staleness(
+                record,
+                f"the shard's {name}",
+                against=first,
+                against_what="the first shard's",
+                advice="the shards are not joined",
+            )
+            if note is not None:
+                raise ValueError(note)
+    if first is None:
+        raise ValueError("the shards hold no table")
+    return dict(first)
 
 
 def check_selected_event_sum(
@@ -458,17 +449,15 @@ def publish_replay_tables(
     frames: Iterable[tuple[str, str, pd.DataFrame | None]],
     output_dir: Path,
     *,
-    visit_end: str,
-    exclusions_run: str | None,
+    rules: Mapping[str, Any],
 ) -> None:
     """Atomically publish each (basename, table_key, frame) to `output_dir`.
 
     ``publish_canonical`` stamps the covariate schema and writes atomically, so
     the tables cannot land unstamped; the per-table key selects the row-key
     contract. Every frame was built from decode frames read through the SWR
-    source, so each is stamped with it, with the end its visits used
-    (`visit_end`), and with the analysis-only intervals run whose intervals
-    labeled the set (`exclusions_run`, None when none was pinned;
+    source, so each is stamped with it, and with the record of the rules the
+    set was built by (`rules`, :func:`table_rules`;
     ``cohort_selection.stamp_table_rules``).
     """
     for basename, table_key, frame in frames:
@@ -476,7 +465,7 @@ def publish_replay_tables(
             logging.info("  %s: skipped (no data)", basename)
             continue
         stamp_swr_source(frame)
-        stamp_table_rules(frame, visit_end, exclusions_run)
+        stamp_table_rules(frame, rules)
         path = publish_swr_table(
             frame,
             output_dir,

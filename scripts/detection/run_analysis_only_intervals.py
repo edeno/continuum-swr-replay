@@ -80,7 +80,9 @@ def main(argv: list[str] | None = None) -> None:
     output_dir = args.output_root / run_id
     epochs = requested_analyzed(args.epochs)
     jobs = analysis_only_run.day_jobs(read_register(), epochs)
-    header = analysis_only_run.run_header(run_id, produced_by(__file__), provenance)
+    header = analysis_only_run.run_header(
+        run_id, produced_by(__file__), provenance, visits_of=epochs
+    )
     with run_lock(output_dir):
         manifest = analysis_only_run.build_run(output_dir, jobs, header, args.n_workers)
     failed = analysis_only_run.failed_epochs(manifest)

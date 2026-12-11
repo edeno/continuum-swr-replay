@@ -195,10 +195,13 @@ def save_cohort(
     cohort: Mapping[tuple, vc.CohortRows],
     rooms: Mapping[tuple, pd.DataFrame] | None = None,
     durations: Mapping[tuple, np.ndarray] | None = None,
+    *,
+    rules: Mapping,
 ) -> Path:
     """Store one kind's cohort (``series_io.save_cohort``): the rows (and the
     kind model's design rows, ``visit_cohort.cohort_rows_tables``), and for
-    a rate kind the bins' rooms and the events' durations.
+    a rate kind the bins' rooms and the events' durations, with the record
+    of the rules it was made under (``rules``).
 
     Returns
     -------
@@ -213,19 +216,19 @@ def save_cohort(
         arrays["durations"] = {
             key: np.asarray(value, dtype=np.float64) for key, value in durations.items()
         }
-    return store.save_cohort(path, StoredCohort(tables, arrays, fields))
+    return store.save_cohort(path, StoredCohort(tables, arrays, fields), rules)
 
 
 def read_cohort(path: Path) -> dict:
     """A cohort stored by :func:`save_cohort`: ``cohort`` (session key ->
-    CohortRows, a ``series_io.StoredRows`` with the cohort's visit rules,
+    CohortRows, a ``series_io.StoredRows`` with the cohort's record of the rules,
     which :func:`load_fit` checks against the fit's), and where stored
     ``rooms`` and ``durations`` (session key -> each)."""
     stored = store.load_cohort(path)
     out: dict = {
         "cohort": store.StoredRows(
             vc.cohort_rows_from_tables(stored.tables, stored.fields),
-            stored.visit_rules,
+            stored.rules,
         )
     }
     if "rooms" in stored.tables:
