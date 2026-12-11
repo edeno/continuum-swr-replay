@@ -59,7 +59,7 @@ from pathlib import Path
 import pandas as pd
 from pandas.errors import MergeError
 
-from continuum_swr_replay import pinned_runs, session_cache
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates import load_contingency
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     assemble_canonical_tables,
@@ -73,6 +73,7 @@ from continuum_swr_replay.analysis.event_tables.table_runner import (
     find_sessions,
     populate_behavioral_context_cache,
     publish_replay_tables,
+    table_rules,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.paths import (
@@ -299,8 +300,7 @@ def run_prepare_data(args: argparse.Namespace) -> None:
             ("event_sequence_table", "event_sequence", event_sequence_table_all),
         ),
         output_dir,
-        visit_end=args.visit_end,
-        exclusions_run=pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN,
+        rules=table_rules(sessions, args.visit_end, cache_dir),
     )
 
     logging.info("total time: %ds", int(time.time() - t0))

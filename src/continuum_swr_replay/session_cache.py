@@ -115,62 +115,6 @@ def check_visit_end(visit_end: str | None = None) -> str:
     return chosen
 
 
-VISIT_END_PHRASE: dict[str, str] = {
-    VISIT_END_LAST_NOSE_POKE: "the last nose poke",
-    VISIT_END_FINAL_BEAM_BREAK: "the final beam break",
-}
-"""Each end in a sentence."""
-
-TABLE_VISIT_END_ATTR = "visit_end"
-"""The ``attrs`` key of a canonical table's stamp: the end its visits used
-(:func:`stamp_visit_end`, kept in the parquet file by ``tables.io``)."""
-
-UNSTAMPED_TABLE_VISIT_END = VISIT_END_FINAL_BEAM_BREAK
-"""The end of a table without the stamp: every table built before 2026-12-07
-ended its visits at the final beam break."""
-
-
-def stamp_visit_end(frame: pd.DataFrame, visit_end: str) -> pd.DataFrame:
-    """Stamp a canonical table (in place, and return it) with the end its
-    visits used."""
-    frame.attrs[TABLE_VISIT_END_ATTR] = check_visit_end(visit_end)
-    return frame
-
-
-def table_visit_end(attrs: Mapping[str, Any]) -> str:
-    """The end a table's visits used: its stamp, or
-    :data:`UNSTAMPED_TABLE_VISIT_END` when it has none."""
-    return str(attrs.get(TABLE_VISIT_END_ATTR, UNSTAMPED_TABLE_VISIT_END))
-
-
-def table_visit_end_staleness(
-    attrs: Mapping[str, Any], what: str, visit_end: str | None = None
-) -> str | None:
-    """Why a canonical table was not built with the setting's visit end, or None.
-
-    Parameters
-    ----------
-    attrs : Mapping
-        The table's ``attrs`` (``tables.io.read_attrs`` reads them alone).
-    what : str
-        The table, for the note.
-    visit_end : str, optional
-        The end it must have used; default the setting :data:`VISIT_END`.
-    """
-    built = table_visit_end(attrs)
-    setting = check_visit_end(visit_end)
-    if built == setting:
-        return None
-    unstamped = (
-        "" if TABLE_VISIT_END_ATTR in attrs else " (no stamp: built before 2026-12-07)"
-    )
-    return (
-        f"{what} was built with the visit ending at {VISIT_END_PHRASE[built]}"
-        f"{unstamped}; the setting is {VISIT_END_PHRASE[setting]} "
-        "(session_cache.VISIT_END); rebuild the tables before citing"
-    )
-
-
 VISIT_END_LABEL = "visit_end"
 """The column :func:`with_visit_end` adds: which end ``departure_time`` holds."""
 

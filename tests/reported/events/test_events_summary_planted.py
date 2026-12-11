@@ -30,7 +30,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
 from continuum_swr_replay.analysis.event_definition import cohort_selection, swr_source
@@ -84,6 +83,7 @@ from continuum_swr_replay.session_cache import (
 )
 from continuum_swr_replay.tables.io import write_table
 from tests.support._events_values import _events
+from tests.support._rules import with_current_rules
 from tests.support._session_cache_fixtures import write_session_cache_entries
 from tests.support._tetrode_holdout_tables import run_table
 
@@ -424,9 +424,7 @@ class _Run:
         # the event table's stamp of the visit end it was built with (its rows
         # are stubbed: read_swr_table)
         write_table(
-            session_cache.stamp_visit_end(
-                pd.DataFrame({"a": [1]}), session_cache.VISIT_END
-            ),
+            with_current_rules(pd.DataFrame({"a": [1]})),
             root / "event_table.parquet",
         )
 

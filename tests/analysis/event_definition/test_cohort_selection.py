@@ -144,20 +144,24 @@ def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
 def _table(path, visit_end=None):
     import pandas as pd
 
-    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        stamp_table_rules,
+    )
     from continuum_swr_replay.tables.io import write_table
 
     frame = pd.DataFrame({"a": [1]})
     if visit_end is not None:
-        session_cache.stamp_visit_end(frame, visit_end)
+        stamp_table_rules(frame, analysis_rules(selects=False, visit_end=visit_end))
     return write_table(frame, path)
 
 
-def test_a_table_built_with_the_other_visit_end_reads_stale(tmp_path, monkeypatch):
-    """Both directions: the present tables (no stamp) were built with the final
-    beam break, so they read stale under the default setting and fresh under
-    the final beam break; a table stamped with the last nose poke the other
-    way round."""
+def test_a_table_built_under_other_rules_reads_stale(tmp_path, monkeypatch):
+    """The present tables (no record) were made before the rules were
+    recorded; a table recording the last nose poke reads stale under the
+    final beam break, its note naming the leaf and its constant."""
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         analyzed_subset,
@@ -170,9 +174,8 @@ def test_a_table_built_with_the_other_visit_end_reads_stale(tmp_path, monkeypatc
     assert table_staleness(nose) == []
     (note,) = table_staleness(present)
     assert note.endswith(
-        "present.parquet was built with the visit ending at the final beam break "
-        "(no stamp: built before 2026-12-07); the setting is the last nose poke "
-        "(session_cache.VISIT_END); rebuild the tables before citing"
+        "present.parquet was made before the rules were recorded; rebuild the "
+        "tables before citing"
     )
     folder = _manifest_folder(
         tmp_path,
@@ -187,25 +190,34 @@ def test_a_table_built_with_the_other_visit_end_reads_stale(tmp_path, monkeypatc
     )
 
     monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
-    assert table_staleness(present) == []
     (note,) = table_staleness(nose)
     assert note.endswith(
-        "nose.parquet was built with the visit ending at the last nose poke; the "
-        "setting is the final beam break (session_cache.VISIT_END); rebuild the "
-        "tables before citing"
+        "nose.parquet was made under other rules than the paper's: visit_end: "
+        "'last_nose_poke', now 'final_beam_break' (session_cache.VISIT_END); "
+        "rebuild the tables before citing"
     )
 
 
-def test_shards_built_with_different_visit_ends_are_refused():
+def test_shards_built_under_different_rules_are_refused():
     import pandas as pd
     import pytest
 
-    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        stamp_table_rules,
+    )
     from continuum_swr_replay.analysis.event_tables.table_runner import (
         shards_rules,
     )
 
-    nose = session_cache.stamp_visit_end(pd.DataFrame(), "last_nose_poke")
-    assert shards_rules([{"stop_table": nose}])[0] == "last_nose_poke"
-    with pytest.raises(ValueError, match="different visit ends"):
+    nose = stamp_table_rules(pd.DataFrame(), analysis_rules(selects=False))
+    beam = stamp_table_rules(
+        pd.DataFrame(), analysis_rules(selects=False, visit_end="final_beam_break")
+    )
+    assert shards_rules([{"stop_table": nose}])["visit_end"] == "last_nose_poke"
+    with pytest.raises(ValueError, match="visit_end: 'final_beam_break', now"):
+        shards_rules([{"stop_table": nose}, {"stop_table": beam}])
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
         shards_rules([{"stop_table": nose}, {"stop_table": pd.DataFrame()}])

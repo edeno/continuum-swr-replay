@@ -174,12 +174,10 @@ def assemble_replay_content_shards(
     # publish skip its checks: stamp (and so check) the bundle itself.
     for name, frame in tables.items():
         stamp_covariate_schema(frame, table=BASENAME_TO_TABLE[name])
-    visit_end, exclusions_run = shards_rules(shards)
     publish_replay_tables(
         tuple((name, BASENAME_TO_TABLE[name], frame) for name, frame in tables.items()),
         output_dir,
-        visit_end=visit_end,
-        exclusions_run=exclusions_run,
+        rules=shards_rules(shards),
     )
     return tables
 
@@ -226,7 +224,7 @@ def assemble_replay_stop_shards(
         raise ValueError("assembled stop table requires unique nonmissing stop_id")
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp_swr_source(stop_table)
-    stamp_table_rules(stop_table, *shards_rules(shards))
+    stamp_table_rules(stop_table, shards_rules(shards))
     path = publish_swr_table(
         stop_table,
         output_dir,

@@ -36,6 +36,7 @@ from continuum_swr_replay.visualization.events_figure_inputs import SUPP_FIGURE0
 from tests.support._event_property_tables import stored_window_rows
 from tests.support._figure02_tables import figure02_events
 from tests.support._figure03_tables import figure03_state_events
+from tests.support._rules import with_current_rules
 from tests.support._tetrode_holdout_tables import run_table
 
 SUPP_FIGURE02_LETTERS = dict(
@@ -567,9 +568,7 @@ def _write_event_table(events: pd.DataFrame) -> None:
     path = paths.default_inputs().event_table
     path.parent.mkdir(parents=True, exist_ok=True)
     write_table(
-        session_cache.stamp_visit_end(
-            analyzed_time.stamp_swr_source(events), session_cache.VISIT_END
-        ),
+        with_current_rules(analyzed_time.stamp_swr_source(events)),
         path,
     )
 
@@ -663,7 +662,6 @@ def _one_event_outside(root: Path, monkeypatch):
     every reader before the held-out tetrode run's stubbed, a held-out tetrode
     run held out in folds of whole trials, and a per-bin facts run made from
     the current session cache, all under the data root ``root``."""
-    from continuum_swr_replay import session_cache
     from continuum_swr_replay.paths import (
         EVENT_BIN_FACTS_DIR,
         EVENT_TETRODE_HOLDOUT_DIR,
@@ -1087,9 +1085,7 @@ def _speed_inputs(monkeypatch, tmp_path):
     from continuum_swr_replay.runs.io import sha256_file
 
     write_table(
-        session_cache.stamp_visit_end(
-            pd.DataFrame({"a": [1]}), session_cache.VISIT_END
-        ),
+        with_current_rules(pd.DataFrame({"a": [1]})),
         tmp_path / "events.parquet",
     )
     (folder / "manifest.json").write_text(
@@ -1159,9 +1155,7 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     is refused without --draft; a draft reads it and records why it is stale."""
     events, analyzed = _speed_inputs(monkeypatch, tmp_path)
     write_table(
-        session_cache.stamp_visit_end(
-            pd.DataFrame({"a": [2]}), session_cache.VISIT_END
-        ),
+        with_current_rules(pd.DataFrame({"a": [2]})),
         tmp_path / "events.parquet",
     )
     # every epoch analyzed: the folder holds the cohort, only the run is stale
@@ -1201,9 +1195,7 @@ def test_without_draft_other_epochs_content_files_are_refused(monkeypatch, tmp_p
     from continuum_swr_replay.runs.io import sha256_file
 
     write_table(
-        session_cache.stamp_visit_end(
-            pd.DataFrame({"a": [1]}), session_cache.VISIT_END
-        ),
+        with_current_rules(pd.DataFrame({"a": [1]})),
         tmp_path / "e.parquet",
     )
     (folder / "manifest.json").write_text(
@@ -1304,7 +1296,6 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     visits than the current one, is refused."""
     import dataclasses
 
-    from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         analyzed_subset,
     )

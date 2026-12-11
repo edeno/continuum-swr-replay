@@ -107,7 +107,9 @@ def test_a_record_is_compared_with_a_given_one():
     first = record_now()
     second = record_now({"visit_time_cap_s": 20.0})
     assert rules_staleness(first, "x", against=first) is None
-    note = rules_staleness(second, "the fit", against=first, against_what="its cohort's")
+    note = rules_staleness(
+        second, "the fit", against=first, against_what="its cohort's"
+    )
     assert note.startswith("the fit was made under other rules than its cohort's: ")
 
 
@@ -138,7 +140,9 @@ def test_the_selection_must_say_what_the_settings_say():
 
 
 def _entry(cache_dir, epoch_id, rules):
-    path = sc.behavioral_context_cache_path({"session_id": epoch_id}, cache_dir=cache_dir)
+    path = sc.behavioral_context_cache_path(
+        {"session_id": epoch_id}, cache_dir=cache_dir
+    )
     path.parent.mkdir(parents=True, exist_ok=True)
     entry = {} if rules is None else {sc.VISIT_END_RULES: rules}
     path.write_bytes(pickle.dumps(entry))
@@ -148,9 +152,10 @@ def test_the_visit_end_rules_are_the_cache_entries(tmp_path):
     code = visit_rules.visit_end_rule_constants()
     _entry(tmp_path, "a_HPC", code)
     _entry(tmp_path, "b_HPC", code)
-    assert record_now(visits_of=["a_HPC", "b_HPC"], cache_dir=tmp_path)[
-        "visit_end_rules"
-    ] == code
+    assert (
+        record_now(visits_of=["a_HPC", "b_HPC"], cache_dir=tmp_path)["visit_end_rules"]
+        == code
+    )
     _entry(tmp_path, "c_HPC", None)
     old = record_now(visits_of=["a_HPC", "c_HPC"], cache_dir=tmp_path)
     assert old["visit_end_rules"] is None

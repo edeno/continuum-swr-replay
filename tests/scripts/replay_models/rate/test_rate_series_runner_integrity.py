@@ -15,6 +15,12 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    stamp_table_rules,
+)
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
@@ -444,7 +450,7 @@ def _stop_table(path, visit_end=None, value=1.0):
 
     frame = pd.DataFrame({"stop_start": [value]})
     if visit_end is not None:
-        session_cache.stamp_visit_end(frame, visit_end)
+        stamp_table_rules(frame, analysis_rules(selects=False, visit_end=visit_end))
     return write_table(frame, path)
 
 
@@ -488,13 +494,14 @@ def test_a_stage_that_checks_the_tables_bytes_only_reads_from_another_checkout(
 
 
 @pytest.mark.parametrize("sources", [True, False])
-def test_the_input_check_refuses_tables_built_with_another_visit_end(
+def test_the_input_check_refuses_tables_built_under_other_rules(
     tmp_path, monkeypatch, sources
 ):
-    """Tables whose visit-end stamp is not the setting are refused, naming
-    them, whichever end the setting is (both directions), and a table without
-    the stamp (built with the final beam break) reads as that end; every
-    stage that checks its inputs refuses them, the tables-only check too."""
+    """Tables whose record of the rules is not the code's are refused, naming
+    them and the differing rule, whichever end the setting is (both
+    directions), and a table without a record was made before the rules were
+    recorded; every stage that checks its inputs refuses them, the
+    tables-only check too."""
     from continuum_swr_replay.runs.io import sha256_file
 
     last, final = (
@@ -508,8 +515,8 @@ def test_the_input_check_refuses_tables_built_with_another_visit_end(
         plan, tables, _ = _plan_and_tables(tmp_path / other, visit_end=other)
         with pytest.raises(
             ValueError,
-            match=r"stop_table.parquet was built with the visit ending at "
-            + session_cache.VISIT_END_PHRASE[other],
+            match=f"stop_table.parquet was made under other rules than the "
+            f"paper's: visit_end: '{other}', now '{setting}'",
         ):
             rs.check_inputs(plan, tables, sources=sources)
 
@@ -517,43 +524,38 @@ def test_the_input_check_refuses_tables_built_with_another_visit_end(
     plan, tables, table = _plan_and_tables(tmp_path / "unstamped", visit_end=last)
     _stop_table(table, None)
     plan.inputs["stop_table"]["sha256"] = sha256_file(table)
-    with pytest.raises(ValueError, match="no stamp"):
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
         rs.check_inputs(plan, tables, sources=sources)
 
 
 def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
     tmp_path, monkeypatch
 ):
-    """Tables whose stamp of the analysis-only intervals run is not the pin
-    are refused, naming them: labeled by a run while none is pinned, by another
-    run than the pinned one, and not labeled while one is pinned."""
+    """Tables whose record names another analysis-only intervals run than the
+    pin are refused, naming them."""
     from continuum_swr_replay import pinned_runs
-    from continuum_swr_replay.analysis.event_definition import (
-        analysis_exclusions,
-        analysis_rules,
-    )
+    from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
     from continuum_swr_replay.runs.io import sha256_file
     from continuum_swr_replay.tables.io import write_table
 
-    monkeypatch.setattr(analysis_rules, "intervals_run_staleness", lambda: None)
+    monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
+    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
 
     def stamped(folder, run):
         plan, tables, table = _plan_and_tables(folder)
         frame = pd.DataFrame({"stop_start": [1.0]})
-        session_cache.stamp_visit_end(frame, session_cache.VISIT_END)
-        analysis_exclusions.stamp_exclusions_run(frame, run)
+        stamp_table_rules(frame, analysis_rules(selects=False, intervals_run=run))
         write_table(frame, table)
         plan.inputs["stop_table"]["sha256"] = sha256_file(table)
         return plan, tables
 
-    for pin, run, phrase in (
-        (None, "run_x", "labeled with the analysis-only intervals run run_x"),
-        ("run_y", "run_x", "the pin is the analysis-only intervals run run_y"),
-        ("run_y", None, "labeled with no analysis-only intervals run"),
-    ):
+    for pin, run in ((None, "run_x"), ("run_y", "run_x"), ("run_y", None)):
         monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", pin)
         plan, tables = stamped(tmp_path / f"{pin}_{run}", run)
-        with pytest.raises(ValueError, match=f"stop_table.parquet .*{phrase}"):
+        with pytest.raises(
+            ValueError,
+            match=f"stop_table.parquet .*intervals_run: {run!r}, now {pin!r}",
+        ):
             rs.check_inputs(plan, tables, sources=False)
         plan, tables = stamped(tmp_path / f"{pin}_{run}_same", pin)
         rs.check_inputs(plan, tables, sources=False)

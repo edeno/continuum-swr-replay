@@ -36,7 +36,6 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.constants import (
@@ -236,37 +235,42 @@ def time_mask_staleness(
     )
 
 
-def stamp_table_rules(
-    frame: pd.DataFrame, visit_end: str, exclusions_run: str | None
-) -> pd.DataFrame:
-    """Stamp a canonical table (in place, and return it) with the rules it was
-    built by: the end its visits used (``session_cache.stamp_visit_end``) and
-    the analysis-only intervals run that labeled it, None for none
-    (``analysis_exclusions.stamp_exclusions_run``); :func:`table_staleness`
-    reads both."""
-    session_cache.stamp_visit_end(frame, visit_end)
-    return analysis_exclusions.stamp_exclusions_run(frame, exclusions_run)
+def stamp_table_rules(frame: pd.DataFrame, rules: Mapping[str, Any]) -> pd.DataFrame:
+    """Stamp a canonical table (in place, and return it) with the record of
+    the rules it was built by (``analysis_rules.analysis_rules`` with
+    ``selects=False``, under ``attrs["rules"]``); :func:`table_staleness` reads
+    it.
+
+    Raises
+    ------
+    ValueError
+        If the record names no analysis-only intervals run and the table
+        carries labels (they came from some run, which the record must name).
+    """
+    if rules.get("intervals_run") is None and (
+        analysis_exclusions.LABEL_COLUMN in frame.columns
+    ):
+        raise ValueError(
+            f"the table carries {analysis_exclusions.LABEL_COLUMN!r} labels; name "
+            "the analysis-only intervals run that made them"
+        )
+    frame.attrs[analysis_rules.RULES] = dict(rules)
+    return frame
 
 
 def table_staleness(table: Path) -> list[str]:
-    """Why a canonical table's stamps are not the code's settings, read from its
-    footer alone (``tables.io.read_attrs``): in this order, it was built with
-    another visit end than the setting
-    (``session_cache.table_visit_end_staleness``; a table without the stamp was
-    built with the visit ending at the final beam break), and it was labeled by
-    another analysis-only intervals run than the pinned one
-    (``analysis_exclusions.table_exclusions_run_staleness``, given whether it
-    carries labels). Empty when it is current."""
-    parquet = resolved_table_path(table)
-    attrs = read_attrs(parquet)
-    has_labels = analysis_exclusions.LABEL_COLUMN in pq.read_schema(parquet).names
-    notes = (
-        session_cache.table_visit_end_staleness(attrs, rel(table)),
-        analysis_exclusions.table_exclusions_run_staleness(
-            attrs, has_labels, rel(table)
-        ),
+    """Why a canonical table's record of the rules is not the code's, read
+    from its footer alone (``tables.io.read_attrs``;
+    ``analysis_rules.rules_staleness`` without a selection): empty when it is
+    current, else one note."""
+    attrs = read_attrs(resolved_table_path(table))
+    note = analysis_rules.rules_staleness(
+        attrs.get(analysis_rules.RULES),
+        rel(table),
+        selects=False,
+        advice="rebuild the tables before citing",
     )
-    return [note for note in notes if note is not None]
+    return [] if note is None else [note]
 
 
 def output_staleness(
@@ -284,9 +288,8 @@ def output_staleness(
     figures' are this function.
 
     In this order: the current event table (``event_table``, when given) was
-    built with the other visit end than the setting, or labeled by another
-    analysis-only intervals run than the pinned one (:func:`table_staleness`),
-    so every output made from it is too; the pinned analysis-only intervals
+    built under other rules than the code's (:func:`table_staleness`), so
+    every output made from it is too; the pinned analysis-only intervals
     run was made with other settings than the code's
     (``analysis_rules.intervals_run_staleness``);
     it was not made from the current event table
@@ -305,7 +308,8 @@ def output_staleness(
     event_table_sha256 : str, optional
         The current canonical event table's SHA-256.
     event_table : Path, optional
-        The current canonical event table, whose visit-end stamp is checked.
+        The current canonical event table, whose record of the rules is
+        checked.
     subset : bool, optional
         Check that it was made over the analyses' subset (the default).
     epoch_ids : iterable of str, optional
