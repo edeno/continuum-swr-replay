@@ -44,7 +44,7 @@ PLAN = {
     "kinds": ["swr", "no_swr", "kind"],
     "models": ["B7", "joint"],
     "settings": {"weak_prior_sd": 2.0},
-    "fit_bys": ["animal", "day"],
+    "fit_bys": ["animal"],
     "response": "real",
     "inputs": {"event_table": {"sha256": "abc", "hashed_at": "t"}},
     "n_draws": 200,
@@ -70,7 +70,7 @@ def _summary_row(estimate: float, **extra) -> dict:
 def _value_tables() -> dict[str, pd.DataFrame]:
     rows: dict[str, list[dict]] = {}
     for c in rate.COEFFICIENTS:
-        for fit_by in ("animal", "day"):
+        for fit_by in ("animal",):
             name = f"values__over_animals__{fit_by}__{c.model}"
             for scale, filler in SCALE_FILLER.items():
                 for tested in rate.TESTED.values():
@@ -235,14 +235,14 @@ def tables() -> dict[str, pd.DataFrame]:
         tested="SWR",
     )
     _set(
-        found["values__over_animals__day__joint"],
+        found["values__over_animals__animal__joint"],
         {"estimate": 0.41},
         estimand_id="rew_at_event_times",
         scale="per_raw_unit",
         tested="SWR minus No SWR",
     )
     _set(
-        found["values__over_animals__day__Q-value"],
+        found["values__over_animals__animal__Q-value"],
         {"estimate": -0.12, "low": -0.3, "high": 0.05},
         estimand_id="reward_belief_mean_chosen_arm_preoutcome",
         scale="per_visit_sd",
@@ -342,11 +342,14 @@ def test_each_value_is_read_from_its_table_row_and_scale(tmp_path):
     assert got["rate_reward_at_events_joint_animal_swr_animals_same_sign"] == 1
     assert got["rate_reward_at_events_joint_animal_swr_animals"] == 2
     assert got["rate_reward_at_events_base_animal_swr"] == 0.21
-    assert got["rate_reward_at_events_joint_day_difference"] == 0.41
+    assert got["rate_reward_at_events_joint_animal_difference"] == 0.41
     assert got["rate_reward_at_events_joint_animal_no_swr"] == 0.5
-    # the value-only slope per SD of value over the visits, of the day fits
-    assert got["rate_value_only_day_difference"] == -0.12
-    assert got["rate_value_only_day_difference_low"] == -0.3
+    # the value-only slope per SD of value over the visits
+    assert got["rate_value_only_animal_difference"] == -0.12
+    assert got["rate_value_only_animal_difference_low"] == -0.3
+    # the series are fitted by animal (the lead's decision of 2026-12-11): no
+    # value of the day fits is read
+    assert not [k for k in got if "_day_" in k]
     # the uncertainty slope of joint:unc (it left the joint model, 2026-12-03)
     assert got["rate_uncertainty_animal_swr"] == SCALE_FILLER["per_visit_sd"]
     assert got["rate_uncertainty_animal_no_swr"] == 0.07

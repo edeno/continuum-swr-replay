@@ -20,7 +20,7 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
 - :func:`coefficient_values`: the reward on this visit at the events' times,
   the value, the uncertainty (of ``joint:unc``, the joint model with the
   uncertainty slope, which left the joint model on 2026-12-03) and the wells,
-  over the animals of the animal fits and of the day fits;
+  over the animals of the animal fits;
 - :func:`curve_values`: each curve the figures draw, over the animals of the
   animal fits, at the reading points :data:`CURVES` declares (a curve on a
   visit clock only inside the clock's drawn range,
@@ -116,7 +116,6 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import (
-    BY_DAY,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
     JOINT,
@@ -162,8 +161,10 @@ LINE_TEXT = {
     ),
 }
 
-#: The units of the fit whose summaries over the animals are read, by key word.
-FIT_BYS = {"animal": BY_ANIMAL, "day": BY_DAY}
+#: The units of the fit whose summaries over the animals are read, by key word:
+#: the animal only (the series are fitted by animal, the lead's decision of
+#: 2026-12-11; a run's day fits, if any, are not read).
+FIT_BYS = {"animal": BY_ANIMAL}
 
 
 @dataclass(frozen=True)
@@ -317,7 +318,7 @@ COEFFICIENTS: tuple[Coefficient, ...] = (
     ),
 )
 """The coefficients read, each from the values over the animals of the animal
-fits and of the day fits (``values__over_animals__<unit>__<model>``)."""
+fits (``values__over_animals__animal__<model>``)."""
 
 
 @dataclass(frozen=True)
@@ -916,6 +917,7 @@ def cohort_values(run: RateRun) -> list[Value]:
     )
     fit = run.manifest["stages"]["fit"]
     units = run.tables["units"]
+    by_day = "day" in run.plan.get("fit_bys", [])
     kept = (units["status"] == "converged") & (units["no_fit"].fillna("") == "")
     values += [
         make(
@@ -924,7 +926,7 @@ def cohort_values(run: RateRun) -> list[Value]:
             "count",
             "count",
             "fit pieces the run planned (an animal, kind and model each: the "
-            "animal fit and its day fits)",
+            + ("animal fit and its day fits)" if by_day else "animal fit)"),
         ),
         make(
             "rate_fit_pieces_done",
@@ -939,7 +941,7 @@ def cohort_values(run: RateRun) -> list[Value]:
             "count",
             "count",
             "unit fits in the run's units table (each animal, kind and model, at "
-            "the animal and at each recording day)",
+            + ("the animal and at each recording day)" if by_day else "the animal)"),
         ),
         make(
             "rate_unit_fits_converged",
@@ -981,7 +983,7 @@ def cohort_values(run: RateRun) -> list[Value]:
 
 def coefficient_values(run: RateRun) -> list[Value]:
     """Each coefficient of :data:`COEFFICIENTS` over the animals, of the animal
-    fits and of the day fits, for SWR, No SWR and SWR less No SWR. A
+    fits, for SWR, No SWR and SWR less No SWR. A
     coefficient of a variant of the joint model whose values the run does
     not hold is counted and named in ``rate_coefficients_not_stored``."""
     make = value_factory(coefficient_values, run.source, TAGS["rate_reward"])
