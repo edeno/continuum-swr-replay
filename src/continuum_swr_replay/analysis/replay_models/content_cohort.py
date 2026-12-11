@@ -651,7 +651,7 @@ def content_rows(
         The sessions' visit covariates
         (``visit_cohort.session_visit_covariates``, concatenated): one row per
         visit with a bin outside excluded time, also a visit an analysis
-        exclusion covers (its events are joined here and leave afterwards,
+        exclusion covers (its events are joined here and leave afterward,
         :func:`leave_out_not_at_risk`).
     reference_log_duration : float
         ``L0`` (:func:`reference_log_duration`), of the whole cohort's table
