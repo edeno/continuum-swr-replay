@@ -157,9 +157,6 @@ def intervals_run_settings() -> dict[str, Any]:
                 "led_speed_smoothing_s": tracking.LED_SPEED_SMOOTHING_S,
                 "tracking_margin_s": analysis_exclusions.TRACKING_MARGIN_S,
             },
-            "visits": "the session cache's port experiences and poke bouts, "
-            f"{session_cache.VISIT_END_TEXT[session_cache.check_visit_end()]}",
-            "visit_end": session_cache.check_visit_end(),
             "artifact_run": pinned_runs.ARTIFACT_INTERVALS_RUN,
         }
     )
@@ -433,36 +430,27 @@ def selection_disagreement(rules: Any, settings: Mapping[str, Any]) -> list[str]
 def intervals_run_staleness() -> str | None:
     """Why the pinned run of analysis-only intervals is stale, or None.
 
-    The run records its settings (:func:`intervals_run_settings`, in its
-    manifest's ``settings``): the visit end and every rule constant. A run
-    whose record differs from the code's values now, or that records none, was
-    made by other rules; every output made from its intervals (the tables'
-    labels, the per-sample selections) is stale with it. None while no run is
-    pinned. A stale run is reported, not refused, as a finished series run
-    whose rules are not the code's (the readers mark its values pending).
+    The run records its rules (:func:`intervals_run_rules`, its manifest's
+    ``rules``). A run whose record differs from the code's rules now, or that
+    records none, was made by other rules; every output made from its
+    intervals (the tables' labels, the per-sample selections) is stale with
+    it. None while no run is pinned. A stale run is reported, not refused, as
+    a finished series run whose rules are not the code's (the readers mark
+    its values pending).
     """
     run_dir = analysis_exclusions.analysis_only_run_dir()
     if run_dir is None:
         return None
     what = f"the analysis-only intervals run {run_dir.name}"
+    advice = "rerun it and rebuild the tables before citing"
     try:
         manifest = runs_io.read_manifest(run_dir, names_folder=True)
     except ValueError as error:
-        return f"{what} cannot be read ({error})"
-    recorded = manifest.get("settings")
-    if not isinstance(recorded, Mapping):
-        return f"{what} records no settings; rerun it and rebuild the tables"
-    current = _leaves(intervals_run_settings())
-    stored = _leaves(recorded)
-    differ = [
-        f"{key}: {stored.get(key, 'not recorded')!r}, now {current.get(key, 'none')!r}"
-        for key in sorted(set(current) | set(stored))
-        if stored.get(key, _MISSING) != current.get(key, _MISSING)
-    ]
-    if not differ:
-        return None
-    return (
-        f"{what} was made with other settings than the code's ("
-        + "; ".join(differ)
-        + "); rerun it and rebuild the tables before citing"
+        return f"{what} cannot be read ({error}); {advice}"
+    return rules_staleness(
+        manifest.get(RULES),
+        what,
+        against=intervals_run_rules(run_dir.name),
+        against_what="the code's",
+        advice=advice,
     )

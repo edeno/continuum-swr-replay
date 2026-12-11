@@ -34,7 +34,7 @@ from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
     write_intervals,
 )
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
-    intervals_run_settings,
+    intervals_run_rules,
 )
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     cores_path,
@@ -218,7 +218,7 @@ def write_analysis_only_run(
     *,
     span: tuple[float, float] = (0.0, 1e6),
     run_id: str = ANALYSIS_ONLY_RUN_ID,
-    settings: Mapping | None = None,
+    rules: Mapping | None = None,
 ) -> Path:
     """Write a run of analysis-only intervals, one table per epoch; return its
     folder.
@@ -234,16 +234,16 @@ def write_analysis_only_run(
     span : tuple of float
         Every epoch's analyzed span, recorded.
     run_id : str
-    settings : mapping, optional
-        The run's recorded settings; default the code's now
-        (``analysis_exclusions.intervals_run_settings``), so the run is current.
+    rules : mapping, optional
+        The run's record of its rules; default the code's now
+        (``analysis_rules.intervals_run_rules``), so the run is current.
     """
     directory = under_root(root, analysis_only_intervals_root) / run_id
     directory.mkdir(parents=True, exist_ok=True)
     header = {
         "produced_by": "tests",
         "run_id": run_id,
-        "settings": intervals_run_settings() if settings is None else dict(settings),
+        "rules": intervals_run_rules(run_id) if rules is None else dict(rules),
         "inputs": {},
         "provenance": {},
     }

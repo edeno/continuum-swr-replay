@@ -264,37 +264,39 @@ def test_a_run_that_cannot_serve_an_epoch_is_refused(tmp_path):
         read_epoch_intervals(moved, EPOCH)
 
 
-# ---------------------------------------------------------------- the run's settings
+# ---------------------------------------------------------------- the run's rules
 
 
-def test_a_run_made_with_other_settings_reads_stale_and_is_still_read(
+def test_a_run_made_with_other_rules_reads_stale_and_is_still_read(
     tmp_path, monkeypatch
 ):
-    """A run records its visit end and every rule constant; a pinned run whose
-    record is not the code's now is stale in every output's staleness
-    (subset_staleness, output_staleness), and its intervals are still read, as
-    a finished series run whose visit rules differ reads stale, not refused."""
+    """A run records its rules (its visit end and every rule constant); a
+    pinned run whose record is not the code's now is stale in every output's
+    staleness (subset_staleness, output_staleness), and its intervals are
+    still read, as a finished series run whose rules differ reads stale, not
+    refused."""
     from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition import cohort_selection as cs
 
     assert analysis_rules.intervals_run_staleness() is None  # no run pinned
-    current = analysis_rules.intervals_run_settings()
-    other = json.loads(json.dumps(current))
+    other = analysis_rules.intervals_run_rules(ANALYSIS_ONLY_RUN_ID)
     other["visit_end"] = session_cache.VISIT_END_FINAL_BEAM_BREAK
-    other["visit_rules"]["excursion_distance_cm"] = 999.0
-    del other["noise_rules"]["n2_core"]
+    other["intervals_rules"]["visit_rules"]["excursion_distance_cm"] = 999.0
+    del other["intervals_rules"]["noise_rules"]["n2_core"]
     directory = write_analysis_only_run(
-        tmp_path, {EPOCH: [(10.0, 12.0, "time_away")]}, settings=other
+        tmp_path, {EPOCH: [(10.0, 12.0, "time_away")]}, rules=other
     )
     use_analysis_only_run(monkeypatch, directory)
 
     note = analysis_rules.intervals_run_staleness()
     assert note == (
-        f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} was made with "
-        "other settings than the code's (noise_rules.n2_core: 'not recorded', "
-        "now 15.0; visit_end: 'final_beam_break', now 'last_nose_poke'; "
-        "visit_rules.excursion_distance_cm: 999.0, now 50.0); rerun it and "
-        "rebuild the tables before citing"
+        f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} was made under "
+        "other rules than the code's: intervals_rules.noise_rules.n2_core: not "
+        "recorded, now 15.0 (noise_rules.N2_CORE); "
+        "intervals_rules.visit_rules.excursion_distance_cm: 999.0, now 50.0 "
+        "(visit_rules.EXCURSION_DISTANCE_CM); visit_end: 'final_beam_break', now "
+        "'last_nose_poke' (session_cache.VISIT_END); rerun it and rebuild the "
+        "tables before citing"
     )
     assert len(ax.epoch_exclusions(EPOCH)) == 1  # read, not refused
     manifest = {"subset": cs.analyzed_subset()}
@@ -317,13 +319,13 @@ def test_a_run_made_with_other_settings_reads_stale_and_is_still_read(
     )
 
 
-def test_a_run_that_records_no_settings_reads_stale(tmp_path, monkeypatch):
+def test_a_run_that_records_no_rules_reads_stale(tmp_path, monkeypatch):
     directory = write_analysis_only_run(tmp_path, {EPOCH: []})
     manifest = json.loads((directory / "manifest.json").read_text())
-    del manifest["settings"]
+    del manifest["rules"]
     (directory / "manifest.json").write_text(json.dumps(manifest))
     use_analysis_only_run(monkeypatch, directory)
     assert analysis_rules.intervals_run_staleness() == (
-        f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} records no "
-        "settings; rerun it and rebuild the tables"
+        f"the analysis-only intervals run {ANALYSIS_ONLY_RUN_ID} was made before "
+        "the rules were recorded; rerun it and rebuild the tables before citing"
     )

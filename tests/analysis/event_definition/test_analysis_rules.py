@@ -169,3 +169,36 @@ def test_the_visit_end_rules_are_the_cache_entries(tmp_path):
     assert "different visit-end rules" in mixed["visit_end_rules"]
     with pytest.raises(FileNotFoundError):
         record_now(visits_of=["missing_HPC"], cache_dir=tmp_path)
+
+
+def test_the_pinned_runs_rules_are_copied_and_its_own_record_is_checked(
+    tmp_path, monkeypatch
+):
+    """The record copies the pinned intervals run's rules from its manifest
+    (a run id can be reused: the run is kept by id and by value), and the
+    comparison adds the run's own check against the code."""
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    run = write_analysis_only_run(tmp_path, {}, run_id="run_X")
+    use_analysis_only_run(monkeypatch, run)
+    stored = record_now()
+    assert stored["intervals_run"] == "run_X"
+    assert stored["intervals_rules"] == analysis_rules.intervals_run_settings()
+    assert rules_staleness(stored, "the output") is None
+
+    # the same run id made again with another excursion distance
+    other = analysis_rules.intervals_run_rules("run_X")
+    other["intervals_rules"]["visit_rules"]["excursion_distance_cm"] = 999.0
+    write_analysis_only_run(tmp_path, {}, run_id="run_X", rules=other)
+    note = rules_staleness(stored, "the output")
+    assert note.startswith(
+        "the output was made under other rules than the paper's: "
+        "intervals_rules.visit_rules.excursion_distance_cm: 50.0, now 999.0 "
+        "(visit_rules.EXCURSION_DISTANCE_CM); the analysis-only intervals run "
+        "run_X was made under other rules than the code's: "
+        "intervals_rules.visit_rules.excursion_distance_cm: 999.0, now 50.0"
+    )
+    assert note.endswith("; rerun it before citing")
