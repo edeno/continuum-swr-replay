@@ -84,6 +84,9 @@ __all__ = [
     "clock_grid",
     "CLOCK_GRID_POINTS",
     "DRAWN_CLOCK_ENDS_S",
+    "DRAWN_CLOCK_NAMES",
+    "drawn_clock_end_s",
+    "in_drawn_range",
     "FIRST_SECOND",
     "COEFFICIENT_LEFT_OUT",
     "coefficient_left_out",
@@ -969,8 +972,51 @@ OBSERVED_CELLS: dict[str, tuple[float, float]] = {
 #: (:data:`OBSERVED_CELLS`). The figures' axes
 #: (``visualization.series_figure_standards.VISIT_AXES``) and the reported values
 #: read over the cells drawn (the highest observed rate, the merged first
-#: cells of the content shares) use it.
+#: cells of the content shares) use it, and the model's clock curves are read
+#: and banded only inside it (:func:`in_drawn_range`).
 DRAWN_CLOCK_ENDS_S: dict[str, float] = {"arrival": 8.0, "leaving": 3.0}
+
+#: The name of each visit clock's drawn range (:data:`DRAWN_CLOCK_ENDS_S`)
+#: by the clock's column.
+DRAWN_CLOCK_NAMES: dict[str, str] = {ARRIVAL: "arrival", LEAVING: "leaving"}
+
+
+def drawn_clock_end_s(clock: str) -> float:
+    """The end (s) of a visit clock's drawn range (:data:`DRAWN_CLOCK_ENDS_S`),
+    the clock given by its column (:data:`ARRIVAL`, :data:`LEAVING`) or its
+    name (``"arrival"``, ``"leaving"``).
+
+    Raises
+    ------
+    ValueError
+        For anything else.
+    """
+    name = DRAWN_CLOCK_NAMES.get(clock, clock)
+    if name not in DRAWN_CLOCK_ENDS_S:
+        raise ValueError(
+            f"{clock!r} is not a visit clock: one of {sorted(DRAWN_CLOCK_NAMES)} "
+            f"or {sorted(DRAWN_CLOCK_ENDS_S)}"
+        )
+    return DRAWN_CLOCK_ENDS_S[name]
+
+
+def in_drawn_range(points: Sequence[float] | np.ndarray, end_s: float) -> np.ndarray:
+    """Whether each point (s) of a visit clock's grid lies inside the range
+    the figures draw, from 0 to ``end_s`` (:func:`drawn_clock_end_s`), both
+    included; shape ``(n_points,)``.
+
+    The one rule by which both series read and band their clock curves (the
+    lead, 2026-12-10): a reading, a simultaneous band's critical value, a
+    peak or any other statistic across a clock curve's grid takes only these
+    points. Past the drawn range many recording days have no visit (a
+    diagnostic of 2026-12-10 on the session cache: every one of the 42 days
+    has visits that reach 8 s after arrival, 33 have one at 15 s, 24 at 20 s,
+    21 at 30 s and 10 at 60 s), so a value there averages days whose curve is
+    the model's extension, not data.
+    """
+    x = np.asarray(points, dtype=float)
+    return (x >= 0.0) & (x <= float(end_s) + 1e-9)
+
 
 #: The first second after arrival (s), as the cells it is made of: few events
 #: start there. The rate summary reads the plain rate over it and the content

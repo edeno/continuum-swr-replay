@@ -223,7 +223,11 @@ A figure takes both from `series_run_reader.series_run`.
   from `ROW_WIDTH_IN`).
 - The visit clocks: every cell on a clock is labeled "Since arrival (s)" (0 to
   8 s) or "Until leaving (s)" (3 s to 0), on two lines. Owner: `CLOCK_LABELS`
-  (and `VISIT_AXES`).
+  (and `VISIT_AXES`). The model's clock curves are read and banded only inside
+  these ranges (`series_form.in_drawn_range`; the lead, 2026-12-10), and each
+  point of a clock curve over the animals carries the recording days and the
+  animals with data at or past it (`n_days_reaching`, `n_animals_reaching`;
+  [rate_series.md](rate_series.md)); no figure draws them yet.
 - The bands of a model's curve: a light fill (`BAND_ALPHA`) and dotted edges
   (`BAND_EDGE_LW`, `BAND_EDGE_STYLE`), so that two overlaid bands stay apart.
   Owner: `draw_band`.

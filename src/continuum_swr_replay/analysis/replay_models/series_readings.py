@@ -74,7 +74,9 @@ from .series_form import (
     VisitRateSettings,
     coefficient_left_out,
     curve_terms,
+    drawn_clock_end_s,
     fit_not_kept,
+    in_drawn_range,
     no_value,
     no_value_reason,
     term_left_out,
@@ -87,6 +89,8 @@ __all__ = [
     "COUNT_COLUMNS",
     "CURVE_IDENTITY_COLUMNS",
     "CURVE_LABEL_COLUMNS",
+    "DRAWN_END",
+    "REACH_COLUMNS",
     "NO_EVENT_OF_THE_KIND",
     "NO_ROW_OF_A_KIND",
     "NO_VALUE_COUNT_COLUMNS",
@@ -119,6 +123,7 @@ __all__ = [
     "summarize_estimands",
     "summaries",
     "unit_curve_rows",
+    "with_days_reaching",
     "units_table",
     "value_curve_rows",
 ]
@@ -149,10 +154,17 @@ UNIT_KEY_COLUMNS: tuple[str, ...] = (*SESSION_COLUMNS, "fit_by")
 #: the curve's design term.
 CURVE_IDENTITY_COLUMNS: tuple[str, ...] = ("kind", "model", "settings", "term")
 
+#: The column of a curve on a visit clock that holds the end (s) of the
+#: clock's drawn range (``series_form.drawn_clock_end_s``), inside which the
+#: curve is read and banded (``series_form.in_drawn_range``); a table of
+#: curves on another axis has no such column.
+DRAWN_END = "drawn_end_s"
+
 #: The columns that describe a curve where a table has them (the clock
 #: column or the visit index of the axis; the past event's kind of a history
-#: curve). Each is a function of the curve's term: one value per curve.
-CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind")
+#: curve; the end of a clock curve's drawn range). Each is a function of the
+#: curve's term: one value per curve.
+CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END)
 
 #: The point column of each curve table: a curve table has exactly one.
 POINT_COLUMNS: tuple[str, ...] = (
@@ -784,6 +796,7 @@ def unit_curve_rows(
     key: str,
     *,
     active_copies: bool = False,
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """One row per unit and grid point of the curve ``C @ beta`` (``C`` from
     the unit's design, ``C_of(design)``) with its simultaneous band (``low``,
@@ -808,9 +821,26 @@ def unit_curve_rows(
     level's value is read; by default every copy is read (a copy left out
     makes the curve NaN).
 
+    Given ``clock`` (a visit clock's column, ``series_form.ARRIVAL`` or
+    ``LEAVING``), ``grid`` is in seconds on that clock and the simultaneous
+    band is simultaneous over the points of the clock's drawn range only
+    (``series_form.in_drawn_range``): its critical value is
+    ``bands.simultaneous_band``'s over those points, and the band at every
+    point is the estimate plus or minus that critical value times ``se``
+    (past the drawn range it is not simultaneous, and nothing reads or draws
+    it there). The table then has :data:`DRAWN_END`, the range's end.
+
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
     (no such correction is implemented)."""
+    drawn_end = None if clock is None else drawn_clock_end_s(clock)
+    inside = (
+        np.ones(grid.size, dtype=bool)
+        if drawn_end is None
+        else in_drawn_range(grid, drawn_end)
+    )
+    if not inside.any():
+        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
     rows = []
     for record in fit_records(fit):
         design = fit.design_of(record)
@@ -827,10 +857,20 @@ def unit_curve_rows(
             )
             used = np.any(C_fit != 0.0, axis=0)
             if np.isfinite(beta[used]).all():
-                band = simultaneous_band(
-                    C_fit, beta, np.asarray(record.vcov), seed=seed
+                vcov = np.asarray(record.vcov)
+                band = simultaneous_band(C_fit, beta, vcov, seed=seed)
+                critical = band.critical
+                if not inside.all():
+                    critical = simultaneous_band(
+                        C_fit[inside], beta, vcov, seed=seed
+                    ).critical
+                values = (
+                    band.estimate,
+                    band.se,
+                    band.estimate - critical * band.se,
+                    band.estimate + critical * band.se,
+                    critical,
                 )
-                values = (band.estimate, band.se, band.low, band.high, band.critical)
                 why = ""
             else:
                 lost = np.flatnonzero(used & ~np.isfinite(beta))
@@ -858,6 +898,7 @@ def unit_curve_rows(
                     "critical": critical,
                     "why_no_value": why
                     or ("" if np.isfinite(estimate[j]) else no_value(VALUE_NOT_FINITE)),
+                    **({} if drawn_end is None else {DRAWN_END: drawn_end}),
                 }
             )
     table = pd.DataFrame(rows)
@@ -930,16 +971,21 @@ def _simultaneous(
     sd: np.ndarray,
     n_draws: int,
     seed: int,
+    inside: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, float]:
     """The simultaneous band over the animals on the same SD as the
     pointwise interval at each point (``unit_summary``'s ``sd``), so that it
     contains the pointwise interval at every point.
 
     The half width is ``c * sqrt(A / (A - 1)) * sd``, ``c`` the larger of
-    ``bands.across_session_band``'s critical value (on the points where the
-    units differ) and ``t(0.975, A - 1)``, the pointwise interval's. A point
-    where every unit has the same value has ``sd`` 0 and a band of zero
-    width; with fewer than two animals the band is NaN.
+    ``bands.across_session_band``'s critical value (on the points ``inside``
+    where the units differ) and ``t(0.975, A - 1)``, the pointwise
+    interval's. ``inside`` is every point but on a visit clock, where it is
+    the clock's drawn range (``series_form.in_drawn_range``): the band is
+    simultaneous over that range, and past it (where nothing reads or draws
+    it) it has the same ``c``. A point where every unit has the same value
+    has ``sd`` 0 and a band of zero width; with fewer than two animals the
+    band is NaN.
 
     Parameters
     ----------
@@ -951,6 +997,8 @@ def _simultaneous(
     estimate, sd : np.ndarray, shape (n_points,)
         ``unit_summary``'s at each point.
     n_draws, seed : int
+    inside : np.ndarray of bool, shape (n_points,)
+        The points the critical value is taken over.
 
     Returns
     -------
@@ -963,10 +1011,10 @@ def _simultaneous(
         return nan, nan.copy(), float("nan")
     critical = float(student_t.ppf(0.5 + BAND_LEVEL / 2, n_animals - 1))
     varying = np.isfinite(sd) & (sd > 0)
-    if varying.any():
+    if (varying & inside).any():
         day = keys["animal"] if fit_by == "animal" else keys["session_date"]
         found = across_session_band(
-            values[:, varying],
+            values[:, varying & inside],
             keys["animal"].to_numpy(),
             day.astype(str).to_numpy(),
             n_draws=n_draws,
@@ -992,8 +1040,10 @@ def curve_over_animals(
     simultaneous band has the same SD at each point and a critical value for
     the whole curve, the larger of ``bands.across_session_band``'s and the
     pointwise t quantile, so it contains the pointwise band at every point
-    (:func:`_simultaneous`). A point where every unit has the same value has
-    bands of zero width. A unit enters when its curve has a value at every
+    (:func:`_simultaneous`); for a curve on a visit clock (a table with
+    :data:`DRAWN_END`) the critical value is taken over the points of the
+    clock's drawn range only (``series_form.in_drawn_range``). A point where
+    every unit has the same value has bands of zero width. A unit enters when its curve has a value at every
     point, at every point alike; the others are counted, in all and for each
     reason (the reason of the unit's first point without a value, its
     ``why_no_value``). No unit is left out for few data. With fewer than two
@@ -1003,6 +1053,16 @@ def curve_over_animals(
     minus No SWR, taken unit by unit and summarized as a kind's curve, as
     :func:`summarize_estimands` takes a scalar's difference; a unit one kind
     lacks counted as :data:`NO_ROW_OF_A_KIND`; no count column summed).
+
+    A curve on a visit clock (a table with :data:`DRAWN_END` and count
+    columns) also has, at each point, the units of the fit with data there
+    (:data:`REACH_COLUMNS`): a unit has data at a point when one of its count
+    columns is positive in the point's cell or a later one (it has a row at
+    or past the cell's start); ``n_animals_reaching`` counts their animals and
+    ``n_days_reaching`` their recording days (NaN at the animal, whose counts
+    are summed over its days: :func:`summaries` takes it from the day fits of
+    the same curve). For the difference between the kinds a unit has data
+    where both kinds have.
 
     The table must hold the curve tables' columns (:data:`UNIT_KEY_COLUMNS`,
     :data:`CURVE_IDENTITY_COLUMNS`, one of :data:`POINT_COLUMNS`,
@@ -1033,8 +1093,9 @@ def curve_over_animals(
         ``units.unit_summary`` gives it), ``n_animals``, ``n_days``, ``n_units``,
         ``n_units_without_value`` and the same units for each reason
         (:data:`NO_VALUE_COUNT_COLUMNS`), ``n_animals_same_sign``,
-        ``fit_by``, ``n_draws``, ``seed``, and each count column of the
-        table summed over its units (all of them, with a value or not).
+        ``fit_by``, ``n_draws``, ``seed``, each count column of the table
+        summed over its units (all of them, with a value or not), and for a
+        clock curve :data:`REACH_COLUMNS`.
 
     Raises
     ------
@@ -1049,7 +1110,7 @@ def curve_over_animals(
     identity = [*CURVE_IDENTITY_COLUMNS, *labels]
     curves = curves.assign(_reason=reasons(curves))
     out = []
-    wides: dict[tuple, tuple[pd.DataFrame, pd.DataFrame]] = {}
+    wides: dict[tuple, tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]] = {}
     for name, group in curves.groupby(identity, sort=False, dropna=False):
         named = dict(zip(identity, name, strict=True))
         if group.duplicated([*UNIT_KEY_COLUMNS, point]).any():
@@ -1065,10 +1126,16 @@ def curve_over_animals(
         without = group[group["_reason"] != ""].sort_values(point)
         first = without.groupby(list(UNIT_KEY_COLUMNS))["_reason"].first()
         sums = group.groupby(point)[counted].sum(min_count=1) if counted else None
-        out += _curve_summary_rows(
-            named, point, wide, first, fit_by, n_draws, seed, sums
+        end = named.get(DRAWN_END)
+        reach = (
+            _reach(group, point, counted, wide)
+            if counted and end is not None and not pd.isna(end)
+            else None
         )
-        wides[tuple(name)] = (wide, first)
+        out += _curve_summary_rows(
+            named, point, wide, first, fit_by, n_draws, seed, sums, reach
+        )
+        wides[tuple(name)] = (wide, first, reach)
     out += _difference_curves(wides, identity, point, fit_by, n_draws, seed)
     return pd.DataFrame(out)
 
@@ -1082,12 +1149,20 @@ def _curve_summary_rows(
     n_draws: int,
     seed: int,
     sums: pd.DataFrame | None,
+    reach: pd.DataFrame | None = None,
 ) -> list[dict]:
     """The rows of :func:`curve_over_animals` of one curve: ``wide`` its units'
     estimates (one row per unit, one column per point), ``first_reason`` the
     reason of each unit's first point without a value, ``sums`` the count
-    columns summed by point (or None)."""
+    columns summed by point (or None), ``reach`` whether each unit has data
+    at or past each point (:func:`_reach`; or None)."""
     points = wide.columns.to_numpy()
+    end = named.get(DRAWN_END)
+    inside = (
+        np.ones(points.size, dtype=bool)
+        if end is None or pd.isna(end)
+        else in_drawn_range(points, float(end))
+    )
     values = wide.to_numpy(dtype=float)
     with_value = np.isfinite(values).all(axis=1)
     values[~with_value] = np.nan
@@ -1100,7 +1175,14 @@ def _curve_summary_rows(
     estimate = np.array([s["estimate"] for s in summaries], dtype=float)
     sd = np.array([s["sd"] for s in summaries], dtype=float)
     low, high, critical = _simultaneous(
-        values[with_value], keys[with_value], fit_by, estimate, sd, n_draws, seed
+        values[with_value],
+        keys[with_value],
+        fit_by,
+        estimate,
+        sd,
+        n_draws,
+        seed,
+        inside,
     )
     out = []
     for j, at in enumerate(points):
@@ -1126,13 +1208,50 @@ def _curve_summary_rows(
                 "n_draws": n_draws,
                 "seed": seed,
                 **({} if sums is None else sums.loc[at].to_dict()),
+                **({} if reach is None else _reach_counts(reach.iloc[:, j], fit_by)),
             }
         )
     return out
 
 
+#: The units of the fit with data at or past each point of a clock curve
+#: (:func:`curve_over_animals`): their animals and their recording days.
+REACH_COLUMNS: tuple[str, ...] = ("n_days_reaching", "n_animals_reaching")
+
+
+def _reach(
+    group: pd.DataFrame, point: str, counted: Sequence[str], wide: pd.DataFrame
+) -> pd.DataFrame:
+    """Whether each unit of ``wide`` (its rows and columns) has data at or
+    past each point: one of its count columns ``counted`` positive in the
+    point's cell or a later one (NaN counts, a unit not fitted, are none)."""
+    has = (
+        group.set_index([*UNIT_KEY_COLUMNS, point])[list(counted)]
+        .fillna(0.0)
+        .gt(0)
+        .any(axis=1)
+        .unstack(point)
+        .reindex(index=wide.index, columns=wide.columns)
+        .fillna(False)
+        .to_numpy(dtype=bool)
+    )
+    later = np.logical_or.accumulate(has[:, ::-1], axis=1)[:, ::-1]
+    return pd.DataFrame(later, index=wide.index, columns=wide.columns)
+
+
+def _reach_counts(reaching: pd.Series, fit_by: FitBy) -> dict[str, float]:
+    """The animals and the recording days of the units ``reaching`` (one bool
+    per unit, indexed by the unit's key); the days NaN at the animal."""
+    units = reaching.index.to_frame(index=False)[reaching.to_numpy(dtype=bool)]
+    days = units[["animal", "session_date"]].drop_duplicates()
+    return {
+        "n_days_reaching": float("nan") if fit_by == "animal" else float(len(days)),
+        "n_animals_reaching": float(units["animal"].nunique()),
+    }
+
+
 def _difference_curves(
-    wides: Mapping[tuple, tuple[pd.DataFrame, pd.DataFrame]],
+    wides: Mapping[tuple, tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame | None]],
     identity: Sequence[str],
     point: str,
     fit_by: FitBy,
@@ -1146,16 +1265,17 @@ def _difference_curves(
     summarized as a kind's curve is (:func:`_curve_summary_rows`). A unit
     that one kind lacks is counted (:data:`NO_ROW_OF_A_KIND`); a unit
     without a value of a kind takes that kind's reason (SWR's first). No
-    count column is summed for the difference."""
+    count column is summed for the difference; a unit has data at a point
+    where both kinds have (:func:`_reach`)."""
     at = identity.index("kind")
     out = []
-    for name, (swr, swr_reason) in wides.items():
+    for name, (swr, swr_reason, swr_reach) in wides.items():
         if name[at] != KINDS[0]:
             continue
         other = (*name[:at], KINDS[1], *name[at + 1 :])
         if other not in wides:
             continue
-        no_swr, no_swr_reason = wides[other]
+        no_swr, no_swr_reason, no_swr_reach = wides[other]
         if not np.array_equal(swr.columns.to_numpy(), no_swr.columns.to_numpy()):
             continue
         units = swr.index.union(no_swr.index)
@@ -1167,8 +1287,21 @@ def _difference_curves(
             given = of_kind.reindex(units).fillna("")
             reason = reason.where(lacks | (given == ""), given)
         named = dict(zip(identity, name, strict=True)) | {"kind": DIFFERENCE}
+        both = None
+        if swr_reach is not None and no_swr_reach is not None:
+            both = swr_reach.reindex(units, fill_value=False) & no_swr_reach.reindex(
+                units, fill_value=False
+            )
         out += _curve_summary_rows(
-            named, point, a - b, reason[reason != ""], fit_by, n_draws, seed, None
+            named,
+            point,
+            a - b,
+            reason[reason != ""],
+            fit_by,
+            n_draws,
+            seed,
+            None,
+            both,
         )
     return out
 
@@ -1518,4 +1651,47 @@ def summaries(
                     f"{name}__spread_over_days",
                     lambda p=part: spread_over_days(p),
                 )
+    for name in curve_tables:
+        animal, day = (f"{name}__over_animals__{u}" for u in ("animal", "day"))
+        if animal in out and day in out and REACH_COLUMNS[0] in out[animal]:
+            attempt(
+                animal,
+                lambda a=out[animal], d=out[day]: with_days_reaching(a, d),
+            )
     return out, errors
+
+
+def with_days_reaching(animal: pd.DataFrame, day: pd.DataFrame) -> pd.DataFrame:
+    """The animal fits' clock curves over the animals (``animal``) with the
+    recording days that have data at or past each point (``n_days_reaching``)
+    read from the day fits' summary of the same curves (``day``,
+    :func:`curve_over_animals`): an animal fit's counts are summed over its
+    days, a day fit's are the day's, and both are of the same cohort rows.
+    The curves are matched on their kind, model, term, labels and point (the
+    settings ids differ by the unit of the fit); a curve the day fits lack
+    keeps NaN.
+
+    Raises
+    ------
+    ValueError
+        If the day fits have more than one row at a curve's point (two
+        settings of one curve).
+    """
+    point = point_column(animal)
+    keys = [
+        *(c for c in (*CURVE_IDENTITY_COLUMNS, *CURVE_LABEL_COLUMNS) if c in animal),
+        point,
+    ]
+    keys.remove("settings")
+    if REACH_COLUMNS[0] not in day:
+        return animal
+    days = day.loc[day[REACH_COLUMNS[0]].notna(), [*keys, REACH_COLUMNS[0]]]
+    if days.duplicated(keys).any():
+        raise ValueError(
+            "the day fits have more than one row at a point of one curve: "
+            "two settings of one curve"
+        )
+    out = animal.drop(columns=REACH_COLUMNS[0]).merge(
+        days, on=keys, how="left", validate="many_to_one"
+    )
+    return out[list(animal.columns)]
