@@ -54,6 +54,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from continuum_swr_replay.analysis.replay_models.declared_tests import (
+    DIFFERENCE,
+    KINDS,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     count_effect_table,
 )
@@ -453,18 +457,18 @@ def no_value(joined: pd.DataFrame) -> pd.DataFrame:
 def _summary_truth(joined: pd.DataFrame) -> pd.DataFrame:
     """The truth over the animals of each model, kind, term and point: the
     mean over the animals of each animal's mean truth over its units with a
-    value (the units the summaries use); for the values, also the difference
-    SWR minus No SWR, over the units where both kinds have a value (as
-    ``summaries.summarize_estimands`` takes it)."""
+    value (the units the summaries use); also the difference SWR minus No SWR,
+    over the units where both kinds have a value (as the summaries take it,
+    of the values and of the curves)."""
     keys = ["model", "fit_by", "kind", "reading", "name", "past_kind"]
     j = joined[joined["why_no_value"] == ""].assign(key=_point(joined))
     per_animal = j.groupby([*keys, "key", "animal"], dropna=False)["truth"].mean()
     out = per_animal.groupby([*keys, "key"], dropna=False).mean().reset_index()
     unit = ["model", "fit_by", "reading", "name", "past_kind", "key", *UNIT[:3]]
-    values = j[(j["reading"] == "values") & j["kind"].isin(["SWR", "No SWR"])]
-    wide = values.pivot_table(index=unit, columns="kind", values="truth")
-    if {"SWR", "No SWR"} <= set(wide.columns):
-        both = wide.dropna(subset=["SWR", "No SWR"])
+    of_kind = j[j["kind"].isin(KINDS)]
+    wide = of_kind.pivot_table(index=unit, columns="kind", values="truth")
+    if set(KINDS) <= set(wide.columns):
+        both = wide.dropna(subset=list(KINDS))
         diff = (both["SWR"] - both["No SWR"]).rename("truth").reset_index()
         diff = (
             diff.groupby([*unit[:-2]], dropna=False)["truth"]
@@ -475,10 +479,6 @@ def _summary_truth(joined: pd.DataFrame) -> pd.DataFrame:
         )
         out = pd.concat([out, diff.assign(kind=DIFFERENCE)], ignore_index=True)
     return out
-
-
-#: The kind of the difference of the kinds' values over the animals.
-DIFFERENCE = "SWR minus No SWR"
 
 
 def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
