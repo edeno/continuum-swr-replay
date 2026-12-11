@@ -29,6 +29,7 @@ from typing import Any
 import numpy as np
 import xarray as xr
 
+from continuum_swr_replay.paths import HDF5_WITHOUT_LOCKING
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.tables.io import write_atomically
 
@@ -338,5 +339,7 @@ def read_netcdf(path: Path) -> xr.Dataset:
     xr.Dataset
         Loaded, the file closed; dtypes as written.
     """
-    with xr.open_dataset(path, engine="h5netcdf") as dataset:
+    with xr.open_dataset(
+        path, engine="h5netcdf", driver_kwds=HDF5_WITHOUT_LOCKING
+    ) as dataset:
         return dataset.load()

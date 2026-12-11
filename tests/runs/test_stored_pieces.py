@@ -67,6 +67,10 @@ def test_an_integer_array_is_compressed_chunked_and_round_trips(tmp_path, dtype)
     back = read_netcdf(packed)["counts"]
     assert back.dtype == dtype
     np.testing.assert_array_equal(back.values, counts)
+    # read without HDF5's lock, the dataset is the one a plain open gives
+    xr.testing.assert_identical(
+        read_netcdf(packed), xr.load_dataset(packed, engine="h5netcdf")
+    )
 
 
 def test_a_chunk_shape_that_does_not_fit_is_refused(tmp_path):

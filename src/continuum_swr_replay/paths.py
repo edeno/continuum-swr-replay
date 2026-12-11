@@ -52,6 +52,7 @@ __all__ = [
     "manuscript_path",
     "figure_dir",
     "PROCESSED_DATA_DIR_ENV",
+    "HDF5_WITHOUT_LOCKING",
     "BRAIN_STATE_REFERENCE_DIR",
     "EVENT_GAMMA_DIR",
     "RIPPLE_CLASS_STRUCTURE_DIR",
@@ -215,6 +216,14 @@ def figure_dir() -> Path:
 
 PROCESSED_DATA_DIR_ENV = "CSR_PROCESSED_DATA_DIR"
 """The environment variable that moves the processed-data root."""
+
+HDF5_WITHOUT_LOCKING = {"locking": False}
+"""How a netCDF file of the project is opened for reading: ``xarray.open_dataset``'s
+``driver_kwds`` (``h5py.File``'s ``locking``), without the shared ``flock`` HDF5
+takes by default. On an NFS data root a lock drops the client's cached pages of the
+file, so a file just read (hashed) is read again over the network. The lock guards
+against a writer of the same file; here every writer replaces the file whole
+(``tables.io.write_atomically``)."""
 
 
 def processed_data_dir() -> Path:
