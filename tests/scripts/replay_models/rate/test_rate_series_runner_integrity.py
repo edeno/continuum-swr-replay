@@ -559,7 +559,7 @@ def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
     from continuum_swr_replay.tables.io import write_table
 
     monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
-    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
+    monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
 
     def stamped(folder, run):
         plan, tables, table = _plan_and_tables(folder)
@@ -589,7 +589,7 @@ def test_the_input_check_refuses_an_intervals_run_of_other_rules(tmp_path, monke
     from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
 
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_old")
-    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
+    monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
     monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
     plan, tables, _ = _plan_and_tables(tmp_path)
     plan.inputs, tables.inputs = {}, {}

@@ -36,6 +36,7 @@ def test_the_record_holds_every_rule_at_the_papers_defaults():
         },
         "intervals_run": None,
         "intervals_rules": None,
+        "intervals_files": None,
         "exclusion_reach_s": dict(analysis_exclusions.REACH_S),
         "selection": {
             "visit_contexts": list(constants.STARTS_IN_WELL_VISIT),
@@ -202,3 +203,28 @@ def test_the_pinned_runs_rules_are_copied_and_its_own_record_is_checked(
         "intervals_rules.visit_rules.excursion_distance_cm: 999.0, now 50.0"
     )
     assert note.endswith("; rerun it before citing")
+
+
+def test_a_run_made_again_with_other_intervals_makes_the_record_stale(
+    tmp_path, monkeypatch
+):
+    """The same run id and the same rule constants, one interval moved: the
+    tables' labels are of the old interval, the exposure would be of the new."""
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    epoch = "testrat20990101_02_r1_HPC"
+    gap = {epoch: [(10.0, 11.0, "camera_gap")]}
+    use_analysis_only_run(
+        monkeypatch, write_analysis_only_run(tmp_path, gap, run_id="run_X")
+    )
+    stored = record_now(selects=False)
+    write_analysis_only_run(tmp_path, gap, run_id="run_X")
+    assert rules_staleness(stored, "the table", selects=False) is None
+
+    moved = {epoch: [(20.0, 21.0, "camera_gap")]}
+    write_analysis_only_run(tmp_path, moved, run_id="run_X")
+    note = rules_staleness(stored, "the table", selects=False)
+    assert "intervals_files: " in note and "intervals_rules" not in note
