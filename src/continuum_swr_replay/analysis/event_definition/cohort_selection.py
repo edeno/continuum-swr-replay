@@ -1,15 +1,19 @@
 """Which events and stops an analysis is about.
 
-:func:`select_visit_context` selects rows by their well-visit label
-(``visit_context``): by default the events and stops that start inside a well
-visit (``analysis.constants.STARTS_IN_WELL_VISIT``: ``in_visit`` and
-``spans_visit_end``), the one subset the analyses of Figures 2 to 5 read.
+:func:`select_analyzed_events` selects the analyzed rows: by their well-visit
+label (``visit_context``; by default the rows that start inside a well visit,
+``analysis.constants.STARTS_IN_WELL_VISIT``: ``in_visit`` and
+``spans_visit_end``) and no later than the cap on the time since the visit's
+first poke-in (``analysis.constants.VISIT_TIME_CAP_S``): the one subset every
+analysis reads. :func:`select_visit_context_uncapped` is the label alone, for
+the code that needs every event that happened (the event history); a
+repository test refuses its other callers.
 :func:`count_visit_context`
 counts the rows per label, kept and dropped, for a summary to record.
-:func:`subset_staleness` says why an output's manifest does not record the
-subset (:data:`ANALYZED_SUBSET`), :func:`time_mask_staleness` adds why an output
-whose content depends on the well visits was not made from the present session
-cache entries, :func:`output_staleness` composes them with the event table's
+:func:`time_mask_staleness` says why an output was not made under the paper's
+rules (its manifest's record of the rules, ``analysis_rules.rules_staleness``)
+from the present session cache entries, :func:`output_staleness` composes the
+record's check with the event table's
 check (``runs.staleness.event_table_staleness``) for every stored output the
 events summary and the figures read, and :func:`check_visit_context_starts`
 refuses a table whose labels disagree with the visits a time mask reads.
@@ -17,11 +21,6 @@ refuses a table whose labels disagree with the visits a time mask reads.
 carries ``event_id``) whose event is among those selected, so a table made over
 every event is read over the same events.
 :func:`events_in_stops` marks the events that start inside a set of stops.
-
-The older occupancy-state stop cohort (``select_stop_cohort``,
-``select_event_cohort``) and the retired ladders' complete-case selection
-(``freeze_common_cohort``) were here until 2026-12-05
-(``docs/history/2026-12-retired-model-families.md``).
 """
 
 from __future__ import annotations
@@ -36,9 +35,17 @@ import pandas as pd
 from continuum_swr_replay.analysis.constants import (
     STARTS_IN_WELL_VISIT,
     VISIT_CONTEXTS,
+    VISIT_TIME_CAP_S,
+)
+from continuum_swr_replay.analysis.event_definition import (
+    analysis_exclusions,
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_well_visit,
+    within_visit_time_cap,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.runs.staleness import (
@@ -46,6 +53,7 @@ from continuum_swr_replay.runs.staleness import (
     read_output_manifest,
 )
 from continuum_swr_replay.session_cache import session_cache_staleness
+from continuum_swr_replay.tables.io import read_attrs, resolved_table_path
 
 #: Column names a stop table carries for the absolute-time bounds of one
 #: immobility bout. Both are inclusive edges in seconds on the same clock as
@@ -127,38 +135,12 @@ def events_in_stops(event_starts: np.ndarray, stops: pd.DataFrame) -> np.ndarray
 
 
 _VISIT_CONTEXT_COLUMN = "visit_context"
-
-ANALYZED_SUBSET = (
-    "the events that start inside a well visit (visit_context in_visit or "
-    "spans_visit_end); seconds, time bins and SWRs inside a well visit (from the "
-    "first poke-in at a well to the final poke-out; an SWR counts when its first "
-    "sample is inside)"
-)
-"""What an output made over the analyses' one subset records as its ``subset``
-(in its manifest), so a reader can refuse or mark pending one made otherwise."""
+_SINCE_ARRIVAL = "time_since_visit_start_s"
 
 
-def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
-    """Why an output is not over the analyses' subset, or None.
-
-    An output made over the subset records :data:`ANALYZED_SUBSET` as its
-    ``subset``; one recording another or none was made over other events or
-    other time. The events summary marks the values read from such an output
-    pending; a figure refuses it.
-
-    Parameters
-    ----------
-    manifest : Mapping
-        The output's manifest.
-    what : str
-        The output, for the note.
-    """
-    if manifest.get("subset") != ANALYZED_SUBSET:
-        return (
-            f"{what} was not made over the events that start inside a well visit "
-            "and the time inside one; rerun it before citing"
-        )
-    return None
+def _joined(*notes: str | None) -> str | None:
+    """The notes that are not None, joined; None when there are none."""
+    return "; ".join(note for note in notes if note) or None
 
 
 def time_mask_staleness(
@@ -168,21 +150,58 @@ def time_mask_staleness(
     *,
     cache_dir: Path | None = None,
 ) -> str | None:
-    """Why a time-masked output is not over the analyses' subset and the current
-    well visits, or None: ``cohort_selection.subset_staleness`` and
+    """Why a time-masked output was not made under the paper's rules from the
+    current well visits, or None: its record of the rules
+    (``analysis_rules.rules_staleness`` of its manifest's ``rules``) and
     ``session_cache.session_cache_staleness`` (in ``cache_dir``, default
     ``session_cache_dir``), joined."""
-    notes = [
-        subset_staleness(manifest, what),
+    return _joined(
+        analysis_rules.rules_staleness(manifest.get(analysis_rules.RULES), what),
         session_cache_staleness(manifest, epoch_ids, what, cache_dir=cache_dir),
-    ]
-    return "; ".join(note for note in notes if note) or None
+    )
+
+
+def stamp_table_rules(frame: pd.DataFrame, rules: Mapping[str, Any]) -> pd.DataFrame:
+    """Stamp a canonical table (in place, and return it) with the record of
+    the rules it was built by (``analysis_rules.analysis_rules`` with
+    ``selects=False``, under ``attrs["rules"]``); :func:`table_staleness` reads
+    it.
+
+    Raises
+    ------
+    ValueError
+        If the record names no analysis-only intervals run and the table
+        carries labels (they came from some run, which the record must name).
+    """
+    if rules.get("intervals_run") is None and (
+        analysis_exclusions.LABEL_COLUMN in frame.columns
+    ):
+        raise ValueError(
+            f"the table carries {analysis_exclusions.LABEL_COLUMN!r} labels; name "
+            "the analysis-only intervals run that made them"
+        )
+    frame.attrs[analysis_rules.RULES] = dict(rules)
+    return frame
+
+
+def table_staleness(table: Path) -> str | None:
+    """Why a canonical table's record of the rules is not the code's, read
+    from its footer alone (``tables.io.read_attrs``;
+    ``analysis_rules.rules_staleness`` without a selection), or None."""
+    attrs = read_attrs(resolved_table_path(table))
+    return analysis_rules.rules_staleness(
+        attrs.get(analysis_rules.RULES),
+        rel(table),
+        selects=False,
+        advice="rebuild the tables before citing",
+    )
 
 
 def output_staleness(
     folder: Path,
     *,
     event_table_sha256: str | None = None,
+    event_table: Path | None = None,
     subset: bool = True,
     epoch_ids: Iterable[str] | None = None,
     visits_of: Iterable[str] | None = None,
@@ -192,12 +211,17 @@ def output_staleness(
     events summary's checks (``reported.events.common.SummaryReads``) and the
     figures' are this function.
 
-    In this order: it was not made from the current event table
+    In this order: the current event table (``event_table``, when given) was
+    built under other rules than the code's (:func:`table_staleness`), so
+    every output made from it is too; the pinned analysis-only intervals
+    run was made with other settings than the code's
+    (``analysis_rules.intervals_run_staleness``);
+    it was not made from the current event table
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
-    for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
-    not over the analyses' subset from the current well visits
-    (:func:`time_mask_staleness`), otherwise, with ``subset``, not
-    over the subset (``cohort_selection.subset_staleness``); with
+    for a time-masked output (``epoch_ids`` given, the epochs it holds) it was
+    not made under the paper's rules from the current well visits
+    (:func:`time_mask_staleness`), otherwise, with ``subset``, not under the
+    paper's rules (``analysis_rules.rules_staleness`` of its ``rules``); with
     ``visits_of``, it was not made from the current visits of those epochs
     (``session_cache.session_cache_staleness``).
 
@@ -207,8 +231,11 @@ def output_staleness(
         The output's folder, with its ``manifest.json``.
     event_table_sha256 : str, optional
         The current canonical event table's SHA-256.
+    event_table : Path, optional
+        The current canonical event table, whose record of the rules is
+        checked.
     subset : bool, optional
-        Check that it was made over the analyses' subset (the default).
+        Check its record of the rules (the default).
     epoch_ids : iterable of str, optional
         The epochs a time-masked output holds.
     visits_of : iterable of str, optional
@@ -217,12 +244,14 @@ def output_staleness(
     manifest = read_output_manifest(folder)
     what = rel(folder)
     reasons = (
+        None if event_table is None else table_staleness(event_table),
+        analysis_rules.intervals_run_staleness(),
         None
         if event_table_sha256 is None
         else event_table_staleness(manifest, event_table_sha256, what),
         time_mask_staleness(manifest, epoch_ids, what)
         if epoch_ids is not None
-        else subset_staleness(manifest, what)
+        else analysis_rules.rules_staleness(manifest.get(analysis_rules.RULES), what)
         if subset
         else None,
         None
@@ -244,10 +273,18 @@ def _visit_contexts(contexts: str | Sequence[str]) -> tuple[str, ...]:
     return requested
 
 
-def select_visit_context(
+def select_visit_context_uncapped(
     table: pd.DataFrame, contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT
 ) -> pd.DataFrame:
-    """Keep the rows of a table whose ``visit_context`` is one of ``contexts``.
+    """Keep the rows of a table whose ``visit_context`` is one of ``contexts``,
+    with NO cap on the time since arrival: the label only.
+
+    Not the analyzed events (:func:`select_analyzed_events`). Only the code
+    that needs every event that happened reads it: the event history of the
+    rate bins, the bins before the cohort step's cap, the content rows before
+    the previous event's columns are made (``replay_models.visit_design``,
+    ``visit_cohort``, ``content_cohort``); a repository test refuses every
+    other caller.
 
     Every event and stop carries a well-visit label (``visit_context``, made by
     ``event_tables.visit_context``); the tables keep the rows outside a visit,
@@ -280,9 +317,83 @@ def select_visit_context(
         If ``table`` has no ``visit_context``, or a requested label is not in
         the vocabulary.
     """
+    return table.loc[_in_contexts(table, contexts)].reset_index(drop=True)
+
+
+def _in_contexts(table: pd.DataFrame, contexts: str | Sequence[str]) -> np.ndarray:
+    """True for each row whose ``visit_context`` is one of ``contexts``."""
     keep = _visit_contexts(contexts)
     require_columns(table, [_VISIT_CONTEXT_COLUMN], "the table to select from")
-    return table.loc[table[_VISIT_CONTEXT_COLUMN].isin(keep)].reset_index(drop=True)
+    return table[_VISIT_CONTEXT_COLUMN].isin(keep).to_numpy()
+
+
+def select_analyzed_events(
+    table: pd.DataFrame,
+    contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
+    *,
+    cap_s: float | None = VISIT_TIME_CAP_S,
+    active_exclusions: Sequence[str] | None = None,
+) -> pd.DataFrame:
+    """The analyzed rows of a table: those whose ``visit_context`` is one of
+    ``contexts`` and that start no later than the cap after their visit's
+    first poke-in (``well_visits.within_visit_time_cap`` of
+    ``time_since_visit_start_s``; ``analysis.constants.VISIT_TIME_CAP_S``,
+    the lead's decision of 2026-12-06). The one selection of the events (and
+    of the event-arm rows) that every analysis reads: the events summary, the
+    event figures, the measure scripts and the models. The rate bins carry no
+    exclusion label: their selection is ``visit_cohort.cohort_rows``.
+
+    Parameters
+    ----------
+    table : pandas.DataFrame
+        A table with ``visit_context`` and ``time_since_visit_start_s`` (the
+        event, event-arm or event-patch table).
+    contexts : str or sequence of str
+        As :func:`select_visit_context_uncapped`; default
+        ``STARTS_IN_WELL_VISIT``. The cap reads the rows of the labels that
+        start inside a visit; a row of another label is not capped.
+    cap_s : float or None
+        The cap (s); None: no cap (a sensitivity check only).
+    active_exclusions : sequence of str, optional
+        The analysis exclusions that leave the selection
+        (``analysis_exclusions.active_reasons``); None: the default set
+        (``DEFAULT_ACTIVE_REASONS``), ``()``: no new rule. While a run is
+        pinned, a row whose ``analysis_exclusions`` label names an active
+        reason is left out; with no run pinned no label acts
+        (``analysis_exclusions.active_labeled``, the one decision). A table
+        without labels passes only while no run is pinned
+        (``analysis_exclusions.require_labels_when_pinned``).
+
+    Returns
+    -------
+    pandas.DataFrame
+        A copy of the kept rows with a fresh integer index.
+
+    Raises
+    ------
+    ValueError
+        As :func:`select_visit_context_uncapped`, if the table has no
+        ``time_since_visit_start_s``, or a row that starts inside a visit has
+        none; if a run is pinned and the table has no labels.
+    """
+    what = "the table to select from"
+    # Every row's labels are checked, also with no run pinned (active_labeled
+    # checks only the selected rows, and only while a run is pinned).
+    analysis_exclusions.require_labels_when_pinned(table, what)
+    keep = _in_contexts(table, contexts)
+    labels = table.loc[
+        keep, table.columns.intersection([analysis_exclusions.LABEL_COLUMN])
+    ]
+    keep[keep] = ~analysis_exclusions.active_labeled(labels, active_exclusions, what)
+    if cap_s is not None:
+        require_columns(table, [_SINCE_ARRIVAL], what)
+        inside = (
+            keep & table[_VISIT_CONTEXT_COLUMN].isin(STARTS_IN_WELL_VISIT).to_numpy()
+        )
+        keep[inside] = within_visit_time_cap(
+            table.loc[inside, _SINCE_ARRIVAL].to_numpy(dtype=float), cap_s
+        )
+    return table.loc[keep].reset_index(drop=True)
 
 
 def count_visit_context(
@@ -293,7 +404,7 @@ def count_visit_context(
 ) -> pd.DataFrame:
     """Count a table's rows (or units) per ``visit_context``, kept or dropped.
 
-    The record a summary keeps of what :func:`select_visit_context` with the
+    The record a summary keeps of what :func:`select_analyzed_events` with the
     same ``contexts`` keeps and drops.
 
     Parameters
@@ -301,7 +412,7 @@ def count_visit_context(
     table : pandas.DataFrame
         A table carrying ``visit_context``.
     contexts : str or sequence of str
-        The labels :func:`select_visit_context` would keep; default
+        The labels :func:`select_analyzed_events` would keep; default
         ``STARTS_IN_WELL_VISIT``.
     unit_col : str, optional
         Count distinct values of this column (``event_id`` on a candidate-row
@@ -317,7 +428,7 @@ def count_visit_context(
     Raises
     ------
     ValueError
-        As :func:`select_visit_context`, or if ``unit_col`` is absent.
+        As :func:`select_analyzed_events`, or if ``unit_col`` is absent.
     """
     keep = _visit_contexts(contexts)
     require_columns(
@@ -345,7 +456,7 @@ def select_events_in(table: pd.DataFrame, event_ids: Sequence[Any]) -> pd.DataFr
 
     A stored table made over every event (a per-event measure, its time bins,
     an event with its matched control row under the same id) is read over the
-    events :func:`select_visit_context` keeps by passing their ``event_id``.
+    events :func:`select_analyzed_events` keeps by passing their ``event_id``.
     Every row of a kept id is kept, however many it has.
 
     Parameters
@@ -353,7 +464,7 @@ def select_events_in(table: pd.DataFrame, event_ids: Sequence[Any]) -> pd.DataFr
     table : pandas.DataFrame
         A table carrying ``event_id``.
     event_ids : sequence
-        The ids to keep, for example ``select_visit_context(events)["event_id"]``.
+        The ids to keep, for example ``select_analyzed_events(events)["event_id"]``.
 
     Returns
     -------

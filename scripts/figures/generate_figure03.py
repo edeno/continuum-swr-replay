@@ -6,7 +6,7 @@ The first of the four respects in which the text compares the two kinds (the
 lead, 2026-12-06: a figure for each respect): what a single event is. The
 immobile non-local events of the canonical event table that start inside
 a well visit (from the first poke-in at a well to the final poke-out; selected
-once, where the table is read, by ``cohort_selection.select_visit_context``),
+once, where the table is read, by ``cohort_selection.select_analyzed_events``),
 split by whether they overlap an SWR (Kay's detector, the SWR source). The
 starting hypothesis is that the two are different kinds of event, so every
 panel draws them separately and none pools them; the legend above the panels

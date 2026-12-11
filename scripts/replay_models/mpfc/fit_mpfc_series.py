@@ -38,23 +38,28 @@ Commands:
   planned model's readings is stored beside
   (``truth/<animal>__<date>.parquet``, ``.cells.parquet``,
   ``.population.parquet``; ``truth_table`` over the rows the fit keeps).
-  Stored as ``cohorts/<animal>__<date>.pkl``: a dict with ``format``
-  (``family.COHORT_FORMAT``; a file of another format is refused by every
-  stage that reads it), ``day`` (the ``DayRows``, with the real or drawn
-  counts on the rows and the lead-in bins, and the matched-count sets drawn
-  with the plan's ``seed``, ``rows.with_matched_sets``), ``counts`` (``"real"`` or
-  ``"drawn"``), ``cell_choice``, ``read`` (the units read) and, for a drawn
-  response, ``n_at_max_count``.
+  Stored without pickles as ``cohorts/<animal>__<date>.cohort.json``
+  (``family.save_cohort``; a cohort of another format or of the store of
+  pickles is refused by every stage that reads it): the header with
+  ``format`` (``family.COHORT_FORMAT``), the record (``counts``, ``"real"`` or
+  ``"drawn"``, ``cell_choice``, ``read``, the units read, and, for a drawn
+  response, ``nuisance`` and ``n_at_max_count``) and each part's sha256;
+  the day's tables (``cells``, ``rows``, ``lead_in``, ``dropped_windows``)
+  and each event set as parquet beside it (with the matched-count sets drawn
+  with the plan's ``seed``, ``rows.with_matched_sets``), the counts on the
+  rows and the lead-in bins in ``arrays.nc``, and ``rec``'s center in the
+  header.
 - ``fit``: per day and model, ``fit.fit_day`` over the day's cells,
   the search started from the parent model's stored fit of the same day when
   the plan fits the parent, with the plan's choice and search (a variant's
   parent is in its own chain: ``Q-kinds on B0`` after ``B0``). The piece
   depends on the parent's fit piece (``family.depends_on``): the shared
   worker loop waits while another worker runs the parent, and fails the
-  piece, naming the parent, when the parent is not ``ok``. Stored as
-  ``fits/<animal>__<date>__<model>.pkl`` (``io.save_day_fit``:
-  the fit without its shared design matrix) and its records as JSON lines
-  beside it (without the covariance); the provenance records the parent,
+  piece, naming the parent, when the parent is not ``ok``. Stored without
+  pickles as ``fits/<animal>__<date>__<model>.fit.json`` (``io.save_day_fit``:
+  the header, ``units.parquet``, ``arrays.nc`` and ``search.json``; the
+  design is not stored, a reader builds it again on the day's cohort with
+  the stored transforms and checks it); the provenance records the parent,
   the search's start and the device's memory limit (``device_bytes_limit``,
   ``responses.device_limit``; None on a CPU).
 - ``manifest``, ``clear-claims``: as the shared runner's.

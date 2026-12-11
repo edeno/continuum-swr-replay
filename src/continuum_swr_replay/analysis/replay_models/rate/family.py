@@ -3,9 +3,10 @@ family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its
 own stages, which its scripts (``scripts/replay_models/rate/``) run.
 
 - the cohort stage (:func:`cohort_piece`): every kind's cohort rows of one
-  animal, the bins' rooms and the events' durations; with a simulated
-  response, made from events drawn on the real visits
-  (:func:`simulated_cohort_piece`), with the planted truth;
+  animal, the bins' rooms and the events' durations (``rate.io.save_cohort``);
+  with a simulated response, made from events drawn on the real visits
+  (:func:`simulated_cohort_piece`), with the planted truth and the drawn
+  events (:func:`save_drawn_events`);
 - the fit (:func:`rate_fit`): one model's fit of one kind at one unit, with
   the animal's design cache (:func:`design_cohort`);
 - the readings of a stored fit (:func:`reading_tables`, the curve tables of
@@ -21,11 +22,13 @@ from __future__ import annotations
 from collections.abc import Mapping
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.paths import rate_series_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
+from continuum_swr_replay.tables.io import write_table
 from continuum_swr_replay.tables.session_keys import unit_fields, unit_key
 
 from .. import observed_cells, series_readings
@@ -52,6 +55,7 @@ from . import models as rate_models
 from . import plain_rates as pr
 from . import simulation as sr
 from . import summaries as vst
+from .models import VisitRateSettings
 
 #: The design cache of the last animal a rate fit was made for (both rate
 #: kinds share it: their rows are the same bins), kept for its next pieces.
@@ -82,7 +86,8 @@ def rate_fit(
     """One rate series model's fit of one kind at one unit (the rate family's
     :attr:`Family.fit`): the kind given an event
     (``event_kind_model.fit_event_kind``) or a rate
-    (``fit.fit_visit_rate``, with the animal's design cache)."""
+    (``fit.fit_visit_rate``, with the animal's design cache). A day whose fit
+    ends at the step limit is recorded without a value."""
     if piece.kind == "kind":
         return ekm.fit_event_kind(
             cohort,
@@ -91,6 +96,7 @@ def rate_fit(
             table_sha256=table_sha256,
             animal_fit=animal_fit,
             collinearity=collinearity,
+            record_step_limit=True,
         )
     return rate_fitting.fit_visit_rate(
         design_cohort(piece.animal, cohort),
@@ -100,6 +106,7 @@ def rate_fit(
         table_sha256=table_sha256,
         animal_fit=animal_fit,
         collinearity=collinearity,
+        record_step_limit=True,
     )
 
 
@@ -113,6 +120,8 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
         return simulated_cohort_piece(plan, piece, run_dir)
     rate: dict[str, dict] = {"SWR": {}, "No SWR": {}}
     rooms, durations = {}, {}
+    settings = plan.visit_settings(plan.fit_bys[0])
+    cap = settings.visit_time_cap_s
     for key in plan.session_keys(piece.animal):
         stops, events, experiences, excluded = tables.session(key)
         for kind in rate:
@@ -123,10 +132,41 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
                 kind=kind,
                 excluded_intervals=excluded,
                 qvals=tables.qvals,
+                visit_time_cap_s=cap,
+                active_exclusions=settings.analysis_exclusions,
             )
-        rooms[key] = erd.bin_rooms(rate["SWR"][key].rows, stops, excluded)
-        durations[key] = {kind: erd.event_durations(events, kind) for kind in rate}
+        # the rule-drop check on the time and the events the run analyzes
+        rooms[key], durations[key] = _rule_drop_inputs(
+            rate["SWR"][key].rows, stops, excluded, events, settings
+        )
     return write_cohorts(plan, piece, run_dir, rate, rooms, durations)
+
+
+def _rule_drop_inputs(
+    rows: pd.DataFrame,
+    stops: pd.DataFrame,
+    excluded: pd.DataFrame | None,
+    events: pd.DataFrame,
+    settings: VisitRateSettings,
+) -> tuple[pd.DataFrame, dict[str, np.ndarray]]:
+    """One session's input to the rule-drop check, on the time and the events
+    the run analyzes: the bins' rooms (``event_rule_drop.bin_rooms``, at the
+    run's excluded time) and each kind's event durations
+    (``event_rule_drop.event_durations``, under the settings' cap and active
+    analysis exclusions)."""
+    rooms = erd.bin_rooms(
+        rows, stops, vc.run_excluded_time(stops, excluded, settings.analysis_exclusions)
+    )
+    durations = {
+        kind: erd.event_durations(
+            events,
+            kind,
+            cap_s=settings.visit_time_cap_s,
+            active_exclusions=settings.analysis_exclusions,
+        )
+        for kind in ("SWR", "No SWR")
+    }
+    return rooms, durations
 
 
 def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
@@ -151,8 +191,7 @@ def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> lis
         settings=plan.visit_settings("animal"),
     )
     path = sp.truth_path(run_dir, piece.animal)
-    events_path = path.with_suffix(".events.pkl")
-    sp.write_pickle(events_path, events)
+    events_path = save_drawn_events(path.with_suffix(".events.parquet"), events)
     sp.record_output(events_path)
     rs.write_parquet(
         path, truth.assign(scenario=response.scenario, seed=response.seed), plan=plan
@@ -162,22 +201,40 @@ def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> lis
         for name in ("n_dropped_by_event_rule", "n_starts_on_piece_end_not_kept")
     }
     rs.provenance(plan, piece, path, counts)
-    rooms = {
-        key: erd.bin_rooms(rate["SWR"][key].rows, s[0], s[3])
-        for key, s in sessions.items()
-    }
-    durations = {
-        key: {
-            kind: erd.event_durations(sr.table_events(events[key]), kind)
-            for kind in rate
-        }
-        for key in keys
-    }
+    settings = plan.visit_settings("animal")
+    rooms, durations = {}, {}
+    for key, s in sessions.items():
+        rooms[key], durations[key] = _rule_drop_inputs(
+            rate["SWR"][key].rows,
+            s[0],
+            s[3],
+            sr.table_events(events[key]),
+            settings,
+        )
     return [
         events_path,
         path,
         *write_cohorts(plan, piece, run_dir, rate, rooms, durations),
     ]
+
+
+#: The index level of :func:`save_drawn_events`' table that names each
+#: event's session (``animal/session_date/epoch``).
+SESSION_LEVEL = "session_key"
+
+
+def save_drawn_events(path: Path, events: Mapping[tuple, pd.DataFrame]) -> Path:
+    """Store the events a simulated cohort drew (session key -> table, each
+    with its counts in ``attrs``) as one parquet table: indexed by
+    :data:`SESSION_LEVEL` (``animal/session_date/epoch``) and each table's own
+    index, with each session's ``attrs`` in the table's ``attrs`` by that
+    name. Returns the file."""
+    table = pd.concat(
+        {"/".join(key): frame for key, frame in events.items()},
+        names=[SESSION_LEVEL],
+    )
+    table.attrs = {"/".join(key): dict(frame.attrs) for key, frame in events.items()}
+    return write_table(table, path)
 
 
 def write_cohorts(
@@ -203,17 +260,23 @@ def write_cohorts(
     }
     outputs = []
     for kind in plan.kinds:
-        stored = {"cohort": by_kind[kind]}
+        given: dict = {}
         if kind in rs.RATE_KINDS:
-            stored |= {
+            given = {
                 "rooms": rooms,
                 "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
             }
+
+        def write(
+            path: Path, rules: dict, cohort: dict = by_kind[kind], given: dict = given
+        ):
+            return rate_io.save_cohort(path, cohort, **given, rules=rules)
+
         extra = {
             "n_sessions": len(by_kind[kind]),
             "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
         }
-        outputs.append(rs.write_cohort(plan, piece, run_dir, kind, stored, extra))
+        outputs.append(rs.write_cohort(plan, piece, run_dir, kind, write, extra))
     return outputs
 
 
@@ -239,6 +302,15 @@ CURVE_TABLES = {
         series_readings.count_effect_table(count): (
             (key,),
             lambda fit, seed, count=count: vst.count_effect_curves(
+                fit, count, seed=seed
+            ),
+        )
+        for key, count in rate_models.COUNT_TERMS.items()
+    },
+    **{
+        series_readings.count_shape_table(count): (
+            (key,),
+            lambda fit, seed, count=count: vst.count_shape_curves(
                 fit, count, seed=seed
             ),
         )
@@ -314,7 +386,7 @@ def drop_table(
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     path = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
-    stored = sp.read_cohort(run_dir, piece.animal, piece.kind)
+    stored = rs.read_cohort(plan, run_dir, piece.animal, piece.kind)
     folder = Path(run_dir) / "readings" / piece.name
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
@@ -390,7 +462,14 @@ FAMILIES["rate"] = Family(
     "visit_rate_series",
     "simulation.draw_session",
     "events drawn forward on the real visits from a planted truth (simulation)",
-    ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
+    (
+        "weak_prior_sd",
+        "axis_constant_s",
+        "history_axis_constant_s",
+        "visit_time_cap_s",
+        "arrival_range_s",
+        "analysis_exclusions",
+    ),
     # the rate's table and the variants of its joint model; the kind model
     # has the table's models only
     kind_models=lambda kind: ekm.KIND_MODELS
@@ -399,6 +478,8 @@ FAMILIES["rate"] = Family(
     plan_models=lambda: rate_models.ALL_MODELS,
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
+    load_checked_fit=rate_io.load_checked_fit,
+    read_cohort=rate_io.read_cohort,
     scripts=stage_scripts("rate"),
     compared_models=lambda: rsc.RATE.compared_models(),
     fit=rate_fit,

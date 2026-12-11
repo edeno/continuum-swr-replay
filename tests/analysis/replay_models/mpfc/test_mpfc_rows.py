@@ -8,12 +8,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.intervals import interval_mask
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import (
     event_arm_rows,
     port_experiences,
@@ -119,7 +124,12 @@ def _visit_bins(key=KEY, shift=0.0) -> pd.DataFrame:
         {"start_time": [1.7 + shift], "end_time": [1.8 + shift]}
     ).assign(**dict(zip(("animal", "session_date", "epoch"), key, strict=True)))
     return visit_cohort.cohort_rows(
-        s.stop_table, s.events, pe, kind="SWR", excluded_intervals=excluded
+        s.stop_table,
+        s.events,
+        pe,
+        kind="SWR",
+        excluded_intervals=excluded,
+        visit_time_cap_s=None,
     ).rows
 
 
@@ -154,6 +164,7 @@ def test_rows_are_the_in_visit_stop_time_whose_kernel_avoids_excluded_time():
         "between_visits": 2,
         "after_last_visit": 3,
         "outside_stop": 1,
+        "after_visit_time_cap": 0,
         "kernel_reaches_excluded": 1,
         "rows_not_immobile": 1,
         "in_visit_immobile_outside_stop": 1,
@@ -172,6 +183,19 @@ def test_a_still_sample_outside_every_stop_is_not_a_row():
     assert 4.0 not in rows["bin_start_s"].tolist()
     assert left_out["in_visit_immobile_outside_stop"] == 1
     assert left_out["rows_not_immobile"] == 0
+
+
+def test_stillness_is_the_shared_rule_and_a_sample_without_speed_is_not_still():
+    """The counts read ``immobility.is_still``: a speed at 4 cm/s is still,
+    and a sample without a finite speed is not still (nor running)."""
+    time, speed, _ = _axis()
+    speed[time == 1.0] = np.nan  # a row: not still
+    speed[time == 3.0] = 4.0  # a row: still, at the threshold
+    speed[time == 4.0] = np.nan  # in a visit, in no stop: not still
+    rows, left_out = _rows(speed=speed)
+    assert rows["bin_start_s"].tolist() == [1.0, 3.0, 3.5]
+    assert left_out["rows_not_immobile"] == 2
+    assert left_out["in_visit_immobile_outside_stop"] == 0
 
 
 def test_the_kernel_half_width_is_a_parameter():
@@ -227,14 +251,24 @@ def _nonlocal_session():
     pe = s.port_experiences.copy()
     pe.loc[0, ["reward_on_time", "outcome_known_time"]] = 10.3
     pe.loc[2, ["reward_on_time", "outcome_known_time"]] = 30.7
-    listed = [(v, start, end - start, swr) for start, end, swr, v in events]
+    # each event as (visit, start, duration, is_swr): the builder's duration is
+    # its samples times the sample interval, one sample more than its last
+    # sample's time (``end`` here) less its start
+    listed = [
+        (v, start, end - start + DECODE_SAMPLE_S, swr) for start, end, swr, v in events
+    ]
     wells = pe["port"].astype(int).tolist()
     table = event_arm_rows(KEY, wells, pe["is_reward"].to_numpy(bool), pe, listed)
     # the current arm (the visit's well's arm) holds 0.6 of each event, the
     # other eight arms 0.05 each
     current = table["candidate_arm"] == table["occupancy_well_arm"]
     table["arm_fraction"] = np.where(current, 0.6, 0.05)
-    cohort = cc.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    cohort = cc.content_rows(
+        table,
+        {KEY: pe},
+        visit_table(KEY, pe),
+        reference_log_duration=cc.reference_log_duration(table),
+    )
     kept = []
     for kind in ("SWR", "No SWR"):
         starts = visit_cohort.not_at_risk_starts(
@@ -426,7 +460,9 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
     )
     non_local = pd.DataFrame({"start_time": [1.25, 2.55], "end_time": [1.4, 2.7]})
     dropped = pd.DataFrame({"start_time": [3.25], "end_time": [3.35]})
-    sets, counts = mr.lfp_event_sets(swrs, non_local, dropped, pe)
+    sets, _, counts = mr.lfp_event_sets(
+        swrs, non_local, dropped, pe, exclusions=NO_EXCLUSIONS
+    )
     # 1 starts before the first poke-in, 5 between the visits; 4 starts
     # before the final poke-out at 2.0
     assert sets["E_lfp"]["event_id"].tolist() == [2, 3, 4, 6]
@@ -437,6 +473,8 @@ def test_the_lfp_sets_start_in_a_visit_and_lfp_only_overlaps_no_nonlocal_event()
     assert counts == {
         "n_swr": 6,
         "n_swr_start_outside_visit": 2,
+        "n_swr_overlaps_analysis_exclusion": 0,
+        "n_swr_start_after_visit_time_cap": 0,
         "n_lfp": 4,
         "n_swr_with_non_local": 1,
         "n_swr_no_non_local": 2,
@@ -471,8 +509,13 @@ def _epoch(key, pe, time, speed, excluded, content, swrs, visit_bins):
             {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
         ),
         dropped_windows=pd.DataFrame(
-            {"start_time": pd.Series(dtype=float), "end_time": pd.Series(dtype=float)}
+            {
+                "start_time": pd.Series(dtype=float),
+                "end_time": pd.Series(dtype=float),
+                "reason": pd.Series(dtype=object),
+            }
         ),
+        exclusions=NO_EXCLUSIONS,
     )
 
 
@@ -803,20 +846,29 @@ def test_the_dropped_events_are_the_non_local_events_and_swrs():
 
     dropped = mr.artifact_dropped_events(drops)
 
-    np.testing.assert_allclose(dropped.to_numpy(), [[0.5, 0.6], [4.0, 4.1], [5.0, 5.1]])
+    np.testing.assert_allclose(
+        dropped[["start_time", "end_time"]].to_numpy(),
+        [[0.5, 0.6], [4.0, 4.1], [5.0, 5.1]],
+    )
+    # each with its drop reason (the dropped windows' reason)
+    assert dropped["reason"].tolist() == [
+        "artifact",
+        "overlaps_dropped_event",
+        "near_artifact",
+    ]
 
 
 # --- the dropped events that reach the rows ------------------------------------------
 
 
-def _dropped(*windows) -> pd.DataFrame:
+def _dropped(*windows, reason="artifact") -> pd.DataFrame:
     return pd.DataFrame(
         [
             dict(zip(("animal", "session_date", "epoch"), key, strict=True))
-            | {"start_time": start, "end_time": end}
+            | {"start_time": start, "end_time": end, "reason": reason}
             for key, start, end in windows
         ],
-        columns=["animal", "session_date", "epoch", "start_time", "end_time"],
+        columns=["animal", "session_date", "epoch", "start_time", "end_time", "reason"],
     )
 
 
@@ -846,13 +898,20 @@ def test_a_dropped_event_next_to_rows_is_counted_and_one_far_from_any_is_not():
         "n_dropped_reaching_rows": 0,
         "n_rows_in_reach": 0,
         "seconds_in_reach": 0.0,
+        "by_reason": {},
+    }
+    # by reason: the one reason of the epoch's two events, the same counts
+    assert first["by_reason"] == {
+        "artifact": {k: v for k, v in first.items() if k != "by_reason"}
     }
 
 
 def test_a_long_dropped_event_reaches_the_rows_to_its_end_and_a_row_is_counted_once():
-    """An event from 1.5 to 1.9 s reaches the rows centered in (1.25, 1.9):
-    1.251 to 1.899 s, 325 rows; a second one at 1.6 s, inside its reach, adds
-    the rows to 1.85 s, which it already holds."""
+    """An event from 1.5005 to 1.9005 s (its last sample) occupies to 1.9025 s
+    and reaches the rows centered in (1.2505, 1.9025): 1.251 to 1.901 s, 326
+    rows; a second one at 1.6 s, inside its reach, adds the rows to 1.85 s,
+    which it already holds. (Before an event's end was its last sample, the
+    reach ended at 1.9005 s: 325 rows.)"""
     from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
         synthetic_days as md,
     )
@@ -863,8 +922,8 @@ def test_a_long_dropped_event_reaches_the_rows_to_its_end_and_a_row_is_counted_o
     )
     entry = found["/".join(KEY)]
     assert entry["n_dropped_reaching_rows"] == 2
-    assert entry["n_rows_in_reach"] == 325
-    assert entry["seconds_in_reach"] == pytest.approx(0.65)
+    assert entry["n_rows_in_reach"] == 326
+    assert entry["seconds_in_reach"] == pytest.approx(0.652)
 
 
 def test_the_day_keeps_each_epochs_dropped_windows_with_its_session():
@@ -875,7 +934,10 @@ def test_the_day_keeps_each_epochs_dropped_windows_with_its_session():
         KEY, _experiences(), time, speed, excluded, content, swrs, _visit_bins()
     )
     epoch = dataclasses.replace(
-        epoch, dropped_windows=pd.DataFrame({"start_time": [7.0], "end_time": [7.2]})
+        epoch,
+        dropped_windows=pd.DataFrame(
+            {"start_time": [7.0], "end_time": [7.2], "reason": ["artifact"]}
+        ),
     )
     units = pd.DataFrame(
         {"sort_group_id": [1], "unit_id": [0], "spike_times": [np.array([1.1])]}
@@ -942,3 +1004,136 @@ def test_adding_the_matched_sets_changes_no_other_set():
         pd.testing.assert_frame_equal(day.events[name], frame)
     np.testing.assert_array_equal(matched.counts, day.counts)
     pd.testing.assert_frame_equal(matched.rows, day.rows)
+
+
+# --- the cap on the time since arrival (rule 5) ------------------------------------------
+
+
+def _long_visit():
+    """One visit of 100 s at well 2 (first poke-in at 1.0 s), one stop over
+    all of it; a time axis of 0.5 s bins from 0 to 110 s."""
+    pe = port_experiences([2], np.array([True]), dwell_s=[100.0])
+    s = session_tables(KEY, [1.0], [101.0], [True], [], stops=[(1.0, 101.0, 0)])
+    none = pd.DataFrame({"start_time": pd.Series(dtype=float)}).assign(
+        end_time=pd.Series(dtype=float)
+    )
+    bins = visit_cohort.cohort_rows(
+        s.stop_table,
+        s.events,
+        pe,
+        kind="SWR",
+        excluded_intervals=none.assign(
+            animal=KEY[0], session_date=KEY[1], epoch=KEY[2]
+        ),
+        visit_time_cap_s=None,
+    ).rows
+    time = np.arange(0.0, 110.0, 0.5)
+    return s, pe, bins, time
+
+
+def test_rows_after_the_cap_are_left_out_and_counted():
+    """The rows end at the cap: each row's time since arrival (its center) at
+    most 60 s, the one rule (``well_visits.within_visit_time_cap``); the stop
+    bins after it are counted as ``after_visit_time_cap``, the rate series'
+    reason. The rows' seconds are the rate design's in-visit seconds with the
+    cap (``visit_cohort.cohort_rows``, cut at the cap), and without the cap
+    every stop bin is a row."""
+    s, pe, bins, time = _long_visit()
+    excluded = pd.DataFrame({"start_time": [], "end_time": []})
+    speed = np.zeros(time.size)
+    visits = visit_table(KEY, pe)
+    rows, left_out = mr.epoch_rows(KEY, time, speed, pe, excluded, visits, bins)
+    assert rows[sf.ARRIVAL].max() <= 60.0
+    assert len(rows) == 120  # 1.0 to 61.0 s, centers 0.25 to 59.75 s
+    assert left_out["after_visit_time_cap"] == 80  # 61.0 to 101.0 s
+    assert left_out["outside_stop"] == 0
+    rate = visit_cohort.cohort_rows(
+        s.stop_table,
+        s.events,
+        pe,
+        kind="SWR",
+        excluded_intervals=pd.DataFrame({"start_time": [], "end_time": []}).assign(
+            animal=KEY[0], session_date=KEY[1], epoch=KEY[2]
+        ),
+        visit_time_cap_s=60.0,
+    )
+    rate_seconds = (rate.rows["bin_end_s"] - rate.rows["bin_start_s"]).sum()
+    row_seconds = (rows["bin_end_s"] - rows["bin_start_s"]).sum()
+    assert row_seconds == pytest.approx(rate_seconds)
+    assert rate.counts["bins_after_visit_time_cap"] > 0
+    uncapped, left = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visits, bins, visit_time_cap_s=None
+    )
+    assert len(uncapped) == 200
+    assert left["after_visit_time_cap"] == 0
+    # a cap of 20 s
+    short, left = mr.epoch_rows(
+        KEY, time, speed, pe, excluded, visits, bins, visit_time_cap_s=20.0
+    )
+    assert len(short) == 40 and left["after_visit_time_cap"] == 160
+
+
+def test_an_swr_after_the_cap_or_in_an_active_exclusion_is_not_in_e_lfp():
+    """``E_lfp`` reads the analyzed visit time at each SWR's first sample
+    (``well_visits.analyzed_visit_index``): an SWR 70 s after the first
+    poke-in is left out at a cap of 60 s, and one in an active analysis
+    exclusion too, each counted."""
+    _, pe, _, _ = _long_visit()
+    swrs = pd.DataFrame(
+        {
+            "SWR_event": [1, 2, 3, 4],
+            "start_time": [5.0, 30.0, 61.0, 71.0],
+            "end_time": [5.1, 30.1, 61.1, 71.1],
+        }
+    )
+    none = pd.DataFrame({"start_time": [], "end_time": []})
+    exclusions = ActiveExclusions(
+        intervals=pd.DataFrame(
+            {"start_time": [29.0], "end_time": [31.0], "reason": ["camera_gap"]}
+        ),
+        active=("camera_gap",),
+    )
+    sets, _, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
+    # 61.0 s is 60 s after the first poke-in: at the cap, in
+    assert sets["E_lfp"]["event_id"].tolist() == [1, 3]
+    assert counts["n_swr_start_outside_visit"] == 0
+    assert counts["n_swr_overlaps_analysis_exclusion"] == 1
+    assert counts["n_swr_start_after_visit_time_cap"] == 1
+    assert counts["n_lfp"] == 2
+    sets, _, counts = mr.lfp_event_sets(
+        swrs, none, none, pe, exclusions=NO_EXCLUSIONS, visit_time_cap_s=None
+    )
+    assert sets["E_lfp"]["event_id"].tolist() == [1, 2, 3, 4]
+
+
+def test_an_swr_whose_window_overlaps_an_active_exclusion_is_not_in_e_lfp():
+    """For the exclusions an SWR is left out on any overlap of its window
+    (start to its last sample, closed;
+    ``well_visits.window_in_analyzed_visit_time``), as a non-local event is
+    labeled: one that starts just before an active interval and runs into it
+    is left out, counted; one that ends just before it is kept. The visit and
+    the cap stay by the first sample: an SWR that starts before the cap and
+    runs past it is kept."""
+    _, pe, _, _ = _long_visit()
+    swrs = pd.DataFrame(
+        {
+            "SWR_event": [1, 2, 3, 4],
+            "start_time": [28.95, 28.80, 31.0, 60.95],
+            "end_time": [29.10, 28.99, 31.1, 61.10],
+        }
+    )
+    none = pd.DataFrame({"start_time": [], "end_time": []})
+    exclusions = ActiveExclusions(
+        intervals=pd.DataFrame(
+            {"start_time": [29.0], "end_time": [31.0], "reason": ["camera_gap"]}
+        ),
+        active=("camera_gap",),
+    )
+    sets, _, counts = mr.lfp_event_sets(swrs, none, none, pe, exclusions=exclusions)
+    # 1 runs into the interval; 3 starts on its closed end
+    assert sets["E_lfp"]["event_id"].tolist() == [2, 4]
+    assert sets["E_lfp"][sf.UNIT].tolist() == [0, 0]
+    assert counts["n_swr_overlaps_analysis_exclusion"] == 2
+    assert counts["n_swr_start_after_visit_time_cap"] == 0
+    assert counts["n_lfp"] == 2
+    assert "n_swr_start_in_analysis_exclusion" not in counts

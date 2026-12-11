@@ -70,11 +70,17 @@ def run_dir(tmp_path, monkeypatch):
     return install
 
 
-def _logging_work(log_dir, fail=(), seconds=0.0):
+def _logging_work(log_dir, fail=(), seconds=0.0, together=None):
+    """A piece's work that logs when and where it ran; ``together`` (pieces, a
+    barrier of their number) makes these pieces wait until all have started, so
+    each runs in its own worker however late the workers start."""
+
     def work(plan, piece):
         start = time.time()
         if piece.animal in fail:
             raise RuntimeError(f"{piece.animal} failed")
+        if together is not None and piece.animal in together[0]:
+            together[1].wait(timeout=60)
         time.sleep(seconds)
         (log_dir / f"{piece.animal}.json").write_text(
             json.dumps({"start": start, "end": time.time(), "pid": os.getpid()})
@@ -94,8 +100,9 @@ def test_several_workers_run_a_piece_only_after_the_pieces_it_depends_on(
     folder = run_dir(depends_on=_depends(PARENTS))
     log = tmp_path / "log"
     log.mkdir()
-    work = _logging_work(log, seconds=0.2)
     context = multiprocessing.get_context("fork")
+    # "a" and "d" depend on nothing: two workers run them at once
+    work = _logging_work(log, seconds=0.2, together=("ad", context.Barrier(2)))
     workers = [
         context.Process(target=rs.run_stage, args=(folder, "cohort", work))
         for _ in range(3)
@@ -103,13 +110,13 @@ def test_several_workers_run_a_piece_only_after_the_pieces_it_depends_on(
     for worker in workers:
         worker.start()
     for worker in workers:
-        worker.join(timeout=60)
+        worker.join(timeout=120)
         assert worker.exitcode == 0
     ran = {n: json.loads((log / f"{n}.json").read_text()) for n in NAMES}
     assert all(_status(folder, n)["status"] == "ok" for n in NAMES)
     assert ran["b"]["start"] >= ran["a"]["end"]
     assert ran["c"]["start"] >= ran["b"]["end"]
-    assert len({r["pid"] for r in ran.values()}) > 1  # the workers shared them
+    assert ran["a"]["pid"] != ran["d"]["pid"]  # the workers shared them
 
 
 def test_a_failed_parent_fails_the_piece_naming_it(run_dir, tmp_path):

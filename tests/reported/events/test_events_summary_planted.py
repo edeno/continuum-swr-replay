@@ -16,7 +16,7 @@ record.
 Every builder is a stand-in recording what it is given and returning one value
 named after it; the readers of the stored outputs are stand-ins too, or tiny
 files where the summary reads a file itself. The selections themselves
-(``select_visit_context``, ``select_events_in``, ``in_analyzed_subset``) and the
+(``select_analyzed_events``, ``select_events_in``, ``in_analyzed_subset``) and the
 staleness checks are the real ones."""
 
 from __future__ import annotations
@@ -30,10 +30,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
 from continuum_swr_replay.analysis.event_definition import cohort_selection, swr_source
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_evidence import (
     heldout_runs,
@@ -80,7 +81,9 @@ from continuum_swr_replay.runs import staleness
 from continuum_swr_replay.session_cache import (
     session_cache_record,
 )
+from continuum_swr_replay.tables.io import write_table
 from tests.support._events_values import _events
+from tests.support._rules import with_current_rules
 from tests.support._session_cache_fixtures import write_session_cache_entries
 from tests.support._tetrode_holdout_tables import run_table
 
@@ -189,11 +192,14 @@ OTHER_BUILDERS = (
 def _table() -> pd.DataFrame:
     """The builders' thirteen events, inside a visit, and the planted one."""
     inside = _events().assign(
-        event_id=pd.Series(range(13), dtype="uint64"), visit_context="in_visit"
+        event_id=pd.Series(range(13), dtype="uint64"),
+        visit_context="in_visit",
+        time_since_visit_start_s=1.0,
     )
     planted = inside.iloc[[12]].assign(
         event_id=np.uint64(PLANTED),
         visit_context="track_center",
+        time_since_visit_start_s=np.nan,
         event_start_s=50.0,
         event_end_s=51.0,
     )
@@ -208,6 +214,7 @@ def _metrics() -> pd.DataFrame:
             "epoch_id": ["ad1_e1_HPC", "cd1_e1_HPC", "ad1_e1_HPC", "ad1_e1_HPC"],
             "group": ["nonSWR-close", "SWR-remote", "baseline", "baseline"],
             "start_time": [10.0, 50.0, 5.0, 30.0],
+            "end_time": [10.02, 50.02, 5.05, 30.05],
             "event_id": pd.array([0, PLANTED, pd.NA, pd.NA], dtype="UInt64"),
         }
     )
@@ -318,11 +325,10 @@ class _Run:
         entries = write_session_cache_entries(EPOCHS)
         assert entries
         fresh = {
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(),
             "session_cache": session_cache_record(EPOCHS),
             "event_table": {"sha256": "current"},
             "event_participation": {"sha256": "participation"},
-            "settings": {"subset": ANALYZED_SUBSET},
             "tetrode_holdout": {"sha256": "current"},
             "nonlocal_restriction": {"sha256": "current"},
             "bin_facts": {"sha256": "current"},
@@ -413,6 +419,12 @@ class _Run:
             )
         pd.DataFrame({"epoch_id": EPOCHS}).to_parquet(
             root / EXPOSURE_IN_VISITS_DIR / "exposure.parquet"
+        )
+        # the event table's stamp of the visit end it was built with (its rows
+        # are stubbed: read_swr_table)
+        write_table(
+            with_current_rules(pd.DataFrame({"a": [1]})),
+            root / "event_table.parquet",
         )
 
     def inputs(self) -> EventsInputs:
@@ -551,11 +563,12 @@ class _Run:
             "read_swr_table": lambda path: _table(),
             # the event features run, with the decode frames it read
             "read_manifest": lambda run: {
+                "settings": {"carey_rule": carey_rule()},
                 "epochs": dict.fromkeys(
                     EPOCHS, {"status": "ok", "decode": {"sha256": DECODE}}
-                )
+                ),
             },
-            "well_visit_times": lambda identifier: VISITS[identifier],
+            "well_visit_times": lambda identifier, **_: VISITS[identifier],
             "file_record": lambda path, root, *args: {"sha256": "current"},
             "files_record": lambda *args: {"sha256": "files"},
             "files_sha256": lambda paths: "participation",
@@ -762,18 +775,18 @@ HOLDOUT_VALUES = {
 
 #: (folder, (manifest key, value or None to drop it)) -> the values made pending
 PENDING_CASES = [
-    (EVENT_START_REST_THETA_DIR, ("subset", None), {"rest_theta"}),
+    (EVENT_START_REST_THETA_DIR, ("rules", None), {"rest_theta"}),
     (EVENT_START_REST_THETA_DIR, ("session_cache", _other_cache()), {"rest_theta"}),
     (
         EVENT_START_REST_THETA_DIR,
         ("event_table", {"sha256": "old"}),
         {"rest_theta", "start_distance"},
     ),
-    (EVENT_SPEED_DIR, ("subset", None), {"speed"}),
+    (EVENT_SPEED_DIR, ("rules", None), {"speed"}),
     (EVENT_SPEED_DIR, ("event_table", {"sha256": "old"}), {"speed"}),
     (
         EVENT_PROPERTY_BOOTSTRAP_DIR,
-        ("subset", None),
+        ("rules", None),
         {"property_interval"},
     ),
     (
@@ -781,18 +794,18 @@ PENDING_CASES = [
         ("event_table", {"sha256": "old"}),
         {"property_interval"},
     ),
-    (BRAIN_STATE_REFERENCE_DIR, ("subset", None), {"brain_state", "gamma_z"}),
+    (BRAIN_STATE_REFERENCE_DIR, ("rules", None), {"brain_state", "gamma_z"}),
     (
         BRAIN_STATE_REFERENCE_DIR,
         ("session_cache", _other_cache()),
         {"brain_state", "gamma_z"},
     ),
-    (EVENT_GAMMA_DIR, ("subset", None), {"gamma_z", "gamma_db"}),
+    (EVENT_GAMMA_DIR, ("rules", None), {"gamma_z", "gamma_db"}),
     (EVENT_GAMMA_DIR, ("session_cache", None), {"gamma_z", "gamma_db"}),
     (EVENT_GAMMA_DIR, ("event_table", {"sha256": "old"}), {"gamma_z", "gamma_db"}),
     (
         RIPPLE_CLASS_STRUCTURE_DIR,
-        ("subset", None),
+        ("rules", None),
         {"class_distribution", "class_step"},
     ),
     (
@@ -800,35 +813,35 @@ PENDING_CASES = [
         ("event_table", {"sha256": "old"}),
         {"class_distribution", "class_step"},
     ),
-    (NONLOCAL_BY_SIGNAL_DIR, ("subset", None), {"nonlocal_power", "nonlocal_mua"}),
+    (NONLOCAL_BY_SIGNAL_DIR, ("rules", None), {"nonlocal_power", "nonlocal_mua"}),
     (
         NONLOCAL_BY_SIGNAL_DIR,
         ("session_cache", _other_cache()),
         {"nonlocal_power", "nonlocal_mua"},
     ),
-    (STATE_BY_SIGNAL_DIR, ("subset", None), {"state_by_signal"}),
-    (NONLOCAL_PROBABILITY_DIR, ("subset", None), {"nonlocal_probability"}),
+    (STATE_BY_SIGNAL_DIR, ("rules", None), {"state_by_signal"}),
+    (NONLOCAL_PROBABILITY_DIR, ("rules", None), {"nonlocal_probability"}),
     (
         NONLOCAL_PROBABILITY_DIR,
         ("session_cache", _other_cache()),
         {"nonlocal_probability"},
     ),
-    (DECODER_QUALITY_DIR, ("subset", None), {"immobile_state_fraction"}),
+    (DECODER_QUALITY_DIR, ("rules", None), {"immobile_state_fraction"}),
     (
         DECODER_QUALITY_DIR,
         ("session_cache", _other_cache()),
         {"immobile_state_fraction"},
     ),
-    (STATE_CALIBRATION_IN_VISITS_DIR, ("subset", None), {"state_calibration"}),
+    (STATE_CALIBRATION_IN_VISITS_DIR, ("rules", None), {"state_calibration"}),
     (
         STATE_CALIBRATION_IN_VISITS_DIR,
         ("session_cache", _other_cache()),
         {"state_calibration"},
     ),
-    (EVENT_RULE_SWEEP_DIR, ("subset", None), {"rule_sweep"}),
+    (EVENT_RULE_SWEEP_DIR, ("rules", None), {"rule_sweep"}),
     (EVENT_RULE_SWEEP_DIR, ("event_table", {"sha256": "old"}), {"rule_sweep"}),
     (EVENT_RULE_SWEEP_DIR, ("session_cache", _other_cache()), {"rule_sweep"}),
-    (EXPOSURE_IN_VISITS_DIR, ("subset", None), {"left_out"}),
+    (EXPOSURE_IN_VISITS_DIR, ("rules", None), {"left_out"}),
     (EXPOSURE_IN_VISITS_DIR, ("session_cache", _other_cache()), {"left_out"}),
     (
         CONTENT_MASS_ALONG_ARMS_DIR,
@@ -838,8 +851,12 @@ PENDING_CASES = [
     (EVENT_PARTICIPATION_DIR, ("event_table", {"sha256": "old"}), {"participation"}),
     # a participation run off the subset or the visits: its controls are not
     # Local rest inside the current visits, so the values against them pend
-    (EVENT_PARTICIPATION_DIR, ("settings", None), CONTROL_VALUES),
-    (EVENT_PARTICIPATION_DIR, ("settings", {"subset": "every event"}), CONTROL_VALUES),
+    (EVENT_PARTICIPATION_DIR, ("rules", None), CONTROL_VALUES),
+    (
+        EVENT_PARTICIPATION_DIR,
+        ("rules", analysis_rules({"visit_time_cap_s": None})),
+        CONTROL_VALUES,
+    ),
     (EVENT_PARTICIPATION_DIR, ("session_cache", _other_cache()), CONTROL_VALUES),
     (
         EVENT_LIKELIHOOD_ADVANTAGE_DIR,
@@ -858,7 +875,7 @@ PENDING_CASES = [
         HOLDOUT_VALUES,
     ),
     (EVENT_CONTENT_PLACE_RATE_DIR, ("event_table", {"sha256": "old"}), {"low_rate"}),
-    ("state_evidence", ("subset", None), {"heldout_by_swr"}),
+    ("state_evidence", ("rules", None), {"heldout_by_swr"}),
     ("state_evidence", ("session_cache", _other_cache()), {"heldout_by_swr"}),
     *(
         (EVENT_NONLOCAL_RESTRICTION_WINDOWS_DIR, (name, {"sha256": "old"}), pending)
@@ -973,7 +990,7 @@ def test_a_table_whose_labels_disagree_with_the_visits_is_refused(
     visits_by = dict(VISITS)
     visits_by["cd1_e1_HPC"] = (np.array([0.0]), np.array([60.0]))
     monkeypatch.setattr(
-        builder, "well_visit_times", lambda identifier: visits_by[identifier]
+        builder, "well_visit_times", lambda identifier, **_: visits_by[identifier]
     )
     with pytest.raises(ValueError, match="1 of 14 events' visit_context disagrees"):
         run.summarize()

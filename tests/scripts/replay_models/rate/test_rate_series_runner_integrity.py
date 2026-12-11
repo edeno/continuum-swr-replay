@@ -6,6 +6,7 @@ sessions (``tests/support``), so every fitted number is a simulation number."""
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 import os
@@ -14,6 +15,13 @@ import subprocess
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    stamp_table_rules,
+)
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
@@ -48,6 +56,13 @@ def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     _run(run_dir, "cohort", "fit", "read")
     day = sp.fit_path(run_dir, "chimi", "swr", "B0", "day")
     assert day.exists()
+    # the fit's parts as its header names them, the records among them: each
+    # exists now, so their absence below is the rerun's removal
+    parts = [
+        day.with_name(e["file"]) for e in json.loads(day.read_text())["parts"].values()
+    ]
+    records = sp.part_path(day, "records.jsonl")
+    assert records in parts and all(p.exists() for p in parts)
     real_fit = rs.FAMILIES["rate"].fit
 
     def day_fails(cohort, piece, settings, *rest):
@@ -61,7 +76,7 @@ def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     with pytest.raises(SystemExit):
         fit_script.main(["fit", "--run-dir", str(run_dir), "--overwrite"])
     assert not day.exists()  # the old day fit is gone, not left to be read
-    assert not day.with_name(day.stem + ".records.jsonl").exists()
+    assert not any(p.exists() for p in parts)  # its records and other parts too
     status = _status(run_dir, "read")
     with pytest.raises(SystemExit):
         read_script.main(["read", "--run-dir", str(run_dir), "--overwrite"])
@@ -105,7 +120,7 @@ def test_every_output_is_recorded_with_its_size_and_digest(simulated, tmp_path):
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     _run(run_dir, "cohort", "fit")
     (status,) = [s for n, s in _status(run_dir, "fit").items() if n.startswith("chimi")]
-    (output,) = [o for o in status["outputs"] if o["path"].endswith(".pkl")]
+    (output,) = [o for o in status["outputs"] if o["path"].endswith(".fit.json")]
     path = sp.fit_path(run_dir, "chimi", "swr", "B0", "animal")
     assert output["path"] == str(path) and output["bytes"] == path.stat().st_size
     assert output["sha256"] == rs.sha256_file(path)
@@ -159,6 +174,22 @@ def test_a_stage_with_a_failed_piece_exits_with_an_error_and_the_driver_stops(
     script = launch.driver(args, rs.read_plan(run_dir))
     assert 'wait "$pid" || failed=1' in script
     assert script.count("exit 1") == 2
+
+
+def test_the_driver_gives_the_workers_the_launchers_data_root(
+    simulated, tmp_path, monkeypatch
+):
+    """A tmux session has its server's environment: without the line the
+    workers would read the tables of another data root."""
+    run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("Q-value",))
+    args = launch.parser().parse_args(["--run-dir", str(run_dir), "--stages", "cohort"])
+    args.started = "2026-01-01T00:00:00+00:00"
+    plan = rs.read_plan(run_dir)
+    monkeypatch.setenv("CSR_PROCESSED_DATA_DIR", str(tmp_path / "a root"))
+    script = launch.driver(args, plan)
+    assert f"export CSR_PROCESSED_DATA_DIR='{tmp_path / 'a root'}'" in script
+    monkeypatch.delenv("CSR_PROCESSED_DATA_DIR")
+    assert "unset CSR_PROCESSED_DATA_DIR" in launch.driver(args, plan)
 
 
 # --- M2: the code a run ran ---------------------------------------------------------
@@ -245,7 +276,7 @@ def test_a_cohort_piece_refuses_inputs_changed_since_the_plan(
     simulated, tmp_path, monkeypatch
 ):
     table = tmp_path / "stop_table.parquet"
-    pd.DataFrame({"a": [1, 2]}).to_parquet(table)
+    _stop_table(table, session_cache.VISIT_END, value=2.0)
     tables = vt.Tables(
         **{
             **simulated.__dict__,
@@ -257,11 +288,11 @@ def test_a_cohort_piece_refuses_inputs_changed_since_the_plan(
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     plan = rs.read_plan(run_dir)
     assert plan.inputs["stop_table"]["sha256"] == rs.sha256_file(table)
-    pd.DataFrame({"a": [1, 3]}).to_parquet(table)
+    _stop_table(table, session_cache.VISIT_END, value=3.0)
     with pytest.raises(SystemExit):
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
     assert all("stop_table" in s["error"] for s in _status(run_dir, "cohort").values())
-    pd.DataFrame({"a": [1, 2]}).to_parquet(table)
+    _stop_table(table, session_cache.VISIT_END, value=2.0)
     if rs.sha256_file(table) != plan.inputs["stop_table"]["sha256"]:
         pytest.skip("parquet bytes not reproducible")
     tables.source = {"session_cache": {"digest": "two"}}
@@ -276,7 +307,7 @@ def test_the_provenance_records_the_input_hashes_and_the_commit(
     simulated, tmp_path, monkeypatch
 ):
     table = tmp_path / "stop_table.parquet"
-    pd.DataFrame({"a": [1, 2]}).to_parquet(table)
+    _stop_table(table, session_cache.VISIT_END, value=2.0)
     tables = vt.Tables(**{**simulated.__dict__, "inputs": {"stop_table": table}})
     monkeypatch.setattr(vt, "load_tables", lambda: tables)
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
@@ -430,16 +461,31 @@ def test_every_reading_and_summary_table_says_its_response_and_run(simulated, tm
 # --- The input check: a stage that reads tables only checks their bytes -------------
 
 
-def _plan_and_tables(tmp_path, cache_path="/a/checkout"):
+def _stop_table(path, visit_end=None, value=1.0):
+    """A stop table at ``path``, stamped with ``visit_end`` (None: no stamp)."""
+    from continuum_swr_replay.tables.io import write_table
+
+    frame = pd.DataFrame({"stop_start": [value]})
+    if visit_end is not None:
+        stamp_table_rules(frame, analysis_rules(selects=False, visit_end=visit_end))
+    return write_table(frame, path)
+
+
+def _plan_and_tables(tmp_path, cache_path="/a/checkout", visit_end=None):
     from types import SimpleNamespace
 
     from continuum_swr_replay.runs.io import sha256_file
 
-    table = tmp_path / "stop_table.parquet"
-    table.write_bytes(b"the stops")
+    table = _stop_table(
+        tmp_path / "stop_table.parquet",
+        session_cache.VISIT_END if visit_end is None else visit_end,
+    )
     plan = SimpleNamespace(
         source={"session_cache": {"path": "/a/checkout", "n_files": 3}},
         inputs={"stop_table": {"sha256": sha256_file(table)}},
+        family="rate",
+        settings={},
+        rules=analysis_rules(),
     )
     tables = SimpleNamespace(
         source={"session_cache": {"path": cache_path, "n_files": 3}},
@@ -462,6 +508,183 @@ def test_a_stage_that_checks_the_tables_bytes_only_reads_from_another_checkout(
     cache's record holds its checkout's path)."""
     plan, tables, table = _plan_and_tables(tmp_path, cache_path="/another/checkout")
     rs.check_inputs(plan, tables, sources=False)
-    table.write_bytes(b"other stops")
+    _stop_table(table, session_cache.VISIT_END, value=2.0)
     with pytest.raises(ValueError, match="stop_table .* has changed"):
         rs.check_inputs(plan, tables, sources=False)
+
+
+@pytest.mark.parametrize("sources", [True, False])
+def test_the_input_check_refuses_tables_built_under_other_rules(
+    tmp_path, monkeypatch, sources
+):
+    """Tables whose record of the rules is not the code's are refused, naming
+    them and the differing rule, whichever end the setting is (both
+    directions), and a table without a record was made before the rules were
+    recorded; every stage that checks its inputs refuses them, the
+    tables-only check too."""
+    from continuum_swr_replay.runs.io import sha256_file
+
+    last, final = (
+        session_cache.VISIT_END_LAST_NOSE_POKE,
+        session_cache.VISIT_END_FINAL_BEAM_BREAK,
+    )
+    for setting, other in ((last, final), (final, last)):
+        monkeypatch.setattr(session_cache, "VISIT_END", setting)
+        plan, tables, _ = _plan_and_tables(tmp_path / setting, visit_end=setting)
+        rs.check_inputs(plan, tables, sources=sources)
+        plan, tables, _ = _plan_and_tables(tmp_path / other, visit_end=other)
+        with pytest.raises(
+            ValueError,
+            match=f"stop_table.parquet was made under other rules than the "
+            f"paper's: visit_end: '{other}', now '{setting}'",
+        ):
+            rs.check_inputs(plan, tables, sources=sources)
+
+    monkeypatch.setattr(session_cache, "VISIT_END", last)
+    plan, tables, table = _plan_and_tables(tmp_path / "unstamped", visit_end=last)
+    _stop_table(table, None)
+    plan.inputs["stop_table"]["sha256"] = sha256_file(table)
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
+        rs.check_inputs(plan, tables, sources=sources)
+
+
+def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
+    tmp_path, monkeypatch
+):
+    """Tables whose record names another analysis-only intervals run than the
+    pin are refused, naming them."""
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
+    from continuum_swr_replay.runs.io import sha256_file
+    from continuum_swr_replay.tables.io import write_table
+
+    monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
+    monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
+
+    def stamped(folder, run):
+        plan, tables, table = _plan_and_tables(folder)
+        frame = pd.DataFrame({"stop_start": [1.0]})
+        stamp_table_rules(frame, analysis_rules(selects=False, intervals_run=run))
+        write_table(frame, table)
+        plan.inputs["stop_table"]["sha256"] = sha256_file(table)
+        return plan, tables
+
+    for pin, run in ((None, "run_x"), ("run_y", "run_x"), ("run_y", None)):
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", pin)
+        plan, tables = stamped(tmp_path / f"{pin}_{run}", run)
+        with pytest.raises(
+            ValueError,
+            match=f"stop_table.parquet .*intervals_run: {run!r}, now {pin!r}",
+        ):
+            rs.check_inputs(plan, tables, sources=False)
+        plan, tables = stamped(tmp_path / f"{pin}_{run}_same", pin)
+        rs.check_inputs(plan, tables, sources=False)
+
+
+def test_the_input_check_refuses_an_intervals_run_of_other_rules(tmp_path, monkeypatch):
+    """A pinned analysis-only intervals run made under other rules than the
+    code's makes no run: its intervals follow other rules (the plan's record
+    names the run, and its check adds the run's own)."""
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
+
+    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_old")
+    monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
+    monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
+    plan, tables, _ = _plan_and_tables(tmp_path)
+    plan.inputs, tables.inputs = {}, {}
+    rs.check_inputs(plan, tables, sources=False)
+    monkeypatch.setattr(
+        ar,
+        "intervals_run_staleness",
+        lambda: "the analysis-only intervals run run_old was made with other rules",
+    )
+    with pytest.raises(ValueError, match="run_old was made with other rules"):
+        rs.check_inputs(plan, tables, sources=False)
+
+
+def test_a_plan_without_its_rules_or_of_other_rules_is_not_continued(
+    tmp_path, monkeypatch
+):
+    """A plan written before the rules were recorded is refused; one whose
+    rules are not its run's now (the code moved) is refused, naming the rule;
+    one of a sensitivity run is continued under its own settings."""
+    plan, tables, _ = _plan_and_tables(tmp_path)
+    plan.inputs, tables.inputs = {}, {}
+    plan.rules = {}
+    with pytest.raises(ValueError, match="written before the rules were recorded"):
+        rs.check_inputs(plan, tables, sources=False)
+    plan.settings = {"visit_time_cap_s": 20.0, "arrival_range_s": 20.0}
+    plan.rules = analysis_rules(plan.settings)
+    rs.check_inputs(plan, tables, sources=False)
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"the plan \(run.json\) was made under other rules than its run's: "
+        "visit_end: 'last_nose_poke', now 'final_beam_break'",
+    ):
+        rs.check_inputs(plan, tables, sources=False)
+
+
+# --- A fit records its cohort's visit rules, and is made only under them ----------
+
+
+def test_a_cohort_of_other_rules_is_refused_by_the_heldout_folds(
+    simulated, tmp_path, monkeypatch
+):
+    """The fold pieces of the held-out stage refuse it too. With the
+    penalties chosen in each fold they read no stored fit, so no check of a
+    fit against its cohort stands in for this one."""
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+    fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    plan = rs.read_plan(run_dir)
+    args = argparse.Namespace(
+        n_folds=2, block_visits=2, penalties="reml", models=["B0"]
+    )
+    piece = sp.Piece("heldout", "j16", "swr", None, "animal", 0)
+    with pytest.raises(
+        ValueError, match="the cohort was made under other rules than its run's"
+    ):
+        rs.heldout_piece(plan, piece, run_dir, args)
+
+
+def test_a_cohort_of_other_rules_is_refused_at_the_fit_stage(
+    simulated, tmp_path, monkeypatch
+):
+    """A cohort made under other rules than its run's now (the setting
+    changed after the cohort stage) is refused at the fit stage, with the
+    store's wording; under its own rules each fit's header records its
+    cohort's rules."""
+    run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
+    fit_script.main(["cohort", "--run-dir", str(run_dir)])
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    with pytest.raises(SystemExit):
+        fit_script.main(["fit", "--run-dir", str(run_dir)])
+    errors = [s["error"] for s in _status(run_dir, "fit").values()]
+    assert errors and all(
+        "the cohort was made under other rules than its run's: visit_end: "
+        "'last_nose_poke', now 'final_beam_break'"
+        in e
+        and "a run is not continued under other rules than its own" in e
+        for e in errors
+    )
+    assert not list((run_dir / "fits").glob(f"*{sp.FIT_HEADER}"))
+
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_LAST_NOSE_POKE
+    )
+    fit_script.main(["fit", "--run-dir", str(run_dir), "--overwrite"])
+    fits = sorted((run_dir / "fits").glob(f"*{sp.FIT_HEADER}"))
+    assert fits
+    for fit in fits:
+        animal, kind = fit.name.split("__")[:2]
+        cohort = json.loads(sp.cohort_path(run_dir, animal, kind).read_text())
+        header = json.loads(fit.read_text())
+        assert header["rules"] == cohort["rules"] == analysis_rules()

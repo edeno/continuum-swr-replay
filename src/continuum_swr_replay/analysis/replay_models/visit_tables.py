@@ -19,6 +19,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.data_loaders.epoch_register import Status, read_register
 from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,
@@ -28,6 +32,7 @@ from continuum_swr_replay.decoding.identifiers import (
 from continuum_swr_replay.runs.series_pieces import WITHOUT_ROWS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from . import content_cohort as cc
 from . import visit_cohort as vc
 
 #: The rate series' key: the analyzed epochs with no row of the stop table.
@@ -124,28 +129,30 @@ class Tables:
         )
 
     def visits(self, key: tuple) -> pd.DataFrame:
-        """A session's visit covariates: those of its in-visit bins with no
-        event counted (every analyzed visit, whatever the kind). The content
-        series' rows and Figure S5a read them."""
-        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-            visit_covariates,
-        )
-
+        """A session's visit covariates, joined to its events: every visit
+        outside excluded time, also one that an analysis exclusion covers
+        (``visit_cohort.session_visit_covariates``). The content series' rows
+        and Figure S5a read them."""
         stops, events, experiences, excluded = self.session(key)
-        bins = vc.cohort_rows(
-            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
-        ).rows
-        return visit_covariates(bins, experiences, self.qvals)
+        return vc.session_visit_covariates(
+            stops, events, experiences, self.qvals, excluded_intervals=excluded
+        )
 
 
 def cached_experiences(
     key: Sequence[str], *, cache_dir: Path | None = None
 ) -> pd.DataFrame:
     """One session's port experiences, from the session cache only (``cache_dir``,
-    default ``session_cache.session_cache_dir``)."""
+    default ``session_cache.session_cache_dir``), each visit ending at the
+    setting ``session_cache.VISIT_END`` (``prepared_port_experiences``)."""
     from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+        prepared_port_experiences,
+    )
 
-    return session_cache.cached_port_experiences(epoch_id(key), cache_dir=cache_dir)
+    return prepared_port_experiences(
+        epoch_id(key), visit_end=session_cache.VISIT_END, cache_dir=cache_dir
+    )
 
 
 @functools.cache
@@ -179,6 +186,11 @@ def load_tables() -> Tables:
             "session_cache": session_cache.session_cache_record(
                 [epoch_id(k) for k in by_session]
             ),
+            # the rules of the visits read (the cache entries' turned-around
+            # constants among them); a change refuses the run's later stages
+            "rules": analysis_rules(
+                selects=False, visits_of=[epoch_id(k) for k in by_session]
+            ),
             WITHOUT_STOP_ROWS: analyzed_without_rows(by_session),
         },
     )
@@ -192,6 +204,23 @@ def read_event_arms() -> tuple[Path, dict]:
     path = table_path("event_arm_table")
     table = read_session_table(path)
     return path, dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True)))
+
+
+def register_reference_log_duration(event_arm_table: pd.DataFrame) -> float:
+    """The one reference event length of the content and the mPFC series
+    (``content_cohort.reference_log_duration``), over the sessions of the
+    event-arm table that the epoch register analyzes: a session the table
+    holds and the register excludes is not in it.
+
+    Parameters
+    ----------
+    event_arm_table : pd.DataFrame
+        The whole event-arm table, its session columns as strings
+        (:func:`read_session_table`).
+    """
+    keys = pd.MultiIndex.from_frame(event_arm_table[list(SESSION_COLUMNS)])
+    analyzed = keys.isin(register_analyzed_keys())
+    return cc.reference_log_duration(event_arm_table[analyzed])
 
 
 #: The key, in the tables' ``source`` (and so in the plan's), of the
@@ -210,11 +239,12 @@ class ContentTables:
     experiences_of : callable
         Session key -> its port experiences (the session cache).
     visits_of : callable
-        Session key -> the rate series' visit covariates of the session
-        (``visit_covariates.visit_covariates``).
+        Session key -> the visit covariates of the session
+        (:meth:`Tables.visits`).
     not_at_risk_of : callable
-        (session key, kind) -> the event starts of the kind that the rate
-        design does not count, with the design's reason
+        (session key, kind, cap, active analysis exclusions) -> the event
+        starts of the kind that the rate design does not count with the cap
+        on the time since arrival ``cap`` (s or None), with the design's reason
         (``visit_cohort.not_at_risk_starts``; :func:`session_not_at_risk`).
     inputs : dict of str to Path
         The table files read (hashed into the plan).
@@ -245,13 +275,26 @@ class ContentTables:
         }
 
 
-def session_not_at_risk(tables: Tables, key: tuple, kind: str) -> pd.DataFrame:
+def session_not_at_risk(
+    tables: Tables,
+    key: tuple,
+    kind: str,
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
+    active_exclusions: Sequence[str] | None = None,
+) -> pd.DataFrame:
     """A session's event starts of ``kind`` that the rate design does not
     count (``visit_cohort.not_at_risk_starts`` on the rate series' tables of the
-    session, as its cohort step reads them)."""
+    session, as its cohort step reads them, with the run's cap on the time
+    since arrival and its analysis exclusions)."""
     stops, events, experiences, excluded = tables.session(key)
     return vc.not_at_risk_starts(
-        stops, events, experiences, kind=kind, excluded_intervals=excluded
+        stops,
+        events,
+        experiences,
+        kind=kind,
+        excluded_intervals=excluded,
+        visit_time_cap_s=visit_time_cap_s,
+        active_exclusions=active_exclusions,
     )
 
 

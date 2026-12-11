@@ -114,7 +114,7 @@ class NoiseParameters:
 #:
 #: Found by :func:`calibrate_noise` on the canonical
 #: ``replay_content/event_arm_table.parquet`` (2026-12-01): the events
-#: ``select_visit_context`` keeps by default in the 238 sessions the epoch
+#: ``select_analyzed_events`` keeps by default in the 238 sessions the epoch
 #: register analyzes (36,738 No SWR, 29,787 SWR), about fit-free expected
 #: shares (each arm's mean share over the session's events of the kind in the
 #: role it has in the event, tilted by the role's length slope

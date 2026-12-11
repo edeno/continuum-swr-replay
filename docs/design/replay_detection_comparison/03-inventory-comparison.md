@@ -36,15 +36,13 @@ exactly-one cell and no-detector time use the eight that leave `memoryless_crite
 because every published event is also a criteria event. The sequences cell takes
 `state_space` and both memoryless cohorts as its sources, each counted on its own.
 
-Carey runs with four adaptations of the published detector:
-
-1. Each clusterless tetrode's multiunit train stands in for one unit, for
-   `minimum_active_units` and the per-unit `spike_cap`, a coarser count than sorted cells.
-2. The score is the code's Hilbert ripple score, not the published spectral one, which
-   needs hand-picked ripples this dataset does not have.
-3. The ripple signal is the stored 150–250 Hz band averaged over the tetrodes rule R-T
-   kept, not one 140–250 Hz channel.
-4. There is no theta restriction; the 4 cm/s speed rule gates.
+Carey is the Hilbert configuration of the Carey et al. (2019) code, with its theta and
+single-channel rules; it is not the published detection. It runs the code's Hilbert ripple
+score (140–250 Hz on the raw LFP of one channel, the one the Zugaro rule chooses), the
+joint score z-scored with bounds at 1 and a peak above 3, the theta gate (6–10 Hz,
+z < 2 over the run epoch) and each tetrode's multiunit train as one unit. The seven
+differences from the published method, and which can be followed, are listed in the
+[overview](overview.md), "Inventory 8, Carey".
 
 Its artifact handling is the other four SWR detectors': the package's `normalization_mask`
 leaves the artifact mask out of its normalization, and events that touch the mask are

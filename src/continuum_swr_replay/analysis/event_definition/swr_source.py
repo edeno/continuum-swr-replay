@@ -41,7 +41,7 @@ What this module fixes
   the sha256 the manifest recorded for them.
 - **Which events count** (:func:`swr_events`): the project's one
   analyzed-time rule (``eligibility``): the whole-event immobility rule
-  (every speed sample in the closed interval finite and strictly below 4 cm/s,
+  (every speed sample in the closed interval finite and at or below 4 cm/s,
   ``immobility``), the rule of the non-local and MUA cohorts, on the
   head speed of the decode grid, and no time shared with excluded time. Every
   dropped event keeps its row and a ``DropReason``.

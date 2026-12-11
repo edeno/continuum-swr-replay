@@ -1,0 +1,251 @@
+"""An analysis-only noise rule: same-size marks on many tetrodes (N2).
+
+It catches noise the artifact detector (``detection.artifacts.detect``) does not see: extra
+marks just above the detection threshold with nothing in the LFP, as in the
+first 60 s of senor 2020-11-02 epoch 10_r5 (decision records D45, D47).
+
+- **N2** (:func:`same_size_mark_blocks`): per tetrode and window, the count of
+  marks that are the same size on every channel
+  (``detection.artifacts.features.same_size_marks``), less the tetrode's median over the epoch,
+  high on enough tetrodes at once.
+
+A second rule, REF (a noisy reference electrode's own spike-band level), was
+studied and not adopted (the lead, 2026-12-07; ``docs/history/``): on the 238
+analyzed epochs its one block lies inside an N2 block, and its threshold sits
+on a continuum.
+
+The rule builds blocks of 1-s windows (``intervals.window_blocks``): a core
+of at least :data:`NOISE_CORE_RUN` windows at or above the rule's core level,
+extended while the statistic stays at or above its extension level, blocks at
+most :data:`NOISE_GAP` windows apart merged; the mask is the block widened by
+:data:`NOISE_WIDENING_S` on each side.
+
+It lives here, beside the visit rules (``visit_rules``), as a rule of the
+analysis-only intervals, so that their reader (``analysis_exclusions``) can
+compare a run's recorded constants with the code's
+(``analysis_rules.intervals_run_settings``).
+
+**Analysis-only.** The lead decided on 2026-12-06 and 2026-12-07 that these
+intervals label the analyses' rows and time (``event_definition.analysis_exclusions``,
+reason ``noise_n2``) on the coming rebuild, but do not enter the artifact mask that the decoders, the SWR detectors and the multiunit detector read, and
+that no epoch is decoded again. So ``detect.detect_artifacts`` calls no rule
+here (both find their blocks with ``intervals.window_blocks``, rule S with
+its own constants), and none of these constants is in ``detect.CONSTANT_NAMES``, which
+the stored artifact run records.
+
+**Where the numbers come from.** The rule and its values were set by the
+noise-rule study of 2026-12-01 (scratch ``noise_rules_cohort/``: ``n2_rule.py``,
+``common.blocks``), a dated diagnostic over the register epochs
+then read; no summary in ``paper/reported/`` holds them.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+
+import numpy as np
+import pandas as pd
+from numpy.typing import NDArray
+
+from continuum_swr_replay.intervals import window_blocks
+
+__all__ = [
+    "N2_CORE",
+    "N2_EXT",
+    "N2_FRAC",
+    "N2_MIN_TETRODES",
+    "N2_SAME_SIZE_RATIO",
+    "NOISE_BLOCK_COLUMNS",
+    "NOISE_CONSTANT_NAMES",
+    "NOISE_CORE_RUN",
+    "NOISE_GAP",
+    "NOISE_WIDENING_S",
+    "NOISE_WINDOW_S",
+    "n2_tetrodes_needed",
+    "noise_rule_constants",
+    "same_size_mark_blocks",
+]
+
+# --- the window grid and the blocks ----------------------------------------------
+NOISE_WINDOW_S = 1.0
+"""Window length (s), a definition: the study's grid of 1-s windows, starting at
+the epoch's analyzed span (the artifact run's ``span_s`` start) and covering the
+whole raw epoch."""
+NOISE_CORE_RUN = 5
+"""A core is at least 5 windows in a row (D47: "for at least 5 s"). Bursts of 2
+to 4 s are not caught; the study counted them for the lead."""
+NOISE_GAP = 2
+"""Blocks at most 2 windows apart merge, the gap windows included: the same
+fill as rule S (``detect.S_GAP``), set by the study."""
+NOISE_WIDENING_S = 1.0
+"""Each block is widened by 1 s on each side into the mask (the study's
+``common.PAD``): the window grid places an edge to within 1 s."""
+
+# --- N2: same-size marks on several tetrodes -----------------------------------
+N2_SAME_SIZE_RATIO = 0.6
+"""A mark is the same size when its smallest channel magnitude is at least 0.6
+of its largest, every channel negative (the study's corrected definition,
+``N2_new``; the first one ignored the signs)."""
+N2_CORE = 15.0
+"""Core level: same-size marks per second above the tetrode's epoch median, on
+the k-th most affected tetrode. The lead's choice of 15 (2026-12-01, D47)."""
+N2_EXT = N2_CORE / 2
+"""Extension level, 7.5: half the core level (the study's ``common.blocks``
+default). A block's tetrodes are those whose mean excess over it is above this
+level."""
+N2_FRAC = 0.15
+"""Fraction of an epoch's tetrodes that must carry the excess: the step rule's
+(``detect.T_CA1_FRAC``), as D47 asks ("the step rule's number")."""
+N2_MIN_TETRODES = 3
+"""At least 3 tetrodes, however few the epoch has: the step rule's
+(``detect.T_CA1_MIN``)."""
+
+NOISE_CONSTANT_NAMES = (
+    "NOISE_WINDOW_S",
+    "NOISE_CORE_RUN",
+    "NOISE_GAP",
+    "NOISE_WIDENING_S",
+    "N2_SAME_SIZE_RATIO",
+    "N2_CORE",
+    "N2_EXT",
+    "N2_FRAC",
+    "N2_MIN_TETRODES",
+)
+"""Every constant the rule reads, in the order above; a run of them records
+these values (:func:`noise_rule_constants`)."""
+
+
+def noise_rule_constants() -> dict[str, float | int | tuple[float, float]]:
+    """Every noise-rule constant's current value, by its lower-case name."""
+    values = globals()
+    return {name.lower(): values[name] for name in NOISE_CONSTANT_NAMES}
+
+
+NOISE_BLOCK_COLUMNS = [
+    "block_start",
+    "block_end",
+    "start_time",
+    "end_time",
+    "n_windows",
+    "statistic_max",
+    "references",
+    "tetrodes",
+]
+"""A block table of rule N2, one row per block, in time order:
+
+- ``block_start``, ``block_end`` (s): the block's first window's start and its
+  last window's end;
+- ``start_time``, ``end_time`` (s): the mask, the block widened by
+  :data:`NOISE_WIDENING_S` on each side;
+- ``n_windows``: the block's windows, gap windows included;
+- ``statistic_max``: the largest statistic over the block (same-size marks per
+  second above the epoch median on the k-th tetrode);
+- ``references``: the reference electrode ids of the block's tetrodes,
+  comma-joined;
+- ``tetrodes``: the tetrodes that carry the excess (mean excess over the block
+  above :data:`N2_EXT`), comma-joined.
+"""
+
+_BLOCK_DTYPES = {
+    "block_start": np.float64,
+    "block_end": np.float64,
+    "start_time": np.float64,
+    "end_time": np.float64,
+    "n_windows": np.int64,
+    "statistic_max": np.float64,
+    "references": object,
+    "tetrodes": object,
+}
+
+
+def _block_table(rows: list[dict]) -> pd.DataFrame:
+    table = pd.DataFrame(rows, columns=NOISE_BLOCK_COLUMNS).astype(_BLOCK_DTYPES)
+    return table.sort_values("block_start", kind="stable").reset_index(drop=True)
+
+
+def _joined(values: Sequence[int] | NDArray[np.integer]) -> str:
+    return ",".join(str(int(value)) for value in values)
+
+
+def n2_tetrodes_needed(n_tetrodes: int) -> int:
+    """Tetrodes N2 needs: ``max(N2_MIN_TETRODES, ceil(N2_FRAC * n))``."""
+    return max(N2_MIN_TETRODES, int(np.ceil(N2_FRAC * n_tetrodes - 1e-9)))
+
+
+def same_size_mark_blocks(
+    window_start: NDArray[np.float64],
+    same_size_counts: NDArray[np.integer],
+    tetrode_ids: Sequence[int] | NDArray[np.integer],
+    tetrode_references: Sequence[int] | NDArray[np.integer],
+) -> pd.DataFrame:
+    """Rule N2: blocks where many tetrodes carry same-size marks at once.
+
+    Per tetrode, the window's count of same-size marks less the tetrode's
+    median count over the epoch's windows (the excess); the statistic is the
+    k-th largest excess over tetrodes, ``k = n2_tetrodes_needed(n)``; blocks by
+    ``intervals.window_blocks`` at :data:`N2_CORE` and :data:`N2_EXT`.
+
+    Parameters
+    ----------
+    window_start : ndarray, shape (n_windows,)
+        Each 1-s window's start (s), consecutive, over the whole epoch read.
+    same_size_counts : ndarray of int, shape (n_tetrodes, n_windows)
+        Same-size marks per tetrode and window (``features.same_size_marks``
+        counted by ``features.window_counts``); every HPC tetrode of the
+        epoch, also one with no mark.
+    tetrode_ids : sequence of int, length n_tetrodes
+        The tetrodes' sort-group ids, in the rows' order.
+    tetrode_references : sequence of int, length n_tetrodes
+        Each tetrode's reference electrode id.
+
+    Returns
+    -------
+    pd.DataFrame
+        :data:`NOISE_BLOCK_COLUMNS`, in time order; no rows when none fires.
+
+    Raises
+    ------
+    ValueError
+        If the shapes disagree.
+    """
+    start = np.asarray(window_start, dtype=np.float64)
+    counts = np.asarray(same_size_counts, dtype=np.float64)
+    ids = np.asarray(tetrode_ids, dtype=np.int64)
+    references = np.asarray(tetrode_references, dtype=np.int64)
+    if counts.ndim != 2 or counts.shape != (ids.size, start.size):
+        raise ValueError(
+            f"same_size_counts has shape {counts.shape}; it needs "
+            f"({ids.size}, {start.size}), one row per tetrode"
+        )
+    if references.shape != ids.shape:
+        raise ValueError("tetrode_references needs one entry per tetrode")
+    k = n2_tetrodes_needed(ids.size)
+    if ids.size < k or start.size == 0:
+        return _block_table([])
+    excess = counts - np.median(counts, axis=1, keepdims=True)
+    statistic = -np.sort(-excess, axis=0)[k - 1]
+    rows = []
+    blocks = window_blocks(
+        statistic,
+        core=N2_CORE,
+        extension=N2_EXT,
+        core_run=NOISE_CORE_RUN,
+        gap=NOISE_GAP,
+    )
+    for first, stop in blocks:
+        carrying = excess[:, first:stop].mean(axis=1) > N2_EXT
+        block_start = start[first]
+        block_end = start[stop - 1] + NOISE_WINDOW_S
+        rows.append(
+            {
+                "block_start": block_start,
+                "block_end": block_end,
+                "start_time": block_start - NOISE_WIDENING_S,
+                "end_time": block_end + NOISE_WIDENING_S,
+                "n_windows": stop - first,
+                "statistic_max": statistic[first:stop].max(),
+                "references": _joined(np.unique(references[carrying])),
+                "tetrodes": _joined(ids[carrying]),
+            }
+        )
+    return _block_table(rows)

@@ -31,7 +31,7 @@ Per epoch (a dask CPU worker each):
    training bins must reproduce the stored one exactly, so the marks are the
    decode's.
 4. **Encodings** (``state_evidence.running_only_masks``): running-only refits (head speed
-   >= 4 cm/s), on every running bin and on each fold of alternating 30 s
+   above 4 cm/s), on every running bin and on each fold of alternating 30 s
    blocks (``time_folds``), leaving out running bins within two bins of a
    decoded non-local event bin (one the analyzed-time rule drops included) and
    the decode's missing bins; no event bin may be in the library's padded
@@ -422,7 +422,7 @@ def main(argv: list[str] | None = None) -> None:
             record.get("reason")
             or record.get("error")
             or (
-                f"{record['wall_clock_s']:.0f} s, peak RSS {record['worker_peak_rss_gib']:.1f} GiB"
+                f"{record['wall_clock_s']:.0f} s, peak RSS {record['peak_rss_gib']:.1f} GiB"
             )
         )
         print(

@@ -13,6 +13,9 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.paths import (
     BRAIN_STATE_REFERENCE_DIR,
     DECODER_QUALITY_DIR,
@@ -80,7 +83,7 @@ def _sweep(monkeypatch):
     monkeypatch.setattr(sweep, "analyzed_decodes", lambda run, epochs: JOBS)
     monkeypatch.setattr(sweep, "_epoch", _counts)
     monkeypatch.setattr(sweep, "read_swr_table", lambda path: pd.DataFrame())
-    monkeypatch.setattr(sweep, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(sweep, "select_analyzed_events", lambda table: table)
     monkeypatch.setattr(sweep, "check_rule_counts", lambda table, events: None)
     monkeypatch.setattr(sweep, "sha256_file", lambda path: "t")
     return sweep, ["--event-features-run", "run1"], EVENT_RULE_SWEEP_DIR
@@ -113,6 +116,8 @@ def test_a_failed_epoch_is_recorded_the_rest_written_and_the_run_exits(
     module, argv, folder = RUNNERS[name](monkeypatch)
     monkeypatch.setattr(module, "ProcessPoolExecutor", ThreadPoolExecutor)
     monkeypatch.setattr(module, "session_cache_record", lambda ids: sorted(ids))
+    # the stub entries hold no rules: the record of the code's
+    monkeypatch.setattr(module, "analysis_rules", lambda visits_of: analysis_rules())
     analyze(monkeypatch, [GOOD, BAD])
 
     with pytest.raises(SystemExit, match=f"1 epochs failed: {BAD}"):

@@ -2,7 +2,7 @@
 event and track arm, with the arms' roles and covariates, from the event-arm
 table, the port experiences and the rate series' visit table.
 
-:func:`content_rows`: ``select_visit_context`` (the events that start inside
+:func:`content_rows`: ``select_visit_context_uncapped`` (the events that start inside
 a well visit) -> the nine rows of each event checked (:func:`check_candidates`)
 -> each row's role (:func:`assign_roles`) -> the event-level covariates of the
 event's visit and the arm-level covariates (:func:`arm_reward_lags`,
@@ -22,7 +22,7 @@ them (``mpfc.rows``), and neither imports the other for them.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import NamedTuple
 
 import numpy as np
@@ -31,7 +31,8 @@ import pandas as pd
 from continuum_swr_replay.analysis.constants import STARTS_IN_WELL_VISIT
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
+    select_visit_context_uncapped,
 )
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.columns import require_columns
@@ -48,6 +49,7 @@ from ..behavior.covariates.history import prepare_port_experiences
 from . import declared_tests as dt
 from . import series_form as sf
 from .covariate_timing import assert_predictor_timing
+from .visit_cohort import IN_ANALYSIS_EXCLUSION
 from .visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -66,6 +68,7 @@ __all__ = [
     "BELIEF_COLUMNS",
     "CANDIDATE_ARM_COLUMNS",
     "CUR",
+    "EVENT_DURATION",
     "EVENT_END",
     "EVENT_START",
     "EVIDENCE_ARM",
@@ -78,6 +81,7 @@ __all__ = [
     "LOG_COUNT",
     "NEVER_X_OTH",
     "NOT_AT_RISK_LEFT_OUT",
+    "NOT_IN_HISTORY_REASONS",
     "OTH",
     "OTH_VISITED",
     "PATCH_SWITCH_APPLIES",
@@ -174,8 +178,14 @@ NEVER_X_OTH = "never_visited_x_oth"
 OTH_VISITED = "oth_visited"
 #: ``log(duration) - L0``.
 LEN = "len"
-#: The event's end (s, the session's clock).
+#: The event's end (s, the session's clock): its last sample's time, the
+#: event table's ``event_end_s`` (an interval's end is its last sample, as in
+#: the rate series' lag from an event's end, ``visit_design``).
 EVENT_END = "event_end_s"
+#: The event's duration (s): the number of its samples times the sample
+#: interval, the event table's ``event_duration_s``; not :data:`EVENT_END`
+#: less :data:`EVENT_START`, which is one sample interval shorter.
+EVENT_DURATION = "event_duration_s"
 #: The by of each count curve: 1 where it applies. The rule-change curve
 #: applies on the current arm's row after the session's first real rule change
 #: (and where the count is known); the patch-switch curve on the
@@ -241,9 +251,21 @@ class ContentCohort(NamedTuple):
 NOT_AT_RISK_LEFT_OUT = "events_not_at_risk_left_out"
 
 
+#: The rate design's reasons (``visit_cohort.not_at_risk_starts``) whose events
+#: are in no history: an event that carries an active analysis exclusion is
+#: treated as an event the analyzed-time rule drops (not in the event table),
+#: the previous event of nothing in both series (the rate series:
+#: ``visit_cohort._as_excluded_time``). The events left out for every other
+#: reason (no at-risk time before them, after the cap) are real events of
+#: analyzed quality and stay the previous event of the later events of their
+#: visit (``content.design.fitted_cohort``).
+NOT_IN_HISTORY_REASONS = (IN_ANALYSIS_EXCLUSION,)
+
+
 def leave_out_not_at_risk(
     sessions: Mapping[SessionKey, pd.DataFrame],
     starts: Mapping[SessionKey, pd.DataFrame],
+    reasons: Callable[[str], bool] | None = None,
 ) -> tuple[dict[SessionKey, pd.DataFrame], dict[str, dict]]:
     """One kind's rows without the events whose start the rate design does
     not count, and their counts.
@@ -256,10 +278,11 @@ def leave_out_not_at_risk(
     (``visit_cohort.not_at_risk_starts``): each listed start of an event of the
     default set (``in_default_set``) is matched to the content event that
     starts within the design's tolerance (``visit_design.TIME_TOLERANCE_S``)
-    of it, and must match exactly one. Call it
-    after :func:`with_previous_events`: a left-out event is still a real
-    earlier event, so it stays the previous event of the later events of its
-    visit.
+    of it, and must match exactly one. An event listed for a reason of
+    :data:`NOT_IN_HISTORY_REASONS` is left out before
+    ``content.design.with_previous_events``, every other one after it: such an
+    event is still a real earlier event, so it stays the previous event of
+    the later events of its visit.
 
     Parameters
     ----------
@@ -268,6 +291,11 @@ def leave_out_not_at_risk(
     starts : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's starts the rate design does not count, of the same
         kind (``event_start_s``, ``reason``, ``in_default_set``).
+    reasons : callable, optional
+        ``reason -> bool``: only the listed starts of the reasons it accepts
+        leave; None, every listed start (``content.design.fitted_cohort``
+        leaves out those of :data:`NOT_IN_HISTORY_REASONS` before the previous
+        events are found and the others after).
 
     Returns
     -------
@@ -290,6 +318,8 @@ def leave_out_not_at_risk(
             raise ValueError(f"session {'/'.join(key)}: no list of not-at-risk starts")
         listed = starts[key]
         listed = listed[listed["in_default_set"].astype(bool)]
+        if reasons is not None:
+            listed = listed[listed["reason"].map(reasons).astype(bool)]
         events = rows.groupby(UNIT, sort=False)[EVENT_START].first()
         near = (
             np.abs(
@@ -334,23 +364,27 @@ def leave_out_not_at_risk(
     return kept, counts
 
 
-def _median_log_duration(table: pd.DataFrame) -> float:
-    """The median over the events of ``table`` of their log duration (s)."""
-    per_event = table.groupby(UNIT, sort=False)["event_duration_s"].first()
-    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
-
-
 def reference_log_duration(
     event_arm_table: pd.DataFrame,
     *,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
 ) -> float:
-    """``L0``: the median log event duration (s) over the events of both
-    kinds that :func:`content_rows` selects from ``event_arm_table``. The
-    cohort stage reads it before it leaves out the events the rate design
-    does not count (:func:`leave_out_not_at_risk`), so those events are in
-    it."""
-    return _median_log_duration(select_visit_context(event_arm_table, contexts))
+    """``L0``: the median log event duration (s) over the analyzed events of
+    both kinds of ``event_arm_table`` (``select_analyzed_events``: the label
+    and the cap on the time since arrival), the centering of ``len``. The
+    events after the cap are not in it; the events the rate design does not
+    count for want of at-risk time (:func:`leave_out_not_at_risk`) are.
+
+    One reference for every run (the lead's decision, 2026-12-08): it is taken
+    over every session of the table, at the default cap and the default set of
+    exclusions, never over a run's own sessions or settings, so that readings
+    "at the reference length" are at one length in the main run, a
+    sensitivity run and a run of some sessions. The content and the mPFC
+    series both pass the table's rows of every epoch the register analyzes
+    (``visit_tables.register_reference_log_duration``)."""
+    analyzed = select_analyzed_events(event_arm_table, contexts)
+    per_event = analyzed.groupby(UNIT, sort=False)["event_duration_s"].first()
+    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
 
 
 def missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
@@ -434,8 +468,9 @@ _TABLE_COLUMNS = (
     "visit_context",
     "occupancy_well_arm",
     "prev_arm",
-    "event_start_s",
-    "event_duration_s",
+    EVENT_START,
+    EVENT_END,
+    EVENT_DURATION,
     ARRIVAL,
     LEAVING,
     RESPONSE,
@@ -599,8 +634,8 @@ def content_rows(
     port_experiences: Mapping[SessionKey, pd.DataFrame],
     visits: pd.DataFrame,
     *,
+    reference_log_duration: float,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
-    reference_log_duration: float | None = None,
 ) -> ContentCohort:
     """The cohort rows of the content series (``content.models``'
     module docstring).
@@ -613,15 +648,16 @@ def content_rows(
     port_experiences : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's port experiences (the rate series reads the same).
     visits : pd.DataFrame
-        The rate series' visit covariates of the sessions
-        (``visit_covariates.visit_covariates`` of each session's bins,
-        concatenated): one row per analyzed visit.
+        The sessions' visit covariates
+        (``visit_cohort.session_visit_covariates``, concatenated): one row per
+        visit with a bin outside excluded time, also a visit an analysis
+        exclusion covers (its events are joined here and leave afterward,
+        :func:`leave_out_not_at_risk`).
+    reference_log_duration : float
+        ``L0`` (:func:`reference_log_duration`), of the whole cohort's table
+        when the rows given are part of it (one animal's of a run).
     contexts : str or sequence of str
-        The ``visit_context`` labels kept (``select_visit_context``).
-    reference_log_duration : float, optional
-        ``L0``, when the rows given are part of a larger cohort (one animal's
-        of a run): :func:`reference_log_duration` of the whole cohort's
-        table. Default: that of ``event_arm_table``.
+        The ``visit_context`` labels kept (``select_visit_context_uncapped``).
 
     Returns
     -------
@@ -639,7 +675,7 @@ def content_rows(
     assert_predictor_timing(CANDIDATE_ARM_COLUMNS)
     require_columns(event_arm_table, list(_TABLE_COLUMNS), "the event-arm table")
     visit_counts = count_visit_context(event_arm_table, contexts, unit_col=UNIT)
-    table = select_visit_context(event_arm_table, contexts)
+    table = select_visit_context_uncapped(event_arm_table, contexts)
     check_candidates(table)
     table = table.assign(
         **{c: table[c].astype(str) for c in SESSION_COLUMNS}
@@ -662,10 +698,9 @@ def content_rows(
             RESPONSE: table[RESPONSE].to_numpy(dtype=float),
             ARRIVAL: table[ARRIVAL].to_numpy(dtype=float),
             LEAVING: table[LEAVING].to_numpy(dtype=float),
-            EVENT_START: table["event_start_s"].to_numpy(dtype=float),
-            EVENT_END: (table["event_start_s"] + table["event_duration_s"]).to_numpy(
-                dtype=float
-            ),
+            EVENT_START: table[EVENT_START].to_numpy(dtype=float),
+            EVENT_END: table[EVENT_END].to_numpy(dtype=float),
+            EVENT_DURATION: table[EVENT_DURATION].to_numpy(dtype=float),
         }
     )
     parts = []
@@ -721,11 +756,7 @@ def content_rows(
         rows[LOG_COUNT[count]] = np.log1p(rows[count].fillna(0.0).to_numpy())
 
     log_duration = np.log(table["event_duration_s"].to_numpy(dtype=float))
-    reference = (
-        _median_log_duration(table)
-        if reference_log_duration is None
-        else float(reference_log_duration)
-    )
+    reference = float(reference_log_duration)
     rows[LEN] = log_duration - reference
     for role_name, column in LEN_X_ROLE.items():
         rows[column] = rows[LEN] * is_role[role_name]

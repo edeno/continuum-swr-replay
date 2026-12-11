@@ -31,7 +31,7 @@ from continuum_swr_replay.decoding.identifiers import (
     decode_identifier,
     format_epoch_identifier,
 )
-from continuum_swr_replay.paths import processed_data_dir
+from continuum_swr_replay.paths import HDF5_WITHOUT_LOCKING, processed_data_dir
 
 if TYPE_CHECKING:
     from non_local_detector import NonLocalClusterlessDetector
@@ -60,7 +60,9 @@ def open_results(path: str | Path, *, cache: bool = True) -> xr.Dataset:
         ``state_bins`` is the (``state``, ``position``) multi-index. Its
         ``close`` (or a ``with`` block) closes the file.
     """
-    results = xr.open_dataset(Path(path), engine="h5netcdf", cache=cache)
+    results = xr.open_dataset(
+        Path(path), engine="h5netcdf", cache=cache, driver_kwds=HDF5_WITHOUT_LOCKING
+    )
     indexed = results.set_index(state_bins=list(results["state_bins"].coords))
     # set_index returns a new Dataset that no longer closes the file
     indexed.set_close(results.close)

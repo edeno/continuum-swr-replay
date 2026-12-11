@@ -6,6 +6,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+from continuum_swr_replay.analysis.event_definition.swr_source import (
+    swr_epoch_id_of_session,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
@@ -30,6 +34,10 @@ from tests.analysis.replay_models.test_visit_covariates import (
     _bins,
     _experiences,
     _qvals,
+)
+from tests.support._swr_inventory_fixtures import (
+    use_analysis_only_run,
+    write_analysis_only_run,
 )
 from tests.support._visit_design_session import (
     EXCLUDED,
@@ -294,6 +302,28 @@ def test_session_visits_on_a_hand_built_session():
     np.testing.assert_allclose(out[gate.OUTCOME_X_VALUE], [0.0, 0.7])
     np.testing.assert_allclose(out[gate.OUTCOME_X_VALUE_CENTERED], [0.0, 0.15])
     np.testing.assert_array_equal(out[DAY], [1, 1])
+
+
+def test_a_visit_an_active_interval_covers_is_not_read(tmp_path, monkeypatch):
+    """While a run of analysis-only intervals is pinned, the visits are those
+    of the rate rows: one an active reason covers whole is left out."""
+    stops = hand_stop_table().astype(dict.fromkeys(SESSION, str))
+    visit = hand_port_experiences().iloc[1]
+    interval = (
+        float(visit["arrival_time"]) - 0.05,
+        float(visit["departure_time"]) + 0.05,
+        ax.DEFAULT_ACTIVE_REASONS[0],
+    )
+    key = tuple(str(SESSION[k]) for k in ("animal", "session_date", "epoch"))
+    run = write_analysis_only_run(tmp_path, {swr_epoch_id_of_session(*key): [interval]})
+    use_analysis_only_run(monkeypatch, run)
+    visits, _ = gate.session_visits(
+        stops,
+        _hand_qvals(),
+        EXCLUDED,
+        experiences_of=lambda key: hand_port_experiences(),
+    )
+    assert visits["well_visit_id"].tolist() == [0]
 
 
 def test_each_session_counts_its_excluded_intervals():

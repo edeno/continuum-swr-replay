@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.event_definition.decode_masks import (
     hpc_artifact_intervals,
     hpc_decode_masks,
 )
+from continuum_swr_replay.analysis.event_definition.immobility import is_running
 from continuum_swr_replay.decoding.encoding_model import CLUSTERLESS_LIKELIHOOD_KEYS
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
@@ -611,7 +612,7 @@ def running_only_masks(
 ) -> tuple[dict[str, NDArray], dict]:
     """The running-only encodings' training masks, and their record.
 
-    ``run`` is every running bin (head speed >= 4 cm/s); ``runcv0`` and
+    ``run`` is every running bin (head speed above 4 cm/s); ``runcv0`` and
     ``runcv1`` are the running bins of each fold (:func:`time_folds`). Running
     bins within :data:`EVENT_MARGIN_BINS` of a non-local event bin are left
     out: the library pads every training run by about one bin on each side and
@@ -649,10 +650,9 @@ def running_only_masks(
     ValueError
         An event bin is in a mask's library span, or a mask is empty.
     """
-    # running-only encodings: running bins, speed at or above the immobility
-    # threshold (parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC's definition
-    # of running; a missing speed compares False, so it is not running)
-    at_speed = speed >= DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+    # running-only encodings: running bins, speed above the immobility
+    # threshold (immobility.is_running; a missing speed is not running)
+    at_speed = is_running(speed, DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)
     near_event = in_event.copy()
     for shift in range(1, EVENT_MARGIN_BINS + 1):
         near_event[:-shift] |= in_event[shift:]

@@ -262,6 +262,13 @@ class FitRecord:
         What the model's own code records about the model's form (for the
         rate series: the model's layer and terms, its time axis, its penalty
         rule); empty when the caller adds none. The fitting loop writes none.
+    column_sums : dict
+        Coefficient name -> ``{"sum", "sum_abs"}``: its design column's sum,
+        and the sum of its absolute values, over the rows the fit kept
+        (``stored_design.column_sums_of``), in column order. A reader checks
+        a design built again for the fit against them
+        (``stored_design.check_rebuilt_design``). Empty for a unit whose
+        builder refused it.
     """
 
     model: str
@@ -293,6 +300,7 @@ class FitRecord:
     fit_by: str
     sessions: list
     model_settings: dict = field(default_factory=dict)
+    column_sums: dict = field(default_factory=dict)
 
     @property
     def kept(self) -> bool:

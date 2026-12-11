@@ -252,9 +252,7 @@ def main(argv: list[str] | None = None) -> None:
     run(
         epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
-        task_args=(data_dir, output)
-        if stored_dir is None
-        else (data_dir, output, stored_dir, models),
+        task_args=(data_dir, output, models, stored_dir),
         output=output,
         name=NONLOCAL_RESTRICTION_NAME,
         header=header,

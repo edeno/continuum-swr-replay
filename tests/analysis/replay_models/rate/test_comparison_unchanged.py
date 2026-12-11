@@ -14,6 +14,15 @@ each, two visits without a value), the models B0, B1, B4 and the value on
 B4, at the animal and the day, under held and REML penalties, and a day of
 one visit (a session-fold without training rows).
 
+Re-pinned on 2026-12-06 by the same command, on the branch visit-time-cap,
+for the clamp of a held-out row's time since arrival at its unit's training
+largest (``series_comparison.clamp_arrival_to_training``): the scores gain
+the columns ``n_arrival_clamped`` and ``max_arrival_clamp_s``, and only the
+rows the clamp moved changed (18 of the 400 score rows, all clamped, by at
+most 4.3e-4 nats; no unclamped row differed, to :data:`TOLERANCE`), with the
+gains read from them. The arrival basis is that of the code before the cap
+(``arrival_range_s`` 20 s), as the tables were made.
+
 Under REML penalties the folds of the expected tables started their search
 at the full-data fit's log penalties; a fold now takes nothing from the full
 fit. The rows agree to :data:`TOLERANCE`, which is also the evidence that
@@ -83,7 +92,10 @@ def baseline_tables() -> dict[str, pd.DataFrame]:
                 family=rc.RATE,
                 models=models,
                 kind="SWR",
-                settings=rate_models.VisitRateSettings(fit_by=fit_by),
+                # the arrival basis of the code before the cap
+                settings=rate_models.VisitRateSettings(
+                    fit_by=fit_by, arrival_range_s=20.0
+                ),
                 heldout=rc.HeldoutSettings(penalties=penalties),
             )
             for fit_by in ("animal", "day")

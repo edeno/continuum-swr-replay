@@ -7,8 +7,8 @@ this gives one epoch's levels during running and during quiet rest, so an event
 can be read against them: an event whose theta reaches the running level is
 theta-like.
 
-- **Running**: bins above 10 cm/s (``state_evidence.windows.regimes``).
-- **Quiet rest**: bins below 4 cm/s that are in no non-local, SWR or MUA event,
+- **Running**: bins above 4 cm/s (``state_evidence.windows.regimes``).
+- **Quiet rest**: bins at or below 4 cm/s that are in no non-local, SWR or MUA event,
   inside a well visit (from the first poke-in at a well to the final poke-out;
   ``event_definition.well_visits.in_well_visit``), the time the analyzed
   events start in. Running is the epoch's running wherever it is: the animal
@@ -41,7 +41,7 @@ EVENT_COLUMNS = ("non_local_event", "SWR_event", "MUA_event")
 
 
 def _quiet_rest_anywhere(dot: pd.DataFrame) -> NDArray[np.bool_]:
-    """Bins below 4 cm/s, in no event and outside excluded time, in or out of a visit."""
+    """Bins at or below 4 cm/s, in no event and outside excluded time, in or out of a visit."""
     usable = ~dot["in_excluded_time"].to_numpy(dtype=bool)
     regime = regimes(dot["head_speed"].to_numpy(dtype=np.float64))
     in_event = np.zeros(len(dot), dtype=bool)
@@ -55,7 +55,7 @@ def regime_masks(
 ) -> dict[str, NDArray[np.bool_]]:
     """The running and quiet-rest bins of a decode frame.
 
-    Running: above 10 cm/s; quiet rest: below 4 cm/s, in no non-local, SWR or
+    Running: above 4 cm/s; quiet rest: at or below 4 cm/s, in no non-local, SWR or
     MUA event (:data:`EVENT_COLUMNS`) and inside a well visit; neither in
     excluded time.
 

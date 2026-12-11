@@ -26,7 +26,7 @@ applied to the canonical decode's own non-local probabilities gives the decode
 frame's canonical labels as read through the SWR source exactly, unless
 those labels are the event table's events of the epoch, and unless, for each of
 those events, the rule's SWR group is the table's ``is_swr`` and its start
-inside a well visit is what ``cohort_selection.select_visit_context`` gives.
+inside a well visit is what ``cohort_selection.select_analyzed_events`` gives.
 
 ``--restriction-dir`` reads another restriction run (a trial), ``--bin-facts-dir``
 another per-bin facts run, and ``--output-dir`` writes elsewhere; by default

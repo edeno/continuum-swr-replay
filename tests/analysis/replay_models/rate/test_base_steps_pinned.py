@@ -31,7 +31,7 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from tests.support._event_history_simulation import simulate_session
+from tests.support._event_history_simulation import kind_cohort, simulate_session
 
 PINNED = Path(__file__).parent / "data" / "base_steps_pinned.json"
 #: The models pinned: the base's steps before the well step.
@@ -105,23 +105,16 @@ def _cohorts() -> tuple[dict, dict]:
         )
         for s in sessions
     }
-    kind = {
-        s.key: ek.kind_cohort_rows(
-            s.stop_table,
-            s.events,
-            s.port_experiences,
-            excluded_intervals=s.excluded_intervals,
-        )
-        for s in sessions
-    }
+    kind = {s.key: kind_cohort(s) for s in sessions}
     return rate, kind
 
 
 def fitted() -> dict[str, list[dict]]:
     """Every pinned fit's records, by ``<family>/<model>/<unit of the fit>``."""
     rate, kind = _cohorts()
-    animal = rate_models.VisitRateSettings(fit_by="animal")
-    day = rate_models.VisitRateSettings(fit_by="day")
+    # pinned on the arrival basis before the cap (0 to 20 s, 43 functions)
+    animal = rate_models.VisitRateSettings(fit_by="animal", arrival_range_s=20.0)
+    day = rate_models.VisitRateSettings(fit_by="day", arrival_range_s=20.0)
     out = {}
     for model in MODELS:
         at_animal = rate_fit.fit_visit_rate(

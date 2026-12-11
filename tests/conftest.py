@@ -27,6 +27,41 @@ from pathlib import Path
 os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
+# Each process of a parallel run (pytest-xdist) keeps to its own share of the
+# cores the run may use. JAX starts a thread for every core a process may use,
+# and its threads wait by spinning, so processes that share their cores stop each
+# other: one test of the content fits took 620 s in 20 processes on the same 20
+# cores and 19 s in 20 processes of one core each (2026-12-11). Set before any
+# test imports JAX, which counts the cores when it starts its threads. Marked in
+# the environment, so that a pytest a test starts does not divide the share again.
+CORES_DIVIDED_ENV = "CSR_TESTS_CORES_DIVIDED"
+
+
+def _share_of_cores(cores: list[int], worker: int, n_workers: int) -> list[int]:
+    """Worker ``worker``'s share of ``cores``: a run of neighboring cores, the
+    shares of all workers as equal as they can be; one core each, taken in turn,
+    when there are fewer cores than workers."""
+    if len(cores) < n_workers:
+        return [cores[worker % len(cores)]]
+    first = worker * len(cores) // n_workers
+    return cores[first : (worker + 1) * len(cores) // n_workers]
+
+
+if (
+    "PYTEST_XDIST_WORKER" in os.environ
+    and CORES_DIVIDED_ENV not in os.environ
+    and hasattr(os, "sched_setaffinity")  # Linux only
+):
+    os.sched_setaffinity(
+        0,
+        _share_of_cores(
+            sorted(os.sched_getaffinity(0)),
+            int(os.environ["PYTEST_XDIST_WORKER"].removeprefix("gw")),
+            int(os.environ["PYTEST_XDIST_WORKER_COUNT"]),
+        ),
+    )
+    os.environ[CORES_DIVIDED_ENV] = "1"
+
 # JAX keeps the programs it compiles on disk, so that a later run of the suite
 # reads them instead of compiling them again. The library's clusterless
 # likelihood runs operation by operation, and each operation is compiled again

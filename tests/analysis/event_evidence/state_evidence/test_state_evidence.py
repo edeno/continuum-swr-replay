@@ -21,6 +21,10 @@ from non_local_detector.likelihoods.clusterless_kde import (
 from scipy.stats import t as student_t
 from scipy.stats import ttest_1samp
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     CALIBRATION_METRICS,
     ENCODING_LABELS,
@@ -423,11 +427,13 @@ def test_each_window_is_scored_by_the_fold_without_its_center_bin():
         held_out_evidence([first, second], np.array([0, 1, 2, 0]))
 
 
-def test_regimes_split_speed_at_four_and_ten_cm_per_s():
-    speed = np.array([np.nan, 0.0, 3.99, 4.0, 7.0, 10.0, 10.01, 30.0])
+def test_regimes_split_speed_at_four_cm_per_s():
+    """Rule A: immobile at or below 4 cm/s, running above; no speed, neither."""
+    speed = np.array([np.nan, 0.0, 3.99, 4.0, 4.01, 7.0, 10.0, 30.0])
     np.testing.assert_array_equal(
         regimes(speed),
-        ["", "immobile", "immobile", "", "", "", "running", "running"],
+        ["", "immobile", "immobile", "immobile", "running", "running", "running"]
+        + ["running"],
     )
 
 
@@ -1440,8 +1446,28 @@ def test_calibration_windows_in_well_visits_keep_the_immobile_ones_that_start_in
             "regime": ["immobile", "immobile", "immobile", "running", "immobile"],
             "start_time": [1.0, 5.0, 9.0, 5.0, 5.0],
         }
+    ).assign(end_time=lambda w: w["start_time"] + 0.018)
+    kept = calibration_windows_in_well_visits(
+        windows, np.array([4.0]), np.array([9.0]), exclusions=NO_EXCLUSIONS
     )
-    kept = calibration_windows_in_well_visits(windows, np.array([4.0]), np.array([9.0]))
+    assert kept.index.tolist() == [1]
+
+
+def test_a_calibration_window_that_runs_into_an_exclusion_is_not_kept():
+    """Windows of 18 ms from 5.000 and 6.000 s; a camera gap starts at
+    5.010 s, after the first window's first sample: its score reads the gap."""
+    windows = pd.DataFrame(
+        {"kind": "calib", "regime": "immobile", "start_time": [5.0, 6.0]}
+    ).assign(end_time=lambda w: w["start_time"] + 0.018)
+    gap = pd.DataFrame(
+        {"start_time": [5.010], "end_time": [5.5], "reason": ["camera_gap"]}
+    )
+    kept = calibration_windows_in_well_visits(
+        windows,
+        np.array([4.0]),
+        np.array([9.0]),
+        exclusions=ActiveExclusions(gap, ("camera_gap",)),
+    )
     assert kept.index.tolist() == [1]
 
 

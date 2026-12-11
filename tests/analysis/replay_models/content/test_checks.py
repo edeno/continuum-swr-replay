@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models.content import (
     checks as cc,
@@ -18,6 +19,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
+from continuum_swr_replay.analysis.replay_models.content import readings
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import softmax_shares, synthetic_sessions
 
@@ -217,7 +219,12 @@ ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])
 def unit_rows() -> pd.DataFrame:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=150, swr_share=0.0, seed=3)
-    cohort = content_cohort.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    )
     return pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
 
 
@@ -330,6 +337,47 @@ def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
     short[key] = sessions[key].iloc[N_ARMS:]  # one event fewer
     with pytest.raises(ValueError, match="not the one fitted"):
         cc.fitted_rows(fit, short)
+
+
+def test_an_arm_without_share_in_an_epoch_has_the_fitted_share_zero(unit_rows):
+    """No event of one epoch has share on arm 0: the arm's level has no finite
+    maximum there, and its rows leave the fit, the current arm's row of the
+    events at arm 0 among them. The fitted shares read those rows with the
+    share 0, the limit; the fit's other rows keep theirs."""
+    rng = np.random.default_rng(0)
+    p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
+    day = unit_rows["session_date"].to_numpy().reshape(-1, N_ARMS)[:, 0] == "20200101"
+    arm = unit_rows[content_cohort.ARM].to_numpy().reshape(-1, N_ARMS)
+    p[(arm == 0) & day[:, None]] = 0.0
+    p /= p.sum(axis=1, keepdims=True)
+    rows = unit_rows.assign(**{content_cohort.RESPONSE: _one_hot(p, rng).ravel()})
+    sessions = content_cohort.session_rows(rows)
+    fit = content_fit.fit_content_series(
+        sessions, model="joint", kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    (record,) = fit.records
+    assert record.left_out == {
+        f"{content_cohort.ARM}[0]@a1/20200101/02_r1": Removed.NO_FINITE_MAXIMUM
+    }
+    (of_fit,) = cc.fitted_rows(fit, sessions).values()
+    (shown,) = cc.fitted_rows(fit, sessions, zero_share_rows=True).values()
+    assert len(of_fit) == record.n_rows == len(shown) - day.sum()
+    by = [content_cohort.UNIT, content_cohort.ARM]
+    added = shown.merge(of_fit[by], on=by, how="left", indicator=True)
+    added = added[added["_merge"] == "left_only"]
+    assert set(added[content_cohort.ARM]) == {0}
+    assert (added[cc.PREDICTED] == 0).all() and (added[cc.RESIDUAL] == 0).all()
+    assert (added[content_cohort.CUR] == 1).any()  # the events at arm 0
+    same = of_fit.merge(shown[[*by, cc.PREDICTED]], on=by, suffixes=("", "_shown"))
+    np.testing.assert_array_equal(same[cc.PREDICTED], same[f"{cc.PREDICTED}_shown"])
+
+    tables = readings.reading_tables(fit, 0, sessions)
+    observed = readings.share_tables(sessions, content_cohort.RESPONSE)
+    for name, table in observed.items():
+        fitted = tables[f"fitted_{name}"]
+        counts = [c for c in table if c.startswith("arms_") or c in ("events", "rows")]
+        assert counts, name
+        pd.testing.assert_frame_equal(fitted[counts], table[counts])
 
 
 def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(

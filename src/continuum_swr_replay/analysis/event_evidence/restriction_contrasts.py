@@ -37,7 +37,7 @@ and the suffix of their columns: a model's filter score is column ``<model>``,
 its two-sided score ``<model>_two_sided``."""
 
 
-def score_columns(models: Sequence[str] = MODELS) -> tuple[str, ...]:
+def score_columns(models: Sequence[str]) -> tuple[str, ...]:
     """The score columns of ``models``: each model's filter score, then each
     model's two-sided score."""
     return tuple(

@@ -5,7 +5,11 @@ where ``paths.swr_inventory_root()`` puts it: a ``manifest.json`` with one recor
 per epoch and, for each served epoch, its ``{epoch_id}_kay_events.parquet``
 (indexed by ``event_number`` 1..n) and ``{epoch_id}_swr_observed.parquet``, with
 the sha256 of each in the record, as ``run_swr_detection.py`` writes them.
-``write_artifact_run`` writes an artifact run folder where
+``write_analysis_only_run`` writes a run of analysis-only intervals where
+``paths.analysis_only_intervals_root()`` puts it (one table and record per epoch
+and the gathered manifest, as ``analysis_only_run.build_run`` writes it), and
+``use_analysis_only_run`` pins it. ``write_artifact_run`` writes an artifact run
+folder where
 ``paths.artifact_intervals_root()`` puts it, as ``run_artifact_detection.py``
 writes it (one cores file per epoch and a manifest), which
 ``swr_source.artifact_intervals`` reads. ``use_swr_source`` and
@@ -23,6 +27,15 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    INTERVALS_NAME,
+    intervals_path,
+    make_intervals,
+    write_intervals,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    intervals_run_rules,
+)
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     cores_path,
     make_cores,
@@ -30,14 +43,17 @@ from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
 )
 from continuum_swr_replay.paths import (
     PROCESSED_DATA_DIR_ENV,
+    analysis_only_intervals_root,
     artifact_intervals_root,
     processed_data_dir,
     swr_inventory_root,
 )
+from continuum_swr_replay.runs.epoch_records import gather_manifest, write_record
 from continuum_swr_replay.runs.io import sha256_file, write_json
 
 RUN_ID = "testrun0001"
 ARTIFACT_RUN_ID = "testartifacts01"
+ANALYSIS_ONLY_RUN_ID = "testanalysisonly01"
 
 
 def _layout(accessor: Callable[[], Path]) -> Path:
@@ -196,6 +212,74 @@ def write_artifact_run(
     return directory
 
 
+def write_analysis_only_run(
+    root: Path,
+    intervals: Mapping[str, Sequence[tuple[float, float, str]]],
+    *,
+    span: tuple[float, float] = (0.0, 1e6),
+    run_id: str = ANALYSIS_ONLY_RUN_ID,
+    rules: Mapping | None = None,
+) -> Path:
+    """Write a run of analysis-only intervals, one table per epoch; return its
+    folder.
+
+    Parameters
+    ----------
+    root : Path
+        The data root; the run folder goes where
+        ``paths.analysis_only_intervals_root()`` puts it under that root.
+    intervals : mapping
+        Epoch id -> its intervals ``(start_s, end_s, reason)``; each epoch is
+        ``ok``.
+    span : tuple of float
+        Every epoch's analyzed span, recorded.
+    run_id : str
+    rules : mapping, optional
+        The run's record of its rules; default the code's now
+        (``analysis_rules.intervals_run_rules``), so the run is current.
+    """
+    directory = under_root(root, analysis_only_intervals_root) / run_id
+    directory.mkdir(parents=True, exist_ok=True)
+    header = {
+        "produced_by": "tests",
+        "run_id": run_id,
+        "rules": intervals_run_rules(run_id) if rules is None else dict(rules),
+        "inputs": {},
+        "provenance": {},
+    }
+    for epoch_id, rows in intervals.items():
+        path = intervals_path(directory, epoch_id)
+        table = make_intervals(
+            {
+                "start_s": [float(a) for a, _, _ in rows],
+                "end_s": [float(b) for _, b, _ in rows],
+                "reason": [reason for _, _, reason in rows],
+            }
+        )
+        sha = write_intervals(table, path, stamp={})
+        write_record(
+            directory,
+            epoch_id,
+            INTERVALS_NAME,
+            header,
+            {
+                "status": "ok",
+                "span_s": [float(span[0]), float(span[1])],
+                "outputs": {"intervals": {"path": str(path), "sha256": sha}},
+            },
+        )
+    gather_manifest(directory, INTERVALS_NAME, header)
+    return directory
+
+
+def use_analysis_only_run(monkeypatch, directory: Path) -> None:
+    """Pin a written run of analysis-only intervals (and its data root)."""
+    from continuum_swr_replay import pinned_runs
+
+    _use_root(monkeypatch, _root_of(directory.parent, analysis_only_intervals_root))
+    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", directory.name)
+
+
 def use_swr_source(monkeypatch, inventory: Path, artifacts: Path | None = None) -> None:
     """Point the SWR source at a written inventory run folder (and artifact run
     folder, if given), as its configured constants would.
@@ -230,3 +314,17 @@ def _use_root(monkeypatch, root: Path) -> None:
     if current != root and current.is_dir():
         raise ValueError(f"{root} is not the data root already in use, {current}")
     monkeypatch.setenv(PROCESSED_DATA_DIR_ENV, str(root))
+
+
+def stamp_event_rules(frame: pd.DataFrame) -> pd.DataFrame:
+    """Stamp `frame` (in place, and return it) as a decode frame made by the
+    current event rules, as the decode runner stamps each frame it writes
+    (``tables.versions.EVENT_RULES_VERSION``); the read refuses a frame
+    without it."""
+    from continuum_swr_replay.tables.versions import (
+        EVENT_RULES_ATTR,
+        EVENT_RULES_VERSION,
+    )
+
+    frame.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
+    return frame

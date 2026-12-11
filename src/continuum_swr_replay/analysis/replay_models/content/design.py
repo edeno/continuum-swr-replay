@@ -57,6 +57,7 @@ from ..content_cohort import (
     LEAVING,
     LEN,
     LEN_X_ROLE,
+    NOT_IN_HISTORY_REASONS,
     OTH_VISITED,
     RESPONSE,
     ROLE,
@@ -126,8 +127,9 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
     """Each row's share of its arm in the visit's most recent earlier event
     of the same kind and of the other kind.
 
-    An earlier event ended at or before this event's start; events of one
-    visit must not overlap (non-local events do not), whatever their kinds.
+    An earlier event ended at or before this event's start (an event's end is
+    its last sample, :data:`EVENT_END`); events of one visit must not overlap
+    (non-local events do not), whatever their kinds.
     Only the events of the same visit (``well_visit_id``) count: a visit's
     first event of a kind has no earlier one, and nothing carries over from
     another visit.
@@ -146,7 +148,7 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
         On ``rows``' index: :data:`PREV_SELF` and :data:`PREV_OTHER` (the
         earlier event's share on the row's arm; 0 with none), and
         :data:`PREV_SELF_LAG` and :data:`PREV_OTHER_LAG` (s from that event's
-        end to this event's start; NaN with none).
+        end, its last sample, to this event's start; NaN with none).
 
     Raises
     ------
@@ -223,7 +225,8 @@ def with_previous_events(
     run, the drawn shares of both kinds; in a real run, the real ones). Give
     it every event of the visits, those the cohort then leaves out
     (:func:`leave_out_not_at_risk`) included: an event left out is still an
-    earlier event of its visit.
+    earlier event of its visit; but not an event with an active analysis
+    exclusion, which is in no history (``NOT_IN_HISTORY_REASONS``).
 
     Parameters
     ----------
@@ -280,17 +283,19 @@ def fitted_cohort(
     visits: pd.DataFrame,
     not_at_risk: Callable[[SessionKey, str], pd.DataFrame],
     *,
+    reference_log_duration: float,
     kinds: Sequence[str] = dt.KINDS,
-    reference_log_duration: float | None = None,
     draw: Callable[[str, dict[SessionKey, pd.DataFrame]], dict] | None = None,
 ) -> FittedCohort:
     """The rows the content series fits, from the tables: the cohort rows
     (:func:`content_rows`); each kind's rows, drawn by ``draw`` when given
     (a simulated response); the previous event's columns from both kinds'
     events of each session (:func:`with_previous_events`, every event of the
-    visits, those left out next included); then, for each kind of
-    ``kinds``, without the events whose start the rate design does not
-    count (:func:`leave_out_not_at_risk`).
+    visits, those left out next included, but not the events with an active
+    analysis exclusion, which are in no history:
+    ``content_cohort.NOT_IN_HISTORY_REASONS``, left out first); then, for each
+    kind of ``kinds``, without the events whose start the rate design does
+    not count (:func:`leave_out_not_at_risk`).
 
     Parameters
     ----------
@@ -300,10 +305,10 @@ def fitted_cohort(
         ``(session key, kind) -> the starts the rate design does not count``
         (``visit_cohort.not_at_risk_starts``), for each session of a kind's
         rows.
+    reference_log_duration : float
+        As :func:`content_rows`.
     kinds : sequence of str
         The kinds whose fitted rows are returned (of ``KINDS``).
-    reference_log_duration : float, optional
-        As :func:`content_rows`.
     draw : callable, optional
         ``(kind, that kind's rows by session) -> the rows with the drawn
         shares``, called for every kind with rows (both kinds: the previous
@@ -319,18 +324,42 @@ def fitted_cohort(
         visits,
         reference_log_duration=reference_log_duration,
     )
-    by_kind = {}
+    by_kind, listed, out_of_history = {}, {}, {}
     for kind in dt.KINDS:
         rows = cohort.kind_rows(kind)
-        by_kind[kind] = draw(kind, rows) if draw is not None and rows else rows
-    # every event is an earlier event of its visit, those left out below too
+        rows = draw(kind, rows) if draw is not None and rows else rows
+        listed[kind] = {key: not_at_risk(key, kind) for key in rows}
+        # an event with an active analysis exclusion is in no history (as an
+        # event the analyzed-time rule drops): it leaves before the previous
+        # events are found, in both kinds
+        by_kind[kind], out_of_history[kind] = leave_out_not_at_risk(
+            rows, listed[kind], lambda reason: reason in NOT_IN_HISTORY_REASONS
+        )
+    # every other event is an earlier event of its visit, those left out below too
     by_kind = with_previous_events(by_kind)
     fitted, left_out = {}, {}
     for kind in kinds:
-        fitted[kind], left_out[kind] = leave_out_not_at_risk(
-            by_kind[kind], {key: not_at_risk(key, kind) for key in by_kind[kind]}
+        fitted[kind], after = leave_out_not_at_risk(
+            by_kind[kind],
+            listed[kind],
+            lambda reason: reason not in NOT_IN_HISTORY_REASONS,
         )
+        left_out[kind] = _added_counts(out_of_history[kind], after)
     return FittedCohort(cohort, fitted, left_out)
+
+
+def _added_counts(first: Mapping[str, dict], second: Mapping[str, dict]) -> dict:
+    """Two counts of :func:`leave_out_not_at_risk` of one kind's sessions as
+    one: each session's ``events`` added and its ``by_reason`` merged."""
+    out = {}
+    for session in [*first, *(s for s in second if s not in first)]:
+        a = first.get(session, {"events": 0, "by_reason": {}})
+        b = second.get(session, {"events": 0, "by_reason": {}})
+        by_reason = dict(a["by_reason"])
+        for reason, n in b["by_reason"].items():
+            by_reason[reason] = by_reason.get(reason, 0) + n
+        out[session] = {"events": a["events"] + b["events"], "by_reason": by_reason}
+    return out
 
 
 # --- The unit step -------------------------------------------------------------

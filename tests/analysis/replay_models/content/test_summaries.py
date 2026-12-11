@@ -46,7 +46,16 @@ def sessions() -> dict:
     arm's level and the arrival curve centered over the current-arm rows."""
     table, pe, visits = synthetic_sessions(KEYS, n_visits=150, swr_share=0.0, seed=4)
     rows = pd.concat(
-        list(cc.content_rows(table, pe, visits).kind_rows("No SWR").values()),
+        list(
+            cc.content_rows(
+                table,
+                pe,
+                visits,
+                reference_log_duration=cc.reference_log_duration(table),
+            )
+            .kind_rows("No SWR")
+            .values()
+        ),
         ignore_index=True,
     )
     cur = rows[cc.CUR].to_numpy()
@@ -229,3 +238,33 @@ def test_the_read_stage_stores_the_leaving_contrast_with_the_values(sessions, fi
     assert set(mine["scale"]) == set(css.SCALES)
     c2 = readings.reading_tables(fits["C2"], 0, sessions)["values"]
     assert css.LEAVING_CONTRAST not in set(c2["estimand_id"])
+
+
+def test_the_clock_readings_are_banded_over_the_drawn_ranges(fits):
+    """Each clock reading's band is simultaneous over the clock's drawn range
+    only (0 to 8 s after arrival, 0 to 3 s before leaving): its critical
+    value is the one fit's band's over those grid points, and the tables
+    carry the range's end."""
+    from continuum_swr_replay.analysis.regression.bands import simultaneous_band
+
+    fit = fits["animal"]
+    reading = css.current_arm_clock_curves(fit, seed=0)
+    for clock, end in ((cc.ARRIVAL, 8.0), (cc.LEAVING, 3.0)):
+        assert (reading.loc[reading["axis"] == clock, "drawn_end_s"] == end).all()
+    assert set(css.clock_curves(fit, seed=0)["drawn_end_s"]) == {8.0, 3.0}
+    record = next(r for r in fit.records if r.kept)
+    design = fit.design_of(record)
+    grid = sf.clock_grid(cc.ARRIVAL, fit.settings)
+    inside = grid <= 8.0
+    assert 0 < inside.sum() < grid.size
+    C = css.current_arm_clock_rows(design, cc.ARRIVAL, grid, fit.settings)
+    on_fit = np.stack(
+        [design.contrast_on(c, record.coef_names, record.left_out) for c in C]
+    )
+    drawn = simultaneous_band(
+        on_fit[inside], np.asarray(record.coef), np.asarray(record.vcov), seed=0
+    )
+    mine = reading[
+        (reading["axis"] == cc.ARRIVAL) & (reading["animal"] == record.animal)
+    ]
+    assert (mine["critical"] == drawn.critical).all()

@@ -1,7 +1,7 @@
 # Test Suite
 
-On the lab's Linux host, run in parallel on about 50 cores (see
-"Running in parallel"), the full suite took about 22 minutes on 2026-12-05;
+On the lab's Linux host, run in parallel on 76 cores (see
+"Running in parallel"), the full suite took 18 minutes on 2026-12-11;
 as one process it takes hours. A plain
 `uv run pytest` needs no lab VPN, DataJoint connection or `Processed-Data`: the
 tests that do are marked `real_data` and are skipped unless you ask for them.
@@ -50,16 +50,22 @@ uv run pytest -q -n 8 --dist loadfile tests/analysis/replay_models tests/scripts
 - `-n` is the number of pytest processes. `--dist loadfile` gives a test file
   to one process, so a file is never split and its module fixtures are built
   once. Always pass it: several files build expensive module fixtures.
-- Give the run more cores than processes: JAX runs its products on the cores
-  the process may use, whatever `OMP_NUM_THREADS` says, so a process held to
-  one core runs the model tests several times slower than one that shares
-  eight. The full suite's time above is with `-n 20` on 48 cores.
+- Each process takes its own share of the cores the run may use
+  ([`conftest.py`](conftest.py); Linux only). JAX starts a thread for every core
+  a process may use, whatever `OMP_NUM_THREADS` says, and its threads wait by
+  spinning, so processes that share cores stop each other: the full suite with
+  `-n 20` on 76 cores took 93 minutes with the cores shared and 18 minutes with
+  each process on its own.
+- Give the run three to four cores for each process: more help little, and with
+  fewer than three, four tests of the run schedulers are skipped.
+- For the same reason two runs at once need two sets of cores (`taskset`), never
+  the same one: a run divides its own set only.
 - On a shared host, pin the run to a set of idle cores (for example
   `taskset -c 8-55 uv run pytest -n 20 --dist loadfile ...`), and set
   `JAX_PLATFORMS=cpu` where the GPU build is installed.
-- The longest file sets the wall time: the runner test
-  `tests/scripts/replay_models/rate/test_rate_series_variants_run.py` takes many
-  minutes on its own.
+- The longest file sets the least time a run can take: about 15 minutes, for
+  `tests/integration/test_nonlocal_restriction_simulated.py` and
+  `tests/analysis/replay_models/rate/test_comparison.py`.
 
 ## Markers
 

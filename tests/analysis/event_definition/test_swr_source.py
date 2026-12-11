@@ -59,6 +59,7 @@ from continuum_swr_replay.tables.io import write_table
 from tests.support._swr_inventory_fixtures import (
     ARTIFACT_RUN_ID,
     RUN_ID,
+    stamp_event_rules,
     use_artifact_run,
     use_swr_source,
     write_artifact_run,
@@ -539,7 +540,7 @@ class TestCoverage:
 
 def _dot(stored_labels=None, **columns) -> pd.DataFrame:
     stored = np.zeros(TIME.size, dtype=int) if stored_labels is None else stored_labels
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "SWR_event": stored,
             "head_speed": _speed(),
@@ -552,6 +553,7 @@ def _dot(stored_labels=None, **columns) -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 class TestAnAnalysisFrame:
@@ -984,6 +986,38 @@ class TestTheLabelContract:
         with pytest.raises(EventDefinitionError, match="probability-threshold"):
             with_swr_source(dot)
 
+    @pytest.mark.parametrize("stamp", [None, "older_rules"])
+    def test_a_frame_of_other_event_rules_is_refused(self, inventory, stamp):
+        """The MUA labels of a frame made before 2026-11-30 cannot show their
+        rule (the label is longer than the run above threshold), so the frame
+        carries the rules it was made by; the read refuses another."""
+        from continuum_swr_replay.tables.versions import EVENT_RULES_ATTR
+
+        dot = self._frame()
+        if stamp is None:
+            del dot.attrs[EVENT_RULES_ATTR]
+        else:
+            dot.attrs[EVENT_RULES_ATTR] = stamp
+        with pytest.raises(EventDefinitionError, match="event rules"):
+            with_swr_source(dot)
+        with pytest.raises(EventDefinitionError, match="event rules"):
+            analyzed_time.artifact_event_drops(dot)
+
+    def test_a_nonlocal_label_shorter_than_the_rules_minimum_is_refused(
+        self, inventory
+    ):
+        """A frame made under the old rule holds 7-sample events (12 ms span);
+        the rule's 15 ms is 8 samples on the 2 ms grid."""
+        dot = self._frame(non_local_event=_labels([(100.100, 100.112)]))
+        assert (dot["non_local_event"] == 1).sum() == 7
+
+        with pytest.raises(EventDefinitionError, match="shorter than"):
+            with_swr_source(dot)
+        with pytest.raises(EventDefinitionError, match="shorter than"):
+            analyzed_time.artifact_event_drops(dot)
+        eight = self._frame(non_local_event=_labels([(100.100, 100.114)]))
+        assert sorted(set(with_swr_source(eight)["non_local_event"]) - {0}) == [1]
+
     def test_the_threshold_is_the_one_the_frame_was_decoded_at(
         self, inventory, tmp_path
     ):
@@ -1066,7 +1100,7 @@ class TestTheExcludedTimeColumn:
             index=pd.Index(time, name="time"),
         )
 
-        out = with_swr_source(dot)
+        out = with_swr_source(stamp_event_rules(dot))
 
         column = out["in_excluded_time"].to_numpy()
         assert column.dtype == bool
@@ -1146,9 +1180,10 @@ class TestTheAnalyzedBins:
             analyzed_time.analyzed_bins(frame)
 
 
-def test_immobile_analyzed_bins_are_strictly_below_the_threshold_outside_excluded_time():
-    """A bin at 4 cm/s, a bin with no speed and an excluded bin are not
-    immobile analyzed bins; the bins below 4 cm/s outside excluded time are."""
+def test_immobile_analyzed_bins_are_at_or_below_the_threshold_outside_excluded_time():
+    """A bin with no speed, a bin above 4 cm/s and an excluded bin are not
+    immobile analyzed bins; the bins at or below 4 cm/s outside excluded time
+    are (rule A: a bin at exactly 4 cm/s is still)."""
     frame = pd.DataFrame(
         {
             "head_speed": [0.0, 3.9, 4.0, np.nan, 1.0, 10.0],
@@ -1158,7 +1193,7 @@ def test_immobile_analyzed_bins_are_strictly_below_the_threshold_outside_exclude
 
     np.testing.assert_array_equal(
         analyzed_time.immobile_analyzed_bins(frame),
-        [True, True, False, False, False, False],
+        [True, True, True, False, False, False],
     )
     np.testing.assert_array_equal(
         analyzed_time.immobile_analyzed_bins(frame, speed_threshold=10.5),

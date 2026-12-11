@@ -4,6 +4,9 @@ well-visit flag, on grids small enough to check by hand."""
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_evidence import bin_facts as bf
 from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
     spikes_in_bins,
@@ -46,7 +49,13 @@ def test_bin_facts_flags_bins_inside_a_visit():
     not (departure exclusive)."""
     time = np.array([0.0, 1.0, 2.0, 2.5, 3.0])
     visits = (np.array([0.5, 2.5]), np.array([2.0, 3.0]))
-    table = bf.bin_facts(time, [np.array([0.2, 1.5, 2.6])], visits, np.ones(5, bool))
+    table = bf.bin_facts(
+        time,
+        [np.array([0.2, 1.5, 2.6])],
+        visits,
+        np.ones(5, bool),
+        exclusions=NO_EXCLUSIONS,
+    )
     assert list(table.columns) == list(bf.BIN_FACTS_COLUMNS)
     np.testing.assert_array_equal(table["n_spikes"], [1, 1, 0, 1, 0])
     np.testing.assert_array_equal(
@@ -57,22 +66,40 @@ def test_bin_facts_flags_bins_inside_a_visit():
 
 def test_bin_facts_without_visits():
     table = bf.bin_facts(
-        TIME, [np.array([0.5])], (np.array([]), np.array([])), np.ones(4, bool)
+        TIME,
+        [np.array([0.5])],
+        (np.array([]), np.array([])),
+        np.ones(4, bool),
+        exclusions=NO_EXCLUSIONS,
     )
     assert not table["in_well_visit"].any()
 
 
 def test_bin_facts_keep_where_swr_detection_was_observed():
     observed = np.array([True, False, False, True])
-    table = bf.bin_facts(TIME, [], (np.array([]), np.array([])), observed)
+    table = bf.bin_facts(
+        TIME, [], (np.array([]), np.array([])), observed, exclusions=NO_EXCLUSIONS
+    )
     np.testing.assert_array_equal(table["swr_observed"], observed)
     assert table["swr_observed"].dtype == bool
     with pytest.raises(ValueError, match="one value per bin"):
-        bf.bin_facts(TIME, [], (np.array([]), np.array([])), observed[:3])
+        bf.bin_facts(
+            TIME,
+            [],
+            (np.array([]), np.array([])),
+            observed[:3],
+            exclusions=NO_EXCLUSIONS,
+        )
 
 
 def test_facts_without_the_observed_flag_are_refused():
-    table = bf.bin_facts(TIME, [], (np.array([]), np.array([])), np.ones(4, bool))
+    table = bf.bin_facts(
+        TIME,
+        [],
+        (np.array([]), np.array([])),
+        np.ones(4, bool),
+        exclusions=NO_EXCLUSIONS,
+    )
     bf.require_swr_observed(table)
     with pytest.raises(ValueError, match="measure_bin_facts"):
         bf.require_swr_observed(table.drop(columns="swr_observed"))

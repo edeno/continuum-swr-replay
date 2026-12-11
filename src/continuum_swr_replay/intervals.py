@@ -2,9 +2,11 @@
 
 Times are seconds. An interval is ``[start, end]``. Two families live here,
 with the array and DataFrame signatures their callers use, beside the overlap
-predicates, the runs of a boolean mask (:func:`contiguous_true_runs`), a time
-grid's sample step (:func:`sample_step`) and the step that is a gap in it
-(:func:`max_step_s`), and spike binning.
+predicates, the runs of a boolean mask (:func:`contiguous_true_runs`) and the
+blocks of windows built from them (:func:`window_blocks`), a time
+grid's sample step (:func:`sample_step`), the number of samples a minimum
+duration needs on it (:func:`minimum_run_samples`), the step that is a gap in
+it (:func:`max_step_s`), and spike binning.
 
 **Interval sets** (:func:`normalize`, :func:`union`, :func:`intersect`,
 :func:`subtract`, :func:`total_duration`, :func:`contains`) work on arrays of
@@ -63,6 +65,8 @@ from numpy.typing import NDArray
 __all__ = [
     "contains",
     "contiguous_true_runs",
+    "minimum_duration_on_grid",
+    "minimum_run_samples",
     "covered_seconds",
     "decoder_time_bin",
     "get_spikecount_per_time_bin",
@@ -84,6 +88,7 @@ __all__ = [
     "subtract_intervals",
     "total_duration",
     "union",
+    "window_blocks",
 ]
 
 # ---------------------------------------------------------------------------
@@ -668,6 +673,62 @@ def contiguous_true_runs(mask: NDArray) -> NDArray:
     return edges.reshape(-1, 2).astype(np.int64)
 
 
+def window_blocks(
+    statistic: NDArray[np.floating],
+    *,
+    core: float,
+    extension: float,
+    core_run: int,
+    gap: int,
+) -> NDArray[np.int64]:
+    """Blocks of windows: a core run, extended, near blocks merged (the
+    artifact detector's rule S, ``detection.artifacts.detect.s_cores``, and the
+    noise rule N2, ``event_definition.noise_rules``).
+
+    1. A core is a run of at least `core_run` windows with
+       ``statistic >= core``.
+    2. A block is the run of windows with ``statistic >= extension`` that holds
+       a core.
+    3. Blocks at most `gap` windows apart merge, the gap windows included.
+
+    Parameters
+    ----------
+    statistic : ndarray, shape (n_windows,)
+        NaN never fires.
+    core, extension : float
+        The core and extension levels (``extension <= core``).
+    core_run : int
+        Windows a core needs.
+    gap : int
+        Blocks with at most this many windows between them merge.
+
+    Returns
+    -------
+    ndarray of int, shape (n_blocks, 2)
+        Half-open ``[first, stop)`` window indices, in order.
+    """
+    values = np.asarray(statistic, dtype=np.float64)
+    with np.errstate(invalid="ignore"):
+        above_core = values >= core
+        above_extension = values >= extension
+    runs = contiguous_true_runs(above_core)
+    cores = runs[(runs[:, 1] - runs[:, 0]) >= core_run]
+    if cores.size == 0:
+        return np.empty((0, 2), dtype=np.int64)
+    in_core = np.zeros(values.size + 1, dtype=np.int64)
+    np.add.at(in_core, cores[:, 0], 1)
+    np.add.at(in_core, cores[:, 1], -1)
+    cores_before = np.r_[0, np.cumsum(np.cumsum(in_core)[:-1] > 0)]
+    extended = contiguous_true_runs(above_extension)
+    holds_core = (cores_before[extended[:, 1]] - cores_before[extended[:, 0]]) > 0
+    blocks = extended[holds_core]
+    starts = np.flatnonzero(np.r_[True, (blocks[1:, 0] - blocks[:-1, 1]) > gap])
+    merged = np.column_stack(
+        [blocks[starts, 0], np.maximum.reduceat(blocks[:, 1], starts)]
+    )
+    return merged.astype(np.int64)
+
+
 def sample_step(time: NDArray) -> float:
     """The sample step of a time grid: the median of its successive differences.
 
@@ -682,6 +743,94 @@ def sample_step(time: NDArray) -> float:
         Seconds. The median, so a gap in the grid does not move it.
     """
     return float(np.median(np.diff(time)))
+
+
+def minimum_run_samples(time: np.ndarray, minimum_duration: float) -> int:
+    """How many consecutive samples a run needs to last ``minimum_duration``.
+
+    The duration in samples of the median step, rounded half up. The median
+    step is read from timestamps that a float64 resolves only to one spacing
+    at the largest time (about 2.4e-7 s at a 1.6e9 s clock). So the count
+    allows that error before it rounds: on the decode grid, whose median step
+    reads 2.0000935 ms, 15 ms is 7.49965 samples and gives 8, as 7.5 samples
+    do on an exact 2 ms grid. ``ripple_detection.core.minimum_sample_count``
+    allows only 1e-6 samples and gives 7
+    (``docs/known_issues/nonlocal_minimum_duration_rounding.md``). Every
+    detector on the 2 ms grid counts with it: the non-local event rule
+    (``nonlocal_event_rule.get_confident_times``) and the MUA detector
+    (through :func:`minimum_duration_on_grid`).
+
+    Parameters
+    ----------
+    time : np.ndarray, shape (n_time,)
+        Sample times in seconds, increasing.
+    minimum_duration : float
+        Seconds.
+
+    Returns
+    -------
+    int
+        At least 1. Fewer than two samples give 1.
+
+    Raises
+    ------
+    ValueError
+        If the median step is not positive and finite.
+
+    Examples
+    --------
+    >>> minimum_run_samples(1.6e9 + 0.002 * np.arange(100), 0.015)
+    8
+    >>> minimum_run_samples(0.005 * np.arange(100), 0.015)
+    3
+    """
+    time = np.asarray(time, dtype=float)
+    if time.size < 2:
+        return 1
+    step = float(np.median(np.diff(time)))
+    if not np.isfinite(step) or step <= 0:
+        raise ValueError(
+            f"The median timestamp step is {step}, so no duration can be converted "
+            "to a sample count. Check that time is increasing and in seconds."
+        )
+    samples = minimum_duration / step
+    # the median step is off by up to one spacing of the clock's float64
+    resolution = float(np.spacing(np.max(np.abs(time))))
+    tolerance = samples * resolution / step + 1e-6
+    return max(1, int(np.floor(samples + 0.5 + tolerance)))
+
+
+def minimum_duration_on_grid(time: NDArray, minimum_duration: float) -> float:
+    """The duration a ``ripple_detection`` detector is given so that it counts
+    :func:`minimum_run_samples` samples.
+
+    The package converts a minimum duration to samples with
+    ``ripple_detection.core.minimum_sample_count`` (half up, with a 1e-6
+    tolerance), which gives 7 for 15 ms on the 2 ms decode grid. Where the two
+    counts differ, the detector is given ``n`` median steps, which the package
+    converts to exactly ``n`` (half a sample from either rounding edge); where
+    they agree, it is given `minimum_duration` itself. The package is not
+    changed.
+
+    Parameters
+    ----------
+    time : NDArray, shape (n_time,)
+        The detector's time grid, seconds, increasing.
+    minimum_duration : float
+        Seconds.
+
+    Returns
+    -------
+    float
+        Seconds.
+    """
+    from ripple_detection.core import minimum_sample_count
+
+    time = np.asarray(time, dtype=float)
+    n_samples = minimum_run_samples(time, minimum_duration)
+    if minimum_sample_count(time, minimum_duration) == n_samples:
+        return float(minimum_duration)
+    return n_samples * sample_step(time)
 
 
 GAP_STEP_RATIO = 1.5

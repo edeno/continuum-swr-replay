@@ -53,6 +53,7 @@ def _lay_out_inputs() -> None:
                 {
                     "event_id": pd.Series([5, 6], dtype="uint64"),
                     "visit_context": ["in_visit", "track_center"],
+                    "time_since_visit_start_s": [1.0, float("nan")],
                     "whole_event_speed_eligible": True,
                     "ripple_power_z": 1.0,
                     "is_swr": False,

@@ -47,7 +47,9 @@ def _rows(n_visits=40, seed=3, keys=KEYS) -> tuple[dict, float]:
     table, pe, visits = synthetic_sessions(
         keys, n_visits=n_visits, seed=seed, swr_share=0.0, no_overlap=True
     )
-    cohort = cc.content_rows(table, pe, visits)
+    cohort = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     return cohort.kind_rows("No SWR"), cohort.reference_log_duration
 
 
@@ -369,7 +371,9 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
     table, pe, visits = synthetic_sessions(
         KEYS[:1], n_visits=30, seed=5, swr_share=0.5, no_overlap=True
     )
-    cohort = cc.content_rows(table, pe, visits)
+    cohort = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     both = content_design.with_previous_events(
         {k: cohort.kind_rows(k) for k in ("SWR", "No SWR")}
     )
@@ -587,7 +591,9 @@ def _same_kind_dependence(beta: float, seed: int = 5) -> dict:
     table, pe, visits = synthetic_sessions(
         KEYS, n_visits=120, swr_share=0.4, seed=seed, no_overlap=True
     )
-    cohort = cc.content_rows(table, pe, visits)
+    cohort = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     rng = np.random.default_rng(seed)
     arm_effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
     by_kind = {}

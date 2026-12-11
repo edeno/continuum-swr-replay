@@ -6,7 +6,7 @@ For every epoch of the non-local restriction run (``score_nonlocal_restriction.p
 its ``ok`` records): load the epoch's spikes (``state_evidence.terms.load_marks_and_training_mask``,
 which reads the lab's database through ``load_data``, read only), check that the
 loader's time axis is the decode frame's, and read the epoch's well visits from
-the session cache of the table builders only (``behavior.covariates.visit_intervals.well_visit_times``;
+the session cache of the table builders only (``behavior.covariates.visit_intervals.analyzed_visits``;
 an epoch without a current cache entry fails instead of being fetched). Then
 write the per-bin facts (``event_evidence.bin_facts.bin_facts``: spikes binned
 as the decoder bins them, ``in_well_visit``, and ``swr_observed``, the decode
@@ -47,8 +47,9 @@ import time as clock
 from pathlib import Path
 
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     SWR_OBSERVED_COLUMN,
 )
@@ -100,12 +101,13 @@ def run_epoch(
     """
     started = clock.time()
     epoch = epoch_inputs(epoch_id, data_dir, detector=False)
-    visits = well_visit_times(epoch_id)
+    arrivals, departures, exclusions = analyzed_visits(epoch_id)
     table = bin_facts(
         epoch.time,
         epoch.loaded["spike_times"],
-        visits,
+        (arrivals, departures),
         epoch.frame[SWR_OBSERVED_COLUMN].to_numpy(dtype=bool),
+        exclusions=exclusions,
     )
     n_spikes = int(table["n_spikes"].sum())
     restriction_record = record_path(
@@ -118,7 +120,7 @@ def run_epoch(
             "status": "ok",
             "n_bins": len(table),
             "n_spikes": n_spikes,
-            "n_well_visits": len(visits[0]),
+            "n_well_visits": len(arrivals),
             "n_bins_in_well_visit": int(inside.sum()),
             "n_spikes_in_well_visit": int(table.loc[inside, "n_spikes"].sum()),
             "n_bins_swr_not_observed": int((~table["swr_observed"]).sum()),
@@ -153,6 +155,7 @@ def main(argv: list[str] | None = None) -> None:
             "SWR source",
             "swr_source": swr_source_name(),
         },
+        "rules": analysis_rules(visits_of=every_epoch),
         "inputs": {"session_cache": session_cache_record(every_epoch)},
     }
     if args.gather:

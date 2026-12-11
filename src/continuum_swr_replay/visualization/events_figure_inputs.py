@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from continuum_swr_replay import pinned_runs
+from continuum_swr_replay import pinned_runs, session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -48,8 +48,8 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
     output_staleness,
+    select_analyzed_events,
     select_events_in,
-    select_visit_context,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
@@ -319,7 +319,7 @@ def read_figure02_inputs(
     # those epochs (``event_table_epochs`` below)
     table = reading.rows(read_swr_table(inputs.event_table))
     # the one selection: the events that start inside a well visit
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     windows, frames = read_windows(
         inputs.trigger_windows, letters["event_traces"], draft
     )
@@ -344,7 +344,11 @@ def read_figure02_inputs(
     epochs = event_table_epochs(table, rel(inputs.event_table))
     # the time masks read the visits themselves: they and the labels must agree
     check_visit_context_starts(
-        table, {identifier: well_visit_times(identifier) for identifier in epochs}
+        table,
+        {
+            identifier: well_visit_times(identifier, visit_end=session_cache.VISIT_END)
+            for identifier in epochs
+        },
     )
     holdout, heldout = read_heldout_runs(
         inputs, epochs, events, reading, FIGURE02, letters["decoder_comparison"]
@@ -627,7 +631,10 @@ def detector_comparison(events: pd.DataFrame, draft: bool = False) -> dict:
         content class (c).
     """
     run = event_features_root() / pinned_runs.EVENT_FEATURES_RUN
-    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
+    visits = {
+        i: well_visit_times(i, visit_end=session_cache.VISIT_END)
+        for i in ok_epochs(read_manifest(run))
+    }
     comparison = nonlocal_comparison.read_comparison(run, visits)
     others, directional = comparison.others, comparison.directional
     if draft:
@@ -731,7 +738,7 @@ def read_supp_figure02_inputs(
     inputs = default_inputs()
     table = reading.rows(read_swr_table(inputs.event_table))
     epochs = event_table_epochs(table, rel(inputs.event_table))
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     # the left-out split: the held-out tetrode run over the selected events, as
     # the events summary reads it (refused when not held out in folds of whole trials)
     holdout, heldout = read_heldout_runs(
@@ -997,7 +1004,10 @@ def read_detector_agreement(
     the other detectors' events whose first sample is inside a well visit
     (each ok epoch's visits from the session cache), as Figure 2e reads them;
     with ``draft``, the events of the analyzed epochs only."""
-    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
+    visits = {
+        i: well_visit_times(i, visit_end=session_cache.VISIT_END)
+        for i in ok_epochs(read_manifest(run))
+    }
     memberships = read_memberships(
         run, read_directional(run), visits, events["event_id"]
     )
@@ -1044,14 +1054,16 @@ def read_figure03_inputs(reading: DraftReading | None = None) -> dict:
     """
     reading = reading or DraftReading()
     inputs = default_inputs()
-    events = select_visit_context(
+    events = select_analyzed_events(
         reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
     )
     speed_paths = reading.files(inputs.event_speed)
     # the speed run's manifest, as the events summary checks it
     reading.stale(
         output_staleness(
-            inputs.event_speed, event_table_sha256=sha256_file(inputs.event_table)
+            inputs.event_speed,
+            event_table_sha256=sha256_file(inputs.event_table),
+            event_table=inputs.event_table,
         )
     )
     return {"events": with_event_speed(events, speed_paths)}
@@ -1077,7 +1089,7 @@ def read_figure03_content_inputs(reading: DraftReading | None = None) -> dict:
     """
     reading = reading or DraftReading()
     inputs = default_inputs()
-    events = select_visit_context(
+    events = select_analyzed_events(
         reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
     )
     folder = inputs.content_mass_along_arms
@@ -1085,7 +1097,12 @@ def read_figure03_content_inputs(reading: DraftReading | None = None) -> dict:
     event_table_sha256 = sha256_file(inputs.event_table)
     # the content-mass run's manifest, as the events summary checks it
     reading.stale(
-        output_staleness(folder, event_table_sha256=event_table_sha256, subset=False)
+        output_staleness(
+            folder,
+            event_table_sha256=event_table_sha256,
+            event_table=inputs.event_table,
+            subset=False,
+        )
     )
     along = content_mass_along_arms(events, mass_paths)
     # panel g: the selected events, as the events summary reads them
@@ -1171,17 +1188,24 @@ def read_supp_figure03_inputs(reading: DraftReading | None = None) -> dict:
     keeps why an input is stale."""
     reading = reading or DraftReading()
     inputs = default_inputs()
-    events = select_visit_context(
+    events = select_analyzed_events(
         reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
     )
     event_table_sha256 = sha256_file(inputs.event_table)
     # the per-epoch runs' manifests, as the events summary checks them (the
     # content-along-arms run, which it does not read, as its content-mass twin)
     reading.stale(
-        output_staleness(inputs.event_speed, event_table_sha256=event_table_sha256),
+        output_staleness(
+            inputs.event_speed,
+            event_table_sha256=event_table_sha256,
+            event_table=inputs.event_table,
+        ),
         *(
             output_staleness(
-                folder, event_table_sha256=event_table_sha256, subset=False
+                folder,
+                event_table_sha256=event_table_sha256,
+                event_table=inputs.event_table,
+                subset=False,
             )
             for folder in (inputs.content_mass_along_arms, inputs.content_along_arms)
         ),

@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import dataclasses
 import re
-import warnings
 
 import numpy as np
 import pandas as pd
@@ -16,7 +15,6 @@ from continuum_swr_replay.analysis.regression import design as regression_design
 from continuum_swr_replay.analysis.regression.design import (
     DesignCache,
     build_design,
-    pooled_constraints,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
@@ -30,8 +28,9 @@ from continuum_swr_replay.analysis.regression.sessions import (
 from continuum_swr_replay.analysis.regression.stored_design import (
     RebuiltDesignMismatch,
     check_rebuilt_design,
+    check_rebuilt_terms,
     column_sums_of,
-    constraint_spans,
+    standardization_equal,
 )
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
@@ -117,7 +116,7 @@ def _stored_sums(unit) -> dict:
     return column_sums_of(replay.design.coef_names, replay.X)
 
 
-def _check(design, record, sessions, sums, **kw):
+def _check(design, record, sessions, **kw):
     return check_rebuilt_design(
         design,
         record,
@@ -125,7 +124,6 @@ def _check(design, record, sessions, sums, **kw):
         Poisson(),
         response="count",
         unit="well_visit_id",
-        column_sums=sums,
         fit="the test fit",
         **kw,
     )
@@ -246,8 +244,12 @@ def test_a_rotated_recomputed_constraint_does_not_change_a_reading(
     rotated = build_design(terms, pooled, intercept=True)
     assert rotated.coef_names == fitted.coef_names
     assert np.max(np.abs(curve(rotated) - curve(fitted))) > 1e-3
-    spans = constraint_spans(fitted.basis_record(), pooled_constraints(terms, pooled))
-    assert max(spans.values()) < 1e-10  # the same space, another basis
+    Z, R = (
+        np.asarray(d.basis_record()["s(time_since_s)"]["constraint"])
+        for d in (fitted, rotated)
+    )
+    # the same space, another basis
+    np.testing.assert_allclose(R @ R.T, Z @ Z.T, rtol=0, atol=1e-10)
     stored = build_design(
         terms, pooled, intercept=True, stored_basis=fitted.basis_record()
     )
@@ -340,15 +342,8 @@ def test_a_rebuilt_design_passes_the_check():
         stored_basis=unit.record.basis,
     )
     sums = _stored_sums(unit)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        replay = _check(
-            rebuilt,
-            unit.record,
-            unit.sessions,
-            sums,
-            recomputed_constraints=pooled_constraints(_rate_terms(), pooled),
-        )
+    assert unit.record.column_sums == sums
+    replay = _check(rebuilt, unit.record, unit.sessions)
     assert int(replay.kept.sum()) == unit.record.n_rows
     assert column_sums_of(replay.design.coef_names, replay.X) == sums
 
@@ -365,41 +360,41 @@ def _mismatch(match: str):
 def day_unit():
     sessions = _day_sessions()
     design, unit = _day_fit(sessions)
-    return design, unit, _stored_sums(unit)
+    return design, unit
 
 
 def test_the_check_refuses_other_sessions(day_unit):
-    design, unit, sums = day_unit
+    design, unit = day_unit
     reordered = dict(reversed(list(unit.sessions.items())))
     with _mismatch(r"its sessions \['sim/20260101/06_r3'"):
-        _check(design, unit.record, reordered, sums)
+        _check(design, unit.record, reordered)
 
 
 def test_the_check_refuses_another_support_entry(day_unit):
     """A support count that differs is refused first, naming the term and
     both entries."""
-    design, unit, sums = day_unit
+    design, unit = day_unit
     support = dict(unit.record.support)
     entry = dict(support["last_rewarded"])
     entry["n_low"] += 1
     support["last_rewarded"] = entry
     record = dataclasses.replace(unit.record, support=support)
     with _mismatch(r"support 'last_rewarded': stored \{'n_low': \d+"):
-        _check(design, record, unit.sessions, sums)
+        _check(design, record, unit.sessions)
 
 
 def test_the_check_refuses_another_left_out(day_unit):
-    design, unit, sums = day_unit
+    design, unit = day_unit
     record = dataclasses.replace(
         unit.record, left_out={**unit.record.left_out, "last_rewarded": "support"}
     )
     with _mismatch(r"left_out 'last_rewarded': stored 'support', not in the rebuilt"):
-        _check(design, record, unit.sessions, sums)
+        _check(design, record, unit.sessions)
 
 
 def test_the_check_refuses_other_coefficient_names(day_unit):
     """A design with another term: the first coefficient that differs."""
-    _, unit, sums = day_unit
+    _, unit = day_unit
     pooled = pd.concat(unit.sessions.values(), ignore_index=True)
     terms = [t for t in _rate_terms() if not isinstance(t, LinearFunctional)]
     other = build_design(
@@ -412,12 +407,12 @@ def test_the_check_refuses_other_coefficient_names(day_unit):
         },
     )
     with _mismatch(r"coefficient \d+: stored 'lf\(lag_1\.\.lag_\d+\)\.0', rebuilt"):
-        _check(other, unit.record, unit.sessions, sums)
+        _check(other, unit.record, unit.sessions)
 
 
 def test_the_check_refuses_another_basis(day_unit):
     """A knot that differs: the basis entry of the curve is named."""
-    design, unit, sums = day_unit
+    design, unit = day_unit
     basis = {k: dict(v) for k, v in unit.record.basis.items()}
     basis["s(time_since_s)"]["knots"] = [
         *basis["s(time_since_s)"]["knots"][:-1],
@@ -425,13 +420,13 @@ def test_the_check_refuses_another_basis(day_unit):
     ]
     record = dataclasses.replace(unit.record, basis=basis)
     with _mismatch(r"basis 's\(time_since_s\)': stored \{'kind': 'pspline'"):
-        _check(design, record, unit.sessions, sums)
+        _check(design, record, unit.sessions)
 
 
 def test_the_check_refuses_another_standardization_and_takes_a_rounding(day_unit):
     """An SD that differs by a relative 1e-6 is refused; by 1e-12 it reads as
     the same (the tolerance is a relative 1e-9)."""
-    design, unit, sums = day_unit
+    design, unit = day_unit
     (covariate,) = unit.record.standardization
     for factor, refused in ((1 + 1e-6, True), (1 + 1e-12, False)):
         entry = dict(unit.record.standardization[covariate])
@@ -439,49 +434,106 @@ def test_the_check_refuses_another_standardization_and_takes_a_rounding(day_unit
         record = dataclasses.replace(unit.record, standardization={covariate: entry})
         if refused:
             with _mismatch(rf"standardization '{covariate}': stored"):
-                _check(design, record, unit.sessions, sums)
+                _check(design, record, unit.sessions)
         else:
-            _check(design, record, unit.sessions, sums)
+            _check(design, record, unit.sessions)
+
+
+def test_a_reference_is_compared_at_the_scale_of_its_column(day_unit):
+    """A standardization's reference (a pooled mean) is compared within 1e-9
+    of the column's scale (its SD): a centered column's mean of 1e-17 stored
+    reads as the same as 3e-17 rebuilt (a relative difference of 2, at
+    rounding level); a real shift of the mean by 1e-6 of the SD is refused,
+    on the stored fit's design."""
+    entry = {"sd": 2.5, "ddof": 0, "reference": 1e-17, "centered": ["x"]}
+    assert standardization_equal("x", entry, {**entry, "reference": 3e-17})
+    assert not standardization_equal(
+        "x", entry, {**entry, "reference": 1e-17 + 1e-6 * 2.5}
+    )
+
+    design, unit = day_unit
+    (covariate,) = unit.record.standardization
+    stored = unit.record.standardization[covariate]
+    for shift, refused in ((1e-6, True), (1e-12, False)):
+        entry = {**stored, "reference": stored["reference"] + shift * stored["sd"]}
+        record = dataclasses.replace(unit.record, standardization={covariate: entry})
+        if refused:
+            with _mismatch(rf"standardization '{covariate}': stored"):
+                _check(design, record, unit.sessions)
+        else:
+            _check(design, record, unit.sessions)
 
 
 def test_the_check_refuses_another_column_sum(day_unit):
-    """An integer-valued sum is compared exactly; a float sum within a
-    relative 1e-9."""
-    design, unit, sums = day_unit
+    """An integer-valued sum is compared exactly; a float sum within 1e-9
+    times the column's sum of absolute values; a column whose sum of
+    absolute values is 0 must sum to exactly the stored value; a column
+    without a stored sum is refused."""
+    design, unit = day_unit
+    sums = unit.record.column_sums
+
+    def check(changed: dict) -> None:
+        _check(
+            design,
+            dataclasses.replace(unit.record, column_sums=changed),
+            unit.sessions,
+        )
+
+    def shifted(name: str, by: float, **entry) -> dict:
+        return {**sums, name: {**sums[name], "sum": sums[name]["sum"] + by, **entry}}
+
     copy = next(k for k in sums if k.startswith("(Intercept)@"))
-    with _mismatch(re.escape(f"column sum '{copy}': stored {sums[copy] + 1.0!r}")):
-        _check(design, unit.record, unit.sessions, {**sums, copy: sums[copy] + 1.0})
+    assert float(sums[copy]["sum"]).is_integer()
+    with _mismatch(
+        re.escape(f"column sum '{copy}': stored {shifted(copy, 1.0)[copy]!r}")
+    ):
+        check(shifted(copy, 1.0))
     curve = f"lf(lag_1..lag_{N_LAGS}).0"
-    near = {**sums, curve: sums[curve] * (1 + 1e-12)}
-    _check(design, unit.record, unit.sessions, near)
-    far = {**sums, curve: sums[curve] * (1 + 1e-6)}
+    scale = sums[curve]["sum_abs"]
+    assert scale > 0
+    check(shifted(curve, 0.5e-9 * scale))
+    far = shifted(curve, 2e-9 * scale)
     with _mismatch(re.escape(f"column sum '{curve}': stored {far[curve]!r}")):
-        _check(design, unit.record, unit.sessions, far)
-    missing = {k: v for k, v in sums.items() if k != curve}
+        check(far)
+    assert sums[curve]["sum"] != 0.0
+    zero = {**sums, curve: {"sum": 0.0, "sum_abs": 0.0}}
+    with _mismatch(re.escape(f"column sum '{curve}': stored {zero[curve]!r}")):
+        check(zero)
     with _mismatch(re.escape(f"column sum '{curve}': rebuilt")):
-        _check(design, unit.record, unit.sessions, missing)
+        check({k: v for k, v in sums.items() if k != curve})
 
 
-def test_a_recomputed_constraint_of_another_span_is_a_warning(day_unit):
-    """Step 4: a constraint computed again whose span differs is named in a
-    warning, not refused; one rotated inside the span is not named."""
-    design, unit, sums = day_unit
-    Z = np.asarray(unit.record.basis["s(time_since_s)"]["constraint"])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        _check(
+def test_the_terms_check_compares_what_needs_no_matrix(day_unit):
+    """``check_rebuilt_terms`` (a read): it passes the rebuilt design and
+    refuses another knot or another coefficient name; another support entry
+    or column sum, which need the matrix of the rows, it does not compare
+    (``check_rebuilt_design`` refuses them)."""
+    design, unit = day_unit
+    copied = check_rebuilt_terms(design, unit.record, unit.sessions, fit="the test fit")
+    assert list(copied.coef_names) == list(unit.record.coef_names)
+    basis = {k: dict(v) for k, v in unit.record.basis.items()}
+    basis["s(time_since_s)"]["knots"] = [*basis["s(time_since_s)"]["knots"][:-1], 99.0]
+    with _mismatch(r"basis 's\(time_since_s\)'"):
+        check_rebuilt_terms(
             design,
-            unit.record,
+            dataclasses.replace(unit.record, basis=basis),
             unit.sessions,
-            sums,
-            recomputed_constraints={"s(time_since_s)": Z @ _rotation(Z.shape[1])},
+            fit="the test fit",
         )
-    other = np.linalg.qr(np.random.default_rng(1).normal(size=Z.shape))[0]
-    with pytest.warns(UserWarning, match=r"spans another space .*s\(time_since_s\)"):
-        _check(
+    names = [*unit.record.coef_names[:-1], "another"]
+    with _mismatch(r"coefficient \d+: stored 'another'"):
+        check_rebuilt_terms(
             design,
-            unit.record,
+            dataclasses.replace(unit.record, coef_names=names),
             unit.sessions,
-            sums,
-            recomputed_constraints={"s(time_since_s)": other},
+            fit="the test fit",
         )
+    support = {k: dict(v) for k, v in unit.record.support.items()}
+    support["last_rewarded"]["n_low"] += 1
+    sums = dict(unit.record.column_sums)
+    first = next(iter(sums))
+    sums[first] = {**sums[first], "sum": sums[first]["sum"] + 1.0}
+    changed = dataclasses.replace(unit.record, support=support, column_sums=sums)
+    check_rebuilt_terms(design, changed, unit.sessions, fit="the test fit")
+    with _mismatch("support 'last_rewarded'"):
+        _check(design, changed, unit.sessions)

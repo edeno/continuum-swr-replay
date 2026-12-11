@@ -211,6 +211,7 @@ __all__ = [
     "RATE",
     "REWARD_ON_VISIT",
     "SLOW_CURVES",
+    "PATCH_SWITCH_HELDOUT_TERMS",
     "SUPPLEMENT_HELDOUT_TERMS",
     "Comparison",
     "HeldoutSettings",
@@ -283,6 +284,21 @@ _RIVAL_QUESTION = (
 )
 
 
+#: The step on the first visit after a patch switch in the joint model, against
+#: the joint model with no term of the switch (the lead, 2026-12-11): whether
+#: the step itself helps, where ``joint:first-visit against joint`` tells only
+#: whether it does as well as the curve. Both models are fitted for other
+#: comparisons.
+_FIRST_VISIT_STEP = Comparison(
+    "joint:first-visit against joint without Q-patch-switch",
+    "adjusted",
+    "Q-first-visit",
+    MODELS["Q-first-visit"].question,
+    rate_models.FIRST_VISIT_MODEL,
+    DROP_ONE["Q-patch-switch"].name,
+)
+
+
 def _comparisons() -> tuple[Comparison, ...]:
     alone, adjusted = GROUP["alone"], GROUP["adjusted"]
     larger, smaller = _REWARD_MODELS
@@ -290,7 +306,10 @@ def _comparisons() -> tuple[Comparison, ...]:
         sc.group_comparison(alone.name, rate_models.BASE, alone.name, alone.question),
         sc.group_comparison("joint", adjusted.name, alone.name, alone.question),
         sc.group_comparison(larger, smaller, larger, _REWARD_QUESTION),
-        *sc.variant_comparisons(list(rate_models.VARIANTS.values()), MODELS),
+        *sc.variant_comparisons(
+            list(rate_models.VARIANTS.values()), MODELS, rate_models.NOT_NESTED
+        ),
+        _FIRST_VISIT_STEP,
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -347,9 +366,27 @@ SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Evidence count", "joint:evidence against joint"),
 )
 """The supplement's held-out gains (the lead's decision of 2026-12-03):
-each variant of the joint model against it (``models.VARIANTS``), its
-label and the name of its comparison of :data:`COMPARISONS`, for the
-supplementary figure and the behavior summary to read."""
+each variant about the value or the uncertainty (``models.VARIANTS``) against
+the joint model, its label and the name of its comparison of
+:data:`COMPARISONS`, for the supplementary figure and the behavior summary to
+read."""
+
+PATCH_SWITCH_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
+    ("Visits before a patch switch", "joint:before-switch against joint"),
+    ("First visit after a patch switch", "Q-first-visit against B7"),
+    (
+        "First visit after a patch switch, with every other question's term",
+        "joint:first-visit against joint without Q-patch-switch",
+    ),
+    (
+        "First visit in place of the curve since a patch switch",
+        "joint:first-visit against joint",
+    ),
+)
+"""The held-out gains about the visits beside a patch switch (the lead,
+2026-12-11), for the behavior summary to read; no figure draws them. The last
+is a rival: the step on the first visit against the curve over the visits
+since the switch."""
 
 
 def compared_models() -> tuple[SeriesModel, ...]:

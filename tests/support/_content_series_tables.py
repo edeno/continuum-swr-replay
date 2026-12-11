@@ -20,6 +20,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import softmax_by_grou
 from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
 N_ARMS = 9
 #: The visits of each rule block.
@@ -76,6 +77,8 @@ def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.Data
             vc.SINCE_PATCH_SWITCH: since_patch,
             vc.AFTER_RULE_CHANGE: (np.arange(n) >= BLOCK).astype(float),
             vc.AFTER_PATCH_SWITCH: np.maximum.accumulate(switched).astype(float),
+            vc.UNTIL_PATCH_SWITCH: vc.visits_until_patch_switch(patch),
+            vc.BEFORE_PATCH_SWITCH: vc._before_last_switch(patch),
             "qvals_missing_reason": None,
         }
     )
@@ -98,7 +101,10 @@ def event_arm_rows(
     first_event_id: int = 1,
 ) -> pd.DataFrame:
     """The event-arm rows of ``events``: each ``(visit, start_s, duration_s,
-    is_swr)``, the event starting inside its visit."""
+    is_swr)``, the event starting inside its visit. As in the event table, the
+    duration is the number of samples times the sample interval and the end is
+    the last sample's time: ``start_s + duration_s`` less one sample interval
+    (``parameters.DECODE_SAMPLE_S``)."""
     arrival = experiences["arrival_time"].to_numpy()
     departure = experiences["departure_time"].to_numpy()
     rows = []
@@ -119,6 +125,7 @@ def event_arm_rows(
                 "prev_arm": float(history[-1]) if history else np.nan,
                 "well_visit_id": v,
                 "event_start_s": start,
+                "event_end_s": start + duration - DECODE_SAMPLE_S,
                 "event_duration_s": duration,
                 "time_since_visit_start_s": start - arrival[v],
                 "time_until_visit_end_s": departure[v] - start,
@@ -161,8 +168,9 @@ def synthetic_sessions(
     """The event-arm table, the port experiences and the visit table of
     synthetic sessions (module docstring). The events start at random inside
     their visit (some cross its final poke-out). With ``no_overlap`` an
-    event's duration is cut to end at the next event's start in its visit,
-    as real non-local events do not overlap (the same draws otherwise)."""
+    event's duration is cut to the next event's start in its visit (its last
+    sample one sample interval before that start), as real non-local events
+    do not overlap (the same draws otherwise)."""
     rng = np.random.default_rng(seed)
     tables, experiences, visits = [], {}, []
     first = 1

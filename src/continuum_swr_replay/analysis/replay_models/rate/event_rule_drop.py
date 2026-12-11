@@ -51,11 +51,13 @@ What the drop leaves out, so that it is a lower bound of the drop's size:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
@@ -140,9 +142,24 @@ def bin_rooms(
     )
 
 
-def event_durations(events: pd.DataFrame, kind: str) -> np.ndarray:
+def event_durations(
+    events: pd.DataFrame,
+    kind: str,
+    *,
+    cap_s: float | None,
+    active_exclusions: Sequence[str] | None,
+) -> np.ndarray:
     """The durations (s, end less start) of the analyzed events of a kind:
-    those that start inside a visit (``cohort_selection.select_visit_context``).
+    those that start inside a visit, no later than the run's cap, without an
+    active analysis exclusion (``cohort_selection.select_analyzed_events`` with
+    the run's ``cap_s`` and ``active_exclusions``): the events the run
+    analyzes.
+
+    The span from the first to the last sample, not ``event_duration_s`` (one
+    sample longer): the question is whether the event's last sample comes
+    before the bin's limit. The time an event takes out of the at-risk time is
+    another quantity, ``[start, end + dead time)``, the span plus the dead
+    time (``visit_design.visit_timebins``).
 
     Parameters
     ----------
@@ -150,13 +167,21 @@ def event_durations(events: pd.DataFrame, kind: str) -> np.ndarray:
         The non-local event table, or a part: ``is_swr``, ``visit_context``,
         ``event_start_s`` and ``event_end_s``.
     kind : {"SWR", "No SWR"}
+    cap_s : float or None
+        The run's cap on the time since arrival (``VisitRateSettings.
+        visit_time_cap_s``; None, no cap).
+    active_exclusions : sequence of str or None
+        The run's active analysis exclusions (``VisitRateSettings.
+        analysis_exclusions``; None, the default set).
 
     Returns
     -------
     np.ndarray, shape (n_events,)
     """
     require_columns(events, ["is_swr", "event_start_s", "event_end_s"], "the events")
-    selected = select_visit_context(events)
+    selected = select_analyzed_events(
+        events, cap_s=cap_s, active_exclusions=active_exclusions
+    )
     of_kind = selected[selected["is_swr"] == EVENT_KINDS[kind]]
     return (of_kind["event_end_s"] - of_kind["event_start_s"]).to_numpy(dtype=float)
 

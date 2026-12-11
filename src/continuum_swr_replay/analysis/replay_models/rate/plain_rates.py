@@ -67,6 +67,7 @@ __all__ = [
     "plain_rates",
     "summarize_observed_rates",
     "summarize_plain_rates",
+    "summarize_rate_ratio",
     "visits_at_risk_shares",
     "window_rates",
 ]
@@ -201,6 +202,53 @@ def summarize_plain_rates(
         totals = {c: of_kind[c].sum() for c in COUNT_COLUMNS}
         out.append({"kind": kind, **summary, **totals})
     return pd.DataFrame(out)
+
+
+def summarize_rate_ratio(rates: pd.DataFrame) -> dict[str, float]:
+    """The log ratio of the No SWR to the SWR plain rate within each animal,
+    over the animals.
+
+    The two kinds share their bins and at-risk seconds, so an animal's ratio
+    is its No SWR events over its SWR events. It is summarized on the log
+    scale, as the series' other ratios are, so the ratio taken the other way
+    is one over this one.
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`plain_rates` of both kinds, concatenated; its animal rows are
+        read.
+
+    Returns
+    -------
+    dict
+        ``shared_statistics.animal_mean_interval`` of the animals' log ratios
+        (``series_readings.as_ratio`` gives the ratio) and
+        ``n_units_without_value``, the animals with no log ratio (no at-risk
+        second, or no event of a kind).
+
+    Raises
+    ------
+    ValueError
+        If the two kinds do not have the same animals with the same at-risk
+        seconds.
+    """
+    animals = rates[rates["fit_by"] == "animal"]
+    swr, no_swr = (
+        animals[animals["kind"] == kind].set_index("animal").sort_index()
+        for kind in ("SWR", "No SWR")
+    )
+    if not swr["at_risk_s"].equals(no_swr["at_risk_s"]):
+        raise ValueError(
+            "The plain rates of the two kinds are not over the same animals and "
+            "at-risk seconds."
+        )
+    with np.errstate(divide="ignore", invalid="ignore"):
+        log_ratio = np.log(no_swr["rate"]) - np.log(swr["rate"])
+    return {
+        **animal_mean_interval(log_ratio),
+        "n_units_without_value": int((~np.isfinite(log_ratio)).sum()),
+    }
 
 
 #: The state of every visit together (each animal's events over its

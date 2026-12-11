@@ -78,7 +78,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [2026-11-12-paper-question-outline.md](design/2026-11-12-paper-question-outline.md) — proposed questions and subquestions of the paper.
   - [2026-11-24-unit-of-fit.md](design/2026-11-24-unit-of-fit.md) — the unit of the fit of the behavior models: one fit for each recording day and for each animal, a baseline for each session (design C), with the lead's decision and the simulation evidence.
   - [2026-12-05-joint-models-of-replay-and-leaving.md](design/2026-12-05-joint-models-of-replay-and-leaving.md) — a shared-frailty model of replay and leaving, a latent-state model of rate, content, leaving and choice, and models of the sequence of events' content (proposed, not implemented).
-  - [2026-12-06-stored-fits-without-pickles.md](design/2026-12-06-stored-fits-without-pickles.md) — the model series' cohorts and fits stored as parquet, netCDF and JSON in place of pickles, each design rebuilt and checked at reading (design approved on 2026-12-06, not implemented).
+  - [2026-12-06-stored-fits-without-pickles.md](design/2026-12-06-stored-fits-without-pickles.md) — the model series' cohorts and fits stored as parquet, netCDF and JSON in place of pickles, each design rebuilt and checked at reading (design approved on 2026-12-06; the rate and content series' part implemented, the mPFC series' not).
   - [regression_fitter.md](design/regression_fitter.md) — the shared regression fitter: its likelihoods, convergence and penalty rules, its cost, and its agreement with mgcv, neurospatial and the current fitters.
   - [replay_detection_comparison/](design/replay_detection_comparison/) — published detectors run on the same recordings; start at [overview.md](design/replay_detection_comparison/overview.md).
     - [01](design/replay_detection_comparison/01-yu-swr-detector.md) Yu SWR detector;
@@ -98,11 +98,12 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [wilbur20210404_missing_ca1_ripples.md](known_issues/wilbur20210404_missing_ca1_ripples.md) — a depletion session with no CA1 ripples.
   - [current_arm_trunk_fallback.md](known_issues/current_arm_trunk_fallback.md) — the destination fallback (fixed; regeneration pending).
   - [contains_path_length_confound.md](known_issues/contains_path_length_confound.md) — `contains_path_to_next` depends on trip length.
-  - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum is 7 samples.
+  - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum of the non-local and MUA events was 7 samples; fixed 2026-11-30 (8 samples).
   - [smooth_by_a_thin_level.md](known_issues/smooth_by_a_thin_level.md) — *open*: a smooth by a level has no support count.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
   - [calibration_stops_at_a_failed_fit.md](known_issues/calibration_stops_at_a_failed_fit.md) — *open*: a declared-penalty calibration stops when one unit's first fit fails at a trial penalty.
   - [block_count_repeated_contingency.md](known_issues/block_count_repeated_contingency.md) — *open*: `trials_since_block_change` continues an old count when a contingency label repeats.
+  - [pump_before_poke_chimi20200218_06_r3.md](known_issues/pump_before_poke_chimi20200218_06_r3.md) — *open*: a 0.8 ms pump pulse 3.5 s before a poke; the visit stays an omission.
 - [history/2026-module-moves.md](history/2026-module-moves.md) — *history*: where moved code and data went in 2026, and the dated audits the docs once cited.
 - [history/reference_comparison_2026-09-17.md](history/reference_comparison_2026-09-17.md) — *dated audit*: the project's findings compared with eight published papers; the PDFs it cites are not in the repository.
 - [history/reference_audit_2026-09-17.md](history/reference_audit_2026-09-17.md) — *dated audit*: the check of those eight references; it cites the same PDFs, which are not in the repository.
@@ -120,8 +121,9 @@ layer above:
    `intervals.py`, `columns.py` (`require_columns`), `session_cache.py` (the behavioral session
    cache: where it is, reading an entry, the record of what a run read),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
-   loops, and `stored_objects.py`, the one loader of the model series' stored pickles with its table of
-   moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
+   loops, `stored_objects.py`, the one loader of the stored pickles of the mPFC series and of the
+   pinned draft runs, with its table of moved classes, and `stored_pieces.py`, the standard JSON,
+   the header and parts and the netCDF arrays of any stored piece, which the series' stores share) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced
@@ -168,7 +170,7 @@ allowlist: any violation fails.
 | Decode | `decoding/` | the loaded epoch | decode configs, the saved decode (`results.nc`) and its reader | `scripts/decoding/` |
 | Rule | `analysis/event_definition/` | a decode, the SWR inventory, the artifact mask | analyzed and excluded time, immobility, the non-local event rule, the canonical SWR source, the decode masks, the classified event table and the well-visit selection (`cohort_selection.py`) | none of its own |
 | Check | `analysis/decode_quality/` | a saved decode | whether the decode is trustworthy: decoding error, state fractions, calibration, raw-data flags, posterior summaries | `scripts/decoding/measure_decoder_quality.py` |
-| Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector, its run on a recorded epoch (`memoryless_sequence/recorded_epoch.py`) and a run's settings (`memoryless_sequence/run_settings.py`), what Supplementary Figure S1 commits to (`memoryless_sequence/comparison_claims.py`), the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
+| Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector, its run on a recorded epoch (`memoryless_sequence/recorded_epoch.py`) and a run's settings (`memoryless_sequence/run_settings.py`), what Supplementary Figure S1 commits to (`memoryless_sequence/comparison_claims.py`), the paper's non-local detector applied to a decode (`nonlocal_events.py`), an epoch's decode frame as a decode makes it (`decode_frame.py`) and the frame remake from the stored decodes with its check (`frame_remake.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
 | Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state (one epoch of the state-evidence run, `state_evidence/epoch.py`; its report, `state_evidence/report.py`) | `scripts/event_evidence/` |
 | Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence, and the inventory comparison report's tables (`inventory_report.py`) | `scripts/detector_comparison/` |
 | Describe | `analysis/event_properties/` | the events and the signals around them | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | `scripts/event_properties/` |
@@ -196,7 +198,7 @@ Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/` and `mpfc/` do not import each
 other, and the top-level modules (`series_form.py`, `series_readings.py`, `observed_cells.py`,
 `series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `series_io.py` (the
-store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step the three
+store of the rate and content series' cohorts and fits, without pickles), `visit_design.py`, `visit_cohort.py` (the cohort step the three
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), `stored_designs.py` (a stored fit's designs built again and checked, for the rate and content series), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
@@ -252,11 +254,13 @@ Three tiers:
    |---|---|---|
    | `models/`, `models_patch/`, `models_swr_{T,F}/`, `models_patch_swr_{T,F}/`, `models_dm/`, `models_swr_contrast/`, `models_leaf_*/`, `models_per_bin_rate/`, `models_per_event_swr_power/`, `models_convention/descriptive/`, `content_estimator_comparison/`, `event_source_comparison/`, `uncertainty_content/`, `stop_replay_summary.pkl`, `stage5b_*.pkl`, `stage6_*.pkl` | the runners of the retired model families ([history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md)) | their outputs, kept on disk and read by nothing supported |
    | `models_convention/checks/` | `scripts/replay_models/rate/check_visit_covariate_collinearity.py` | the collinearity gate of the rate series' covariates on the analyzed visits, per animal and for all, the product of the outcome and the value in the model's form and raw (`visit_covariate_gate_terms.parquet`, `visit_covariate_gate_pairs.parquet`, each with its `.provenance.json`); no event is read |
-   | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/`, `fits/` (each fit whole and its records), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
-   | `models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/fit_mpfc_series.py`, `read_mpfc_series.py`, `assess_mpfc_series.py` | one run of the mPFC series ([mpfc_series.md](mpfc_series.md#how-to-run)), in the rate series' run layout |
+   | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/` (each cohort a header `<animal>__<kind>.cohort.json` with its parts: `.rows.parquet`, the kind model's `.design_rows.parquet`, `.rooms.parquet`, `.arrays.nc`), `fits/` (each fit a header `<stem>.fit.json` with its parts: `.units.parquet`, `.records.jsonl`, `.arrays.nc`; no pickle, `series_io.py`), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
+   | `models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/fit_mpfc_series.py`, `read_mpfc_series.py`, `assess_mpfc_series.py` | one run of the mPFC series ([mpfc_series.md](mpfc_series.md#how-to-run)), in the rate series' run layout, its cohorts and fits still pickles (`<stem>.pkl`) |
 
-   The series select the events and bins that start inside a well visit
-   (`cohort_selection.select_visit_context`).
+   The series select the events and bins that start inside a well visit, no later
+   than the cap on the time since its first poke-in (`cohort_selection.select_analyzed_events`,
+   `analysis/constants.py:VISIT_TIME_CAP_S`; the rate bins after the cap are left out
+   by `visit_cohort.cohort_rows`).
 
    The upstream runs:
 

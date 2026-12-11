@@ -70,13 +70,23 @@ events too.
 Carey
 -----
 ``run_carey_detector`` runs ``Carey_candidate_detector``, which needs a
-ripple and a multiunit burst together, with the package defaults
-(``CAREY_SETTINGS``) and no theta restriction. It is run on its own, not by
-``run_swr_detectors``. It reads the same stored band, on the LFP's 1000 Hz
-samples, and one multiunit train per tetrode, binned onto those samples by
-``tetrode_spike_counts``. The artifact mask is handled as for the four: left
-out of the score's scaling, then the events that overlap it are dropped.
-``carey_observed_stretches`` gives the time it can detect in.
+ripple and a multiunit burst together: the Hilbert configuration of the Carey
+et al. (2019) code, with its theta and single-channel rules, not the published
+detection (the differences are in the replay detection comparison overview,
+"Inventory 8, Carey"). It runs with the package defaults
+(``CAREY_SETTINGS``), the theta gate included. It is run on its own, not by
+``run_swr_detectors``. It reads one ripple channel, the one the Zugaro rule
+chooses (``choose_carey_channel``), filtered from its raw LFP as the original
+filters it (``carey_ripple_signal``: 140-250 Hz, four-pole Butterworth,
+forward and backward), on the LFP's 1000 Hz samples; one raw theta channel on
+the same samples; and one multiunit train per tetrode, binned onto those
+samples by ``tetrode_spike_counts``. An epoch without a theta signal,
+or with more than one ripple channel, is refused (``MissingCareyInputError``).
+The artifact mask is handled as for the four: left out of the score's and the
+theta envelope's scaling, then the events that overlap it are dropped.
+``carey_observed_stretches`` gives the time it can detect in. ``carey_rule``
+is what a run records of this rule, and ``carey_rule_problem`` says why a run
+made by another rule cannot be read as the current one.
 
 Checks
 ------
@@ -108,6 +118,9 @@ from ripple_detection import (
     get_Yu_ripple_consensus_trace,
     minimum_sample_count,
     noise_threshold_diagnostics,
+)
+from ripple_detection import (
+    __version__ as ripple_detection_version,
 )
 from scipy.ndimage import convolve1d
 from scipy.signal import butter, sosfilt, sosfiltfilt
@@ -775,6 +788,8 @@ CAREY_SETTINGS: Mapping[str, Any] = MappingProxyType(
         "spike_cap": 2.0,
         "baseline_smoothing_sigma": 0.125,
         "baseline_cap": 4.0,
+        "theta_band": (6.0, 10.0),
+        "theta_threshold": 2.0,
         "state_merge_gap": 0.050,
         "minimum_state_duration": 0.050,
         "maximum_duration": None,
@@ -785,10 +800,262 @@ CAREY_SETTINGS: Mapping[str, Any] = MappingProxyType(
 package default, set explicitly.
 
 Kept apart from ``DETECTOR_SETTINGS``, whose keys are the four detectors
-``run_swr_detectors`` runs. No theta channel is given, so there is no theta
-restriction and the theta band and threshold do not apply; speed (4 cm/s)
-gates alone.
+``run_swr_detectors`` runs. The theta gate is on: a candidate must lie wholly
+inside a low-theta period, where the 6-10 Hz envelope of the theta channel,
+z-scored over the record given less its masked samples, is below 2 (the
+lead's decision, 2026-10-19 and 2026-11-30; PLAN.md D10).
 """
+
+THETA_FILTER_PAD_SAMPLES = 15
+"""The pad length of the package's theta filter (``sosfiltfilt``'s default for
+its two second-order sections, ``3 * (2 * 2 + 1)``): a run of finite theta
+samples no longer than this cannot be filtered and is missing. The package
+does not expose it; a test fails if the package's value changes."""
+
+MINIMUM_THETA_FINITE_SHARE = 0.5
+"""The least share of finite samples a theta channel must have. Below it the
+gate would leave almost no low-theta time and the run would report few or no
+events as if the epoch had none; such a channel is refused. The real raw LFP
+has no NaN sample, so the rule never acts on good data."""
+
+CAREY_RIPPLE_CHANNEL_RULE = (
+    "the Zugaro rule's channel: buzcode bz_GetBestRippleChan (best_ripple_channel) "
+    "over the referenced raw LFP of the CA1 electrodes rule R-T kept, computed by "
+    "the Carey run and required to equal the SWR run's Zugaro channel (the lead, "
+    "2026-11-30); the original's channel was picked by hand (ExpKeys.goodSWR)"
+)
+"""How the Carey run chooses its one ripple channel (the lead's decision,
+2026-11-30: the original's channel was picked by hand and cannot be
+reproduced)."""
+
+CAREY_RIPPLE_BAND_HZ: tuple[float, float] = (140.0, 250.0)
+"""Hz: the original's ripple band (``OldWizard.m:43``)."""
+
+CAREY_RIPPLE_FILTER_ORDER = 2
+"""Butterworth order per edge of the ripple band-pass: four poles, the
+original's ``fdesign.bandpass('N,F3dB1,F3dB2', 4, ...)`` (``FilterLFP.m:23,
+86-88``)."""
+
+CAREY_RIPPLE_FILTER = (
+    "the raw channel band-passed by zero_phase_bandpass: Butterworth, "
+    "single-pass -3 dB at 140 and 250 Hz, four poles, sosfiltfilt over each "
+    "gap-free stretch with odd padding, the settling samples at each stretch "
+    "end unobserved"
+)
+"""How the Carey run filters its ripple channel."""
+
+CAREY_THETA_SOURCE = (
+    "the raw LFP (LFPOutput, referenced as LFPBandV1.make references it) of the "
+    "first electrode of the epoch's theta_5_11 band, the corpus callosum "
+    "tetrode get_theta reads, at the stored band's samples"
+)
+"""Where the Carey run's theta channel comes from."""
+
+
+class MissingCareyInputError(ValueError):
+    """An input the Carey rule needs is absent: no theta signal, or not exactly
+    one ripple channel. The epoch is refused, not run without it."""
+
+
+def carey_rule() -> dict:
+    """What a Carey run records of the rule it ran, in JSON types.
+
+    Returns
+    -------
+    dict
+        ``carey_settings`` (``CAREY_SETTINGS``, tuples as lists), the
+        ``ripple_detection_version`` (its commit is part of it), the
+        ``ripple_channel_rule``, the ``ripple_filter`` and the
+        ``theta_source``.
+    """
+    return {
+        "carey_settings": {
+            name: list(value) if isinstance(value, tuple) else value
+            for name, value in CAREY_SETTINGS.items()
+        },
+        "ripple_detection_version": ripple_detection_version,
+        "ripple_channel_rule": CAREY_RIPPLE_CHANNEL_RULE,
+        "ripple_filter": {
+            "band_hz": list(CAREY_RIPPLE_BAND_HZ),
+            "butterworth_order": CAREY_RIPPLE_FILTER_ORDER,
+            "rule": CAREY_RIPPLE_FILTER,
+        },
+        "theta_source": CAREY_THETA_SOURCE,
+    }
+
+
+def carey_rule_problem(settings: Mapping[str, Any]) -> str | None:
+    """Why a Carey run's settings are not the current rule, or None.
+
+    Parameters
+    ----------
+    settings : Mapping
+        The ``settings`` of the run's ``manifest.json``.
+
+    Returns
+    -------
+    str or None
+        The names of the entries that differ from ``carey_rule()``, or None
+        when all agree. A run made before the theta gate and the one ripple
+        channel has no ``ripple_channel_rule`` or ``theta_source``, so it is
+        refused.
+    """
+    differ = [
+        name for name, value in carey_rule().items() if settings.get(name) != value
+    ]
+    if not differ:
+        return None
+    return (
+        f"The Carey run was made by another rule: its {', '.join(differ)} "
+        "differ from the current ones (swr_detectors.carey_rule). Run Carey again."
+    )
+
+
+def carey_channel_column(
+    values: NDArray, electrode_ids: NDArray, electrode_id: int
+) -> NDArray:
+    """The column of ``values`` that holds one electrode, shape (n_time,).
+
+    Parameters
+    ----------
+    values : NDArray, shape (n_time, n_channels)
+        Signals, one column per electrode.
+    electrode_ids : NDArray, shape (n_channels,)
+        Each column's electrode.
+    electrode_id : int
+        The electrode to read.
+
+    Raises
+    ------
+    MissingCareyInputError
+        If ``electrode_ids`` does not hold the electrode exactly once.
+    """
+    columns = np.flatnonzero(np.asarray(electrode_ids) == electrode_id)
+    if columns.size != 1:
+        raise MissingCareyInputError(
+            f"The ripple channel, electrode {electrode_id}, is not one column of the "
+            f"signals, whose electrodes are {np.asarray(electrode_ids).tolist()}."
+        )
+    return np.asarray(values)[:, columns[0]]
+
+
+def choose_carey_channel(
+    raw_referenced: NDArray,
+    time: NDArray,
+    sampling_frequency: float,
+    electrode_ids: NDArray,
+) -> int:
+    """Carey's ripple channel: the one the Zugaro rule chooses.
+
+    A candidate with no finite sample is left out, as the SWR runner's
+    ``choose_zugaro_channel`` leaves it out; ``best_ripple_channel`` (buzcode's
+    ``bz_GetBestRippleChan``) chooses among the rest.
+
+    Parameters
+    ----------
+    raw_referenced : NDArray, shape (n_time, n_channels)
+        The candidates' referenced raw LFP, in the stored units.
+    time : NDArray, shape (n_time,)
+        Timestamps in seconds.
+    sampling_frequency : float
+        Nominal rate in Hz.
+    electrode_ids : NDArray, shape (n_channels,)
+        Each column's electrode.
+
+    Returns
+    -------
+    int
+        The chosen electrode.
+
+    Raises
+    ------
+    NoUsableChannelError
+        If no candidate has a finite sample, or every one is excluded.
+    """
+    raw_referenced = np.asarray(raw_referenced)
+    has_finite = np.isfinite(raw_referenced).any(axis=0)
+    if not has_finite.any():
+        raise NoUsableChannelError("No candidate channel has a finite sample.")
+    candidates = raw_referenced if has_finite.all() else raw_referenced[:, has_finite]
+    choice = best_ripple_channel(
+        candidates, time, sampling_frequency, np.asarray(electrode_ids)[has_finite]
+    )
+    return int(choice.electrode_id)
+
+
+def carey_run_problem(
+    settings: Mapping[str, Any], swr_run_id: str, artifact_run_id: str | None
+) -> str | None:
+    """Why a Carey run cannot be read beside the current SWR source, or None.
+
+    The run must be made by the current rule (``carey_rule_problem``) and
+    against the SWR run and the artifact run the reader uses: its channel
+    check, its band hash and its mask are those runs'.
+
+    Parameters
+    ----------
+    settings : Mapping
+        The ``settings`` of the Carey run's ``manifest.json``.
+    swr_run_id : str
+        The current SWR run (``paths.SWR_INVENTORY_RUN``).
+    artifact_run_id : str or None
+        The current artifact run (``paths.ARTIFACT_INTERVALS_RUN``).
+
+    Returns
+    -------
+    str or None
+        Every reason, joined by "; ", or None.
+    """
+    problems = []
+    rule = carey_rule_problem(settings)
+    if rule is not None:
+        problems.append(rule)
+    if settings.get("swr_run_id") != swr_run_id:
+        problems.append(
+            f"The Carey run read SWR run {settings.get('swr_run_id')}, not the current "
+            f"{swr_run_id}."
+        )
+    artifacts = (settings.get("artifacts") or {}).get("run_id")
+    if artifacts != artifact_run_id:
+        problems.append(
+            f"The Carey run was masked by artifact run {artifacts}, not the current "
+            f"{artifact_run_id}."
+        )
+    return "; ".join(problems) if problems else None
+
+
+def carey_ripple_signal(
+    raw_channel: NDArray, time: NDArray, sampling_frequency: float
+) -> NDArray[np.float64]:
+    """The ripple channel's raw LFP filtered as the original filters it.
+
+    ``zero_phase_bandpass`` at ``CAREY_RIPPLE_BAND_HZ`` with Butterworth order
+    ``CAREY_RIPPLE_FILTER_ORDER`` per edge (four poles), forward and backward
+    over each gap-free stretch, as ``OldWizard`` filters with ``FilterLFP``
+    (``fdesign`` Butterworth, N = 4, ``filtfilt``). The settling samples at
+    each end of a stretch are NaN (unobserved), which the original does not do.
+
+    Parameters
+    ----------
+    raw_channel : NDArray, shape (n_time,)
+        One channel's referenced raw LFP.
+    time : NDArray, shape (n_time,)
+        Timestamps in seconds.
+    sampling_frequency : float
+        Nominal rate in Hz.
+
+    Returns
+    -------
+    NDArray[np.float64], shape (n_time, 1)
+        The band-passed channel, the shape ``run_carey_detector`` takes.
+    """
+    return zero_phase_bandpass(
+        np.asarray(raw_channel, dtype=np.float64).reshape(-1, 1),
+        time,
+        sampling_frequency,
+        CAREY_RIPPLE_BAND_HZ,
+        CAREY_RIPPLE_FILTER_ORDER,
+    )
 
 
 def tetrode_spike_counts(
@@ -855,12 +1122,14 @@ def run_carey_detector(
     sampling_frequency: float,
     *,
     unobserved: NDArray[np.bool_],
+    theta_lfp: NDArray | None,
 ) -> pd.DataFrame | Exception:
     """Run Carey's candidate detector on one epoch's shared inputs.
 
     ``Carey_candidate_detector`` with ``CAREY_SETTINGS``, as the four in
     ``run_swr_detectors`` are run: the ``unobserved`` samples are left out of
-    the joint score's scaling (``normalization_mask`` is their complement),
+    the joint score's and the theta envelope's scaling (``normalization_mask``
+    is their complement),
     the inputs are not NaN-filled, so events are still found there, and the
     events that overlap ``unobserved`` are then dropped
     (``drop_overlapping_events``) and the rest renumbered. The mask's runs are
@@ -872,9 +1141,9 @@ def run_carey_detector(
     ----------
     time : NDArray, shape (n_time,)
         The LFP's sample times in seconds.
-    ripple_band : NDArray, shape (n_time, n_channels)
-        The stored 150-250 Hz band of the kept CA1 tetrodes; the detector
-        averages their envelopes. NaN rows are missing.
+    ripple_band : NDArray, shape (n_time, 1)
+        The one ripple channel, band-passed (``carey_ripple_signal``). NaN
+        rows are missing.
     spike_counts : NDArray, shape (n_time, n_tetrodes)
         ``tetrode_spike_counts``' counts.
     speed : NDArray, shape (n_time,)
@@ -883,6 +1152,8 @@ def run_carey_detector(
         The nominal rate in Hz.
     unobserved : NDArray of bool, shape (n_time,)
         Samples not to be trusted, such as the artifact mask.
+    theta_lfp : NDArray, shape (n_time,)
+        The raw theta channel on the same samples. NaN samples are missing.
 
     Returns
     -------
@@ -891,8 +1162,37 @@ def run_carey_detector(
         ``attrs["n_dropped_overlapping_unobserved"]`` the number of events
         dropped; or the exception the detector raised, such as for fewer
         tetrodes than ``minimum_active_units`` or no spikes.
+
+    Raises
+    ------
+    MissingCareyInputError
+        If ``theta_lfp`` is None, has no finite sample, is finite on less than
+        ``MINIMUM_THETA_FINITE_SHARE`` of the samples or is constant, or
+        ``ripple_band`` is not one channel: the epoch is not run without the
+        gate, on a broken theta channel or with another ripple signal.
     """
     unobserved = np.asarray(unobserved, dtype=bool)
+    if theta_lfp is None or not np.isfinite(theta_lfp).any():
+        raise MissingCareyInputError(
+            "The epoch has no theta signal, so the Carey theta gate cannot run; "
+            "the epoch is refused, not run without the gate."
+        )
+    theta_lfp = np.asarray(theta_lfp, dtype=np.float64)
+    finite = np.isfinite(theta_lfp)
+    if finite.mean() < MINIMUM_THETA_FINITE_SHARE:
+        raise MissingCareyInputError(
+            f"The theta channel is finite on {finite.mean():.1%} of the samples, "
+            f"under {MINIMUM_THETA_FINITE_SHARE:.0%}: the gate would mean nothing."
+        )
+    if np.ptp(theta_lfp[finite]) == 0:
+        raise MissingCareyInputError(
+            "The theta channel is constant, so the gate would pass every event."
+        )
+    if np.ndim(ripple_band) != 2 or np.shape(ripple_band)[1] != 1:
+        raise MissingCareyInputError(
+            "Carey reads one ripple channel, shape (n_time, 1); got shape "
+            f"{np.shape(ripple_band)}."
+        )
     try:
         events = Carey_candidate_detector(
             time,
@@ -901,6 +1201,7 @@ def run_carey_detector(
             speed,
             sampling_frequency,
             normalization_mask=~unobserved,
+            theta_lfp=theta_lfp,
             **CAREY_SETTINGS,
         )
     except Exception as error:  # reported as its exception, as run_swr_detectors
@@ -914,14 +1215,18 @@ def carey_observed_stretches(
     time: NDArray,
     ripple_band: NDArray,
     spike_counts: NDArray,
+    theta_lfp: NDArray,
     unobserved: NDArray[np.bool_],
 ) -> NDArray[np.int64]:
     """The stretches Carey can detect in, less the unobserved samples.
 
-    Carey splits its inputs into blocks at a row with a non-finite ripple-band
-    or spike value and at a timestamp gap (``gap_free_stretches``), and treats
-    a block shorter than its minimum duration (``minimum_sample_count``) as
-    missing. The ``unobserved`` samples are then removed from the blocks that
+    Carey splits its inputs into blocks at a row with a non-finite ripple-band,
+    spike or theta-envelope value and at a timestamp gap
+    (``gap_free_stretches``), and treats a block shorter than its minimum
+    duration (``minimum_sample_count``) as missing. The theta envelope is
+    missing at a NaN theta sample and over a run of finite theta samples no
+    longer than the theta filter's pad length (``THETA_FILTER_PAD_SAMPLES``),
+    which the package cannot filter. The ``unobserved`` samples are then removed from the blocks that
     are left; a piece the mask leaves shorter than the minimum is still
     observed. The edges are not trimmed for the detector's smoothing kernels,
     as Kay's smoothing is not trimmed either.
@@ -934,6 +1239,8 @@ def carey_observed_stretches(
         The band ``run_carey_detector`` reads.
     spike_counts : NDArray, shape (n_time, n_tetrodes)
         The counts ``run_carey_detector`` reads.
+    theta_lfp : NDArray, shape (n_time,)
+        The theta channel ``run_carey_detector`` reads.
     unobserved : NDArray of bool, shape (n_time,)
         Samples not to be trusted, such as the artifact mask.
 
@@ -942,8 +1249,18 @@ def carey_observed_stretches(
     stretches : NDArray[np.int64], shape (n_stretches, 2)
         ``[start, stop)`` row indices, in time order.
     """
-    is_valid = np.isfinite(ripple_band).all(axis=1) & np.isfinite(spike_counts).all(
-        axis=1
+    theta_runs = gap_free_stretches(
+        time, np.asarray(theta_lfp, dtype=float).reshape(len(time), 1)
+    )
+    theta_filtered = np.zeros(len(time), dtype=bool)
+    for start, stop in theta_runs[
+        theta_runs[:, 1] - theta_runs[:, 0] > THETA_FILTER_PAD_SAMPLES
+    ]:
+        theta_filtered[start:stop] = True
+    is_valid = (
+        np.isfinite(ripple_band).all(axis=1)
+        & np.isfinite(spike_counts).all(axis=1)
+        & theta_filtered
     )
     blocks = gap_free_stretches(time, np.where(is_valid, 0.0, np.nan))
     minimum = minimum_sample_count(time, CAREY_SETTINGS["minimum_duration"])

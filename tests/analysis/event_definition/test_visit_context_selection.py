@@ -13,7 +13,7 @@ from continuum_swr_replay.analysis.constants import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_events_in,
-    select_visit_context,
+    select_visit_context_uncapped,
 )
 
 
@@ -35,7 +35,7 @@ def _events() -> pd.DataFrame:
 
 def test_default_keeps_the_rows_that_start_inside_a_visit():
     events = _events()
-    selected = select_visit_context(events)
+    selected = select_visit_context_uncapped(events)
     # in_visit (11, 13) and spans_visit_end (15) are kept; the rows that
     # start outside a visit (12, 14) are dropped.
     assert selected["event_id"].tolist() == [11, 13, 15]
@@ -45,7 +45,9 @@ def test_default_keeps_the_rows_that_start_inside_a_visit():
 
 
 def test_a_caller_can_keep_only_the_rows_wholly_inside_a_visit():
-    assert select_visit_context(_events(), "in_visit")["event_id"].tolist() == [
+    assert select_visit_context_uncapped(_events(), "in_visit")[
+        "event_id"
+    ].tolist() == [
         11,
         13,
     ]
@@ -54,18 +56,22 @@ def test_a_caller_can_keep_only_the_rows_wholly_inside_a_visit():
 
 
 def test_named_contexts_are_kept_together():
-    selected = select_visit_context(_events(), ["in_visit", "after_visit_at_well"])
+    selected = select_visit_context_uncapped(
+        _events(), ["in_visit", "after_visit_at_well"]
+    )
     assert selected["event_id"].tolist() == [11, 12, 13]
-    assert select_visit_context(_events(), "track_center")["event_id"].tolist() == [14]
+    assert select_visit_context_uncapped(_events(), "track_center")[
+        "event_id"
+    ].tolist() == [14]
 
 
 def test_refuses_a_table_without_the_label_or_an_unknown_label():
     with pytest.raises(ValueError, match="visit_context"):
-        select_visit_context(_events().drop(columns="visit_context"))
+        select_visit_context_uncapped(_events().drop(columns="visit_context"))
     with pytest.raises(ValueError, match="unknown visit_context"):
-        select_visit_context(_events(), ["in_visit", "hallway"])
+        select_visit_context_uncapped(_events(), ["in_visit", "hallway"])
     with pytest.raises(ValueError, match="unknown visit_context"):
-        select_visit_context(_events(), [])
+        select_visit_context_uncapped(_events(), [])
 
 
 def test_counts_every_label_kept_and_dropped():
@@ -75,7 +81,9 @@ def test_counts_every_label_kept_and_dropped():
     assert counts.loc["after_visit_at_well", "n"] == 1
     assert counts.loc["before_first_visit", "n"] == 0
     assert counts["n"].sum() == 5
-    assert counts.loc[counts["kept"], "n"].sum() == len(select_visit_context(_events()))
+    assert counts.loc[counts["kept"], "n"].sum() == len(
+        select_visit_context_uncapped(_events())
+    )
     assert counts.loc[counts["kept"]].index.tolist() == [
         "in_visit",
         "spans_visit_end",
@@ -105,7 +113,9 @@ def test_select_events_in_keeps_every_row_of_a_selected_event():
         },
         index=[3, 4, 5, 6, 7, 8, 9],
     )
-    selected = select_events_in(table, select_visit_context(_events())["event_id"])
+    selected = select_events_in(
+        table, select_visit_context_uncapped(_events())["event_id"]
+    )
     assert selected["event_id"].tolist() == [11, 11, 13, 15]
     assert selected["kind"].tolist() == ["event", "control", "event", "event"]
     assert selected.index.tolist() == [0, 1, 2, 3]
@@ -118,16 +128,21 @@ def test_select_events_in_refuses_a_table_without_event_id():
         select_events_in(pd.DataFrame({"stop_id": [1]}), [1])
 
 
-def test_an_output_not_made_over_the_subset_is_named():
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-        subset_staleness,
+def test_an_output_not_made_under_the_rules_is_named():
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+        rules_staleness,
     )
 
-    assert subset_staleness({"subset": ANALYZED_SUBSET}, "out") is None
-    for manifest in ({}, {"subset": "every event"}):
-        note = subset_staleness(manifest, "out")
-        assert note.startswith("out was not made over")
+    assert rules_staleness(analysis_rules(), "out") is None
+    assert rules_staleness(None, "out").startswith(
+        "out was made before the rules were recorded"
+    )
+    other = analysis_rules({"visit_time_cap_s": None})
+    assert rules_staleness(other, "out").startswith(
+        "out was made under other rules than the paper's: "
+        "selection.visit_time_cap_s: None, now 60.0"
+    )
 
 
 def _timed_events() -> pd.DataFrame:
@@ -179,3 +194,62 @@ def test_a_label_that_disagrees_with_the_visits_is_refused_with_the_count():
             _timed_events(),
             {"chimi20200212_02_r1_HPC": _VISITS["chimi20200212_02_r1_HPC"]},
         )
+
+
+def test_an_output_made_without_the_cap_is_stale():
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+        rules_staleness,
+    )
+
+    without_the_cap = analysis_rules({"visit_time_cap_s": None})
+    note = rules_staleness(without_the_cap, "an old output")
+    assert "selection.visit_time_cap_s: None, now 60.0" in note
+    assert "(analysis.constants.VISIT_TIME_CAP_S)" in note
+    assert rules_staleness(analysis_rules(), "a new output") is None
+
+
+def test_an_output_made_with_the_other_visit_end_is_stale(monkeypatch):
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+        rules_staleness,
+    )
+
+    made_with_the_nose_end = analysis_rules()
+    monkeypatch.setattr(
+        session_cache, "VISIT_END", session_cache.VISIT_END_FINAL_BEAM_BREAK
+    )
+    note = rules_staleness(made_with_the_nose_end, "out")
+    assert "visit_end: 'last_nose_poke', now 'final_beam_break'" in note
+
+
+def test_the_analyzed_events_are_the_labeled_ones_up_to_the_cap():
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        select_analyzed_events,
+    )
+
+    events = pd.DataFrame(
+        {
+            "event_id": [1, 2, 3, 4, 5],
+            "visit_context": [
+                "in_visit",
+                "in_visit",
+                "spans_visit_end",
+                "in_visit",
+                "track_center",
+            ],
+            "time_since_visit_start_s": [5.0, 60.0, 59.0, 60.5, np.nan],
+        }
+    )
+    assert select_analyzed_events(events)["event_id"].tolist() == [1, 2, 3]
+    assert select_analyzed_events(events, cap_s=None)["event_id"].tolist() == [
+        1,
+        2,
+        3,
+        4,
+    ]
+    # a label outside the visits is not capped (it has no time since arrival)
+    assert select_analyzed_events(events, "track_center")["event_id"].tolist() == [5]
+    with pytest.raises(ValueError, match="time_since_visit_start_s"):
+        select_analyzed_events(events.drop(columns="time_since_visit_start_s"))

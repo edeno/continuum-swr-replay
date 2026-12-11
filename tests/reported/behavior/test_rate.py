@@ -14,6 +14,9 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
+)
 from continuum_swr_replay.reported.behavior import rate
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.questions import tag_problems
@@ -30,6 +33,7 @@ GRIDS = {
     "lag": list(range(1, 11)),
     "trials_since_block_change": [0, 1, 2, 4, 8],
     "visits_since_patch_entry": [0, 1, 2, 4, 8],
+    "visits_until_patch_switch": [0, 1, 2, 4, 8],
 }
 DRIFT_GRID = [0, 30, 60, 90, 120, 150, 180, 210]
 PLAN = {
@@ -104,7 +108,7 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
         name = f"{curve.table}__over_animals__animal"
         grid = DRIFT_GRID if curve.table == "drift_curves" else GRIDS[curve.point]
         for where in curve.lines.values():
-            for model, fit_by in (("joint", "animal"), ("B7", "animal")):
+            for model, fit_by in ((curve.model, "animal"), ("B7", "animal")):
                 for x in grid:
                     row = {
                         "model": model,
@@ -113,8 +117,12 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
                         "past_kind": "",
                         **where,
                         curve.point: float(x),
-                        **_summary_row(0.5 if model == "joint" else 8.0),
+                        **_summary_row(0.5 if model == curve.model else 8.0),
                     }
+                    if curve.clock is not None:
+                        # the band of a clock curve is simultaneous over the
+                        # clock's drawn range (series_readings.DRAWN_END)
+                        row["drawn_end_s"] = DRAWN_CLOCK_ENDS_S[curve.clock]
                     if row not in rows.get(name, []):
                         rows.setdefault(name, []).append(row)
     return {name: pd.DataFrame(r) for name, r in rows.items()}
@@ -132,7 +140,12 @@ def _set(table: pd.DataFrame, values: dict, **where) -> None:
 
 def _gains() -> pd.DataFrame:
     comparisons = [
-        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+        c
+        for _, c in (
+            *rsc.HELDOUT_TERMS,
+            *rsc.SUPPLEMENT_HELDOUT_TERMS,
+            *rsc.PATCH_SWITCH_HELDOUT_TERMS,
+        )
     ] + [rate.RIVAL]
     return pd.DataFrame(
         [
@@ -162,6 +175,24 @@ def tables() -> dict[str, pd.DataFrame]:
                 "no_fit": ["", "one_kind_only", ""],
                 **{k: [v] * 3 for k, v in WHOLE.items()},
             }
+        ),
+        "plain_rates": pd.DataFrame(
+            [
+                {
+                    "animal": animal,
+                    "fit_by": "animal",
+                    "kind": kind,
+                    "at_risk_s": 100.0,
+                    "rate": rate,
+                    **WHOLE,
+                }
+                for animal, kind, rate in (
+                    ("ana", "SWR", 0.2),
+                    ("ana", "No SWR", 0.8),
+                    ("bob", "SWR", 0.3),
+                    ("bob", "No SWR", 0.3),
+                )
+            ]
         ),
         "plain_rates__over_animals__session": pd.DataFrame(
             [
@@ -260,9 +291,15 @@ def _without_variants(
     found: dict[str, pd.DataFrame], gains: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """A run made before 2026-12-03: no variant of the joint model fitted."""
-    variants = {c for _, c in rsc.SUPPLEMENT_HELDOUT_TERMS}
+    variants = {
+        c for _, c in (*rsc.SUPPLEMENT_HELDOUT_TERMS, *rsc.PATCH_SWITCH_HELDOUT_TERMS)
+    }
     return (
-        {k: v for k, v in found.items() if not k.endswith("__joint:unc")},
+        {
+            k: v
+            for k, v in found.items()
+            if not k.endswith(("__joint:unc", "__joint:first-visit"))
+        },
         gains[~gains["comparison"].isin(variants)],
     )
 
@@ -315,11 +352,12 @@ def test_each_value_is_read_from_its_table_row_and_scale(tmp_path):
     assert got["rate_uncertainty_animal_no_swr"] == 0.07
     assert got["rate_coefficients_not_stored"] == 0
     assert got["rate_well_sd_animal_swr"] == SCALE_FILLER["per_raw_unit"]
-    # a curve read at the first, middle and last stored point of the joint model
+    # a clock curve read at the first, middle and last stored point of the
+    # joint model inside its drawn range (0 to 3 s before leaving)
     assert got["rate_leaving_point_first"] == 0.1
     assert got["rate_leaving_point_middle"] == 0.5
-    assert got["rate_leaving_point_last"] == 8.0
-    assert got["rate_leaving_swr_last"] == -8.0
+    assert got["rate_leaving_point_last"] == 3.0
+    assert got["rate_leaving_swr_last"] == -3.0
     assert got["rate_leaving_swr_middle_low"] == pytest.approx(-1.5)
     assert got["rate_leaving_no_swr_first"] == 0.5
     # after a No SWR event, the SWR rate is the SWR model's other-kind curve
@@ -345,6 +383,9 @@ def test_the_cohort_and_the_fits_health_are_counted_from_the_run(tmp_path):
     # a fit with a cause of no fit, or not converged, is not counted converged
     assert (got["rate_unit_fits"], got["rate_unit_fits_converged"]) == (3, 1)
     assert (got["rate_plain_swr"], got["rate_plain_no_swr"]) == (0.25, 0.34)
+    # the geometric mean of the animals' own ratios, 4 and 1
+    assert got["rate_ratio_plain_no_swr_over_swr"] == pytest.approx(2.0)
+    assert got["rate_ratio_plain_no_swr_over_swr_animals"] == 2
 
 
 def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_path):
@@ -416,7 +457,9 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     found, gains = _without_variants(tables(), _gains())
     values = build(tmp_path, found=found, gains=gains)
     missing = values["rate_coefficients_not_stored"]
-    assert missing.value == 1 and "uncertainty (joint:unc)" in missing.description
+    assert missing.value == 2 and "uncertainty (joint:unc)" in missing.description
+    assert "patch_first_visit (joint:first-visit)" in missing.description
+    assert values["rate_heldout_patch_switch_not_stored"].value == 4
     variants = values["rate_heldout_variants_not_stored"]
     assert variants.value == 3
     assert "Uncertainty (joint:unc against joint)" in variants.description
@@ -502,6 +545,80 @@ def test_a_declared_reading_point_off_the_stored_grid_refuses(tmp_path):
         build(tmp_path, found=found)
 
 
+def _past_the_drawn_end(table: pd.DataFrame, point: str, **where) -> pd.DataFrame:
+    """``table`` with the rows ``where`` moved off 8 s onto 7.5 s and copied
+    onto 8.4, 20 and 56 s: a stored arrival grid that runs past the drawn end
+    (8 s), as a run with the 60 s arrival range has."""
+    mask = np.ones(len(table), dtype=bool)
+    for column, wanted in where.items():
+        mask &= (table[column] == wanted).to_numpy()
+    at_end = mask & (table[point] == 8.0).to_numpy()
+    moved = table.copy()
+    moved.loc[at_end, point] = 7.5
+    copies = [table[at_end].assign(**{point: x}) for x in (8.4, 20.0, 56.0)]
+    return pd.concat([moved, *copies], ignore_index=True)
+
+
+def test_a_clock_curve_is_read_inside_its_drawn_range(tmp_path):
+    """A stored arrival grid past the drawn end (8 s): the last reading point
+    is the last grid point at or before 8 s, and a reading nearest 8 s takes
+    the nearest point of the drawn range, not 8.4 s."""
+    found = tables()
+    name = "clock_curves__over_animals__animal"
+    found[name] = _past_the_drawn_end(found[name], "point", term=rate.ARRIVAL_TERM)
+    name = "reward_effect_curves__over_animals__animal"
+    table = found[name]
+    found[name] = pd.concat(
+        [
+            table,
+            *(
+                table[table["time_since_arrival_s"] == 0.5].assign(
+                    time_since_arrival_s=x
+                )
+                for x in (3.0, 7.5, 8.4, 20.0, 56.0)
+            ),
+        ],
+        ignore_index=True,
+    )
+    values = build(tmp_path, found=found)
+    got = {k: v.value for k, v in values.items()}
+    assert got["rate_visit_time_point_last"] == 7.5
+    assert got["rate_reward_curve_point_last"] == 7.5
+    assert got["rate_visit_time_point_first"] == 0.1
+    assert got["rate_kind_clock_arrival_point_late"] == 7.5
+    assert got["rate_clock_difference_arrival_point_late"] == 7.5
+    assert "of the drawn range (0 to 8 s" in (
+        values["rate_visit_time_point_last"].description
+    )
+    # the leaving curve: its grid's last point inside 0 to 3 s
+    assert got["rate_leaving_point_last"] == 3.0
+
+
+def test_a_curve_on_another_axis_keeps_its_stored_grid_s_ends(tmp_path):
+    """A curve that is not on a visit clock (the rate after a past event, by
+    its lag) is read at its stored grid's ends, however far they run."""
+    found = tables()
+    name = "history_curves__over_animals__animal"
+    table = found[name]
+    found[name] = pd.concat(
+        [table, table[table["lag_s"] == 1.0].assign(lag_s=30.0)], ignore_index=True
+    )
+    got = {k: v.value for k, v in build(tmp_path, found=found).items()}
+    assert got["rate_after_swr_point_first"] == 0.01
+    assert got["rate_after_swr_point_middle"] == 1.0
+    assert got["rate_after_swr_point_last"] == 30.0
+
+
+def test_a_clock_curve_banded_over_another_range_refuses(tmp_path):
+    """A run summarized before the rule of 2026-12-10 (no ``drawn_end_s``:
+    its clock bands are simultaneous over the whole stored grid) refuses."""
+    found = tables()
+    name = "clock_curves__over_animals__animal"
+    found[name] = found[name].drop(columns="drawn_end_s")
+    with pytest.raises(ValueError, match="not simultaneous over the drawn range"):
+        build(tmp_path, found=found)
+
+
 def test_the_run_s_epochs_are_named_as_the_register_names_them():
     assert rate.run_epoch_ids(PLAN) == [
         "a120200101_02_r1_HPC",
@@ -516,7 +633,12 @@ def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     # for no other comparison (the uncertainty's old adjusted reading left
     # with it, the lead's decision of 2026-12-03)
     assert set(rate.HELDOUT_WORDS) == {
-        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+        c
+        for _, c in (
+            *rsc.HELDOUT_TERMS,
+            *rsc.SUPPLEMENT_HELDOUT_TERMS,
+            *rsc.PATCH_SWITCH_HELDOUT_TERMS,
+        )
     }
     rate_tags = {k: t for k, t in TAGS.items() if k.startswith("rate_")}
     assert rate_tags
@@ -698,8 +820,8 @@ def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(
     )
     values = build(tmp_path, found=found)
     got = {k: v.value for k, v in values.items()}
-    # 0.75 s is read at 0.8 s, 3 s at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie)
-    assert got["rate_kind_clock_arrival_point_early"] == 0.8
+    # 3 s is read at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie)
+    assert got["rate_kind_clock_arrival_point_middle"] == 3.0
     assert got["rate_kind_clock_arrival_kind_model_middle"] == pytest.approx(2.0)
     assert got["rate_kind_clock_arrival_kind_model_middle_high"] == pytest.approx(4.0)
     assert got["rate_kind_clock_leaving_point_quarter_second"] == 0.2

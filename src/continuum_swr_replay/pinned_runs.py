@@ -16,6 +16,7 @@ from __future__ import annotations
 __all__ = [
     "SWR_INVENTORY_RUN",
     "ARTIFACT_INTERVALS_RUN",
+    "ANALYSIS_ONLY_INTERVALS_RUN",
     "EVENT_FEATURES_RUN",
     "STATE_SPACE_FEATURES_RUN",
     "STATE_EVIDENCE_RUN",
@@ -72,6 +73,23 @@ folder, ``artifact_intervals_root() / <run id>``, holds ``manifest.json`` and
 one ``{epoch_id}_artifact_intervals.parquet`` per epoch: the epoch's unpadded
 cores (``artifact_intervals.CORE_COLUMNS``), no rows when it has none. A missing
 file is an error, not an epoch without artifacts.
+"""
+
+ANALYSIS_ONLY_INTERVALS_RUN: str | None = None
+"""The run of analysis-only intervals whose reasons label the tables' rows and
+the in-visit time, under :func:`analysis_only_intervals_root`; None while no
+run is pinned, and then nothing changes anywhere (no interval, no label).
+
+Made by ``scripts/detection/run_analysis_only_intervals.py``: per analyzed
+epoch, lost tracking, camera gaps, time away from the well (on the present
+visits), the time before the first poke-in and after the last poke-out, and
+the noise rule N2 (``event_definition.analysis_exclusions``). The labels drop
+no row; the selection of analyzed events and time leaves out the active
+reasons (``analysis_exclusions.DEFAULT_ACTIVE_REASONS``). The decoders, the
+decode masks and the detectors never read it
+(``tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py``).
+With a run pinned the canonical tables must carry the labels: they are rebuilt
+with it, as one atomic set.
 """
 
 EVENT_FEATURES_RUN = "e2331f976fd1"

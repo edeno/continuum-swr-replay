@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import pickle
 
 import numpy as np
 import pandas as pd
@@ -64,38 +63,36 @@ def test_a_subset_keeps_its_cells_counts_and_every_row():
         mio.given_cells(day, [5])
 
 
-def test_a_stored_fit_reads_back_without_its_design_matrix(tmp_path):
+def test_a_stored_fit_reads_back_with_its_design_built_again(tmp_path):
     day = _day([0.02, 0.03])
-    fit = mpfc_fit.fit_day("B1", mpfc_design.prepare_day(day))
-    path = tmp_path / "fit.pkl"
-    records = mio.save_day_fit(fit, path)
-    back = mio.load_day_fit(path)
-    assert back.design.X.shape == (0, fit.design.n_shared)
+    prepared = mpfc_design.prepare_day(day)
+    fit = mpfc_fit.fit_day("B1", prepared)
+    path = mio.save_day_fit(fit, tmp_path / "a__d__B1.fit.json", prepared)
+    back = mio.load_day_fit(path, prepared)
+    np.testing.assert_array_equal(back.design.X, fit.design.X)
     np.testing.assert_array_equal(back.covariance, fit.covariance)
-    assert len(records.read_text().splitlines()) == 2
+    assert len(back.records()) == 2
     curves = mpfc_readings.clock_curves(back, seed=0)
     np.testing.assert_allclose(
         curves["estimate"], mpfc_readings.clock_curves(fit, seed=0)["estimate"]
     )
     # a fit whose model's terms are not the table's now is refused
-    with open(path, "rb") as handle:
-        header = pickle.load(handle)
-        body = handle.read()
-    header["model_terms"] = ["session"]
-    path.write_bytes(pickle.dumps(header) + body)
+    header = json.loads(path.read_text())
+    header["model"]["terms"] = ["session"]
+    path.write_text(json.dumps(header))
     with pytest.raises(ValueError, match="differ from the table now"):
-        mio.load_day_fit(path)
-    (tmp_path / "other.pkl").write_bytes(pickle.dumps({"format": "x"}))
-    with pytest.raises(ValueError, match="not a stored day fit"):
-        mio.load_day_fit(tmp_path / "other.pkl")
+        mio.load_day_fit(path, prepared)
+    (tmp_path / "other.fit.json").write_text(json.dumps({"format": "x"}))
+    with pytest.raises(ValueError, match="not a stored mPFC day fit"):
+        mio.load_day_fit(tmp_path / "other.fit.json", prepared)
 
 
 def test_a_stored_fit_holds_each_cells_penalties_and_an_old_one_is_refused(tmp_path):
     day = _day([0.02, 0.03, 0.04])
-    fit = mpfc_fit.fit_day("B1", mpfc_design.prepare_day(day))
-    path = tmp_path / "fit.pkl"
-    mio.save_day_fit(fit, path)
-    back = mio.load_day_fit(path)
+    prepared = mpfc_design.prepare_day(day)
+    fit = mpfc_fit.fit_day("B1", prepared)
+    path = mio.save_day_fit(fit, tmp_path / "a__d__B1.fit.json", prepared)
+    back = mio.load_day_fit(path, prepared)
     np.testing.assert_array_equal(back.rho, fit.rho)
     assert back.rho.shape == (3, len(fit.design.blocks))
     assert back.search.choice == mpfc_fit.PER_CELL
@@ -108,16 +105,13 @@ def test_a_stored_fit_holds_each_cells_penalties_and_an_old_one_is_refused(tmp_p
     cells = mio.cell_table(back)
     assert set(cells["search_choice"]) == {mpfc_fit.PER_CELL}
     assert cells["search_converged"].all()
-    # a fit stored in another format (the earlier one-vector form) is refused
-    with open(path, "rb") as handle:
-        header = pickle.load(handle)
-        body = handle.read()
-    header["format"] = "mpfc_day_fit_1"
-    path.write_bytes(pickle.dumps(header) + body)
+    # a fit stored in another format (the earlier pickled form) is refused
+    header = json.loads(path.read_text())
+    path.write_text(json.dumps({**header, "format": "mpfc_day_fit_4"}))
     with pytest.raises(
-        ValueError, match=f"not a stored day fit of format {mio.FIT_FORMAT}"
+        ValueError, match=f"not a stored mPFC day fit of format {mio.FIT_FORMAT}"
     ):
-        mio.load_day_fit(path)
+        mio.load_day_fit(path, prepared)
 
 
 def test_a_partly_kept_term_reads_the_same_in_the_design_records_and_scores():

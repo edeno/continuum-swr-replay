@@ -37,6 +37,43 @@ gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
   Curves and counts are given in seconds at
   points even on the same axis (dense in the first second; no point at 0, where no bin is); each point's
   count cell is the window around it on the axis.
+- The cap on the time since arrival (the lead's decision of 2026-12-06, "Lets try 60 to start";
+  `analysis.constants.VISIT_TIME_CAP_S`): a bin or an event later than 60 s after the visit's first
+  poke-in is not analyzed. A time at the cap is in, a later one out
+  (`event_definition.well_visits.within_visit_time_cap`, the one rule). The design cuts each visit's
+  analyzed time at the cap, so no bin lies across it; an event that starts exactly at the cap is counted
+  in the bin that ends there (`visit_design.visit_timebins`). The cohort step leaves out the bins after
+  the cap last (`visit_cohort.cohort_rows`, counted as `bins_after_visit_time_cap` and
+  `events_after_visit_time_cap`): the history, the reward history, the trial counter and the visit
+  covariates are made before, so an event after the cap still happened, and no visit's place among the
+  session's visits changes. `t_leave` is read from the true final poke-out, so the kept rows of a long
+  visit stay on the leaving curve's far plateau. The cap is on the time since arrival, not on the
+  visit's length: it uses only the past of each row, while dropping long visits would select on an
+  outcome. The reason, from a diagnostic of 2026-12-06 on the session cache (in no summary file): visits
+  of 20 to 30 s poke as often as visits of 10 to 20 s, poking fades from 30 s on, and the leaving rate
+  drops past 60 s. A count of 2026-12-06 on the pinned draft cohorts (`real-draft6`, which had no cap;
+  in no summary file): 18 of the 42 recording days have no bin past 20 s; past 60 s lie 11 % of
+  chimi's bins and about 17 % of its SWR and 19 % of its No SWR starts, 3 % of j16's bins and 6 % of
+  its starts, under 1 % of peanut's and senor's, and none of wilbur's.
+- The arrival curve's basis covers 0 to 60 s with 51 basis functions (`series_form.CLOCK_BASES`, the
+  range `analysis.constants.ARRIVAL_RANGE_S`): the
+  knots are 0.1333 apart on the log axis, as near as a whole number of intervals gives to the 0.1326 of
+  the 43 functions over 0 to 20 s before the cap; only the knot at 0 s is where it was. Its grid has 48
+  points (`CLOCK_GRID_POINTS`, one per interval). A run's settings carry the cap and the range together
+  (`VisitRateSettings.visit_time_cap_s`, `arrival_range_s`; on the plan's command line
+  `--visit-time-cap-s` and `--arrival-range-s`, `none` for no cap), and `series_form.clock_basis` gives
+  the basis of a range with the same spacing (43 functions at 20 s). The two sensitivity checks are a cap
+  of 20 s with a range of 20 s, and no cap with a range of 20 s (the series before the cap: the rows past
+  20 s clamped onto the basis's end). A run records its rules (`rules` in its plan, cohort and fit
+  headers: the cap, the range, the active exclusions, the visit end and the intervals run;
+  `event_definition.analysis_rules`, [design/2026-12-10-rules-record.md](design/2026-12-10-rules-record.md)):
+  its stages refuse to continue it under other rules than its own, and the readers mark the values of a
+  run made under other rules than the paper's (a sensitivity run) pending
+  (`series_run_reader.series_run_staleness`). Many days have no visit longer than 20 s, and a day's fit holds its
+  animal's penalty: past a unit's last row the curve is the straight line of the penalty's null space on
+  the log axis, and its band widens with the distance from that row; the fit converges and no basis
+  function is left out (`tests/analysis/replay_models/rate/test_unsupported_arrival_basis.py`, on
+  simulated data). The figures draw the arrival clock to 8 s (`series_form.DRAWN_CLOCK_ENDS_S`).
 - `rew`: 1 from the pump onset of this visit on, 0 before it and 0 on a visit with no reward.
 - `s(t_arr, by = rew)`: the reward-effect curve, zero where `rew` is 0 and summing to zero over the
   unit's bins where `rew` is 1 (each bin once, not weighted by its at-risk seconds), so that the
@@ -93,10 +130,12 @@ terms is; the builder refuses the others and names what each missing term needs.
 | Q-uncertainty-drift | question | Q-drift | `uncert` | yes | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | question | B7 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
 | Q-patch-switch | question | B7 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
+| Q-first-visit | question | B7 | `first_visit` | yes | Is the rate different on the first visit after the animal moves to a new patch? |
 | joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
 
 The three layers: the base (B0 to B7, a chain), one model for each question (the base and that
-question's term), and the joint model (the base and every question's term, less the uncertainty). The base model is B7.
+question's term), and the joint model (the base and every question's term, less the uncertainty and
+`Q-first-visit`'s indicator, which is a point of the curve since the patch switch). The base model is B7.
 
 Uncertainty is not in the joint model (the lead, 2026-12-03, decision D53 of the plan, C14 of the content
 plan: one decision for both families). In the behavior model a well's uncertainty, the variance of its reward
@@ -104,18 +143,30 @@ belief, is exactly value (1 - value) / (n + 1), with n the belief's evidence cou
 for the visited well n follows the visits since the patch switch (which alone explain about 0.83 of the
 uncertainty within a session on the fifth draft's rows, a diagnostic count). `Q-uncertainty` and
 `Q-uncertainty-drift` stay as question models read alone (`rate.models.SUPPLEMENTAL` names them:
-`series_form.series_models` leaves the terms that only they add out of `joint`). Three variants of `joint`
+`series_form.series_models` leaves the terms that only they add out of `joint`). Five variants of `joint`
 (`rate.models.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
 compared with `joint` on held-out data (`series_comparison.variant_comparisons`,
-`rate.comparison.SUPPLEMENT_HELDOUT_TERMS`):
+`rate.comparison.SUPPLEMENT_HELDOUT_TERMS` and `PATCH_SWITCH_HELDOUT_TERMS`):
 
 | Variant | Against `joint` | Question |
 | --- | --- | --- |
 | `joint:unc` | adds `uncert` (the joint model as it was until 2026-12-03) | Does the uncertainty of the visited well add prediction beyond value and the slow curves? |
 | `joint:value-smooth` | `s(value)` in place of `value` (a penalized curve whose limit is the straight line, so the gain is read as nested: `Comparison.replaced`) | Is the effect of value a straight line? |
 | `joint:evidence` | adds a slope on the standardized log(n + 1) (`visit_covariates.evidence_count`) | Does the evidence count, the one part of uncertainty that is not value, add prediction? |
+| `joint:before-switch` | adds `s(until_patch_switch)`, a level and a curve over the visits until the next patch switch (0 the last visit in the patch), in the stays that a switch ends | Does the rate change over the last visits before the animal moves to another patch? |
+| `joint:first-visit` | `first_visit`, one indicator of the first visit after a patch switch, in place of `s(since_patch_switch)` | Is the effect of a move to a new patch a step on the first visit only? |
 
-The two last are experiments (the lead: "for the variants let's do some experiments there and maybe it'll go in
+The last two are about the patch switch (the lead, 2026-12-11). Stays are short, so a visit just after a switch
+is often just before the next one: `joint:before-switch` has both curves, and each is read with the other in the
+model. Its curve reads the later visits, as the time until leaving does, so it describes and does not predict
+(`TermDefinition.descriptive`); the session's last stay, which no switch ends, is neutral
+(`visit_covariates.BEFORE_PATCH_SWITCH`), as the visits before the first switch are for the curve since it.
+`joint:first-visit` and `joint` are not nested (a step is not a limit of the curve), so their comparison is a
+`rival`: a gain near zero says the step describes the effect as well as the curve does. Whether the step itself
+helps is read twice: `Q-first-visit` against `B7`, and `joint:first-visit` against `joint without Q-patch-switch`,
+with every other question's term in both models (the one to rely on). No figure draws these.
+
+`joint:value-smooth` and `joint:evidence` are experiments (the lead: "for the variants let's do some experiments there and maybe it'll go in
 the supplemental"). The kind model has no variants.
 
 ## The event history
@@ -142,7 +193,10 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   bin's left edge. The visit rule is the author's reading (R15); the first at-risk instant is the author's
   fuller application of the lead's D30 ("time since event ended"), from 2026-11-30. History crosses excluded time inside a visit (an event before an
   excluded gap is history for the bins after it); an event dropped by the event rule or by the
-  excluded-time rule is in neither the history nor the exposure.
+  excluded-time rule is in neither the history nor the exposure. An event left out only because the
+  animal was away from the well during the visit (`time_away`) still happened, as one after the visit-time
+  cap did: it is not counted, and stays in the history and blocks its own time (the lead, 2026-12-11;
+  `analysis_exclusions.KEPT_IN_HISTORY_REASONS`, in the content series too).
 - The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
   (`VisitRateSettings.history_axis_constant_s`; 0.0075 and 0.03 s are the sensitivity pair), a cubic
   P-spline with 20 basis functions (19 coefficients after the zero at 5 s) and knots even on that axis
@@ -293,8 +347,8 @@ variability."), and no unit is left out for few data: a unit with few data stays
 - (a) The unit's curve with its pointwise band and its simultaneous band (`estimate`, `se`,
   `pointwise_low`, `pointwise_high`, `low`, `high`, `critical`), from one function for every curve:
   `clock_curves` (arrival, leaving), `reward_effect_curves`, `lag_curves` (reward history),
-  `history_curves` (event history), `drift_curves` and `count_effect_curves` (since the rule change,
-  since the patch switch). Every row names its `term`.
+  `history_curves` (event history), `drift_curves`, `count_effect_curves` and `count_shape_curves` (since the
+  rule change, since the patch switch). Every row names its `term`.
 - (b) The counts along the axis, joined to each point: the visits, bins and at-risk seconds of the point's
   cell in each state (`visits_<state>`, `bins_<state>`, `at_risk_s_<state>`; on the reward history's lag
   axis the state is the past outcome); the history curves carry the counts of their lag axis (pairs, bins,
@@ -316,6 +370,27 @@ variability."), and no unit is left out for few data: a unit with few data stays
 - (d) The spread over days inside each animal (`spread_over_days`, day fits only): each day's curve is the
   day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
   largest. The days of an animal are fitted at the stiffness its animal fit chose.
+
+The clock curves (the arrival and the leaving curve, `clock_curves`, and the reward effect over the time since
+arrival, `reward_effect_curves`) are read and banded only inside the ranges the figures draw,
+`series_form.DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before leaving (the lead, 2026-12-10). One
+rule, `series_form.in_drawn_range`, serves both series: a unit's simultaneous band takes its critical value
+over the grid points inside the range (`series_readings.unit_curve_rows` with the curve's `clock`), the band
+over the animals likewise (`curve_over_animals`, for a table with `drawn_end_s`, the range's end, which every
+clock curve table carries), and the summary builder reads a clock curve only at its grid points inside the
+range (`reported/behavior/rate.py`: `Curve.clock`). Past the range the stored curve and its band (the same
+critical value on each point's SE or SD) are kept, and nothing reads or draws them. The reason, from a
+diagnostic of 2026-12-10 on the session cache (238 epochs, 43,791 visits, 42 recording days; in no summary
+file): every day has visits that reach 8 s after arrival (a median of 28 per day), but only 33 of the 42 days
+have a visit at 15 s, 24 at 20 s, 21 at 30 s and 10 at 60 s, so a reading past about 10 s averages days whose
+curve there is the model's extension, not data, and a critical value over the whole 0 to 60 s grid widens the
+band inside the drawn range for points no figure shows. Each point of a clock curve over the animals also
+carries the units with data at or past it (`n_days_reaching`, `n_animals_reaching`: a unit has data there
+when a count of the point's cell or a later one is positive; at the animal the days are read from the day
+fits' summary of the same curve, `series_readings.with_days_reaching`, since an animal fit's counts are
+summed over its days), so that a thin point can be shown. The curves on other axes (the lag after a past
+event, the visit number, the visits since a patch switch, the trials since a rule change, the reward history's
+visits back) keep their grids.
 
 The simple coefficients that are read (`rew`, `rew_at_event_times` (read with the cohort's rows; `rew`'s
 scales), `value`, `rew:value`, `uncert`, the levels after a change,
@@ -343,7 +418,8 @@ else `"<reason>: <detail>"` with one reason of `series_form.NO_VALUE_REASONS`, t
 `rate.readings.slope_readings`:
 
 - `fit not kept`: the unit's fit did not converge or has a `no_fit` cause (the detail is the status and the
-  cause);
+  cause); a day whose first fit ends at the Newton step limit is one (`sessions.fit_units`,
+  `record_step_limit`), and the other days are fitted;
 - `term left out`: the unit's design leaves the term out (the detail is the design's reason, for example
   the reward-effect curve of a unit with no row of `rew` 1);
 - `coefficient left out`: the fitter left out a coefficient the reading uses (the detail is the fitter's
@@ -386,8 +462,10 @@ session alike. Over the
 animals, `summarize_plain_rates` gives the mean of the animals' rates with the t interval over the animals
 (`units.summarize_units` at the animal; at a day, the animal-balanced mean of the days' rates). A unit with no
 at-risk second has no rate and is counted (`n_units_without_value`, `n_without_value_no_at_risk_time`); a
-kind with no unit has a row with every entry and no value. The real rates are
-not computed yet.
+kind with no unit has a row with every entry and no value.
+`summarize_rate_ratio` compares the two kinds within each animal: the animal's No SWR rate over its SWR
+rate, which share their at-risk seconds, summarized over the animals on the log scale
+(`rate_ratio_plain_no_swr_over_swr` of the behavior summary; the lead, 2026-12-11).
 
 The observed rates over a visit (`plain_rates.observed_rates`, stored by the `rates` stage): each animal's
 events of a kind over its at-risk seconds in each cell of a visit clock, nothing adjusted, for rewarded visits
@@ -498,8 +576,12 @@ checks every term's timing when it builds it.
   session's first real change" (or switch) with the weak penalty, and the curve is centered over the rows
   where it applies, as `rew` and the reward-effect curve (the level is the author's form of D32, R15,
   described to the lead before D32); the total effect (level plus curve) and the level alone are read with
-  `rate.summaries.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
-  few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
+  `rate.summaries.count_effect_curves`. The curve is read alone as well, without its level
+  (`rate.summaries.count_shape_curves`; the lead, 2026-12-11): each point against the curve's own mean over
+  the bins where it applies. The total effect compares a visit with the visits before the first change, so its
+  band holds the level's uncertainty too; the curve alone says how the rate changes over a stay in a patch, or
+  with the trials since a rule change. The axis is the author's choice for now, the same idea as log time:
+  most visits and any fast change are in the first few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
 - The visits before the session's first real rule change and before its
   first patch switch (DECIDED, D32 of the plan, lead, 2026-11-29, 18:14: "neutral - the curve applies only
@@ -509,8 +591,8 @@ checks every term's timing when it builds it.
   rule-change count equals the visit index plus a constant in the session's first block, so in the joint
   model `s(since_rule_change)` and `s(trial)` would be the same curve there. The share of the visits
   before the first real rule change is a design count in the thirty-fifth round of the decision record.
-- The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
-  Q-patch-switch have the base B7 and build, as the joint model does (every model of the table builds on
+- The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change,
+  Q-patch-switch and Q-first-visit have the base B7 and build, as the joint model does (every model of the table builds on
   a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
   Their own terms are also fitted and tested on B4 (`rate.models.on_b4`, a test path for bins without event
   times, which cannot carry the history terms): on synthetic rows a planted
@@ -586,6 +668,14 @@ question's own term:
   rule change and the curve over a stay in a patch; D41), in two forms: the base with the three curves
   against the base, and the joint model against the joint model without them. Each curve's own gain can
   be small while the three together predict better, because each can stand in for the others.
+
+A held-out row's time since arrival is clamped at the largest time since arrival of its unit's training
+rows in the fold, before any model reads it, for every compared model alike
+(`series_comparison.clamp_arrival_to_training`): past a unit's last training row the arrival curve is held
+only by its penalty, so a held-out row there would score an extrapolation. The score rows count, per
+session and fold, the rows clamped and the largest clamp (`n_arrival_clamped`, `max_arrival_clamp_s`: new
+columns of the scores table since 2026-12-06). With the cap and the basis both at 60 s the clamp fires
+only where a unit's training rows in the fold end before its held-out rows do.
 
 How to read the two (the independent review of 2026-12-01):
 
@@ -711,7 +801,7 @@ gam(is_swr ~ <terms>, family = binomial)
   at the animal and held at a day, the weak penalty (SD 2) on every simple coefficient that is read, the
   neutral filling of a missing visit covariate (`fit_event_kind`, which runs `rate.fit.fit_visit_rate`
   with the family `KIND_FAMILY`: Bernoulli, no offset).
-- The rows (`kind_cohort_rows`): one row for each event start that the two rate models count, with its
+- The rows (`kind_cohort_from`): one row for each event start that the two rate models count, with its
   start bin's columns (the same cohort step and the same bins). So `rew` and the clocks are those of the
   start bin (`rew` at its left edge: an event that starts in the bin that holds the pump onset has `rew`
   0), and its history is read at the bin's first at-risk instant (an event whose dead time ended inside
@@ -813,6 +903,7 @@ gam(is_swr ~ <terms>, family = binomial)
 | Q-uncertainty-drift | Q-drift | `uncert` | Is the share of SWR events different when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | B7 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
 | Q-patch-switch | B7 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
+| Q-first-visit | B7 | `first_visit` | Is the share of SWR events different on the first visit after the animal moves to a new patch? |
 | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
 
 ## Goodness of fit
@@ -1178,7 +1269,7 @@ core set); and the controls `<scenario>_no_visit_term` of `nothing_planted`, `al
 streams as the scenario with the visit term). The cohort stage stores the planted truth beside the data set, `truth/<animal>.parquet`
 (each planted term on the scale and axis of its reading, per unit and kind, the two rates and the kind
 model, with `response`, `run_id`, `scenario`, `seed`, `event_rule` and `truth_of`), and every drawn event,
-`truth/<animal>.events.pkl` (with whether it enters the tables, the reward state at its start and the
+`truth/<animal>.events.parquet` (with whether it enters the tables, the reward state at its start and the
 time to its piece's end). A simulated run's bands draw from the data set's seed unless `--seed` is
 given. Its outputs are simulation numbers. `--response real` fits the real event starts. It is refused
 unless `--allow-real-response` is given as well, at the plan, at every stage and at the launcher. The
@@ -1190,12 +1281,12 @@ The stages, in order (each piece is one process step; many workers can run one s
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
 | `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
-| `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `event_kind_model.kind_cohort_from`), each bin's room to its limit and the events' durations |
-| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit` with the family's header) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
+| `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.cohort.json` and its parts (`.rows.parquet`, the kind model's `.design_rows.parquet`, `.rooms.parquet`, `.arrays.nc`; no pickle, `rate.io.save_cohort`): each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `event_kind_model.kind_cohort_from`), each bin's room to its limit and the events' durations |
+| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.fit.json` and its parts (`.units.parquet`, `.records.jsonl`, `.arrays.nc`; no pickle, `series_io.save_fit` with the family's header; a day fit's header names its animal fit's file; each unit's design is built again from the cohort and its terms checked when the fit is read, `rate.io.load_fit`; the full check, which builds the matrix of the rows, in the `checks` and `heldout` stages and in `scripts/replay_models/verify_series_fits.py`, which records per fit that it passed in `verified_fits.json`); the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
 | `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
-| `heldout` | `assess_rate_series.py` | an animal, rate kind, unit and fold; under `--penalties held` only, also the full-data animal fit of each compared model that the plan does not hold (an animal, rate kind and model), made once, for which the fold pieces wait (`Family.depends_on`) | `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; under `held`, `heldout/<settings>/full_fits/<animal>__<kind>__<model>.pkl`; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
+| `heldout` | `assess_rate_series.py` | an animal, rate kind, unit and fold; under `--penalties held` only, also the full-data animal fit of each compared model that the plan does not hold (an animal, rate kind and model), made once, for which the fold pieces wait (`Family.depends_on`) | `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; under `held`, `heldout/<settings>/full_fits/<animal>__<kind>__<model>.fit.json`; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
 | `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test, the residual tables and the visit-influence table |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
@@ -1360,7 +1451,10 @@ pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the 
 checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
-those of the simultaneous band. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
+those of the simultaneous band. A curve on a visit clock declares its clock and is read only at its grid points
+inside the clock's drawn range (above, "The readings of every curve and coefficient"): its first, middle and
+last point are those of the drawn range, and a time is read at the nearest grid point inside it; a run
+summarized before 2026-12-10 (no `drawn_end_s`) is refused as an older design. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate.comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
 `SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4d and Figure 6e
 (Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE4_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`). Two numbers the text will need are

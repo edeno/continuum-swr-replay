@@ -15,8 +15,8 @@ panels with their numbers of events. Nothing is fitted here.
 
 Panel a draws what each covariate of the models is, on real visits: the
 model's own covariate columns over one stretch of one session, read from the
-run's stored cohort rows (``<run>/cohorts/<animal>__swr.pkl`` and
-``__no_swr.pkl``) and drawn by ``rate_covariate_diagram``, under the animal's
+run's stored cohort rows (``<run>/cohorts/<animal>__swr.cohort.json`` and
+``__no_swr.cohort.json``, ``rate.io.read_cohort``) and drawn by ``rate_covariate_diagram``, under the animal's
 behavior over the same time. The stretch is chosen by stated criteria
 (``rate_covariate_diagram.choose_stretch``), the animals read in order until
 the first that holds the preferred kind of stretch.

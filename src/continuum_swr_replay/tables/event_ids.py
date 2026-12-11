@@ -6,11 +6,17 @@ independent passes that build the event tables -- which is what lets those
 passes be joined on the id rather than on position. Changing what goes into a
 hash renumbers every downstream table, so the two functions live here, alone,
 where that consequence is visible.
+
+A non-local event's natural key is its session and its first sample's time on
+the decode grid, not its label: a label is the event's place in the epoch's
+numbering and shifts when an earlier event is added or removed, so an id made
+from it would name another event under another rule or cohort.
 """
 
 from __future__ import annotations
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 
 __all__ = [
@@ -20,20 +26,55 @@ __all__ = [
 ]
 
 
-def hash_event_id(
-    events: pd.DataFrame,
-    event_col: str = "non_local_event",
-) -> np.ndarray:
-    """63-bit stable hash of ``(animal, <session date>, epoch, event_col)``.
+def hash_event_id(sessions: pd.DataFrame, first_sample: npt.ArrayLike) -> np.ndarray:
+    """63-bit stable hash of ``(animal, <session date>, epoch, first sample)``.
+
+    The first sample is the time (s) of the event's first sample on the
+    decode grid, as the frame stores it, read by its exact float64 bits. Two
+    events of one epoch never share a first sample, the time does not change
+    when other events are added or removed, and a frame made again from the
+    same timestamps gives the same bits. The time, not the sample's index, is
+    used so that the id does not depend on where the epoch's time axis starts.
 
     The session-date column is read by value, so the hash is identical whether
     the frame spells it ``session_date`` (canonical, repository-owned tables) or
     ``day`` (the intermediate classified event table, not covariate-stamped).
     ``pd.util.hash_pandas_object`` ignores column labels, so the two spellings
     hash to the same id and still match across the event/classified merge.
+
+    Parameters
+    ----------
+    sessions : pd.DataFrame, shape (n_events, ...)
+        Each event's ``animal``, ``session_date`` (or ``day``) and ``epoch``.
+    first_sample : array-like of float, shape (n_events,)
+        Each event's first-sample time (s), in the rows' order.
+
+    Returns
+    -------
+    np.ndarray of uint64, shape (n_events,)
+        Below ``2**63``.
+
+    Raises
+    ------
+    ValueError
+        If a first-sample time is not finite.
     """
-    date_col = "session_date" if "session_date" in events.columns else "day"
-    keys = events[["animal", date_col, "epoch", event_col]]
+    first_sample = np.asarray(first_sample, dtype=np.float64)
+    if not np.isfinite(first_sample).all():
+        raise ValueError(
+            f"{int((~np.isfinite(first_sample)).sum())} events have no finite first "
+            "sample time; an event_id needs it"
+        )
+    date_col = "session_date" if "session_date" in sessions.columns else "day"
+    keys = pd.DataFrame(
+        {
+            "animal": sessions["animal"].to_numpy(),
+            "date": sessions[date_col].to_numpy(),
+            "epoch": sessions["epoch"].to_numpy(),
+            # the exact bits of the time, so equal ids mean equal timestamps
+            "first_sample_bits": first_sample.view(np.int64),
+        }
+    )
     return (pd.util.hash_pandas_object(keys, index=False) % (2**63)).to_numpy()
 
 

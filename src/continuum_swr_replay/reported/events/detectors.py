@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.detection.swr_detectors import carey_rule_problem
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
@@ -41,6 +42,29 @@ DETECTORS = {
 
 
 MAIN_DETECTOR = "kay"
+
+
+def carey_note(run_name: str, manifest: Mapping) -> str | None:
+    """Why the event features run's Carey events are not the current rule's, or
+    None: the Carey rule its comparison recorded (``carey_rule`` in the run's
+    ``manifest`` settings) against ``swr_detectors.carey_rule``. A run that
+    records none was made before the rule was recorded."""
+    settings = manifest.get("settings", {})
+    problem = carey_rule_problem(settings.get("carey_rule", {}))
+    if problem is None:
+        return None
+    return (
+        f"event features run {run_name} was made from a Carey run by another rule "
+        f"than the current one: {problem}"
+    )
+
+
+def pend_carey(values: Iterable[Value], note: str | None) -> list[Value]:
+    """``values`` with each Carey value (its key names ``carey``) pending with
+    ``note``; the others as they are."""
+    return [
+        pend([value], note)[0] if "carey" in value.key else value for value in values
+    ]
 
 
 def detector_visit_values(visit_counts: pd.DataFrame, source: str) -> list[Value]:
@@ -545,16 +569,22 @@ def add_detectors(reads: SummaryReads) -> None:
         comparison.inventory_dir,
         comparison.directional_path,
     )
+    # the Carey values are pending while the run's Carey rule is not current
+    note = carey_note(run.name, reads.features_manifest)
+
+    def add(*values: Value) -> None:
+        summary.add(*pend_carey(values, note))
+
     detector_source = (
         f"event features run {run.name}: pair_membership against state_space and "
         "state_shares (scripts/detector_comparison/add_state_shares.py), with each "
         "epoch's well visits (the session cache's port experiences)"
     )
-    summary.add(*over(other_detector_values(others, detector_source), DETECTOR_SUBSET))
-    summary.add(
+    add(*over(other_detector_values(others, detector_source), DETECTOR_SUBSET))
+    add(
         *over(detections_with_nonlocal_values(others, detector_source), DETECTOR_SUBSET)
     )
-    summary.add(
+    add(
         *over(
             nonlocal_found_values(
                 nonlocal_comparison.nonlocal_event_memberships(
@@ -565,7 +595,7 @@ def add_detectors(reads: SummaryReads) -> None:
             DETECTOR_SUBSET,
         )
     )
-    summary.add(*detector_visit_values(comparison.visit_counts, detector_source))
+    add(*detector_visit_values(comparison.visit_counts, detector_source))
     summary.inputs.append(
         files_record(
             "*.pkl",
@@ -579,7 +609,7 @@ def add_detectors(reads: SummaryReads) -> None:
     )
     folder = inputs.exposure_in_visits
     exposure = pd.read_parquet(folder / "exposure.parquet")
-    summary.add(
+    add(
         *over(
             pend(
                 left_out_values(

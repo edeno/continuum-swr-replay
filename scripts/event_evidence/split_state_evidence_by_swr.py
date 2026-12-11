@@ -12,7 +12,7 @@ counts when its first sample is inside a well visit, a running bout wherever it
 happens (running is counted wherever it happens: the animal does not run inside
 a visit), and its matched window goes with it
 (:func:`~continuum_swr_replay.analysis.event_evidence.state_evidence.mark_bouts_in_well_visits`,
-each epoch's visits from ``behavior.covariates.visit_intervals.well_visit_times``).
+each epoch's visits from ``behavior.covariates.visit_intervals.analyzed_visits``).
 ``bout_statistics`` then runs on each subset of those bouts as on any state
 (animal-level interval, the paired bout - matched-window difference) over the
 primary metrics, their per-held-out-spike versions and MAP_S's distance from the
@@ -29,7 +29,7 @@ Reads every epoch the run's ``manifest.json`` marks ``ok``. Writes, beside the r
   start inside a well visit and every running bout (the events summary reads
   it, question 2c.3);
 - ``nl_bouts_by_swr.provenance.json``: the commit, the SWR source, the epochs,
-  the subset (``cohort_selection.ANALYZED_SUBSET``), the session-cache entries
+  the record of the rules (``analysis_rules.analysis_rules``), the session-cache entries
   the visits were read from (``session_cache.session_cache_record``) and the
   bouts kept and left out per state, SWR label and regime (``bouts``, from
   ``bout_visit_counts``).
@@ -49,13 +49,11 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_dot_with_swr_source,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_source_name
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
@@ -99,8 +97,13 @@ def label_epoch(run_dir: Path, epoch_id: str, decode_dir: Path) -> pd.DataFrame:
     frame = read_dot_with_swr_source(decode_paths(epoch_id, decode_dir).data_over_time)
     try:
         labeled = split_non_local_by_swr(windows, frame["SWR_event"].to_numpy() > 0)
+        arrivals, departures, exclusions = analyzed_visits(epoch_id)
         return mark_bouts_in_well_visits(
-            labeled, frame.index.to_numpy(dtype=float), *well_visit_times(epoch_id)
+            labeled,
+            frame.index.to_numpy(dtype=float),
+            arrivals,
+            departures,
+            exclusions=exclusions,
         )
     except ValueError as exc:
         raise ValueError(f"{epoch_id}: {exc}") from exc
@@ -132,7 +135,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "swr_source": swr_source_name(),
             "decode_dir": str(decode_dir),
             "epochs": epochs,
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(visits_of=epochs),
             "session_cache": session_cache_record(epochs),
             "bouts": json_ready(counts.to_dict(orient="records")),
         },

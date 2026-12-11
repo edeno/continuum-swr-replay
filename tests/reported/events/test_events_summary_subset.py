@@ -8,11 +8,13 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.constants import VISIT_CONTEXTS
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+    rules_staleness,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
-    subset_staleness,
+    select_analyzed_events,
 )
 from continuum_swr_replay.reported import events as builder
 from continuum_swr_replay.reported.events import (
@@ -32,10 +34,15 @@ def _labeled() -> pd.DataFrame:
     inside = _events().assign(
         event_id=np.arange(13, dtype="uint64"),
         visit_context=["in_visit"] * 12 + ["spans_visit_end"],
+        time_since_visit_start_s=1.0,
     )
     extra = inside.iloc[[12] * len(VISIT_CONTEXTS)].assign(
         event_id=np.arange(100, 100 + len(VISIT_CONTEXTS), dtype="uint64"),
         visit_context=list(VISIT_CONTEXTS),
+        time_since_visit_start_s=[
+            1.0 if label in ("in_visit", "spans_visit_end") else np.nan
+            for label in VISIT_CONTEXTS
+        ],
     )
     return pd.concat([inside, extra], ignore_index=True)
 
@@ -91,7 +98,7 @@ def test_summary_reads_the_selected_events(monkeypatch):
     with pytest.raises(_Read):
         builder.summarize(builder.default_inputs(), "by")
 
-    selected = select_visit_context(table)
+    selected = select_analyzed_events(table)
     assert seen["extras"]["event_id"].tolist() == selected["event_id"].tolist()
     values = _by_key(added)
     # the class counts of the selected rows: the thirteen and the two extra
@@ -105,10 +112,12 @@ def test_summary_reads_the_selected_events(monkeypatch):
     assert "; over" not in values["events_label_in_visit"].description
 
 
-def test_an_output_not_made_over_the_subset_is_pending():
-    assert subset_staleness({"subset": ANALYZED_SUBSET}, "out") is None
-    assert "rerun it" in subset_staleness({}, "out")
-    assert "rerun it" in subset_staleness({"subset": "every event"}, "out")
+def test_an_output_not_made_under_the_rules_is_pending():
+    assert rules_staleness(analysis_rules(), "out") is None
+    assert "rerun it" in rules_staleness(None, "out")
+    assert "rerun it" in rules_staleness(
+        analysis_rules({"visit_time_cap_s": 20}), "out"
+    )
 
 
 def test_the_spike_evidence_left_out_are_counted_per_group():

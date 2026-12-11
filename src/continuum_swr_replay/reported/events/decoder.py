@@ -155,7 +155,7 @@ def immobile_state_fraction_values(sessions: pd.DataFrame, source: str) -> list[
     )
     return _state_fraction_values(
         make, sessions, "immobile",
-        "bins slower than 4 cm/s inside a well visit (from the first poke-in at "
+        "bins at or below 4 cm/s inside a well visit (from the first poke-in at "
         "a well to the final poke-out)",
     )  # fmt: skip
 

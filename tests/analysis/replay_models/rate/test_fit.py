@@ -63,6 +63,7 @@ from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     DIP,
     Planted,
+    kind_cohort,
     simulate_session,
     simulated_cohort,
 )
@@ -139,6 +140,7 @@ def test_the_table_has_the_three_layers() -> None:
         "Q-uncertainty-drift": ("s(trial)", "uncert"),
         "Q-rule-change": ("s(since_rule_change)",),
         "Q-patch-switch": ("s(since_patch_switch)",),
+        "Q-first-visit": ("first_visit",),
     }
     for name, added in questions.items():
         spec = rate_models.MODELS[name]
@@ -168,7 +170,11 @@ def test_the_table_has_the_three_layers() -> None:
     assert joint.terms == (*base_terms, *every)
     assert set(rate_models.MODELS) == {*base, *questions, "joint"}
     # the variants' own terms are in no model of the table
-    variant_terms = {rate_models.VALUE_SMOOTH_KEY, rate_models.EVIDENCE_KEY}
+    variant_terms = {
+        rate_models.VALUE_SMOOTH_KEY,
+        rate_models.EVIDENCE_KEY,
+        rate_models.BEFORE_SWITCH_KEY,
+    }
     assert {t for m in rate_models.MODELS.values() for t in m.terms} == set(
         rate_models.TERMS
     ) - (variant_terms)
@@ -506,7 +512,10 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
         np.testing.assert_allclose(
             np.log(points + c), (np.log(edges[:-1] + c) + np.log(edges[1:] + c)) / 2
         )
-        assert (points < 1.0).sum() >= points.size / 3  # dense in the first second
+        # dense in the first second: the points below 1 s are its share of
+        # the log axis
+        share = np.log((1.0 + c) / (lo + c)) / np.log((hi + c) / (lo + c))
+        assert abs((points < 1.0).sum() - share * points.size) <= 1
     with pytest.raises(ValueError, match="axis_constant_s"):
         rate_models.VisitRateSettings(axis_constant_s=0.0)
 
@@ -1125,7 +1134,12 @@ def test_the_rate_model_matches_mgcv() -> None:
     (arrival), 1.98 (leaving) and 4.34 (history)."""
     reference = json.loads(MGCV_B5.read_text())
     fit = rate_fit.fit_visit_rate(
-        mgcv_rate_unit(), model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT
+        mgcv_rate_unit(),
+        model=MGCV_B5_MODEL,
+        kind="SWR",
+        # mgcv's reference was made on the arrival basis before the cap (43
+        # basis functions over 0 to 20 s), which this range gives
+        settings=dataclasses.replace(ANIMAL_FIT, arrival_range_s=20.0),
     )
     (record,) = fit.records
     assert record.status == CONVERGED and not record.no_fit
@@ -1213,14 +1227,7 @@ def test_a_model_name_is_read_from_the_familys_table() -> None:
     )
 
     session = simulate_session(("rat", "20200101", "02_r1"), n_visits=30, seed=2)
-    cohort = {
-        session.key: ek.kind_cohort_rows(
-            session.stop_table,
-            session.events,
-            session.port_experiences,
-            excluded_intervals=session.excluded_intervals,
-        )
-    }
+    cohort = {session.key: kind_cohort(session)}
     fit = rate_fit.fit_visit_rate(
         cohort, model="B6", kind=ek.KIND, settings=ANIMAL_FIT, family=ek.KIND_FAMILY
     )

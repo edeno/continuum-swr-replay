@@ -17,7 +17,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_visit_context_uncapped,
 )
 from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.analysis.replay_models.visit_design import (
@@ -148,7 +148,7 @@ def test_clocks_and_labels_per_bin() -> None:
     assert outside[clocks].isna().all().all()
     assert not inside[clocks].isna().any().any()
     # the selection keeps exactly the in-visit bins
-    selected = select_visit_context(bins)
+    selected = select_visit_context_uncapped(bins)
     pd.testing.assert_frame_equal(selected, inside.reset_index(drop=True))
 
 
@@ -252,8 +252,8 @@ def test_same_events_as_content(kind: str) -> None:
     bins = _bins(kind)
     events = hand_events()
     kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
-    default = select_visit_context(kind_events)
-    selected = select_visit_context(bins)
+    default = select_visit_context_uncapped(kind_events)
+    selected = select_visit_context_uncapped(bins)
     assert selected["count"].sum() == len(default)
     # each default event's start lies in one selected bin with a count
     starts = default["event_start_s"].to_numpy()
@@ -887,7 +887,7 @@ def test_one_real_epoch() -> None:
         kind_events = events[events["is_swr"] == is_swr]
         default = kind_events[kind_events["visit_context"].isin(STARTS_IN_WELL_VISIT)]
         lost = default["event_start_s"].isin(bins.attrs["starts_not_at_risk_s"]).sum()
-        selected = select_visit_context(bins)
+        selected = select_visit_context_uncapped(bins)
         assert selected["count"].sum() + lost == len(default)
         assert lost <= 0.01 * len(default)
         blocked = events[["event_start_s", "event_end_s"]].to_numpy(dtype=float)

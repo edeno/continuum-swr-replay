@@ -6,9 +6,12 @@ its own stages, which its scripts (``scripts/replay_models/content/``) run.
   each animal's content rows of every kind, with the events the rate design
   does not count left out (``visit_cohort.not_at_risk_starts``); with a
   simulated response, the shares drawn on the real rows and the planted truth;
-- the fit (:func:`content_fit`) and how a fit is stored
+- the fit (:func:`content_fit`) and how a fit and a cohort are stored
   (:func:`content_fit_family`, :func:`save_content_fit`,
-  :func:`load_content_fit`: ``series_io`` with the family's header);
+  :func:`load_content_fit`: ``series_io`` with the family's header, each
+  unit's design built again and its terms checked at reading;
+  :func:`load_checked_content_fit`, the full check;
+  :func:`save_content_cohort`, :func:`read_content_cohort`);
 - the ``rates`` stage (:func:`rates_piece`: the observed shares and the
   content-weighted rates on the rate design's bins, :func:`bins_source`,
   :func:`rate_tables`) and the readings over units (:func:`summaries`).
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 import importlib
 from collections.abc import Mapping, Sequence
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -72,34 +76,40 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     """One animal's rows of every kind of the run (module docstring)."""
     tables = vt.load_content_tables()
     rs.check_inputs(plan, tables)
-    planned = [k for keys in plan.sessions.values() for k in map(tuple, keys)]
-    present = [k for k in planned if k in tables.event_arms]
-    reference = cc.reference_log_duration(
-        pd.concat([tables.event_arms[k] for k in present], ignore_index=True)
+    # one reference event length for every run (the lead, 2026-12-08): over
+    # every analyzed epoch of the event x arm table, not the plan's sessions
+    reference = vt.register_reference_log_duration(
+        pd.concat(list(tables.event_arms.values()), ignore_index=True)
     )
     keys = [k for k in plan.session_keys(piece.animal) if k in tables.event_arms]
     response = plan.parsed_response
     outputs, truths = [], []
     contexts = {}
+    arrival_range_s = plan.visit_settings(plan.fit_bys[0]).arrival_range_s
 
     def draw(kind: str, rows: dict) -> dict:
         # every kind is drawn (each from its own random streams, so a kind's
         # draw does not depend on which kinds are planned): the previous
         # event's columns read both kinds' fitted shares; the draw's context,
         # of every event, is kept (the truth reads it below)
-        contexts[kind] = sim.animal_context(rows, seed=response.seed)
+        contexts[kind] = sim.animal_context(
+            rows, seed=response.seed, arrival_range_s=arrival_range_s
+        )
         return sim.draw_response(
             rows,
             response.scenario,
             seed=response.seed,
             reference_log_duration=reference,
+            arrival_range_s=arrival_range_s,
         )
 
+    settings = plan.visit_settings(plan.fit_bys[0])
+    cap, exclusions = settings.visit_time_cap_s, settings.analysis_exclusions
     fitted = content_design.fitted_cohort(
         pd.concat([tables.event_arms[k] for k in keys], ignore_index=True),
         {k: tables.experiences_of(k) for k in keys},
         pd.concat([tables.visits_of(k) for k in keys], ignore_index=True),
-        tables.not_at_risk_of,
+        lambda key, kind: tables.not_at_risk_of(key, kind, cap, exclusions),
         kinds=[rs.KINDS[kind] for kind in plan.kinds],
         reference_log_duration=reference,
         draw=draw if response.simulated else None,
@@ -128,13 +138,16 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
             piece,
             run_dir,
             kind,
-            {
-                "cohort": rows,
-                "counts": cohort.counts,
-                "reference_log_duration": reference,
-                cc.NOT_AT_RISK_LEFT_OUT: left_out,
-                "sessions_without_events": without,
-            },
+            partial(
+                save_content_cohort,
+                stored={
+                    "cohort": rows,
+                    "counts": cohort.counts,
+                    "reference_log_duration": reference,
+                    cc.NOT_AT_RISK_LEFT_OUT: left_out,
+                    "sessions_without_events": without,
+                },
+            ),
             {
                 "n_sessions": len(rows),
                 "n_rows": int(sum(len(r) for r in rows.values())),
@@ -195,7 +208,8 @@ def content_fit(
 ) -> object:
     """One content series model's fit of one kind at one unit
     (``fit.fit_content_series``; the content family's
-    :attr:`Family.fit`)."""
+    :attr:`Family.fit`). A day whose fit ends at the step limit is recorded
+    without a value."""
     from continuum_swr_replay.analysis.replay_models.content.fit import (
         fit_content_series,
     )
@@ -208,34 +222,114 @@ def content_fit(
         animal_fit=animal_fit,
         table_sha256=table_sha256,
         collinearity=collinearity,
+        record_step_limit=True,
     )
 
 
 def content_fit_family() -> series_io.FitFamily:
     """The content series' fits as ``series_io`` stores them: the family
-    ``content``, the digest of its table of models, ``ContentSeriesFit``."""
+    ``content`` and the digest of its table of models."""
     from continuum_swr_replay.analysis.replay_models.content import (
         models as content_models,
     )
-    from continuum_swr_replay.analysis.replay_models.content.fit import (
-        ContentSeriesFit,
-    )
 
     return series_io.FitFamily(
-        "content",
-        series_io.models_digest("content", content_models.ALL_MODELS),
-        ContentSeriesFit,
+        "content", series_io.models_digest("content", content_models.ALL_MODELS)
     )
 
 
-def save_content_fit(fit: object, path: Path) -> Path:
-    """Store a content fit (``series_io.save_fit`` with its family)."""
-    return series_io.save_fit(fit, path, content_fit_family())
+def save_content_fit(fit: object, path: Path, cohort: Mapping) -> Path:
+    """Store a content fit (``series_io.save_fit`` with its family and the
+    visit rules of ``cohort``, the cohort rows it was made from); a day fit's
+    animal fit is stored first, beside it."""
+    return series_io.save_fit(fit, path, content_fit_family(), cohort)
 
 
-def load_content_fit(path: Path) -> object:
-    """A stored content fit (``series_io.load_fit`` with its family)."""
-    return series_io.load_fit(path, content_fit_family())
+def _load_content(
+    path: Path, cohort: Mapping, full: bool, memo: dict | None = None
+) -> object:
+    """:func:`load_content_fit` (``full`` False) or
+    :func:`load_checked_content_fit` (``stored_designs.load_stored_fit``)."""
+    from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
+    from continuum_swr_replay.analysis.replay_models.content import fit as cf
+    from continuum_swr_replay.analysis.replay_models.content.models import (
+        ContentModel,
+    )
+
+    from .. import stored_designs as sd
+
+    def rebuild(cohort: Mapping, *, kind: str, **given) -> dict:
+        return cf.rebuild_designs(dict(cohort), **given)
+
+    return sd.load_stored_fit(
+        path,
+        cohort,
+        family=content_fit_family(),
+        model_type=ContentModel,
+        rebuild=rebuild,
+        make_fit=cf.ContentSeriesFit,
+        lik=GroupedSoftmax(),
+        response=cc.RESPONSE,
+        unit=cc.UNIT,
+        full=full,
+        memo=memo,
+    )
+
+
+def load_content_fit(path: Path, cohort: Mapping) -> object:
+    """A stored content fit (``series_io.load_fit`` with its family) as a
+    read takes it: each unit's design built again on ``cohort`` (the stored
+    content rows of the fit's kind), its terms checked against its record
+    (``fit.rebuild_designs``, ``stored_designs.rebuilt_designs``; no matrix
+    of the rows, though the rebuild computes every term's columns on every
+    row: about half the cost of the full check); a day fit with its animal
+    fit."""
+    return _load_content(path, cohort, full=False)
+
+
+def load_checked_content_fit(
+    path: Path, cohort: Mapping, memo: dict | None = None
+) -> object:
+    """As :func:`load_content_fit`, each unit's design fully checked
+    (``stored_designs.checked_designs``): the reader of the checks and
+    held-out stages and of the verify step. ``memo``: the fits checked before
+    with the same cohort (``series_io.load_fit``)."""
+    return _load_content(path, cohort, full=True, memo=memo)
+
+
+#: The fields of a content cohort stored as JSON (every one but its rows).
+CONTENT_COHORT_FIELDS = (
+    "counts",
+    "reference_log_duration",
+    cc.NOT_AT_RISK_LEFT_OUT,
+    "sessions_without_events",
+)
+
+
+def save_content_cohort(path: Path, rules: Mapping, stored: Mapping) -> Path:
+    """Store one kind's content cohort (``series_io.save_cohort``): its rows
+    (``cohort``, session key -> rows) as parquet and
+    :data:`CONTENT_COHORT_FIELDS` as JSON, with the record of the rules it was
+    made under (``rules``)."""
+    return series_io.save_cohort(
+        path,
+        series_io.StoredCohort(
+            {"rows": dict(stored["cohort"])},
+            {},
+            {name: stored[name] for name in CONTENT_COHORT_FIELDS},
+        ),
+        rules,
+    )
+
+
+def read_content_cohort(path: Path) -> dict:
+    """A content cohort stored by :func:`save_content_cohort`: ``cohort``
+    (session key -> rows, a ``series_io.StoredRows`` with the cohort's record
+    of the rules, which :func:`load_content_fit` checks against the fit's) and
+    :data:`CONTENT_COHORT_FIELDS`."""
+    stored = series_io.load_cohort(path)
+    rows = series_io.StoredRows(stored.tables.get("rows", {}), stored.rules)
+    return {"cohort": rows, **stored.fields}
 
 
 def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
@@ -292,13 +386,27 @@ def rate_tables(
     }
 
 
-def session_bins(tables: vt.Tables, key: tuple, kind: str) -> CohortRows:
+def session_bins(
+    tables: vt.Tables,
+    key: tuple,
+    kind: str,
+    visit_time_cap_s: float | None,
+    active_exclusions: tuple[str, ...] | None = None,
+) -> CohortRows:
     """A session's bins of ``kind`` as the rate series' cohort step makes them
-    (``visit_cohort.cohort_rows`` on its tables of the session; the visits'
-    value covariates are not read, as no bin's count or time depends on them)."""
+    (``visit_cohort.cohort_rows`` on its tables of the session, with the run's
+    cap on the time since arrival and its analysis exclusions; the visits'
+    value covariates are not read,
+    as no bin's count or time depends on them)."""
     stops, events, experiences, excluded = tables.session(key)
     return vc.cohort_rows(
-        stops, events, experiences, kind=kind, excluded_intervals=excluded
+        stops,
+        events,
+        experiences,
+        kind=kind,
+        excluded_intervals=excluded,
+        visit_time_cap_s=visit_time_cap_s,
+        active_exclusions=active_exclusions,
     )
 
 
@@ -315,13 +423,15 @@ def bins_source(plan: rs.Plan):
     """
     rs.check_inputs(plan, vt.load_content_tables(), sources=False)
     tables = vt.load_tables()
-    return lambda key, kind: session_bins(tables, key, kind)
+    settings = plan.visit_settings(plan.fit_bys[0])
+    cap, exclusions = settings.visit_time_cap_s, settings.analysis_exclusions
+    return lambda key, kind: session_bins(tables, key, kind, cap, exclusions)
 
 
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     path = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
-    cohort = sp.read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = rs.read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
@@ -375,7 +485,13 @@ FAMILIES["content"] = Family(
     "content.simulation.draw_response",
     "each event's shares drawn on the real rows from a planted truth "
     "(content.simulation)",
-    ("weak_prior_sd", "axis_constant_s"),
+    (
+        "weak_prior_sd",
+        "axis_constant_s",
+        "visit_time_cap_s",
+        "arrival_range_s",
+        "analysis_exclusions",
+    ),
     kind_models=lambda kind: _content_models(),
     plan_models=_content_models,
     # the base and the model with every term
@@ -383,6 +499,8 @@ FAMILIES["content"] = Family(
     pins_model_terms=True,
     heldout=_content_heldout,
     load_fit=load_content_fit,
+    load_checked_fit=load_checked_content_fit,
+    read_cohort=read_content_cohort,
     plan_script="fit_content_series.py",
     scripts=stage_scripts("content"),
     compared_models=lambda: _content_heldout().compared_models(),

@@ -37,10 +37,35 @@ so far are drafts, and no value from them is a reported number.
   is the mean reward effect. As in the rate series, the number for the text is the effect averaged over the
   times at which the unit's events start (`rew_at_event_times`), the curve is shown, and no claim rests on the
   level alone: in the validation the level read 0.04 to 0.09 too high with nothing planted.
+- An event later than 60 s after its visit's first poke-in is not analyzed (the cap on the time since
+  arrival, the lead's decision of 2026-12-06; the rule, its reason and the dated diagnostics are in
+  [rate_series.md](rate_series.md), "The form"). The content rows take it from the rate design: the
+  events after the cap are among the starts the rate design does not count
+  (`visit_cohort.not_at_risk_starts`, reason `after_visit_time_cap`), left out by
+  `content_cohort.leave_out_not_at_risk` after the previous event's columns are made, so an event after
+  the cap is still the previous event of the events after it. `t_leave` is read from the true final
+  poke-out. The arrival curve's basis covers 0 to 60 s (51 basis functions, `series_form.CLOCK_BASES`),
+  and the run's settings carry the cap and the range (`visit_time_cap_s`, `arrival_range_s`; the
+  sensitivity checks: a cap and a range of 20 s, and no cap with a range of 20 s). The reference event
+  length `L0` is still the median over the selected events before the leave-out, the events after the
+  cap among them.
 - One alternative full model, `joint:prev` (decision C8), adds the share that the previous event of the same
   kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
   are made from the drawn shares). It is not in the base or in `joint`; the summarize stage puts every reading
   of `joint` beside the same reading of `joint:prev`.
+- An event's end is its last sample, the event table's `event_end_s` (`content_cohort.EVENT_END`), and its
+  duration the number of its samples times the sample interval, the table's `event_duration_s`
+  (`content_cohort.EVENT_DURATION`, which `len` and the plain shares' length read). The time since the previous
+  event (`prev_self_lag_s`, `prev_other_lag_s`: recorded, not modeled; `joint:prev` reads only whether a
+  previous event exists; the cells of `successive_overlap` read it) runs
+  from the previous event's last sample to this event's first sample, the rate series' lag from an event's end
+  (`lag_from_end_s`). Until 2026-12-06 the rows' end was the start plus the duration, one sample (2 ms) after
+  the last sample, so these times were 2 ms shorter than the rate series' for the same pair; the pinned run's
+  rows were made that way.
+- The plain shares' length cells (`plain_shares.observed_shares` on `length`) are left-closed, and a length
+  within `visit_design.TIME_TOLERANCE_S` below a cell's lower edge is in the cell that starts there: lengths
+  are whole samples made on epoch seconds, so a length on an edge (a multiple of 12.5 samples) can fall a float
+  step below it. The clocks' cells take no tolerance.
 - The recency curve acts on the visited other leaf arms only (decision C11): `s(log(since_visit), by = visited:oth)`.
   An arm never visited in the session has no recency (the covariate holds a stand-in there, which no model
   reads); its level is the familiarity curve's.
@@ -157,6 +182,18 @@ copies, as `role_current`. Its mean over the unit's events is `role_current`: th
 averaged over the visit, not its value at a reference time. In the simulation its truth is the role level's plus the clock
 curve's (on the length rows).
 
+The clock readings (`clock_curves`, `current_arm_clock_curves`, `reward_effect_curves`) are read and banded only
+inside the ranges the figures draw (`series_form.DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before
+leaving; the lead, 2026-12-10), by the rate series' one rule (`series_form.in_drawn_range`): a unit's
+simultaneous band and the band over the animals take their critical value over the grid points inside the
+range, and each table carries the range's end (`drawn_end_s`); past it the stored curve is kept and nothing
+reads or draws it. The reason is a diagnostic of 2026-12-10 on the session cache (in no summary file): all 42
+recording days have visits that reach 8 s after arrival, but only 33 have one at 15 s, 24 at 20 s, 21 at 30 s
+and 10 at 60 s, so a reading past about 10 s averages days with no data there. Each point of a clock reading
+over the animals carries the days and animals with an event row at or past it (`n_days_reaching`,
+`n_animals_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and coefficient"). The
+leaving contrast (`leaving_quarter_s_vs_2_s`, at 0.25 and 2 s) lies inside its range.
+
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
 Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
@@ -263,7 +300,9 @@ reference; in short:
   did). The fold fits do not compute the counts along
   the curves' axes, which only the readings use.
 - Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
-  share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of
+  share (the series' one-draw likelihood). The event's time since arrival is first clamped at the largest of
+  its unit's training events in the fold, for every model alike (`series_comparison.clamp_arrival_to_training`;
+  the scores count the events clamped and the largest clamp, `n_arrival_clamped` and `max_arrival_clamp_s`). An event that reads an arm level of its session or a role level of
   its day that the training fit left out is not scored, and is counted with the reason.
 - Gain: the fuller model's score less the smaller model's, per held-out event scored by both; positive when
   the fuller model predicts held-out events better.
@@ -280,7 +319,9 @@ reference; in short:
   units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
   stage's provenance). The summary refuses when every training fit of a model was refused in an animal, kind
   and unit (with `--allow-partial` it leaves that unit out whole and lists it, `units_left_out`). A full fit still stops on
-  each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
+  each refusal but one: a day whose fit ends at the Newton step limit is recorded without a value, with that
+  status as the reason, and the animal's other days are fitted (`sessions.fit_units`, `record_step_limit`; the
+  lead, 2026-12-11). With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
   whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
   are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored
   events are over every session-fold, with or without a gain. In the real data this happens for per-day

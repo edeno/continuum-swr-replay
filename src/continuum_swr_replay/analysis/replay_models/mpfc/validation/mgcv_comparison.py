@@ -43,6 +43,16 @@ from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 SEED = 7
+#: The settings the comparison's day is made ready with (``prepare_day``): the
+#: series' defaults but the arrival clock's basis of the committed fixture,
+#: made before the cap on the time since arrival (0 to 20 s, 43 functions,
+#: ``series_form.clock_basis``; the rate series' pinned references run on
+#: their basis too) and no cap (the synthetic day's visits last 1.2 s). The
+#: agreement with mgcv does not depend on the basis's range; a fixture made
+#: again on another basis changes this setting with it.
+SETTINGS = dataclasses.replace(
+    mpfc_models.default_settings(), arrival_range_s=20.0, visit_time_cap_s=None
+)
 N_VISITS = 24
 VISIT_S = 1.2
 EVENTS_PER_VISIT = 3
@@ -431,9 +441,11 @@ def null_checks(prepared: mpfc_design.PreparedDay) -> list[dict]:
         cols = design.term_columns[key]
         if key == mpfc_models.OWN_KEY:
             _, U, _ = mpfc_models.own_basis()
+            if design.own_constraint is not None:
+                U = design.own_constraint
         else:
             clock, by = clocks[key]
-            lo, hi, k = sf.CLOCK_BASES[clock]
+            lo, hi, k = sf.clock_basis(clock, settings)
             lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
             basis = PSplineBasis(float(lo_axis), float(hi_axis), k)
             rows = np.ones(len(prepared.rows), dtype=bool)
@@ -468,7 +480,7 @@ def setup(prepared: mpfc_design.PreparedDay, jobs: list[dict]) -> dict:
     settings = prepared.settings
     clocks = {}
     for name, clock in (("arrival", sf.ARRIVAL), ("leaving", sf.LEAVING)):
-        lo, hi, k = sf.CLOCK_BASES[clock]
+        lo, hi, k = sf.clock_basis(clock, settings)
         lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
         clocks[name] = {"lo": float(lo_axis), "hi": float(hi_axis), "k": k}
     return {

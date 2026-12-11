@@ -29,8 +29,8 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.runs import series_pieces as sp
-from continuum_swr_replay.runs import stored_objects
 
+from .. import series_io as sio
 from .. import series_runner as rs
 from . import checks as chk
 from . import comparison as cmp
@@ -130,11 +130,12 @@ def read_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path
         sp.Piece("fit", piece.animal, model=piece.model, fit_by=piece.fit_by),
         path,
     )
-    fit = mio.load_day_fit(path)
+    prepared = prepared_day(_cohort(run_dir, piece))
+    fit = mio.load_day_fit(path, prepared)
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
     tables = mio.reading_tables(
-        fit, seed=plan.seed, peak_draws=plan.settings["peak_draws"]
+        fit, seed=plan.seed, peak_draws=plan.settings["peak_draws"], prepared=prepared
     )
     for name, table in tables.items():
         out = folder / f"{name}.parquet"
@@ -344,10 +345,19 @@ def _cohort(run_dir: Path, piece: sp.Piece) -> Path:
     return path
 
 
-def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> mpfc_fit.DayFit:
+def _checked_fit(
+    run_dir: Path,
+    animal: str,
+    date: str,
+    model: str,
+    prepared: mpfc_design.PreparedDay,
+) -> mpfc_fit.DayFit:
+    """A stored fit of the ``fit`` stage, fully checked on its day
+    (``io.load_checked_day_fit``): the stages that use its design's matrix
+    read it so."""
     path = fit_path(run_dir, animal, date, model)
     sp.require_source(run_dir, sp.Piece("fit", animal, model=model, fit_by=date), path)
-    return mio.load_day_fit(path)
+    return mio.load_checked_day_fit(path, prepared)
 
 
 # --- The held-out comparison ------------------------------------------------------------
@@ -356,16 +366,18 @@ def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> mpfc_fit.D
 def _full_fit(
     plan: rs.Plan, run_dir: Path, piece: sp.Piece, model: str, tag: str
 ) -> mpfc_fit.DayFit:
-    """A compared model's full-day fit of a piece's day: the run's stored fit
-    where the plan fits the model (its fit piece), else the fit of its
-    full-fit piece of the stage; either must be ok and unchanged."""
+    """A compared model's full-day fit of a piece's day, fully checked on
+    the day (``io.load_checked_day_fit``): the run's stored fit where the
+    plan fits the model (its fit piece), else the fit of its full-fit piece
+    of the stage; either must be ok and unchanged."""
+    prepared = prepared_day(_cohort(run_dir, piece))
     if model in plan.models:
-        return _stored_fit(run_dir, piece.animal, piece.fit_by, model)
+        return _checked_fit(run_dir, piece.animal, piece.fit_by, model, prepared)
     source = sp.Piece("heldout", piece.animal, model=model, fit_by=piece.fit_by)
     path = heldout_full_fit_path(run_dir, tag, source)
     sp.require_source(run_dir, source, path, tag=tag)
-    fit = stored_objects.load(path)
-    if not isinstance(fit, mpfc_fit.DayFit) or fit.model.name != model:
+    fit = mio.load_checked_day_fit(path, prepared)
+    if fit.model.name != model:
         raise ValueError(f"{path} is not a stored day fit of {model}")
     return fit
 
@@ -383,19 +395,19 @@ def heldout_full_fit_piece(
         if parent_name is None
         else _full_fit(plan, run_dir, piece, parent_name, tag)
     )
+    prepared = prepared_day(cohort)
+    sio.require_current_rules(prepared, cohort, plan.settings)
     clock = time.perf_counter()
     fit = mpfc_fit.fit_day(
         mpfc_models.model_of(piece.model),
-        prepared_day(cohort),
+        prepared,
         parent=parent,
         **fit_settings(plan),
     )
     seconds = time.perf_counter() - clock
     path = heldout_full_fit_path(run_dir, tag, piece)
-    # a drop-one model is not in models.ALL_MODELS, which
-    # io.load_day_fit reads: the fit is pickled whole but its
-    # shared design matrix
-    sp.write_pickle(path, mio.stored_fit(fit))
+    # the model is read back by its name (models.model_of)
+    mio.save_day_fit(fit, path, prepared)
     rs.provenance(
         plan,
         piece,
@@ -418,7 +430,10 @@ def heldout_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[P
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     settings, models, tag = rs.heldout_settings(args, FAMILY)
     cohort = _cohort(run_dir, piece)
-    day = cohort_file(cohort)["day"]
+    stored = cohort_file(cohort)
+    # a run is held out only under its own rules (the shared stage's rule)
+    sio.require_current_rules(prepared_day(cohort), cohort, plan.settings)
+    day = stored["day"]
     specs = [s for s in cmp.compared_models() if s.name in set(models)]
     # a fold's REML fit takes nothing from the full-day fit: only held
     # penalties read it
@@ -436,6 +451,8 @@ def heldout_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[P
     scores = cmp.heldout_scores(
         day,
         specs,
+        # the cohort's stored settings, as its fits were made with
+        settings=stored["settings"],
         heldout=settings,
         full_fits=full_fits,
         fit_settings=fit_settings(plan),
@@ -574,30 +591,12 @@ def heldout_summary_piece(
 # --- The checks ------------------------------------------------------------------------
 
 
-def with_design(
-    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay
-) -> mpfc_fit.DayFit:
-    """A stored fit with its shared design matrix built again on its day.
-
-    Raises
-    ------
-    ValueError
-        If the design built again does not have the stored fit's columns.
-    """
-    design = mpfc_design.build_day_design(fit.model, prepared)
-    if design.coef_names != fit.design.coef_names:
-        raise ValueError(
-            f"the design of {fit.model.name} built again on {'/'.join(fit.day)} has "
-            "other columns than the stored fit's"
-        )
-    return dataclasses.replace(fit, design=dataclasses.replace(fit.design, X=design.X))
-
-
 def check_tables(
     fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, *, seed: int
 ) -> dict:
-    """Every table of one checks piece (:data:`CHECK_TABLES`)."""
-    checks = chk.day_checks(with_design(fit, prepared), prepared, seed=seed)
+    """Every table of one checks piece (:data:`CHECK_TABLES`), of a fit read
+    with its design's matrix (``io.load_checked_day_fit``)."""
+    checks = chk.day_checks(fit, prepared, seed=seed)
     return {
         **checks._asdict(),
         "check_values": chk.check_values(checks),
@@ -608,8 +607,9 @@ def check_tables(
 def checks_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """One day's and model's checks (module docstring)."""
     cohort = _cohort(run_dir, piece)
-    fit = _stored_fit(run_dir, piece.animal, piece.fit_by, piece.model)
-    tables = check_tables(fit, prepared_day(cohort), seed=plan.seed)
+    prepared = prepared_day(cohort)
+    fit = _checked_fit(run_dir, piece.animal, piece.fit_by, piece.model, prepared)
+    tables = check_tables(fit, prepared, seed=plan.seed)
     outputs = []
     for name, table in tables.items():
         folder = checks_dir(run_dir, piece.animal, piece.fit_by, piece.model)

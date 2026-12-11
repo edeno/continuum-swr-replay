@@ -447,7 +447,7 @@ def test_outputs_and_manifest_fields(tmp_path):
     )
     assert isinstance(record["zugaro_dropped_over_150ms"], int)
     assert record["n_detecting_tetrodes"] == 4  # four electrodes on four tetrodes
-    assert record["worker_peak_rss_gib"] > 0
+    assert record["peak_rss_gib"] > 0
     assert record["meets_published_tetrode_criterion"] == "unknown"
     assert set(record["input_sha256"]) == {"time", "ripple_band", "raw_referenced"}
     assert (

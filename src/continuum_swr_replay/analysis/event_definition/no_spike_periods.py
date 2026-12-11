@@ -8,7 +8,7 @@ A period is found by the non-local events' rule applied to the No-Spike state's
 probability (``nonlocal_event_rule.detect_nonlocal_events``, which takes any
 state's probability): a run of samples with the probability strictly above
 ``parameters.DEFAULT_NON_LOCAL_THRESHOLD`` (0.8) that lasts the events' minimum
-(``parameters.NON_LOCAL_MINIMUM_DURATION_S``, 7 samples on the decode grid),
+(``parameters.NON_LOCAL_MINIMUM_DURATION_S``, 8 samples on the decode grid),
 during which the animal is immobile throughout. As the other events are, a period
 is kept only when it lies wholly outside excluded time (the decode frame's
 ``in_excluded_time``) and starts inside a well visit
@@ -21,13 +21,19 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
 )
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.parameters import (
@@ -46,6 +52,8 @@ def no_spike_periods(
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
     threshold: float = DEFAULT_NON_LOCAL_THRESHOLD,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's No-Spike periods (the module's rule).
 
@@ -58,6 +66,10 @@ def no_spike_periods(
         The epoch's well visits (``visit_intervals.well_visit_times``).
     threshold : float, optional
         The probability a period stays strictly above.
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions: a period is kept when it
+        starts in analyzed visit time and touches none
+        (``well_visits.window_in_analyzed_visit_time``).
 
     Returns
     -------
@@ -76,8 +88,12 @@ def no_spike_periods(
         .any()
     )
     keep = ~excluded.reindex(periods["non_local_event"]).to_numpy(dtype=bool)
-    keep &= in_well_visit(
-        periods["start_time"].to_numpy(dtype=float), arrival_times, departure_times
+    keep &= window_in_analyzed_visit_time(
+        periods["start_time"].to_numpy(dtype=float),
+        periods["end_time"].to_numpy(dtype=float),
+        arrival_times,
+        departure_times,
+        exclusions=exclusions,
     )
     return periods.loc[keep, ["start_time", "end_time", "duration"]].reset_index(
         drop=True
@@ -90,6 +106,8 @@ def level_outside_periods(
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
     column: str,
+    *,
+    exclusions: ActiveExclusions,
 ) -> float:
     """The median of ``column`` over one epoch's immobile analyzed time inside a
     well visit, outside its No-Spike periods: the level the signal holds when
@@ -105,6 +123,8 @@ def level_outside_periods(
     arrival_times, departure_times : np.ndarray
         The epoch's well visits.
     column : str
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
 
     Returns
     -------
@@ -114,7 +134,9 @@ def level_outside_periods(
     time = frame.index.to_numpy(dtype=float)
     chosen = (
         immobile_analyzed_bins(frame)
-        & in_well_visit(time, arrival_times, departure_times)
+        & in_analyzed_visit_time(
+            time, arrival_times, departure_times, exclusions=exclusions
+        )
         & ~interval_mask(time, periods)
     )
     values = frame[column].to_numpy(dtype=float)[chosen]

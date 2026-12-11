@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
 from continuum_swr_replay.analysis.replay_models.mpfc.validation.mgcv_comparison import (
     MODELS,
     SEED,
+    SETTINGS,
     deviance,
     fixed_agreement,
     job_id,
@@ -82,7 +83,9 @@ def mgcv() -> dict:
 def prepared(mgcv) -> mpfc_design.PreparedDay:
     """The synthetic day, checked to be the day mgcv fitted."""
     assert mgcv["seed"] == SEED
-    out = mpfc_design.prepare_day(make_day(SEED))
+    # the fixture's basis (mgcv_comparison.SETTINGS: the arrival clock over
+    # 0 to 20 s, as the fixture was made before the cap)
+    out = mpfc_design.prepare_day(make_day(SEED), SETTINGS)
     assert len(out.rows) == mgcv["n_rows"]
     assert out.counts.sum(axis=0).tolist() == mgcv["y_sums"]
     return out

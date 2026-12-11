@@ -22,7 +22,9 @@ content series derives its length-adjusted variant from a model of the table.
   each epoch; not penalized).
 - ``s(t_arr)``, ``rew``, ``s(t_arr, by = rew)``, ``s(t_leave)``, ``well``: the
   rate series' terms, from the shared definitions (``series_form``: the
-  clocks' log axis and bases, ``CLOCK_BASES``; the weak prior on ``rew``
+  clocks' log axis and bases, ``series_form.clock_smooth`` over
+  ``clock_basis`` of the run's settings, the arrival clock to the settings'
+  ``arrival_range_s``; the weak prior on ``rew``
   and on each well's level; one 0/1 column per well with no reference well).
   Each curve sums to zero over the day's rows (the reward-effect curve over
   those with ``rew`` 1), as the rate series' curves over their unit's rows.
@@ -92,7 +94,7 @@ from continuum_swr_replay.analysis.regression.pspline import (
     point_constraint,
 )
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
-from continuum_swr_replay.analysis.regression.terms import Category, Slope, Smooth
+from continuum_swr_replay.analysis.regression.terms import Category, Slope
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 
 from .. import series_form as sf
@@ -562,23 +564,6 @@ _REW = Category(sf.REWARD, (0, 1), 0, "none")
 START_LOG_PENALTY = REML_GRID_CENTER
 
 
-# A copy of the rate series' clock curve: it is to come from the shared
-# definition, ``series_form.clock_smooth``.
-def _clock_smooth(clock: str, settings: sf.VisitRateSettings, **by) -> Smooth:
-    """A clock's curve on the log axis over the clock's shared basis
-    (``series_form.CLOCK_BASES``), at the REML start penalty."""
-    lo, hi, n_basis = sf.CLOCK_BASES[clock]
-    lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
-    return Smooth(
-        sf.LOG_CLOCK[clock],
-        float(lo_axis),
-        float(hi_axis),
-        n_basis,
-        START_LOG_PENALTY,
-        **by,
-    )
-
-
 def _kernel_definition(event_set: str, weight: str | None = None) -> sf.TermDefinition:
     what = (
         f"a kernel on {event_set}: the sum of a curve over -250 to 250 ms from "
@@ -610,7 +595,7 @@ TERMS: dict[str, sf.TermDefinition] = {
             ARRIVAL_KEY,
             "a curve over time since the first poke-in",
             reads=(sf.ARRIVAL,),
-            build=lambda settings: [_clock_smooth(sf.ARRIVAL, settings)],
+            build=lambda settings: [sf.clock_smooth(sf.ARRIVAL, settings)],
         ),
         sf.TermDefinition(
             REWARD_KEY,
@@ -625,14 +610,14 @@ TERMS: dict[str, sf.TermDefinition] = {
             "the day's rows where rew is 1",
             reads=(sf.ARRIVAL, sf.REWARD),
             build=lambda settings: [
-                _clock_smooth(sf.ARRIVAL, settings, by=_REW, levels=(1,))
+                sf.clock_smooth(sf.ARRIVAL, settings, by=_REW, levels=(1,))
             ],
         ),
         sf.TermDefinition(
             LEAVING_KEY,
             "a curve over time until the final poke-out",
             reads=(sf.LEAVING,),
-            build=lambda settings: [_clock_smooth(sf.LEAVING, settings)],
+            build=lambda settings: [sf.clock_smooth(sf.LEAVING, settings)],
             descriptive=True,
         ),
         sf.TermDefinition(

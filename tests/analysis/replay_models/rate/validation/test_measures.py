@@ -294,8 +294,14 @@ def test_the_summaries_over_animals_are_refused_without_truth_and_say_why(tmp_pa
         vm.tables([other])
 
 
-def test_the_difference_of_the_kinds_truth_is_over_the_units_with_both():
-    """The difference SWR minus No SWR over the animals takes the units where
+@pytest.mark.parametrize(
+    ("reading", "name", "point"),
+    [("values", "value", np.nan), ("reward_effect_curves", "", 0.5)],
+)
+def test_the_difference_of_the_kinds_truth_is_over_the_units_with_both(
+    reading, name, point
+):
+    """Of a value, and of a curve at a point: the difference SWR minus No SWR over the animals takes the units where
     both kinds have a value: animal a1 has days d1 (SWR 1, No SWR 0) and d2
     (SWR 3, No SWR without a value); the difference is 1 (d1 only), not
     mean(1, 3) - 0 = 2."""
@@ -311,10 +317,10 @@ def test_the_difference_of_the_kinds_truth_is_over_the_units_with_both():
                 **_unit("a1", "day", day),
                 "kind": kind,
                 "model": "M1",
-                "reading": "values",
-                "name": "value",
+                "reading": reading,
+                "name": name,
                 "past_kind": "",
-                "point": np.nan,
+                "point": point,
                 "truth": truth,
                 "why_no_value": why,
             }

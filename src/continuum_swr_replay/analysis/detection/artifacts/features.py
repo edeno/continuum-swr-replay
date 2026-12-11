@@ -1,4 +1,6 @@
-"""The artifact detector's features: S window spectra, J5 and L20 steps, spike lines.
+"""The artifact detector's features: S window spectra, J5 and L20 steps, spike lines,
+and the analysis-only noise rule N2's input (same-size marks counted per window;
+``event_definition/noise_rules.py``).
 
 Every LFP threshold is in robust per-channel units: a statistic over its own
 epoch MAD x 1.4826 (:func:`robust_scale`), never absolute LFP units. The
@@ -31,9 +33,11 @@ __all__ = [
     "reference_jump",
     "robust_jump",
     "robust_scale",
+    "same_size_marks",
     "spike_lines",
     "window_band_power",
     "window_centers",
+    "window_counts",
     "window_valid",
 ]
 
@@ -520,3 +524,59 @@ def spike_lines(
         )
     lines = pd.concat(frames, ignore_index=True)
     return lines.sort_values("time", kind="stable").reset_index(drop=True)
+
+
+def same_size_marks(
+    marks: NDArray[np.floating], *, min_ratio: float
+) -> NDArray[np.bool_]:
+    """Whether each mark is the same size on every channel of its tetrode.
+
+    A mark is the same size when every channel's value is negative and the
+    smallest magnitude is at least `min_ratio` of the largest: a deflection that
+    reaches all channels alike, as a common (reference) signal does and a
+    neuron near one channel does not.
+
+    Parameters
+    ----------
+    marks : ndarray, shape (n_marks, n_channels)
+        Each mark's value on each channel at its detection sample (µV); a
+        tetrode with a dead channel has three.
+    min_ratio : float
+        The smallest ``min |a| / max |a|`` that counts.
+
+    Returns
+    -------
+    ndarray of bool, shape (n_marks,)
+    """
+    values = np.asarray(marks, dtype=np.float64)
+    if values.shape[0] == 0:
+        return np.zeros(0, dtype=bool)
+    magnitude = np.abs(values)
+    all_negative = (values < 0).all(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        ratio = magnitude.min(axis=1) / magnitude.max(axis=1)
+    same: NDArray[np.bool_] = all_negative & (ratio >= min_ratio)
+    return same
+
+
+def window_counts(
+    times: NDArray[np.float64], window_edges: NDArray[np.float64]
+) -> NDArray[np.int64]:
+    """How many times fall in each window.
+
+    Parameters
+    ----------
+    times : ndarray, shape (n_times,)
+        Seconds, in any order.
+    window_edges : ndarray, shape (n_windows + 1,)
+        Seconds, increasing; window ``w`` is ``[edges[w], edges[w + 1])``,
+        half-open, the last one too.
+
+    Returns
+    -------
+    ndarray of int, shape (n_windows,)
+    """
+    ordered = np.sort(np.asarray(times, dtype=np.float64))
+    below = np.searchsorted(ordered, np.asarray(window_edges, dtype=np.float64))
+    counts: NDArray[np.int64] = np.diff(below).astype(np.int64)
+    return counts

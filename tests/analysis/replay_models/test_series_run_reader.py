@@ -182,3 +182,283 @@ def test_a_figure_record_refuses_a_run_table_without_its_provenance(tmp_path, ta
     assert reader.summary_paths(run, [CLOCK]) == [table]
     with pytest.raises(FileNotFoundError, match=CLOCK):
         reader.summary_paths(run, [CLOCK], require_provenance=True)
+
+
+# --- The rules of a finished run ---------------------------------------------------
+
+
+def _stored_run(root, settings=None):
+    """A run folder with one stored cohort (the store's writer) and one fit
+    header holding ``settings`` (the store's entry) and its cohort's rules, as
+    a run made now."""
+    import json
+
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.replay_models import series_io
+    from continuum_swr_replay.analysis.replay_models.series_form import (
+        VisitRateSettings,
+    )
+    from continuum_swr_replay.runs import series_pieces as sp
+
+    settings = settings or VisitRateSettings()
+    run = root / "run"
+    rules = analysis_rules(settings)
+    series_io.save_cohort(
+        sp.cohort_path(run, "rat", "swr"), series_io.StoredCohort({}, {}, {}), rules
+    )
+    fit = sp.fit_path(run, "rat", "swr", "B1", "animal")
+    fit.parent.mkdir(parents=True)
+    entry = series_io.settings_entry(settings)
+    fit.write_text(
+        json.dumps({"format": series_io.FIT_FORMAT, "settings": entry, "rules": rules})
+    )
+    return run
+
+
+def test_a_run_under_the_papers_rules_is_current(tmp_path):
+    assert reader.rules_staleness_of_run(_stored_run(tmp_path)) is None
+
+
+@pytest.mark.parametrize(
+    "change, reason",
+    [
+        (
+            "visit_end",
+            "visit_end: 'last_nose_poke', now 'final_beam_break' "
+            "(session_cache.VISIT_END)",
+        ),
+        (
+            "pin",
+            "intervals_run: None, now 'another_run' "
+            "(pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN)",
+        ),
+        ("default_set", "selection.active_reasons: ["),
+        (
+            "cap",
+            "selection.visit_time_cap_s: 60.0, now 45.0 "
+            "(analysis.constants.VISIT_TIME_CAP_S)",
+        ),
+        (
+            "arrival_range",
+            "selection.arrival_range_s: 20.0, now 60.0 "
+            "(analysis.constants.ARRIVAL_RANGE_S)",
+        ),
+    ],
+)
+def test_a_run_under_other_rules_is_stale_naming_them(
+    tmp_path, monkeypatch, change, reason
+):
+    """A code-only change of the visit end, the pin of the analysis-only
+    intervals, the default set of exclusions or the cap, or a run made with
+    another arrival range (a sensitivity run), makes a finished run stale,
+    each rule named with its constant, and the advice to refit."""
+    from continuum_swr_replay import pinned_runs, session_cache
+    from continuum_swr_replay.analysis import constants
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_exclusions,
+    )
+    from continuum_swr_replay.analysis.event_definition import (
+        analysis_rules as ar,
+    )
+    from continuum_swr_replay.analysis.replay_models.series_form import (
+        VisitRateSettings,
+    )
+
+    if change == "arrival_range":
+        run = _stored_run(tmp_path, VisitRateSettings(arrival_range_s=20.0))
+    else:
+        run = _stored_run(tmp_path)
+    if change == "visit_end":
+        monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
+    elif change == "pin":
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "another_run")
+        monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
+        monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
+    elif change == "default_set":
+        monkeypatch.setattr(analysis_exclusions, "DEFAULT_ACTIVE_REASONS", ())
+    elif change == "cap":
+        monkeypatch.setattr(constants, "VISIT_TIME_CAP_S", 45.0)
+    note = reader.rules_staleness_of_run(run)
+    assert note.startswith(
+        "the series run 'run' was made under other rules than the paper's: "
+    )
+    assert reason in note and note.endswith("refit before citing")
+
+
+def test_a_run_is_stale_when_the_pinned_intervals_run_has_other_rules(
+    tmp_path, monkeypatch
+):
+    """A pinned analysis-only intervals run made by other rules than the
+    code's makes a finished run stale, with that run's own reason."""
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition import analysis_rules
+
+    monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_old")
+    monkeypatch.setattr(analysis_rules, "_pinned_intervals", lambda run: {})
+    run = _stored_run(tmp_path)
+    monkeypatch.setattr(
+        analysis_rules,
+        "intervals_run_staleness",
+        lambda: "the analysis-only intervals run run_old was made with other rules",
+    )
+    note = reader.rules_staleness_of_run(run)
+    assert "run_old was made with other rules" in note
+    assert note.endswith("refit before citing")
+
+
+def test_a_run_from_before_the_rules_is_stale_to_refit(tmp_path):
+    """A run whose store predates the record (no headers, as the pickled draft
+    runs; or a header without its rules) is stale, to be refitted, as a fit
+    without a provenance record is; a fit header whose rules disagree with its
+    settings is stale too (read, not raised)."""
+    import json
+
+    empty = tmp_path / "pickled"
+    (empty / "cohorts").mkdir(parents=True)
+    note = reader.rules_staleness_of_run(empty)
+    assert "stores no cohort or fit header" in note
+    assert note.endswith("refit before citing")
+
+    run = _stored_run(tmp_path)
+    (fit,) = (run / "fits").glob("*.fit.json")
+    header = json.loads(fit.read_text())
+    header["rules"]["selection"]["visit_time_cap_s"] = 20.0
+    fit.write_text(json.dumps(header))
+    note = reader.rules_staleness_of_run(run)
+    assert "does not agree with its settings: selection.visit_time_cap_s" in note
+
+    (cohort,) = (run / "cohorts").glob("*.cohort.json")
+    header = json.loads(cohort.read_text())
+    del header["rules"]
+    cohort.write_text(json.dumps(header))
+    note = reader.rules_staleness_of_run(run)
+    assert note == (
+        "the series run 'run' was made before the rules were recorded; refit "
+        "before citing"
+    )
+
+
+# --- The verify record of a finished run's fits ------------------------------------
+
+
+def _verified(run, edit=None):
+    """Write the run's verify record as ``series_runner.verify_fits`` writes
+    it (every stored fit, its header's sha256 now, passed), changed by
+    ``edit(fits)``."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        VERIFIED_FITS,
+        stored_fit_files,
+    )
+    from continuum_swr_replay.runs.io import sha256_file
+
+    fits = {
+        str(p.relative_to(run)): {"sha256": sha256_file(p), "passed": True, "error": ""}
+        for p in stored_fit_files(run)
+    }
+    if edit is not None:
+        edit(fits)
+    (run / VERIFIED_FITS).write_text(json.dumps({"fits": fits}))
+
+
+def test_a_run_is_pending_until_every_fit_is_verified_as_it_is_now(tmp_path):
+    """A run's values are pending unless verified_fits.json lists every fit
+    header of the run with the sha256 it has now and every one passed: no
+    record, a failed fit, a fit missing from the record and a fit changed
+    since are each named in words; a complete record leaves the run current."""
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        series_run_staleness,
+        verified_fits_staleness,
+    )
+
+    run = _stored_run(tmp_path)
+    (fit,) = (run / "fits").glob("*.fit.json")
+    name = str(fit.relative_to(run))
+
+    note = series_run_staleness(run)
+    assert "the run's fits were not verified (the series run 'run' has no " in note
+    assert note.endswith(
+        "run scripts/replay_models/verify_series_fits.py before citing"
+    )
+
+    _verified(run)
+    assert verified_fits_staleness(run) is None
+    assert series_run_staleness(run) is None
+
+    _verified(run, lambda fits: fits[name].update(passed=False, error="mismatch"))
+    assert f"the fits ['{name}'] failed the full check" in series_run_staleness(run)
+
+    _verified(run, lambda fits: fits.clear())
+    assert f"does not list the fits ['{name}']" in verified_fits_staleness(run)
+
+    _verified(run, lambda fits: fits[name].update(sha256="0" * 64))
+    assert f"the run's fits were verified before fit {name} changed" in (
+        series_run_staleness(run)
+    )
+    # the fit changed after a complete record
+    _verified(run)
+    fit.write_text(fit.read_text() + " ")
+    assert f"verified before fit {name} changed" in verified_fits_staleness(run)
+
+
+def test_a_pickled_draft_run_has_one_reason_not_two(tmp_path):
+    """A run that stores no headers (a pickled draft) reads stale to refit,
+    and is not also said to lack a verify record."""
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        series_run_staleness,
+    )
+
+    empty = tmp_path / "pickled"
+    (empty / "cohorts").mkdir(parents=True)
+    note = series_run_staleness(empty)
+    assert "stores no cohort or fit header" in note
+    assert "verified" not in note
+
+
+# --- Another family's headers ---------------------------------------------------------
+
+
+def test_a_run_of_another_family_is_read_by_its_record_of_the_rules(tmp_path):
+    """The mPFC series' headers have other formats and the same ``rules`` and
+    ``settings``: the run is read by its record, whatever its format; one whose
+    headers hold no record (made before) is stale."""
+    import json
+
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.replay_models import series_io
+    from continuum_swr_replay.analysis.replay_models.series_form import (
+        VisitRateSettings,
+    )
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        series_run_staleness,
+    )
+    from continuum_swr_replay.runs import series_pieces as sp
+
+    run = tmp_path / "run"
+    cohort = sp.cohort_path(run, "rat", "20200101")
+    cohort.parent.mkdir(parents=True)
+    cohort.write_text(
+        json.dumps({"format": "mpfc_cohort_7", "rules": analysis_rules()})
+    )
+    fit = sp.fit_path(run, "rat", "20200101", "M1", "day")
+    fit.parent.mkdir(parents=True)
+    fit.write_text(
+        json.dumps(
+            {
+                "format": "mpfc_day_fit_6",
+                "settings": series_io.settings_entry(VisitRateSettings()),
+                "rules": analysis_rules(),
+            }
+        )
+    )
+    assert reader.rules_staleness_of_run(run) is None
+    assert "the run's fits were not verified" in series_run_staleness(run)
+    _verified(run)
+    assert series_run_staleness(run) is None
+    cohort.write_text(json.dumps({"format": "mpfc_cohort_6"}))
+    assert "made before the rules were recorded" in series_run_staleness(run)

@@ -1,14 +1,14 @@
 """Measure each event's start distance and the theta-like share of duration-matched quiet rest.
 
 For every immobile non-local event of the canonical event table that starts
-inside a well visit (``cohort_selection.select_visit_context``), from its
+inside a well visit (``cohort_selection.select_analyzed_events``), from its
 epoch's decode frame (read through the SWR source; the decode's sha256 must be
 the one the event features run recorded) and environment: the start distance
 (track-graph distance from the animal to the event's first decoded position)
 and the share of ``--n-windows`` duration-matched windows of quiet rest whose
 theta is theta-like; quiet rest is the rest inside a well visit (the epoch's
 port experiences, read from the session cache:
-``behavior.covariates.visit_intervals.well_visit_times``). The measures are
+``behavior.covariates.visit_intervals.analyzed_visits``). The measures are
 ``analysis/event_properties/start_and_rest_theta.py``'s; this script selects the
 epochs, reads the frames and writes the tables.
 
@@ -35,17 +35,19 @@ import pandas as pd
 
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.event_definition import analyzed_time
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_properties.start_and_rest_theta import (
     start_and_rest_theta,
 )
@@ -90,7 +92,13 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame, int]) -> pd.DataFrame:
         paths.data_over_time, expected_sha256
     )
     env = pd.read_pickle(paths.environment)
-    in_visit = in_well_visit(dot.index.to_numpy(), *well_visit_times(identifier))
+    arrivals, departures, exclusions = analyzed_visits(identifier)
+    in_visit = in_analyzed_visit_time(
+        dot.index.to_numpy(),
+        arrivals,
+        departures,
+        exclusions=exclusions,
+    )
     rng = np.random.default_rng([SEED, zlib.crc32(identifier.encode())])
     try:
         table = start_and_rest_theta(dot, env, events, in_visit, n_windows, rng)
@@ -117,9 +125,10 @@ def main(argv: Sequence[str] | None = None) -> None:
             "epoch",
             "non_local_event",
             "visit_context",
+            "time_since_visit_start_s",
         ],
     )
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     events["epoch_id"] = event_epoch_ids(events)
     by_epoch = dict(tuple(events.groupby("epoch_id")))
     jobs = [
@@ -152,7 +161,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "path": str(event_table),
                     "sha256": sha256_file(event_table),
                 },
-                "subset": ANALYZED_SUBSET,
+                "rules": analysis_rules(visits_of=identifiers),
                 "session_cache": session_cache_record(identifiers),
                 "visit_context_counts": {
                     label: int(n)
@@ -166,12 +175,12 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "start_distance": "track-graph distance (env.distance_between_nodes_) "
                 "from the animal's linear position to the MAP at the event's first "
                 "bin with a finite MAP, both on their nearest real place bins",
-                "rest": "head_speed below 4 cm/s, in no non-local, SWR or MUA event, "
+                "rest": "head_speed at or below 4 cm/s, in no non-local, SWR or MUA event, "
                 "inside a well visit (first poke-in to final poke-out), outside "
                 "excluded time; windows of the event's number of bins, "
                 "uniform over every such window of the epoch",
                 "theta_like": "window mean of theta_power_zscore at or above the "
-                "epoch's median running theta (above 10 cm/s)",
+                "epoch's median running theta (above 4 cm/s)",
             },
             indent=1,
             final_newline=True,

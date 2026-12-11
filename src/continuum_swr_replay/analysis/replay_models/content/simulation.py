@@ -100,6 +100,7 @@ from __future__ import annotations
 import zlib
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -435,7 +436,8 @@ def _clip(values: np.ndarray, lo: float, hi: float) -> np.ndarray:
 
 
 def _arrival(t: np.ndarray) -> np.ndarray:
-    return arrival_curve(_clip(t, *sf.CLOCK_BASES[content_cohort.ARRIVAL][:2]))
+    # clamped at the run's arrival range by :func:`_on_curve`
+    return arrival_curve(t)
 
 
 def _leaving(t: np.ndarray) -> np.ndarray:
@@ -447,9 +449,8 @@ def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
     if key == content_models.DRIFT_KEY:
         return lambda x: EFFECTS[key](_clip(x, *sf.DRIFT_BASIS[:2]))
     if key == content_models.REWARD_EFFECT_KEY:
-        return lambda x: EFFECTS[key](
-            _clip(x, *sf.CLOCK_BASES[content_cohort.ARRIVAL][:2])
-        )
+        # clamped at the run's arrival range by :func:`_on_curve`
+        return lambda x: EFFECTS[key](np.asarray(x, dtype=float))
     if key == content_models.RECENCY_KEY:
         return lambda x: EFFECTS[key](_clip(x, *content_cohort.RECENCY_TRIALS))
     if key in _COUNTS:
@@ -491,6 +492,21 @@ _CENTERED: dict[str, tuple[str, Callable[[pd.DataFrame], np.ndarray], Callable]]
 }
 
 
+#: The centered curves over the time since arrival: flat beyond the run's
+#: arrival range (``VisitRateSettings.arrival_range_s``), as the model's basis
+#: is (:func:`_on_curve`).
+_ARRIVAL_AXIS = ("arrival", content_models.REWARD_EFFECT_KEY)
+
+
+def _on_curve(name: str, x: np.ndarray, arrival_range_s: float) -> np.ndarray:
+    """The centered curve ``name`` (:data:`_CENTERED`) at ``x``, its raw
+    values, a curve over the time since arrival clamped at
+    ``[0, arrival_range_s]``."""
+    if name in _ARRIVAL_AXIS:
+        x = _clip(x, sf.CLOCK_BASES[content_cohort.ARRIVAL][0], arrival_range_s)
+    return _CENTERED[name][2](x)
+
+
 @dataclass(frozen=True)
 class AnimalContext:
     """What one animal's draw needs from its rows of one kind, computed once
@@ -510,6 +526,9 @@ class AnimalContext:
     curve_center : dict of str to float
         Each centered curve (:data:`_CENTERED`) -> its mean over the
         animal's rows where it applies.
+    arrival_range_s : float
+        The run's arrival range (s): the planted curves over the time since
+        arrival are flat beyond it (:func:`_on_curve`).
     """
 
     animal: str
@@ -518,6 +537,7 @@ class AnimalContext:
     day_deviation: dict
     slope_sd: dict
     curve_center: dict
+    arrival_range_s: float
 
     def slope(self, key: str) -> float:
         """A planted slope per raw unit of its column (of the context's kind
@@ -574,7 +594,10 @@ def _slope_sd(sessions: Sequence[pd.DataFrame], key: str) -> float:
 
 
 def animal_context(
-    sessions: Mapping[SessionKey, pd.DataFrame], *, seed: int
+    sessions: Mapping[SessionKey, pd.DataFrame],
+    *,
+    seed: int,
+    arrival_range_s: float = sf.CLOCK_BASES[content_cohort.ARRIVAL][1],
 ) -> AnimalContext:
     """The :class:`AnimalContext` of one animal's sessions of one kind.
 
@@ -584,6 +607,8 @@ def animal_context(
         The series' rows (``ContentCohort.kind_rows``), with their real
         shares (read for the baselines only).
     seed : int
+    arrival_range_s : float
+        The run's arrival range (s; ``VisitRateSettings.arrival_range_s``).
 
     Raises
     ------
@@ -603,10 +628,12 @@ def animal_context(
         }
     sd = {c: _slope_sd(list(sessions.values()), k) for k, (_, c, _) in _SLOPES.items()}
     curve_center = {}
-    for name, (where, raw, curve) in _CENTERED.items():
+    for name, (where, raw, _) in _CENTERED.items():
         on = pooled[where].to_numpy() == 1
         curve_center[name] = (
-            float(curve(raw(pooled.loc[on])).mean()) if on.any() else 0.0
+            float(_on_curve(name, raw(pooled.loc[on]), arrival_range_s).mean())
+            if on.any()
+            else 0.0
         )
     return AnimalContext(
         animal,
@@ -615,6 +642,7 @@ def animal_context(
         deviation,
         sd,
         curve_center,
+        float(arrival_range_s),
     )
 
 
@@ -623,10 +651,13 @@ def animal_context(
 
 def _centered(name: str, rows: pd.DataFrame, context: AnimalContext) -> np.ndarray:
     """A centered curve on the rows where it applies, 0 elsewhere."""
-    where, raw, curve = _CENTERED[name]
+    where, raw, _ = _CENTERED[name]
     on = rows[where].to_numpy() == 1
     out = np.zeros(len(rows))
-    out[on] = curve(raw(rows.loc[on])) - context.curve_center[name]
+    out[on] = (
+        _on_curve(name, raw(rows.loc[on]), context.arrival_range_s)
+        - context.curve_center[name]
+    )
     return out
 
 
@@ -751,6 +782,7 @@ def draw_response(
     seed: int,
     reference_log_duration: float,
     noise: cn.NoiseParameters | None = None,
+    arrival_range_s: float = sf.CLOCK_BASES[content_cohort.ARRIVAL][1],
 ) -> dict[SessionKey, pd.DataFrame]:
     """One data set: each session's rows with ``arm_fraction`` drawn.
 
@@ -767,6 +799,9 @@ def draw_response(
         event's duration is ``exp(len + L0)``.
     noise : NoiseParameters, optional
         ``noise.CALIBRATED_NOISE`` of the kind when None.
+    arrival_range_s : float
+        The run's arrival range (s; ``VisitRateSettings.arrival_range_s``):
+        the planted curves over the time since arrival are flat beyond it.
 
     Returns
     -------
@@ -775,7 +810,7 @@ def draw_response(
     """
     if isinstance(scenario, str):
         scenario = SCENARIOS[scenario]
-    context = animal_context(sessions, seed=seed)
+    context = animal_context(sessions, seed=seed, arrival_range_s=arrival_range_s)
     noise = noise or cn.CALIBRATED_NOISE[context.kind]
     expected = expected_shares(sessions, scenario, context)
     out = {}
@@ -891,9 +926,10 @@ def _unit_truth(
     current_rows = rows[content_cohort.CUR].to_numpy() == 1
     at_events = np.full(int(current_rows.sum()), reward_level)
     if content_models.REWARD_EFFECT_KEY in planted:
-        curve = _CENTERED[content_models.REWARD_EFFECT_KEY][2]
-        at_events += curve(
-            rows.loc[current_rows, content_cohort.ARRIVAL].to_numpy(dtype=float)
+        at_events += _on_curve(
+            content_models.REWARD_EFFECT_KEY,
+            rows.loc[current_rows, content_cohort.ARRIVAL].to_numpy(dtype=float),
+            context.arrival_range_s,
         )
         at_events -= context.curve_center[content_models.REWARD_EFFECT_KEY]
     values[css.REWARD_AT_EVENT_TIMES] = dict.fromkeys(
@@ -958,7 +994,12 @@ def _unit_truth(
         (content_cohort.LEAVING, "leaving", _leaving),
     ):
         grid = sf.clock_grid(clock, settings)
-        mean = _mean_where(rows, content_cohort.CUR, curve(_CENTERED[name][1](rows)))
+        mean = _mean_where(
+            rows,
+            content_cohort.CUR,
+            _on_curve(name, _CENTERED[name][1](rows), context.arrival_range_s),
+        )
+        curve = partial(_on_curve, name, arrival_range_s=context.arrival_range_s)
         add_on_length_rows("clock_curves", clock, curve(grid) - mean, grid)
         # the current arm's level plus the curve (each on the length rows)
         add_on_length_rows(
@@ -970,8 +1011,10 @@ def _unit_truth(
     grid = sf.clock_grid(content_cohort.ARRIVAL, settings)
     effect = np.full(grid.size, reward_level)
     if content_models.REWARD_EFFECT_KEY in planted:
-        curve = _CENTERED[content_models.REWARD_EFFECT_KEY][2]
-        effect += curve(grid) - context.curve_center[content_models.REWARD_EFFECT_KEY]
+        effect += (
+            _on_curve(content_models.REWARD_EFFECT_KEY, grid, context.arrival_range_s)
+            - context.curve_center[content_models.REWARD_EFFECT_KEY]
+        )
     add_on_length_rows("reward_effect_curves", content_cohort.ARRIVAL, effect, grid)
     # joint:value-smooth's curve against value 0.5: the planted value slope
     # is a straight line on the value (its event's mean cancels)
@@ -1160,7 +1203,14 @@ def truth_table(
     if isinstance(scenario, str):
         scenario = SCENARIOS[scenario]
     if context is None:
-        context = animal_context(sessions, seed=seed)
+        context = animal_context(
+            sessions, seed=seed, arrival_range_s=settings.arrival_range_s
+        )
+    elif context.arrival_range_s != settings.arrival_range_s:
+        raise ValueError(
+            f"the context's arrival range ({context.arrival_range_s} s) is not the "
+            f"run's ({settings.arrival_range_s} s)"
+        )
     elif (context.animal, context.kind) != (
         _one(sessions, "animal"),
         _one(sessions, content_cohort.KIND),

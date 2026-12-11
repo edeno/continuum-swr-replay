@@ -24,9 +24,19 @@ bin is ``[time[i], time[i + 1])``, the last one a step long) that is
   the rate design's own in-visit bins of the epoch with no event counted
   (``visit_cohort.cohort_rows`` with no events, which the caller builds for the
   visit table too); a 2 ms bin whose left edge lies in one of them is in
-  the stop time. Head speed is not read again for a row: a sample still
-  below the threshold outside every stop is not a row, and a sample of a stop
-  above it is one (both counted);
+  the stop time. Head speed is not read again for a row: a still sample
+  (``immobility.is_still``) outside every stop is not a row, and a sample of
+  a stop that is not still is one (both counted);
+- no later than the cap on the time since the visit's first poke-in
+  (``VisitRateSettings.visit_time_cap_s``, 60 s by default,
+  ``analysis.constants.VISIT_TIME_CAP_S``): the one rule
+  ``well_visits.within_visit_time_cap`` of the row's time since arrival (at
+  the bin's center, the clock the row carries), as the rate series' cohort
+  step caps its bins by their own (``visit_cohort.cohort_rows``). The stops'
+  bins the rows are read from are not capped (``cohort_rows(...,
+  visit_time_cap_s=None)``), so the visit table is the rate and content
+  series' (made before the cap); a row after the cap is counted
+  (``after_visit_time_cap``);
 - outside the reach of excluded time: no bin whose kernel window, its LEFT
   EDGE plus or minus ``half_width_s``, touches excluded time (the
   analyzed-time rule's intervals, closed). The reach is measured from the
@@ -65,10 +75,11 @@ that start within 150 ms before it are outside it (checked by
 end and id:
 
 - ``E_swr``, ``E_noswr`` and their union ``E_nonlocal``: the events of the
-  content series' cohort (``content_cohort.content_rows``, whose selection is
-  ``cohort_selection.select_visit_context``, after
+  content series' cohort (``content_cohort.content_rows`` after
   ``content_cohort.leave_out_not_at_risk`` with the rate design's own list,
-  ``visit_cohort.not_at_risk_starts``), which are the rate series' events.
+  ``visit_cohort.not_at_risk_starts`` with the run's cap and analysis
+  exclusions: the events after the cap and those carrying an active
+  exclusion are on it), which are the rate series' events.
   Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on four
   classes of arm of the content series (``content.plain_shares.arm_classes``,
   exactly Figure 5's classes; plan row M44, the lead, 2026-12-04 13:31 PST)
@@ -111,7 +122,11 @@ end and id:
   counted (:func:`swr_at_lfp_start`).
 - ``E_lfp``: every SWR of the SWR source (the frame's speed- and
   artifact-gated ``SWR_event`` labels, ``analyzed_time.swr_intervals``) whose
-  first sample is inside a well visit; ``E_lfp_only``: those that overlap no
+  first sample is inside a well visit and no later than the cap after its
+  first poke-in (an event belongs to its start) and whose whole window, start
+  to last sample, touches no active analysis exclusion (any overlap, as a
+  non-local event is labeled): ``well_visits.window_in_analyzed_visit_time``;
+  ``E_lfp_only``: those that overlap no
   non-local event of the epoch and no window the analyzed-time rule dropped
   (:func:`swr_without_non_local`, :func:`artifact_dropped_events`)
   (:func:`lfp_event_sets`).
@@ -131,15 +146,25 @@ from numpy.typing import NDArray
 from continuum_swr_replay.analysis.behavior.covariates.history import (
     prepare_port_experiences,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+from continuum_swr_replay.analysis.constants import (
+    STARTS_IN_WELL_VISIT,
+    VISIT_TIME_CAP_S,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    KEPT_IN_HISTORY_REASONS,
+    NO_EXCLUSIONS,
+    ActiveExclusions,
 )
 from continuum_swr_replay.analysis.event_definition.eligibility import (
     EXCLUDED_TIME_REASONS,
     DropReason,
 )
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.analysis.event_definition.well_visits import (
+    analyzed_visit_index,
     well_visit_index,
+    window_in_analyzed_visit_time,
+    within_visit_time_cap,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
@@ -149,12 +174,20 @@ from continuum_swr_replay.intervals import (
     overlaps_open,
     pad_intervals,
 )
-from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
+    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import declared_tests as dt
 from .. import series_form as sf
 from .. import visit_covariates as vc
+from ..visit_cohort import (
+    AFTER_VISIT_TIME_CAP,
+    AWAY_FROM_WELL,
+    IN_ANALYSIS_EXCLUSION,
+)
 
 __all__ = [
     "ARTIFACT_DROP_COLUMNS",
@@ -165,6 +198,7 @@ __all__ = [
     "EpochInputs",
     "KERNEL_HALF_WIDTH_S",
     "LEAD_IN_COLUMNS",
+    "LEFT_OUT_AS_DROPPED",
     "LEFT_OUT_REASONS",
     "MATCHED_EVENT_SETS",
     "MATCHED_SETS",
@@ -209,13 +243,15 @@ LEAD_IN_COLUMNS: tuple[str, ...] = (*SESSION_COLUMNS, "bin", "bin_start_s", "bin
 #: Why a bin of an epoch is not a row, in the order the rules are applied: a
 #: bin outside every visit (before the first poke-in, between two visits, at
 #: or after the last final poke-out), then an in-visit bin outside the stops'
-#: analyzed time, then a bin of that time whose kernel window touches
+#: analyzed time, then a bin of that time later than the cap on the time
+#: since its visit's first poke-in, then a bin whose kernel window touches
 #: excluded time.
 LEFT_OUT_REASONS: tuple[str, ...] = (
     "before_first_visit",
     "between_visits",
     "after_last_visit",
     "outside_stop",
+    "after_visit_time_cap",
     "kernel_reaches_excluded",
 )
 
@@ -516,6 +552,7 @@ def epoch_rows(
     *,
     half_width_s: float = KERNEL_HALF_WIDTH_S,
     immobility_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
     """One epoch's rows (module docstring) and the counts of the bins left out.
 
@@ -528,7 +565,10 @@ def epoch_rows(
         Head speed at each bin (cm/s); read only for the counts.
     port_experiences : pd.DataFrame
         The epoch's port experiences (the session cache's): the visits and
-        their outcomes.
+        their outcomes, prepared with each visit's end at the one setting
+        (``visit_intervals.prepared_port_experiences(...,
+        visit_end=session_cache.VISIT_END)``, as the caller reads them); a
+        prepared frame keeps its end here.
     excluded_intervals : pd.DataFrame
         The epoch's excluded time: ``start_time``, ``end_time`` (s, closed).
     visits : pd.DataFrame
@@ -536,14 +576,20 @@ def epoch_rows(
         (``visit_covariates.visit_covariates``); rows of other sessions are
         not read.
     visit_bins : pd.DataFrame
-        The rate series' bins of the epoch with no event counted
-        (``visit_cohort.cohort_rows(stops, no events, ...).rows``): ``bin_start_s``,
-        ``bin_end_s``, ``well_visit_id`` and ``visit_context``; the in-visit
-        ones (``select_visit_context``) are the stops' in-visit time.
+        The rate series' bins of the epoch with no event counted and no cap
+        (``visit_cohort.cohort_rows(stops, no events, ...,
+        visit_time_cap_s=None).rows``, the bins its cohort step selects by
+        their label): ``bin_start_s``, ``bin_end_s``, ``well_visit_id`` and
+        ``visit_context``; the stops' in-visit time.
     half_width_s : float
         The kernel's half-width (s), from the bin's left edge.
     immobility_threshold : float
-        Speed (cm/s) below which a sample is still; for the counts only.
+        Speed (cm/s) at or below which a sample is still
+        (``immobility.is_still``; a sample without a finite speed is not
+        still); for the counts only.
+    visit_time_cap_s : float or None
+        The cap on the time since a visit's first poke-in (s; the run's
+        ``VisitRateSettings.visit_time_cap_s``); None: no cap.
 
     Returns
     -------
@@ -554,9 +600,9 @@ def epoch_rows(
         ``series_form.outcome_columns`` and ``visit_covariates.VISIT_COLUMNS``.
     left_out : dict
         ``n_bins``, ``n_rows``, each of :data:`LEFT_OUT_REASONS` (bins),
-        ``rows_not_immobile`` (rows whose sample is not below the speed
-        threshold), ``in_visit_immobile_outside_stop`` (in-visit samples below
-        it outside every stop, not rows), and
+        ``rows_not_immobile`` (rows whose sample is not still,
+        ``immobility.is_still``), ``in_visit_immobile_outside_stop`` (in-visit
+        still samples outside every stop, not rows), and
         ``rows_without_visit_covariates`` and
         ``visits_without_visit_covariates`` (kept rows, and their visits, with
         no row in ``visits``).
@@ -565,8 +611,9 @@ def epoch_rows(
     ------
     ValueError
         If ``head_speed`` is not one value per bin, the time axis is not
-        strictly increasing, or a stop bin's visit is not the visit of its
-        samples.
+        strictly increasing, a stop bin's label is not one the analyses read
+        (``analysis.constants.STARTS_IN_WELL_VISIT``), or a stop bin's visit
+        is not the visit of its samples.
     """
     time = np.asarray(time, dtype=float)
     speed = np.asarray(head_speed, dtype=float)
@@ -579,6 +626,8 @@ def epoch_rows(
     arrival = experiences["arrival_time"].to_numpy(dtype=float)
     departure = experiences["departure_time"].to_numpy(dtype=float)
 
+    # each bin's visit, no cap: the label of the bins for the counts; the cap
+    # is applied below to the stop time's bins, on the rows' own clock
     visit = well_visit_index(time, arrival, departure)
     inside = visit >= 0
     first = arrival[0] if arrival.size else np.inf
@@ -586,10 +635,17 @@ def epoch_rows(
     before = ~inside & (time < first)
     after = ~inside & ~before & (time >= last)
     between = ~inside & ~before & ~after
-    immobile = speed < immobility_threshold
+    immobile = is_still(speed, immobility_threshold)
     # the stops' in-visit time: the rate design's in-visit bins, contiguous
-    # within each piece of analyzed time
-    pieces = select_visit_context(visit_bins).sort_values("bin_start_s", kind="stable")
+    # within each piece of analyzed time (cohort_rows selected them by their
+    # label)
+    labels = set(visit_bins["visit_context"].astype(str))
+    if not labels <= set(STARTS_IN_WELL_VISIT):
+        raise ValueError(
+            f"the stop bins hold the labels {sorted(labels - set(STARTS_IN_WELL_VISIT))}"
+            f", not only {STARTS_IN_WELL_VISIT}"
+        )
+    pieces = visit_bins.sort_values("bin_start_s", kind="stable")
     piece_start = pieces["bin_start_s"].to_numpy(dtype=float)
     piece_end = pieces["bin_end_s"].to_numpy(dtype=float)
     at = np.searchsorted(piece_start, time, side="right") - 1
@@ -600,12 +656,21 @@ def epoch_rows(
     ):
         raise ValueError("a stop bin's visit is not the visit of its samples")
     in_stop &= inside
+    # the cap, on the time since arrival at the bin's center (the clock the
+    # row carries): the one rule, within_visit_time_cap
+    since = (
+        (time - arrival[np.clip(visit, 0, None)]) + (edges[1:] - time) / 2
+        if arrival.size
+        else np.full(time.size, np.nan)
+    )
+    capped = np.zeros(time.size, dtype=bool)
+    capped[in_stop] = ~within_visit_time_cap(since[in_stop], visit_time_cap_s)
     reached = (
         interval_mask(time, pad_intervals(excluded_intervals, half_width_s))
         if len(excluded_intervals)
         else np.zeros(time.size, dtype=bool)
     )
-    keep = in_stop & ~reached
+    keep = in_stop & ~capped & ~reached
     bins = np.flatnonzero(keep)
 
     v = visit[bins]
@@ -650,7 +715,8 @@ def epoch_rows(
         "between_visits": int(between.sum()),
         "after_last_visit": int(after.sum()),
         "outside_stop": int((inside & ~in_stop).sum()),
-        "kernel_reaches_excluded": int((in_stop & reached).sum()),
+        "after_visit_time_cap": int(capped.sum()),
+        "kernel_reaches_excluded": int((in_stop & ~capped & reached).sum()),
         "rows_not_immobile": int((keep & ~immobile).sum()),
         "in_visit_immobile_outside_stop": int((inside & immobile & ~in_stop).sum()),
         "rows_without_visit_covariates": int((~has).sum()),
@@ -805,6 +871,22 @@ def nonlocal_event_sets(
     return out
 
 
+#: The reasons (``visit_cohort.not_at_risk_starts``'s names) for which an
+#: event left out of every set is treated as an event the analyzed-time rule
+#: dropped (the lead's decision of 2026-12-08): it is in the day's
+#: ``dropped_windows`` with its reason, the rows in its kernel's reach are
+#: counted (:func:`dropped_reach`), and no control window overlaps it. The
+#: events of an active analysis exclusion, those left out only because the
+#: animal was away from the well among them, and those that start after the cap
+#: (the last two stay in the rate and content series' event history; here they are
+#: dropped). An event left out only for starting
+#: with no at-risk time before it (the rate design's other reasons) is not.
+LEFT_OUT_AS_DROPPED: tuple[str, ...] = (
+    IN_ANALYSIS_EXCLUSION,
+    AWAY_FROM_WELL,
+    AFTER_VISIT_TIME_CAP,
+)
+
 #: The decode-frame cohorts whose dropped events the series counts and keeps
 #: its control windows clear of: non-local events and SWRs.
 ARTIFACT_DROP_COLUMNS = ("non_local_event", "SWR_event")
@@ -823,14 +905,17 @@ def artifact_dropped_events(drops: pd.DataFrame) -> pd.DataFrame:
     pandas.DataFrame
         ``start_time`` and ``end_time`` (seconds) of every non-local event or
         SWR dropped for excluded time (``artifact``, ``near_artifact``) or for
-        overlapping such an event (``overlaps_dropped_event``), sorted by start.
+        overlapping such an event (``overlaps_dropped_event``), and ``reason``
+        (that drop reason), sorted by start.
     """
     reasons = {*EXCLUDED_TIME_REASONS, DropReason.OVERLAPS_DROPPED_EVENT.value}
     selected = drops["event_col"].isin(ARTIFACT_DROP_COLUMNS) & drops[
         "drop_reason"
     ].isin(reasons)
     return (
-        drops.loc[selected, ["start_time", "end_time"]]
+        drops.loc[selected, ["start_time", "end_time", "drop_reason"]]
+        .rename(columns={"drop_reason": "reason"})
+        .astype({"reason": object})
         .sort_values("start_time")
         .reset_index(drop=True)
     )
@@ -841,20 +926,25 @@ def dropped_reach(
     dropped_windows: pd.DataFrame,
     half_width_s: float = KERNEL_HALF_WIDTH_S,
 ) -> dict[str, dict]:
-    """The dropped events whose kernel window covers rows, per epoch.
+    """The dropped events whose kernel window covers rows, per epoch, in all
+    and by reason.
 
-    A dropped event (:func:`artifact_dropped_events`) is in no event set, so a
-    model treats the rows near it as free of events. Its kernel window is
-    ``(start - half_width_s, max(end, start + half_width_s))``, open at both
-    ends (the kernel's reach: a row is in it when its center lies strictly
-    inside, ``design.kernel_pairs``), extended to the event's end.
+    A dropped event (:func:`artifact_dropped_events`, or an event left out
+    for the cap or an active analysis exclusion, :data:`LEFT_OUT_AS_DROPPED`)
+    is in no event set, so a model treats the rows near it as free of events. Its kernel window is
+    ``(start - half_width_s, max(end + one sample, start + half_width_s))``,
+    open at both ends (the kernel's reach: a row is in it when its center lies
+    strictly inside, ``design.kernel_pairs``), extended to the time the event
+    stops occupying (its end is its last sample, so its end plus one sample,
+    ``parameters.DECODE_SAMPLE_S``).
 
     Parameters
     ----------
     rows : pd.DataFrame
         The day's rows: the session columns, ``bin_start_s``, ``bin_end_s``.
     dropped_windows : pd.DataFrame
-        The session columns, ``start_time`` and ``end_time`` (s).
+        The session columns, ``start_time``, ``end_time`` (s) and ``reason``
+        (``DayRows.dropped_windows``).
     half_width_s : float
 
     Returns
@@ -863,24 +953,28 @@ def dropped_reach(
         ``"animal/session_date/epoch"`` of each epoch of the rows ->
         ``n_dropped`` (its dropped events), ``n_dropped_reaching_rows`` (those
         whose window covers at least one row), ``n_rows_in_reach`` (the rows
-        inside at least one window, each counted once) and
-        ``seconds_in_reach`` (their seconds).
+        inside at least one window, each counted once), ``seconds_in_reach``
+        (their seconds) and ``by_reason`` (each reason of the epoch's dropped
+        events -> the same four counts over its events only).
     """
+    require_columns(
+        dropped_windows, ["start_time", "end_time", "reason"], "the dropped windows"
+    )
     sessions, codes = epoch_codes(rows)
     center = row_centers(rows)
     seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
     epoch = event_epochs(dropped_windows, sessions)
+    reason = dropped_windows["reason"].astype(str).to_numpy()
     start = dropped_windows["start_time"].to_numpy(dtype=float)
     lo = start - half_width_s
     hi = np.maximum(
-        dropped_windows["end_time"].to_numpy(dtype=float), start + half_width_s
+        dropped_windows["end_time"].to_numpy(dtype=float) + DECODE_SAMPLE_S,
+        start + half_width_s,
     )
-    out = {}
-    for k, key in enumerate(sessions):
-        mine = np.flatnonzero(codes == k)
+
+    def reach(mine: NDArray, events: NDArray) -> dict:
         t = center[mine]
         order = np.argsort(t, kind="stable")
-        events = epoch == k
         first = np.searchsorted(t[order], lo[events], side="right")
         last = np.searchsorted(t[order], hi[events], side="left")
         cover = np.zeros(t.size + 1, dtype=np.int64)
@@ -888,11 +982,23 @@ def dropped_reach(
         np.add.at(cover, last, -1)
         inside = np.zeros(t.size, dtype=bool)
         inside[order] = np.cumsum(cover[:-1]) > 0
-        out["/".join(key)] = {
+        return {
             "n_dropped": int(events.sum()),
             "n_dropped_reaching_rows": int(np.sum(last > first)),
             "n_rows_in_reach": int(inside.sum()),
             "seconds_in_reach": float(seconds[mine[inside]].sum()),
+        }
+
+    out = {}
+    for k, key in enumerate(sessions):
+        mine = np.flatnonzero(codes == k)
+        events = epoch == k
+        out["/".join(key)] = {
+            **reach(mine, events),
+            "by_reason": {
+                r: reach(mine, events & (reason == r))
+                for r in sorted(set(reason[events]))
+            },
         }
     return out
 
@@ -1021,8 +1127,12 @@ def lfp_event_sets(
     non_local_events: pd.DataFrame,
     dropped_windows: pd.DataFrame,
     port_experiences: pd.DataFrame,
-) -> tuple[dict[str, pd.DataFrame], dict[str, int]]:
-    """``E_lfp`` and ``E_lfp_only`` of one epoch.
+    *,
+    exclusions: ActiveExclusions,
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame, dict[str, int]]:
+    """``E_lfp`` and ``E_lfp_only`` of one epoch, and the SWRs left out for
+    an active exclusion or the cap.
 
     No SWR is left out for having no at-risk time before it: that rule is the
     exposure of the non-local event rate, not a rule of the SWR set.
@@ -1038,15 +1148,29 @@ def lfp_event_sets(
         Every non-local event of the epoch (the event table's, in a cohort or
         not): ``start_time``, ``end_time``.
     dropped_windows : pd.DataFrame
-        The windows the analyzed-time rule dropped (``start_time``,
-        ``end_time``; :func:`artifact_dropped_events`).
+        The epoch's dropped windows (``start_time``, ``end_time``, ``reason``:
+        :func:`artifact_dropped_events` and the non-local events left out for
+        the cap or an active exclusion, ``family.epoch_nonlocal_rows``); an
+        SWR that overlaps one of the analyzed-time rule's and no non-local
+        event has an unknown class (a left-out non-local event is among
+        ``non_local_events``, so it gives no unknown).
     port_experiences : pd.DataFrame
         The epoch's port experiences.
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions
+        (``analysis_exclusions.active_epoch_exclusions``), or
+        ``NO_EXCLUSIONS`` on purpose: an SWR whose window (start to its last
+        sample) overlaps one is not in ``E_lfp``, counted.
+    visit_time_cap_s : float or None
+        The cap on the time since a visit's first poke-in (s; the run's);
+        None: no cap.
 
     Returns
     -------
     sets : dict of str to pd.DataFrame
-        ``E_lfp`` (the SWRs whose first sample is inside a visit) and
+        ``E_lfp`` (the SWRs whose first sample is inside a visit and no later
+        than the cap after its first poke-in, and whose window touches no
+        active exclusion, ``well_visits.window_in_analyzed_visit_time``) and
         ``E_lfp_only`` (those of ``E_lfp`` that overlap no non-local event and
         no dropped window), each with ``event_id`` (the epoch's
         ``SWR_event`` label: unique within the epoch, not within the day, so
@@ -1054,8 +1178,17 @@ def lfp_event_sets(
         ``event_id``, as the matched windows' draws are; nothing joins them on
         ``event_id`` alone), ``event_start_s``, ``event_end_s`` and
         ``well_visit_id``, in start order.
+    left_out : pd.DataFrame
+        The SWRs that start inside a visit and are not in ``E_lfp`` for an
+        active exclusion or the cap, as dropped windows (``start_time``,
+        ``end_time``, ``reason``: :data:`LEFT_OUT_AS_DROPPED`, by the non-local
+        events' rule; the lead's decision of 2026-12-08), in start order.
     counts : dict
-        ``n_swr``, ``n_swr_start_outside_visit``, ``n_lfp`` and
+        ``n_swr``, ``n_swr_start_outside_visit``,
+        ``n_swr_overlaps_analysis_exclusion`` (starts inside a visit, its
+        window overlaps an active exclusion),
+        ``n_swr_start_after_visit_time_cap`` (starts inside a visit, overlaps
+        no exclusion, starts after the cap), ``n_lfp`` and
         ``swr_without_non_local``'s ``n_swr_with_non_local``,
         ``n_swr_no_non_local`` and ``n_swr_no_non_local_unknown`` (of
         ``E_lfp``; an SWR that overlaps a dropped window and no non-local
@@ -1066,12 +1199,26 @@ def lfp_event_sets(
     )
     experiences = prepare_port_experiences(port_experiences)
     swrs = swr_intervals.sort_values("start_time", kind="stable").reset_index(drop=True)
-    visit = well_visit_index(
-        swrs["start_time"].to_numpy(dtype=float),
-        experiences["arrival_time"].to_numpy(dtype=float),
-        experiences["departure_time"].to_numpy(dtype=float),
+    starts = swrs["start_time"].to_numpy(dtype=float)
+    ends = swrs["end_time"].to_numpy(dtype=float)
+    arrival = experiences["arrival_time"].to_numpy(dtype=float)
+    departure = experiences["departure_time"].to_numpy(dtype=float)
+    # the visit and the cap by each SWR's first sample, the exclusions by its
+    # whole window (window_in_analyzed_visit_time); for the counts the same
+    # with each rule lifted in turn (the exclusions, then the cap)
+    in_any_visit = analyzed_visit_index(
+        starts, arrival, departure, None, exclusions=NO_EXCLUSIONS
     )
-    lfp = swrs.loc[visit >= 0].assign(**{sf.UNIT: visit[visit >= 0]})
+    not_excluded = window_in_analyzed_visit_time(
+        starts, ends, arrival, departure, None, exclusions=exclusions
+    )
+    keep = window_in_analyzed_visit_time(
+        starts, ends, arrival, departure, visit_time_cap_s, exclusions=exclusions
+    )
+    visit = analyzed_visit_index(
+        starts, arrival, departure, visit_time_cap_s, exclusions=NO_EXCLUSIONS
+    )
+    lfp = swrs.loc[keep].assign(**{sf.UNIT: visit[keep]})
     lfp = lfp.reset_index(drop=True)
     only, only_counts = swr_without_non_local(lfp, non_local_events, dropped_windows)
 
@@ -1086,11 +1233,39 @@ def lfp_event_sets(
 
     counts = {
         "n_swr": int(len(swrs)),
-        "n_swr_start_outside_visit": int((visit < 0).sum()),
+        "n_swr_start_outside_visit": int((in_any_visit < 0).sum()),
+        "n_swr_overlaps_analysis_exclusion": int(
+            ((in_any_visit >= 0) & ~not_excluded).sum()
+        ),
+        "n_swr_start_after_visit_time_cap": int((not_excluded & ~keep).sum()),
         "n_lfp": int(len(lfp)),
         **only_counts,
     }
-    return {"E_lfp": named(lfp), "E_lfp_only": named(only)}, counts
+    excluded = (in_any_visit >= 0) & ~not_excluded
+    # left out only because the animal was away from the well: no other active
+    # reason's interval (the non-local events' rule, analysis_exclusions.history_only)
+    others = ActiveExclusions(
+        exclusions.intervals,
+        tuple(r for r in exclusions.active if r not in KEPT_IN_HISTORY_REASONS),
+    )
+    away = excluded & ~others.window_mask(starts, ends)
+    capped = not_excluded & ~keep
+    left_out = pd.DataFrame(
+        {
+            "start_time": starts,
+            "end_time": ends,
+            "reason": np.select(
+                [away, excluded],
+                [AWAY_FROM_WELL, IN_ANALYSIS_EXCLUSION],
+                AFTER_VISIT_TIME_CAP,
+            ),
+        }
+    ).loc[excluded | capped]
+    return (
+        {"E_lfp": named(lfp), "E_lfp_only": named(only)},
+        left_out.astype({"reason": object}).reset_index(drop=True),
+        counts,
+    )
 
 
 def swr_at_lfp_start(
@@ -1165,6 +1340,8 @@ def swr_at_lfp_start(
     missing = out["lfp_start_s"].isna().to_numpy()
     lfp_start = out["lfp_start_s"].to_numpy(dtype=float)
     experiences = prepare_port_experiences(port_experiences)
+    # the visit the ripple's start lies in, no cap: a label of the event,
+    # counted only (every event of E_swr is kept, selected by its start)
     visit = well_visit_index(
         lfp_start,
         experiences["arrival_time"].to_numpy(dtype=float),
@@ -1211,6 +1388,10 @@ class EpochInputs:
         As :func:`lfp_event_sets` takes them.
     matched_swrs : pd.DataFrame
         As :func:`swr_at_lfp_start` takes them.
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions, as :func:`lfp_event_sets`
+        takes them (``analysis_exclusions.active_epoch_exclusions``, or
+        ``NO_EXCLUSIONS`` on purpose).
     """
 
     session: tuple[str, str, str]
@@ -1225,6 +1406,7 @@ class EpochInputs:
     non_local_events: pd.DataFrame
     dropped_windows: pd.DataFrame
     matched_swrs: pd.DataFrame
+    exclusions: ActiveExclusions
 
 
 @dataclass(frozen=True)
@@ -1254,10 +1436,15 @@ class DayRows:
         Session key -> the events of each set and :func:`lfp_event_sets`'
         counts.
     dropped_windows : pd.DataFrame or None
-        The windows the analyzed-time rule dropped (:func:`artifact_dropped_events`)
-        of every epoch: the session columns, ``start_time`` and ``end_time``.
-        Those events are in no event set. None when not recorded (a day made
-        by hand, or stored before the field).
+        The windows of the events in no event set that the day treats as
+        dropped, of every epoch: those the analyzed-time rule dropped
+        (:func:`artifact_dropped_events`), the non-local events left out for
+        the cap or an active analysis exclusion, and the SWRs
+        :func:`lfp_event_sets` leaves out for either
+        (:data:`LEFT_OUT_AS_DROPPED`): the session columns, ``start_time``,
+        ``end_time`` and ``reason``. None when not recorded (a day made by
+        hand, or stored before the field; a day stored before the reasons has
+        no ``reason``).
     recency_center : float
         The center ``c`` of the non-local events' ``rec`` (:func:`recency_center`
         over the day's content rows of every epoch and both kinds), stored
@@ -1319,6 +1506,7 @@ def day_rows(
     *,
     half_width_s: float = KERNEL_HALF_WIDTH_S,
     immobility_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
 ) -> DayRows:
     """A recording day's rows, spike counts and event sets.
 
@@ -1330,6 +1518,10 @@ def day_rows(
         The day's analyzed epochs, in time order.
     half_width_s, immobility_threshold : float
         As :func:`epoch_rows` takes them.
+    visit_time_cap_s : float or None
+        The cap on the time since a visit's first poke-in (s; the run's
+        ``VisitRateSettings.visit_time_cap_s``), as :func:`epoch_rows` and
+        :func:`lfp_event_sets` take it.
 
     Returns
     -------
@@ -1350,7 +1542,7 @@ def day_rows(
     sessions = [tuple(e.session) for e in epochs]
     if len(set(sessions)) != len(sessions):
         raise ValueError("an epoch is given twice")
-    all_rows, left_out, event_counts = [], {}, {}
+    all_rows, left_out, event_counts, dropped = [], {}, {}, []
     sets: dict[str, list[pd.DataFrame]] = {name: [] for name in EVENT_SETS}
     # rec's center: once over the day's events of both kinds (covariates only)
     center = recency_center(pd.concat([e.content_rows for e in epochs]))
@@ -1366,6 +1558,7 @@ def day_rows(
             epoch.visit_bins,
             half_width_s=half_width_s,
             immobility_threshold=immobility_threshold,
+            visit_time_cap_s=visit_time_cap_s,
         )
         all_rows.append(rows)
 
@@ -1383,11 +1576,13 @@ def day_rows(
             epoch.time,
             rows["bin"].to_numpy(),
         )
-        lfp_sets, counts = lfp_event_sets(
+        lfp_sets, lfp_left_out, counts = lfp_event_sets(
             epoch.swr_intervals,
             epoch.non_local_events,
             epoch.dropped_windows,
             epoch.port_experiences,
+            exclusions=epoch.exclusions,
+            visit_time_cap_s=visit_time_cap_s,
         )
         session = dict(zip(SESSION_COLUMNS, key, strict=True))
         lfp_sets = {
@@ -1396,6 +1591,18 @@ def day_rows(
         }
         for name, frame in {**nonlocal_sets, **lfp_sets}.items():
             sets[name].append(frame)
+        # the epoch's dropped windows, then the SWRs E_lfp left out for an
+        # active exclusion or the cap
+        require_columns(
+            epoch.dropped_windows,
+            ["start_time", "end_time", "reason"],
+            f"the dropped windows of {'/'.join(key)}",
+        )
+        dropped.extend(
+            {**session, **w}
+            for frame in (epoch.dropped_windows, lfp_left_out)
+            for w in frame[["start_time", "end_time", "reason"]].to_dict("records")
+        )
         event_counts[key] = {
             **{f"n_{name}": int(len(frame)) for name, frame in nonlocal_sets.items()},
             **counts,
@@ -1451,14 +1658,7 @@ def day_rows(
         left_out=left_out,
         event_counts=event_counts,
         dropped_windows=pd.DataFrame(
-            [
-                {**dict(zip(SESSION_COLUMNS, e.session, strict=True)), **w}
-                for e in epochs
-                for w in e.dropped_windows[["start_time", "end_time"]].to_dict(
-                    "records"
-                )
-            ],
-            columns=[*SESSION_COLUMNS, "start_time", "end_time"],
+            dropped, columns=[*SESSION_COLUMNS, "start_time", "end_time", "reason"]
         ),
         recency_center=center,
     )

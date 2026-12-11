@@ -67,6 +67,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
 )
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
+from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
@@ -162,10 +163,11 @@ _ONE_VISIT = "fewer than two visits"
 # --- The rows ------------------------------------------------------------------------
 
 
-def _dropped_levels(design, record: FitRecord) -> list:
+def _dropped_levels(design, record: FitRecord, cause: str | None = None) -> list:
     """The level terms of the fit's design (its copies included) that the fit
-    removed: their rows are not in the fit (``regression.sessions``)."""
-    left = set(record.left_out)
+    removed: their rows are not in the fit (``regression.sessions``); with
+    ``cause`` (a ``support.Removed`` code), those removed for it."""
+    left = {c for c, why in record.left_out.items() if cause in (None, why)}
     return [
         t
         for t in design.terms
@@ -183,10 +185,12 @@ def _unit_frame(
     fit: content_fit.ContentSeriesFit,
     cohort: Mapping[SessionKey, pd.DataFrame],
     record: FitRecord,
+    *,
+    zero_share_rows: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, int], np.ndarray]:
     """One kept unit's rows as the fit used them, with ``p`` and ``r``, the
     sessions skipped for having no row in the fit, and the fit's design on
-    the rows.
+    the fit's rows. ``zero_share_rows``: :func:`fitted_rows`.
 
     Returns
     -------
@@ -213,6 +217,7 @@ def _unit_frame(
     if tuple(full.coef_names) != tuple(record.coef_names):
         raise ValueError("the design's coefficients are not the record's")
     dropped = _dropped_levels(full, record)
+    without_maximum = _dropped_levels(full, record, Removed.NO_FINITE_MAXIMUM)
     parts, designs = [], []
     skipped = {"n_sessions_without_fitted_rows": 0, "n_events_without_fitted_rows": 0}
     for key, entry in zip(keys, record.sessions, strict=True):
@@ -238,10 +243,16 @@ def _unit_frame(
         well = np.full(event.max() + 1, -1)
         current = source[cc.CUR].to_numpy() == 1
         well[event[current]] = source[cc.ARM].to_numpy()[current]
-        frame = source.assign(**{WELL: well[event]})[kept].reset_index(drop=True)
-        group = pd.factorize(frame[cc.UNIT].to_numpy())[0]
-        p, _ = softmax_by_group(eta[kept], group)
-        parts.append(frame.assign(**{PREDICTED: p, RESIDUAL: frame[cc.RESPONSE] - p}))
+        p = np.zeros(len(source))
+        p[kept], _ = softmax_by_group(eta[kept], pd.factorize(event[kept])[0])
+        frame = source.assign(**{WELL: well[event], PREDICTED: p, RESIDUAL: y - p})
+        shown = kept
+        if zero_share_rows:
+            at_zero = np.zeros(len(source), dtype=bool)
+            for term in without_maximum:
+                at_zero |= levels[term.level]
+            shown = kept | (at_zero & ~built.missing & (y == 0) & (left[event] > 0))
+        parts.append(frame[shown].reset_index(drop=True))
         designs.append(built.X[kept])
     if not parts:
         columns = [*raw[keys[0]].columns, *_ADDED]
@@ -286,7 +297,10 @@ def _visit_influence(
 
 
 def fitted_rows(
-    fit: content_fit.ContentSeriesFit, cohort: Mapping[SessionKey, pd.DataFrame]
+    fit: content_fit.ContentSeriesFit,
+    cohort: Mapping[SessionKey, pd.DataFrame],
+    *,
+    zero_share_rows: bool = False,
 ) -> dict[tuple, pd.DataFrame]:
     """Each kept unit's rows with their predicted shares (module docstring).
 
@@ -296,6 +310,13 @@ def fitted_rows(
     cohort : mapping of (animal, session_date, epoch) to pd.DataFrame
         The rows of the fit's kind it was made from (``kind_rows``, with the
         response drawn for a simulated run).
+    zero_share_rows : bool
+        True: also the rows of the fit's events that left with a level that
+        has no finite maximum, such as an arm with no share in any event of
+        its epoch, where they hold no share, with the predicted share 0 that
+        the level's likelihood approaches. Every other row's predicted share
+        is the same. The fitted shares read them, so that each event has the
+        arms the observed shares have; the checks read the fit's rows alone.
 
     Returns
     -------
@@ -314,7 +335,9 @@ def fitted_rows(
         not as many as the fit used.
     """
     return {
-        record.unit_key: _unit_frame(fit, cohort, record)[0]
+        record.unit_key: _unit_frame(
+            fit, cohort, record, zero_share_rows=zero_share_rows
+        )[0]
         for record in fit.records
         if record.kept
     }
@@ -1036,7 +1059,8 @@ def successive_overlap(
     (the events of a visit in the order of their start; the pair at lag 1 of
     :func:`event_dependence`): the overlap ``sum_k y_ik y_jk`` of the two
     events' shares over the nine arms, in cells of the time from the earlier
-    event's end to this event's start (``series_form.even_cells`` over
+    event's end (its last sample) to this event's start
+    (``series_form.even_cells`` over
     ``cells``). The reference is the same overlap's mean over every ordered
     pair of events of different visits of the same session at the same well
     (``event_dependence``'s, by its :func:`_cross_visit`), per animal and

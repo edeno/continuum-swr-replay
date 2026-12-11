@@ -1509,3 +1509,69 @@ def test_minority_a_response_on_the_no_swr_events_gives_q_control_a_gain():
     table, responding = _minority_gains("noswr_only", 31, [_CONTROL])
     assert responding.sum() >= 2
     assert (table.loc[responding, _CONTROL] > 0).mean() > 0.5
+
+
+# --- The time since arrival of the held-out rows (rule 5) --------------------------
+
+
+def test_the_held_out_rows_are_clamped_to_the_folds_training_range():
+    """``clamp_arrival`` is the shared clamp (``series_comparison.
+    clamp_arrival_to_training``) with the day as the unit of the fit: a
+    held-out row later than every training row of the day in the fold is
+    read at the training rows' largest time since arrival; the others are
+    unchanged, and each epoch counts its rows clamped and the largest
+    clamp."""
+    prepared = mpfc_design.prepare_day(md.day_rows(0, n_visits=6, n_cells=2))
+    t = prepared.rows[sf.ARRIVAL].to_numpy()
+    # fold 1: the rows later than 0.8 s after arrival, and in the second
+    # epoch's last visit every row (so that epoch has held-out rows inside
+    # the training range too); the day's training rows end at 0.8 s
+    second = prepared.session_index == 1
+    last_visit = second & (prepared.rows[sf.UNIT].to_numpy() == 5)
+    folds = np.where((t > 0.8) | last_visit, 1, 0)
+    held, clamps = mc.clamp_arrival(prepared, folds, 1)
+    top = t[folds == 0].max()
+    assert top <= 0.8
+    assert len(held) == int((folds == 1).sum())
+    np.testing.assert_allclose(held[sf.ARRIVAL], np.minimum(t[folds == 1], top))
+    for e, key in enumerate(prepared.sessions):
+        mine = t[(folds == 1) & (prepared.session_index == e)]
+        late = mine > top
+        assert late.any() and (~late).any() if e == 1 else late.all()
+        assert clamps[key] == {
+            "n_arrival_clamped": int(late.sum()),
+            "max_arrival_clamp_s": pytest.approx(float((mine - top).max())),
+        }
+    # the other columns are the rows' own
+    pd.testing.assert_frame_equal(
+        held.drop(columns=sf.ARRIVAL).reset_index(drop=True),
+        prepared.rows.loc[folds == 1].drop(columns=sf.ARRIVAL).reset_index(drop=True),
+    )
+
+
+def test_the_score_rows_record_the_clamp():
+    day = md.with_counts(
+        md.day_rows(5, n_visits=12, visit_s=0.4, events_per_visit=2),
+        lambda b: np.log(20.0 * md.STEP),
+        2,
+        seed=1,
+    )
+    scores = mc.heldout_scores(day, ["B0", "B1"], folds=[0])
+    assert {"n_arrival_clamped", "max_arrival_clamp_s"} <= set(scores.columns)
+    assert (scores["n_arrival_clamped"] >= 0).all()
+    assert scores["max_arrival_clamp_s"].notna().all()
+
+
+def test_the_arrival_basis_is_the_runs_range():
+    """The arrival curve's basis spans 0 to the settings' arrival range
+    (``series_form.clock_basis``): 51 functions to 60 s by default, 43 to
+    20 s (the basis before the cap)."""
+    for hi, n in ((60.0, 51), (20.0, 43)):
+        settings = dataclasses.replace(
+            mpfc_models.default_settings(), arrival_range_s=hi
+        )
+        for key in (mpfc_models.ARRIVAL_KEY, mpfc_models.REWARD_EFFECT_KEY):
+            (term,) = mpfc_models.TERMS[key].build(settings)
+            assert term.lo == pytest.approx(np.log(settings.axis_constant_s))
+            assert term.hi == pytest.approx(np.log(hi + settings.axis_constant_s))
+            assert term.n_basis == n

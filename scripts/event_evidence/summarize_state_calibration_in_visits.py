@@ -4,8 +4,9 @@
 tetrodes over all of each epoch's immobile time, before the analyses were
 restricted to the time inside a well visit. This runner reads its stored
 per-epoch windows, keeps the immobile calibration windows that start inside a
-well visit (``state_evidence.calibration_windows_in_well_visits``, each epoch's
-visits from ``behavior.covariates.visit_intervals.well_visit_times``), and summarizes
+well visit and touch no active analysis exclusion
+(``state_evidence.calibration_windows_in_well_visits``, each epoch's
+visits from ``behavior.covariates.visit_intervals.analyzed_visits``), and summarizes
 them with the module's own statistics (``state_evidence.calibration_statistics``
 over ``IN_VISIT_CALIBRATION_METRICS``: the animal-level estimate and its nested
 bootstrap interval per probability bin). Nothing is decoded or scored again.
@@ -15,7 +16,7 @@ Reads every epoch the run's ``manifest.json`` marks ``ok``. Writes to
 
 - ``calibration_bins.csv`` and ``calibration_trends.csv``: the statistics;
 - ``manifest.json``: the run read (its folder and the sha256 of its manifest),
-  the subset (``cohort_selection.ANALYZED_SUBSET``), the session-cache entries
+  the record of the rules (``analysis_rules.analysis_rules``), the session-cache entries
   the visits were read from (``session_cache.session_cache_record``) and each
   epoch's immobile calibration windows kept and left out, and the kept ones
   with no scored spike for each metric (per spike, those have no value).
@@ -37,11 +38,9 @@ import pandas as pd
 
 from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
-)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     IN_VISIT_CALIBRATION_METRICS,
     calibration_statistics,
@@ -73,6 +72,7 @@ COLUMNS = [
     "kind",
     "regime",
     "start_time",
+    "end_time",
     *(f"p_{state}" for state in IN_VISIT_CALIBRATION_METRICS),
     *METRICS,
 ]
@@ -86,7 +86,13 @@ def epoch_windows(run_dir: Path, epoch_id: str) -> tuple[pd.DataFrame, dict[str,
     windows = pd.read_parquet(
         run_dir / "per_epoch" / f"{epoch_id}_windows.parquet", columns=COLUMNS
     )
-    kept = calibration_windows_in_well_visits(windows, *well_visit_times(epoch_id))
+    arrivals, departures, exclusions = analyzed_visits(epoch_id)
+    kept = calibration_windows_in_well_visits(
+        windows,
+        arrivals,
+        departures,
+        exclusions=exclusions,
+    )
     n_immobile = int(
         ((windows["kind"] == "calib") & (windows["regime"] == "immobile")).sum()
     )
@@ -133,7 +139,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "path": str(run_dir),
                 "manifest_sha256": sha256_file(run_dir / "manifest.json"),
             },
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(visits_of=epochs),
             "session_cache": session_cache_record(epochs),
             "n_epochs": len(epochs),
             "windows": "immobile calibration windows whose first sample is inside "

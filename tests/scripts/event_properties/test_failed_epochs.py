@@ -14,6 +14,9 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_properties import content_along_arms
 from continuum_swr_replay.paths import (
     CONTENT_ALONG_ARMS_DIR,
@@ -44,6 +47,7 @@ EVENTS = pd.DataFrame(
         "event_start_s": [0.2, 0.4],
         "event_end_s": [0.25, 0.45],
         "visit_context": "in_visit",
+        "time_since_visit_start_s": 1.0,
     }
 )
 
@@ -107,6 +111,10 @@ def runner(request, processed_data_root, monkeypatch):
     monkeypatch.setattr(module, "ProcessPoolExecutor", _pool)
     if module is theta:
         monkeypatch.setattr(module, "session_cache_record", lambda ids: list(ids))
+        # the stub entries hold no rules: the record of the code's
+        monkeypatch.setattr(
+            module, "analysis_rules", lambda visits_of: analysis_rules()
+        )
     analyze(monkeypatch, [GOOD, BAD])
     output = processed_data_dir() / folder
     output.mkdir(parents=True)

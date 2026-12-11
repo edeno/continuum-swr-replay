@@ -14,11 +14,14 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, session_cache
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     STATE_PROBABILITY_COLUMNS,
 )
 from continuum_swr_replay.analysis.event_definition import analyzed_time
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_evidence import heldout_runs
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     overlap_class_statistics,
@@ -36,6 +39,8 @@ from continuum_swr_replay.visualization.events_figure_inputs import SUPP_FIGURE0
 from tests.support._event_property_tables import stored_window_rows
 from tests.support._figure02_tables import figure02_events
 from tests.support._figure03_tables import figure03_state_events
+from tests.support._rules import with_current_rules
+from tests.support._session_cache_fixtures import entry_bytes
 from tests.support._tetrode_holdout_tables import run_table
 
 SUPP_FIGURE02_LETTERS = dict(
@@ -97,7 +102,9 @@ def test_the_agreement_panel_reads_the_features_run_as_figure_2e_does(monkeypatc
     monkeypatch.setattr(
         inputs_module, "ok_epochs", lambda manifest: list(manifest["epochs"])
     )
-    monkeypatch.setattr(inputs_module, "well_visit_times", lambda epoch: ("in", "out"))
+    monkeypatch.setattr(
+        inputs_module, "well_visit_times", lambda epoch, **_: ("in", "out")
+    )
     monkeypatch.setattr(inputs_module, "read_directional", lambda run: "directional")
     monkeypatch.setattr(
         inputs_module,
@@ -564,7 +571,10 @@ def _write_event_table(events: pd.DataFrame) -> None:
     """``events`` as the canonical event table of the data root."""
     path = paths.default_inputs().event_table
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_table(analyzed_time.stamp_swr_source(events), path)
+    write_table(
+        with_current_rules(analyzed_time.stamp_swr_source(events)),
+        path,
+    )
 
 
 def _stored_inputs(monkeypatch, frames: dict) -> None:
@@ -656,7 +666,6 @@ def _one_event_outside(root: Path, monkeypatch):
     every reader before the held-out tetrode run's stubbed, a held-out tetrode
     run held out in folds of whole trials, and a per-bin facts run made from
     the current session cache, all under the data root ``root``."""
-    from continuum_swr_replay import session_cache
     from continuum_swr_replay.paths import (
         EVENT_BIN_FACTS_DIR,
         EVENT_TETRODE_HOLDOUT_DIR,
@@ -670,7 +679,7 @@ def _one_event_outside(root: Path, monkeypatch):
     _stored_inputs(monkeypatch, {**FRAME_COUNTS, "non_swr": 6, "total": 9})
     entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
-    entry.write_bytes(b"the visits")
+    entry.write_bytes(entry_bytes(b"the visits"))
     (root / EVENT_TETRODE_HOLDOUT_DIR).mkdir(parents=True)
     (root / EVENT_TETRODE_HOLDOUT_DIR / "manifest.json").write_text(
         json.dumps({"settings": {"n_folds": 5, "fold_design": "trials"}})
@@ -709,7 +718,7 @@ def _one_event_outside(root: Path, monkeypatch):
             None,
             [],
         ),
-        "well_visit_times": lambda identifier: None,
+        "well_visit_times": lambda identifier, **_: None,
         "check_visit_context_starts": lambda table, visits: None,
     }.items():
         monkeypatch.setattr(inputs_module, name, value)
@@ -962,7 +971,9 @@ def test_every_events_label_is_checked_against_the_visits(
         inputs_module, "event_table_epochs", lambda table, source: ["ad1_e1_HPC"]
     )
     visits = (np.array([-1.0]), np.array([10.0]))
-    monkeypatch.setattr(inputs_module, "well_visit_times", lambda identifier: visits)
+    monkeypatch.setattr(
+        inputs_module, "well_visit_times", lambda identifier, **_: visits
+    )
     monkeypatch.setattr(
         cohort_selection, "event_epoch_ids", lambda t: pd.Series("ad1_e1_HPC", t.index)
     )
@@ -974,9 +985,9 @@ def test_every_events_label_is_checked_against_the_visits(
     ("manifest", "message"),
     [
         ({"event_table": {"sha256": "0" * 64}}, "another event table"),
-        ({"settings": {}}, "not made over the events that start inside"),
+        ({"rules": None}, "made before the rules were recorded"),
     ],
-    ids=["another event table", "no subset"],
+    ids=["another event table", "no rules"],
 )
 def test_a_participation_run_the_summary_marks_pending_is_refused(
     processed_data_root, monkeypatch, manifest, message
@@ -1072,17 +1083,17 @@ def _speed_inputs(monkeypatch, tmp_path):
     analyzed = sorted(ids)[:-1]
     speeds = events.drop(columns="map_line_fit_speed_cm_s")
     # the speed run was made from the current event table, over the subset
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-    )
     from continuum_swr_replay.runs.io import sha256_file
 
-    (tmp_path / "events.parquet").write_bytes(b"the event table")
+    write_table(
+        with_current_rules(pd.DataFrame({"a": [1]})),
+        tmp_path / "events.parquet",
+    )
     (folder / "manifest.json").write_text(
         json.dumps(
             {
                 "event_table": {"sha256": sha256_file(tmp_path / "events.parquet")},
-                "subset": ANALYZED_SUBSET,
+                "rules": analysis_rules(),
             }
         )
     )
@@ -1095,7 +1106,7 @@ def _speed_inputs(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(inputs_module, "read_swr_table", lambda path: speeds)
     # every event starts in a visit
-    monkeypatch.setattr(inputs_module, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(inputs_module, "select_analyzed_events", lambda table: table)
     _analyze(monkeypatch, analyzed)
     return events, analyzed
 
@@ -1144,7 +1155,10 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     (``cohort_selection.output_staleness``): made from another event table, it
     is refused without --draft; a draft reads it and records why it is stale."""
     events, analyzed = _speed_inputs(monkeypatch, tmp_path)
-    (tmp_path / "events.parquet").write_bytes(b"another event table")
+    write_table(
+        with_current_rules(pd.DataFrame({"a": [2]})),
+        tmp_path / "events.parquet",
+    )
     # every epoch analyzed: the folder holds the cohort, only the run is stale
     _analyze(
         monkeypatch,
@@ -1181,13 +1195,16 @@ def test_without_draft_other_epochs_content_files_are_refused(monkeypatch, tmp_p
     # the content-mass run was made from the current event table
     from continuum_swr_replay.runs.io import sha256_file
 
-    (tmp_path / "e.parquet").write_bytes(b"the event table")
+    write_table(
+        with_current_rules(pd.DataFrame({"a": [1]})),
+        tmp_path / "e.parquet",
+    )
     (folder / "manifest.json").write_text(
         json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
     )
     from continuum_swr_replay.data_loaders import epoch_register
 
-    monkeypatch.setattr(inputs_module, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(inputs_module, "select_analyzed_events", lambda table: table)
     for module in (epoch_register, draft_inputs):
         monkeypatch.setattr(
             module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
@@ -1271,7 +1288,7 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
     assert set(seen[0]["visit_context"]) == {"in_visit"}
 
 
-@pytest.mark.parametrize("problem", ["subset", "session_cache"])
+@pytest.mark.parametrize("problem", ["rules", "session_cache"])
 def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     monkeypatch, tmp_path, processed_data_root, problem
 ):
@@ -1280,16 +1297,12 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     visits than the current one, is refused."""
     import dataclasses
 
-    from continuum_swr_replay import session_cache
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-    )
     from tests.support._analyzed_epochs import analyze
 
     analyze(monkeypatch, ["e"])
     entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
-    entry.write_bytes(b"the visits")
+    entry.write_bytes(entry_bytes(b"the visits"))
     current = session_cache.session_cache_record(["e"])
     folder = tmp_path / "event_gamma"
     folder.mkdir()
@@ -1302,9 +1315,13 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     def record(**manifest):
         (folder / "manifest.json").write_text(json.dumps(manifest))
 
-    manifest = {"subset": ANALYZED_SUBSET, "session_cache": current}
+    manifest = {"rules": analysis_rules(), "session_cache": current}
     record(**{k: v for k, v in manifest.items() if k != problem})
-    note = "was not made over" if problem == "subset" else "records no session-cache"
+    note = (
+        "made before the rules were recorded"
+        if problem == "rules"
+        else "records no session-cache"
+    )
     with pytest.raises(ValueError, match=f"event_gamma.* {note}"):
         inputs_module.read_gamma_levels(inputs)
     # a draft accepts it and says why it is stale
@@ -1318,7 +1335,7 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     levels = inputs_module.read_gamma_levels(inputs, reading)
     assert levels["epoch_id"].tolist() == ["e"] and reading.stale_reasons == []
     # a cache refreshed since the reference was made is refused too
-    entry.write_bytes(b"other visits")
+    entry.write_bytes(entry_bytes(b"other visits"))
     with pytest.raises(ValueError, match="other well visits than the current"):
         inputs_module.read_gamma_levels(inputs)
 

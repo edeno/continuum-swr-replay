@@ -48,7 +48,7 @@ def gappy(monkeypatch, tmp_path_factory):
         event_arms=event_arms,
         experiences_of=lambda key: experiences[key],
         visits_of=lambda key: by_session[key],
-        not_at_risk_of=lambda key, kind: none,
+        not_at_risk_of=lambda key, kind, cap, exclusions=None: none,
         inputs={},
     )
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
@@ -86,7 +86,7 @@ def test_the_register_sets_the_planned_sessions_and_the_gaps_are_reported(
         ("j16", "no_swr", []),
     ):
         path = sp.cohort_path(run_dir, animal, kind)
-        stored = pd.read_pickle(path)
+        stored = content_family.read_content_cohort(path)
         names = ["/".join(k) for k in expected]
         assert stored["sessions_without_events"] == names
         sidecar = json.loads(fit_provenance_path(path).read_text())

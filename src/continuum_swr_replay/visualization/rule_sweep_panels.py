@@ -28,13 +28,13 @@ SWEEP_SCALES = {
 }
 """What each setting's value is multiplied by on the sweep panel's x axis: the
 minimum run length in samples is drawn as the shortest event it keeps, in ms
-(n samples of 2 ms; the rule's 7 samples, its 15 ms, is a shortest event of
-14 ms)."""
+(n samples of 2 ms; the rule's 8 samples, its 15 ms, is a shortest event of
+16 ms)."""
 
 
 SWEEP_TICKS = {
     "probability_threshold": (0.5, 0.8, 0.95),
-    "minimum_samples": (14, 50, 100),
+    "minimum_samples": (16, 50, 100),
     "swr_threshold_z": (0, 2, 4, 6),
 }
 """The sweep panel's x ticks, in its drawn units: the value used and the ends."""

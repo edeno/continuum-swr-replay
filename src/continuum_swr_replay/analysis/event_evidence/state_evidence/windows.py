@@ -13,6 +13,10 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay.analysis.event_definition.immobility import (
+    is_running,
+    is_still,
+)
 from continuum_swr_replay.intervals import contiguous_true_runs, interval_mask
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
@@ -23,7 +27,6 @@ STATES = ("Local", "No-Spike", "Non-Local Continuous", "Non-Local Fragmented")
 """The decoder's states, in its own order."""
 
 REGIMES = ("immobile", "running")
-RUNNING_ABOVE_CM_S = 10.0
 
 Seed = int | Sequence[int | str]
 """A random stream's name: a base seed, optionally followed by keys."""
@@ -57,7 +60,8 @@ def with_keys(seed: Seed, *keys: int | str) -> tuple[int | str, ...]:
 
 
 def regimes(head_speed: NDArray) -> NDArray:
-    """Each bin's speed regime: ``"immobile"`` < 4 cm/s, ``"running"`` > 10.
+    """Each bin's speed regime: ``"immobile"`` at or below 4 cm/s, ``"running"``
+    above it (``immobility.is_still`` and ``is_running``, the project's one rule).
 
     Parameters
     ----------
@@ -67,12 +71,12 @@ def regimes(head_speed: NDArray) -> NDArray:
     Returns
     -------
     regime : ndarray of str, shape (n_time,)
-        ``""`` between the two, and where the speed is not finite.
+        ``""`` where the speed is not finite.
     """
     speed = np.asarray(head_speed, dtype=float)
     out = np.full(speed.shape, "", dtype="<U8")
-    out[speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC] = "immobile"
-    out[speed > RUNNING_ABOVE_CM_S] = "running"
+    out[is_still(speed, DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)] = "immobile"
+    out[is_running(speed, DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)] = "running"
     return out
 
 

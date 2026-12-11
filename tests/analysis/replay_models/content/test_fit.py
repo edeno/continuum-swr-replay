@@ -83,7 +83,12 @@ def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
 
 def test_the_deviation_of_an_event_with_one_missing_leaf_value_by_hand():
     table, pe, visits = _missing_session()
-    rows = content_cohort.content_rows(table, pe, visits).rows
+    rows = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    ).rows
     deviation = content_design.within_event_deviation(rows, content_cohort.VALUE_ARM)
     first = (rows[content_cohort.UNIT] == 1).to_numpy()
     raw = table.loc[
@@ -107,7 +112,12 @@ def test_the_unit_step_fills_a_missing_value_with_the_neutral_one_and_counts_it(
     model, column, filled
 ):
     table, pe, visits = _missing_session()
-    sessions = content_cohort.content_rows(table, pe, visits).kind_rows("No SWR")
+    sessions = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    ).kind_rows("No SWR")
     prepared, record = content_design.unit_rows(
         sessions, model, rate_models.VisitRateSettings()
     )
@@ -137,7 +147,12 @@ def _unit(seed=4, n_visits=60, swr_share=0.0, keys=(KEY,)):
     table, pe, visits = synthetic_sessions(
         keys, n_visits=n_visits, swr_share=swr_share, seed=seed
     )
-    cohort = content_cohort.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    )
     return cohort.kind_rows("No SWR")
 
 
@@ -598,7 +613,12 @@ def _two_animals(model: str, fit_by: str) -> dict:
         for day in ("20200101", "20200102")
     )
     table, pe, visits = synthetic_sessions(keys, n_visits=60, seed=21)
-    cohort = content_cohort.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    )
     settings = rate_models.VisitRateSettings(fit_by=fit_by)
     fits = {}
     for kind in ("SWR", "No SWR"):
@@ -1224,7 +1244,12 @@ def _prev_unit(seed: int = 4, n_visits: int = 60):
     table, pe, visits = synthetic_sessions(
         (KEY,), n_visits=n_visits, swr_share=0.0, seed=seed, no_overlap=True
     )
-    cohort = content_cohort.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    )
     rows = cohort.kind_rows("No SWR")[KEY]
     rng = np.random.default_rng(seed)
     n = len(rows) // 9
@@ -1271,7 +1296,12 @@ def test_joint_prev_recovers_a_planted_plain_slope_on_the_previous_share():
     table, pe, visits = synthetic_sessions(
         (KEY,), n_visits=150, swr_share=0.0, seed=31, no_overlap=True
     )
-    rows = content_cohort.content_rows(table, pe, visits).kind_rows("No SWR")[KEY]
+    rows = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    ).kind_rows("No SWR")[KEY]
     rng = np.random.default_rng(5)
     eta0 = (
         ARM_EFFECTS[rows[content_cohort.ARM].to_numpy()]

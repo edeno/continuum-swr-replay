@@ -278,32 +278,16 @@ def _get_tetrode_sort_group_ids(
     return tetrode_ids
 
 
-def get_hpc_marks(
-    nwb_file_name: str,
-) -> tuple[list[NDArray[np.float64]], list[NDArray[np.float64]]]:
-    """Get hippocampus clusterless marks (spike times and waveform features).
-
-    Only includes sort groups with <= 4 electrodes (tetrodes). Sort groups
-    with more electrodes (e.g., 32-channel probes) are excluded because their
-    high-dimensional waveform features are incompatible with the clusterless
-    decoding kernel bandwidth (``waveform_std``) calibrated for tetrode marks.
-
-    Parameters
-    ----------
-    nwb_file_name : str
-        NWB file name
-
-    Returns
-    -------
-    tuple
-        - spike_times: list of arrays with spike times per tetrode
-        - spike_waveform_features: list of arrays with waveform features
+def _hpc_tetrode_restriction(nwb_file_name: str) -> list[dict]:
+    """The ``UnitMarks`` rows of the session's HPC tetrodes, one restriction per
+    sort group in id order: the clusterless marks' parameters
+    (``clusterless_fixed``, else ``default_clusterless``) and the sort groups of
+    at most four electrodes.
 
     Raises
     ------
     AreaNotRecordedError
         The session has no tetrode clusterless marks.
-
     """
     from spyglass.decoding.v0.clusterless import UnitMarks
 
@@ -343,6 +327,77 @@ def get_hpc_marks(
     tetrode_restriction = [
         {**restriction, "sort_group_id": sg_id} for sg_id in sorted(tetrode_sg_ids)
     ]
+
+    return tetrode_restriction
+
+
+def get_hpc_tetrode_references(nwb_file_name: str) -> pd.DataFrame:
+    """The session's HPC tetrodes and the electrode each is referenced to.
+
+    The tetrodes of :func:`get_hpc_marks`, in the order it returns their marks
+    (the same ``UnitMarks`` rows, fetched in the same order), with Spyglass's
+    ``SortGroup.sort_reference_electrode_id``.
+
+    Returns
+    -------
+    pd.DataFrame
+        ``sort_group_id`` and ``reference_electrode_id`` (int), one row per
+        tetrode.
+
+    Raises
+    ------
+    AreaNotRecordedError
+        The session has no tetrode clusterless marks.
+    """
+    from spyglass.decoding.v0.clusterless import UnitMarks
+    from spyglass.spikesorting.v0 import SortGroup
+
+    quiet_spyglass()
+    ids = (UnitMarks & _hpc_tetrode_restriction(nwb_file_name)).fetch("sort_group_id")
+    references = pd.DataFrame(
+        (SortGroup & {"nwb_file_name": nwb_file_name}).fetch(
+            "sort_group_id", "sort_reference_electrode_id", as_dict=True
+        )
+    ).set_index("sort_group_id")["sort_reference_electrode_id"]
+    return pd.DataFrame(
+        {
+            "sort_group_id": np.asarray(ids, dtype=np.int64),
+            "reference_electrode_id": references.loc[ids].to_numpy(dtype=np.int64),
+        }
+    )
+
+
+def get_hpc_marks(
+    nwb_file_name: str,
+) -> tuple[list[NDArray[np.float64]], list[NDArray[np.float64]]]:
+    """Get hippocampus clusterless marks (spike times and waveform features).
+
+    Only includes sort groups with <= 4 electrodes (tetrodes). Sort groups
+    with more electrodes (e.g., 32-channel probes) are excluded because their
+    high-dimensional waveform features are incompatible with the clusterless
+    decoding kernel bandwidth (``waveform_std``) calibrated for tetrode marks.
+
+    Parameters
+    ----------
+    nwb_file_name : str
+        NWB file name
+
+    Returns
+    -------
+    tuple
+        - spike_times: list of arrays with spike times per tetrode
+        - spike_waveform_features: list of arrays with waveform features
+
+    Raises
+    ------
+    AreaNotRecordedError
+        The session has no tetrode clusterless marks.
+
+    """
+    from spyglass.decoding.v0.clusterless import UnitMarks
+
+    quiet_spyglass()
+    tetrode_restriction = _hpc_tetrode_restriction(nwb_file_name)
 
     # Fetch data once with the correct parameter
     marks = (UnitMarks & tetrode_restriction).fetch_dataframe()

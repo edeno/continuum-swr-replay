@@ -12,6 +12,7 @@ from continuum_swr_replay.analysis.replay_models import covariate_timing
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import (
     event_arm_rows,
     port_experiences,
@@ -169,7 +170,9 @@ def test_an_arms_familiarity_marks_each_earlier_visit_that_exists():
 
 def test_the_familiarity_columns_are_on_the_other_leaf_rows_only():
     table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
-    rows = cc.content_rows(table, pe, visits).rows
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
     other = (rows[cc.ROLE] == "other_leaf").to_numpy()
     familiar = rows[list(cc.ARM_VISIT_LAGS)].to_numpy()
     assert not familiar[~other].any()
@@ -202,7 +205,9 @@ def test_an_event_that_crosses_its_final_poke_out_takes_its_visits_values():
     # visit 1 runs 11 to 17 s, its pump at 11.5 s; the event starts at 16.9 s
     # and ends after the final poke-out
     table, pe, visits = _hand_session([(1, 16.9, 0.5, False)])
-    rows = cc.content_rows(table, pe, visits).rows
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
     assert (rows["visit_context"] == "spans_visit_end").all()
     assert (rows[cc.REWARD] == 1.0).all()
     assert (rows[cc.TRIAL] == 1.0).all()
@@ -214,10 +219,33 @@ def test_an_event_that_crosses_its_final_poke_out_takes_its_visits_values():
     assert (rows.loc[~current, cc.RULE_CHANGE_APPLIES] == 0).all()
 
 
+def test_the_rows_carry_the_tables_event_end_and_duration():
+    """An event's end is its last sample (the table's ``event_end_s``) and its
+    duration the table's ``event_duration_s``: a one-sample event ends where
+    it starts and lasts one sample interval."""
+    table, pe, visits = _hand_session(
+        [(1, 11.2, 0.05, False), (1, 12.0, DECODE_SAMPLE_S, True)]
+    )
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
+    got = rows.groupby(cc.UNIT)[[cc.EVENT_START, cc.EVENT_END, cc.EVENT_DURATION]]
+    want = table.groupby("event_id")[
+        ["event_start_s", "event_end_s", "event_duration_s"]
+    ]
+    np.testing.assert_array_equal(got.first().to_numpy(), want.first().to_numpy())
+    assert (got.nunique() == 1).all(axis=None)
+    one_sample = rows[rows[cc.UNIT] == 2]
+    np.testing.assert_array_equal(one_sample[cc.EVENT_END], 12.0)
+    np.testing.assert_array_equal(one_sample[cc.EVENT_DURATION], DECODE_SAMPLE_S)
+
+
 def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
     # the pump of visit 1 is at 11.5 s
     table, pe, visits = _hand_session([(1, 11.2, 0.05, False), (1, 12.0, 0.05, True)])
-    rows = cc.content_rows(table, pe, visits).rows
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
     first = rows[rows[cc.UNIT] == 1]
     second = rows[rows[cc.UNIT] == 2]
     assert (first[cc.REWARD] == 0).all() and (second[cc.REWARD] == 1).all()
@@ -226,7 +254,9 @@ def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
 
 def test_recency_and_never_visited_are_on_the_other_leaf_rows_only():
     table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
-    rows = cc.content_rows(table, pe, visits).rows
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
     other = rows[cc.ROLE] == "other_leaf"
     assert (rows.loc[~other, [cc.SINCE_VISIT, cc.NEVER_X_OTH]] == 0).all().all()
     assert (rows.loc[other, cc.SINCE_VISIT] >= np.log(2)).all()
@@ -237,7 +267,9 @@ def test_recency_and_never_visited_are_on_the_other_leaf_rows_only():
 def test_left_patch_marks_the_leaf_arms_of_the_patch_left():
     # wells 0 (patch 1), 2 (patch 2), 3 (patch 2): visits 1 and 2 left patch 1
     table, pe, visits = _hand_session([(0, 2.0, 0.05, False), (2, 22.0, 0.05, False)])
-    rows = cc.content_rows(table, pe, visits).rows
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
     assert rows.loc[rows[cc.UNIT] == 1, cc.LEFT_PATCH].sum() == 0
     later = rows[rows[cc.UNIT] == 2]
     assert later.loc[later[cc.LEFT_PATCH] == 1, cc.ARM].tolist() == [0, 1]
@@ -247,7 +279,9 @@ def test_left_patch_marks_the_leaf_arms_of_the_patch_left():
 
 def test_an_arms_reward_history_on_the_rows_is_that_of_the_port_experiences():
     table, pe, visits = synthetic_sessions(n_visits=40, seed=3)
-    rows = cc.content_rows(table, pe, visits).rows
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
     experiences = pe[KEY]
     for _, row in rows.sample(30, random_state=0).iterrows():
         v, arm = int(row[cc.VISIT]), int(row[cc.ARM])
@@ -262,8 +296,9 @@ def test_an_arms_reward_history_on_the_rows_is_that_of_the_port_experiences():
 
 def test_len_is_read_against_the_cohorts_median_when_given():
     table, pe, visits = synthetic_sessions(n_visits=30, seed=6)
-    plain = cc.content_rows(table, pe, visits)
-    assert plain.reference_log_duration == cc.reference_log_duration(table)
+    plain = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     given = cc.content_rows(table, pe, visits, reference_log_duration=-3.0)
     assert given.reference_log_duration == -3.0
     np.testing.assert_allclose(
@@ -275,13 +310,20 @@ def test_clocks_that_disagree_with_the_visit_are_refused():
     table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
     table[cc.ARRIVAL] = table[cc.ARRIVAL] + 0.01
     with pytest.raises(ValueError, match="clocks disagree"):
-        cc.content_rows(table, pe, visits)
+        cc.content_rows(
+            table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+        )
 
 
 def test_an_event_whose_visit_has_no_row_in_the_visit_table_is_refused():
     table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
     with pytest.raises(ValueError, match="no covariate row"):
-        cc.content_rows(table, pe, visits[visits["well_visit_id"] != 1])
+        cc.content_rows(
+            table,
+            pe,
+            visits[visits["well_visit_id"] != 1],
+            reference_log_duration=cc.reference_log_duration(table),
+        )
 
 
 def _missing_session():
@@ -303,7 +345,9 @@ def _missing_session():
 
 def test_missing_covariates_are_kept_on_the_rows_and_counted():
     table, pe, visits = _missing_session()
-    cohort = cc.content_rows(table, pe, visits)
+    cohort = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
     rows = cohort.rows
     leaf = rows[cc.LEAF] == 1
     # missing on the leaf rows as given; a trunk row is 0
@@ -341,4 +385,6 @@ def test_the_cohort_refuses_a_candidate_arm_column_known_after_the_outcome(
         covariate_timing, "POST_OUTCOME", covariate_timing.POST_OUTCOME | {cc.VALUE_ARM}
     )
     with pytest.raises(ValueError, match="post-outcome"):
-        cc.content_rows(table, pe, visits)
+        cc.content_rows(
+            table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+        )

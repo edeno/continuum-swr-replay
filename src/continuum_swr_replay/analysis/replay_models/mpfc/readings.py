@@ -18,13 +18,13 @@ import pandas as pd
 from scipy.stats import norm
 
 from continuum_swr_replay.analysis.regression import newton
-from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL, simultaneous_band
+from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
 from continuum_swr_replay.analysis.regression.terms import term_name
 
 from .. import series_form as sf
-from ..series_readings import settings_id
+from ..series_readings import DRAWN_END, band_over, drawn_range, settings_id
 from . import rows as mr
-from .design import DayDesign
+from .design import DayDesign, PreparedDay
 from .fit import DayFit
 from .models import (
     ARRIVAL_KEY,
@@ -114,14 +114,28 @@ def _curve_table(
     block_name: str | None = None,
     left_out: str = "",
     keys: Sequence[str] = (),
+    clock: str | None = None,
 ) -> pd.DataFrame:
     """One row per cell and grid point of ``C @ beta`` with its pointwise
-    and simultaneous bands (``bands.simultaneous_band``), or NaN and the
+    and simultaneous bands (``series_readings.band_over``), or NaN and the
     reason (``why_no_value``): the rate readings' columns. ``C`` None: the
     curve is left out of the day's design, for the reason ``left_out``.
     ``keys``: the terms the curve reads (``(key,)`` when empty); a cell
     whose fit lacks one of them (:meth:`DayFit.why_term_no_value`) has NaN
-    and that reason."""
+    and that reason.
+
+    Given ``clock`` (a visit clock's column), ``grid`` is in seconds on that
+    clock and the simultaneous band is simultaneous over the points of the
+    clock's drawn range only (``series_readings.drawn_range``, the rule of
+    ``series_readings.unit_curve_rows``). The table then has
+    ``series_readings.DRAWN_END``, the range's end.
+
+    Raises
+    ------
+    ValueError
+        If no point of ``grid`` lies in the clock's drawn range.
+    """
+    drawn_end, inside = drawn_range(clock, grid)
     n, g = fit.cell_ids.size, grid.size
     estimate, se, low, high = (np.full((n, g), np.nan) for _ in range(4))
     critical = np.full(n, np.nan)
@@ -134,14 +148,9 @@ def _curve_table(
         elif fit.why_term_no_value(b, keys or (key,)):
             why = fit.why_term_no_value(b, keys or (key,))
         else:
-            band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
-            estimate[b], se[b], low[b], high[b] = (
-                band.estimate,
-                band.se,
-                band.low,
-                band.high,
+            estimate[b], se[b], low[b], high[b], critical[b] = band_over(
+                C, fit.beta[b], fit.covariance[b], inside, seed
             )
-            critical[b] = band.critical
             why = ""
         whys.append(why)
         cells.append(
@@ -166,15 +175,20 @@ def _curve_table(
     why = np.repeat(np.array(whys, dtype=object), g)
     why[(why == "") & ~np.isfinite(estimate.ravel())] = sf.no_value(sf.VALUE_NOT_FINITE)
     out["why_no_value"] = why
+    if drawn_end is not None:
+        out[DRAWN_END] = drawn_end
     return out
 
 
 def _kernel_rows(design: DayDesign, key: str, grid: np.ndarray) -> np.ndarray | None:
     """The rows of the coefficient vector giving a kernel at the lags
-    ``grid`` (s), shape ``(n_points, P)``; None when the kernel is left out."""
+    ``grid`` (s), shape ``(n_points, P)``; None when the kernel is left out.
+    The coefficients are in the basis of the design's kernel constraint
+    (``DayDesign.kernel_constraint``; the computed one for a design made
+    before it was recorded)."""
     if key not in design.term_columns:
         return None
-    basis, Z, _ = kernel_basis()
+    basis, Z, _ = kernel_basis(design.kernel_constraint)
     out = np.zeros((grid.size, design.n_columns))
     out[:, design.term_columns[key]] = basis.design(grid) @ Z
     return out
@@ -274,7 +288,10 @@ def own_history_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
     """
     if OWN_KEY not in fit.model.terms:
         raise ValueError(f"{fit.model.name} has no own history")
+    # the coefficients are in the basis of the design's own constraint
     basis, Z, _ = own_basis()
+    if fit.design.own_constraint is not None:
+        Z = fit.design.own_constraint
     C = np.zeros((OWN_GRID_S.size, fit.design.n_columns))
     C[:, fit.design.term_columns[OWN_KEY]] = (
         basis.design(np.log(OWN_GRID_S + OWN_AXIS_CONSTANT_S)) @ Z
@@ -308,12 +325,58 @@ def _smooth_rows(design: DayDesign, name: str, x: np.ndarray) -> np.ndarray:
     return out
 
 
-def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
+#: The counts a clock curve's points carry: the day's rows in the point's
+#: cell, in each reward state (:func:`clock_row_counts`). They are the
+#: day's, the same for every unit, unlike the ``rows`` of a residual curve
+#: (``checks``), which are each unit's own.
+CLOCK_COUNT_COLUMNS: tuple[str, ...] = tuple(f"rows_{state}" for state in sf.STATES)
+
+
+def clock_row_counts(prepared: PreparedDay, clock: str) -> pd.DataFrame:
+    """The day's rows in each cell of a clock's grid, by the visit's state.
+
+    Parameters
+    ----------
+    prepared : PreparedDay
+        The day (its rows carry the clock's column and the state's columns).
+    clock : str
+        ``series_form.ARRIVAL`` or ``LEAVING``.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per point of ``series_form.clock_cells(clock, settings)``:
+        ``point`` (s) and ``rows_<state>`` for each of ``series_form.STATES``,
+        the rows whose clock lies in the point's cell (the last cell also
+        holds the rows beyond the range, ``series_form.grid_cells``). The
+        columns are count columns of the shared curve tables
+        (``series_readings.COUNT_COLUMNS``): the readings over the days sum
+        them and read from them which days have data at or past a point.
+    """
+    points, edges = sf.clock_cells(clock, prepared.settings)
+    rows = prepared.rows
+    codes, _ = sf.grid_cells(rows[clock].to_numpy(dtype=float), edges, points, {})
+    states = sf.state_index(rows)
+    out = {"point": np.asarray(points, dtype=float)}
+    for s, column in enumerate(CLOCK_COUNT_COLUMNS):
+        out[column] = np.bincount(
+            codes[(states == s) & (codes >= 0)], minlength=points.size
+        ).astype(float)
+    return pd.DataFrame(out)
+
+
+def clock_curves(
+    fit: DayFit, *, seed: int = 0, prepared: PreparedDay | None = None
+) -> pd.DataFrame:
     """The base's curves over time per cell, with their bands: the arrival
     curve and the leaving curve (``point`` s on each clock's grid,
     ``series_form.clock_grid``; ``axis`` the clock), and the reward effect
     (``rew`` plus its curve) over time since arrival. A curve the model lacks
-    is not read; one left out of the day's design has NaN and its reason."""
+    is not read; one left out of the day's design has NaN and its reason.
+    Each curve is banded inside its clock's drawn range (:func:`_curve_table`
+    with ``clock``) and carries ``drawn_end_s``. Given ``prepared`` (the
+    fit's day), each point also carries the day's rows in its cell by state
+    (:func:`clock_row_counts`), the same for every cell of the day."""
     settings = fit.settings
     out = []
     pieces = {
@@ -335,20 +398,27 @@ def clock_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                     C = None
         label = "reward_effect" if key == REWARD_EFFECT_KEY else name
         left = fit.design.left_out.get(name) or fit.design.left_out.get(sf.REWARD, "")
-        out.append(
-            _curve_table(
-                fit,
-                C,
-                grid,
-                "point",
-                label,
-                key,
-                seed,
-                {"axis": clock},
-                block_name=name,
-                left_out=left,
-            )
+        table = _curve_table(
+            fit,
+            C,
+            grid,
+            "point",
+            label,
+            key,
+            seed,
+            {"axis": clock},
+            block_name=name,
+            left_out=left,
+            clock=clock,
         )
+        if prepared is not None and len(table):
+            table = table.merge(
+                clock_row_counts(prepared, clock),
+                on="point",
+                how="left",
+                validate="many_to_one",
+            )
+        out.append(table)
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
 

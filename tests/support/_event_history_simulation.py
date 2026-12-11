@@ -42,6 +42,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
     KINDS,
@@ -64,6 +65,7 @@ __all__ = [
     "SimulatedSession",
     "drawn_cohort",
     "exp_kernel",
+    "kind_cohort",
     "session_tables",
     "simulate_session",
     "simulated_cohort",
@@ -342,6 +344,14 @@ def simulated_cohort(
         )
         for s in sessions
     }
+
+
+def kind_cohort(session: SimulatedSession) -> rate_models.CohortRows:
+    """A session's rows of the kind model, made from the cohort rows of its
+    two kinds as the runner makes them (``event_kind_model.kind_cohort_from``)."""
+    return ek.kind_cohort_from(
+        *(simulated_cohort([session], kind)[session.key] for kind in KINDS)
+    )
 
 
 def drawn_cohort(

@@ -85,11 +85,16 @@ from continuum_swr_replay.analysis.event_definition.epoch_normalizers import (
     run_speed_baseline,
 )
 from continuum_swr_replay.analysis.event_definition.immobility import (
+    EventDefinitionError,
     build_speed_eligible_event_cohort,
     intervals_from_labels,
+    is_still,
     require_time_index,
     validate_nonlocal_event_probability_contract,
     validate_whole_event_immobility_contract,
+)
+from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
+    validate_nonlocal_event_minimum_contract,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     SWR_LABEL_COLUMN,
@@ -113,6 +118,7 @@ from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS_DAY,
     one_session,
 )
+from continuum_swr_replay.tables.versions import EVENT_RULES_ATTR, EVENT_RULES_VERSION
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +127,7 @@ __all__ = [
     "DECODE_EVENT_COUNT_COLUMNS",
     "DECODE_SWR_COUNT_COLUMNS",
     "IN_EXCLUDED_TIME_COLUMN",
+    "NORMALIZED_COLUMNS",
     "SWR_OBSERVED_COLUMN",
     "analyzed_bins",
     "artifact_event_drops",
@@ -519,8 +526,10 @@ def _frame_epoch(
     are checked here too, once for every consumer: each event is immobile as a
     whole (``immobility``, the canonical threshold), and each non-local
     event's bins have a summed Non-Local posterior above
-    `non_local_threshold`. The decoder made them so, so a frame that breaks
-    either is stale and is refused, never clipped. ``SWR_event`` is the
+    `non_local_threshold` and number at least the rule's minimum
+    (``nonlocal_event_rule.validate_nonlocal_event_minimum_contract``: 8
+    samples on the 2 ms grid). The decoder made them so, so a frame that breaks
+    any of these is stale and is refused, never clipped. ``SWR_event`` is the
     source's own and its speed rule is a drop (``moving``), in :func:`_drops`.
     """
     require_columns(
@@ -528,10 +537,19 @@ def _frame_epoch(
     )
     animal, day, epoch = one_session(dot, what)
     require_time_index(dot, what)
+    rules = dot.attrs.get(EVENT_RULES_ATTR)
+    if rules != EVENT_RULES_VERSION:
+        raise EventDefinitionError(
+            f"{what}: the frame's labels were made by event rules {rules!r}, not "
+            f"the current {EVENT_RULES_VERSION!r} (the 8-sample minimum of the "
+            "non-local and MUA events); make the data-over-time file again from "
+            "its decode"
+        )
     if "non_local_event" in dot.columns:
         validate_nonlocal_event_probability_contract(
             dot, probability_threshold=non_local_threshold
         )
+        validate_nonlocal_event_minimum_contract(dot)
     for column in LABEL_COLUMNS:
         if column in dot.columns:
             validate_whole_event_immobility_contract(dot, column)
@@ -748,6 +766,24 @@ def _normalize_outside_mask(frame: pd.DataFrame, in_mask: NDArray[np.bool_]) -> 
         frame[_RUN_SPEED_BASELINE_COLUMN] = run_speed_baseline(speed[~in_mask])
 
 
+NORMALIZED_COLUMNS = (_THETA_COLUMN, _RUN_SPEED_BASELINE_COLUMN)
+"""The columns :func:`with_swr_source` takes again without the artifact mask."""
+
+
+def normalized_outside_mask(frame: pd.DataFrame) -> pd.DataFrame:
+    """One epoch's :data:`NORMALIZED_COLUMNS` as :func:`with_swr_source` gives
+    them (without the epoch's artifact mask), whatever rules made the frame's
+    event labels; those the frame has, in a new frame."""
+    animal, day, epoch = _session_epoch_ids(frame, "normalized_outside_mask")[0]
+    source = swr_source.epoch_source(swr_epoch_id_of_session(animal, day, epoch))
+    columns = [c for c in NORMALIZED_COLUMNS if c in frame.columns]
+    out = frame[[*columns, "head_speed"]].copy()
+    if len(source.artifacts) > 0:
+        in_mask = interval_mask(frame.index.to_numpy(dtype=float), source.artifacts)
+        _normalize_outside_mask(out, in_mask)
+    return out[columns]
+
+
 def with_swr_source(
     dot: pd.DataFrame,
     *,
@@ -803,7 +839,7 @@ def with_swr_source(
         decode's.
 
         Every event label it hands out holds whole events the speed rule
-        admits (every sampled speed finite and below 4 cm/s), and every
+        admits (every sampled speed finite and at or below 4 cm/s), and every
         non-local label's bins are above `non_local_threshold`, so a consumer
         neither re-filters nor re-validates them.
 
@@ -1045,9 +1081,9 @@ def immobile_analyzed_bins(
 ) -> NDArray[np.bool_]:
     """The rows of a read frame that are immobile and outside excluded time.
 
-    Immobile is ``head_speed`` strictly below the threshold, the project's
-    immobility rule for a bin: a bin at the threshold, or without a speed, is
-    not immobile.
+    Immobile is ``head_speed`` at or below the threshold, the project's
+    rule for a still bin (``immobility.is_still``): a bin without a finite
+    speed is not immobile.
 
     Parameters
     ----------
@@ -1055,7 +1091,7 @@ def immobile_analyzed_bins(
         A frame read through this source, with ``head_speed`` and
         :data:`IN_EXCLUDED_TIME_COLUMN`.
     speed_threshold : float, optional
-        Speed (cm/s) below which a bin is immobile.
+        Speed (cm/s) at or below which a bin is immobile.
 
     Returns
     -------
@@ -1067,7 +1103,9 @@ def immobile_analyzed_bins(
     ValueError, TypeError
         As :func:`analyzed_bins`.
     """
-    return (frame["head_speed"].to_numpy() < speed_threshold) & analyzed_bins(frame)
+    return is_still(frame["head_speed"].to_numpy(), speed_threshold) & analyzed_bins(
+        frame
+    )
 
 
 def rest_bins(frame: pd.DataFrame, in_visit: NDArray[np.bool_]) -> NDArray[np.bool_]:

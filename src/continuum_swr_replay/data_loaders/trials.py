@@ -127,6 +127,24 @@ PUMP_AUDIT_ATTRS = (
 """Required session-level pump-assignment audit fields on port experiences."""
 
 
+def same_port_runs(ports: np.ndarray) -> np.ndarray:
+    """Each poke bout's well visit, numbered from 0 in time order: consecutive
+    bouts at one port are one visit, a new one starts where the port changes
+    (the project's rule; ``visit_rules.visits_from_bouts`` reads it too).
+
+    Parameters
+    ----------
+    ports : np.ndarray of int, shape (n_bouts,)
+        Each bout's port, the bouts in time order (at least one).
+
+    Returns
+    -------
+    np.ndarray of int64, shape (n_bouts,)
+    """
+    ports = np.asarray(ports, dtype=np.int64)
+    return np.r_[0, np.cumsum(ports[1:] != ports[:-1])].astype(np.int64)
+
+
 def _nonnegative_audit_count(value: object, *, name: str) -> int:
     if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
         raise ValueError(f"{name} must be a nonnegative integer")
@@ -485,7 +503,7 @@ def _collapse_physical_pokes_to_port_experiences(
             "physical poke intervals must be finite, ordered, and disjoint"
         )
     ports = pokes["port"].to_numpy(dtype=np.int64)
-    experience_ids = np.r_[0, np.cumsum(ports[1:] != ports[:-1])].astype(np.int64)
+    experience_ids = same_port_runs(ports)
     pokes["experience_id"] = experience_ids
 
     # Pump onsets that fell in a beam-release gap between a visit's bouts are
@@ -764,9 +782,7 @@ def make_well_visits_df(
     # not used here: during a long beam break the tracked point can cross onto an
     # adjoining segment, but that does not turn a physical poke into a run.
     poke_wells = poke_times["port"].to_numpy(dtype=np.int64)
-    poke_experience_ids = np.r_[0, np.cumsum(poke_wells[1:] != poke_wells[:-1])].astype(
-        np.int64
-    )
+    poke_experience_ids = same_port_runs(poke_wells)
     poke_times["port_experience_id"] = poke_experience_ids
     poke_times["from_well"] = poke_wells
     poke_times["to_well"] = poke_wells

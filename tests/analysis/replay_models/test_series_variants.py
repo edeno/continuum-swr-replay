@@ -43,7 +43,8 @@ from tests.support._visit_rate_cohorts import KEYS
 PINNED = Path(__file__).parent / "data" / "old_joint_pinned.json"
 #: The tolerance of the comparison with the pinned coefficients.
 ATOL = 1e-8
-ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
+#: pinned on the arrival basis before the cap (0 to 20 s, 43 functions)
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal", arrival_range_s=20.0)
 
 
 def _rate_cohort() -> dict:
@@ -58,7 +59,16 @@ def _content_sessions() -> dict:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200101", "04_r2"))
     table, pe, visits = synthetic_sessions(keys, n_visits=80, swr_share=0.0, seed=11)
     rows = pd.concat(
-        list(cc.content_rows(table, pe, visits).kind_rows("No SWR").values()),
+        list(
+            cc.content_rows(
+                table,
+                pe,
+                visits,
+                reference_log_duration=cc.reference_log_duration(table),
+            )
+            .kind_rows("No SWR")
+            .values()
+        ),
         ignore_index=True,
     )
     effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
@@ -133,7 +143,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
             for spec in models.values()
             if spec.layer == "question"
             and spec.name not in ("Q-uncertainty",)
-            and spec.name != "Q-uncertainty-drift"
+            and spec.name not in ("Q-uncertainty-drift", "Q-first-visit")
             for t in spec.terms
         }
         assert others == set(models["joint"].terms), family
@@ -145,7 +155,11 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
     assert content_models.MODELS["Q-uncertainty"].added(content_models.MODELS) == (
         content_models.UNCERTAINTY_KEY,
     )
-    assert set(rate_models.SUPPLEMENTAL) == {"Q-uncertainty", "Q-uncertainty-drift"}
+    assert set(rate_models.SUPPLEMENTAL) == {
+        "Q-uncertainty",
+        "Q-uncertainty-drift",
+        "Q-first-visit",
+    }
     assert content_models.SUPPLEMENTAL == ("Q-uncertainty",)
 
 
@@ -158,6 +172,8 @@ def test_the_variants_of_each_family():
         "joint:unc": (rate_models.UNCERTAINTY_KEY,),
         "joint:value-smooth": (rate_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (rate_models.EVIDENCE_KEY,),
+        "joint:before-switch": (rate_models.BEFORE_SWITCH_KEY,),
+        "joint:first-visit": (rate_models.FIRST_VISIT_KEY,),
     }
     content = {
         name: spec.added(content_models.MODELS)

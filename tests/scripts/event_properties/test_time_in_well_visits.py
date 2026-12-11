@@ -12,6 +12,9 @@ import pytest
 import continuum_swr_replay.analysis.event_tables.epoch_counts_run as epoch_counts
 import scripts.event_properties.measure_brain_state_reference as brain_state
 import scripts.event_properties.measure_nonlocal_by_signal as by_signal
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
     nonlocal_counts,
 )
@@ -57,8 +60,8 @@ def one_visit(monkeypatch):
         monkeypatch.setattr(script.inventory_run, "decode_path", lambda i: i)
         monkeypatch.setattr(
             script,
-            "well_visit_times",
-            lambda identifier: (np.array([0.0]), np.array([0.012])),
+            "analyzed_visits",
+            lambda identifier: (np.array([0.0]), np.array([0.012]), NO_EXCLUSIONS),
         )
 
 

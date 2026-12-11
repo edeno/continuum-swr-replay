@@ -15,8 +15,12 @@ This is the recommended way to load data for analysis. It coordinates
 all submodules (position, spikes, lfp, events, trials, task_variables)
 and ensures temporal alignment across all data types.
 
-All data is restricted to the same time bounds (position data time range),
-and all time-indexed data uses seconds as the time unit.
+Time-indexed data is restricted to the time range of the position samples,
+and all time-indexed data uses seconds as the time unit. The hardware events
+(pokes, pumps, lights), and the well visits and trials made from them, are read
+over the lab's interval ``"<epoch> noPrePostTrialTimes"``, which can start
+before the first complete position sample; without that interval, over the
+position range.
 
 See Also
 --------
@@ -243,8 +247,11 @@ def load_data(
     include : frozenset[str] | None, optional
         Set of SessionDataKeys to load. If None (default), loads all data.
         Use DataLoadingPreset for common configurations or create custom sets.
-        Position data (position_info, track_graph) is always loaded as it
-        defines time bounds for other data types
+        Position data (position_info, track_graph) is always loaded: the
+        time-indexed data are cut to the span of its samples. The hardware
+        events, well visits and trials are read over the lab's interval
+        ``"<epoch> noPrePostTrialTimes"`` instead (its span when the database
+        has none), so they can begin before the first position sample
     mua_artifact_intervals : Mapping[str, pd.DataFrame], optional
         By brain area, closed ``[start_time, end_time]`` intervals (seconds)
         that multiunit (HSE) detection treats as artifact: left out of its
@@ -453,9 +460,16 @@ def load_data(
             SessionDataKeys.TASK_VARIABLES,
         ]
     ):
-        dio_events = load_dios(
-            nwb_file_name, position_data["position_info"].index.to_numpy()[[0, -1]]
-        )
+        # The hardware events are read over the lab's whole interval, so a visit
+        # that starts before the first complete position sample keeps its first
+        # poke, its reward and its place in the visit order. Without that
+        # interval, over the span of the position samples.
+        dio_time_range = position_data["no_pre_post_trial_interval"]
+        if dio_time_range is None:
+            dio_time_range = tuple(
+                position_data["position_info"].index.to_numpy()[[0, -1]]
+            )
+        dio_events = load_dios(nwb_file_name, dio_time_range)
         _process_behavioral_data(dio_events, position_data, should_load, result)
 
     # Process multiunit data (depends on spike_times being loaded internally)

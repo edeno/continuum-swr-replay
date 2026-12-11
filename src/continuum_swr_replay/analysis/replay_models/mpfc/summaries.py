@@ -94,6 +94,7 @@ from continuum_swr_replay.columns import require_columns
 
 from . import fit as mpfc_fit
 from . import models as mpfc_models
+from . import readings as mpfc_readings
 from . import rows as mr
 
 __all__ = [
@@ -224,6 +225,12 @@ def _curve_labels(table: pd.DataFrame) -> list[str]:
     return [c for c in (*sr.CURVE_LABEL_COLUMNS, *_KERNEL_LABELS) if c in table]
 
 
+#: The key under which :func:`_cells_by_day` hands a day's count columns by
+#: point (``readings.CLOCK_COUNT_COLUMNS``, the same for every cell of the
+#: day) to :func:`_curve_rows`.
+_BY_POINT = "_counts_by_point"
+
+
 def _cells_by_day(curves: pd.DataFrame):
     """Each curve and day of a per-cell curve table, as a matrix of the
     cells' estimates and standard errors on the grid.
@@ -231,7 +238,8 @@ def _cells_by_day(curves: pd.DataFrame):
     Yields
     ------
     named : dict
-        The day's key, the curve's identity and labels.
+        The day's key, the curve's identity and labels, and under
+        :data:`_BY_POINT` the day's count columns by point (None without).
     points : np.ndarray, shape (n_points,)
     estimate, se : np.ndarray, shape (n_cells, n_points)
         The cells with a value at every point (estimate and se).
@@ -263,8 +271,23 @@ def _cells_by_day(curves: pd.DataFrame):
         without = group[group["_reason"] != ""].sort_values(point)
         first = without.groupby(mr.CELL)["_reason"].first()
         reasons = first.reindex(estimate.index[~with_value]).fillna(sf.VALUE_NOT_FINITE)
+        counted = [c for c in mpfc_readings.CLOCK_COUNT_COLUMNS if c in group]
+        if counted and (group.groupby(point)[counted].nunique(dropna=False) > 1).any(
+            axis=None
+        ):
+            raise ValueError(
+                f"the cells of a day differ in a count at a point of {named}: the "
+                "counts along a curve's axis are the day's"
+            )
+        by_point = (
+            group.groupby(point)[counted].first().reindex(estimate.columns)
+            if counted
+            else None
+        )
         yield (
-            named,
+            # the day's counts at each point (one value per point), under a
+            # key no column has
+            {**named, _BY_POINT: by_point},
             estimate.columns.to_numpy(dtype=float),
             estimate.to_numpy(dtype=float)[with_value],
             None if se is None else se.to_numpy(dtype=float)[with_value],
@@ -281,6 +304,8 @@ def _curve_rows(
     why: str,
     reading: str,
 ) -> list[dict]:
+    named = dict(named)
+    by_point = named.pop(_BY_POINT, None)
     return [
         {
             **named,
@@ -288,6 +313,7 @@ def _curve_rows(
             point: float(x),
             "estimate": float(values[j]),
             **counts,
+            **({} if by_point is None else by_point.iloc[j].to_dict()),
             "why_no_value": why,
         }
         for j, x in enumerate(points)
@@ -605,7 +631,8 @@ def peak_times(
         (NaN for a cell without a value), ``n_draws``, ``seed`` and
         ``why_no_value``.
     """
-    basis, Z, _ = mpfc_models.kernel_basis()
+    # the coefficients are in the basis of the design's kernel constraint
+    basis, Z, _ = mpfc_models.kernel_basis(fit.design.kernel_constraint)
     grid = mpfc_models.KERNEL_GRID_S
     rows_of_grid = basis.design(grid) @ Z
     design = fit.design

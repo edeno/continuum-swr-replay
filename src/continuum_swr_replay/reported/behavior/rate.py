@@ -8,7 +8,7 @@ and its held-out stage's ``summary/`` (``assess_rate_series.py
 heldout_summary``). Those were computed at the run's stages by the tested
 functions of ``analysis.replay_models.rate`` (``rate.summaries``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
-``summarize_plain_rates``; ``rate.comparison``: ``gain_summary``). This
+``summarize_plain_rates``, ``summarize_rate_ratio``; ``rate.comparison``: ``gain_summary``). This
 module selects rows and counts its inputs; what it reads that no stored table
 holds whole is computed at the build by the functions of ``analysis``: the
 observed rates' windows and ratios (``plain_rates``), the highest point of a
@@ -22,7 +22,9 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   uncertainty slope, which left the joint model on 2026-12-03) and the wells,
   over the animals of the animal fits and of the day fits;
 - :func:`curve_values`: each curve the figures draw, over the animals of the
-  animal fits, at the reading points :data:`CURVES` declares;
+  animal fits, at the reading points :data:`CURVES` declares (a curve on a
+  visit clock only inside the clock's drawn range,
+  ``series_form.in_drawn_range``);
 - :func:`observed_values`: the observed rates of Figure 4a (every visit
   together): the first second after arrival, the highest cell of the mean
   curve, the last drawn cell and each animal's drop before leaving
@@ -63,28 +65,36 @@ from continuum_swr_replay.analysis.replay_models.content.summaries import (
 )
 from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     HELDOUT_TERMS,
+    PATCH_SWITCH_HELDOUT_TERMS,
     SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
 from continuum_swr_replay.analysis.replay_models.rate.models import (
+    BEFORE_SWITCH_MODEL,
+    FIRST_VISIT,
+    FIRST_VISIT_MODEL,
     UNCERTAINTY_MODEL,
     VARIANTS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
+    summarize_rate_ratio,
     visits_at_risk_shares,
     window_rates,
 )
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
     FIRST_SECOND,
+    in_drawn_range,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
+    DRAWN_END,
     as_ratio,
     count_effect_table,
+    count_shape_table,
     curve_contrast_units,
     curve_peak,
     nearest_points,
@@ -97,10 +107,12 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     check_same_fits,
     read_summaries,
+    series_run_staleness,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import (
@@ -262,6 +274,27 @@ COEFFICIENTS: tuple[Coefficient, ...] = (
         "log rate ratio per SD of uncertainty over the visits",
     ),
     Coefficient(
+        "patch_first_visit_only",
+        "Q-first-visit",
+        FIRST_VISIT,
+        "per_raw_unit",
+        TAGS["rate_patch_first_visit"],
+        "the first visit after a patch switch against every other visit, added "
+        "alone to the base model (Q-first-visit)",
+        "log rate ratio",
+    ),
+    Coefficient(
+        "patch_first_visit",
+        FIRST_VISIT_MODEL,
+        FIRST_VISIT,
+        "per_raw_unit",
+        TAGS["rate_patch_first_visit"],
+        "the first visit after a patch switch against every other visit, in the "
+        "joint model with this one indicator in place of the curve over the "
+        "visits since the switch (joint:first-visit)",
+        "log rate ratio",
+    ),
+    Coefficient(
         "well_sd",
         JOINT,
         "well_sd",
@@ -304,7 +337,8 @@ class Curve:
         other column the line is selected by (``term``, ``past_kind``).
     reading_points : tuple or None
         Where the curve is read: ``(word, grid value)`` pairs, or None for the
-        first, the middle and the last point of the stored grid.
+        first, the middle and the last point of the stored grid (of a curve
+        on a visit clock, of its points inside the clock's drawn range).
     reason : str
         Why these reading points.
     tags : Tags
@@ -320,6 +354,14 @@ class Curve:
     ratio : bool
         Whether the curve's values are given as ratios (``exp`` of the stored
         log values, ``series_readings.as_ratio``) rather than on the log scale.
+    clock : str or None
+        The visit clock the curve is on (``"arrival"`` or ``"leaving"``, a key
+        of ``series_form.DRAWN_CLOCK_ENDS_S``), or None for a curve on another
+        axis: a clock curve is read only at the points of its stored grid
+        inside the clock's drawn range (``series_form.in_drawn_range``), and
+        its stored band must be the one simultaneous over that range.
+    model : str
+        The model of the series it is read from.
     """
 
     word: str
@@ -334,18 +376,33 @@ class Curve:
     unit: str = "log rate ratio"
     nearest: bool = False
     ratio: bool = False
+    clock: str | None = None
+    model: str = JOINT
 
 
 _ENDS = (
     "the first, the middle and the last point of the stored grid: places to read "
     "the curve, not analysis windows"
 )
+
+
+def _drawn_ends(clock: str) -> str:
+    """The reason of a clock curve read at the ends of its drawn range."""
+    return (
+        "the first, the middle and the last point of the stored grid of the "
+        f"drawn range (0 to {DRAWN_CLOCK_ENDS_S[clock]:g} s, "
+        "series_form.DRAWN_CLOCK_ENDS_S; past it many recording days have no "
+        "visit): places to read the curve, not analysis windows"
+    )
+
+
+MODEL_TEXT = {JOINT: "the model with every term"}
 _RATE_LINES = {word: {"kind": TESTED[word]} for word in KIND_WORDS}
 ARRIVAL_TERM = "s(log_time_since_visit_start)"
 LEAVING_TERM = "s(log_time_until_visit_end)"
 
 CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
-    "arrival": (("early", 0.75), ("middle", 3.0), ("late", 8.0)),
+    "arrival": (("middle", 3.0), ("late", 8.0)),
     "leaving": (
         ("quarter_second", LEAVING_CONTRAST_TIMES_S[0]),
         ("two_seconds", LEAVING_CONTRAST_TIMES_S[1]),
@@ -353,8 +410,8 @@ CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
 }
 """The times (s) at which the clock curves of the kind model and of the two
 kinds' difference are read, and the clock contrasts made (fixed settings,
-read at the nearest stored grid point): after arrival, early, in the middle
-and late; before leaving, the last quarter second against 2 s before (the
+read at the nearest stored grid point): after arrival, in the middle and
+late; before leaving, the last quarter second against 2 s before (the
 content series' times, ``content.summaries.LEAVING_CONTRAST_TIMES_S``)."""
 
 _CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}
@@ -373,7 +430,8 @@ def _clock_curve(
         "point",
         {line: {"kind": kind, "term": _CLOCK_TERMS[clock]}},
         CLOCK_READING_S[clock],
-        f"the grid points nearest {times}: fixed settings, places to read the "
+        f"the grid points nearest {times} of the drawn range (0 to "
+        f"{DRAWN_CLOCK_ENDS_S[clock]:g} s): fixed settings, places to read the "
         "curve, not analysis windows",
         TAGS["rate_kind_clock"],
         f"{what}, by the time {_CLOCK_WORDS[clock]} (a centered curve: a ratio "
@@ -382,6 +440,7 @@ def _clock_curve(
         unit=unit,
         nearest=True,
         ratio=True,
+        clock=clock,
     )
 
 
@@ -392,11 +451,12 @@ CURVES: tuple[Curve, ...] = (
         "point",
         {k: {**v, "term": ARRIVAL_TERM} for k, v in _RATE_LINES.items()},
         None,
-        _ENDS,
+        _drawn_ends("arrival"),
         TAGS["rate_visit_time"],
         "the time course of a visit: the curve over the time since arrival "
         "(summing to zero over the unit's bins)",
         "s",
+        clock="arrival",
     ),
     Curve(
         "leaving",
@@ -404,12 +464,13 @@ CURVES: tuple[Curve, ...] = (
         "point",
         {k: {**v, "term": LEAVING_TERM} for k, v in _RATE_LINES.items()},
         None,
-        _ENDS,
+        _drawn_ends("leaving"),
         TAGS["rate_leaving"],
         "the rate before leaving: the curve over the time until the final poke-out "
         "(summing to zero over the unit's bins; the event rule's drop is not "
         "taken out)",
         "s",
+        clock="leaving",
     ),
     Curve(
         "reward_curve",
@@ -417,11 +478,12 @@ CURVES: tuple[Curve, ...] = (
         "time_since_arrival_s",
         _RATE_LINES,
         None,
-        _ENDS,
+        _drawn_ends("arrival"),
         TAGS["rate_reward_curve"],
         "the model's reward ratio (rewarded over unrewarded: rew plus the "
         "reward-effect curve) over the time since arrival",
         "s",
+        clock="arrival",
     ),
     Curve(
         "reward_history",
@@ -543,9 +605,49 @@ CURVES: tuple[Curve, ...] = (
         "(the level after the session's first real switch plus the curve)",
         "visits",
     ),
+    Curve(
+        "rule_change_shape",
+        count_shape_table(SINCE_RULE_CHANGE),
+        "trials_since_block_change",
+        _RATE_LINES,
+        None,
+        _ENDS,
+        TAGS["rate_rule_change_shape"],
+        "the rate by the trials since a rule change, against its own mean after the "
+        "session's first real change (the curve without its level)",
+        "trials",
+    ),
+    Curve(
+        "patch_stay_shape",
+        count_shape_table(SINCE_PATCH_SWITCH),
+        "visits_since_patch_entry",
+        _RATE_LINES,
+        None,
+        _ENDS,
+        TAGS["rate_patch_stay_shape"],
+        "the rate during a stay in a patch, by the visits since the patch switch, "
+        "against its own mean over the stays after the session's first real switch "
+        "(the curve without its level)",
+        "visits",
+    ),
+    Curve(
+        "patch_before_shape",
+        count_shape_table(UNTIL_PATCH_SWITCH),
+        "visits_until_patch_switch",
+        _RATE_LINES,
+        None,
+        _ENDS,
+        TAGS["rate_patch_before_shape"],
+        "the rate by the visits until the next patch switch (0 the last visit in "
+        "the patch), against its own mean over the stays that a switch ends (the "
+        "curve without its level), in the joint model with this curve beside the "
+        "one over the visits since the last switch (joint:before-switch)",
+        "visits",
+        model=BEFORE_SWITCH_MODEL,
+    ),
 )
-"""The curves read, each from the model with every term (joint), fit per
-animal, at its declared reading points."""
+"""The curves read, each from the model with every term (joint) or the variant
+it names (``Curve.model``), fit per animal, at its declared reading points."""
 
 #: The key word and tags of each term of Figure S4p and of each variant of
 #: Figure S4i, by its comparison.
@@ -565,6 +667,22 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         TAGS["rate_heldout_value_smooth"],
     ),
     "joint:evidence against joint": ("evidence", TAGS["rate_heldout_evidence"]),
+    "joint:before-switch against joint": (
+        "before_switch",
+        TAGS["rate_heldout_patch_switch"],
+    ),
+    "Q-first-visit against B7": (
+        "first_visit_only",
+        TAGS["rate_heldout_patch_switch"],
+    ),
+    "joint:first-visit against joint without Q-patch-switch": (
+        "first_visit",
+        TAGS["rate_heldout_patch_switch"],
+    ),
+    "joint:first-visit against joint": (
+        "first_visit_against_curve",
+        TAGS["rate_heldout_patch_switch"],
+    ),
 }
 RIVAL = "Q-value against Q-history"
 """The rival reading (D39 of the plan): the value-only model against the
@@ -617,6 +735,10 @@ class RateRun:
         The run's summaries folder, for the values' sources.
     heldout_source : str
         The held-out summary, for the values' sources.
+    run_note : str or None
+        Why the run's values are pending, or None: stale for the rules of
+        the visits, or its fits not verified
+        (``series_run_reader.series_run_staleness``).
     """
 
     plan: dict[str, Any]
@@ -626,6 +748,7 @@ class RateRun:
     paths: tuple[Path, ...]
     source: str
     heldout_source: str
+    run_note: str | None = None
 
 
 def _values_tables(models: set[str]) -> list[str]:
@@ -644,6 +767,7 @@ def table_names() -> list[str]:
     are read when stored)."""
     names = [
         "units",
+        "plain_rates",
         *OBSERVED_TABLES,
         *CLOCK_UNIT_TABLES,
         "plain_rates__over_animals__animal",
@@ -700,6 +824,7 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     ]
     return RateRun(
         plan=plan,
+        run_note=series_run_staleness(run_dir),
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,
@@ -726,7 +851,8 @@ def cohort_values(run: RateRun) -> list[Value]:
     """The cohort of the fits (animals, sessions, recording days, visits, at-risk
     seconds, events of each kind), the sessions the plan leaves out, the fits'
     health (fit pieces planned and done, unit fits made and converged, the
-    summary rows read with a unit without a value) and the plain rates."""
+    summary rows read with a unit without a value), the plain rates and the
+    ratio of the two kinds' plain rates within each animal."""
     make = value_factory(cohort_values, run.source, TAGS["rate_cohort"])
     sessions = run.tables["plain_rates__over_animals__session"]
     rows = {k: one_row(sessions, "plain_rates", kind=TESTED[k]) for k in _RATE_LINES}
@@ -835,6 +961,18 @@ def cohort_values(run: RateRun) -> list[Value]:
             "events per s",
             TAGS["rate_cohort"],
         )
+    values += summary_values(
+        make,
+        "rate_ratio_plain_no_swr_over_swr",
+        pd.Series(summarize_rate_ratio(run.tables["plain_rates"])),
+        "the plain rate of No SWR events over that of SWR events within each "
+        "animal (each animal's log ratio, then the mean over the animals, "
+        "exponentiated; nothing adjusted)",
+        "the t interval over the animals",
+        "rate ratio",
+        TAGS["rate_cohort"],
+        ratio=True,
+    )
     return values
 
 
@@ -891,7 +1029,11 @@ def coefficient_values(run: RateRun) -> list[Value]:
 
 
 def _reading_points(curve: Curve, grid: np.ndarray) -> list[tuple[str, float]]:
-    """The declared reading points of ``curve`` on its stored ``grid``."""
+    """The declared reading points of ``curve`` on its stored ``grid``; of a
+    curve on a visit clock, on the grid's points inside the clock's drawn
+    range (``series_form.in_drawn_range``)."""
+    if curve.clock is not None:
+        grid = grid[in_drawn_range(grid, DRAWN_CLOCK_ENDS_S[curve.clock])]
     if curve.reading_points is None:
         return [
             ("first", grid[0]),
@@ -911,8 +1053,22 @@ def _reading_points(curve: Curve, grid: np.ndarray) -> list[tuple[str, float]]:
     return list(curve.reading_points)
 
 
+def _require_drawn_band(table: pd.DataFrame, name: str, clock: str) -> None:
+    """Refuse a clock curve table whose band is not the one simultaneous over
+    the clock's drawn range (its ``drawn_end_s``, ``series_readings``): a run
+    summarized before the rule of 2026-12-10 is an older design."""
+    end = DRAWN_CLOCK_ENDS_S[clock]
+    stored = table[DRAWN_END].unique() if DRAWN_END in table else []
+    if len(stored) != 1 or not np.isclose(float(stored[0]), end):
+        raise ValueError(
+            f"{name}: the clock curve's band is not simultaneous over the drawn "
+            f"range (0 to {end:g} s; {DRAWN_END} {list(stored)}): an older design, "
+            "summarize the run again"
+        )
+
+
 def curve_values(run: RateRun) -> list[Value]:
-    """Each curve of :data:`CURVES`, from the model with every term fit per
+    """Each curve of :data:`CURVES`, from its model (``Curve.model``) fit per
     animal: at each declared reading point, the point itself and, for each line,
     the mean over the animals, the simultaneous band, the animals with the mean's
     sign and the animals."""
@@ -921,17 +1077,20 @@ def curve_values(run: RateRun) -> list[Value]:
     for curve in CURVES:
         name = f"{curve.table}__over_animals__animal"
         table = run.tables[name]
-        table = table[(table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)]
-        grids = {}
+        table = table[(table["model"] == curve.model) & (table["fit_by"] == BY_ANIMAL)]
+        grids, lines = {}, []
         for word, where in curve.lines.items():
             line = rows_where(table, **where)
             grids[word] = np.sort(line[curve.point].to_numpy(dtype=float))
+            lines.append(line)
         grid = next(iter(grids.values()))
         if len(grid) == 0 or any(not np.array_equal(g, grid) for g in grids.values()):
             raise ValueError(
                 f"The lines of the curve {curve.word!r} ({name}) are not on one "
                 "stored grid."
             )
+        if curve.clock is not None:
+            _require_drawn_band(pd.concat(lines), name, curve.clock)
         for point_word, point in _reading_points(curve, grid):
             values.append(
                 make(
@@ -952,8 +1111,8 @@ def curve_values(run: RateRun) -> list[Value]:
                     row,
                     f"{curve.text}; {LINE_TEXT[word]}; at the {point_word} "
                     f"reading point (rate_{curve.word}_point_{point_word}); the "
-                    "mean over the animals of the animal fits' curves (the model "
-                    "with every term)",
+                    "mean over the animals of the animal fits' curves ("
+                    f"{MODEL_TEXT.get(curve.model, curve.model)})",
                     "the simultaneous 95 % band over the animals (simultaneous "
                     "over the curve's points, not pointwise)",
                     curve.unit,
@@ -1162,6 +1321,7 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
     for word, clock, point_word, against_word, tags in CLOCK_CONTRASTS:
         term = _CLOCK_TERMS[clock]
         grid = np.sort(units.loc[units["term"] == term, "point"].unique())
+        grid = grid[in_drawn_range(grid, DRAWN_CLOCK_ENDS_S[clock])]
         times = dict(CLOCK_READING_S[clock])
         point, against = nearest_points(grid, [times[point_word], times[against_word]])
         summary = summarize_curve_contrasts(
@@ -1172,7 +1332,8 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
         setting = (
             f"the clock curve {_CLOCK_WORDS[clock]} at {point:.3g} s (nearest "
             f"{times[point_word]:g} s) over the same curve at {against:.3g} s "
-            f"(nearest {times[against_word]:g} s): fixed settings"
+            f"(nearest {times[against_word]:g} s), of the drawn range (0 to "
+            f"{DRAWN_CLOCK_ENDS_S[clock]:g} s): fixed settings"
         )
         for kind_word, (tested, text) in _CONTRAST_KINDS.items():
             row = one_row(summary, "clock contrasts", tested=tested)
@@ -1430,7 +1591,9 @@ def heldout_values(run: RateRun) -> list[Value]:
     of the animal fits' gains, its interval, the animals with a positive gain
     and the animals. A term whose comparison the stored summary does not hold
     is counted and named in ``rate_heldout_terms_not_stored``, a variant in
-    ``rate_heldout_variants_not_stored``."""
+    ``rate_heldout_variants_not_stored``, a comparison about the patch
+    switch (``PATCH_SWITCH_HELDOUT_TERMS``) in
+    ``rate_heldout_patch_switch_not_stored``."""
     make = value_factory(heldout_values, run.heldout_source, TAGS["rate_heldout"])
     gains = run.gains[run.gains["fit_by"] == BY_ANIMAL]
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
@@ -1446,6 +1609,13 @@ def heldout_values(run: RateRun) -> list[Value]:
             "the variants existed)",
             TAGS["rate_heldout_variants"],
         ),
+        (
+            "patch_switch",
+            PATCH_SWITCH_HELDOUT_TERMS,
+            "comparisons about the visits beside a patch switch (none in a run "
+            "made before they existed)",
+            TAGS["rate_heldout_patch_switch"],
+        ),
     ):
         values.append(
             not_stored_value(
@@ -1458,7 +1628,11 @@ def heldout_values(run: RateRun) -> list[Value]:
         )
     terms = [
         (HELDOUT_WORDS[c][0], label, c, HELDOUT_WORDS[c][1])
-        for label, c in (*HELDOUT_TERMS, *SUPPLEMENT_HELDOUT_TERMS)
+        for label, c in (
+            *HELDOUT_TERMS,
+            *SUPPLEMENT_HELDOUT_TERMS,
+            *PATCH_SWITCH_HELDOUT_TERMS,
+        )
         if c in stored
     ]
     terms.append(
@@ -1477,6 +1651,10 @@ def heldout_values(run: RateRun) -> list[Value]:
             reading = (
                 "a positive gain: the value predicts the held-out visits better"
                 if comparison == RIVAL
+                else "a positive gain: the step on the first visit predicts the "
+                "held-out visits better than the curve over the visits since the "
+                "switch"
+                if comparison == f"{FIRST_VISIT_MODEL} against joint"
                 else "the larger model's held-out log likelihood less the smaller's"
             )
             values += summary_values(
@@ -1508,4 +1686,4 @@ def rate_values(run: RateRun) -> list[Value]:
         *heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale)
+    return pend(values, DRAFT_NOTE, stale, run.run_note)

@@ -64,6 +64,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     read_heldout,
     read_summaries,
+    series_run_staleness,
 )
 from continuum_swr_replay.reported.behavior.common import (
     ESTIMATE_TEXT,
@@ -271,6 +272,10 @@ class ContentRun:
         The run's summaries folder, for the values' sources.
     heldout_source : str
         The held-out summary, for the values' sources.
+    run_note : str or None
+        Why the run's values are pending, or None: stale for the rules of
+        the visits, or its fits not verified
+        (``series_run_reader.series_run_staleness``).
     """
 
     plan: dict[str, Any]
@@ -281,6 +286,7 @@ class ContentRun:
     paths: tuple[Path, ...]
     source: str
     heldout_source: str
+    run_note: str | None = None
 
 
 def content_table_names() -> list[str]:
@@ -366,6 +372,7 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
             check_complete(table, name)
     return ContentRun(
         plan=plan,
+        run_note=series_run_staleness(run_dir),
         tables=tables,
         gains=gains,
         gain_summary=summary,
@@ -609,4 +616,4 @@ def content_series_values(run: ContentRun) -> list[Value]:
         *content_heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale)
+    return pend(values, DRAFT_NOTE, stale, run.run_note)

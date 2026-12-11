@@ -189,7 +189,7 @@ def content_weighted_rates(
     ----------
     cohort : mapping of (animal, session_date, epoch) to CohortRows
         Each session's cohort rows of one event kind (the rate series'
-        ``cohorts/<animal>__<kind>.pkl``).
+        ``cohorts/<animal>__<kind>.cohort.json``).
     shares : mapping of (animal, session_date, epoch) to pd.DataFrame
         The same sessions' events of the kind, one row per event:
         ``event_id``, ``event_start_s`` and one column per class of
