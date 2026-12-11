@@ -565,11 +565,11 @@ def state_space_inventory(
                 "animal": epoch.session.animal,
                 "day": dot["day"].iloc[0],
                 "epoch": epoch.session.epoch,
-                # a labeled event's sampled start is its first sample
-                "first_sample_s": rows["sampled_start_time"].to_numpy(dtype=float),
-            }
+            },
+            index=rows.index,
         ),
-        first_sample_col="first_sample_s",
+        # a labeled event's sampled start is its first sample
+        rows["sampled_start_time"],
     )
     probability = dot["Non-Local_Continuous_prob"].to_numpy(dtype=np.float64) + dot[
         "Non-Local_Fragmented_prob"

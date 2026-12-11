@@ -10,13 +10,13 @@ where that consequence is visible.
 A non-local event's natural key is its session and its first sample's time on
 the decode grid, not its label: a label is the event's place in the epoch's
 numbering and shifts when an earlier event is added or removed, so an id made
-from it would name another event under another rule or cohort (until
-2026-11-30 it did).
+from it would name another event under another rule or cohort.
 """
 
 from __future__ import annotations
 
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 
 __all__ = [
@@ -26,11 +26,7 @@ __all__ = [
 ]
 
 
-def hash_event_id(
-    events: pd.DataFrame,
-    *,
-    first_sample_col: str = "event_start_s",
-) -> np.ndarray:
+def hash_event_id(sessions: pd.DataFrame, first_sample: npt.ArrayLike) -> np.ndarray:
     """63-bit stable hash of ``(animal, <session date>, epoch, first sample)``.
 
     The first sample is the time (s) of the event's first sample on the
@@ -48,11 +44,10 @@ def hash_event_id(
 
     Parameters
     ----------
-    events : pd.DataFrame, shape (n_events, ...)
-        ``animal``, ``session_date`` (or ``day``), ``epoch`` and
-        `first_sample_col`.
-    first_sample_col : str, optional
-        The column of first-sample times, by default ``event_start_s``.
+    sessions : pd.DataFrame, shape (n_events, ...)
+        Each event's ``animal``, ``session_date`` (or ``day``) and ``epoch``.
+    first_sample : array-like of float, shape (n_events,)
+        Each event's first-sample time (s), in the rows' order.
 
     Returns
     -------
@@ -64,18 +59,18 @@ def hash_event_id(
     ValueError
         If a first-sample time is not finite.
     """
-    first_sample = events[first_sample_col].to_numpy(dtype=np.float64)
+    first_sample = np.asarray(first_sample, dtype=np.float64)
     if not np.isfinite(first_sample).all():
         raise ValueError(
             f"{int((~np.isfinite(first_sample)).sum())} events have no finite first "
-            f"sample time ({first_sample_col!r}); an event_id needs it"
+            "sample time; an event_id needs it"
         )
-    date_col = "session_date" if "session_date" in events.columns else "day"
+    date_col = "session_date" if "session_date" in sessions.columns else "day"
     keys = pd.DataFrame(
         {
-            "animal": events["animal"].to_numpy(),
-            "date": events[date_col].to_numpy(),
-            "epoch": events["epoch"].to_numpy(),
+            "animal": sessions["animal"].to_numpy(),
+            "date": sessions[date_col].to_numpy(),
+            "epoch": sessions["epoch"].to_numpy(),
             # the exact bits of the time, so equal ids mean equal timestamps
             "first_sample_bits": first_sample.view(np.int64),
         }

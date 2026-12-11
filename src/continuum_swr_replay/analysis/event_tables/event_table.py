@@ -502,12 +502,7 @@ def _attach_identifiers(
         .min()
     )
     per_event["event_id"] = _hash_event_id(
-        per_event.assign(
-            _first_sample_s=first_sample.reindex(
-                per_event["non_local_event"]
-            ).to_numpy()
-        ),
-        first_sample_col="_first_sample_s",
+        per_event, first_sample.reindex(per_event["non_local_event"])
     )
     return per_event
 
@@ -930,9 +925,6 @@ def build_event_sequence_table(
         out[f"arm_posterior_{arm}"] = arm_posterior[:, arm]
 
     out["event_id"] = _hash_event_id(
-        out.assign(
-            _first_sample_s=out.groupby("non_local_event")["time"].transform("min")
-        ),
-        first_sample_col="_first_sample_s",
+        out, out.groupby("non_local_event")["time"].transform("min")
     )
     return stamp_covariate_schema(out[column_order], table="event_sequence")
