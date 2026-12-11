@@ -30,6 +30,7 @@ from continuum_swr_replay.analysis.regression.stored_design import (
     check_rebuilt_design,
     check_rebuilt_terms,
     column_sums_of,
+    standardization_equal,
 )
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
@@ -444,13 +445,9 @@ def test_a_reference_is_compared_at_the_scale_of_its_column(day_unit):
     reads as the same as 3e-17 rebuilt (a relative difference of 2, at
     rounding level); a real shift of the mean by 1e-6 of the SD is refused,
     on the stored fit's design."""
-    from continuum_swr_replay.analysis.regression.stored_design import (
-        _standardization_equal,
-    )
-
     entry = {"sd": 2.5, "ddof": 0, "reference": 1e-17, "centered": ["x"]}
-    assert _standardization_equal("x", entry, {**entry, "reference": 3e-17})
-    assert not _standardization_equal(
+    assert standardization_equal("x", entry, {**entry, "reference": 3e-17})
+    assert not standardization_equal(
         "x", entry, {**entry, "reference": 1e-17 + 1e-6 * 2.5}
     )
 

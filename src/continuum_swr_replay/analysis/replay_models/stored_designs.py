@@ -55,13 +55,13 @@ from continuum_swr_replay.analysis.regression.sessions import (
     UnitReplay,
 )
 from continuum_swr_replay.analysis.regression.stored_design import (
-    ADVICE,
     FLOAT_RTOL,
     RebuiltDesignMismatch,
     check_rebuilt_design,
     check_rebuilt_terms,
     rebuilt_design_refusal,
 )
+from continuum_swr_replay.runs.stored_pieces import ADVICE
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
 from . import series_io

@@ -45,6 +45,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.runs.stored_pieces import ADVICE
 from continuum_swr_replay.tables.session_keys import SessionKey
 
 from .design import Design, DesignCache
@@ -53,14 +54,15 @@ from .record import FitRecord
 from .sessions import UnitReplay, column_sums_of, replay_unit
 
 __all__ = [
-    "ADVICE",
     "EXACT_KINDS",
     "FLOAT_RTOL",
     "RebuiltDesignMismatch",
     "check_rebuilt_design",
     "check_rebuilt_terms",
     "column_sums_of",
+    "first_key_difference",
     "rebuilt_design_refusal",
+    "standardization_equal",
 ]
 
 #: The relative tolerance of a float compared across machines: a column's sum
@@ -73,9 +75,6 @@ FLOAT_RTOL = 1e-9
 #: compared exactly.
 EXACT_KINDS = ("intercept", "level", "binary")
 
-#: What a refusal of a stored fit tells its reader to do.
-ADVICE = "read it with the code of its commit (its provenance), or fit it again"
-
 
 class RebuiltDesignMismatch(ValueError):
     """A rebuilt design is not the design a stored fit was made with."""
@@ -85,12 +84,18 @@ def _floats_close(a: Any, b: Any) -> bool:
     return math.isclose(float(a), float(b), rel_tol=FLOAT_RTOL, abs_tol=0.0)
 
 
-def _first_key_difference(
-    stored: Mapping, rebuilt: Mapping, equal: Callable[[Any, Any, Any], bool]
+def _same(key: Any, a: Any, b: Any) -> bool:
+    return a == b
+
+
+def first_key_difference(
+    stored: Mapping,
+    rebuilt: Mapping,
+    equal: Callable[[Any, Any, Any], bool] = _same,
 ) -> str | None:
     """The first key, in the stored order and then the rebuilt one, whose
-    values differ (``equal(key, stored value, rebuilt value)`` false) or that
-    one side lacks, described; None when none does."""
+    values differ (``equal(key, stored value, rebuilt value)`` false; by
+    default ``==``) or that one side lacks, described; None when none does."""
     for key in [*stored, *(k for k in rebuilt if k not in stored)]:
         if key not in rebuilt:
             return f"{key!r}: stored {stored[key]!r}, not in the rebuilt design"
@@ -99,10 +104,6 @@ def _first_key_difference(
         if not equal(key, stored[key], rebuilt[key]):
             return f"{key!r}: stored {stored[key]!r}, rebuilt {rebuilt[key]!r}"
     return None
-
-
-def _same(key: Any, a: Any, b: Any) -> bool:
-    return a == b
 
 
 def _basis_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
@@ -122,9 +123,10 @@ def _basis_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
     return True
 
 
-def _standardization_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
-    """The SD within a relative :data:`FLOAT_RTOL`; the reference (a pooled
-    mean) within :data:`FLOAT_RTOL` times the column's scale, the larger of
+def standardization_equal(key: Any, stored: Mapping, rebuilt: Mapping) -> bool:
+    """Whether two entries of a ``standardization_record`` are the same (an
+    ``equal`` of :func:`first_key_difference`): the SD within a relative
+    :data:`FLOAT_RTOL`; the reference (a pooled mean) within :data:`FLOAT_RTOL` times the column's scale, the larger of
     the stored SD and the stored reference's size: the mean of a centered
     column is near 0 by its construction, and its rounding on another
     machine is at the scale of the column's values, not of the mean. The
@@ -171,10 +173,10 @@ def _terms_difference(rebuilt: Design, record: FitRecord) -> str | None:
             "standardization",
             record.standardization,
             rebuilt.standardization_record(),
-            _standardization_equal,
+            standardization_equal,
         ),
     ):
-        difference = _first_key_difference(stored_entries, rebuilt_entries, equal)
+        difference = first_key_difference(stored_entries, rebuilt_entries, equal)
         if difference is not None:
             return f"{name} {difference}"
     return None
@@ -185,7 +187,7 @@ def rebuilt_design_refusal(
 ) -> RebuiltDesignMismatch:
     """The refusal of a rebuilt design that is not the stored fit's: the fit,
     the unit (``no_unit`` for a fit of one unit of no key), what differs and
-    :data:`ADVICE`."""
+    ``stored_pieces.ADVICE``."""
     where = f"{fit}, unit {'/'.join(record.unit_key) or no_unit}"
     return RebuiltDesignMismatch(
         f"{where}: the design rebuilt from the cohort rows is not the stored "
@@ -306,7 +308,7 @@ def check_rebuilt_design(
         ("left_out", record.left_out, replay.left_out),
         ("support", record.support, replay.support),
     ):
-        difference = _first_key_difference(stored, rebuilt, _same)
+        difference = first_key_difference(stored, rebuilt)
         if difference is not None:
             raise refuse(f"{name} {difference}")
     # 2. the coefficient names, the bases and the standardizations
@@ -328,7 +330,7 @@ def check_rebuilt_design(
             return a == b
         return abs(a - b) <= FLOAT_RTOL * float(stored["sum_abs"])
 
-    difference = _first_key_difference(record.column_sums, sums, sum_equal)
+    difference = first_key_difference(record.column_sums, sums, sum_equal)
     if difference is not None:
         raise refuse(f"column sum {difference}")
     return replay

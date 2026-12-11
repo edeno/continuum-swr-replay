@@ -776,7 +776,7 @@ The fitting loop: one design, one fit for each unit of the fit.
 
 The check of a design rebuilt for a stored fit against the fit's record.
 
-`RebuiltDesignMismatch`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
+`RebuiltDesignMismatch`, `first_key_difference`, `standardization_equal`, `rebuilt_design_refusal`, `check_rebuilt_terms`, `check_rebuilt_design`
 
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 
