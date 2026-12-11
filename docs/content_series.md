@@ -182,6 +182,18 @@ copies, as `role_current`. Its mean over the unit's events is `role_current`: th
 averaged over the visit, not its value at a reference time. In the simulation its truth is the role level's plus the clock
 curve's (on the length rows).
 
+The clock readings (`clock_curves`, `current_arm_clock_curves`, `reward_effect_curves`) are read and banded only
+inside the ranges the figures draw (`series_form.DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before
+leaving; the lead, 2026-12-10), by the rate series' one rule (`series_form.in_drawn_range`): a unit's
+simultaneous band and the band over the animals take their critical value over the grid points inside the
+range, and each table carries the range's end (`drawn_end_s`); past it the stored curve is kept and nothing
+reads or draws it. The reason is a diagnostic of 2026-12-10 on the session cache (in no summary file): all 42
+recording days have visits that reach 8 s after arrival, but only 33 have one at 15 s, 24 at 20 s, 21 at 30 s
+and 10 at 60 s, so a reading past about 10 s averages days with no data there. Each point of a clock reading
+over the animals carries the days and animals with an event row at or past it (`n_days_reaching`,
+`n_animals_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and coefficient"). The
+leaving contrast (`leaving_quarter_s_vs_2_s`, at 0.25 and 2 s) lies inside its range.
+
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
 Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
