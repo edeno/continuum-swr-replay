@@ -74,47 +74,58 @@ def test_the_comparisons_mirror_the_rate_series_readings():
         by_reading.setdefault(c.reading, []).append(c.name)
     assert by_reading["step"] == [f"C{i} against C{i - 1}" for i in range(1, 7)]
     assert by_reading["alone"] == [
-        "Q-history against C6",
+        "Q-familiarity against C6",
+        "Q-history against Q-familiarity",
         "Q-value against C6",
-        "Q-recency against C6",
+        "Q-surprise against Q-value",
+        "Q-recency-and-switch against C6",
+        "Q-first-visit against C6",
         "Q-drift against C6",
         "Q-uncertainty against Q-drift",
-        "Q-patch-switch against C6",
         "Q-rule-change against C6",
     ]
+    # Q-value's adjusted reading: the joint model without the surprise terms
+    # (which read the value) against it without the value too
     assert by_reading["adjusted"] == [
-        f"joint against joint without {q}"
-        for q in (
-            "Q-history",
-            "Q-value",
-            "Q-recency",
-            "Q-drift",
-            "Q-patch-switch",
-            "Q-rule-change",
-        )
-    ] + [
+        "joint against joint without Q-familiarity",
+        "joint against joint without Q-history",
+        "joint without Q-surprise against joint without Q-value",
+        "joint against joint without Q-surprise",
+        "joint against joint without Q-recency-and-switch",
+        "joint against joint without Q-drift",
+        "joint against joint without Q-rule-change",
         "joint:prev against joint:prev without prev_other_arm",
         "joint:prev against joint:prev without prev_self_arm",
-        *(f"{name} against joint" for name in content_models.VARIANTS),
+        *(
+            f"{name} against joint"
+            for name in content_models.VARIANTS
+            if name not in content_models.NOT_NESTED
+        ),
+        f"{content_models.FIRST_VISIT_MODEL} against "
+        "joint without the patch-switch curves",
     ]
-    assert by_reading["rival"] == ["Q-value against Q-history"]
+    assert by_reading["rival"] == [
+        "Q-value against Q-history",
+        f"{content_models.FIRST_VISIT_MODEL} against joint",
+    ]
     assert by_reading["group"] == [
         "C6 with the slow curves against C6",
         "joint against joint without the slow curves",
         "C4 against C2",
         "joint:prev against joint",
-        "joint:len against joint",
-        "joint against joint without arms not visited recently",
+        *(f"joint against {name}" for name in content_models.REDUCED_FORMS),
     ]
-    # each drop-one model is the joint model less its question's own term
+    # each drop-one model is the joint model less its question's own terms
+    # and the terms that need them (the surprise needs the value)
+    joint = set(content_models.MODELS["joint"].terms)
+    surprise = set(content_models.SURPRISE_KEYS.values())
     for question, left in csc.LEFT_OUT.items():
-        assert left == content_models.MODELS[question].added(content_models.MODELS)[-1:]
-        assert set(csc.DROP_ONE[question].terms) == set(
-            content_models.MODELS["joint"].terms
-        ) - {*left}
+        own = set(content_models.MODELS[question].added(content_models.MODELS))
+        assert set(left) == (own | surprise if question == "Q-value" else own)
+        assert set(csc.DROP_ONE[question].terms) == joint - set(left)
     assert csc.REWARD_ON_VISIT == (
-        content_models.REW_X_CUR_KEY,
-        content_models.REWARD_EFFECT_KEY,
+        *content_models.REW_KEYS.values(),
+        *content_models.REWARD_EFFECT_KEYS.values(),
     )
     assert set(csc.GROUP["alone"].terms) == {
         *content_models.MODELS["C6"].terms,
@@ -285,7 +296,7 @@ def test_two_models_that_scored_different_events_have_no_gain():
             "fold": [0, 0, 1, 1],
             "model": ["big", "small", "big", "small"],
             "model_terms": [
-                json.dumps(["arm:session", "role"]),
+                json.dumps(["arm:session", "place"]),
                 json.dumps(["arm:session"]),
             ]
             * 2,
@@ -337,7 +348,7 @@ def test_the_held_out_event_counts_are_over_every_session_fold():
             "fold": np.tile(np.arange(5), 2),
             "model": np.repeat(["C1", "C0"], 5),
             "model_terms": np.repeat(
-                [json.dumps(["arm", "role"]), json.dumps(["arm"])], 5
+                [json.dumps(["arm", "place"]), json.dumps(["arm"])], 5
             ),
             "terms_left_out": "{}",
             "scored": np.tile(~failed, 2),
@@ -417,7 +428,11 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
 #: of -0.9 per SD of the leaf rows; a history curve of -0.9 at lag 1), so that
 #: one data set of about 500 one-draw events shows it.
 SCALE = 3.0
-_GAINS = ("Q-value against C6", "Q-history against C6", "Q-value against Q-history")
+_GAINS = (
+    "Q-value against C6",
+    "Q-history against Q-familiarity",
+    "Q-value against Q-history",
+)
 #: The seeds each planted gain is read on (every one must hold).
 GAIN_SEEDS = (1, 2, 3)
 
@@ -444,7 +459,7 @@ def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Serie
     )
     scores = csc.heldout_scores(
         drawn,
-        models=["C6", "Q-value", "Q-history"],
+        models=["C6", "Q-familiarity", "Q-value", "Q-history"],
         kind="No SWR",
         settings=ANIMAL,
         heldout=HELD,
@@ -470,7 +485,7 @@ def test_a_planted_reward_history_makes_the_rival_favor_the_history(monkeypatch,
     """Seeds 1 to 3: the rival -0.027, -0.028, -0.028 nats per event (the
     history's gain 0.051, 0.066, 0.074)."""
     gains = _planted_gains(monkeypatch, (content_models.HISTORY_KEY,), seed=seed)
-    assert 0.02 < gains["Q-history against C6"] < 0.12
+    assert 0.02 < gains["Q-history against Q-familiarity"] < 0.12
     assert -0.06 < gains["Q-value against Q-history"] < -0.01
 
 
@@ -482,7 +497,7 @@ def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch, see
     0.07 when planted; the test allows within 0.01 of zero."""
     gains = _planted_gains(monkeypatch, (), seed=seed)
     assert abs(gains["Q-value against C6"]) < 0.01
-    assert abs(gains["Q-history against C6"]) < 0.01
+    assert abs(gains["Q-history against Q-familiarity"]) < 0.01
 
 
 def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
@@ -493,9 +508,9 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
     seen = []
     real = content_design.event_columns
 
-    def spy(rows, spec, settings):
+    def spy(rows, spec, settings, **kwargs):
         seen.append(settings.axis_constant_s)
-        return real(rows, spec, settings)
+        return real(rows, spec, settings, **kwargs)
 
     monkeypatch.setattr(content_design, "event_columns", spy)
     settings = rate_models.VisitRateSettings(fit_by="animal", axis_constant_s=0.7)
@@ -504,32 +519,30 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
     assert seen == [0.7]
 
 
-# --- Uncertainty against recency -----------------------------------------------------
+# --- The arms not visited recently, and the uncertainty -----------------------------
 
 
 def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_model():
-    """Decision C12's group, now the recency curve and the patch-switch curve
-    (the uncertainty slope left the joint model, the lead's decision of
-    2026-12-03), and the uncertainty's readings as variants of the joint
-    model: its old rival against the recency and its old adjusted form are
-    gone (the direct test is ``joint:unc-visited`` against ``joint``)."""
+    """Decision C12's group, now Q-recency-and-switch's own terms (the recency
+    curve and the patch-switch curves by place, the lead's decision of
+    2026-12-11): its adjusted reading is the group's comparison. The
+    uncertainty's readings are variants of the joint model (the direct test
+    is ``joint:unc-visited`` against ``joint``)."""
     by_name = {c.name: c for c in csc.COMPARISONS}
     joint = content_models.MODELS["joint"].terms
 
     group = by_name[csc.NOT_VISITED_RECENTLY]
-    assert group.reading == "group" and group.model == "joint"
+    assert group.reading == "adjusted" and group.model == "joint"
     assert csc.NOT_VISITED_RECENTLY_TERMS == (
         content_models.RECENCY_KEY,
-        content_models.PATCH_SWITCH_KEY,
+        *content_models.PATCH_SWITCH_KEYS.values(),
     )
     smaller = csc.NOT_VISITED_RECENTLY_MODEL
     assert group.against == smaller.name
     assert smaller.terms == tuple(
         t for t in joint if t not in csc.NOT_VISITED_RECENTLY_TERMS
     )
-    # the two separate adjusted readings stay
-    for question in ("Q-recency", "Q-patch-switch"):
-        assert f"joint against joint without {question}" in by_name
+    assert csc.NOT_VISITED_RECENTLY_ENTRY in csc.HELDOUT_ENTRIES
 
     restricted = content_models.UNCERTAINTY_VISITED["joint"]
     beyond = by_name[f"{restricted.name} against joint"]
@@ -542,9 +555,10 @@ def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_mod
     )
 
     names = [m.name for m in csc.compared_models()]
-    # 30 before: less the uncertainty's drop-one model, and joint:unc,
-    # joint:value-smooth and joint:evidence more
-    assert len(names) == len(set(names)) == 32
+    # the 17 models of the table, 7 drop-one, 2 slow-curve groups, joint:prev
+    # and its 2 drops, the joint model without the switch curves, the 2
+    # reduced forms and the 6 variants
+    assert len(names) == len(set(names)) == 38
     assert {smaller.name, *content_models.VARIANTS} <= set(names)
 
 
