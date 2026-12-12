@@ -92,28 +92,25 @@ With a run pinned the canonical tables must carry the labels: they are rebuilt
 with it, as one atomic set.
 """
 
-EVENT_FEATURES_RUN = "e2331f976fd1"
+EVENT_FEATURES_RUN = "d59cf35964c1"
 """The event features run the events summary reads, under
-:func:`event_features_root` (242 epochs, all ``ok``).
+:func:`event_features_root` (238 epochs, all ``ok``).
 
 Made by ``scripts/detector_comparison/run_event_features.py`` on the inventory
-comparison run ``e2331f976fd1`` and the memoryless run
-``e2331f976fd1-seed20260922`` (the 5 ms step, its own running-only encoding
-model). The events summary's inputs (``paths.EventsInputs``) and
-``scripts/figures/generate_figure02.py`` read it."""
+comparison run ``d59cf35964c1`` and the memoryless run
+``6637f4dcb641-seed20260922`` (the 5 ms step, its own running-only encoding
+model), in the rebuild of 2026-12-12. The events summary's inputs
+(``paths.EventsInputs``) and ``scripts/figures/generate_figure02.py`` read it."""
 
-STATE_SPACE_FEATURES_RUN = "30cf1cc432e9"
+STATE_SPACE_FEATURES_RUN = "d59cf35964c1"
 """The event features run, under :func:`event_features_root`, that the scripts
 measuring the events summary's derived inputs read
 (``scripts/event_properties/measure_event_start_and_rest_theta.py``,
 ``scripts/event_properties/measure_ripple_class_structure.py``,
 ``scripts/event_properties/measure_content_along_arms.py``): each epoch's
-decode sha256 and the ``state_space`` rows' ripple power and spike counts, none
-of which depend on the memoryless run. Made by
-``scripts/detector_comparison/run_event_features.py``, it is the run before
-:data:`EVENT_FEATURES_RUN`; in all 242 epochs the two record the same decode
-sha256 and the same ``state_space`` rows of those columns (checked 2026-11-14),
-so the derived measures were not remeasured after the memoryless rerun."""
+decode sha256 and the ``state_space`` rows' ripple power and spike counts. Made
+by ``scripts/detector_comparison/run_event_features.py``; since the rebuild of
+2026-12-12 it is the same run as :data:`EVENT_FEATURES_RUN`."""
 
 STATE_EVIDENCE_RUN = "_refresh_20261016"
 """The held-out tetrode run, under the processed-data root, that the detection
@@ -123,14 +120,13 @@ and events summaries read (242 epochs, all ``ok``). Its folder
 ``scripts/event_evidence/summarize_state_calibration_in_visits.py`` reads it
 too."""
 
-MEMORYLESS_PILOT_RUN = "e2331f976fd1-seed20260922"
+MEMORYLESS_PILOT_RUN = "6637f4dcb641-seed20260922"
 """The memoryless run, under :func:`memoryless_root`, whose pilot epoch
 (chimi20200225_02_r1, the epoch of the detector's first real-data pilot) the
 caption's stray-window note reads: the main cohort run of
 ``scripts/detection/run_memoryless_detection.py``, at the 5 ms step on its own
-running-only encoding model. The detection summary (``reported/detection.py``)
-reads it. The note first read the October pilot,
-``0c2548cacf2d-seed20260922``."""
+running-only encoding model, made in the rebuild of 2026-12-12 (238 epochs,
+all ``ok``). The detection summary (``reported/detection.py``) reads it."""
 
 RATE_SERIES_RUN = "real-draft6__response-real"
 """The rate series run, under :func:`rate_series_root`, that Figures 4 and 6,
