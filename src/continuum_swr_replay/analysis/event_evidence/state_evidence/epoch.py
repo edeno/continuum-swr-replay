@@ -6,16 +6,15 @@ the windows, the running-only encodings, the per-tetrode terms and their two
 likelihood checks, and every encoding's evidence (:func:`epoch_table`).
 
 :func:`run_epoch` is one epoch of ``scripts/event_evidence/run_state_evidence.py``:
-it checks that JAX is held to the CPU (:func:`require_cpu`), makes the table,
-writes it and its validation record (:func:`output_paths`) and returns the
-epoch's manifest record, stamped with the code and the decode files
-(:func:`decode_file_stats`) and the run's settings (:func:`run_settings`). The
-runner lists the epochs (:func:`canonical_epochs`), reuses an epoch written
-before only when nothing changed (:func:`reuse_reason`), runs the rest on dask
-and writes the manifest.
+it makes the table, writes it and its validation record (:func:`output_paths`)
+and returns the epoch's manifest record, stamped with the code and the decode
+files (:func:`decode_file_stats`) and the run's settings (:func:`run_settings`,
+which hold the ``XLA_FLAGS`` every process that runs JAX gets). The runner lists
+the epochs (:func:`canonical_epochs`), reuses an epoch written before only when
+nothing changed (:func:`reuse_reason`), runs the rest, in its own process or on
+a dask worker per GPU, and writes the manifest.
 """
 
-import os
 import resource
 import time as clock
 import traceback
@@ -80,6 +79,7 @@ from continuum_swr_replay.intervals import sample_step
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.batch import peak_rss_gib
+from continuum_swr_replay.runs.device import xla_flags
 from continuum_swr_replay.runs.io import json_ready, write_json
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -470,30 +470,6 @@ def epoch_rows(
     return table, record
 
 
-def require_cpu() -> None:
-    """Refuse to compute unless JAX is held to the CPU.
-
-    Raises
-    ------
-    RuntimeError
-        ``JAX_PLATFORMS`` is not "cpu" or ``CUDA_VISIBLE_DEVICES`` is not
-        empty (the module sets both on import), or JAX's default backend is
-        not the CPU.
-    """
-    if (
-        os.environ.get("JAX_PLATFORMS") != "cpu"
-        or os.environ.get("CUDA_VISIBLE_DEVICES") != ""
-    ):
-        raise RuntimeError(
-            "this runner computes on the CPU only: JAX_PLATFORMS must be 'cpu' and "
-            "CUDA_VISIBLE_DEVICES empty"
-        )
-    import jax
-
-    if jax.default_backend() != "cpu":
-        raise RuntimeError(f"JAX's default backend is {jax.default_backend()!r}")
-
-
 def decode_file_stats(epoch_id: str, decode_dir: Path) -> dict[str, dict]:
     """Each present decode file's path, size and ``mtime_ns``, by file name."""
     stats = {}
@@ -570,6 +546,9 @@ def run_settings() -> dict:
     return {
         "seed": SEED,
         "halves_seed": HALVES_SEED,
+        # the XLA_FLAGS every process that runs JAX gets (deterministic ops,
+        # Triton GEMM off), so a rerun under other flags recomputes its epochs
+        "xla_flags": xla_flags(),
         "n_partitions": 10,
         # frozen: recorded in run manifests and compared on resume; do not
         # rename (``swr_source.excluded_intervals`` is now
@@ -615,7 +594,6 @@ def run_epoch(
     work tree's) and ``decode_files`` (``decode_file_stats``, taken before the
     files are read).
     """
-    require_cpu()
     if code is None:
         code = code_version(provenance_record(repository_root()))
     stamp = {"code": code, "decode_files": decode_file_stats(epoch_id, decode_dir)}

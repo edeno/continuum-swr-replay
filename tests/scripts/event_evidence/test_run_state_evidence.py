@@ -1,7 +1,8 @@
 """The state-evidence runner, on a synthetic decode
-(``tests/support/_state_evidence_decode.py``): its CPU hold, its command line,
-its ``main`` (reuse, provenance, outputs, exit), its dask task, and the
-summary it writes. One epoch's own checks are tested with
+(``tests/support/_state_evidence_decode.py``): its command line, its ``main``
+(reuse, provenance, outputs, exit), where its epochs run (this process, or a
+GPU cluster) and under which XLA flags, its epoch task, and the summary it
+writes. One epoch's own checks are tested with
 ``state_evidence.epoch.run_epoch``
 (``tests/analysis/event_evidence/state_evidence/test_run_epoch.py``).
 """
@@ -22,8 +23,7 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.epoch import (
     output_paths,
-    require_cpu,
-    run_epoch,
+    run_settings,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.report import (
     CAVEATS,
@@ -39,6 +39,7 @@ from tests.support._state_evidence_decode import (
     decode_copy,
     run,
 )
+from tests.support._xla_flags import DETERMINISTIC, TRITON_OFF
 
 # the decode's fixtures, autouse ones included
 source = _state_evidence_decode.source
@@ -109,29 +110,134 @@ def test_an_epoch_is_validated_and_written(simulated, tmp_path):
     assert "p_signflip_window_level" in pd.read_csv(output_dir / "bout_stats.csv")
 
 
-def test_the_runner_holds_jax_to_the_cpu(monkeypatch):
-    """Importing it sets the CPU whatever the environment said; run_epoch checks."""
-    import importlib
-
-    monkeypatch.setenv("JAX_PLATFORMS", "cuda")
-    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
-    importlib.reload(runner)
-
-    assert os.environ["JAX_PLATFORMS"] == "cpu"
-    assert os.environ["CUDA_VISIBLE_DEVICES"] == ""
-    require_cpu()
-    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "3")
-    with pytest.raises(RuntimeError, match="CPU only"):
-        require_cpu()
-    with pytest.raises(RuntimeError, match="CPU only"):
-        run_epoch(EPOCH, decode_dir=Path("."), output_dir=Path("."))
-
-
 def test_the_window_level_flag_is_off_by_default():
     parser = runner.build_parser()
 
     assert not parser.parse_args([]).window_level_stats
     assert parser.parse_args(["--window-level-stats"]).window_level_stats
+
+
+def test_the_run_settings_record_the_xla_flags(monkeypatch):
+    """Every process that runs JAX gets them; a rerun under others recomputes."""
+    monkeypatch.delenv("XLA_FLAGS", raising=False)
+
+    assert run_settings()["xla_flags"] == f"{DETERMINISTIC} {TRITON_OFF}"
+
+
+# --- where the epochs run -------------------------------------------------------------
+def test_without_devices_the_epochs_run_in_this_process_under_the_xla_flags(
+    tmp_path, monkeypatch
+):
+    """One after another, each under the flags the settings record; the
+    environment is restored after, and an epoch that raises is recorded as
+    failed while the next one runs."""
+    monkeypatch.setenv("XLA_FLAGS", "--inherited")
+    seen = []
+
+    def run_epoch(epoch_id, **kwargs):
+        seen.append((epoch_id, os.environ["XLA_FLAGS"]))
+        if epoch_id == "b":
+            raise RuntimeError("simulated")
+        return {"status": "ok"}
+
+    monkeypatch.setattr(runner, "run_epoch", run_epoch)
+    monkeypatch.setattr(batch, "release_nwb_files", lambda: True)
+
+    records = list(
+        runner.run_epochs(
+            ["a", "b", "c"],
+            {"output_dir": tmp_path},
+            cuda_visible_devices=None,
+            local_directory="unused",
+            worker_xla_flags="--recorded",
+        )
+    )
+
+    assert seen == [("a", "--recorded"), ("b", "--recorded"), ("c", "--recorded")]
+    assert [epoch_id for epoch_id, _ in records] == ["a", "b", "c"]
+    assert records[0][1] == records[2][1] == {"status": "ok"}
+    assert records[1][1]["status"] == "failed"
+    assert "simulated" in records[1][1]["error"]
+    assert os.environ["XLA_FLAGS"] == "--inherited"
+
+
+def test_with_devices_the_epochs_run_on_a_cuda_cluster_of_those_gpus(
+    tmp_path, monkeypatch
+):
+    """One ``cuda_cluster`` worker per listed GPU, given the scratch folder and
+    the XLA flags; each epoch is one task of ``_run_epoch_logged``."""
+    made = []
+
+    def cuda_cluster(cuda_visible_devices, local_directory, worker_xla_flags):
+        made.append((cuda_visible_devices, local_directory, worker_xla_flags))
+        return "cluster"
+
+    def batch_run_epochs(epochs, task, cluster_factory):
+        assert task is runner._run_epoch_logged
+        assert cluster_factory() == "cluster"
+        for epoch_id, arguments in epochs.items():
+            yield epoch_id, {"status": "ok", "arguments": arguments}
+
+    monkeypatch.setattr(runner, "cuda_cluster", cuda_cluster)
+    monkeypatch.setattr(runner, "batch_run_epochs", batch_run_epochs)
+    kwargs = {"output_dir": tmp_path}
+
+    records = dict(
+        runner.run_epochs(
+            [EPOCH],
+            kwargs,
+            cuda_visible_devices="0,2,3",
+            local_directory="scratch",
+            worker_xla_flags="--recorded",
+        )
+    )
+
+    assert made == [("0,2,3", "scratch", "--recorded")]
+    assert records[EPOCH]["arguments"] == (EPOCH, kwargs, tmp_path / "logs")
+
+
+@pytest.mark.parametrize(
+    ("argv", "expected"),
+    [
+        ([], {"cuda_visible_devices": None, "local_directory": ".local_scratch"}),
+        (
+            ["--cuda_visible_devices", "0,2,3", "--local_scratch_dir", "scratch"],
+            {"cuda_visible_devices": "0,2,3", "local_directory": "scratch"},
+        ),
+    ],
+)
+def test_main_passes_the_devices_and_the_recorded_xla_flags(
+    tmp_path, monkeypatch, argv, expected
+):
+    """The command line's devices, and the flags the settings record."""
+    given = {}
+
+    def run_epochs(epochs, kwargs, **options):
+        given.update(options)
+        raise _WorkersStarted
+
+    monkeypatch.setattr(runner, "run_epochs", run_epochs)
+    monkeypatch.setattr(runner, "cuda_cluster_class", lambda: object)
+    monkeypatch.setattr(runner, "raise_open_file_limit", lambda: (1024, 65536))
+    monkeypatch.setattr(runner, "provenance_record", provenance("a" * 40))
+    _register_analyzing(tmp_path, monkeypatch, ("aa20200101_.nwb", "02_r1"))
+    (tmp_path / "decode").mkdir()
+
+    with pytest.raises(_WorkersStarted):
+        runner.main(["--epochs", EPOCH, "--decode-dir", str(tmp_path / "decode"),
+                     "--output-dir", str(tmp_path / "out"), *argv])  # fmt: skip
+
+    assert given == {**expected, "worker_xla_flags": run_settings()["xla_flags"]}
+
+
+def test_main_refuses_devices_without_dask_cuda(tmp_path, monkeypatch):
+    monkeypatch.setattr(runner, "cuda_cluster_class", lambda: None)
+    monkeypatch.setattr(runner, "raise_open_file_limit", _never_runs)
+    (tmp_path / "decode").mkdir()
+
+    with pytest.raises(SystemExit, match="needs dask_cuda"):
+        runner.main(["--decode-dir", str(tmp_path / "decode"), "--output-dir",
+                     str(tmp_path / "out"), "--cuda_visible_devices", "0"])  # fmt: skip
 
 
 # --- main(): reuse, provenance and outputs -----------------------------------------
@@ -142,7 +248,7 @@ def serial_epochs(inputs: dict):
     its epochs here instead.
     """
 
-    def run_epochs(epochs, kwargs, n_workers):
+    def run_epochs(epochs, kwargs, **_devices):
         for epoch_id in epochs:
             record = runner.run_epoch(
                 epoch_id, load_inputs=lambda _e: inputs, log=lambda _m: None, **kwargs
@@ -373,7 +479,7 @@ def test_main_raises_the_open_file_limit_before_its_workers_start(
         events.append("limit")
         return 1024, 65536
 
-    def run_epochs(epochs, kwargs, n_workers):
+    def run_epochs(epochs, kwargs, **_devices):
         events.append("workers")
         raise _WorkersStarted
 

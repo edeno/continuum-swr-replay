@@ -6,7 +6,7 @@ the location? The method, its evidence columns and its caveats are in
 ``continuum_swr_replay.analysis.event_evidence.state_evidence``; this runner feeds
 it one epoch at a time and summarizes the pooled result.
 
-Per epoch (a dask CPU worker each):
+Per epoch:
 
 1. **Decode.** ``{epoch}_results.nc`` must carry the ``decode_masks`` of the
    configured SWR source's runs (``saved_decode_masks``): a decode made before
@@ -84,24 +84,29 @@ prototype; they take most of a summary's time (about an hour for every epoch).
 
 It writes nothing outside ``--output-dir``. Per-epoch logs go to its ``logs/``.
 
+Without ``--cuda_visible_devices`` the epochs run one after another in this
+process. With it they run in parallel, as the memoryless detector's runner
+(``scripts/detection/run_memoryless_detection.py``) and the decoders run them: a
+dask ``LocalCUDACluster`` with one worker per listed GPU runs one epoch per task
+(``runs.gpu_cluster.cuda_cluster``), each worker with its share of this
+process's CPUs for BLAS and OpenMP. Every process that runs JAX, the workers or
+this process without a device list, runs XLA deterministically and with Triton
+GEMM off: ``--xla_gpu_deterministic_ops=true`` and
+``--xla_gpu_enable_triton_gemm=false`` are added to the ``XLA_FLAGS`` it
+inherits (``runs.device.xla_flags``). The run settings record those flags, so a
+rerun under other flags recomputes its epochs. A device list is refused when
+``dask_cuda`` is not importable.
+
 ``--summary-only`` runs no epoch: it re-makes the pooled outputs of
 ``--output-dir`` from its stored per-epoch windows (the summary code may have
 changed since they were written) and adds a dated note to its README.
 
 Usage:
-    python scripts/event_evidence/run_state_evidence.py --n-workers 16
+    python scripts/event_evidence/run_state_evidence.py --cuda_visible_devices 0,1,2,3
     python scripts/event_evidence/run_state_evidence.py --epochs chimi20200225_02_r1_HPC \\
         --decode-dir Processed-Data/_staging_redecode_20261004 \\
-        --output-dir /tmp/state_evidence --n-workers 1 --window-level-stats
+        --output-dir /tmp/state_evidence --window-level-stats
 """
-
-import os
-
-# a CPU job: it must never take a GPU from the decodes. Set here, before any
-# JAX import, whatever the environment said; run_epoch checks it again
-# (require_cpu), in every worker.
-os.environ["JAX_PLATFORMS"] = "cpu"
-os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
 import argparse
 import functools
@@ -139,12 +144,15 @@ from continuum_swr_replay.paths import (
     repository_root,
 )
 from continuum_swr_replay.runs.batch import (
+    cuda_cluster_class,
+    lost_epoch_record,
     raise_open_file_limit,
     run_epoch_logged,
 )
 from continuum_swr_replay.runs.batch import (
     run_epochs as batch_run_epochs,
 )
+from continuum_swr_replay.runs.gpu_cluster import cuda_cluster, environment_holding
 from continuum_swr_replay.runs.io import (
     requested_analyzed,
     write_json,
@@ -161,11 +169,12 @@ PRODUCED_BY = produced_by(__file__)
 
 
 def _run_epoch_logged(epoch_id: str, kwargs: dict, log_dir: Path) -> dict:
-    """One dask task: ``run_epoch``, logged to ``logs/{epoch_id}.log``.
+    """One epoch's task: ``run_epoch``, logged to ``logs/{epoch_id}.log``.
 
     When the epoch ends, pass or fail, the NWB files ``load_data`` opened through
-    Spyglass are closed (``release_nwb_files``): ``run_epochs``'s workers run one
-    task at a time (``threads_per_worker=1``), so no other epoch reads them.
+    Spyglass are closed (``release_nwb_files``): a process runs one epoch at a
+    time (this one in turn, or a ``LocalCUDACluster`` worker, which runs one task
+    at a time), so no other epoch reads them.
     """
 
     def describe(record: dict) -> str:
@@ -184,20 +193,52 @@ def _run_epoch_logged(epoch_id: str, kwargs: dict, log_dir: Path) -> dict:
 
 
 def run_epochs(
-    epochs: list[str], kwargs: dict, n_workers: int
+    epochs: list[str],
+    kwargs: dict,
+    *,
+    cuda_visible_devices: str | None,
+    local_directory: str,
+    worker_xla_flags: str,
 ) -> Iterator[tuple[str, dict]]:
-    """Each epoch on its own dask CPU worker; yield records as they finish.
+    """Run each epoch; yield its record as it finishes.
 
-    No epochs make no cluster (``runs.batch.run_epochs``)."""
-    from dask.distributed import LocalCluster
+    Parameters
+    ----------
+    epochs : list of str
+    kwargs : dict
+        Every argument of ``run_epoch`` but the epoch.
+    cuda_visible_devices : str or None
+        The GPUs, such as ``"0,2,3"``: a ``LocalCUDACluster`` with one worker
+        each runs one epoch per task (``cuda_cluster``). None runs the epochs
+        one after another in this process.
+    local_directory : str
+        The workers' scratch folder, with ``cuda_visible_devices``.
+    worker_xla_flags : str
+        The ``XLA_FLAGS`` of every process that runs an epoch: the run
+        settings' ``xla_flags``, so the manifest records what they get.
 
+    Yields
+    ------
+    epoch_id : str
+    record : dict
+        In the order the epochs finish. An epoch whose task raised instead of
+        returning is ``lost_epoch_record``'s failure. No epochs make no cluster
+        (``runs.batch.run_epochs``).
+    """
     log_dir = kwargs["output_dir"] / "logs"
+    if cuda_visible_devices is None:
+        for epoch_id in epochs:
+            try:
+                # this process runs JAX itself: XLA reads the flags when JAX
+                # starts its backend, in the first epoch
+                with environment_holding({"XLA_FLAGS": worker_xla_flags}):
+                    record = _run_epoch_logged(epoch_id, kwargs, log_dir)
+            except Exception as error:  # one epoch must not stop the rest
+                record = lost_epoch_record(error)
+            yield epoch_id, record
+        return
     cluster_factory = functools.partial(
-        LocalCluster,
-        n_workers=n_workers,
-        processes=True,
-        threads_per_worker=1,
-        dashboard_address=":0",  # any free port: 8787 is often taken here
+        cuda_cluster, cuda_visible_devices, local_directory, worker_xla_flags
     )
     yield from batch_run_epochs(
         {epoch_id: (epoch_id, kwargs, log_dir) for epoch_id in epochs},
@@ -258,10 +299,15 @@ def build_parser() -> argparse.ArgumentParser:
         "Processed-Data/_refresh_<today>/state_evidence).",
     )
     parser.add_argument(
-        "--n-workers",
-        type=int,
-        default=8,
-        help="Dask CPU worker processes, one epoch each at a time (default 8).",
+        "--cuda_visible_devices",
+        help="Run the epochs in parallel on these GPUs, such as 0,1,2: a dask "
+        "LocalCUDACluster with one worker per GPU and one epoch per task. "
+        "Without it the epochs run one after another in this process.",
+    )
+    parser.add_argument(
+        "--local_scratch_dir",
+        default=".local_scratch",
+        help="The dask workers' scratch folder, with --cuda_visible_devices.",
     )
     parser.add_argument(
         "--overwrite", action="store_true", help="Recompute epochs already written."
@@ -334,6 +380,13 @@ def main(argv: list[str] | None = None) -> None:
     decode_dir, output_dir = args.decode_dir.resolve(), args.output_dir.resolve()
     if output_dir == decode_dir:
         parser.error("--output-dir must not be the decode folder itself")
+    if args.cuda_visible_devices is not None and cuda_cluster_class() is None:
+        sys.exit(
+            "--cuda_visible_devices needs dask_cuda, which is not importable. "
+            "Install it with `uv sync --frozen --inexact --extra gpu`, or leave out "
+            "--cuda_visible_devices to run the epochs one after another in "
+            "this process."
+        )
     # before the workers start: they inherit this limit
     old_soft, new_soft = raise_open_file_limit()
     print(f"open-file soft limit {old_soft} -> {new_soft}", flush=True)
@@ -408,15 +461,26 @@ def main(argv: list[str] | None = None) -> None:
             default=str,
         )
 
+    where = (
+        "one after another in this process"
+        if args.cuda_visible_devices is None
+        else f"on CUDA devices {args.cuda_visible_devices}, one per task"
+    )
     print(
-        f"{len(to_run)} of {len(epochs)} epochs to run on {args.n_workers} workers; "
+        f"{len(to_run)} of {len(epochs)} epochs to run {where}; "
         f"logs in {output_dir / 'logs'}",
         flush=True,
     )
     kwargs = {"decode_dir": decode_dir, "output_dir": output_dir, "code": code}
-    for number, (epoch_id, record) in enumerate(
-        run_epochs(to_run, kwargs, args.n_workers), start=1
-    ):
+    epoch_records = run_epochs(
+        to_run,
+        kwargs,
+        cuda_visible_devices=args.cuda_visible_devices,
+        local_directory=args.local_scratch_dir,
+        # the processes get the XLA flags the settings record, computed once
+        worker_xla_flags=settings["xla_flags"],
+    )
+    for number, (epoch_id, record) in enumerate(epoch_records, start=1):
         records[epoch_id] = record
         detail = (
             record.get("reason")

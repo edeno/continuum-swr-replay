@@ -184,9 +184,11 @@ in this order). All read the decodes (3); 8.3 to 8.7 also read the event table (
    over the canonical windows, `event_nonlocal_restriction_windows/`;
 7. `score_event_likelihood_advantage.py` (needs 3; stored files only): the spike
    likelihood at the decoded and the actual positions, `event_likelihood_advantage/`;
-8. `run_state_evidence.py` (database, CPU workers): held-out spike evidence for each
-   decoder state; writes `Processed-Data/_refresh_<date>/state_evidence`; set
-   `STATE_EVIDENCE_RUN` in `pinned_runs.py` to the `_refresh_<date>` folder. Then
+8. `run_state_evidence.py --cuda_visible_devices <cards>` (database; an epoch at a
+   time on each card, or one after another in one process without the option):
+   held-out spike evidence for each decoder state; writes
+   `Processed-Data/_refresh_<date>/state_evidence`; set `STATE_EVIDENCE_RUN` in
+   `pinned_runs.py` to the `_refresh_<date>` folder. Then
    `split_state_evidence_by_swr.py <that state_evidence folder>` splits the non-local
    bouts by SWR, and `summarize_state_calibration_in_visits.py` summarizes the
    calibration inside the well visits (`state_calibration_in_visits/`; Figure 2's

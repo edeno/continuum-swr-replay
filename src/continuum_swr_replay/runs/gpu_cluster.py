@@ -1,6 +1,7 @@
 """A GPU cluster whose workers each get their share of the CPUs.
 
-``scripts/detection/run_memoryless_detection.py`` runs its epochs on a dask
+``scripts/detection/run_memoryless_detection.py`` and
+``scripts/event_evidence/run_state_evidence.py`` run their epochs on a dask
 ``LocalCUDACluster``, one worker per listed GPU (:func:`cuda_cluster`). dask's
 nanny would cap each worker's BLAS and OpenMP at one thread; here each worker
 gets ``available_cpus() // n_workers`` threads and the ``XLA_FLAGS`` it is

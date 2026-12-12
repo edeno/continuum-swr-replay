@@ -3,7 +3,7 @@
 Their strict JSON records go through ``runs.io.json_ready`` and
 ``runs.io.write_json``.
 
-It imports nothing that holds JAX to a device. The CPU state-evidence runner
+It imports nothing that holds JAX to a device. The state-evidence runner
 (``scripts/event_evidence/run_state_evidence.py``) uses it.
 
 The module is named ``io`` like the standard-library module on purpose: the
