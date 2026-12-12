@@ -75,7 +75,7 @@ cores (``artifact_intervals.CORE_COLUMNS``), no rows when it has none. A missing
 file is an error, not an epoch without artifacts.
 """
 
-ANALYSIS_ONLY_INTERVALS_RUN: str | None = None
+ANALYSIS_ONLY_INTERVALS_RUN: str | None = "6637f4dcb641"
 """The run of analysis-only intervals whose reasons label the tables' rows and
 the in-visit time, under :func:`analysis_only_intervals_root`; None while no
 run is pinned, and then nothing changes anywhere (no interval, no label).
