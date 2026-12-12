@@ -958,8 +958,9 @@ def test_a_cohort_of_another_format_or_of_pickles_is_refused(setup, tmp_path):
     with pytest.raises(ValueError, match=f"of format {msf.COHORT_FORMAT}"):
         msf.prepared_day(path)
     # a cohort of rebuild's stored format (mpfc_cohort_7: no rec center, no
-    # matched-count sets) or of the pickled next-run formats too
-    for old in ("mpfc_cohort_5", "mpfc_cohort_7"):
+    # matched-count sets), of the pickled next-run formats, or of the weights
+    # by role (mpfc_cohort_8: cur, prev, trunk_cur, trunk_oth) too
+    for old in ("mpfc_cohort_5", "mpfc_cohort_7", "mpfc_cohort_8"):
         path.write_text(json.dumps({**header, "format": old}))
         with pytest.raises(ValueError, match=f"of format {msf.COHORT_FORMAT}"):
             msf.cohort_file(path)

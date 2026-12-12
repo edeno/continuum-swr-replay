@@ -88,10 +88,10 @@ def test_the_table_has_the_plans_models():
     )
     # the event's length is in no model (the lead, 2026-12-03 16:40 PST)
     assert mpfc_models.WEIGHTS == (
-        "cur",
-        "prev",
-        "trunk_cur",
-        "trunk_oth",
+        "current",
+        "near_well",
+        "near_trunk",
+        "far_trunk",
         "rec",
         "rew",
     )
@@ -118,17 +118,18 @@ def test_the_table_has_the_plans_models():
 
 
 def test_q_content_holds_the_five_content_weights_on_both_kinds():
-    """Q-content (and so the joint model) carries the content figures'
-    classes (plan row M44, the lead, 2026-12-04 13:31 PST): the shares on the
-    current well's arm, the previous well's arm, the current patch's trunk arm
-    and the other patches' trunk arms, and the recency of the visited other
-    leaf arms, each on both kinds, in that order. The other leaf arms are the
-    reference class: no ``oth`` and no single ``trunk`` weight."""
+    """Q-content (and so the joint model) carries the content series' places
+    (the lead, 2026-12-12, "Follow content fully"): the shares on the current
+    well's arm, the other well of the current patch, the current patch's
+    trunk and the other patches' trunks, and the recency of the visited far
+    wells, each on both kinds, in that order. The far wells are the
+    reference place: no ``far_well`` weight, and no ``prev``."""
     ten = tuple(
         mpfc_models.kernel_key(s, w)
-        for w in ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
+        for w in ("current", "near_well", "near_trunk", "far_trunk", "rec")
         for s in ("E_swr", "E_noswr")
     )
+    assert tuple(mpfc_models.kernel_key("E_swr", w) for w in mr.ARM_WEIGHTS) == ten[::2]
     assert mpfc_models.MODELS["Q-content"].added(mpfc_models.MODELS) == ten
     assert set(ten) <= set(mpfc_models.MODELS["joint"].terms)
 
@@ -322,9 +323,9 @@ def test_an_event_of_another_epoch_or_without_a_start_reaches_no_row():
 
 def test_a_weighted_kernel_is_centered_and_an_event_without_a_weight_is_left_out():
     rows = _rows(np.arange(1000))
-    events = _events([0.4, 1.2, 1.6], cur=[0.2, 0.6, np.nan])
+    events = _events([0.4, 1.2, 1.6], current=[0.2, 0.6, np.nan])
     kc = mpfc_design.kernel_columns(
-        rows, events, mpfc_models.KernelTerm("E_swr", "cur")
+        rows, events, mpfc_models.KernelTerm("E_swr", "current")
     )
     plain = mpfc_design.kernel_columns(
         rows, events.iloc[[0]], mpfc_models.KernelTerm("E_swr")
@@ -363,8 +364,8 @@ def test_the_kernel_pairs_are_the_rows_of_the_events_epoch_strictly_in_reach():
 
 def test_a_weighted_kernels_weights_are_centered_over_the_events_reaching_its_rows():
     rows = _rows(np.arange(1000))  # 0 to 2 s
-    events = _events([0.4, 1.2, 1.6, np.nan, 5.0], cur=[0.2, 0.6, np.nan, 0.9, 3.0])
-    term = mpfc_models.KernelTerm("E_swr", "cur")
+    events = _events([0.4, 1.2, 1.6, np.nan, 5.0], current=[0.2, 0.6, np.nan, 0.9, 3.0])
+    term = mpfc_models.KernelTerm("E_swr", "current")
     weight, use, mean = mpfc_design.centered_weights(events, term, rows=rows)
     np.testing.assert_array_equal(use, [True, True, False, False, True])
     # the event at 5 s reaches no row: in the kernel, not in its mean
@@ -383,7 +384,7 @@ def test_a_weighted_kernels_weights_are_centered_over_the_events_reaching_its_ro
     with pytest.raises(ValueError, match="needs the rows"):
         mpfc_design.centered_weights(events, term)
     # equal weights: every weight zero; unweighted: 1 for an event with a start
-    equal = mpfc_design.centered_weights(events.assign(cur=0.5), term, rows=rows)[0]
+    equal = mpfc_design.centered_weights(events.assign(current=0.5), term, rows=rows)[0]
     assert not equal.any()
     weight, use, mean = mpfc_design.centered_weights(
         events, mpfc_models.KernelTerm("E_swr")
@@ -395,7 +396,7 @@ def test_a_weighted_kernels_weights_are_centered_over_the_events_reaching_its_ro
 def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     """The model review's F3 (2026-12-02, its E6 day: 8 visits per epoch,
     epoch 2 cut to 4 visits so ``prepare_day`` drops it, its events' weight
-    raised by 2; the review used ``len``, here ``trunk_oth``): the mean was taken
+    raised by 2; the review used ``len``, here ``far_trunk``): the mean was taken
     over all 32 events of the set, while the kernel's columns are built from
     the 16 that reach a kept row."""
     day = md.day_rows(0, n_visits=8, events_per_visit=4)
@@ -404,7 +405,7 @@ def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     events = dict(day.events)
     for name in ("E_swr", "E_noswr", "E_nonlocal"):
         e = events[name].copy()
-        e.loc[e["epoch"] == md.EPOCHS[1], "trunk_oth"] += 2.0
+        e.loc[e["epoch"] == md.EPOCHS[1], "far_trunk"] += 2.0
         events[name] = e
     day = mr.DayRows(
         cells=day.cells,
@@ -415,7 +416,7 @@ def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     )
     prepared = mpfc_design.prepare_day(day)
     assert prepared.sessions == [(*md.DAY, md.EPOCHS[0])]
-    kc = prepared.kernel(mpfc_models.KernelTerm("E_swr", "trunk_oth"))
+    kc = prepared.kernel(mpfc_models.KernelTerm("E_swr", "far_trunk"))
     e = events["E_swr"]
     _, reaching, _ = mpfc_design.kernel_pairs(
         prepared.rows, e, e["event_start_s"].to_numpy(), slices=prepared.slices
@@ -423,17 +424,17 @@ def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     reaching = np.unique(reaching)
     assert (kc.counts["n_used"], kc.counts["n_reaching_a_row"]) == (32, 16)
     assert kc.counts["weight_mean"] == pytest.approx(
-        e["trunk_oth"].to_numpy()[reaching].mean()
+        e["far_trunk"].to_numpy()[reaching].mean()
     )
-    assert kc.counts["weight_mean"] < e["trunk_oth"].mean() - 0.5
+    assert kc.counts["weight_mean"] < e["far_trunk"].mean() - 0.5
 
 
 def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean():
     """The model review's F3 with a planted truth: half the events of
-    ``E_swr`` lie between visits, out of reach of every row, with ``trunk_oth``
+    ``E_swr`` lie between visits, out of reach of every row, with ``far_trunk``
     3.0 (the others shares, 0 to 1). Each cell's log rate is
-    ``f(lag) + (trunk_oth - m) g(lag)`` summed over the events that reach a row,
-    with ``m`` their mean ``trunk_oth``: the response at the mean of the events the
+    ``f(lag) + (far_trunk - m) g(lag)`` summed over the events that reach a row,
+    with ``m`` their mean ``far_trunk``: the response at the mean of the events the
     kernel is built from. Centered over every event of the set (the earlier
     rule, a mean near 1.7), the unweighted kernel would read ``f + (m_all -
     m) g``, about 1.2 at the peak, not 0.8."""
@@ -445,7 +446,7 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
     # 1.15 s or more from every row (visits of 1 s, 3 s apart)
     gaps["event_start_s"] = gaps["event_start_s"] + 2.0
     gaps["event_end_s"] = gaps["event_start_s"] + 0.05
-    gaps["trunk_oth"] = 3.0
+    gaps["far_trunk"] = 3.0
     events = dict(day.events)
     events["E_swr"] = pd.concat([swr, gaps], ignore_index=True)
     day = replace(day, events=events)
@@ -454,7 +455,7 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
     row, event, lag = mpfc_design.kernel_pairs(rows, events["E_swr"], start)
     reaching = np.unique(event)
     assert reaching.size == swr.shape[0]  # none of the added events reaches
-    weight = events["E_swr"]["trunk_oth"].to_numpy()
+    weight = events["E_swr"]["far_trunk"].to_numpy()
     m = weight[reaching].mean()
     term = np.bincount(
         row, weights=f(lag) + (weight[event] - m) * g(lag), minlength=len(rows)
@@ -462,16 +463,16 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
     rates = np.random.default_rng(3).uniform(15.0, 30.0, 8)
     day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + term, 8, 4)
     prepared = mpfc_design.prepare_day(day)
-    kc = prepared.kernel(mpfc_models.KernelTerm("E_swr", "trunk_oth"))
+    kc = prepared.kernel(mpfc_models.KernelTerm("E_swr", "far_trunk"))
     assert kc.counts["weight_mean"] == pytest.approx(m)
     model = mpfc_models.MpfcModel(
-        "E_swr and its share on the other patches' trunk arms",
+        "E_swr and its share on the other patches' trunks",
         "question",
         "x",
         (
             mpfc_models.SESSION_KEY,
             mpfc_models.kernel_key("E_swr"),
-            mpfc_models.kernel_key("E_swr", "trunk_oth"),
+            mpfc_models.kernel_key("E_swr", "far_trunk"),
         ),
         None,
     )
@@ -483,15 +484,18 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
 def test_a_weighted_kernel_with_equal_weights_is_left_out_not_fitted():
     day = md.day_rows(0)
     for name in ("E_swr", "E_noswr", "E_nonlocal"):
-        day.events[name]["cur"] = 0.5
+        day.events[name]["current"] = 0.5
     prepared = mpfc_design.prepare_day(day)
-    kc = prepared.kernel(mpfc_models.KernelTerm("E_swr", "cur"))
+    kc = prepared.kernel(mpfc_models.KernelTerm("E_swr", "current"))
     assert not kc.values.any()
     design = mpfc_design.build_day_design("Q-content on B0", prepared)
-    assert design.left_out == {"k(E_swr:cur)": "support", "k(E_noswr:cur)": "support"}
-    assert mpfc_models.kernel_key("E_swr", "cur") not in design.term_columns
-    assert "k(E_swr:cur)" not in design.block_names
-    assert design.support["k(E_swr:cur)"]["n_low"] == 0
+    assert design.left_out == {
+        "k(E_swr:current)": "support",
+        "k(E_noswr:current)": "support",
+    }
+    assert mpfc_models.kernel_key("E_swr", "current") not in design.term_columns
+    assert "k(E_swr:current)" not in design.block_names
+    assert design.support["k(E_swr:current)"]["n_low"] == 0
 
 
 # --- The own history --------------------------------------------------------------------
@@ -1343,7 +1347,7 @@ def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():
 
 # --- The collinearity of a day's design --------------------------------------------
 
-_CUR = mpfc_models.kernel_key("E_swr", "cur")
+_CUR = mpfc_models.kernel_key("E_swr", "current")
 _REW_W = mpfc_models.kernel_key("E_swr", "rew")
 
 
@@ -1351,7 +1355,7 @@ def _weights_day(rew_of_cur) -> mpfc_design.PreparedDay:
     """A day whose events' ``rew`` weight is ``rew_of_cur(events)``."""
     day = md.planted_day(31, lambda d: 0.0, n_cells=2)
     events = {
-        name: frame.assign(rew=rew_of_cur(frame)) if "cur" in frame else frame
+        name: frame.assign(rew=rew_of_cur(frame)) if "current" in frame else frame
         for name, frame in day.events.items()
     }
     return mpfc_design.prepare_day(replace(day, events=events))
@@ -1359,7 +1363,7 @@ def _weights_day(rew_of_cur) -> mpfc_design.PreparedDay:
 
 def _nearly_cur(frame: pd.DataFrame) -> np.ndarray:
     noise = np.random.default_rng(7).normal(0.0, 0.01, len(frame))
-    return frame["cur"].to_numpy() + noise
+    return frame["current"].to_numpy() + noise
 
 
 def test_nearly_collinear_weights_are_recorded_as_not_separable():
@@ -1378,19 +1382,18 @@ def test_nearly_collinear_weights_are_recorded_as_not_separable():
 
 def _independent_shares_day() -> mpfc_design.PreparedDay:
     """The day of :func:`_weights_day` with each content weight drawn on its
-    own (uniform, ``prev`` NaN where it was): the synthetic day's four shares
-    are parts of one whole (with the reference class they sum to 1, as on a
-    real day), so together they explain ``cur`` beyond ``MAX_EXPLAINED``;
+    own (uniform): the synthetic day's four shares are parts of one whole
+    (with the reference place they sum to 1, as on a real day), so together
+    they explain ``current`` beyond ``MAX_EXPLAINED``;
     drawn apart they are the independent weights this test is about."""
     day = md.planted_day(31, lambda d: 0.0, n_cells=2)
     events = {}
     for k, (name, frame) in enumerate(day.events.items()):
-        if "cur" in frame:
+        if "current" in frame:
             rng = np.random.default_rng([31, k])
             drawn = {
                 w: rng.uniform(size=len(frame)) for w in mr.ARM_WEIGHTS if w != "rec"
             }
-            drawn["prev"] = np.where(frame["prev"].isna(), np.nan, drawn["prev"])
             frame = frame.assign(**drawn)
         events[name] = frame
     return mpfc_design.prepare_day(replace(day, events=events))
@@ -1409,8 +1412,7 @@ def test_independent_weights_are_recorded_as_separable():
     for term, (event_set, weight) in weighted.items():
         pairs = found["pairs"][term]
         # each weighted kernel against its set's unweighted kernel and each
-        # other weight's kernel of its set (by name: "cur" is a part of
-        # "trunk_cur")
+        # other weight's kernel of its set
         assert set(pairs) == {
             mpfc_models.kernel_key(event_set),
             *(

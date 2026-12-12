@@ -41,8 +41,10 @@ def day_rows(
     ``visit_s`` seconds of contiguous 2 ms rows (3 s apart), at wells
     ``visit % 6``, every other visit rewarded with its pump 0.4 s after
     arrival. Each visit has ``events_per_visit`` non-local events, alternately
-    SWR and No SWR, with the weights ``rows.ARM_WEIGHTS`` and ``rew`` (an epoch's first visit's events with no previous well, ``prev``
-    NaN) and the nine shares ``rows.ARM_SHARES`` that agree with them
+    SWR and No SWR, with the weights ``rows.ARM_WEIGHTS`` and ``rew`` (the
+    shares on the content series' places and the recency of the visited far
+    wells, 0 on an epoch's first two visits, before any far well is visited)
+    and the nine shares ``rows.ARM_SHARES`` that agree with them
     (:func:`_arm_shares`), and each SWR event's ripple starts ``ripple_lead_s``
     before it and lasts 80 ms: a constant (20 ms by default), or a pair
     ``(low, high)`` from which each SWR event draws its own lead, uniform, from
@@ -106,7 +108,7 @@ def day_rows(
                         "event_end_s": t + 0.05,
                         sf.UNIT: v,
                         "visit_context": "in_visit",
-                        "cur": rng.uniform(),
+                        "current": rng.uniform(),
                         # the stream's next draw was an event length (removed,
                         # 2026-12-03): drawn and dropped, so the day's other draws do
                         # not change
@@ -121,24 +123,24 @@ def day_rows(
             lfp.append((key, only, only + 0.05, v, True))
     frame = pd.concat(rows, ignore_index=True)
     ev = pd.DataFrame(events).drop(columns="_")
-    # the shares on the previous well's arm and the trunk arms of the other
-    # patches and of the current patch, from streams of their own (the day's
-    # other draws do not change): the rest of 1 less ``cur`` split at random
-    # over them and the reference class (the other leaf arms), the current
-    # patch's trunk a part of the remainder (M44, the content figures' classes);
-    # an event of an epoch's first visit has no previous well (``prev`` NaN)
+    # the shares on the other well of the current patch and on the trunks of
+    # the other patches and of the current patch (the content series' places
+    # near_well, far_trunk and near_trunk), from streams of their own (the
+    # day's other draws do not change): the rest of 1 less ``current`` split at
+    # random over them and the reference place (the far wells), the current
+    # patch's trunk a part of the remainder
     split = np.random.default_rng([seed, 21]).dirichlet(np.ones(3), len(ev))
-    rest = 1.0 - ev["cur"].to_numpy()
-    ev["prev"] = np.where(ev[sf.UNIT].to_numpy() == 0, np.nan, rest * split[:, 0])
-    ev["trunk_cur"] = (
+    rest = 1.0 - ev["current"].to_numpy()
+    ev["near_well"] = rest * split[:, 0]
+    ev["near_trunk"] = (
         rest * split[:, 2] * np.random.default_rng([seed, 22]).uniform(size=len(ev))
     )
-    ev["trunk_oth"] = rest * split[:, 1]
+    ev["far_trunk"] = rest * split[:, 1]
     # rec a share (0 to 0.6) times a centered log recency, 0 on an epoch's
-    # first visit (no arm visited yet)
+    # first two visits (wells 0 and 1, one patch: no far well visited yet)
     recency = np.random.default_rng([seed, 23])
     ev["rec"] = np.where(
-        ev[sf.UNIT].to_numpy() == 0,
+        ev[sf.UNIT].to_numpy() < 2,
         0.0,
         recency.uniform(0.0, 0.6, len(ev)) * recency.normal(0.0, 1.0, len(ev)),
     )
@@ -191,46 +193,46 @@ def day_rows(
 
 def _arm_shares(events: pd.DataFrame, seed: int) -> pd.DataFrame:
     """The events with their share on each of the nine arms
-    (``rows.ARM_SHARES``), consistent with their class weights as the content
-    rows make them: ``cur`` on the arm of the visit's well (``visit % 6``),
-    ``prev`` on the arm of the previous visit's well (none on an epoch's first
-    visit), ``trunk_cur`` on the trunk arm of the current well's patch,
-    ``trunk_oth`` split over the two other trunk arms, and the rest (the
-    reference class) over the leaf arms that are neither the current nor the
-    previous well's. The splits are drawn from streams of their own (keyed by
+    (``rows.ARM_SHARES``), consistent with their place weights as the content
+    rows make them (``content_cohort.assign_places``): ``current`` on the arm
+    of the visit's well (``visit % 6``), ``near_well`` on the arm of the other
+    well of its patch, ``near_trunk`` on the trunk arm of its patch,
+    ``far_trunk`` split over the two other trunk arms, and the rest (the
+    reference place, the far wells) over the four leaf arms of the other
+    patches. The splits are drawn from streams of their own (keyed by
     ``seed``), so the day's other draws do not change. The nine shares of an
     event sum to 1."""
     n = len(events)
-    visit = events[sf.UNIT].to_numpy().astype(int)
-    current = visit % 6
-    has_prev = visit > 0
-    previous = (visit - 1) % 6
-    cur = events["cur"].to_numpy(dtype=float)
-    prev = np.nan_to_num(events["prev"].to_numpy(dtype=float))
-    trunk_cur = events["trunk_cur"].to_numpy(dtype=float)
-    trunk_oth = events["trunk_oth"].to_numpy(dtype=float)
-    reference = 1.0 - cur - prev - trunk_cur - trunk_oth
+    current_arm = events[sf.UNIT].to_numpy().astype(int) % 6
+    current = events["current"].to_numpy(dtype=float)
+    near_well = events["near_well"].to_numpy(dtype=float)
+    near_trunk = events["near_trunk"].to_numpy(dtype=float)
+    far_trunk = events["far_trunk"].to_numpy(dtype=float)
+    reference = 1.0 - current - near_well - near_trunk - far_trunk
     shares = np.zeros((n, len(LEAF_ARMS) + len(TRUNK_ARMS)))
     rows = np.arange(n)
-    shares[rows, current] += cur
-    shares[rows[has_prev], previous[has_prev]] += prev[has_prev]
-    patch = np.array([TRACK_SEGMENT_TO_PATCH[int(a)] for a in current])
+    patch = np.array([TRACK_SEGMENT_TO_PATCH[int(a)] for a in current_arm])
+    near = np.array(
+        [
+            next(a for a in LEAF_ARMS if a != w and TRACK_SEGMENT_TO_PATCH[a] == p)
+            for w, p in zip(current_arm, patch, strict=True)
+        ]
+    )
     here = np.array([PATCH_TO_TRUNK_ARM[int(p)] for p in patch])
-    shares[rows, here] += trunk_cur
-    # trunk_oth over the two other trunk arms
+    shares[rows, current_arm] += current
+    shares[rows, near] += near_well
+    shares[rows, here] += near_trunk
+    # far_trunk over the two other trunk arms
     split = np.random.default_rng([seed, 24]).uniform(size=n)
     for i in range(n):
         others = [a for a in TRUNK_ARMS if a != here[i]]
-        shares[i, others[0]] += trunk_oth[i] * split[i]
-        shares[i, others[1]] += trunk_oth[i] * (1.0 - split[i])
-    # the reference class over the leaf arms that are not the current or the
-    # previous well's
-    weights = np.random.default_rng([seed, 25]).dirichlet(np.ones(5), n)
+        shares[i, others[0]] += far_trunk[i] * split[i]
+        shares[i, others[1]] += far_trunk[i] * (1.0 - split[i])
+    # the reference place over the four far wells' arms
+    weights = np.random.default_rng([seed, 25]).dirichlet(np.ones(4), n)
     for i in range(n):
-        taken = {int(current[i])} | ({int(previous[i])} if has_prev[i] else set())
-        leaves = [a for a in LEAF_ARMS if a not in taken]
-        w = weights[i, : len(leaves)] / weights[i, : len(leaves)].sum()
-        shares[i, leaves] += reference[i] * w
+        far = [a for a in LEAF_ARMS if TRACK_SEGMENT_TO_PATCH[a] != patch[i]]
+        shares[i, far] += reference[i] * weights[i]
     return events.assign(**{name: shares[:, k] for k, name in enumerate(mr.ARM_SHARES)})
 
 

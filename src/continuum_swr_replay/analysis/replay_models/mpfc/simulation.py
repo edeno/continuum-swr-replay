@@ -33,7 +33,8 @@ and :func:`forward_counts`), in log spikes per row::
   events of the row's epoch whose start, or ``E_swr@lfp``'s ripple start,
   lies within 250 ms of the row's center).
 - ``w_e``: 1 for an unweighted response; for a response weighted by ``m``
-  (``cur``, ``prev``, ``trunk_cur``, ``trunk_oth``, ``rec``, ``rew``), the event's ``m`` less the mean of ``m`` over the
+  (``current``, ``near_well``, ``near_trunk``, ``far_trunk``, ``rec``,
+  ``rew``), the event's ``m`` less the mean of ``m`` over the
   day's events of the set with a value that reach a row the fit keeps (the
   model's own centering, ``design.centered_weights``), 0 for an event
   without a value. So an unweighted and a weighted response on one set
@@ -267,9 +268,10 @@ class Nuisance:
         s, uniform in 15 to 40 ms): the bump is near zero at +/-250 ms, where
         the kernel is held at zero.
     weight_median : mapping of str to float
-        A weighted response's median size per raw unit of the weight: ``cur``,
-        ``prev``, ``trunk_cur`` and ``trunk_oth`` (shares, 0 to 1) 0.8, ``rec`` (a share
-        times a centered log count of trials) 0.8, ``rew`` (0/1) 0.5.
+        A weighted response's median size per raw unit of the weight:
+        ``current``, ``near_well``, ``near_trunk`` and ``far_trunk`` (shares,
+        0 to 1) 0.8, ``rec`` (a share times a centered log count of trials)
+        0.8, ``rew`` (0/1) 0.5.
     visit_sd : mapping of str to float
         The SD over cells of each base amplitude (log rate ratio): the
         arrival shape 0.3, ``rew`` 0.3, the reward-effect shape 0.2, the
@@ -289,10 +291,10 @@ class Nuisance:
     width_range_s: tuple[float, float] = (0.015, 0.04)
     weight_median: Mapping[str, float] = field(
         default_factory=lambda: {
-            "cur": 0.8,
-            "prev": 0.8,
-            "trunk_cur": 0.8,
-            "trunk_oth": 0.8,
+            "current": 0.8,
+            "near_well": 0.8,
+            "near_trunk": 0.8,
+            "far_trunk": 0.8,
             "rec": 0.8,
             "rew": 0.5,
         }
@@ -459,18 +461,18 @@ SCENARIOS: dict[str, Scenario] = {
         "recovery with every term of the joint model planted: responses to SWR "
         "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
         "the six weights (the five content weights: the shares on the current "
-        "arm, the previous arm, the same patch's trunk and the other patches' "
-        "trunks, and the recency of the visited other leaf arms, M44; and "
+        "arm, the other well of the patch, the patch's trunk and the other "
+        "patches' trunks, and the recency of the visited far wells; and "
         "reward) on both kinds",
         "a kernel's band misses the truth for more cells than its level "
         "allows; the kernel difference is not recovered",
         (
             *_both(None),
             PlantedResponse("E_lfp_only"),
-            *_both("cur"),
-            *_both("prev"),
-            *_both("trunk_cur"),
-            *_both("trunk_oth"),
+            *_both("current"),
+            *_both("near_well"),
+            *_both("near_trunk"),
+            *_both("far_trunk"),
             *_both("rec"),
             *_both("rew"),
         ),
@@ -496,24 +498,24 @@ SCENARIOS: dict[str, Scenario] = {
     "content_only": Scenario(
         "the response changes with the event's share on the current arm alone "
         "(zero at the mean share): do the reward weights, or the shares on the "
-        "previous well's arm and the trunk arms, take it?",
-        "a reward, previous-arm or trunk weighted kernel called "
+        "other well of the patch and the trunks, take it?",
+        "a reward, near-well or trunk weighted kernel called "
         "above its false-positive rate, or the content one not recovered",
-        _both("cur"),
+        _both("current"),
     ),
-    "previous_arm_only": Scenario(
-        "the response changes with the event's share on the arm of the previous "
-        "well alone (events with no previous well carry no such response): do "
-        "the current-arm or trunk weights take it?",
+    "near_well_only": Scenario(
+        "the response changes with the event's share on the arm of the other "
+        "well of the current patch alone: do the current-arm or trunk weights "
+        "take it?",
         "a current-arm or trunk weighted kernel called above its "
-        "false-positive rate, or the previous-arm one not recovered",
-        _both("prev"),
+        "false-positive rate, or the near-well one not recovered",
+        _both("near_well"),
     ),
     "recency_only": Scenario(
-        "the response changes with the recency of the visited other leaf arms the "
-        "event represents alone (``rec``, M44; events with no such arm have rec 0): "
+        "the response changes with the recency of the visited far wells the "
+        "event represents alone (``rec``; events with no such arm have rec 0): "
         "do the share weights take it?",
-        "a current-arm, previous-arm or trunk weighted kernel "
+        "a current-arm, near-well or trunk weighted kernel "
         "called above its false-positive rate, or the recency one not recovered",
         _both("rec"),
     ),
@@ -586,14 +588,14 @@ SCENARIOS: dict[str, Scenario] = {
         "called above its false-positive rate",
         (*_place("E_swr"), *_place("E_noswr")),
     ),
-    "role_only": Scenario(
+    "place_only": Scenario(
         "a response to each kind and its change with the share on the current "
-        "well's arm (cur), with no other dependence on the arm: in "
+        "well's arm (current), with no other dependence on the arm: in "
         "Q-place-content the arm differences of a kind must hold zero while "
-        "the cur kernel holds the change",
+        "the current kernel holds the change",
         "the arm differences of Q-place-content differ from zero beyond noise, "
-        "or its cur kernel is not recovered",
-        (*_both(None), *_both("cur")),
+        "or its current kernel is not recovered",
+        (*_both(None), *_both("current")),
     ),
     "low_rate": Scenario(
         "cells at 0.1 to 1 Hz with responses to both kinds: do the fits end "

@@ -318,8 +318,8 @@ def test_the_event_weights_are_the_content_and_rate_series_values():
     _, _, content = _nonlocal_session()
     sets = mr.nonlocal_event_sets(content)
     swr, noswr = sets["E_swr"], sets["E_noswr"]
-    np.testing.assert_allclose(swr["cur"], 0.6)
-    np.testing.assert_allclose(noswr["cur"], 0.6)
+    np.testing.assert_allclose(swr["current"], 0.6)
+    np.testing.assert_allclose(noswr["current"], 0.6)
     # rew at the start: pump of visit 0 at 10.3, of visit 2 at 30.7
     assert swr["rew"].tolist() == [1.0, 1.0, 0.0]
     assert noswr["rew"].tolist() == [1.0, 0.0]
@@ -338,55 +338,54 @@ def _random_shares(content: pd.DataFrame, seed: int = 3) -> pd.DataFrame:
     )
 
 
-def test_the_arm_weights_are_the_content_series_classes():
-    """``cur``, ``prev``, ``trunk_cur`` and ``trunk_oth`` are the event's shares
-    on the content series' classes ``current``, ``previous``,
-    ``trunk_current_patch`` and ``trunk_other_patches`` (``content.plain_shares``,
-    the classes of Figure 5; the lead, 2026-12-04 13:31 PST); an event with no
-    ``previous`` class (no previous well, or the previous well is the current
-    one) has ``prev`` NaN. The reference class, with no weight, is the other
-    leaf arms (``leaf_other_patches`` and ``other_leaf_current_patch``): with
-    it the shares of every event sum to 1."""
-    from continuum_swr_replay.analysis.replay_models.content import plain_shares
-
+def test_the_arm_weights_are_the_content_series_places():
+    """``current``, ``near_well``, ``near_trunk`` and ``far_trunk`` are the
+    event's summed shares on the rows of each place of the content series
+    (``content_cohort.PLACE``, the lead, 2026-12-12, "Follow content fully"),
+    read from the rows' place column; the reference place, ``far_well``, has
+    no weight, and with it the shares of every event sum to 1. ``current``
+    is the share on the row whose role is ``current``: the place and the role
+    agree on the current arm. No weight is NaN: every event has every place."""
     _, _, content = _nonlocal_session()
     content = _random_shares(content)
-    # one event whose previous well is its current well: no previous class
-    same = content["event_id"] == 5
-    content.loc[same & (content["role"] == "previous"), "role"] = "other_leaf"
     sets = mr.nonlocal_event_sets(content)
     ours = sets["E_nonlocal"].set_index("event_id")
-    theirs = plain_shares.event_class_shares(content).set_index("event_id")
-    theirs = theirs.loc[ours.index]
-    assert mr.ARM_WEIGHTS == ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
-    assert not {"oth", "trunk"} & set(ours.columns)
-    np.testing.assert_allclose(ours["cur"], theirs["current"])
-    np.testing.assert_allclose(ours["prev"], theirs["previous"])
-    np.testing.assert_allclose(ours["trunk_cur"], theirs["trunk_current_patch"])
-    np.testing.assert_allclose(ours["trunk_oth"], theirs["trunk_other_patches"])
-    # visit 0 (events 2 to 4) has no previous well; event 5's is its own
-    assert ours.index[ours["prev"].isna()].tolist() == [2, 3, 4, 5]
-    assert ours[["cur", "trunk_cur", "trunk_oth"]].notna().all().all()
-    # the four shares and the reference class hold every arm
-    reference = theirs["leaf_other_patches"] + theirs[
-        "other_leaf_current_patch"
-    ].fillna(0.0)
-    total = (
-        ours["cur"]
-        + ours["prev"].fillna(0)
-        + ours["trunk_cur"]
-        + ours["trunk_oth"]
-        + reference
+    by_hand = (
+        content.pivot_table(
+            index="event_id", columns=cc.PLACE, values="arm_fraction", aggfunc="sum"
+        )
+        .reindex(index=ours.index, columns=list(cc.PLACES))
+        .fillna(0.0)
     )
+    assert mr.ARM_WEIGHTS == ("current", "near_well", "near_trunk", "far_trunk", "rec")
+    assert not {"cur", "prev", "trunk_cur", "trunk_oth", "far_well"} & set(ours.columns)
+    for place in cc.EFFECT_PLACES:
+        np.testing.assert_allclose(ours[place], by_hand[place])
+    assert ours[list(cc.EFFECT_PLACES)].notna().all().all()
+    # the role and the place agree on the current arm
+    role_current = (
+        content[content[cc.ROLE] == "current"]
+        .set_index("event_id")["arm_fraction"]
+        .loc[ours.index]
+    )
+    np.testing.assert_array_equal(ours["current"], role_current)
+    # the four places and the far wells hold every arm
+    total = ours[list(cc.EFFECT_PLACES)].sum(axis=1) + by_hand[cc.REFERENCE_PLACE]
     np.testing.assert_allclose(total, 1.0)
+    # each place has its arms: one current, one near well, one near trunk,
+    # two far trunks and four far wells per event
+    n_rows = content.groupby(["event_id", cc.PLACE]).size().unstack()
+    expected = {"current": 1, "near_well": 1, "near_trunk": 1, "far_trunk": 2}
+    for place, n in {**expected, "far_well": 4}.items():
+        assert (n_rows[place] == n).all()
 
 
 def _by_hand_recency(content: pd.DataFrame, center: float) -> pd.Series:
     """Each event's ``rec`` by hand from the content series' own columns: over
-    its rows where the recency curve acts (``content_cohort.OTH_VISITED``),
+    its rows where the recency curve acts (``content_cohort.FAR_VISITED``),
     the share times the recency (``content_cohort.SINCE_VISIT``) less the
     center; 0 for an event with no such row."""
-    acts = content[cc.OTH_VISITED] == 1
+    acts = content[cc.FAR_VISITED] == 1
     term = (content[cc.SINCE_VISIT] - center) * content["arm_fraction"]
     return (
         term.where(acts, 0.0)
@@ -399,19 +398,24 @@ def _by_hand_recency(content: pd.DataFrame, center: float) -> pd.Series:
 
 def test_the_recency_weight_is_the_share_weighted_recency_of_the_visited_arms():
     """``rec``: over the event's rows where the content series' recency curve
-    acts (decision C11: the visited other leaf arms), the share times the
-    content model's recency column, less the day's center: the share-weighted
-    mean of that column over those rows of every event of both kinds. An
-    event with no such arm has ``rec`` 0, not NaN (plan row M44)."""
+    acts (decision C11: the visited far wells), the share times the content
+    model's recency column, less the day's center: the share-weighted mean of
+    that column over those rows of every event of both kinds. An event with
+    no such arm has ``rec`` 0, not NaN (plan row M44). The recency column is
+    set on the near well's row too, where the curve does not act: ``rec``
+    does not read it there."""
     _, _, content = _nonlocal_session()
     content = _random_shares(content)
-    acts = content[cc.OTH_VISITED] == 1
-    # the test is not empty: some events have visited other leaf arms, some none
+    acts = content[cc.FAR_VISITED] == 1
+    # the test is not empty: some events have visited far wells, some none
     by_event = acts.groupby(content["event_id"]).any()
     assert by_event.any() and not by_event.all()
-    # the recency curve acts on no current, previous or never-visited row
-    assert set(content.loc[acts, "role"]) == {"other_leaf"}
+    # the recency curve acts on far wells only, never on a never-visited one
+    assert set(content.loc[acts, cc.PLACE]) == {cc.REFERENCE_PLACE}
     assert (content.loc[acts, cc.NEVER_X_OTH] == 0).all()
+    # the near well's row carries a recency that rec must not read
+    near = content[cc.PLACE] == "near_well"
+    assert (content.loc[near, cc.SINCE_VISIT] != 0).any()
     share = content.loc[acts, "arm_fraction"]
     center = float((share * content.loc[acts, cc.SINCE_VISIT]).sum() / share.sum())
     assert mr.recency_center(content) == pytest.approx(center)
@@ -433,7 +437,7 @@ def test_the_recency_weight_is_the_share_weighted_recency_of_the_visited_arms():
 
 def test_a_visited_arm_without_a_recency_is_refused():
     _, _, content = _nonlocal_session()
-    acts = np.flatnonzero((content[cc.OTH_VISITED] == 1).to_numpy())
+    acts = np.flatnonzero((content[cc.FAR_VISITED] == 1).to_numpy())
     content.loc[content.index[acts[0]], cc.SINCE_VISIT] = np.nan
     with pytest.raises(ValueError, match="recency"):
         mr.nonlocal_event_sets(content)
@@ -441,7 +445,7 @@ def test_a_visited_arm_without_a_recency_is_refused():
 
 def test_an_event_without_its_current_arm_row_is_refused():
     _, _, content = _nonlocal_session()
-    content = content[~((content["event_id"] == 3) & (content["role"] == "current"))]
+    content = content[~((content["event_id"] == 3) & (content[cc.PLACE] == "current"))]
     with pytest.raises(ValueError, match="current"):
         mr.nonlocal_event_sets(content)
 
@@ -1172,16 +1176,16 @@ def test_the_share_weights_are_the_content_rows_shares_on_each_arm():
     np.testing.assert_allclose(ours.to_numpy(), theirs.to_numpy())
     np.testing.assert_allclose(ours.sum(axis=1), 1.0)
     assert ours.loc[3, "arm_8"] == 0.0
-    # the class weights are sums of the shares: cur is the current arm's
+    # the place weights are sums of the shares: current is the current arm's
     events = sets["E_nonlocal"].set_index("event_id")
     current = (
-        content[content["role"] == "current"]
+        content[content[cc.PLACE] == "current"]
         .set_index("event_id")["candidate_arm"]
         .loc[ours.index]
     )
     np.testing.assert_allclose(
-        events["cur"],
+        events["current"],
         [ours.loc[e, f"arm_{a}"] for e, a in current.items()],
     )
     trunk = ours[["arm_6", "arm_7", "arm_8"]].sum(axis=1)
-    np.testing.assert_allclose(events["trunk_cur"] + events["trunk_oth"], trunk)
+    np.testing.assert_allclose(events["near_trunk"] + events["far_trunk"], trunk)

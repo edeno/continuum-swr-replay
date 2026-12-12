@@ -250,15 +250,17 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str) -> Path:
 #: parts in open formats, no pickle (the day holds each cell's spikes on the
 #: lead-in bins the own history reads, M22, since ``mpfc_cohort_2``). 8 since
 #: the stored format of rebuild's ``mpfc_cohort_7`` meets the next run's day:
-#: each non-local event carries the share weights of ``rows.ARM_WEIGHTS``
-#: (``cur``, ``prev``, ``trunk_cur``, ``trunk_oth``, ``rec``, M44, the lead,
-#: 2026-12-04 13:31 PST), the day holds the matched-count sets
-#: (``rows.MATCHED_EVENT_SETS``, drawn with the run's seed, the lead,
-#: 2026-12-03 16:40 PST) among its event sets and ``rec``'s center
-#: (``DayRows.recency_center``) in the header. A cohort of another format, or
-#: of the store of pickles, is refused (:func:`cohort_file`): the cohort stage
-#: is run again.
-COHORT_FORMAT = "mpfc_cohort_8"
+#: the day holds the matched-count sets (``rows.MATCHED_EVENT_SETS``, drawn
+#: with the run's seed, the lead, 2026-12-03 16:40 PST) among its event sets
+#: and ``rec``'s center (``DayRows.recency_center``) in the header. 9 since
+#: each non-local event carries the weights of ``rows.ARM_WEIGHTS`` by the
+#: content series' places (``current``, ``near_well``, ``near_trunk``,
+#: ``far_trunk``, ``rec`` over the visited far wells; the lead, 2026-12-12,
+#: "Follow content fully"), no longer by role (``cur``, ``prev``,
+#: ``trunk_cur``, ``trunk_oth``, ``rec`` over the visited other leaf arms,
+#: M44). A cohort of another format, or of the store of pickles, is refused
+#: (:func:`cohort_file`): the cohort stage is run again.
+COHORT_FORMAT = "mpfc_cohort_9"
 
 #: The tables of a day (``rows.DayRows``) a stored cohort holds, each
 #: ``<stem>.<name>.parquet`` (``dropped_windows`` only when recorded).

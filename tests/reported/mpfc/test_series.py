@@ -95,8 +95,8 @@ SHARES = {
     ("Q-kinds", "k(E_swr) - k(E_noswr)", "share_responding"): 0.35,
     ("Q-lfp-only", "k(E_lfp_only)", "share_responding"): 0.15,
     ("Q-lfp-only", "k(E_swr)", "share_responding"): 0.99,
-    ("joint", "k(E_swr:cur)", "share_responding"): 0.21,
-    ("joint", "k(E_noswr:cur)", "share_responding"): 0.22,
+    ("joint", "k(E_swr:current)", "share_responding"): 0.21,
+    ("joint", "k(E_noswr:current)", "share_responding"): 0.22,
     ("joint", "k(E_swr:rew)", "share_responding"): 0.05,
     ("joint", "k(E_noswr:rew)", "share_responding"): 0.06,
 }

@@ -42,7 +42,8 @@ content series derives its length-adjusted variant from a model of the table.
   ``E_swr@lfp`` is ``E_swr`` placed at each event's matched ripple start
   (``lfp_start_s``).
 - ``s(lag, by = E_x:m)``: the same with each event weighted by its ``m``
-  (one of :data:`WEIGHTS`: ``cur``, ``prev``, ``trunk_cur``, ``trunk_oth``, ``rec`` or ``rew``) less the mean of ``m`` over the events the
+  (one of :data:`WEIGHTS`: ``current``, ``near_well``, ``near_trunk``,
+  ``far_trunk``, ``rec`` or ``rew``) less the mean of ``m`` over the events the
   kernel is built from (the day's events of the set with a start and a value
   of ``m`` that reach at least one kept row; in a fold, one kept training
   row: ``design.centered_weights``), so that the unweighted kernel of the same set is
@@ -146,6 +147,7 @@ __all__ = [
     "OwnHistoryTerm",
     "PLACE",
     "PLACE_CONTENT",
+    "PLACE_CONTENT_OMITS",
     "PLACE_SETS",
     "SHARE_LABELS",
     "SHARE_WEIGHTS",
@@ -237,11 +239,11 @@ STEP_TOLERANCE = 0.01
 #: placed at each event's matched ripple start.
 _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
 #: The weights of a weighted kernel (``rows.nonlocal_event_sets``): the
-#: event's content weights (``rows.ARM_WEIGHTS``: its shares on the
-#: current well's arm, the previous well's arm, the current patch's trunk arm
-#: and the other patches' trunk arms, the content figures' classes, against
-#: the other leaf arms; and the share-weighted recency of the visited other
-#: leaf arms), and reward on the visit.
+#: event's content weights (``rows.ARM_WEIGHTS``: its shares on the content
+#: series' places, the current well's arm, the other well of the current
+#: patch, the current patch's trunk and the other patches' trunks, against
+#: the far wells; and the share-weighted recency of the visited far wells),
+#: and reward on the visit.
 WEIGHTS: tuple[str, ...] = (*mr.ARM_WEIGHTS, "rew")
 #: The weights of the place-difference term's curves: the event's share on
 #: each of the nine arms (``rows.ARM_SHARES``). Not centered (module
@@ -817,6 +819,10 @@ _SWR, _NOSWR = kernel_key("E_swr"), kernel_key("E_noswr")
 MATCHED = "Q-lfp-only matched"
 #: The place models' names (the project lead's decisions of 2026-12-11).
 PLACE, PLACE_CONTENT = "Q-place", "Q-place-content"
+#: The content weight of Q-content that Q-place-content leaves out: the far
+#: trunks' share, which with the near trunk's is the share on the three
+#: trunk arms, a sum the place-difference term already represents (``_QUESTIONS``).
+PLACE_CONTENT_OMITS = "far_trunk"
 
 
 def _weighted(weight: str) -> tuple[str, str]:
@@ -871,9 +877,9 @@ _QUESTIONS = (
         "Q-content",
         tuple(k for w in mr.ARM_WEIGHTS for k in _weighted(w)),
         "Does the response depend on how much of the event represents the arm of "
-        "the current well, the arm of the previous well, the trunk arm of the "
-        "same patch, the trunk arms of the other patches (each instead of the "
-        "other wells' arms) and arms not visited recently?",
+        "the current well, the other well of its patch, its patch's trunk, the "
+        "other patches' trunks (each instead of the other patches' wells) and "
+        "arms not visited recently?",
         "Q-kinds",
     ),
     (
@@ -892,15 +898,17 @@ _QUESTIONS = (
         "Does a unit respond differently depending on which arm the event represents?",
         "Q-kinds",
     ),
-    # Q-place with the centered weights of Q-content but trunk_oth: an
-    # event's trunk_cur + trunk_oth is its share on the three trunk arms, so
-    # a trunk_oth kernel h is represented by the arm differences
+    # Q-place with the centered weights of Q-content but far_trunk: an
+    # event's near_trunk + far_trunk is its share on the three trunk arms, so
+    # a far_trunk kernel h is represented by the arm differences
     # d_a = h (1[a trunk] - 1/3) together with a shift of the kind's kernel
-    # by h / 3; beside the place-difference term it is identified only
-    # through the penalties, and it is left out.
+    # by h / 3 and a near_trunk kernel of -h; beside the place-difference
+    # term it is identified only through the penalties, and it is left out.
     (
         PLACE_CONTENT,
-        tuple(k for w in mr.ARM_WEIGHTS if w != "trunk_oth" for k in _weighted(w)),
+        tuple(
+            k for w in mr.ARM_WEIGHTS if w != PLACE_CONTENT_OMITS for k in _weighted(w)
+        ),
         "Does the response depend on the arm the event represents beyond the "
         "arm's relation to the animal?",
         PLACE,

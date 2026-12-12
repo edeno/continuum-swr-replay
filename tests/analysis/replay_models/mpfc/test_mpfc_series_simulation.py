@@ -280,14 +280,14 @@ def _brute(day, events, start, weights, f) -> np.ndarray:
 
 def test_the_planted_events_and_lags_are_those_of_the_models_kernel(day):
     swr_at_lfp = sim.PlantedResponse("E_swr@lfp")
-    swr_cur = sim.PlantedResponse("E_swr", "cur")
+    swr_cur = sim.PlantedResponse("E_swr", "current")
     scenario = sim.Scenario("test", "test", (swr_at_lfp, swr_cur))
     planted = sim.plant_day(
         day, scenario, seed=1, nuisance=replace(QUIET, share_responding=1.0)
     )
     eta = sim.log_rate_without_history(day, planted) - np.log(20.0 * md.STEP)
     events = day.events["E_swr"]
-    cur = events["cur"].to_numpy(dtype=float)
+    cur = events["current"].to_numpy(dtype=float)
     assert planted.weight_means[swr_cur] == pytest.approx(cur.mean())
     for b in range(eta.shape[1]):
         expected = _brute(
@@ -309,7 +309,7 @@ def test_the_planted_events_and_lags_are_those_of_the_models_kernel(day):
     basis, Z, _ = mpfc_models.kernel_basis()
     theta = np.linspace(-1.0, 1.0, Z.shape[1])
     columns = mpfc_design.kernel_columns(
-        day.rows, events, mpfc_models.KernelTerm("E_swr", "cur")
+        day.rows, events, mpfc_models.KernelTerm("E_swr", "current")
     )
     np.testing.assert_allclose(
         columns.values @ theta,
@@ -332,10 +332,10 @@ def test_a_weighted_response_is_centered_as_the_model_centers_its_kernel(day):
     events = dict(day.events)
     gaps = events["E_swr"].copy()
     gaps["event_start_s"] += 1.5  # in the 3 s between visits of 1.2 s
-    gaps["cur"] = 2.0
+    gaps["current"] = 2.0
     events["E_swr"] = pd.concat([events["E_swr"], gaps], ignore_index=True)
     far = replace(day, events=events)
-    response = sim.PlantedResponse("E_swr", "cur")
+    response = sim.PlantedResponse("E_swr", "current")
     planted = sim.plant_day(
         far, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
     )
@@ -343,7 +343,7 @@ def test_a_weighted_response_is_centered_as_the_model_centers_its_kernel(day):
     assert kernel.counts["n_reaching_a_row"] == len(day.events["E_swr"])
     assert planted.weight_means[response] == pytest.approx(kernel.counts["weight_mean"])
     assert planted.weight_means[response] == pytest.approx(
-        day.events["E_swr"]["cur"].mean()
+        day.events["E_swr"]["current"].mean()
     )
 
 
@@ -359,7 +359,7 @@ def test_the_truth_is_planted_through_the_models_pairs_and_weights(day, monkeypa
             return real(*args, **kwargs)
 
         monkeypatch.setattr(mpfc_design, name, spy)
-    response = sim.PlantedResponse("E_swr", "cur")
+    response = sim.PlantedResponse("E_swr", "current")
     planted = sim.plant_day(
         day, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
     )
@@ -555,25 +555,25 @@ def test_the_true_model_recovers_the_planted_kernel_for_most_cells():
     assert same_sign.mean() >= 0.8
 
 
-def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
-    """One seeded check of the arm weights (plan row M36): on a drawn day of
-    20 cells that all respond to the share on the previous well's arm, on
-    both kinds, with no base and no own history planted, Q-content on the
-    session base holds every planted term. Asserted: the sign at the planted
-    peak of the two ``prev`` kernels for most cells, and the bands of the
-    ``cur``, ``trunk_cur`` and ``trunk_oth`` kernels (nothing planted)
-    holding zero for most cells. The events of an epoch's first visit have no previous well: they
-    leave the ``prev`` kernels and carry no planted ``prev`` response."""
+def test_q_content_recovers_a_near_well_response_and_invents_no_other():
+    """One seeded check of the place weights (plan row M36): on a drawn day of
+    20 cells that all respond to the share on the arm of the other well of
+    the current patch, on both kinds, with no base and no own history
+    planted, Q-content on the session base holds every planted term.
+    Asserted: the sign at the planted peak of the two ``near_well`` kernels
+    for most cells, and the bands of the ``current``, ``near_trunk`` and
+    ``far_trunk`` kernels (nothing planted) holding zero for most cells.
+    Every event has a near well: no event leaves the ``near_well`` kernels."""
     raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
-    assert raw.events["E_swr"]["prev"].isna().any()
+    assert raw.events["E_swr"]["near_well"].notna().all()
     nuisance = replace(
         QUIET,
         median_rate_hz=15.0,
         rate_log_sd=0.5,
         share_responding=1.0,
-        weight_median={**QUIET.weight_median, "prev": 6.0},
+        weight_median={**QUIET.weight_median, "near_well": 6.0},
     )
-    drawn = sim.draw_response(raw, "previous_arm_only", seed=23, nuisance=nuisance)
+    drawn = sim.draw_response(raw, "near_well_only", seed=23, nuisance=nuisance)
     model = "Q-content on B0"
     truth = sim.truth_table(drawn.day, drawn.planted, models=[model]).readings
     assert truth["specified"].all()
@@ -591,31 +591,31 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
     share = holds_zero.groupby(level=0).mean()
     print("share of cells whose band holds zero:", share.to_dict())
     for kind in ("E_swr", "E_noswr"):
-        for weight in ("cur", "trunk_cur", "trunk_oth"):
+        for weight in ("current", "near_trunk", "far_trunk"):
             assert share[f"k({kind}:{weight})"] >= 0.8
-        prev = joined[joined["term"] == f"k({kind}:prev)"]
-        at_peak = prev.loc[prev["truth"].abs().groupby(prev[mr.CELL]).idxmax()]
+        near = joined[joined["term"] == f"k({kind}:near_well)"]
+        at_peak = near.loc[near["truth"].abs().groupby(near[mr.CELL]).idxmax()]
         same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
-        print(kind, "prev: same sign at the planted peak", same_sign.mean())
+        print(kind, "near_well: same sign at the planted peak", same_sign.mean())
         assert same_sign.mean() >= 0.8
 
 
 def test_every_effect_plants_the_five_content_weights_on_both_kinds():
     """``every_effect`` plants every weight of Q-content and the joint model:
-    the five content weights (plan rows M36, M44: the content figures'
-    classes against the other leaf arms, and the recency) and reward, on both
-    kinds; no ``oth`` and no single ``trunk`` weight."""
+    the five content weights (the content series' places against the far
+    wells, and the recency of the visited far wells) and reward, on both
+    kinds; no ``far_well`` and no ``prev`` weight."""
     planted = {(r.event_set, r.weight) for r in sim.SCENARIOS["every_effect"].responses}
     assert {w for _, w in planted} == {
         None,
-        "cur",
-        "prev",
-        "trunk_cur",
-        "trunk_oth",
+        "current",
+        "near_well",
+        "near_trunk",
+        "far_trunk",
         "rec",
         "rew",
     }
-    for weight in ("cur", "prev", "trunk_cur", "trunk_oth", "rec", "rew"):
+    for weight in ("current", "near_well", "near_trunk", "far_trunk", "rec", "rew"):
         for kind in ("E_swr", "E_noswr"):
             assert (kind, weight) in planted
     only = sim.SCENARIOS["recency_only"].responses
@@ -627,13 +627,13 @@ def test_every_effect_plants_the_five_content_weights_on_both_kinds():
 
 def test_q_content_recovers_a_recency_response_and_invents_no_other():
     """One seeded check of the recency weight (plan row M44), as the
-    previous-arm check above: 20 cells that all respond to ``rec`` on both
+    near-well check above: 20 cells that all respond to ``rec`` on both
     kinds, no base and no own history planted; Q-content on the session base
     holds every planted term. Asserted: the sign at the planted peak of the
-    two ``rec`` kernels for most cells, and the bands of the ``cur``,
-    ``prev``, ``trunk_cur`` and ``trunk_oth`` kernels (nothing planted) holding zero for
-    most cells. The events with no visited other leaf arm have ``rec`` 0 and
-    stay in the kernel."""
+    two ``rec`` kernels for most cells, and the bands of the ``current``,
+    ``near_well``, ``near_trunk`` and ``far_trunk`` kernels (nothing planted)
+    holding zero for most cells. The events with no visited far well have
+    ``rec`` 0 and stay in the kernel."""
     raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
     assert (raw.events["E_swr"]["rec"] == 0).any()
     nuisance = replace(
@@ -642,7 +642,7 @@ def test_q_content_recovers_a_recency_response_and_invents_no_other():
         rate_log_sd=0.5,
         share_responding=1.0,
         # rec spans about -1.8 to 1.8 here, wider than a share: 6 per unit (the
-        # previous-arm check's) drives a cell's rate past a finite fit
+        # near-well check's) drives a cell's rate past a finite fit
         weight_median={**QUIET.weight_median, "rec": 3.0},
     )
     drawn = sim.draw_response(raw, "recency_only", seed=23, nuisance=nuisance)
@@ -663,7 +663,7 @@ def test_q_content_recovers_a_recency_response_and_invents_no_other():
     share = holds_zero.groupby(level=0).mean()
     print("share of cells whose band holds zero:", share.to_dict())
     for kind in ("E_swr", "E_noswr"):
-        for weight in ("cur", "prev", "trunk_cur", "trunk_oth"):
+        for weight in ("current", "near_well", "near_trunk", "far_trunk"):
             assert share[f"k({kind}:{weight})"] >= 0.8
         rec = joined[joined["term"] == f"k({kind}:rec)"]
         at_peak = rec.loc[rec["truth"].abs().groupby(rec[mr.CELL]).idxmax()]
@@ -771,8 +771,8 @@ def _place_fit(scenario: str, model: str, seed: int, nuisance: sim.Nuisance):
 def test_the_place_scenario_plants_one_draw_per_kind_scaled_by_arm(day):
     """``place``: each kind's nine arm responses are the cell's one drawn
     response to the kind times the arm's scale (``PLACE_SCALES``), on the
-    share, not centered; ``role_only``: a plain and a ``cur`` response on
-    each kind."""
+    share, not centered; ``place_only``: a plain and a ``current`` response
+    on each kind."""
     planted = sim.plant_day(day, "place", seed=4)
     for kind in ("E_swr", "E_noswr"):
         base = planted.responses[sim.PlantedResponse(kind, "arm_1", stream=kind)]
@@ -782,12 +782,12 @@ def test_the_place_scenario_plants_one_draw_per_kind_scaled_by_arm(day):
             np.testing.assert_allclose(planted.responses[r].size, base.size * scale)
             np.testing.assert_array_equal(planted.responses[r].peak_s, base.peak_s)
     assert sim.PLACE_SCALES["arm_0"] == sim.PLACE_SCALES["arm_7"] == 3.0
-    role = {(r.event_set, r.weight) for r in sim.SCENARIOS["role_only"].responses}
-    assert role == {
+    only = {(r.event_set, r.weight) for r in sim.SCENARIOS["place_only"].responses}
+    assert only == {
         ("E_swr", None),
         ("E_noswr", None),
-        ("E_swr", "cur"),
-        ("E_noswr", "cur"),
+        ("E_swr", "current"),
+        ("E_noswr", "current"),
     }
     # in Q-place the kind's kernel is the arms' equal-weight mean, an arm's
     # difference its response less that mean, and an arm's response g + d_a
@@ -864,22 +864,23 @@ def test_q_place_recovers_the_planted_arm_responses():
 
 
 @pytest.mark.slow
-def test_q_place_content_puts_a_role_response_in_cur_not_in_the_arms():
-    """``role_only`` (a plain response and a ``cur`` response on each kind),
-    Q-place-content on the session base, which holds every planted term: the
-    arm differences ``d_a`` of a kind have truth zero, and the ``cur`` kernel
-    holds the change. Reported: the share of the (cell, lag) points where a
-    difference's band holds zero, and the largest difference at a lag.
-    Asserted: the truths are zero, and the sign of the ``cur`` kernel at its
-    planted peak for most cells (the check of the other weights above)."""
+def test_q_place_content_puts_a_current_arm_response_in_current_not_in_the_arms():
+    """``place_only`` (a plain response and a ``current`` response on each
+    kind), Q-place-content on the session base, which holds every planted
+    term: the arm differences ``d_a`` of a kind have truth zero, and the
+    ``current`` kernel holds the change. Reported: the share of the (cell,
+    lag) points where a difference's band holds zero, and the largest
+    difference at a lag. Asserted: the truths are zero, and the sign of the
+    ``current`` kernel at its planted peak for most cells (the check of the
+    other weights above)."""
     nuisance = replace(
         QUIET,
         median_rate_hz=15.0,
         rate_log_sd=0.5,
         share_responding=1.0,
-        weight_median={**QUIET.weight_median, "cur": 6.0},
+        weight_median={**QUIET.weight_median, "current": 6.0},
     )
-    fit, truth, joined = _place_fit("role_only", "Q-place-content on B0", 43, nuisance)
+    fit, truth, joined = _place_fit("place_only", "Q-place-content on B0", 43, nuisance)
     assert truth["specified"].all()
     assert fit.kept.all()
     for kind in ("E_swr", "E_noswr"):
@@ -892,10 +893,10 @@ def test_q_place_content_puts_a_role_response_in_cur_not_in_the_arms():
             "largest |d_a|:",
             round(float(arms["estimate"].abs().max()), 3),
         )
-        cur = joined[joined["term"] == f"k({kind}:cur)"]
+        cur = joined[joined["term"] == f"k({kind}:current)"]
         at_peak = cur.loc[cur["truth"].abs().groupby(cur[mr.CELL]).idxmax()]
         same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
-        print(kind, "cur: same sign at the planted peak", same_sign.mean())
+        print(kind, "current: same sign at the planted peak", same_sign.mean())
         assert same_sign.mean() >= 0.8
 
 

@@ -80,37 +80,34 @@ end and id:
   ``visit_cohort.not_at_risk_starts`` with the run's cap and analysis
   exclusions: the events after the cap and those carrying an active
   exclusion are on it), which are the rate series' events.
-  Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on four
-  classes of arm of the content series (``content.plain_shares.arm_classes``,
-  exactly Figure 5's classes; plan row M44, the lead, 2026-12-04 13:31 PST)
-  and the recency of what it represents: ``cur`` the share on the arm of the
-  current well (the row whose role is ``current``), ``prev`` the share on the
-  arm of the previous well (the row whose role is ``previous``: there is a
-  previous well and it is not the current well's; NaN for an event with no
-  such row, so the event leaves the ``prev`` kernels only), ``trunk_cur`` the
-  share on the trunk arm of the current patch (the class
-  ``trunk_current_patch``: the row whose role is ``trunk`` on an arm of the
-  current well's patch) and ``trunk_oth`` the summed share on the trunk arms
-  of the two other patches (the class ``trunk_other_patches``). The reference
-  class, with no weight, is the other leaf arms: those of the wells in the
-  other patches (``leaf_other_patches``) with the current patch's other leaf
-  arm when it is not the previous well's (``other_leaf_current_patch``). The
-  four shares and the reference class's share sum to 1, so each share's
-  kernel is the change in the response per unit of content moved from the
-  reference class to its class. ``rec`` (plan row M44; its form is the
-  author's proposal, agreed by the lead): over the event's rows where the content series' recency curve
-  acts (``oth_visited`` 1, the visited other leaf arms, decision C11: not the
-  current arm, not the previous well's, not an arm never visited in the
-  session), the sum of the share times ``r - c``, ``r`` the content rows'
-  recency (``log_trials_since_last_visit``, the log of the trials since the
-  arm's well was last visited, clipped to 1 to 200, the column the content
-  model reads) and ``c`` the day's center (:func:`recency_center`: the
-  share-weighted mean of ``r`` over those rows of the day's events of both
-  kinds, :attr:`DayRows.recency_center`); 0 for an event with no such arm.
-  It acts within the reference class (the visited other leaf arms).
-  It is the linear form "response change = sum over arms of share times
-  (class level + slope times recency)", so an event with little content on
-  those arms weighs little and no threshold is needed. Beside them ``rew`` (the rate series' ``rew`` at the event's start,
+  Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on the
+  places of the content series (``content_cohort.PLACES``, each row's
+  ``content_cohort.PLACE``: the arm's place relative to the animal; the lead,
+  2026-12-12, "Follow content fully") and the recency of what it represents:
+  ``current`` the share on the arm of the current well, ``near_well`` the
+  share on the arm of the other well of the current patch, ``near_trunk`` the
+  share on the current patch's trunk arm and ``far_trunk`` the summed share
+  on the trunk arms of the two other patches. The reference place, with no
+  weight, is ``far_well``: the arms of the four wells of the other patches
+  (the previous well is not a place of its own: it is the near well after a
+  stay, a far well after a patch switch). The four shares and the far wells'
+  share sum to 1, so each share's kernel is the change in the response per
+  unit of content moved from the far wells to its place. ``rec`` (plan row
+  M44; its form is the author's proposal, agreed by the lead): over the
+  event's rows where the content series' recency curve acts
+  (``content_cohort.FAR_VISITED`` 1, the visited far wells: a far well's arm
+  visited before in the session, decision C11), the sum of the share times
+  ``r - c``, ``r`` the content rows' recency (``content_cohort.SINCE_VISIT``,
+  the log of the trials since the arm's well was last visited, clipped to 1
+  to 200, the column the content model reads; set on the near well's row
+  too, where the recency curve does not act) and ``c`` the day's center
+  (:func:`recency_center`: the share-weighted mean of ``r`` over those rows
+  of the day's events of both kinds, :attr:`DayRows.recency_center`); 0 for
+  an event with no such arm. It acts within the reference place (the
+  visited far wells). It is the linear form "response change = sum over
+  arms of share times (place level + slope times recency)", so an event with
+  little content on those arms weighs little and no threshold is needed.
+  Beside them ``rew`` (the rate series' ``rew`` at the event's start,
   ``series_form.outcome_columns``), as the content rows hold them
   (:func:`nonlocal_event_sets`). The caller builds the content rows with
   those functions; this package imports neither family.
@@ -167,10 +164,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     within_visit_time_cap,
 )
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.data_loaders.constants import (
-    ALL_ARMS,
-    TRACK_SEGMENT_TO_PATCH,
-)
+from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.intervals import (
     interval_mask,
     merge_intervals,
@@ -183,6 +177,7 @@ from continuum_swr_replay.parameters import (
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from .. import content_cohort as cc
 from .. import declared_tests as dt
 from .. import series_form as sf
 from .. import visit_covariates as vc
@@ -280,14 +275,16 @@ MATCHED_SETS: dict[str, tuple[str, str]] = {
 #: day by :func:`with_matched_sets` with the run's seed.
 MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for n in p)
 
-#: The weights of a non-local event on the classes of arm (module docstring;
-#: the content figures' classes, plan row M44): the current well's arm, the
-#: previous well's arm, the current patch's trunk arm, the other patches'
-#: trunk arms, and the share-weighted recency of the visited other leaf arms.
-#: The other leaf arms are the reference class, with no weight. Plain labels:
-#: "arm of the current well", "arm of the previous well", "trunk arm, same
-#: patch", "trunk arms, other patches", "arms not visited recently".
-ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
+#: The weights of a non-local event on the places of arm (module docstring;
+#: the content series' places, ``content_cohort.EFFECT_PLACES``, each named
+#: as there): the current well's arm (``current``), the other well of the
+#: current patch (``near_well``), the current patch's trunk (``near_trunk``),
+#: the other patches' trunks (``far_trunk``), and the share-weighted recency
+#: of the visited far wells (``rec``). The far wells
+#: (``content_cohort.REFERENCE_PLACE``) are the reference, with no weight.
+#: Plain labels: "the current arm", "the other well of the patch", "the
+#: patch's trunk", "the other patches' trunks", "arms not visited recently".
+ARM_WEIGHTS: tuple[str, ...] = (*cc.EFFECT_PLACES, "rec")
 
 #: The event's share on each of the nine arms (``data_loaders.constants.ALL_ARMS``,
 #: the six leaf arms then the three trunk arms): ``arm_<a>`` is the content
@@ -298,26 +295,26 @@ ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
 ARM_SHARES: tuple[str, ...] = tuple(f"arm_{a}" for a in ALL_ARMS)
 
 #: The content rows' recency of the arm (``content_cohort.SINCE_VISIT``: the
-#: log of the trials since the arm's well was last visited, clipped) and the
-#: rows the content series' recency curve acts on
-#: (``content_cohort.OTH_VISITED``: the other leaf arms visited before in the
-#: session, decision C11).
-_RECENCY = "log_trials_since_last_visit"
-_RECENCY_ACTS = "oth_visited"
+#: log of the trials since the arm's well was last visited, clipped; set on
+#: every leaf row but the current arm's) and the rows the content series'
+#: recency curve acts on (``content_cohort.FAR_VISITED``: the far wells'
+#: arms visited before in the session, decision C11), which mask it.
+_RECENCY = cc.SINCE_VISIT
+_RECENCY_ACTS = cc.FAR_VISITED
 
 #: The non-local sets of each kind (``declared_tests.KINDS``).
 _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
 
 #: The content rows' columns read (``content_cohort.content_rows``): the
-#: event, its kind, the arm, its role and share, the arm's recency and whether
-#: the recency curve acts on it, the event's times, its visit and label, and
-#: ``rew``.
+#: event, its kind, the arm, its place and share, the arm's recency and
+#: whether the recency curve acts on it, the event's times, its visit and
+#: label, and ``rew``.
 _CONTENT_COLUMNS = (
     *SESSION_COLUMNS,
     "event_id",
     "kind",
     "candidate_arm",
-    "role",
+    cc.PLACE,
     "arm_fraction",
     _RECENCY,
     _RECENCY_ACTS,
@@ -752,7 +749,7 @@ def _recency_rows(content_rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     recency = content_rows[_RECENCY].to_numpy(dtype=float)
     if not np.isfinite(recency[acts]).all():
         raise ValueError(
-            f"{int((~np.isfinite(recency[acts])).sum())} visited other leaf arm "
+            f"{int((~np.isfinite(recency[acts])).sum())} visited far well "
             "row(s) have no finite recency"
         )
     return acts, recency
@@ -760,15 +757,15 @@ def _recency_rows(content_rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
 
 def recency_center(content_rows: pd.DataFrame) -> float:
     """The center ``c`` of ``rec``: the share-weighted mean of the content
-    series' recency over the rows its recency curve acts on (the visited other
-    leaf arms, decision C11), over every event of the rows given (a day's, of
+    series' recency over the rows its recency curve acts on (the visited far
+    wells, decision C11), over every event of the rows given (a day's, of
     both kinds); NaN with no such row or no share on them.
 
     Parameters
     ----------
     content_rows : pd.DataFrame
         Content rows as :func:`nonlocal_event_sets` takes them (``arm_fraction``,
-        ``oth_visited``, ``log_trials_since_last_visit``).
+        ``far_well_visited``, ``log_trials_since_last_visit``).
     """
     require_columns(
         content_rows, ["arm_fraction", _RECENCY, _RECENCY_ACTS], "the content rows"
@@ -800,15 +797,14 @@ def nonlocal_event_sets(
     dict of str to pd.DataFrame
         Each set one row per event, in session and start order: the session
         columns, ``event_id``, ``kind``, ``event_start_s``, ``event_end_s``,
-        ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
-        event's ``current`` row), ``prev`` (on its ``previous`` row; NaN
-        without one), ``trunk_cur`` (on its ``trunk`` row of the current
-        well's patch), ``trunk_oth`` (summed over its ``trunk`` rows of the
-        other patches),
-        ``rec`` (summed over its rows where the recency curve acts, the share
-        times the recency less ``c``; 0 with no such row), ``rew`` (module
-        docstring) and the nine shares :data:`ARM_SHARES` (``arm_<a>``: the
-        share on arm ``a``, 0 with no row on it).
+        ``well_visit_id``, ``visit_context``, the share on each place of
+        ``content_cohort.EFFECT_PLACES`` (``current``, ``near_well``,
+        ``near_trunk``, ``far_trunk``: summed over the event's rows of that
+        place, read from the rows' ``content_cohort.PLACE``; 0 with no such
+        row), ``rec`` (summed over its rows where the recency curve acts, the
+        share times the recency less ``c``; 0 with no such row), ``rew``
+        (module docstring) and the nine shares :data:`ARM_SHARES`
+        (``arm_<a>``: the share on arm ``a``, 0 with no row on it).
 
     Raises
     ------
@@ -827,33 +823,25 @@ def nonlocal_event_sets(
     events = content_rows.groupby(keys, sort=False)[
         [c for c in _EVENT_COLUMNS if c not in keys] + [sf.REWARD]
     ].first()
-    current = content_rows[content_rows["role"] == "current"]
-    n_current = current.groupby(keys, sort=False).size().reindex(events.index)
+    place = content_rows[cc.PLACE].to_numpy()
+    n_current = (
+        content_rows[place == "current"]
+        .groupby(keys, sort=False)
+        .size()
+        .reindex(events.index)
+    )
     if not (n_current == 1).all():
         raise ValueError(
             f"{int((n_current.fillna(0) != 1).sum())} event(s) have no current "
             "row or more than one"
         )
-    current = current.set_index(keys)
-    events["cur"] = current["arm_fraction"].reindex(events.index)
-    previous = content_rows[content_rows["role"] == "previous"].set_index(keys)
-    events["prev"] = previous["arm_fraction"].reindex(events.index)
     share = content_rows["arm_fraction"].to_numpy(dtype=float)
     on = pd.MultiIndex.from_frame(content_rows[keys])
-    patch = content_rows["candidate_arm"].astype(int).map(TRACK_SEGMENT_TO_PATCH)
-    current_patch = (
-        current["candidate_arm"]
-        .astype(int)
-        .map(TRACK_SEGMENT_TO_PATCH)
-        .reindex(on)
-        .to_numpy()
-    )
-    trunk = (content_rows["role"] == "trunk").to_numpy()
-    here = patch.to_numpy() == current_patch
-    # the content figures' classes trunk_current_patch and trunk_other_patches
-    for name, rows in (("trunk_cur", trunk & here), ("trunk_oth", trunk & ~here)):
+    # the share on each place of the content series (far_well, the
+    # reference, has no weight)
+    for name in cc.EFFECT_PLACES:
         events[name] = (
-            pd.Series(np.where(rows, share, 0.0), index=on)
+            pd.Series(np.where(place == name, share, 0.0), index=on)
             .groupby(level=keys, sort=False)
             .sum()
             .reindex(events.index, fill_value=0.0)

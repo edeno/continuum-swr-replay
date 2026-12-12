@@ -13,7 +13,7 @@ series' own simulation (``simulation.draw_response``); the design, the fit,
 the readings and the held-out comparison are the series' own functions.
 
 For each planted truth (:data:`SCENARIOS`: no place effect, ``place`` and
-``role_only``) the day's cells are drawn, the models :data:`MODELS` are
+``place_only``) the day's cells are drawn, the models :data:`MODELS` are
 fitted on the full base B6 (each child's search started from its parent's
 fit, as the runner does), their readings and the planted truth are stored,
 and the two place comparisons (:data:`COMPARISONS`) are scored on held-out
@@ -72,8 +72,8 @@ from continuum_swr_replay.tables.io import write_table
 #: The planted truths: no place effect (the response to every non-local
 #: event the same, whatever the arm, the existing ``nonlocal_truth``), an
 #: arm-dependent response (``place``) and a response that changes with the
-#: share on the current well's arm only (``role_only``).
-SCENARIOS: tuple[str, ...] = ("nonlocal_truth", "place", "role_only")
+#: share on the current well's arm only (``place_only``).
+SCENARIOS: tuple[str, ...] = ("nonlocal_truth", "place", "place_only")
 
 #: The models fitted, on the full base, parents first.
 MODELS: tuple[str, ...] = (

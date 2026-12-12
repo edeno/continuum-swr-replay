@@ -110,9 +110,10 @@ comparison with ``replaced`` terms (``series_comparison.Comparison.replaced``:
 terms of the smaller model that the larger holds in another form, as a
 special case) is read as nested, the replaced terms the smaller model's own:
 each must be in its training fit. Q-place-content against Q-content is
-such a pair: ``trunk_oth``'s kernels of Q-content are represented in
+such a pair: ``far_trunk``'s kernels of Q-content are represented in
 Q-place-content by the place-difference term (``d_a = h (1[a trunk] -
-1/3)``) and a shift of the kind's kernel. Q-place against Q-kinds is plainly
+1/3)``), a shift of the kind's kernel and the ``near_trunk`` kernel (the near
+and far trunks' shares sum to the share on the three trunk arms). Q-place against Q-kinds is plainly
 nested (Q-place adds the place-difference terms). The gain
 is given in nats, in nats per held-out spike (``gain_per_spike``, the
 default) and in nats per held-out second (``gain_per_second``). Per spike is
@@ -335,7 +336,8 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
             "alone",
             "depends on the arm beyond its relation to the animal",
             replaced=tuple(
-                mpfc_models.kernel_key(s, "trunk_oth") for s in ("E_swr", "E_noswr")
+                mpfc_models.kernel_key(s, mpfc_models.PLACE_CONTENT_OMITS)
+                for s in ("E_swr", "E_noswr")
             ),
         )
     return tuple(out)
@@ -350,7 +352,7 @@ _TABLE = _comparisons()
 #: against Q-lfp, and each "depends on" model (Q-content, Q-reward)
 #: against Q-kinds, and the place models: Q-place against Q-kinds (nested)
 #: and Q-place-content against Q-content, read as nested with Q-content's
-#: ``trunk_oth`` kernels replaced (``Comparison.replaced``). The joint model is in no comparison: the "joint without
+#: ``far_trunk`` kernels replaced (``Comparison.replaced``). The joint model is in no comparison: the "joint without
 #: one term" models are gone (the project lead, 2026-12-03 16:40 PST,
 #: "9. Remove").
 #: A comparison of two models that

@@ -103,7 +103,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         zero (:data:`HELDOUT_F_AXIS`).
     g — the share of units whose response depends on the content on the
         current arm and on reward on this visit, per kind (``joint``:
-        ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:rew``), drawn as e; the
+        ``k(E_swr:current)``, ``k(E_noswr:current)``, ``:rew``), drawn as e; the
         weights drawn are ``mpfc_series_panels.DEPENDENCE_PAIRS`` (event length is in the
         model, not drawn: the lead, 2026-12-03).
     h — the held-out gains of what the response depends on

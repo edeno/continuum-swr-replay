@@ -68,7 +68,7 @@ def test_the_comparisons_are_the_plans_on_both_bases():
 
 def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
     """Nested once the replaced terms (``Comparison.replaced``: the smaller
-    model's terms the larger holds in another form, Q-content's ``trunk_oth``
+    model's terms the larger holds in another form, Q-content's ``far_trunk``
     kernels in Q-place-content) are set aside; a replaced term is the smaller
     model's only."""
     for c in mc.COMPARISONS:
@@ -323,7 +323,7 @@ def test_the_held_out_design_has_the_training_rows_constants():
     X = mpfc_design.design_at(design, train, held_rows)
     # a weighted kernel is centered at the training events' mean, not the
     # held-out rows' or the day's
-    key = mpfc_models.kernel_key("E_swr", "trunk_oth")
+    key = mpfc_models.kernel_key("E_swr", "far_trunk")
     events = day.events["E_swr"]
     in_train = set(zip(train.rows["epoch"], train.rows[sf.UNIT], strict=True))
     mask = np.array(
@@ -332,13 +332,13 @@ def test_the_held_out_design_has_the_training_rows_constants():
             for e, v in zip(events["epoch"], events[sf.UNIT], strict=True)
         ]
     )
-    mean = float(events.loc[mask, "trunk_oth"].mean())
-    assert design.kernel_counts["k(E_swr:trunk_oth)"]["weight_mean"] == pytest.approx(
+    mean = float(events.loc[mask, "far_trunk"].mean())
+    assert design.kernel_counts["k(E_swr:far_trunk)"]["weight_mean"] == pytest.approx(
         mean
     )
-    assert mean != pytest.approx(float(events["trunk_oth"].mean()))
+    assert mean != pytest.approx(float(events["far_trunk"].mean()))
     by_hand = mpfc_design.kernel_columns(
-        held_rows, events, mpfc_models.KernelTerm("E_swr", "trunk_oth"), mean
+        held_rows, events, mpfc_models.KernelTerm("E_swr", "far_trunk"), mean
     )
     np.testing.assert_allclose(
         X[:, design.term_columns[key]], by_hand.values, atol=1e-12

@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.support import MIN_UNITS
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.mpfc import comparison as mc
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
@@ -88,14 +89,15 @@ def test_q_place_is_q_kinds_and_one_place_difference_term_per_kind():
     assert term.response_name("arm_3") == "k(E_swr:arm_3)"
 
 
-def test_q_place_content_adds_the_content_weights_but_trunk_oth():
+def test_q_place_content_adds_the_content_weights_but_far_trunk():
     models = mpfc_models.MODELS
     spec = models[mpfc_models.PLACE_CONTENT]
     assert spec.parent == mpfc_models.PLACE
+    assert mpfc_models.PLACE_CONTENT_OMITS == "far_trunk"
     assert spec.added(models) == tuple(
-        _key(s, w) for w in ("cur", "prev", "trunk_cur", "rec") for s in KINDS
+        _key(s, w) for w in ("current", "near_well", "near_trunk", "rec") for s in KINDS
     )
-    assert not {_key(s, "trunk_oth") for s in KINDS} & set(spec.terms)
+    assert not {_key(s, "far_trunk") for s in KINDS} & set(spec.terms)
     # Q-content is unchanged and the joint model has no place-difference term
     assert models["Q-content"].added(models) == tuple(
         _key(s, w) for w in mr.ARM_WEIGHTS for s in KINDS
@@ -146,15 +148,25 @@ def test_the_contrast_needs_two_arms():
 # --- The design -----------------------------------------------------------------------
 
 
-def test_the_synthetic_shares_sum_to_one_and_agree_with_the_class_weights(day):
+def test_the_synthetic_shares_sum_to_one_and_agree_with_the_place_weights(day):
     events = day.events["E_nonlocal"]
     shares = events[list(SHARES)].to_numpy()
     np.testing.assert_allclose(shares.sum(axis=1), 1.0)
     assert (shares >= 0).all()
     current = events["well_visit_id"].to_numpy() % 6
-    np.testing.assert_allclose(shares[np.arange(len(events)), current], events["cur"])
+    # each arm's place as the content rows assign it
+    place = np.stack(
+        [cc.assign_places(np.full(len(events), a), current) for a in range(9)], axis=1
+    )
+    for name in cc.EFFECT_PLACES:
+        np.testing.assert_allclose(
+            np.where(place == name, shares, 0.0).sum(axis=1), events[name]
+        )
     np.testing.assert_allclose(
-        shares[:, 6:].sum(axis=1), events["trunk_cur"] + events["trunk_oth"]
+        shares[np.arange(len(events)), current], events["current"]
+    )
+    np.testing.assert_allclose(
+        shares[:, 6:].sum(axis=1), events["near_trunk"] + events["far_trunk"]
     )
 
 
@@ -505,7 +517,7 @@ def test_the_kernels_peaks_are_unchanged_by_the_place_curves(place_fits, name):
 # --- The held-out comparisons -----------------------------------------------------------
 
 
-def test_q_place_is_nested_and_q_place_content_replaces_trunk_oth():
+def test_q_place_is_nested_and_q_place_content_replaces_far_trunk():
     by_name = {c.name: c for c in mc.COMPARISONS}
     for base in ("", " on B0"):
         a = by_name[f"Q-place{base} against Q-kinds{base}"]
@@ -517,8 +529,8 @@ def test_q_place_is_nested_and_q_place_content_replaces_trunk_oth():
         b = by_name[f"Q-place-content{base} against Q-content{base}"]
         assert b.reading == "alone"
         assert set(b.replaced) == {
-            _key("E_swr", "trunk_oth"),
-            _key("E_noswr", "trunk_oth"),
+            _key("E_swr", "far_trunk"),
+            _key("E_noswr", "far_trunk"),
         }
         larger = set(mpfc_models.model_of(b.model).terms)
         smaller = set(mpfc_models.model_of(b.against).terms)
@@ -530,7 +542,7 @@ def test_q_place_is_nested_and_q_place_content_replaces_trunk_oth():
 
 def test_a_replaced_term_is_the_smaller_models_own_in_the_gain():
     """Q-place-content against Q-content is read as nested with Q-content's
-    ``trunk_oth`` kernels replaced (``Comparison.replaced``): the gain is the
+    ``far_trunk`` kernels replaced (``Comparison.replaced``): the gain is the
     larger model's held-out log likelihood less the smaller's, a session-fold
     where a replaced term is out of Q-content's training fit has no gain, and
     the pair without ``replaced`` is refused (its terms are not nested). The
@@ -562,7 +574,7 @@ def test_a_replaced_term_is_the_smaller_models_own_in_the_gain():
         gains["gain_nats"], gains["log_likelihood"] - gains["log_likelihood_against"]
     )
     # a replaced term out of Q-content's training fit: that session-fold has no gain
-    trunk = _key("E_swr", "trunk_oth")
+    trunk = _key("E_swr", "far_trunk")
     first = (relabeled["model"] == content) & (relabeled["fold"] == 0)
     relabeled.loc[first, "terms_left_out"] = json.dumps({trunk: "support"})
     gains = mc.heldout_gains(relabeled, [comparison])

@@ -858,12 +858,12 @@ KIND_KERNELS = (SWR_KERNEL, NO_SWR_KERNEL)
 #: The weights of what a kind's response depends on (Figure 7g; of
 #: ``models.WEIGHTS``): the content on the arm of the current well and
 #: reward on this visit.
-CONTENT_WEIGHT, REWARD_WEIGHT = "cur", "rew"
+CONTENT_WEIGHT, REWARD_WEIGHT = "current", "rew"
 
 
 def weighted_term(kernel: str, weight: str) -> str:
-    """A kernel's term weighted by ``weight``: ``k(E_swr)`` and ``cur`` give
-    ``k(E_swr:cur)`` (``models.KernelTerm.name``)."""
+    """A kernel's term weighted by ``weight``: ``k(E_swr)`` and ``current``
+    give ``k(E_swr:current)`` (``models.KernelTerm.name``)."""
     return f"{kernel[:-1]}:{weight})"
 
 
