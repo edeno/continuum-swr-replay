@@ -232,7 +232,8 @@ def test_a_cohort_read_outside_the_source_takes_the_overlap_pass_too():
 # loop of ``immobility.filter_event_intervals_by_speed`` and with the cumsum
 # counts, raising when they disagreed. These are those functions as they were,
 # copied verbatim (the loop's logging dropped), so the counts alone can be
-# checked against the loop.
+# checked against the loop. Their speed boundary follows the lead's rule "A"
+# (2026-12-06): still is at or below the threshold, moving strictly above.
 
 
 def _frozen_validate_speed_threshold(speed_threshold: float) -> float:
@@ -250,7 +251,7 @@ def _frozen_event_speeds_are_immobile(speed, *, speed_threshold) -> bool:
     if values.ndim != 1:
         raise ValueError("speed must be one-dimensional")
     return bool(
-        values.size > 0 and np.isfinite(values).all() and (values < threshold).all()
+        values.size > 0 and np.isfinite(values).all() and (values <= threshold).all()
     )
 
 
@@ -318,7 +319,7 @@ def _frozen_event_drop_reasons(events, *, speed, time, artifacts, speed_threshol
     first = np.searchsorted(time, starts, side="left")
     stop = np.searchsorted(time, ends, side="right")
     finite = np.isfinite(values)
-    fast = finite & (values >= speed_threshold)
+    fast = finite & (values > speed_threshold)
 
     def _in_event(flags):
         cumulative = np.concatenate([[0], np.cumsum(flags, dtype=np.int64)])
@@ -360,7 +361,7 @@ class TestTheSpeedRuleMatchesTheLoop:
     def _speed(self):
         speed = np.full(self.TIME.size, 1.0)
         speed[(self.TIME >= 12.0) & (self.TIME <= 12.1)] = 10.0  # fast
-        speed[self.TIME == 12.2] = 4.0  # exactly the threshold: fast
+        speed[self.TIME == 12.2] = 4.0  # exactly the threshold: still (rule A)
         speed[(self.TIME >= 12.5) & (self.TIME <= 12.51)] = np.nan
         speed[self.TIME == 12.6] = np.inf
         speed[self.TIME == 12.7] = -np.inf
@@ -379,7 +380,7 @@ class TestTheSpeedRuleMatchesTheLoop:
             (12.1, 12.15),  # starts exactly on the last fast sample
             (11.95, 12.0),  # ends exactly on the first fast sample
             (12.102, 12.198),  # exactly between fast and threshold samples: kept
-            (12.198, 12.2),  # ends exactly on the threshold sample
+            (12.198, 12.2),  # ends exactly on the threshold sample: kept
             (12.50, 12.52),  # NaN
             (12.6, 12.6),  # zero length on an inf sample
             (12.7, 12.7),  # zero length on a -inf sample
@@ -402,7 +403,7 @@ class TestTheSpeedRuleMatchesTheLoop:
                 "moving",
                 "moving",
                 None,
-                "moving",
+                None,
                 "speed_unknown",
                 "speed_unknown",
                 "speed_unknown",

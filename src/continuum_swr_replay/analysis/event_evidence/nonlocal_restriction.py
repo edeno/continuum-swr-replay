@@ -715,12 +715,11 @@ def model_scores(
     log_likelihood: NDArray,
     in_swr: NDArray,
     *,
-    models: Sequence[str] = MODELS,
+    models: Sequence[str],
     summary_bins: NDArray | None = None,
     log: Callable[[str], None] = print,
 ) -> tuple[dict[str, NDArray], dict]:
-    """Every bin's scores under the three models (or ``models``), on a given
-    likelihood.
+    """Every bin's scores under each of ``models``, on a given likelihood.
 
     The decoder's ``C``, ``D``, ``pi`` and state bins are read from
     ``detector``, restricted to its track-interior state bins.
@@ -834,7 +833,7 @@ def model_scores(
     return scores, record
 
 
-def check_failures(record: dict, models: Sequence[str] = MODELS) -> list[str]:
+def check_failures(record: dict, models: Sequence[str]) -> list[str]:
     """The model checks a record of :func:`model_scores` (one fold's pass of
     :func:`fold_fit_scores`) fails, as messages.
 
@@ -1423,11 +1422,11 @@ def fold_fit_scores(
     margin_bins: int,
     linear_position: NDArray | None = None,
     fit: Callable[..., tuple[Any, dict]] = fit_fold_detector,
-    models: Sequence[str] = MODELS,
+    models: Sequence[str],
     log: Callable[[str], None] = print,
 ) -> tuple[pd.DataFrame, dict]:
-    """Every bin's score under the three models, each fold's bins under a whole
-    decoder fit on the other folds.
+    """Every bin's score under each of ``models``, each fold's bins under a
+    whole decoder fit on the other folds.
 
     For each fold k: the decoder is fit by EM (``fit``, by default
     :func:`fit_fold_detector`) with the encoding's training bins those of fold
@@ -1436,7 +1435,7 @@ def fold_fit_scores(
     that no spike of fold k reaches its encoding, transitions or initial
     conditions. Every bin's likelihood is then computed under that fit
     (:func:`fold_log_likelihood`, only the decode's missing bins missing) and
-    the three models are run over the epoch with its transitions and initial
+    the models are run over the epoch with its transitions and initial
     conditions (:func:`model_scores`); fold k's bins keep that pass's scores,
     and the ``full`` model's smoothed state probabilities and most likely
     non-local place bin.
@@ -1467,8 +1466,7 @@ def fold_fit_scores(
         rebuilds each fold's fit from a stored record instead of running EM.
     models : sequence of str
         The models scored (of :data:`ALL_MODELS`; ``full`` must be one, for
-        the state summary); by default :data:`MODELS` (the restriction run
-        scores :data:`ALL_MODELS`).
+        the state summary); the restriction run scores all four.
     log : callable
 
     Returns
@@ -1607,7 +1605,7 @@ def fold_fit_scores(
     return table, record
 
 
-def fold_check_failures(record: dict, models: Sequence[str] = MODELS) -> list[str]:
+def fold_check_failures(record: dict, models: Sequence[str]) -> list[str]:
     """The checks a :func:`fold_fit_scores` record fails, as messages, each
     named by its fold: a fold whose EM did not converge (it stopped at the
     library's ``max_iter``), and :func:`check_failures` of every fold's pass

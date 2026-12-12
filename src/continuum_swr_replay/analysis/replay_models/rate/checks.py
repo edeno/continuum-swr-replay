@@ -474,7 +474,7 @@ def residual_axes(
                 ResidualAxis(column, key in terms, *_quantile_cells(rows, source))
             )
     for key, count in rate_models.COUNT_TERMS.items():
-        if count in rows and rate_models.COUNT_AFTER[count] in rows:
+        if count in rows and rate_models.COUNT_FLAG[count] in rows:
             x = rows[count].to_numpy(dtype=float)
             known = np.isfinite(x)
             applies = rate_models.curve_applies(rows, count)
@@ -483,7 +483,10 @@ def residual_axes(
                 np.where(known & applies, x, np.nan),
                 edges,
                 edges[:-1],
-                {"before_first_change": known & ~applies, "missing": ~known},
+                {
+                    rate_models.COUNT_NOT_APPLIED[count]: known & ~applies,
+                    "missing": ~known,
+                },
             )
             out.append(ResidualAxis(count, key in terms, codes, labels))
     points, edges = eh.history_cells(settings.history_axis_constant_s)

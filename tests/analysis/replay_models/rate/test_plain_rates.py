@@ -15,6 +15,7 @@ from continuum_swr_replay.analysis.replay_models.rate import models as rate_mode
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     plain_rates,
     summarize_plain_rates,
+    summarize_rate_ratio,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
 
@@ -92,6 +93,47 @@ def test_the_mean_over_animals_and_its_interval_by_hand() -> None:
     assert row["n_animals"] == 3 and row["fit_by"] == "animal"
     assert row["events"] == 14 and row["at_risk_s"] == pytest.approx(6.0)
     assert row["n_units_without_value"] == 0
+
+
+def _two_kinds(no_swr: list[float], swr: list[float]) -> pd.DataFrame:
+    """The plain rates of one session per animal, 10 at-risk seconds each."""
+    return pd.concat(
+        [
+            plain_rates(
+                {
+                    (f"rat{a}", "20200101", "02_r1"): rate_models.CohortRows(
+                        kind, _rows([n], [10.0], [0]), {}
+                    )
+                    for a, n in enumerate(counts)
+                }
+            )
+            for kind, counts in (("No SWR", no_swr), ("SWR", swr))
+        ],
+        ignore_index=True,
+    )
+
+
+def test_the_ratio_of_the_two_kinds_is_within_each_animal_by_hand() -> None:
+    """Each animal's own ratio, on the log scale: 2, 2 and 1/4 have the
+    geometric mean 1, whatever the animals' rates are."""
+    rates = _two_kinds([2.0, 40.0, 5.0], [1.0, 20.0, 20.0])
+    logs = np.log([2.0, 2.0, 0.25])
+    half = student_t.ppf(0.975, 2) * np.std(logs, ddof=1) / np.sqrt(3)
+    got = summarize_rate_ratio(rates)
+    assert got["estimate"] == pytest.approx(0.0, abs=1e-12)
+    assert (got["low"], got["high"]) == pytest.approx((-half, half))
+    assert (got["n_animals"], got["n_units_without_value"]) == (3, 0)
+
+
+def test_an_animal_without_events_of_a_kind_has_no_ratio_and_is_counted() -> None:
+    got = summarize_rate_ratio(_two_kinds([2.0, 4.0, 0.0], [1.0, 2.0, 3.0]))
+    assert got["estimate"] == pytest.approx(np.log(2.0))
+    assert (got["n_animals"], got["n_units_without_value"]) == (2, 1)
+
+
+def test_the_ratio_refuses_kinds_over_other_animals() -> None:
+    with pytest.raises(ValueError, match="same animals"):
+        summarize_rate_ratio(_two_kinds([2.0, 4.0], [1.0]))
 
 
 def test_a_unit_without_at_risk_time_is_counted_not_dropped() -> None:
@@ -195,7 +237,7 @@ def test_the_plain_rate_on_the_decode_grid_is_unbiased_with_one_sample_of_dead_t
     loses those starts (9.70 and 9.56, with 273 and 282 starts not
     counted)."""
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        select_visit_context,
+        select_analyzed_events,
     )
     from continuum_swr_replay.analysis.replay_models.visit_design import (
         visit_timebins,
@@ -222,7 +264,7 @@ def test_the_plain_rate_on_the_decode_grid_is_unbiased_with_one_sample_of_dead_t
             excluded_intervals=s.excluded_intervals,
             dead_time_s=dead,
         )
-        rows = select_visit_context(bins)
+        rows = select_analyzed_events(bins)
         n, at_risk = rows["count"].sum(), rows["exposure"].sum()
         return n / at_risk, np.sqrt(n) / at_risk, bins.attrs["n_starts_not_at_risk"]
 

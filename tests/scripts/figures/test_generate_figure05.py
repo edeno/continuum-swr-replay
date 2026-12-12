@@ -123,7 +123,7 @@ def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     ax = figure.panel_axes(drawn, "heldout")
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
     assert labels == [
-        "Arm role",
+        "Place",
         "Since arrival",
         "Until leaving",
         "Arms not visited recently",
@@ -142,7 +142,8 @@ def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
 def test_c_is_the_current_arm_d_the_arms_visited_recently_e_reward(figure, drawn):
     """c: the current well's arm, two close cells on one y axis; d: the
     previous well's arm's level (on c's limits, no y label: the same
-    quantity against the same reference arms), then the recency curve on
+    quantity; the models by place have no such term, so the cell holds a
+    note), then the recency curve on
     its own labeled axis; e: the reward cell on its own labeled odds axis,
     0.25 to 4; the value cells all ``VALUE_CELL_WIDTH_IN`` wide."""
     from continuum_swr_replay.visualization.series_figure_standards import (
@@ -177,8 +178,8 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
 
     ax = figure.panel_axes(drawn, "recency")
     # the curve is drawn only where the model has rows: the grid's first
-    # point, 2 trials, holds none (the made-up table as the real one), and
-    # the model's value there is an extrapolation
+    # point, 2 trials, holds none in the made-up table (an animal may have no
+    # row there), and the model's value there is an extrapolation
     tables = made_up()
     units = tables["recency_curves"]
     assert (units.loc[units["point"] == 2, "rows"] == 0).all()
@@ -192,7 +193,7 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
         assert_curve(ax, supported, "recency_curves", "point", kind)
     assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
     assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
-    assert ax.get_title() == "Another well's arm,\nby trials since visit"
+    assert ax.get_title() == "Well arm, other patch,\nby trials since visit"
     assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
 
 

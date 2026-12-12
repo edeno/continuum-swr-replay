@@ -8,6 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     events_in_stops,
     output_staleness,
@@ -120,13 +123,10 @@ def _manifest_folder(tmp_path, manifest: dict):
 
 
 def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
-    """The event table first, then the subset (or, given epochs, the time mask)."""
-    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-        ANALYZED_SUBSET,
-    )
+    """The event table first, then the rules (or, given epochs, the time mask)."""
 
     current = {"event_table": {"path": "x", "sha256": CURRENT}}
-    fresh = _manifest_folder(tmp_path, {**current, "subset": ANALYZED_SUBSET})
+    fresh = _manifest_folder(tmp_path, {**current, "rules": analysis_rules()})
     assert output_staleness(fresh, event_table_sha256=CURRENT) is None
 
     (tmp_path / "other").mkdir()
@@ -136,6 +136,86 @@ def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
     )
     reason = output_staleness(other, event_table_sha256=CURRENT)
     assert "made from another event table" in reason
-    # without the event table, the subset is the first reason; it can be left out
-    assert "not made over the events" in output_staleness(other)
+    # without the event table, the rules are the first reason; they can be left out
+    assert "made before the rules were recorded" in output_staleness(other)
     assert output_staleness(other, subset=False) is None
+
+
+def _table(path, visit_end=None):
+    import pandas as pd
+
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        stamp_table_rules,
+    )
+    from continuum_swr_replay.tables.io import write_table
+
+    frame = pd.DataFrame({"a": [1]})
+    if visit_end is not None:
+        stamp_table_rules(frame, analysis_rules(selects=False, visit_end=visit_end))
+    return write_table(frame, path)
+
+
+def test_a_table_built_under_other_rules_reads_stale(tmp_path, monkeypatch):
+    """The present tables (no record) were made before the rules were
+    recorded; a table recording the last nose poke reads stale under the
+    final beam break, its note naming the leaf and its constant."""
+    from continuum_swr_replay import session_cache
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        table_staleness,
+    )
+
+    present = _table(tmp_path / "present.parquet")
+    nose = _table(tmp_path / "nose.parquet", "last_nose_poke")
+    assert session_cache.VISIT_END == "last_nose_poke"
+    assert table_staleness(nose) is None
+    note = table_staleness(present)
+    assert note.endswith(
+        "present.parquet was made before the rules were recorded; rebuild the "
+        "tables before citing"
+    )
+    folder = _manifest_folder(
+        tmp_path,
+        {"event_table": {"path": "x", "sha256": CURRENT}, "rules": analysis_rules()},
+    )
+    assert (
+        output_staleness(folder, event_table_sha256=CURRENT, event_table=nose) is None
+    )
+    assert output_staleness(
+        folder, event_table_sha256=CURRENT, event_table=present
+    ) == table_staleness(present)
+
+    monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
+    note = table_staleness(nose)
+    assert note.endswith(
+        "nose.parquet was made under other rules than the paper's: visit_end: "
+        "'last_nose_poke', now 'final_beam_break' (session_cache.VISIT_END); "
+        "rebuild the tables before citing"
+    )
+
+
+def test_shards_built_under_different_rules_are_refused():
+    import pandas as pd
+    import pytest
+
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        stamp_table_rules,
+    )
+    from continuum_swr_replay.analysis.event_tables.table_runner import (
+        shards_rules,
+    )
+
+    nose = stamp_table_rules(pd.DataFrame(), analysis_rules(selects=False))
+    beam = stamp_table_rules(
+        pd.DataFrame(), analysis_rules(selects=False, visit_end="final_beam_break")
+    )
+    assert shards_rules([{"stop_table": nose}])["visit_end"] == "last_nose_poke"
+    with pytest.raises(ValueError, match="visit_end: 'final_beam_break', now"):
+        shards_rules([{"stop_table": nose}, {"stop_table": beam}])
+    with pytest.raises(ValueError, match="made before the rules were recorded"):
+        shards_rules([{"stop_table": nose}, {"stop_table": pd.DataFrame()}])

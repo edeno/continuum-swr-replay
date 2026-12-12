@@ -25,6 +25,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
     stamp_swr_source,
 )
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    stamp_table_rules,
+)
 from continuum_swr_replay.analysis.event_tables._common import (
     EVENT_ARM_STANDARDIZED_COLS,
 )
@@ -39,6 +42,7 @@ from continuum_swr_replay.analysis.event_tables.table_contracts import (
 from continuum_swr_replay.analysis.event_tables.table_runner import (
     publish_replay_tables,
     read_disjoint_shards,
+    shards_rules,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import (
@@ -173,6 +177,7 @@ def assemble_replay_content_shards(
     publish_replay_tables(
         tuple((name, BASENAME_TO_TABLE[name], frame) for name, frame in tables.items()),
         output_dir,
+        rules=shards_rules(shards),
     )
     return tables
 
@@ -219,6 +224,7 @@ def assemble_replay_stop_shards(
         raise ValueError("assembled stop table requires unique nonmissing stop_id")
     output_dir.mkdir(parents=True, exist_ok=True)
     stamp_swr_source(stop_table)
+    stamp_table_rules(stop_table, shards_rules(shards))
     path = publish_swr_table(
         stop_table,
         output_dir,

@@ -79,6 +79,7 @@ from continuum_swr_replay.decoding.results import (
 from continuum_swr_replay.intervals import sample_step
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import repository_root
+from continuum_swr_replay.runs.batch import peak_rss_gib
 from continuum_swr_replay.runs.io import json_ready, write_json
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -423,7 +424,7 @@ def epoch_rows(
     cumulative_speed = np.r_[0.0, np.cumsum(np.where(np.isfinite(speed), speed, 0.0))]
     table.insert(0, "epoch_id", epoch_id)
     table.insert(1, "animal", parse_epoch_identifier(epoch_id).animal)
-    table["start_time"] = time[s]
+    table["start_time"], table["end_time"] = time[s], time[e]
     table["mean_speed"] = (cumulative_speed[e + 1] - cumulative_speed[s]) / (e - s + 1)
     table["animal_center_cm"] = centers_cm[table.animal_center_bin.to_numpy()]
 
@@ -573,7 +574,7 @@ def run_settings() -> dict:
         # frozen: recorded in run manifests and compared on resume; do not
         # rename (``swr_source.excluded_intervals`` is now
         # ``analyzed_time.excluded_intervals``).
-        "regimes": "immobile head_speed < 4 cm/s, running > 10 cm/s; none in "
+        "regimes": "immobile head_speed <= 4 cm/s, running > 4 cm/s; none in "
         "excluded time (swr_source.excluded_intervals)",
         "bouts": "P(state) > 0.8, >= 5 bins, <= 1500 per state x regime, "
         "scored on a seeded <= 50-bin sub-window",
@@ -584,7 +585,7 @@ def run_settings() -> dict:
         "flushes them): no stored-likelihood or library comparison, and no MAP_S "
         "or remote-bin choice, of any encoding",
         "encodings": {
-            "runcv": f"running-only (head_speed >= {DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC} "
+            "runcv": f"running-only (head_speed > {DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC} "
             f"cm/s) refit on each fold of alternating {CV_BLOCK_S:g} s blocks; a "
             "window is scored by the fold without its center bin",
             "run": "running-only refit on every running bin",
@@ -650,8 +651,8 @@ def run_epoch(
         usage.ru_stime - before.ru_stime
     )
     # the worker's peak resident set over its life so far, so an epoch it ran
-    # before counts too (ru_maxrss is in KiB on Linux)
-    record["worker_peak_rss_gib"] = usage.ru_maxrss / 2**20
+    # before counts too
+    record["peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     if ready["status"] == "ok":
         write_json(paths["validation"], ready, indent=1, default=str)

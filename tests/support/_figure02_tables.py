@@ -28,6 +28,7 @@ def figure02_events() -> pd.DataFrame:
             "overlap_class": overlap_class,
             "is_swr": [c != "non_swr" for c in overlap_class],
             "visit_context": "in_visit",
+            "time_since_visit_start_s": 1.0,
             "whole_event_speed_eligible": True,
             "event_start_s": [0.0025, -0.25, 1.0, 3.0, 4.0, 5.0, 6.0, 7.0],
             "event_end_s": [0.25, -0.0045, 2.0, 3.1, 4.1, 5.1, 6.1, 7.1],

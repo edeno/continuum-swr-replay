@@ -6,7 +6,7 @@ Three settings are swept, one at a time, the others at the rule's values:
 - the non-local probability an event stays strictly above
   (:data:`PROBABILITY_THRESHOLDS`, the rule's 0.8 among them);
 - the minimum run length in decode samples (:data:`MINIMUM_SAMPLES`, the
-  rule's 7 among them: its 15 ms rounds to 7 samples on the 2 ms grid);
+  rule's 8 among them: its 15 ms is 8 samples on the 2 ms grid);
 - the SWR detector's threshold (:data:`SWR_THRESHOLDS_Z`, the Kay detector's 2 z among
   them).
 
@@ -38,6 +38,9 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     with_swr_source,
 )
@@ -48,8 +51,12 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
     nonlocal_probability,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.swr_source import (
+    event_epoch_ids,
+)
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    window_in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
     KAY_ZSCORE_THRESHOLD,
     kay_criterion,
@@ -62,14 +69,15 @@ from continuum_swr_replay.parameters import (
 
 PROBABILITY_THRESHOLDS = (0.5, 0.6, 0.7, 0.8, 0.9, 0.95)
 """The non-local probabilities an event stays strictly above."""
-MINIMUM_SAMPLES = (7, 10, 15, 25, 38, 50)
-"""The minimum run lengths, in 2 ms decode samples: 7 is the rule's 15 ms, whose
-shortest event lasts 14 ms (7 samples of 2 ms); 25 and 50 are 50 and 100 ms."""
+MINIMUM_SAMPLES = (8, 10, 15, 25, 38, 50)
+"""The minimum run lengths, in 2 ms decode samples: 8 is the rule's 15 ms, whose
+shortest event lasts 16 ms (8 samples of 2 ms, as ``event_duration_s`` counts: the
+span from the first to the last sample plus one step); 25 and 50 are 50 and 100 ms."""
 SWR_THRESHOLDS_Z = tuple(float(z) for z in np.arange(0.0, 6.01, 0.5))
 """The SWR thresholds, z of the Kay consensus ripple power: 0 to 6 z in steps
 of 0.5, so that the series spans the events' peak ripple power it is drawn
 beside."""
-RULE_MINIMUM_SAMPLES = 7
+RULE_MINIMUM_SAMPLES = 8
 """The rule's minimum, ``NON_LOCAL_MINIMUM_DURATION_S`` (15 ms) in samples."""
 RULE = {
     "probability_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
@@ -132,7 +140,11 @@ def detect_classified_events(
 
 
 def epoch_sweep_counts(
-    raw: pd.DataFrame, arrival: np.ndarray, departure: np.ndarray
+    raw: pd.DataFrame,
+    arrival: np.ndarray,
+    departure: np.ndarray,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's events that start inside a well visit, and those with no
     SWR, at each swept setting.
@@ -143,6 +155,10 @@ def epoch_sweep_counts(
         The epoch's decode frame as stored.
     arrival, departure : ndarray
         The epoch's well visits (first poke-in, final poke-out).
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions: an event is read when it starts
+        in analyzed visit time and touches none
+        (``well_visits.window_in_analyzed_visit_time``).
 
     Returns
     -------
@@ -158,7 +174,13 @@ def epoch_sweep_counts(
     ) -> pd.DataFrame:
         events = detect_classified_events(raw, probability_threshold, minimum_samples)
         return events[
-            in_well_visit(events["event_start"].to_numpy(), arrival, departure)
+            window_in_analyzed_visit_time(
+                events["event_start"].to_numpy(),
+                events["event_end"].to_numpy(),
+                arrival,
+                departure,
+                exclusions=exclusions,
+            )
         ]
 
     rule_events = events_in_visits(

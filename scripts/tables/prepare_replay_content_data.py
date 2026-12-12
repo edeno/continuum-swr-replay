@@ -59,6 +59,7 @@ from pathlib import Path
 import pandas as pd
 from pandas.errors import MergeError
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates import load_contingency
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     assemble_canonical_tables,
@@ -72,6 +73,7 @@ from continuum_swr_replay.analysis.event_tables.table_runner import (
     find_sessions,
     populate_behavioral_context_cache,
     publish_replay_tables,
+    table_rules,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.paths import (
@@ -88,6 +90,7 @@ def _build_all_session_tables(
     *,
     from_cache: bool,
     t0: float,
+    visit_end: str,
     cache_dir: Path | None = None,
 ) -> tuple[list, list, list, list]:
     """Run every session through ``build_session_tables`` and collect its tables.
@@ -117,6 +120,7 @@ def _build_all_session_tables(
                 session,
                 contingency=contingency,
                 from_cache=from_cache,
+                visit_end=visit_end,
                 cache_dir=cache_dir,
             )
         except MergeError:
@@ -237,6 +241,7 @@ def run_prepare_data(args: argparse.Namespace) -> None:
             sessions,
             from_cache=args.from_cache,
             output_dir=output_dir,
+            visit_end=args.visit_end,
             cache_dir=cache_dir,
         )
         return
@@ -252,7 +257,12 @@ def run_prepare_data(args: argparse.Namespace) -> None:
 
     t0 = time.time()
     collected = _build_all_session_tables(
-        sessions, contingency, from_cache=args.from_cache, t0=t0, cache_dir=cache_dir
+        sessions,
+        contingency,
+        from_cache=args.from_cache,
+        t0=t0,
+        visit_end=args.visit_end,
+        cache_dir=cache_dir,
     )
     if not collected[0]:
         logging.error("no sessions produced data")
@@ -290,6 +300,7 @@ def run_prepare_data(args: argparse.Namespace) -> None:
             ("event_sequence_table", "event_sequence", event_sequence_table_all),
         ),
         output_dir,
+        rules=table_rules(sessions, args.visit_end, cache_dir),
     )
 
     logging.info("total time: %ds", int(time.time() - t0))
@@ -353,6 +364,16 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         help=(
             "Override the behavioral-cache root. This permits disjoint table "
             "shards to share one validated cache without copying it."
+        ),
+    )
+    parser.add_argument(
+        "--visit-end",
+        choices=session_cache.VISIT_ENDS,
+        default=session_cache.VISIT_END,
+        help=(
+            "Which end defines a well visit in the tables (default the setting "
+            "session_cache.VISIT_END). The cache keeps both ends; changing it "
+            "is a rebuild of the tables."
         ),
     )
     parser.add_argument(

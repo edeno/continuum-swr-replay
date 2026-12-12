@@ -27,12 +27,16 @@ from continuum_swr_replay.analysis.replay_models.rate import models as rate_mode
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
+    BEFORE_PATCH_SWITCH,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,
+    UNTIL_PATCH_SWITCH,
     VALUE,
     _after_first_switch,
+    _before_last_switch,
     visits_since_patch_entry,
+    visits_until_patch_switch,
 )
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 
@@ -353,6 +357,8 @@ def with_visit_covariates(
             AFTER_RULE_CHANGE: after_rule[visit],
             SINCE_PATCH_SWITCH: since_patch[visit],
             AFTER_PATCH_SWITCH: after_patch[visit],
+            UNTIL_PATCH_SWITCH: visits_until_patch_switch(patch)[visit],
+            BEFORE_PATCH_SWITCH: _before_last_switch(patch)[visit],
             "qvals_missing_reason": reason[visit],
             "true_value": true_value[visit],
         }

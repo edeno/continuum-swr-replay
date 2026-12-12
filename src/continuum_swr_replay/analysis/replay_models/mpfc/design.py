@@ -45,6 +45,9 @@ import jax.numpy as jnp
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.regression.collinearity import concurvity, vif
 from continuum_swr_replay.analysis.regression.design import (
     Design,
@@ -728,12 +731,21 @@ class PreparedDay:
     lead_in : pd.DataFrame
         The lead-in bins of the epochs kept (``rows.DayRows.lead_in``).
     lead_in_counts : np.ndarray, shape (n_lead_in, n_cells)
+    rules : dict
+        The record of the rules the day was made under
+        (``analysis_rules.analysis_rules``): its stored cohort's, or the
+        code's when the day was made in this process (:func:`prepare_day`).
+        No default, so that no day passes a check of its rules by lacking
+        them. A stored fit read with the day must have the same.
     cache : DesignCache
         The shared terms' pieces, reused by every model of the day.
     kernels : dict of KernelTerm to KernelColumns
         Each kernel's columns, built once for the day.
     own : OwnHistory or None
         Made when a model first needs it.
+    own_sums : dict
+        Each cell's own-history columns' sums by epoch, made when a stored
+        fit first needs them (``io.own_column_sums``), by own constraint.
     """
 
     day: tuple[str, str]
@@ -750,9 +762,11 @@ class PreparedDay:
     settings: sf.VisitRateSettings
     lead_in: pd.DataFrame
     lead_in_counts: np.ndarray
+    rules: dict
     cache: DesignCache = field(default_factory=DesignCache)
     kernels: dict = field(default_factory=dict)
     own: OwnHistory | None = None
+    own_sums: dict = field(default_factory=dict)
 
     def kernel(
         self, term: KernelTerm, constraint: np.ndarray | None = None
@@ -820,6 +834,7 @@ def _base_design(
 def prepare_day(
     day: mr.DayRows,
     settings: sf.VisitRateSettings | None = None,
+    rules: dict | None = None,
 ) -> PreparedDay:
     """A recording day made ready for its models.
 
@@ -832,7 +847,13 @@ def prepare_day(
     ----------
     day : rows.DayRows
     settings : VisitRateSettings, optional
-        :func:`default_settings` when None.
+        :func:`default_settings` when None; held resolved
+        (``VisitRateSettings.resolved``: the analysis exclusions as the list
+        of reasons, as a stored fit holds them).
+    rules : dict, optional
+        The stored cohort's record of the rules (:attr:`PreparedDay.rules`);
+        None for a day made in this process: the code's now, of
+        ``settings``.
 
     Returns
     -------
@@ -843,7 +864,7 @@ def prepare_day(
     ValueError
         If no row is left.
     """
-    settings = default_settings() if settings is None else settings
+    settings = (default_settings() if settings is None else settings).resolved()
     rows = _with_columns(day.rows, settings)
     counts = np.asarray(day.counts)
     if counts.shape[0] != len(rows):
@@ -895,6 +916,7 @@ def prepare_day(
         settings=settings,
         lead_in=lead_in,
         lead_in_counts=lead_in_counts,
+        rules=analysis_rules(settings) if rules is None else dict(rules),
     )
 
 

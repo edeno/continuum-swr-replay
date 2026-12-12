@@ -78,6 +78,7 @@ from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
 from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc.validation.mgcv_comparison import (
     MODELS,
+    SETTINGS,
     export,
     fit_ours,
     fixed_agreement,
@@ -97,6 +98,16 @@ REPO = Path(__file__).resolve().parents[2]
 R_SCRIPT = Path(__file__).with_suffix(".R")
 FIXTURE_DIR = REPO / "tests" / "analysis" / "replay_models" / "mpfc" / "data" / "mgcv"
 FIXTURE = FIXTURE_DIR / "mgcv_fits.json"
+
+
+def prepared_day() -> mpfc_design.PreparedDay:
+    """The synthetic day made ready with the comparison's settings
+    (:data:`SETTINGS`: the arrival clock over 0 to 20 s, no cap), the
+    settings the committed fixture was made with and the tests compare on
+    (``tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py``). The series'
+    default settings would make a fixture on the 60 s basis, which the tests
+    would then compare at 20 s."""
+    return mpfc_design.prepare_day(make_day(), SETTINGS)
 
 
 def run_mgcv(
@@ -129,7 +140,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--rscript", type=Path, default=None)
     args = parser.parse_args(argv)
     args.rscript = args.rscript or find_rscript()
-    prepared = mpfc_design.prepare_day(make_day())
+    prepared = prepared_day()
     print(
         f"simulated day: {len(prepared.rows)} rows, spikes per cell "
         f"{prepared.counts.sum(axis=0).tolist()}"

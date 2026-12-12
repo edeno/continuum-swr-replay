@@ -19,6 +19,11 @@ python run_decoding_bandit.py --animal chimi --overwrite
 # Write to (and resume from) a staging folder instead of Processed-Data
 python run_decoding_bandit.py --animal chimi --save_dir Processed-Data/_staging_redecode_20261003
 
+# Remake the analyzed epochs' frames from the stored decodes on CPU (no cluster,
+# no GPU) into a folder, then check them against the stored frames
+python run_decoding_bandit.py --remake-frames <out> --jobs 8
+python run_decoding_bandit.py --check <out> --jobs 8
+
 Output Files
 ------------
 Saved to ``--save_dir`` (default ``paths.processed_data_dir()``):
@@ -32,11 +37,13 @@ Saved to ``--save_dir`` (default ``paths.processed_data_dir()``):
 {epoch_identifier}_{threshold}_data_over_time.pkl
     Aggregated time-series data (decoding + behavioral variables)
 
-The flow of an epoch's decode is here (:func:`decode_epoch`, with the record of
-what the runner sets, ``RUNNER``: a ``decoding.fit.DecodeRunner`` naming its
+The flow of an epoch's decode is here (:func:`decode_epoch`). The record of
+what the runner sets, ``RUNNER`` (a ``decoding.fit.DecodeRunner`` naming its
 detector classes and arguments, its config, its aggregation and loader, its
-file suffix and its log lines). The fit itself is the package's
-(``decoding.fit.perform_decoding``); what is here is an epoch's decode around it.
+file suffix and its log lines), the read of an epoch's data and the frame made
+from a decode are the package's (``analysis/detection/decode_frame.py``), and
+so is the fit (``decoding.fit.perform_decoding``); what is here is an epoch's
+decode around them.
 
 An HPC decode reads the SWR source (``swr_source``): it
 refuses to start unless the source names both its Kay inventory and its
@@ -46,42 +53,45 @@ the mask and every inventory event out of encoding (``hpc_decode_masks``),
 fits on spike waveform features, refuses a resume decoded under other masks
 (``require_saved_decode_masks``) and writes the source's ``SWR_event`` into
 ``data_over_time`` (``with_swr_source``).
+
+The frame remake (``--remake-frames``, ``remake_frames``) makes each
+analyzed epoch's ``data_over_time`` again from its stored decode, as a resume
+would, but into another folder, in spawned CPU processes, with a manifest; and
+``--check`` (``check_frames``) shows that the new frames differ from the
+stored ones only in what the event rules make (``docs/reproduce.md``). Both are
+the package's (``analysis/detection/frame_remake.py``); here is their command
+line (:func:`remake_main`).
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import sys
 from argparse import ArgumentParser, Namespace
 from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-import numpy as np
 import pandas as pd
 import xarray as xr
 from non_local_detector.environment import Environment
 
-from continuum_swr_replay.analysis.detection.nonlocal_events import (
-    get_data_over_time,
+from continuum_swr_replay.analysis.detection.decode_frame import (
+    RUNNER,
+    load_epoch_data,
+    organize_results,
 )
-from continuum_swr_replay.analysis.event_definition.analyzed_time import with_swr_source
+from continuum_swr_replay.analysis.detection.frame_remake import (
+    check_frames,
+    remake_frames,
+)
 from continuum_swr_replay.analysis.event_definition.decode_masks import (
-    hpc_artifact_intervals,
     hpc_decode_masks,
-    hpc_ripple_power_inputs,
     require_hpc_decode_sources,
     require_saved_decode_masks,
 )
-from continuum_swr_replay.data_loaders import (
-    get_training_timepoints,
-    load_data,
-)
-from continuum_swr_replay.data_types import SessionData
-from continuum_swr_replay.decoding.config import (
-    NonLocalDecodingConfig,
-    nonlocal_detector_classes,
-)
+from continuum_swr_replay.data_loaders import get_training_timepoints
 from continuum_swr_replay.decoding.files import (
     decode_paths,
     non_local_threshold_percent,
@@ -97,14 +107,14 @@ from continuum_swr_replay.decoding.identifiers import (
     decode_identifier,
     format_epoch_identifier,
 )
-from continuum_swr_replay.decoding.results import load_results
-from continuum_swr_replay.decoding.transitions import (
-    NON_STATIONARY_REFUSAL,
-    nonlocal_detector_kwargs,
-)
+from continuum_swr_replay.decoding.transitions import NON_STATIONARY_REFUSAL
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.paths import processed_data_dir, repository_root
-from continuum_swr_replay.runs.batch import release_nwb_files, run_batch, setup_logger
+from continuum_swr_replay.runs.batch import (
+    release_nwb_files,
+    run_batch,
+    setup_logger,
+)
 from continuum_swr_replay.runs.cli import add_common_args
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import write_atomically
@@ -164,75 +174,6 @@ def save_results_and_model(
         write_atomically(paths.environment, env.save_environment)
 
     write_atomically(paths.data_over_time, data_over_time.to_pickle)
-
-
-def organize_results(
-    runner: DecodeRunner,
-    data: SessionData,
-    results: xr.Dataset,
-    env: Environment,
-    nwb_file_name: str,
-    epoch_name: str,
-    brain_area: str,
-    non_local_threshold: float | None = None,
-) -> tuple[pd.DataFrame, xr.DataArray]:
-    """Organize decoding results and compute derived measures.
-
-    ``runner.aggregate`` gets ``non_local_threshold`` unless it is None.
-
-    For HPC, ``data_over_time`` is then read through the SWR source
-    (``analyzed_time.with_swr_source``): ``SWR_event`` holds the configured Kay
-    inventory's labels and ``swr_observed`` its coverage, and the stored
-    ripples' labels and counts are gone.
-    """
-    time_diffs = np.diff(results.time.values)
-    if len(time_diffs) == 0:
-        raise ValueError(
-            "Time array must have at least 2 elements to compute sampling frequency"
-        )
-    if np.any(time_diffs <= 0):
-        n_bad = np.sum(time_diffs <= 0)
-        bad_indices = np.where(time_diffs <= 0)[0][:5]
-        bad_values = time_diffs[bad_indices]
-        raise ValueError(
-            f"Time array must be strictly increasing with positive differences. "
-            f"Found {n_bad}/{len(time_diffs)} non-positive differences. "
-            f"First problematic indices: {bad_indices.tolist()}, values: {bad_values.tolist()}"
-        )
-
-    median_dt = np.median(time_diffs)
-    if median_dt <= 1e-10:
-        raise ValueError(
-            f"Median time difference too small ({median_dt}), cannot compute sampling frequency"
-        )
-
-    sampling_frequency = 1 / median_dt
-    threshold = (
-        {}
-        if non_local_threshold is None
-        else {"non_local_threshold": non_local_threshold}
-    )
-    data_over_time, posterior = runner.aggregate(
-        data,
-        results,
-        env,
-        nwb_file_name,
-        epoch_name,
-        brain_area,
-        sampling_frequency=sampling_frequency,
-        **threshold,
-    )
-    if brain_area == "HPC":
-        # SWR_event from the SWR source, so the decode's provenance is the
-        # analyses' source: the stored ripples' labels and counts are replaced.
-        # The decode keeps every event it decoded; the analyses' read drops
-        # the ones the artifact mask reaches, each with its reason. Its labels
-        # are checked against the threshold they were made at.
-        data_over_time = with_swr_source(
-            data_over_time, drop_masked_events=False, **threshold
-        )
-
-    return data_over_time, posterior
 
 
 def decode_epoch(
@@ -314,26 +255,8 @@ def decode_epoch(
         logger.info(f"brain_area: {brain_area}")
         logger.info(f"save_dir: {save_dir.resolve()}")
         save_dir.mkdir(parents=True, exist_ok=True)
-        artifact_mask = None
-        if brain_area == "HPC":
-            # fail closed, before anything is loaded: an HPC decode's masks and
-            # SWR labels need the SWR source's inventory and artifact runs
-            artifact_mask = hpc_artifact_intervals(nwb_file_name, epoch_name)
-        logger.info("Loading data...")
-        data = load_data(
-            nwb_file_name,
-            epoch_name,
-            ripple_detector_name=ripple_detector_name,
-            mua_artifact_intervals=(
-                None if artifact_mask is None else {"HPC": artifact_mask}
-            ),
-            # SWR_zscore: the inventory's Kay consensus, R-T's tetrodes, the
-            # mask out of its normalization and NaN inside it
-            ripple_power=(
-                None
-                if artifact_mask is None
-                else hpc_ripple_power_inputs(nwb_file_name, epoch_name)
-            ),
+        artifact_mask, data = load_epoch_data(
+            logger, nwb_file_name, epoch_name, ripple_detector_name, brain_area
         )
 
         if not data["spike_times"]:
@@ -453,22 +376,6 @@ def parse_decode_args(
     return args
 
 
-RUNNER = DecodeRunner(
-    detector_classes=nonlocal_detector_classes(),
-    config_class=NonLocalDecodingConfig,
-    detector_kwargs=nonlocal_detector_kwargs,
-    aggregate=get_data_over_time,
-    load_saved=load_results,
-    file_suffix="",
-    # Persist the per-timebin log-likelihood: the spike-evidence reality
-    # analysis reads it.
-    hpc_log_likelihood=True,
-    start_banner=" START ",
-    decoding_label="Decoding",
-)
-"""The NonLocal 4-state detector's decode (:func:`decode_epoch`)."""
-
-
 def run_decode(
     nwb_file_name: str,
     epoch_name: str,
@@ -511,8 +418,71 @@ def run_decode(
     )
 
 
+def remake_main(argv: Sequence[str]) -> None:
+    """The frame remake's command line (``--remake-frames`` or ``--check``)."""
+    parser = ArgumentParser(
+        prog="run_decoding_bandit.py --remake-frames",
+        description="Remake the decode frames from the stored decodes on CPU, "
+        "or check a remake against the stored frames.",
+    )
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument(
+        "--remake-frames",
+        type=Path,
+        metavar="OUT",
+        help="remake the frames into OUT (refused when OUT holds the stored "
+        "frames, unless --in-place)",
+    )
+    mode.add_argument(
+        "--check",
+        type=Path,
+        metavar="OUT",
+        help="compare the frames remade into OUT with the stored ones",
+    )
+    parser.add_argument(
+        "--decode-dir",
+        type=Path,
+        default=None,
+        help="the stored decodes; default the data folder",
+    )
+    parser.add_argument(
+        "--epochs", nargs="+", help="epoch ids; default every analyzed epoch"
+    )
+    parser.add_argument("--jobs", type=int, default=1, help="worker processes")
+    parser.add_argument("--in-place", action="store_true")
+    parser.add_argument(
+        "--overwrite", action="store_true", help="remake epochs with an ok record too"
+    )
+    args = parser.parse_args(argv)
+    decode_dir = args.decode_dir or processed_data_dir()
+    try:
+        if args.check is not None:
+            if args.epochs or args.in_place or args.overwrite:
+                parser.error("--check takes only --decode-dir and --jobs")
+            check_frames(args.check, decode_dir=decode_dir, jobs=args.jobs)
+        else:
+            remake_frames(
+                args.remake_frames,
+                decode_dir=decode_dir,
+                epochs=args.epochs,
+                jobs=args.jobs,
+                in_place=args.in_place,
+                overwrite=args.overwrite,
+            )
+    except ValueError as error:
+        parser.error(str(error))
+
+
 def main(argv: Sequence[str] | None = None) -> None:
-    """Main entry point for batch decoding analysis."""
+    """Main entry point for batch decoding analysis.
+
+    With ``--remake-frames`` or ``--check``, the frame remake instead
+    (:func:`remake_main`): no cluster, no GPU.
+    """
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if any(arg.split("=")[0] in ("--remake-frames", "--check") for arg in argv):
+        remake_main(argv)
+        return
     parser = add_common_args(ArgumentParser())
     parser.add_argument(
         "--non_local_threshold", type=float, default=DEFAULT_NON_LOCAL_THRESHOLD

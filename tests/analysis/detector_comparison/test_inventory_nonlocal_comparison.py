@@ -15,6 +15,10 @@ from continuum_swr_replay.analysis.detector_comparison import (
 from continuum_swr_replay.analysis.detector_comparison.features import (
     STATE_SHARE_COLUMNS,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+    ActiveExclusions,
+)
 
 LOCAL, NO_SPIKE, NON_LOCAL, UNCERTAIN = STATE_SHARE_COLUMNS
 NAN = np.nan
@@ -524,12 +528,37 @@ def test_the_exposure_inside_the_visits_is_the_stored_exposure_cut_to_the_visits
     )
     time = np.arange(0.0, 100.0 + 1e-9, 0.002)
     speed = np.where((time > 30.0) & (time < 60.0), 20.0, 1.0)
-    exposure_s, in_visit_s = comparison.exposure_in_well_visits(
-        observations, set_aside, time, speed, np.array([20.0]), np.array([70.0])
-    )
+
+    def measure(arrival, departure, **rule):
+        rule = {"exclusions": NO_EXCLUSIONS, **rule}
+        return comparison.exposure_in_well_visits(
+            observations,
+            set_aside,
+            time,
+            speed,
+            np.array([arrival]),
+            np.array([departure]),
+            **rule,
+        )
+
+    exposure_s, in_visit_s = measure(20.0, 70.0)
     # still: [0, 30] and [60, 100] less [10, 12]: 68 s; in the visit: 10 + 10
     assert exposure_s == pytest.approx(68.0, abs=0.01)
     assert in_visit_s == pytest.approx(20.0, abs=0.01)
+
+    # the hours are of the time the events are counted in: a visit's first 60 s
+    # (25 to 85 s: 5 + 25), less an active exclusion (65 to 70 s)
+    assert measure(25.0, 100.0)[1] == pytest.approx(30.0, abs=0.01)
+    assert measure(25.0, 100.0, cap_s=None)[1] == pytest.approx(45.0, abs=0.01)
+    excluded = ActiveExclusions(
+        intervals=pd.DataFrame(
+            {"start_time": [65.0], "end_time": [70.0], "reason": ["time_away"]}
+        ),
+        active=("time_away",),
+    )
+    exposure_s, in_visit_s = measure(25.0, 100.0, exclusions=excluded)
+    assert exposure_s == pytest.approx(68.0, abs=0.01)
+    assert in_visit_s == pytest.approx(25.0, abs=0.01)
 
 
 def test_nonlocal_events_overlapped_averages_each_animals_epochs_then_animals():
@@ -676,6 +705,7 @@ def _write_features(run_dir, starts: dict[str, float]) -> None:
             "detector": ["kay" if key.startswith("k") else "mua" for key in starts],
             "event_key": list(starts),
             "event_start_s": list(starts.values()),
+            "event_end_s": [start + 0.02 for start in starts.values()],
         }
     ).to_parquet(run_dir / "a_features.parquet")
 
@@ -695,6 +725,29 @@ def test_visit_starts_flag_the_events_whose_first_sample_is_inside_a_visit(tmp_p
     }
     with pytest.raises(ValueError, match="no well visits"):
         comparison.visit_starts(tmp_path / "run", {})
+
+
+def test_visit_starts_leave_out_an_event_whose_tail_touches_an_active_exclusion(
+    tmp_path, monkeypatch
+):
+    """k3 [15.00, 15.02] starts in the visit; a pinned camera gap from 15.01 s
+    leaves it out (the window rule of the tables), k1 is kept."""
+    from tests.support._swr_inventory_fixtures import (
+        use_analysis_only_run,
+        write_analysis_only_run,
+    )
+
+    _write_memberships(tmp_path / "run")
+    _write_features(tmp_path / "run", {"k1": 10.0, "k3": 15.0})
+    use_analysis_only_run(
+        monkeypatch,
+        write_analysis_only_run(
+            tmp_path / "data", {"a": [(15.01, 16.0, "camera_gap")]}
+        ),
+    )
+    visits = {"a": (np.array([10.0]), np.array([20.0]))}
+    flags = comparison.visit_starts(tmp_path / "run", visits).set_index("event_key")
+    assert flags["starts_in_well_visit"].to_dict() == {"k1": True, "k3": False}
 
 
 def test_read_comparison_checks_every_event_then_keeps_those_starting_in_a_visit(

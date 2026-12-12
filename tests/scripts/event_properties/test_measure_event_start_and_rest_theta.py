@@ -17,8 +17,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
 )
 from continuum_swr_replay.analysis.event_properties import start_and_rest_theta
 from continuum_swr_replay.decoding.files import decode_paths
@@ -65,8 +68,8 @@ def stored(processed_data_root, monkeypatch) -> str:
     # one well visit holding the whole frame (it spans 0 to 0.038 s)
     monkeypatch.setattr(
         script,
-        "well_visit_times",
-        lambda identifier: (np.array([-1.0]), np.array([1.0])),
+        "analyzed_visits",
+        lambda identifier: (np.array([-1.0]), np.array([1.0]), NO_EXCLUSIONS),
     )
     monkeypatch.setattr(
         start_and_rest_theta,
@@ -121,8 +124,8 @@ def test_the_rest_windows_are_drawn_inside_the_epochs_well_visits(stored, monkey
     rest windows are empty."""
     monkeypatch.setattr(
         script,
-        "well_visit_times",
-        lambda identifier: (np.array([-1.0]), np.array([-0.5])),
+        "analyzed_visits",
+        lambda identifier: (np.array([-1.0]), np.array([-0.5]), NO_EXCLUSIONS),
     )
     table = script.measure_epoch((IDENTIFIER, stored, EVENTS, 4))
     assert table.rest_windows.eq(0).all()
@@ -145,6 +148,7 @@ def test_main_writes_every_epoch_and_the_manifest(
             "epoch": "02_r1",
             "non_local_event": [1, 2, 3],
             "visit_context": ["in_visit", "spans_visit_end", "track_center"],
+            "time_since_visit_start_s": [1.0, 1.0, float("nan")],
         }
     )
     event_table = table_path("event_table", replay_content_dir())
@@ -175,7 +179,7 @@ def test_main_writes_every_epoch_and_the_manifest(
     measured = pd.read_parquet(folder / f"{IDENTIFIER}.parquet")
     assert measured.event_id.tolist() == ["e1", "e2"]
     manifest = json.loads((folder / "manifest.json").read_text())
-    assert manifest["subset"] == ANALYZED_SUBSET
+    assert manifest["rules"] == analysis_rules()
     assert manifest["n_epochs"] == 1
     assert manifest["epochs"] == [IDENTIFIER]
     assert manifest["n_windows"] == 4

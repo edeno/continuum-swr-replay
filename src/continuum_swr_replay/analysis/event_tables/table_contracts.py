@@ -14,6 +14,9 @@ from collections.abc import Iterable
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    require_labels_when_pinned,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
@@ -330,6 +333,7 @@ def validate_event_arm_table(
         ),
     )
     require_visit_context_labels(frame, "event_arm")
+    require_labels_when_pinned(frame, "event_arm")
     if event_table is not None:
         _require_event_set_matches(frame, event_table, table_name="event_arm")
     _require_response_conservation(frame)
@@ -356,6 +360,7 @@ def validate_event_patch_table(
     )
     _require_stable_event_context(frame, (*SESSION_COLUMNS, "visit_context"))
     require_visit_context_labels(frame, "event_patch")
+    require_labels_when_pinned(frame, "event_patch")
     if event_table is not None:
         _require_event_set_matches(frame, event_table, table_name="event_patch")
     if "patch_count_hard" in frame:

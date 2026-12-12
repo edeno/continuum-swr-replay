@@ -10,7 +10,6 @@ per-animal shards a split build writes (:func:`read_disjoint_shards`), checks a
 full build's stops against its events (:func:`check_selected_event_sum`) and
 publishes a finished table set (:func:`publish_replay_tables`). The tables
 themselves are built by ``continuum_swr_replay.analysis.event_tables.prepare_data``.
-(The ContFrag table build that shared these was retired on 2026-12-05.)
 
 It sets no log format: each driver's ``main`` does.
 """
@@ -20,6 +19,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 import pyarrow.parquet as pq
@@ -32,8 +32,16 @@ except ImportError:  # pragma: no cover - datajoint always present in practice
         """Placeholder so the skip clause is well-formed without datajoint."""
 
 
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
+)
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     validate_dot_event_contract,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    RULES,
+    analysis_rules,
+    rules_staleness,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
@@ -41,8 +49,14 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     require_swr_source,
     stamp_swr_source,
 )
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    stamp_table_rules,
+)
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_epoch_id
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
+from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
+    classify_session_bouts,
+)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epochs
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import (
@@ -135,7 +149,10 @@ def populate_behavioral_context_cache(
     for index, session in enumerate(sessions, start=1):
         try:
             trials, experiences, graph, hit_cache = load_behavioral_context(
-                session, from_cache=from_cache, cache_dir=cache_dir
+                session,
+                from_cache=from_cache,
+                cache_dir=cache_dir,
+                classify_bouts=classify_session_bouts,
             )
         except (FileNotFoundError, OSError, ValueError, DataJointError) as exc:
             failures.append(
@@ -198,13 +215,15 @@ def build_stop_table_scope(
     *,
     from_cache: bool,
     output_dir: Path,
+    visit_end: str,
     cache_dir: Path | None = None,
 ) -> pd.DataFrame:
     """Build only the qvals-authoritative stop table for one scope.
 
     Qvals requires current stop IDs/times, while the complete event-arm table
     requires qvals before behavioral-model columns can be standardized. This
-    explicit bootstrap avoids publishing an all-NaN value block.
+    explicit bootstrap avoids publishing an all-NaN value block. Each visit
+    ends at `visit_end` (``session_cache.VISIT_ENDS``).
     """
     # Fail fast, before any session work: this bootstrap deliberately omits the
     # SWR split (n_nonlocal_swr_events / n_nonlocal_non_swr_events), which the
@@ -222,10 +241,14 @@ def build_stop_table_scope(
             dot = read_dot_with_swr_source(session["dot_file"])
             validate_dot_event_contract(dot)
             trials, experiences, graph, hit_cache = load_behavioral_context(
-                session, from_cache=from_cache, cache_dir=cache_dir
+                session,
+                from_cache=from_cache,
+                cache_dir=cache_dir,
+                classify_bouts=classify_session_bouts,
             )
             if trials is None or experiences is None or graph is None:
                 raise ValueError("behavioral context or track graph unavailable")
+            experiences = prepare_port_experiences(experiences, visit_end=visit_end)
             frames.append(build_stop_table(dot, trials, experiences, graph))
             logging.info(
                 "stop [%d/%d] %s %s: behavioral context from %s",
@@ -263,6 +286,7 @@ def build_stop_table_scope(
     output_dir.mkdir(parents=True, exist_ok=True)
     # Built above from decode frames read through the SWR source.
     stamp_swr_source(stop_table)
+    stamp_table_rules(stop_table, table_rules(sessions, visit_end, cache_dir))
     path = publish_swr_table(
         stop_table,
         output_dir,
@@ -341,6 +365,53 @@ def read_disjoint_shards(
     return shards
 
 
+def table_rules(
+    sessions: Sequence[Mapping[str, Any]], visit_end: str, cache_dir: Path | None
+) -> dict[str, Any]:
+    """The record of the rules a table set built from ``sessions`` keeps
+    (``analysis_rules.analysis_rules`` without a selection): its visit end,
+    the turned-around rule's constants of the sessions' cache entries in
+    ``cache_dir`` and the pinned analysis-only intervals run."""
+    return analysis_rules(
+        selects=False,
+        visit_end=visit_end,
+        visits_of=[session["session_id"] for session in sessions],
+        cache_dir=cache_dir,
+    )
+
+
+def shards_rules(shards: Sequence[Mapping[str, pd.DataFrame]]) -> dict[str, Any]:
+    """The one record of the rules every table of the shards carries
+    (``attrs["rules"]``): what the joined tables are stamped with
+    (``cohort_selection.stamp_table_rules``).
+
+    Raises
+    ------
+    ValueError
+        If a table of the shards records no rules, or the shards' tables
+        record different rules (``analysis_rules.rules_staleness`` against the
+        first one's).
+    """
+    first = None
+    for shard in shards:
+        for name, frame in shard.items():
+            record = frame.attrs.get(RULES)
+            if first is None:
+                first = record
+            note = rules_staleness(
+                record,
+                f"the shard's {name}",
+                against=first,
+                against_what="the first shard's",
+                advice="the shards are not joined",
+            )
+            if note is not None:
+                raise ValueError(note)
+    if first is None:
+        raise ValueError("the shards hold no table")
+    return dict(first)
+
+
 def check_selected_event_sum(
     event_table_all: pd.DataFrame, stop_table_all: pd.DataFrame
 ) -> None:
@@ -374,20 +445,26 @@ def check_selected_event_sum(
 
 
 def publish_replay_tables(
-    frames: Iterable[tuple[str, str, pd.DataFrame | None]], output_dir: Path
+    frames: Iterable[tuple[str, str, pd.DataFrame | None]],
+    output_dir: Path,
+    *,
+    rules: Mapping[str, Any],
 ) -> None:
     """Atomically publish each (basename, table_key, frame) to `output_dir`.
 
     ``publish_canonical`` stamps the covariate schema and writes atomically, so
     the tables cannot land unstamped; the per-table key selects the row-key
     contract. Every frame was built from decode frames read through the SWR
-    source, so each is stamped with it.
+    source, so each is stamped with it, and with the record of the rules the
+    set was built by (`rules`, :func:`table_rules`;
+    ``cohort_selection.stamp_table_rules``).
     """
     for basename, table_key, frame in frames:
         if frame is None:
             logging.info("  %s: skipped (no data)", basename)
             continue
         stamp_swr_source(frame)
+        stamp_table_rules(frame, rules)
         path = publish_swr_table(
             frame,
             output_dir,

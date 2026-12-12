@@ -479,3 +479,48 @@ The literature check read the methods of 23 papers and 3 code sources. It found:
   longer than 1.5 sample periods), so R9 can find the affected epochs.
 - **No reference electrode.** An epoch without one outside CA1 runs with T-ref disabled, and its
   record says `t_ref_disabled: true`.
+
+## An analysis-only noise rule (2026-12)
+
+On 2026-12-01 a kind of noise was found that the four rules above do not see:
+extra marks just above the detection threshold, with nothing in the LFP. The case
+is the first 60 s of senor 2020-11-02 epoch 10_r5. The lead asked that the
+rebuild catch it (D45) and accepted a rule (D47). It is in
+`analysis/event_definition/noise_rules.py`, with its inputs in `features.py`.
+
+- **N2, same-size marks.** Per tetrode and second, the count of marks whose
+  channels are all negative and whose smallest channel is 0.6 or more of the
+  largest, less the tetrode's median over the epoch. A core is 5 or more
+  seconds in which at least `k = max(3, ceil(0.15 n))` of the epoch's `n`
+  tetrodes are 15 per second or more above their median (the lead's choice);
+  the block extends while they are 7.5 or more above it; blocks 2 or fewer
+  windows apart merge; the block is widened by 1 s on each side.
+
+A second rule on the reference electrode's own spike-band level (REF) was
+studied and not adopted (`docs/history/2026-12-07-analysis-exclusions.md`).
+
+The threshold comes from a scratch study of 2026-12-01 (dated diagnostics, in no
+summary). N2 flagged senor20201102_10_r5 and senor20201107_08_r4. The lead
+judged each flagged stretch to be noise.
+
+**The lead's decisions.** On 2026-12-06 and 2026-12-07 the lead decided that, on
+the coming rebuild, N2's blocks are an analysis exclusion (reason `noise_n2`,
+`event_definition/analysis_exclusions.py`): every event, stop and time bin keeps
+its row and carries the reason, and the selection of analyzed events and time
+leaves the active reasons out. They do not enter the artifact mask that the
+decoders, the SWR detectors and the multiunit detector read, and no epoch is
+decoded again ("I don't want to do redecodes on this round of rebuilding").
+`detect_artifacts` does not call the rule, and its constants are not in
+`detect.CONSTANT_NAMES`, so the stored artifact run is unchanged. The labels are
+analysis-only: the next re-decode is to take the lost-tracking and noise
+intervals out of the encoding model as well (the lead's note for later). The
+exclusion of four chimi 2020-02-23 tetrodes from that day's decode (D48) is not
+applied on this run.
+
+**Known limits.**
+
+- N2's threshold rests on one stretch of 12 s (senor20201107_08_r4).
+- Tetrode 4 of chimi 2020-02-23 was not examined on that day.
+- The same-size marks that j16's tetrode 20 carries all day are left alone: N2
+  reads the excess over each tetrode's epoch median.
+- Bursts of 2 to 4 s are not caught: a core needs 5 windows.

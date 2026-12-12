@@ -4,13 +4,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_properties import rule_sweep as sweep
 
 
 def test_the_rule_is_among_the_swept_values():
     assert sweep.RULE == {
         "probability_threshold": 0.8,
-        "minimum_samples": 7,
+        "minimum_samples": 8,
         "swr_threshold_z": 2.0,
     }
     for name, values in sweep.SETTINGS.items():
@@ -48,13 +51,15 @@ def test_epoch_counts_detect_again_at_each_setting_and_count_those_in_a_visit(
         sweep, "kay_criterion", lambda z, first, last: np.arange(8) * 0.5
     )
     raw = pd.DataFrame({"SWR_zscore": 0.0}, index=np.arange(0, 60, 0.002))
-    counts = sweep.epoch_sweep_counts(raw, np.array([0.0]), np.array([10.0]))
+    counts = sweep.epoch_sweep_counts(
+        raw, np.array([0.0]), np.array([10.0]), exclusions=NO_EXCLUSIONS
+    )
     assert len(calls) == len(set(calls)) == 6 + 5  # the rule detected once
     by_value = counts.set_index(["setting", "value"])
     assert by_value.loc[("probability_threshold", 0.5), "n_events"] == 5
     assert by_value.loc[("probability_threshold", 0.8), "n_events"] == 8
     assert by_value.loc[("probability_threshold", 0.8), "n_no_swr"] == 4
-    assert by_value.loc[("minimum_samples", 7.0), "n_events"] == 8
+    assert by_value.loc[("minimum_samples", 8.0), "n_events"] == 8
     # SWR thresholds: criteria below 1 z are 0, 0.5; below 2 z, 4 of them
     assert by_value.loc[("swr_threshold_z", 1.0), "n_no_swr"] == 2
     assert by_value.loc[("swr_threshold_z", 2.0), "n_no_swr"] == 4
@@ -192,3 +197,37 @@ def test_counts_at_the_rule_equal_to_the_table_pass():
 def test_counts_at_the_rule_that_differ_from_the_table_are_refused(n_events, n_no_swr):
     with pytest.raises(ValueError, match="1 epochs' counts are not the canonical"):
         sweep.check_rule_counts(_rule_counts(n_events, n_no_swr), _table_events())
+
+
+def test_an_event_whose_tail_touches_an_active_exclusion_is_not_counted(monkeypatch):
+    """The window rule: an event starting before a camera gap and ending inside
+    it leaves the counts, as the tables' labels leave it out of the event
+    table's selection; one ending just before the gap is counted."""
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+
+    def detect(raw, probability_threshold, minimum_samples):
+        return pd.DataFrame(
+            {
+                "event_start": [1.0, 4.990, 4.980],
+                "event_end": [1.02, 5.006, 5.0 - 1e-9],
+                "is_swr": [False, False, False],
+            }
+        )
+
+    monkeypatch.setattr(sweep, "detect_classified_events", detect)
+    monkeypatch.setattr(
+        sweep, "kay_criterion", lambda z, first, last: np.zeros(len(first))
+    )
+    gap = ax.ActiveExclusions(
+        ax.widened(
+            pd.DataFrame(
+                {"start_time": [5.0], "end_time": [6.0], "reason": ["camera_gap"]}
+            )
+        ),
+        ax.active_reasons(None),
+    )
+    raw = pd.DataFrame({"SWR_zscore": 0.0}, index=np.arange(0, 10, 0.002))
+    counts = sweep.epoch_sweep_counts(
+        raw, np.array([0.0]), np.array([10.0]), exclusions=gap
+    )
+    assert (counts["n_events"] == 2).all()

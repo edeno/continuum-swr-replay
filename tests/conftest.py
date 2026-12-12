@@ -27,6 +27,41 @@ from pathlib import Path
 os.environ.setdefault("JAX_PLATFORMS", "cpu")
 os.environ.setdefault("CUDA_VISIBLE_DEVICES", "")
 
+# Each process of a parallel run (pytest-xdist) keeps to its own share of the
+# cores the run may use. JAX starts a thread for every core a process may use,
+# and its threads wait by spinning, so processes that share their cores stop each
+# other: one test of the content fits took 620 s in 20 processes on the same 20
+# cores and 19 s in 20 processes of one core each (2026-12-11). Set before any
+# test imports JAX, which counts the cores when it starts its threads. Marked in
+# the environment, so that a pytest a test starts does not divide the share again.
+CORES_DIVIDED_ENV = "CSR_TESTS_CORES_DIVIDED"
+
+
+def _share_of_cores(cores: list[int], worker: int, n_workers: int) -> list[int]:
+    """Worker ``worker``'s share of ``cores``: a run of neighboring cores, the
+    shares of all workers as equal as they can be; one core each, taken in turn,
+    when there are fewer cores than workers."""
+    if len(cores) < n_workers:
+        return [cores[worker % len(cores)]]
+    first = worker * len(cores) // n_workers
+    return cores[first : (worker + 1) * len(cores) // n_workers]
+
+
+if (
+    "PYTEST_XDIST_WORKER" in os.environ
+    and CORES_DIVIDED_ENV not in os.environ
+    and hasattr(os, "sched_setaffinity")  # Linux only
+):
+    os.sched_setaffinity(
+        0,
+        _share_of_cores(
+            sorted(os.sched_getaffinity(0)),
+            int(os.environ["PYTEST_XDIST_WORKER"].removeprefix("gw")),
+            int(os.environ["PYTEST_XDIST_WORKER_COUNT"]),
+        ),
+    )
+    os.environ[CORES_DIVIDED_ENV] = "1"
+
 # JAX keeps the programs it compiles on disk, so that a later run of the suite
 # reads them instead of compiling them again. The library's clusterless
 # likelihood runs operation by operation, and each operation is compiled again
@@ -182,22 +217,28 @@ def real_data_reads_the_live_root(request, monkeypatch):
 
 @pytest.fixture(scope="session", autouse=True)
 def no_configured_artifact_run():
-    """Every test starts with no artifact run configured.
+    """Every test starts with no artifact run and no analysis-only intervals
+    run configured.
 
-    ``pinned_runs.ARTIFACT_INTERVALS_RUN`` names a real run under
-    Processed-Data. A unit test must not read it, so every test and every
+    ``pinned_runs.ARTIFACT_INTERVALS_RUN`` and
+    ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` name real runs under
+    Processed-Data. A unit test must not read them, so every test and every
     module-scoped fixture sees None unless a test sets a run of its own (most
     use a ``tmp_path`` run; ``monkeypatch`` restores None after it). Session
     scope, so the module-scoped fixtures that run a pipeline end to end see it
-    too. The committed value is pinned by
-    ``test_swr_source.TestTheConfiguredInventory``. Yields that committed value,
-    which ``real_data`` tests get back.
+    too. The committed artifact run is pinned by
+    ``test_swr_source.TestTheConfiguredInventory``. Yields the committed values
+    by name, which ``real_data`` tests get back.
     """
     from continuum_swr_replay import pinned_runs
 
-    configured = pinned_runs.ARTIFACT_INTERVALS_RUN
+    configured = {
+        name: getattr(pinned_runs, name)
+        for name in ("ARTIFACT_INTERVALS_RUN", "ANALYSIS_ONLY_INTERVALS_RUN")
+    }
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", None)
+        for name in configured:
+            patch.setattr(pinned_runs, name, None)
         yield configured
 
 
@@ -205,11 +246,13 @@ def no_configured_artifact_run():
 def real_data_sees_the_configured_artifact_run(
     request, no_configured_artifact_run, monkeypatch
 ):
-    """A ``real_data`` test reads the committed artifact run, as production does.
+    """A ``real_data`` test reads the committed artifact run and analysis-only
+    intervals run, as production does.
 
-    The canonical tables record the SWR source they were built from, and the
-    readers refuse a table whose source differs from the configured one. With
-    the run forced to None, every canonical table would be refused.
+    The canonical tables record the SWR source and the rules they were built
+    from, and the readers refuse a table whose source or rules differ from the
+    configured ones. With the runs forced to None, every canonical table would
+    be refused.
 
     This fixture is function-scoped, so it reaches the test function only. A
     module- or session-scoped fixture in a ``real_data`` module still sees
@@ -220,9 +263,8 @@ def real_data_sees_the_configured_artifact_run(
         return
     from continuum_swr_replay import pinned_runs
 
-    monkeypatch.setattr(
-        pinned_runs, "ARTIFACT_INTERVALS_RUN", no_configured_artifact_run
-    )
+    for name, run in no_configured_artifact_run.items():
+        monkeypatch.setattr(pinned_runs, name, run)
 
 
 # ============================================================================

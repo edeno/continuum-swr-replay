@@ -74,16 +74,17 @@ input (its epochs, its animals) is counted. The inputs (:class:`~continuum_swr_r
   (:data:`~.common.HELDOUT_EVENTS_SUBSET`) and the time inside a well visit.
 
 Every value is over the analyses' one subset: the events that start inside a
-well visit (``cohort_selection.select_visit_context``, applied once, where the
+well visit (``cohort_selection.select_analyzed_events``, applied once, where the
 event table is read; a stored per-event output is read over the same events,
 ``cohort_selection.select_events_in``), and time, SWRs and the other detectors'
 events inside a well visit. Each value's description says which
 (:data:`~.common.EVENTS_SUBSET`, :data:`~.common.TIME_SUBSET`,
 :data:`~.common.DETECTOR_SUBSET`), and the
 summary counts the events of every well-visit label, kept and left out
-(:func:`~.cohort.visit_context_values`). An output re-run over the subset records it
-(``cohort_selection.ANALYZED_SUBSET``); one that does not makes the values read
-from it pending (``cohort_selection.subset_staleness``). The decoder's quality is over each
+(:func:`~.cohort.visit_context_values`). An output re-run over the subset records the rules it
+was made under (``rules``, ``analysis_rules.analysis_rules``); one made under other
+rules than the paper's, or before the rules were recorded, makes the values read
+from it pending (``analysis_rules.rules_staleness``). The decoder's quality is over each
 epoch's decode, not over events.
 
 Each derived output above that reads the canonical event table records the
@@ -142,13 +143,14 @@ the event table and the visits and calls each part.
 
 from __future__ import annotations
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.paths import EventsInputs, default_inputs, repository_root
 from continuum_swr_replay.reported.events.class_structure import add_class_structure
@@ -175,12 +177,15 @@ def summarize(inputs: EventsInputs, produced_by: str) -> Summary:
 
     # the one selection: the events that start inside a well visit
     table = read_swr_table(inputs.event_table)
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     # the time masks read the visits themselves: they and the labels must agree
     run = inputs.event_features_run
     features_manifest = read_manifest(run)
     run_epochs = ok_epochs(features_manifest)
-    visits = {identifier: well_visit_times(identifier) for identifier in run_epochs}
+    visits = {
+        identifier: well_visit_times(identifier, visit_end=session_cache.VISIT_END)
+        for identifier in run_epochs
+    }
     check_visit_context_starts(table, visits)
     event_table_record = file_record(inputs.event_table, repository_root())
     reads = SummaryReads(

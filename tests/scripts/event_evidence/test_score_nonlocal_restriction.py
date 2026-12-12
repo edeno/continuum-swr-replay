@@ -4,6 +4,8 @@ beside ``nonlocal_restriction_epoch``
 (``tests/analysis/event_evidence/test_nonlocal_restriction_epoch.py``).
 """
 
+import inspect
+
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
@@ -38,6 +40,32 @@ def test_the_run_writes_to_the_canonical_folder(tmp_path, monkeypatch):
         "em",
         "fold_design",
     ]
+
+
+def test_every_run_scores_the_models_its_header_records(tmp_path, monkeypatch):
+    runs = []
+    monkeypatch.setattr(runner, "gpu_pool", lambda parser, args: (1, {}))
+    monkeypatch.setattr(runner, "select_epochs", lambda *args: [])
+    monkeypatch.setattr(runner, "run", lambda **kwargs: runs.append(kwargs))
+    stored = tmp_path / "stored_run"
+    stored.mkdir()
+    (stored / "manifest.json").write_text("{}")
+    base = ["--data-dir", str(tmp_path), "--gpus", "0"]
+    from_stored = [
+        "--from-stored-fit",
+        str(stored),
+        "--output-dir",
+        str(tmp_path / "n"),
+    ]
+    runner.main(base)
+    runner.main([*base, *from_stored, "--models", "swr_allowed", "full"])
+    for run, models, folder in zip(
+        runs, (rc.ALL_MODELS, ("full", "swr_allowed")), (None, stored), strict=True
+    ):
+        given = inspect.signature(run["task"]).bind("epoch", *run["task_args"])
+        assert given.arguments["models"] == models
+        assert given.arguments["stored_dir"] == folder
+        assert run["header"]["settings"]["models"] == list(models)
 
 
 def test_a_run_from_a_stored_fit_writes_only_into_a_folder_of_its_own(

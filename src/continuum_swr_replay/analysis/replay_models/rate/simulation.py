@@ -91,6 +91,10 @@ import numpy as np
 import pandas as pd
 from scipy.interpolate import CubicSpline
 
+from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
+    attach_exclusion_labels,
+    exclusion_label_columns,
+)
 from continuum_swr_replay.intervals import subtract
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -673,7 +677,9 @@ def draw_session(
         tables: not crossing, or the scenario without the event rule, and
         not starting on the end; :func:`table_events`),
         ``rew_at_start`` (``rew`` of the bin it starts in),
-        ``visit_rewarded`` and ``time_to_piece_end_s``.
+        ``visit_rewarded`` and ``time_to_piece_end_s``; while a run of
+        analysis-only intervals is pinned, the event's exclusion label
+        (``exclusion_labels.attach_exclusion_labels``), as the event table's.
     """
     if animal not in HISTORY_BANDS:
         raise ValueError(f"no nuisance values for the animal {animal!r}")
@@ -726,6 +732,7 @@ def draw_session(
     # every crossing event (a start on the end crosses it); without the rule
     # only a start on the end is not kept
     dropped = crosses & scenario.event_rule
+    out = attach_exclusion_labels(out, "event_start_s", "event_end_s")
     out.attrs["n_dropped_by_event_rule"] = int(dropped.sum())
     out.attrs["n_starts_on_piece_end_not_kept"] = int((on_end & ~dropped).sum())
     return out
@@ -734,7 +741,8 @@ def draw_session(
 def table_events(events: pd.DataFrame) -> pd.DataFrame:
     """The drawn events that enter the tables (:func:`draw_session`), with the
     event-table columns only."""
-    return events.loc[events["in_tables"], list(_EVENT_COLUMNS)].reset_index(drop=True)
+    columns = [*_EVENT_COLUMNS, *exclusion_label_columns()]
+    return events.loc[events["in_tables"], columns].reset_index(drop=True)
 
 
 _EVENT_COLUMNS: tuple[str, ...] = (
@@ -838,6 +846,11 @@ def _truth_rows(
     # no scenario plants the evidence count (joint:evidence's slope); as for
     # every term, its truth is the same in every model that has it
     add("values", rate_models.EVIDENCE, [np.nan], [0.0])
+    # the first visit after a patch switch (joint:first-visit): 0 where the
+    # curve over the visits since it is not planted; a planted curve is not a
+    # step, so there it has no exact truth
+    step = np.nan if rate_models.PATCH_SWITCH_KEY in planted else 0.0
+    add("values", rate_models.FIRST_VISIT, [np.nan], [step])
     add(
         "values",
         rate_models.REW_X_VALUE,
@@ -904,6 +917,8 @@ def _truth_rows(
                 dtype=float
             )
             level = float(effect(n).mean()) if n.size else np.nan
+        shape = effect(counts) - level
+        add(series_readings.count_shape_table(count), count, counts, shape)
         add("values", rate_models.APPLIES[count], [np.nan], [level])
     lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
     for past_kind, which in (("same", "self"), ("other", "other")):
@@ -1003,6 +1018,8 @@ def truth_table(
       (the curve sums to zero over its unit's rows).
     - ``count_effect_curves_<count>``: the level plus the curve where it
       applies, at each count.
+    - ``count_shape_curves_<count>``: the same less its mean over the unit's
+      bins where the curve applies (NaN for a unit without such a bin).
     - ``history_curves``: the planted kernel (:func:`history_kernel`) of one
       past event of the same kind and of the other kind at each lag (zero
       with the noise ``"independent"``); for the kind model, by the past
@@ -1082,7 +1099,12 @@ def simulated_cohort(
     fit_bys : sequence of str
         The run's units (the truth is made for each).
     settings : VisitRateSettings
-        The run's settings (the grids of the truth).
+        The run's settings (the grids of the truth, the cap on the time since
+        arrival of the rows: the events are drawn over the whole visit, and
+        the rows after the cap are left out as real ones are; and the active
+        analysis exclusions: the events are drawn on the rows they leave, and
+        the rows are made from the drawn events by their labels as from real
+        ones).
 
     Returns
     -------
@@ -1095,6 +1117,8 @@ def simulated_cohort(
         :func:`truth_table`.
     """
     planted = SCENARIOS[scenario]
+    # the draw runs over the whole visit (no cap): an event after the cap
+    # happens, and the cohort step below leaves out the rows after it
     free = {
         key: vc.cohort_rows(
             stops,
@@ -1103,6 +1127,8 @@ def simulated_cohort(
             kind="SWR",
             excluded_intervals=excluded,
             qvals=qvals,
+            visit_time_cap_s=None,
+            active_exclusions=settings.analysis_exclusions,
         ).rows
         for key, (stops, experiences, excluded) in sessions.items()
     }
@@ -1129,6 +1155,8 @@ def simulated_cohort(
                 kind=kind,
                 excluded_intervals=excluded,
                 qvals=qvals,
+                visit_time_cap_s=settings.visit_time_cap_s,
+                active_exclusions=settings.analysis_exclusions,
             )
     truth = truth_table(
         {key: rows.rows for key, rows in rate["SWR"].items()},

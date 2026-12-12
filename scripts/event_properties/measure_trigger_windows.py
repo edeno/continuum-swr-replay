@@ -12,7 +12,7 @@ by epoch, by animal or by both. Every immobile non-local event is stored, the
 ones that start outside a well visit too (the figures select the events that
 start inside one, by the canonical table); a No-Spike period is stored when it
 starts inside a well visit (the epoch's port experiences, read from the session
-cache: ``behavior.covariates.visit_intervals.well_visit_times``). The manifest records
+cache: ``behavior.covariates.visit_intervals.analyzed_visits``). The manifest records
 each epoch's events by SWR overlap, its MUA level outside its No-Spike periods
 and its periods, and the session-cache entries the visits were read from. For
 the ``ok`` epochs of an event features run, from the same decodes (each

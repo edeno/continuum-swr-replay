@@ -447,3 +447,101 @@ def test_a_merge_entry_held_in_two_parts_is_read_from_its_masters_source(
         "position_info_param_name": "default_decoding",
     }
     assert stub.trodes_parent.restrictions == []
+
+
+# ---------------------------------------------------------------------------
+# get_position_info: the lab's interval it cuts to and returns
+# ---------------------------------------------------------------------------
+
+
+class _FakeTable:
+    """A Spyglass table stand-in: every restriction returns the same rows."""
+
+    def __init__(self, **values):
+        self.values = values
+
+    def __call__(self):
+        return self
+
+    def __and__(self, restriction):
+        return self
+
+    def __len__(self):
+        return self.values.get("n_rows", 1)
+
+    def merge_restrict(self):
+        return self
+
+    def fetch(self, attribute):
+        return self.values[attribute]
+
+    def fetch1(self, attribute=None):
+        return self.values[attribute] if attribute else self.values["row"]
+
+    def fetch1_dataframe(self):
+        return self.values["frame"].copy()
+
+    def get_networkx_track_graph(self):
+        return self.values["graph"]
+
+
+def _get_position_info(monkeypatch, valid_times):
+    """``get_position_info`` on stand-in tables: head position from 0 to 40 s,
+    missing for the first 8 s, and the lab's interval ``valid_times`` (None:
+    no interval)."""
+    graph = make_track_graph(
+        node_positions=[(0, 0), (10, 0), (20, 0)], edges=_EDGE_ORDER
+    )
+    time = pd.Index(np.round(np.arange(0.0, 40.0, 0.5), 6), name="time")
+    x = np.where(time < 8.0, np.nan, 5.0)
+    frame = pd.DataFrame(
+        {"head_position_x": x, "head_position_y": 0.0, "head_speed": 0.0}, index=time
+    )
+    modules = {
+        "spyglass": types.ModuleType("spyglass"),
+        "spyglass.common": types.ModuleType("spyglass.common"),
+        "spyglass.common.common_position": types.ModuleType(
+            "spyglass.common.common_position"
+        ),
+        "spyglass.linearization": types.ModuleType("spyglass.linearization"),
+        "spyglass.linearization.v0": types.ModuleType("spyglass.linearization.v0"),
+        "spyglass.linearization.v0.main": types.ModuleType(
+            "spyglass.linearization.v0.main"
+        ),
+        "spyglass.position": types.ModuleType("spyglass.position"),
+    }
+    modules["spyglass.common"].IntervalList = _FakeTable(
+        n_rows=0 if valid_times is None else 1,
+        valid_times=None if valid_times is None else np.asarray(valid_times),
+    )
+    modules["spyglass.common.common_position"].IntervalPositionInfo = _FakeTable(
+        frame=frame
+    )
+    modules["spyglass.linearization.v0.main"].IntervalLinearizedPosition = _FakeTable(
+        track_graph_name=["sim20200101"]
+    )
+    modules["spyglass.linearization.v0.main"].TrackGraph = _FakeTable(
+        graph=graph,
+        row={"linear_edge_order": _EDGE_ORDER, "linear_edge_spacing": _EDGE_SPACING},
+    )
+    modules["spyglass.position"].PositionOutput = _FakeTable(merge_id=[])
+    for name, module in modules.items():
+        monkeypatch.setitem(sys.modules, name, module)
+    return position.get_position_info(_NWB_FILE_NAME, _EPOCH_NAME, "pos 1 valid times")
+
+
+def test_get_position_info_returns_the_labs_interval(monkeypatch):
+    """The interval is returned whole, though the position samples start later."""
+    data = _get_position_info(monkeypatch, [[0.0, 40.0]])
+    assert data["no_pre_post_trial_interval"] == (0.0, 40.0)
+    assert data["position_info"].dropna(subset=["head_position_x"]).index[0] == 8.0
+
+
+def test_get_position_info_without_the_labs_interval_returns_none(monkeypatch):
+    assert _get_position_info(monkeypatch, None)["no_pre_post_trial_interval"] is None
+
+
+def test_a_lab_interval_of_several_pieces_is_refused(monkeypatch):
+    """The position cut and the hardware-event read take one start and one end."""
+    with pytest.raises(ValueError, match="has 2 pieces"):
+        _get_position_info(monkeypatch, [[0.0, 20.0], [25.0, 40.0]])

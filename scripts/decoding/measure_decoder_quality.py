@@ -8,7 +8,7 @@ reads them without the decode frames. From each analyzed epoch's decode
   ``quality_metrics.session_decoder_quality`` (the Local-state decoding error
   and the decoder state fractions, moving and immobile; the immobile ones over
   the immobile bins inside a well visit, each epoch's visits from the session
-  cache, ``behavior.covariates.visit_intervals.well_visit_times``);
+  cache, ``behavior.covariates.visit_intervals.analyzed_visits``);
 - ``calibration.parquet``, one row per epoch and Local-probability bin:
   ``quality_metrics.compute_calibration_curve``.
 
@@ -35,17 +35,17 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     compute_calibration_curve,
     session_decoder_quality,
 )
 from continuum_swr_replay.analysis.event_definition import analyzed_time
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
 )
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_decode_files
 from continuum_swr_replay.decoding.files import (
     data_over_time_suffix,
@@ -72,7 +72,13 @@ def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     sha256 = sha256_file(path)
     dot = analyzed_time.read_verified_dot_with_swr_source(path, sha256)
     identifier = epoch_identifier_of(path, data_over_time_suffix())
-    in_visit = in_well_visit(dot.index.to_numpy(), *well_visit_times(identifier))
+    arrivals, departures, exclusions = analyzed_visits(identifier)
+    in_visit = in_analyzed_visit_time(
+        dot.index.to_numpy(),
+        arrivals,
+        departures,
+        exclusions=exclusions,
+    )
     epoch = {"epoch_id": identifier, "decode_sha256": sha256}
     return (
         session_decoder_quality(dot, in_visit=in_visit).assign(**epoch),
@@ -118,7 +124,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         {
             "produced_by": produced_by(__file__),
             "commit": described_commit(),
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(visits_of=sessions["epoch_id"]),
             "session_cache": session_cache_record(sessions["epoch_id"]),
             "n_epochs": len(sessions),
             "decodes": dict(
@@ -126,8 +132,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             ),
             "local_error": "time bins with Local_prob above 0.5 outside "
             "excluded time; abs(ahead_behind_distance), cm",
-            "state_fractions": "mean state probability over bins faster "
-            "(moving) or slower (immobile) than 4 cm/s, outside excluded time; "
+            "state_fractions": "mean state probability over bins faster than "
+            "(moving) or at or below (immobile) 4 cm/s, outside excluded time; "
             "the immobile bins only those inside a well visit",
             "calibration": "median abs(ahead_behind_distance) per 0.1-wide "
             "Local_prob bin, outside excluded time",

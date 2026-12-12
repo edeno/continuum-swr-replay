@@ -3,7 +3,7 @@ supplement to Figure 4 (``scripts/figures/generate_supp_figure04.py``;
 :func:`draw_diagram` places it above that figure's summary rows).
 
 The drawing reads the stored cohort rows of a rate series run
-(``<run>/cohorts/<animal>__<kind>.pkl``: per session, the model's in-visit
+(``<run>/cohorts/<animal>__<kind>.cohort.json``: per session, the model's in-visit
 bins with every covariate column, ``visit_cohort.CohortRows``), one stretch of
 consecutive well visits of one session, chosen by stated criteria
 (:func:`choose_stretch`). Each covariate track draws one column of those rows

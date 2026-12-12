@@ -53,8 +53,8 @@ def brain_state_values(
 
     Each event's value is its mean over its bins of the epoch's z-scored signal
     (the event table's ``theta_z``, ``ripple_power_z``, ``mua_rate_z``); the
-    references are each epoch's median during running (>10 cm/s) and quiet rest
-    (<4 cm/s, in no event), on the same scale (``brain_state_reference``). An
+    references are each epoch's median during running (>4 cm/s) and quiet rest
+    (<=4 cm/s, in no event), on the same scale (``brain_state_reference``). An
     event is theta-like when its theta reaches its epoch's running median.
     """
     makes = {
@@ -242,7 +242,7 @@ def gamma_db_values(reference: pd.DataFrame, source: str) -> list[Value]:
     against the same epoch's quiet rest, in dB.
 
     For each epoch and class: ``10 log10(mean band power over the class's event
-    samples / mean band power over quiet rest)`` (below 4 cm/s, in no non-local,
+    samples / mean band power over quiet rest)`` (at or below 4 cm/s, in no non-local,
     SWR or MUA event, outside excluded time), on the same band power the z
     values are made from (``scripts/event_properties/measure_event_gamma.py``). Each
     animal's median over its epochs, the mean over animals, and the animals

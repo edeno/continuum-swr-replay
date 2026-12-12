@@ -32,9 +32,9 @@ from .. import declared_tests as dt
 from .. import series_form as sf
 from ..content_cohort import (
     KIND,
+    PLACE,
     RESPONSE,
-    REW_X_CUR,
-    ROLE,
+    REW_X_PLACE,
     UNIT,
 )
 from ..stored_designs import RebuiltUnit, rebuild_units
@@ -48,7 +48,7 @@ from .design import (
 from .models import (
     COUNT_CURVES,
     PER_DAY,
-    REWARD_EFFECT_KEY,
+    REWARD_EFFECT_KEYS,
     ContentModel,
     model_spec,
     model_terms,
@@ -68,10 +68,13 @@ __all__ = [
 #: (``series_form.unit_keys``): a count curve, or the reward-effect curve,
 #: leaves a unit with no row where it applies (it can be centered on no row).
 _UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
-    (REWARD_EFFECT_KEY, REW_X_CUR, "the unit has no row of rew:cur 1"),
+    *(
+        (key, REW_X_PLACE[p], f"the unit has no row of rew:{p} 1")
+        for p, key in REWARD_EFFECT_KEYS.items()
+    ),
     *(
         (key, applies, "the unit has no row where the curve applies")
-        for key, _, applies in COUNT_CURVES
+        for key, _, applies, _ in COUNT_CURVES
     ),
 )
 
@@ -91,7 +94,7 @@ class ContentSeriesFit(NamedTuple):
     records : list of FitRecord
         One per unit, its ``model_settings`` naming the model, its terms, the
         terms left out, the penalty rule, the animal fit held from, the weak
-        prior SD, the unit step's ``covariate_scale``, and whether the role
+        prior SD, the unit step's ``covariate_scale``, and whether the place
         levels are per day (:data:`PER_DAY`); its
         ``cohort_counts`` the unit step's ``neutral_filled``.
     animal_fit : ContentSeriesFit or None
@@ -183,6 +186,7 @@ def fit_content_series(
     table_sha256: Mapping[str, str] | None = None,
     collinearity: bool = True,
     count_axes: bool = True,
+    record_step_limit: bool = False,
 ) -> ContentSeriesFit:
     """Fit one model of one kind in every unit of the sessions given.
 
@@ -212,6 +216,10 @@ def fit_content_series(
         Recorded.
     collinearity : bool
         As ``sessions.fit_units``.
+    record_step_limit : bool
+        As ``sessions.fit_units``: a day whose fit ends at the step limit has
+        a record without a value. The full-data fits of a run are made so; a
+        held-out fold fit is not (the held-out loop records the refusal).
     count_axes : bool
         Whether each unit's record carries :func:`axis_counts` (its
         ``cohort_counts``, :data:`AXIS_COUNTS`; an empty dict without). A fit
@@ -279,6 +287,7 @@ def fit_content_series(
         penalties_from=None if animal_fit is None else animal_fit.records,
         cache=cache,
         collinearity=collinearity,
+        record_step_limit=record_step_limit,
     )
     designs, records = {}, []
     for fit in fits:
@@ -300,7 +309,7 @@ def fit_content_series(
                     start=fit.start,
                     covariate_scale=prepared.get("covariate_scale", {}),
                 ),
-                "role_levels_per_day": ROLE in PER_DAY,
+                "place_levels_per_day": PLACE in PER_DAY,
             },
         )
         designs[record.unit_key] = fit.design
@@ -315,6 +324,7 @@ def rebuild_designs(
     settings: sf.VisitRateSettings,
     records: Sequence[FitRecord],
     fit: str = "the stored fit",
+    cache: DesignCache | None = None,
 ) -> dict[tuple, RebuiltUnit | None]:
     """Every unit's design of a stored fit, built again: from the model's
     entry, the settings, the cohort rows and each record's stored
@@ -334,6 +344,8 @@ def rebuild_designs(
         The stored fit's records.
     fit : str
         The stored fit's name in a refusal.
+    cache : DesignCache, optional
+        Given to each unit's build (``build_unit_design``).
 
     Returns
     -------
@@ -355,6 +367,7 @@ def rebuild_designs(
             settings=settings,
             built=built,
             count_axes=False,
+            cache=cache,
             stored_basis=stored_basis,
         )
         prepared, left = built[unit_key(next(iter(own)), settings.fit_by)]

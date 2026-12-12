@@ -90,7 +90,13 @@ import pandas as pd
 from numpy.typing import NDArray
 from scipy.stats import t as student_t
 
-from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
+from continuum_swr_replay.analysis.event_definition.well_visits import (
+    in_analyzed_visit_time,
+    window_in_analyzed_visit_time,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     REGIMES,
     STATES,
@@ -1490,19 +1496,26 @@ def calibration_windows_in_well_visits(
     windows: pd.DataFrame,
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's immobile calibration windows that start inside a well visit.
 
-    A window counts when its first sample (``start_time``) is inside a visit
-    (``event_definition.well_visits.in_well_visit``), as an immobile bout does
-    (:func:`mark_bouts_in_well_visits`).
+    A window counts when its first sample (``start_time``) is in a visit's
+    analyzed time and its whole scored span, to its last sample (``end_time``),
+    touches no active analysis exclusion
+    (``event_definition.well_visits.window_in_analyzed_visit_time``), as an
+    immobile bout does (:func:`mark_bouts_in_well_visits`).
 
     Parameters
     ----------
     windows : pd.DataFrame
-        One epoch's windows: ``kind``, ``regime`` and ``start_time`` (s).
+        One epoch's windows: ``kind``, ``regime``, ``start_time`` and
+        ``end_time`` (s).
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
         The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions.
 
     Returns
     -------
@@ -1510,8 +1523,12 @@ def calibration_windows_in_well_visits(
         The rows of ``windows`` kept.
     """
     calibration = (windows["kind"] == "calib") & (windows["regime"] == "immobile")
-    inside = in_well_visit(
-        windows["start_time"].to_numpy(dtype=float), arrival_times, departure_times
+    inside = window_in_analyzed_visit_time(
+        windows["start_time"].to_numpy(dtype=float),
+        windows["end_time"].to_numpy(dtype=float),
+        arrival_times,
+        departure_times,
+        exclusions=exclusions,
     )
     return windows[calibration.to_numpy() & inside]
 
@@ -1521,11 +1538,15 @@ def mark_bouts_in_well_visits(
     time: np.ndarray,
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's Non-Local bouts and matched windows, marked by the well visits.
 
-    An immobile bout counts when its first sample (``time[bout_s]``) is inside
-    a well visit (``event_definition.well_visits.in_well_visit``); a running
+    An immobile bout counts when its first sample (``time[bout_s]``) is in a
+    well visit's analyzed time and its whole span ``[time[bout_s],
+    time[bout_e]]`` touches no active analysis exclusion
+    (``event_definition.well_visits.window_in_analyzed_visit_time``); a running
     bout counts wherever it happens, as running time does (the animal does not
     run inside a visit). The matched window goes with its bout: both rows of
     the pair carry the bout's ``starts_in_well_visit`` and
@@ -1540,12 +1561,14 @@ def mark_bouts_in_well_visits(
     windows : pd.DataFrame
         From :func:`split_non_local_by_swr`: ``kind`` (``"bout"`` or
         ``"baseline"``), ``state``, ``regime``, ``s``, ``bout_s``,
-        ``matched_bout_s`` and ``start_time`` (``time[s]``, the scored window's
-        first sample).
+        ``bout_e`` (a bout's last bin), ``matched_bout_s`` and ``start_time``
+        (``time[s]``, the scored window's first sample).
     time : np.ndarray, shape (n_time,)
         The decode's time bins (s), which ``s`` and ``bout_s`` index.
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
         The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
 
     Returns
     -------
@@ -1567,11 +1590,19 @@ def mark_bouts_in_well_visits(
     first = np.where(is_bout, windows["bout_s"], windows["matched_bout_s"]).astype(int)
     key = pd.MultiIndex.from_arrays([windows["state"], windows["regime"], first])
     bout_in = pd.Series(
-        in_well_visit(time[first[is_bout]], arrival_times, departure_times),
+        window_in_analyzed_visit_time(
+            time[first[is_bout]],
+            time[windows.loc[is_bout, "bout_e"].to_numpy(dtype=int)],
+            arrival_times,
+            departure_times,
+            exclusions=exclusions,
+        ),
         index=key[is_bout],
     )
     matched_in = pd.Series(
-        in_well_visit(time[s[~is_bout]], arrival_times, departure_times),
+        in_analyzed_visit_time(
+            time[s[~is_bout]], arrival_times, departure_times, exclusions=exclusions
+        ),
         index=key[~is_bout],
     )
     out = windows.copy()

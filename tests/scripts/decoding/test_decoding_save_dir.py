@@ -138,10 +138,13 @@ DECODERS = {
 
 SHARED_MODULE = "scripts.decoding.run_decoding_bandit"
 """The module that holds the decode flow (``decode_epoch``), whose globals it reads."""
+FRAME_MODULE = "continuum_swr_replay.analysis.detection.decode_frame"
+"""The module of ``load_epoch_data``, which reads ``load_data`` from its globals."""
 
 #: Modules that bind the Spyglass stub when imported under it.
 _STUB_BOUND_MODULES = (
     "continuum_swr_replay.data_loaders.bandit_task",
+    FRAME_MODULE,
     SHARED_MODULE,
     *(decoder.module_name for decoder in DECODERS.values()),
 )
@@ -152,6 +155,8 @@ class Decoders:
     modules: dict[str, types.ModuleType]
     flow: types.ModuleType
     """The script's module: the names ``decode_epoch`` reads are patched here."""
+    frame: types.ModuleType
+    """``decode_frame``: the names ``load_epoch_data`` reads are patched here."""
     canonical: Path
     """The data root during the test: it holds the synthetic SWR source alone."""
 
@@ -199,7 +204,12 @@ def decoders(monkeypatch, tmp_path):
     )
     assert processed_data_dir() == canonical
 
-    yield Decoders(modules=modules, flow=flow, canonical=canonical)
+    yield Decoders(
+        modules=modules,
+        flow=flow,
+        frame=importlib.import_module(FRAME_MODULE),
+        canonical=canonical,
+    )
 
     for name in fresh:
         sys.modules.pop(name, None)
@@ -400,7 +410,11 @@ def _patch_fresh_decode(
 
     `flow` is the script's module, whose globals ``decode_epoch`` reads.
     """
-    monkeypatch.setattr(flow, "load_data", lambda *args, **kwargs: _session_data())
+    monkeypatch.setattr(
+        importlib.import_module(FRAME_MODULE),
+        "load_data",
+        lambda *args, **kwargs: _session_data(),
+    )
     monkeypatch.setattr(flow, "get_training_timepoints", lambda *args, **kwargs: None)
     monkeypatch.setattr(
         flow,
@@ -664,7 +678,7 @@ def test_run_decode_reloads_from_save_dir(decoders, monkeypatch, tmp_path, key):
         raise Reloaded
 
     monkeypatch.setattr(
-        decoders.flow, "load_data", lambda *args, **kwargs: _session_data()
+        decoders.frame, "load_data", lambda *args, **kwargs: _session_data()
     )
     monkeypatch.setattr(decoders.flow, "results_exist", results_exist)
     _replace_runner(monkeypatch, module, load_saved=loader)
@@ -715,7 +729,7 @@ def test_run_decode_resume_keeps_saved_files(decoders, monkeypatch, tmp_path, ke
         return _RefusesToSave(_saved_attrs()), _RefusesToSave(), _RefusesToSave()
 
     monkeypatch.setattr(
-        decoders.flow, "load_data", lambda *args, **kwargs: _session_data()
+        decoders.frame, "load_data", lambda *args, **kwargs: _session_data()
     )
     _replace_runner(monkeypatch, module, load_saved=loader)
     monkeypatch.setattr(
@@ -764,7 +778,7 @@ def test_a_resume_refuses_results_made_under_other_masks(
         raise AssertionError("a resume organized results decoded under other masks")
 
     monkeypatch.setattr(
-        decoders.flow, "load_data", lambda *args, **kwargs: _session_data()
+        decoders.frame, "load_data", lambda *args, **kwargs: _session_data()
     )
     _replace_runner(
         monkeypatch,
@@ -914,7 +928,7 @@ def test_epoch_log_has_one_provenance_line(decoders, monkeypatch, tmp_path, key)
     def load_data(*args: Any, **kwargs: Any) -> None:
         raise RuntimeError("the header is all this test reads")
 
-    monkeypatch.setattr(decoders.flow, "load_data", load_data)
+    monkeypatch.setattr(decoders.frame, "load_data", load_data)
 
     _run_decode(module, decoder, tmp_path, save_dir=tmp_path / "staging")
 
@@ -969,7 +983,7 @@ def test_run_decode_closes_spyglass_nwb_files_when_asked(
         def load_data(*args: Any, **kwargs: Any) -> None:
             raise RuntimeError("simulated: an NWB file could not be read")
 
-        monkeypatch.setattr(decoders.flow, "load_data", load_data)
+        monkeypatch.setattr(decoders.frame, "load_data", load_data)
 
     failed = _run_decode(
         module, decoder, tmp_path, save_dir=tmp_path / "staging", release_nwb=True
@@ -1085,7 +1099,7 @@ def test_an_hpc_decode_masks_artifacts_and_leaves_swrs_out_of_encoding(
         decodes.append(signature.bind(*args, **kwargs))
         return fresh, fresh, fresh
 
-    monkeypatch.setattr(decoders.flow, "load_data", load_data)
+    monkeypatch.setattr(decoders.frame, "load_data", load_data)
     monkeypatch.setattr(decoders.flow, "perform_decoding", perform_decoding)
     monkeypatch.setattr(
         decoders.flow,
@@ -1139,7 +1153,7 @@ def test_an_hpc_decode_refuses_to_run_without_both_runs(
     def load_data(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("an HPC decode loaded data without both runs")
 
-    monkeypatch.setattr(decoders.flow, "load_data", load_data)
+    monkeypatch.setattr(decoders.frame, "load_data", load_data)
 
     failed = _run_decode(module, decoder, tmp_path, save_dir=tmp_path / "staging")
 
@@ -1160,7 +1174,7 @@ def test_an_hpc_decode_refuses_an_inventory_masked_by_another_artifact_run(
     def load_data(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("an HPC decode loaded data on an unmasked inventory")
 
-    monkeypatch.setattr(decoders.flow, "load_data", load_data)
+    monkeypatch.setattr(decoders.frame, "load_data", load_data)
 
     failed = _run_decode(module, decoder, tmp_path, save_dir=tmp_path / "staging")
 

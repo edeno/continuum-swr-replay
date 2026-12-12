@@ -11,6 +11,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_evidence.per_event_run import EpochInputs
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
@@ -39,7 +45,9 @@ def folders(tmp_path, monkeypatch):
     restriction.mkdir()
     output = tmp_path / "out"
     output.mkdir()
-    monkeypatch.setattr(runner, "well_visit_times", lambda epoch_id: VISITS)
+    monkeypatch.setattr(
+        runner, "analyzed_visits", lambda epoch_id: (*VISITS, NO_EXCLUSIONS)
+    )
     (tmp_path / "cache.pkl").write_bytes(b"x")
 
     def epoch_inputs(epoch_id, data_dir, *, detector):
@@ -121,7 +129,14 @@ def test_the_header_records_the_session_cache_of_every_epoch_of_the_restriction_
     runner.main(["--gather"])
     runner.main(["--epochs", EPOCH])
     assert headers[0] == headers[1]
-    assert list(headers[0]) == ["produced_by", "provenance", "settings", "inputs"]
+    assert list(headers[0]) == [
+        "produced_by",
+        "provenance",
+        "settings",
+        "rules",
+        "inputs",
+    ]
+    assert headers[0]["rules"] == analysis_rules()
     # the swr_observed setting makes the facts of the earlier design rerun
     assert headers[0]["settings"] == {
         "binning": "np.digitize(t, time[1:-1]), time[0] <= t <= time[-1]",

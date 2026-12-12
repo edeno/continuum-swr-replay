@@ -131,6 +131,9 @@ _NO_SCHEDULER_IMPORTS: list[str] = [
     "import continuum_swr_replay.decoding.files",
     "import continuum_swr_replay.decoding.results",
     "import continuum_swr_replay.analysis.detection.nonlocal_events",
+    # the decode frame and its CPU remake, which starts no cluster
+    "import continuum_swr_replay.analysis.detection.decode_frame",
+    "import continuum_swr_replay.analysis.detection.frame_remake",
     "import continuum_swr_replay.analysis.event_evidence.state_evidence.terms",
     "import continuum_swr_replay.analysis.event_tables.prepare_data",
 ]

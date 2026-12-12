@@ -2,8 +2,9 @@
 
 The models of what an event represents: which arms of the track an event's content is on, and how that
 follows behavior. They are built in the rate series' form ([rate_series.md](rate_series.md)): a base built in
-steps, one model for each question, and one model with every term. `content.models.MODELS` is the table
-the code runs. The validation on simulated outcomes came first (decision C5 of the series' plan); the real fits read
+steps, one model for each question, and one model with every term, every term by the arm's place relative to
+the animal (the lead's decisions of 2026-12-11, "The places"). `content.models.MODELS` is the table the code
+runs. The validation on simulated outcomes came first (decision C5 of the series' plan); the real fits read
 so far are drafts, and no value from them is a reported number.
 
 ## The form
@@ -23,59 +24,43 @@ so far are drafts, and no value from them is a reported number.
   first base step's question) is read from the fitted shares. The invariance holds because the arm levels are
   not penalized; a penalty on them would need levels coded around their mean.
 - A term that is the same on an event's nine rows cancels, so an event-level covariate (reward on this visit,
-  the clocks, the visit number, the two counters) enters only as a product with an arm indicator; the series
+  the clocks, the visit number, the counters) enters only as a product with a place's indicator; the series
   refuses a column that is constant within every event.
-- SWR and No SWR events are fitted separately, per animal and per recording day; the kinds are compared by
-  the difference of their fits. Each session has its own arm levels (the baseline, not penalized). In an
-  animal's fit the role levels are fitted per day and read as the plain mean of the day copies (decision R1);
-  a day copy without support drops that role's rows on that day (the events become eight-arm events; for a
-  dropped current-arm copy they also leave the terms that act on the current arm), and is counted.
-- The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
-  centered on its event's leaf mean, and the trunk rows carry none.
-- Reward on this visit enters as `rew:cur` and as a curve over the time since arrival on the same rows
-  (`s(t_arr, by = rew:cur)`, the rate series' step B3; decision C7), centered on those rows, so that `rew:cur`
-  is the mean reward effect. As in the rate series, the number for the text is the effect averaged over the
-  times at which the unit's events start (`rew_at_event_times`), the curve is shown, and no claim rests on the
-  level alone: in the validation the level read 0.04 to 0.09 too high with nothing planted.
-- One alternative full model, `joint:prev` (decision C8), adds the share that the previous event of the same
-  kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
-  are made from the drawn shares). It is not in the base or in `joint`; the summarize stage puts every reading
-  of `joint` beside the same reading of `joint:prev`.
-- The recency curve acts on the visited other leaf arms only (decision C11): `s(log(since_visit), by = visited:oth)`.
-  An arm never visited in the session has no recency (the covariate holds a stand-in there, which no model
-  reads); its level is the familiarity curve's.
-- Uncertainty is not in `joint` (the lead, 2026-12-03, decision C14; the rate series' D53): in the behavior model an
-  arm's uncertainty is exactly value (1 - value) / (n + 1), with n the belief's evidence count; value is in the
-  model and n is mostly recency (on the visited other arms the recency cells explain about 0.8 of the uncertainty
-  within a session and recency with value about 0.87; diagnostic counts on the fourth draft's rows).
-  `Q-uncertainty` stays as a question model read alone (`content.models.SUPPLEMENTAL`). Four variants of `joint`
-  (`content.models.VARIANTS`, built by `series_form.variant`), each compared with `joint` on held-out data
-  (`series_comparison.variant_comparisons`): `joint:unc` adds the uncertainty slope on every leaf row (the joint
-  model as it was until 2026-12-03); `joint:value-smooth` has `s(value_arm)` in place of the value slope (on
-  `value_arm_within_event`, so that the straight line is the curve's limit and the gain is read as nested);
-  `joint:evidence` adds a slope on the standardized log(n + 1) of the visited other leaf arms
-  (`visit_covariates.evidence_count`); the two last are experiments.
-- The variant `joint:unc-visited` is the test of uncertainty beyond recency: every term of
-  `joint`, and the uncertainty slope acting on the visited other leaf arms only (`uncert_visited_arm`: the
-  deviation within the event over those rows, standardized over them). With the flexible recency curve and the
-  familiarity curve in the model, that slope is the part of the uncertainty that the trials since the last visit
-  and the visits' count do not give, so no residual covariate is built. In the behavioral model an arm's
-  uncertainty is nearly a function of the trials since its last visit (the belief forgets by a fixed factor per
-  trial), so the two may not be separable in this task: the power check
-  (10 simulated data sets per scenario,
-  made with the model table of 2026-12-02) found the planted slope in every data set and no gain with nothing or
-  only recency planted.
+- SWR and No SWR events are fitted separately, per animal; the kinds are compared by the difference of their
+  fits. A fit by recording day is available (`--fit-by animal day`) but not run by default (the lead's
+  decision, 2026-12-11); days are to be shrunk toward their animal once the models are settled. Each session
+  has its own arm levels (the baseline, not penalized). In an animal's fit the place levels are fitted per day
+  and read as the plain mean of the day copies (decision R1); a day copy without support drops that place's
+  rows on that day (the events become events of fewer arms; for a dropped current-arm copy they also leave the
+  terms that act on the current arm), and is counted.
+- There are no length-adjusted models (the lead, 2026-12-11). The event's length (`len`) stays in the rows,
+  which the mPFC series and the plain shares read, and the goodness-of-fit checks have a cell axis on it.
+- An event later than 60 s after its visit's first poke-in is not analyzed (the cap on the time since
+  arrival, the lead's decision of 2026-12-06; the rule, its reason and the dated diagnostics are in
+  [rate_series.md](rate_series.md), "The form"). The content rows take it from the rate design: the
+  events after the cap are among the starts the rate design does not count
+  (`visit_cohort.not_at_risk_starts`, reason `after_visit_time_cap`), left out by
+  `content_cohort.leave_out_not_at_risk` after the previous event's columns are made, so an event after
+  the cap is still the previous event of the events after it. `t_leave` is read from the true final
+  poke-out. The arrival curve's basis covers 0 to 60 s (51 basis functions, `series_form.CLOCK_BASES`),
+  and the run's settings carry the cap and the range (`visit_time_cap_s`, `arrival_range_s`; the
+  sensitivity checks: a cap and a range of 20 s, and no cap with a range of 20 s).
 - The content models analyze the events the rate models count (decision C9): an event that starts with no
   at-risk time before it is left out through the rate design's own list and counted per session and kind
   (`events_not_at_risk_left_out`); it stays available as a previous event.
-- The base's last step is the familiarity curve (decision C6): a curve over "visits back" on whether that
-  earlier visit to the arm exists, on the other leaf arms only. The reward-history curve then compares
-  rewarded with unrewarded visits among visits that happened; an arm never visited has no earlier visit at
-  any lag.
-- Every model except C0 and the variants of `joint` (`joint:prev`, `joint:unc`, `joint:unc-visited`,
-  `joint:value-smooth`, `joint:evidence`) is fitted a second time with the event's length (`:len`: the log duration less the median over
-  the cohort's events of both kinds) on each role level and slope; a reading of that variant is at the median
-  duration.
+- An event's end is its last sample, the event table's `event_end_s` (`content_cohort.EVENT_END`), and its
+  duration the number of its samples times the sample interval, the table's `event_duration_s`
+  (`content_cohort.EVENT_DURATION`, which `len` and the plain shares' length read). The time since the previous
+  event (`prev_self_lag_s`, `prev_other_lag_s`: recorded, not modeled; `joint:prev` reads only whether a
+  previous event exists; the cells of `successive_overlap` read it) runs
+  from the previous event's last sample to this event's first sample, the rate series' lag from an event's end
+  (`lag_from_end_s`). Until 2026-12-06 the rows' end was the start plus the duration, one sample (2 ms) after
+  the last sample, so these times were 2 ms shorter than the rate series' for the same pair; the pinned run's
+  rows were made that way.
+- The plain shares' length cells (`plain_shares.observed_shares` on `length`) are left-closed, and a length
+  within `visit_design.TIME_TOLERANCE_S` below a cell's lower edge is in the cell that starts there: lengths
+  are whole samples made on epoch seconds, so a length on an edge (a multiple of 12.5 samples) can fall a float
+  step below it. The clocks' cells take no tolerance.
 - Why the response is each event's share and not a count of time bins. The decoder gives a non-local event
   many time bins, and the bins of one event are not independent: most events stay on one arm from start to end,
   so the bins are one trajectory, not separate draws. A count response would read every bin as a separate draw:
@@ -86,17 +71,185 @@ so far are drafts, and no value from them is a reported number.
   this on real sessions; `docs/history/2026-12-retired-model-families.md`.)
 - Why there is no term for the arm of the last rewarded well. At the events the series analyzes, the arm of the
   last rewarded well is nearly always the current arm (the animal is at the well it was just rewarded at, or
-  the last reward was there), so an indicator of it is close to a copy of the current-arm role and its
-  coefficient is not identified beside the current arm. Where the two differ, the events are too few and the
+  the last reward was there), so an indicator of it is close to a copy of the current place and its
+  coefficient is not identified beside it. Where the two differ, the events are too few and the
   term separates in many sessions. The retired ladders tried it in both forms and dropped it. The series
   carries reward on an arm through the arm's reward history (`Q-history`) and reward on this visit through
-  `rew:cur`.
-- Which estimand each variant gives. An event's length is measured after the event's kind is set (SWR events
-  last longer), so it may lie on the path from the kind to the content (a longer event can travel farther from
-  the current arm). The plain model gives the total effect of a term or of the kind, whatever runs through the
-  length; its `:len` variant, read at the median length, gives the direct effect at a fixed length. Neither
-  replaces the other: both are reported, each named for its estimand, and their difference is the part that
-  runs through the length, not a sign that one fit is wrong.
+  `rew:<place>`.
+
+## The places
+
+Each arm of an event has a place relative to the animal (the lead's decisions of 2026-12-11;
+`content_cohort.assign_places`, from the arm and the current well's arm):
+
+| Place | The arms | In the model |
+| --- | --- | --- |
+| `current` | the current well's arm | a level, and every event-level term |
+| `near_well` | the other well of the current patch | a level, and every event-level term |
+| `near_trunk` | the current patch's trunk | a level, and every event-level term |
+| `far_trunk` | the trunks of the two other patches | no level (its level is the arm effect, in `arm:session`); every event-level term |
+| `far_well` | the four wells of the other patches | the reference |
+
+The previous well is no longer a place of its own: it is the near well when the animal stays in its patch, and
+a far well on the first visit after a patch switch (the patch just left, `left_patch`, has its own terms
+there). The place is one penalized category (`place`, the weak penalty, `uncoded=("far_trunk",)`), so the
+coded levels are those of `current`, `near_well` and `near_trunk`, each the log odds of the place's share
+against a far well's for the unit's typical event.
+
+The levels by place of the event-level 0/1 variables are centered (the lead's decision 13 of 2026-12-11,
+`content.models.CENTERED_LEVELS`): reward on this visit (`rew:<place>`), the level after a patch switch and
+the level after a rule change (the level of each count curve by place), and the first visit after a switch
+(`Q-first-visit`, `joint:first-visit`). On the rows of place `p` the column is `X` less the unit's mean of `X`
+over its events, 0 on every other row, as the surprise's value is centered. So a place level is read at the
+unit's mix of these variables, not at the rare corner where all are 0 (no reward, before the first switch,
+before the first rule change). The coefficients keep their meaning (`X` 1 against 0) and are read per raw unit
+on both scales. The unit step records each constant (`design.LEVEL_CENTERS` in the fit's `covariate_scale`),
+and a held-out event reads the training fit's (`design.unit_centers`). The curves' `by` stay the 0/1 columns
+(a curve acts only where `X` is 1 and sums to zero there), and the terms on the patch just left are not
+centered (they act on far wells, not on a place level). The far trunks have no level, so their part of the
+mix (the unit's mean times their level, on the far trunks' rows) goes to the trunk arms' effects and, with
+the opposite sign, to the near trunk's level (a far trunk is a trunk that is not the near trunk): the near
+trunk's level holds its own mix less the far trunks'. The design standardizes a centered column as it does
+any column that is not 0/1, so its weak penalty is per SD of the centered column.
+
+Every event-level term acts BY PLACE: one curve (or level) for each of the four places of
+`content_cohort.EFFECT_PLACES` (`current`, `near_well`, `near_trunk`, `far_trunk`), against the far wells; each
+term's key names its place (`content.models.by_place`). The terms about a well's own past (familiarity, reward
+history, recency, evidence) act on the far wells only, where the near well's and the current well's own levels
+do not already carry them; the value and the uncertainty are slopes within the event's leaf arms.
+
+- Reward on this visit enters as `rew:<place>` (its column centered, above) and as a curve over the time
+  since arrival on the rewarded rows of the place (`s(t_arr, by = rew:<place>)`, the rate series' step B3;
+  decision C7), centered on those rows, so that `rew:<place>` is the mean reward effect. As in the rate series, the number for the text is the effect
+  averaged over the times at which the unit's events start (`rew_at_event_times:<place>`), the curve is shown,
+  and no claim rests on the level alone.
+- The current well's own level (`current:well`): on the current arm's row, one level per well, effect coded
+  (the six sum to zero: `content_cohort.CURRENT_WELL_COLUMNS` are -1, 0, 1 for wells 0 to 4, well 5 the
+  negative of their sum), so that `place[current]` stays the mean over the wells.
+- The surprise (`Q-surprise`, as the rate series' `rew:value`): `rew:value_cur:<place>`, `rew` times the
+  current well's value less the unit's mean of it over its events, on the place's rows. The center is recorded
+  in the fit's `covariate_scale` (`design.SURPRISE_CENTER`), and a held-out event reads the training fit's; a
+  missing current value is the center (the neutral value, counted). So `rew:<place>` stays the reward effect
+  at the unit's mean value. A slope with a support column (`Slope(..., support=<0/1 column>)`) is the rule for
+  a column that is 0 on most rows.
+- The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
+  centered on its event's leaf mean, and the trunk rows carry none.
+- The familiarity curve (`s(log(k), by = V_arm:far)`, `Q-familiarity`): a curve over "visits back" on whether
+  that earlier visit to the arm exists, on the far wells. The reward-history curve (`Q-history`, with the
+  familiarity curve) then compares rewarded with unrewarded visits among visits that happened; an arm never
+  visited has no earlier visit at any lag.
+- The recency curve acts on the visited far wells only (decision C11):
+  `s(log(since_visit), by = visited:far)`. An arm never visited in the session has no recency (the covariate
+  holds a stand-in there, which no model reads); its level is the familiarity curve's.
+- After a patch switch: a curve over the visits since the switch on each place, and one on the leaf arms of
+  the patch just left (`s(since_patch_switch, by = <place>)`, `left_patch`; the analog of Gillespie et al.
+  2021's previous goal). With the recency curve they are one question, `Q-recency-and-switch`: on the patch
+  just left the two are nearly the same covariate. `Q-first-visit` (supplemental, as the rate series')
+  has an indicator of the first visit after a switch at each of those places instead.
+- The drift (`s(trial, by = <place>)`) and the curves after the session's first real rule change
+  (`s(since_rule_change, by = <place>)`, a level and a curve on the rows after the change) act by place.
+- Uncertainty is not in `joint` (the lead, 2026-12-03, decision C14; the rate series' D53): in the behavior
+  model an arm's uncertainty is exactly value (1 - value) / (n + 1), with n the belief's evidence count; value
+  is in the model and n is mostly recency. `Q-uncertainty` stays as a question model read alone
+  (`content.models.SUPPLEMENTAL`), its parent `Q-drift`.
+
+## The table of models
+
+`content.models.MODELS` (keys of `content.models.TERMS`; `<p>` stands for each of the four places of
+`EFFECT_PLACES`, `<s>` for those and `left_patch`):
+
+| Model | Parent | Adds |
+| --- | --- | --- |
+| C0 | | `arm:session` |
+| C1 | C0 | `place` |
+| C2 | C1 | `s(t_arr, by = <p>)` |
+| C3 | C2 | `rew:<p>` |
+| C4 | C3 | `s(t_arr, by = rew:<p>)` |
+| C5 | C4 | `s(t_leave, by = <p>)` |
+| C6 | C5 | `current:well` (the base) |
+| Q-familiarity | C6 | `s(log(k), by = V_arm:far)` |
+| Q-history | Q-familiarity | `s(log(k), by = R_arm:far)` |
+| Q-value | C6 | `value_arm` |
+| Q-surprise | Q-value | `rew:value_cur:<p>` |
+| Q-recency-and-switch | C6 | `s(log(since_visit), by = visited:far)`, `s(since_patch_switch, by = <s>)` |
+| Q-first-visit (supplemental) | C6 | `first_visit:<s>` |
+| Q-drift | C6 | `s(trial, by = <p>)` |
+| Q-uncertainty (supplemental) | Q-drift | `uncert_arm` |
+| Q-rule-change | C6 | `s(since_rule_change, by = <p>)` |
+| joint | | the base and every question's terms but the supplemental ones (40 terms) |
+
+The variants of `joint` (`content.models.VARIANTS`, built by `series_form.variant`), each compared with `joint`
+on held-out data (`series_comparison.variant_comparisons`):
+
+- `joint:unc` adds the uncertainty slope on every leaf row (the joint model as it was until 2026-12-03);
+- `joint:unc-visited`, the test of uncertainty beyond recency: the uncertainty slope on the visited far wells
+  only (`uncert_visited_arm`: the deviation within the event over those rows, standardized over them). With the
+  flexible recency curve and the familiarity curve in the model, that slope is the part of the uncertainty
+  that the trials since the last visit and the visits' count do not give;
+- `joint:value-smooth` has `s(value_arm)` in place of the value slope (on `value_arm_within_event`, so that
+  the straight line is the curve's limit and the gain is read as nested);
+- `joint:evidence` adds a slope on the standardized log(n + 1) of the visited far wells
+  (`visit_covariates.evidence_count`);
+- `joint:first-visit` has the first-visit indicators in place of the patch-switch curves, each in the switch
+  curve's place in the table (not nested with `joint`: `content.models.NOT_NESTED`);
+- `joint:before-switch` adds `s(until_patch_switch, by = next_patch)`, a curve over the visits until the next
+  patch switch on the leaf arms of the patch the animal moves to next. It reads the later visits: it describes.
+
+One alternative full model, `joint:prev` (decision C8), adds the share that the previous event of the same
+kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
+are made from the drawn shares). It is not in the base or in `joint`; the summarize stage puts every reading
+of `joint` beside the same reading of `joint:prev`.
+
+Two reduced forms of `joint` (`content.models.REDUCED_FORMS`, not models of the run): `joint with leaving on
+current and near_trunk only` and `joint with drift on far wells only` (one drift curve on the far wells in
+place of the four by place). They are a check of the curves by place, not a selection: the held-out stage
+reads `joint` against each.
+
+## The readings
+
+The estimand ids of `content.summaries.ESTIMANDS` (the `values` table, on both scales of `SCALES`) are the
+contract with the figures and the reported values:
+
+| Estimand id | What |
+| --- | --- |
+| `place_current`, `place_near_well`, `place_near_trunk` | each coded place's level against a far well (an animal's: the mean of its day copies) |
+| `share_<place>` (the five places) | the place's fitted share over the unit's events, read from the cohort rows (the delta method) |
+| `rew:<p>` | the mean reward effect on the place |
+| `rew_at_event_times:<p>` | the reward effect averaged over the times since arrival at which the unit's events start |
+| `leaving_quarter_s_vs_2_s:<p>` | the leaving curve at 0.25 s against 2 s before leaving |
+| `current_well:<well>` (wells 0 to 5) | the current well's own level (per raw unit) |
+| `value_arm`, `surprise:<p>` | the value slope; the surprise per unit of the current well's value |
+| `uncert_arm`, `uncert_visited_arm`, `evidence_visited_arm` | the variants' slopes |
+| `after_patch_switch:<s>`, `first_visit:<s>`, `after_rule_change:<p>`, `before_patch_switch` | the levels after (before) a change |
+| `prev_self_arm`, `prev_other_arm` | `joint:prev`'s coefficients |
+
+The curve tables of the `read` stage (`content.readings.CURVE_TABLES`; every one carries a `place` column,
+`series_readings.CURVE_LABEL_COLUMNS`): `clock_curves`, `place_clock_curves`, `reward_effect_curves`,
+`drift_curves` (each by place); `lag_curves`, `familiarity_curves`, `recency_curves` (on the far wells),
+`value_curves`; `count_effect_curves_<count>` for the trials since the rule change, the visits since the
+patch switch and the visits until it (each by place, the last on `next_patch`). `day_levels` holds each
+day's copy of the place levels.
+
+Each coded place against a far well over the visit (`place_clock_curves`, in the `read` stage for every model
+with a clock curve; the leaving curve's contrast at two times is `leaving_quarter_s_vs_2_s:<p>` in `values`):
+the place's level plus its curve over each clock (column `axis`), one contrast with its covariance and the bands
+of every curve; with the centered levels at the unit's mix (the typical event; the reward's addition at a time
+is `reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over
+the unit's rows of the place; in an animal's fit the level is the mean of its kept day copies, as
+`place_<p>`. Its mean over the unit's rows of the place is `place_<p>`: the place level is the place's level
+averaged over the visit, not its value at a reference time.
+
+The clock readings (`clock_curves`, `place_clock_curves`, `reward_effect_curves`) are read and banded only
+inside the ranges the figures draw (`series_form.DRAWN_CLOCK_ENDS_S`: 0 to 8 s after arrival, 3 s to 0 before
+leaving; the lead, 2026-12-10), by the rate series' one rule (`series_form.in_drawn_range`): a unit's
+simultaneous band and the band over the animals take their critical value over the grid points inside the
+range, and each table carries the range's end (`drawn_end_s`); past it the stored curve is kept and nothing
+reads or draws it. The reason is a diagnostic of 2026-12-10 on the session cache (in no summary file): all 42
+recording days have visits that reach 8 s after arrival, but only 33 have one at 15 s, 24 at 20 s, 21 at 30 s
+and 10 at 60 s, so a reading past about 10 s averages days with no data there. Each point of a clock reading
+over the animals carries the animals with an event row at or past it (`n_animals_reaching`) and, only in a run
+with day fits, the days (`n_days_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and
+coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 
 ## The code
 
@@ -148,15 +301,6 @@ The planned sessions are the epochs the register analyzes (read from the registe
 and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
 session without events is not an error.
 
-The current arm against another well arm over the visit (`current_arm_clock_curves`, in the `read` stage for every model with a
-clock curve; S5k and S5l draw it; the leaving curve's contrast at two times, `leaving_quarter_s_vs_2_s` in `values`, is in Figure 5c): the current role's level plus the current arm's curve over each clock (column `axis`), one
-contrast with its covariance and the bands of every curve; for a time with no reward (`rew:cur` 0: the reward's addition is
-`reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over the unit's
-current-arm rows, the rule change where it does not apply, `len` 0; in an animal's fit the level is the mean of its kept day
-copies, as `role_current`. Its mean over the unit's events is `role_current`: the role level is the current arm's level
-averaged over the visit, not its value at a reference time. In the simulation its truth is the role level's plus the clock
-curve's (on the length rows).
-
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
 Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
@@ -187,10 +331,14 @@ one held-out stage is `heldout/folds5_block5_reml_models41d0fcb1/` in that folde
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
 (`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the real shares, made before the
-planned rebuild of the tables; every value read from it is marked pending.
+planned rebuild of the tables; every value read from it is marked pending. It was made with the table of
+models by role (the current, previous, other-leaf and trunk arms, and the `:len` variants), before the table by
+place of 2026-12-11: its fits and readings are of those models (`role_current`, `rew:cur`,
+`current_arm_clock_curves`), and the code of this table does not read them.
 
-The plan (`run.json`) records these settings, each the `plan` command's default: all animals, kinds `swr` and `no_swr`, all 34
-models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
+The plan (`run.json`) records these settings, each but the units of the fit the `plan` command's default: all animals, kinds
+`swr` and `no_swr`, all 34 models of the table, fits by `animal` and `day` (`--fit-by animal day`; the default until
+2026-12-11, now `animal` alone), `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
 `--n-draws` 2000. The plan command is not stored, so it is written from these settings and
 `fit_content_series.py plan --help` (`plan` is its own subcommand; `--help` without it lists only `cohort` and `fit`). The
 launcher is the one of every series (`launch_series.py` launches the family its plan names). The stages, devices, resume rules and the
@@ -199,7 +347,8 @@ runs, the commands below are those of the real run.
 
 ```bash
 S=scripts/replay_models
-python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response
+python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response \
+    --fit-by animal day
 R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real
 python $S/launch_series.py --run-dir $R --allow-real-response \
     --stages cohort fit read rates summarize checks checks_summary \
@@ -231,21 +380,29 @@ records, because the day fits were not scored.
 ## The validation
 
 Simulated outcomes on the real rows (`content.simulation`): the events, their durations and every
-covariate are the real ones; only the shares are drawn. The noise reproduces, per kind and event-length
-class, the share of events with all content on one arm, the share with three or more arms, and the sum of
-squared shares (long SWR events are not fully reproduced: real ones split content more evenly over a few
-arms); the role levels differ by day by the measured amount and depend on the event's length; No SWR events of
-one visit share a visit-level deviation. Scenarios: `nothing`, `every_effect`, and one member of the
-overlapping group planted alone (`familiarity_only`, `recency_only`, `patch_switch_only`, `history_only`,
-`value_only`, `reward_curve_only`, `uncertainty_only`: the slope on the visited other leaf arms, no recency curve).
-`every_effect` plants the terms of `joint` (so not the uncertainty).
-Some scenarios have a variant without the planted length term (`nothing_no_length`, `every_effect_no_length`,
-`recency_only_no_length`, `uncertainty_only_no_length`, `value_only_no_length`). One rule for the truths: a reading of a model without
-the length terms, on a row where a length term is planted, has a known truth only when no length term is
-planted (the role levels included); so the main, unadjusted models are validated on the `_no_length`
-scenarios and the length-adjusted models on the others. The validation's measures are
-estimate less truth, coverage of intervals and of whole curves, how often a term with nothing planted is
-called an effect, and how often one member of the group is taken for another.
+covariate are the real ones; only the shares are drawn, and the fits are the series' own fitter on them. The
+noise reproduces, per kind and event-length class, the share of events with all content on one arm, the share
+with three or more arms, and the sum of squared shares (long SWR events are not fully reproduced: real ones
+split content more evenly over a few arms); the coded place levels differ by day by the measured amount
+(`PLACE_DAY_SD`: the current arm's; the previous arm's stands in for the near well and trunk); No SWR events of
+one visit share a visit-level deviation. Every term planted by place is the term's planted curve or level
+times the place's factor (`PLACE_FACTORS`), so that a term attached to the wrong place shows.
+
+Scenarios: `nothing` (the baselines, the place levels and the clock curves by place), `every_effect` (the
+terms of `joint`: not the uncertainty and not the first visit), `places_only` (the reward on this visit and its
+curves by place, the current well's levels), and one member of each overlapping group planted alone
+(`familiarity_only`, `recency_only`, `patch_switch_only`, `first_visit_only`, `history_only`, `value_only`,
+`surprise_only`, `drift_only`, `rule_change_only`, `reward_curve_only`, `before_switch_only`,
+`uncertainty_only`: the slope on the visited far wells, no recency curve). `content.simulation.truth_table`
+gives a truth for every estimand of `ESTIMANDS` and every curve, by place (a place level's truth is at the unit's
+mean mix of the centered 0/1 variables: the planted level plus each such level times its unit mean); a fitted
+share's truth is NaN for a
+kind drawn with a visit deviation (its average shift of the softmax has no closed form). The tests recover
+each term by place from its planted value with the real fitter
+(`tests/analysis/replay_models/content/test_simulation.py`, `test_each_term_by_place_is_recovered` and the
+curves' recoveries). The validation's measures are estimate less truth, coverage of intervals and of whole
+curves, how often a term with nothing planted is called an effect, and how often one member of a group is
+taken for another.
 
 ## The held-out comparison
 
@@ -263,24 +420,34 @@ reference; in short:
   did). The fold fits do not compute the counts along
   the curves' axes, which only the readings use.
 - Score: for a held-out event, the sum over its nine arms of the observed share times the log of the fitted
-  share (the series' one-draw likelihood). An event that reads an arm level of its session or a role level of
+  share (the series' one-draw likelihood). The event's time since arrival is first clamped at the largest of
+  its unit's training events in the fold, for every model alike (`series_comparison.clamp_arrival_to_training`;
+  the scores count the events clamped and the largest clamp, `n_arrival_clamped` and `max_arrival_clamp_s`). An event that reads an arm level of its session or a place level of
   its day that the training fit left out is not scored, and is counted with the reason.
 - Gain: the fuller model's score less the smaller model's, per held-out event scored by both; positive when
   the fuller model predicts held-out events better.
-- Readings, as in the rate series: each base step; each question alone against its parent (the base; for the uncertainty, the drift model); each question with
-  every other term in the model; value against reward history (the rival reading); and groups: the reward
-  level and curve together, the slow curves, the alternative model `joint:prev` against `joint`, and the
-  length terms `joint:len` against `joint`. The group "arms not visited recently" (decision C12, as changed by
-  C14) is the recency curve and the patch switch together: `joint` against `joint` without the two
-  (`NOT_VISITED_RECENTLY`). Each variant of `joint` is read against `joint`; `joint:unc-visited against joint` is
-  the uncertainty beyond recency.
+- Readings, as in the rate series (`content.comparison.COMPARISONS`): each base step; each question alone
+  against its parent; each question with every other term in the model (the joint model against the joint
+  model without the question's terms; `Q-value`'s smaller model also drops the surprise terms, which read the
+  value, and its reading is the joint model without the surprise against that); value against reward history
+  (the rival reading); and groups: the reward on this visit (C4 against C2), the slow curves (the drift and
+  the rule-change curves by place), the alternative model `joint:prev` against `joint`, and `joint` against
+  each reduced form. "Arms not visited recently" (decision C12) is `Q-recency-and-switch`'s adjusted
+  reading: `joint` against `joint` without the recency curve and the patch-switch curves
+  (`NOT_VISITED_RECENTLY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
+  not nested), and `joint:first-visit` also against `joint` without the patch-switch curves
+  (`FIRST_VISIT_STEP`: whether the step itself helps); `joint:unc-visited against joint` is the uncertainty
+  beyond recency. The models a gain reads are `content.comparison.compared_models()` (38); the drop-one and
+  group models and the reduced forms are fitted in the held-out stage only.
 - A unit whose training fit in a fold the fitter refuses (`UnitFitRefused`: a numerical failure, a design
   that is not identified, a column with too little data, no row of a reference level, a failed penalty
   search) is not scored in that fold (reason "training fit failed", the fitter's message kept); the other
   units are fitted and scored, and the refused fits are counted by model and fold (`fold_fits_refused` in the
   stage's provenance). The summary refuses when every training fit of a model was refused in an animal, kind
   and unit (with `--allow-partial` it leaves that unit out whole and lists it, `units_left_out`). A full fit still stops on
-  each refusal. With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
+  each refusal but one: a day whose fit ends at the Newton step limit is recorded without a value, with that
+  status as the reason, and the animal's other days are fitted (`sessions.fit_units`, `record_step_limit`; the
+  lead, 2026-12-11). With the penalties chosen again on the training rows (`penalties="reml"`) at the day, a model
   whose day fit was refused chooses its penalties without that day while its partner keeps it: those gains
   are not given (reason "penalties chosen on other rows"). The summary's counts of held-out and unscored
   events are over every session-fold, with or without a gain. In the real data this happens for per-day
@@ -295,8 +462,9 @@ The entries drawn and reported are declared once (`content.comparison.HELDOUT_EN
 every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
-`reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every
-planned animal has a gain for every entry and kind, and its values are then pending with that reason.
+`reported/behavior/content_series.py`); a stage of a run by animal alone (the default) is complete without
+day units. A stage of a run with day fits whose day units were not scored (the pinned draft) is read only when
+every planned animal has a gain for every entry and kind, and its values are then pending with that reason.
 
 ## Goodness of fit
 
@@ -304,11 +472,15 @@ Each stored fit of the base model and of the model with every term is checked at
 (`assess_content_series.py checks`). The predicted shares are rebuilt from the fit and compared with the
 observed shares; every standard error treats visits as the independent units and nothing else.
 
-- Observed against predicted share by covariate cell (`in_model` marks the axes the model has a term for),
-  and in cells of the predicted share (calibration). A cell with few visits has a standard error that is too
+- Observed against predicted share by covariate cell (`in_model` marks the axes the model has a term for;
+  `content.checks.residual_axes`: the place, the arm and the current well; the clocks, the reward, the drift
+  and the count after a rule change on each place's rows; the history, familiarity and recency on the far
+  wells; the switch curves on the rows each applies to; the event's length on each place's rows, a check
+  only), and in cells of the predicted share (calibration). A cell with few visits has a standard error that is too
   small; each cell carries its counts. The calibration's `n_cells` counts the cells with a standardized
   value; those without one are counted apart (`n_cells_without_value`).
-- Dispersion: the Pearson statistic per event against its expectation under one draw. Below 1: the shares
+- Dispersion: the Pearson statistic per event against its expectation under one draw (also by the event's
+  length and by the place of the arm with its largest predicted share, `top_place`). Below 1: the shares
   are less variable than one draw (spread content). Above 1 can only come from a wrong mean.
 - Successive events of a visit against pairs from different visits of the same session at the same well:
   positive when they repeat the same arms, negative when they avoid them.

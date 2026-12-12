@@ -24,7 +24,6 @@ import dataclasses
 import json
 import os
 import re
-import resource
 import time
 import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -43,12 +42,11 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import repository_root
-from continuum_swr_replay.runs import stored_objects
+from continuum_swr_replay.runs.batch import peak_rss_gib
 from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES
-from continuum_swr_replay.tables.io import write_atomically
 
 #: The flag that allows the real response, at every command that runs a piece.
 ALLOW_REAL = "--allow-real-response"
@@ -57,26 +55,6 @@ ALLOW_REAL = "--allow-real-response"
 def truth_path(run_dir: Path, animal: str) -> Path:
     """The planted truth of a simulated response, per animal."""
     return Path(run_dir) / "truth" / f"{safe(animal)}.parquet"
-
-
-def write_pickle(path: Path, value: object) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomically(path, lambda temporary: pd.to_pickle(value, temporary))
-
-
-#: The stored cohort last read (:func:`read_cohort`), kept for the next piece.
-_COHORT: dict = {}
-
-
-def read_cohort(run_dir: Path, animal: str, kind: str) -> dict:
-    """An animal's stored cohort of a kind (the cohort stage's dict), kept
-    for the next piece; a file written again is read again."""
-    path = cohort_path(run_dir, animal, kind)
-    key = (path, path.stat().st_mtime_ns)
-    if _COHORT.get("key") != key:
-        _COHORT.clear()
-        _COHORT.update(key=key, value=stored_objects.load(path))
-    return _COHORT["value"]
 
 
 def safe(text: str) -> str:
@@ -243,14 +221,62 @@ class Piece:
 # --- Where the outputs are ------------------------------------------------------------
 
 
+#: The end of a stored fit's header file (``replay_models.series_io.save_fit``).
+FIT_HEADER = ".fit.json"
+#: The end of a stored cohort's header file (``series_io.save_cohort``).
+COHORT_HEADER = ".cohort.json"
+
+
+def _stored_stem(header: Path) -> str | None:
+    """The stem of a fit's or a cohort's header file; None for another file."""
+    name = Path(header).name
+    for end in (FIT_HEADER, COHORT_HEADER):
+        if name.endswith(end):
+            return name.removesuffix(end)
+    return None
+
+
+def part_path(header: Path, part: str) -> Path:
+    """A part of the fit or cohort whose header is ``header``:
+    ``<stem>.<part>`` beside it.
+
+    Raises
+    ------
+    ValueError
+        If ``header`` is not a fit's or a cohort's header, or ``part`` is empty.
+    """
+    stem = _stored_stem(header)
+    if stem is None or not part:
+        raise ValueError(f"{header}: no stored part {part!r}")
+    return Path(header).with_name(f"{stem}.{part}")
+
+
 def cohort_path(run_dir: Path, animal: str, kind: str) -> Path:
-    return Path(run_dir) / "cohorts" / f"{safe(animal)}__{kind}.pkl"
+    """An animal's stored cohort of a kind: its header file."""
+    return Path(run_dir) / "cohorts" / f"{safe(animal)}__{kind}{COHORT_HEADER}"
 
 
 def fit_path(run_dir: Path, animal: str, kind: str, model: str, fit_by: str) -> Path:
-    return (
-        Path(run_dir) / "fits" / f"{safe(animal)}__{kind}__{safe(model)}__{fit_by}.pkl"
-    )
+    """A stored fit at a unit: its header file."""
+    name = f"{safe(animal)}__{kind}__{safe(model)}__{fit_by}{FIT_HEADER}"
+    return Path(run_dir) / "fits" / name
+
+
+def animal_fit_path(path: Path, fit_by: str) -> Path:
+    """The header file of the animal fit beside a day or session fit's
+    header ``path`` (:func:`fit_path`): ``__<fit_by>`` replaced by
+    ``__animal``.
+
+    Raises
+    ------
+    ValueError
+        If ``path`` is not a fit header of ``fit_by``.
+    """
+    path = Path(path)
+    end = f"__{fit_by}{FIT_HEADER}"
+    if not path.name.endswith(end):
+        raise ValueError(f"{path} is not the header of a fit by {fit_by}")
+    return path.with_name(path.name.removesuffix(end) + f"__animal{FIT_HEADER}")
 
 
 def _stage_folder(stage: str, tag: str) -> str:
@@ -446,22 +472,21 @@ def record_output(path: Path) -> None:
     _write_status({**_CURRENT["record"], "outputs": _CURRENT["outputs"]})
 
 
-def records_path(path: Path) -> Path:
-    """The records' file of a fit stored at ``path`` (:func:`save_fit`):
-    ``<path stem>.records.jsonl`` beside it."""
-    path = Path(path)
-    return path.with_name(f"{path.stem}.records.jsonl")
-
-
 def _owned_files(output: str) -> list[Path]:
-    """An output and the files written beside it under names made from it:
-    its provenance sidecar and, for a fit, its records."""
+    """An output and the files owned with it: its provenance sidecar, and for
+    a fit's or a cohort's header (read as JSON) every file named in its
+    ``parts`` (``{name: {"file": <name beside the header>, ...}}``). A file
+    the header does not name is not owned."""
     path = Path(output)
-    return [
-        path,
-        fit_provenance_path(path),
-        records_path(path),
-    ]
+    parts: list[Path] = []
+    if _stored_stem(path) is not None:
+        try:
+            header = json.loads(path.read_text())
+            entries = header["parts"].values() if isinstance(header, dict) else []
+            parts = [path.with_name(entry["file"]) for entry in entries]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass  # no header to read: only the sidecar goes with it
+    return [path, fit_provenance_path(path), *parts]
 
 
 def remove_outputs(status: Mapping) -> list[str]:
@@ -795,8 +820,7 @@ def _run_piece(
             "outputs": _CURRENT["outputs"],
             "finished": datetime.now(UTC).isoformat(),
             "seconds": time.perf_counter() - clock,
-            "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            / 1e6,
+            "peak_rss_gib": peak_rss_gib(),
             "gpu_peak_bytes": _gpu_peak_bytes(),
             "device": dict(_DEVICE),
         }

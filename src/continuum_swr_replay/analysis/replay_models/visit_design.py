@@ -21,7 +21,7 @@ inside or wholly outside a visit, and wholly outside excluded time.
 ``visit_context``, except that the bins after the final poke-out of a stop that
 starts inside a visit (``spans_visit_end``) are ``after_visit_at_well``: the
 stop's own label names the time where the stop starts, and these bins are not
-in the time the analyses read. So ``select_visit_context(bins)`` keeps exactly
+in the time the analyses read. So ``select_visit_context_uncapped(bins)`` keeps exactly
 the bins inside the visits (no bin is ``spans_visit_end``), and with them
 exactly the events of the default event set
 (``analysis.constants.STARTS_IN_WELL_VISIT``): an event belongs to the time
@@ -58,7 +58,7 @@ in its bin's history ends after it.
 **Event history.** :func:`past_events_in_visit` gives, for each in-visit
 bin, the past events of the bin's visit: the analyzed events of either kind
 that start inside the same visit (the events the models analyze,
-``cohort_selection.select_visit_context``) and ended at or before the bin's
+``cohort_selection.select_visit_context_uncapped``) and ended at or before the bin's
 first at-risk instant (``risk_start_s``: the left edge, or the end of the
 dead time after the chain of events ongoing there), within a longest lag, with
 the lag from each event's end to that instant. A lag is therefore at least the
@@ -93,9 +93,10 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_visit_context_uncapped,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
+    check_visit_time_cap,
     well_visit_index,
 )
 from continuum_swr_replay.columns import require_columns
@@ -112,6 +113,7 @@ from .series_form import RATE_BIN_S
 
 __all__ = [
     "EVENT_KINDS",
+    "HISTORY_ONLY",
     "KIND_GIVEN_AN_EVENT",
     "TIME_TOLERANCE_S",
     "VISIT_BIN_COLUMNS",
@@ -195,6 +197,12 @@ _EVENT_COLUMNS = (
 )
 
 
+#: The optional column of the events that marks one that happened but is not
+#: analyzed: it takes its time and is a past event of the later bins, and is
+#: never counted (``visit_cohort._as_excluded_time`` sets it).
+HISTORY_ONLY = "history_only"
+
+
 def interval_coverage_by_bin(
     segment: np.ndarray,
     start: np.ndarray,
@@ -263,6 +271,7 @@ def visit_timebins(
     excluded_intervals: pd.DataFrame | None = None,
     dead_time_s: float = NON_LOCAL_DEAD_TIME_S,
     min_gap_s: float = NON_LOCAL_MIN_GAP_S,
+    visit_time_cap_s: float | None = None,
 ) -> pd.DataFrame:
     """The time bins of one session's stops, for the rate of one event kind.
 
@@ -282,7 +291,9 @@ def visit_timebins(
         other sessions are ignored; a non-empty frame must hold rows of this
         session (a session with no events passes an empty frame). Events of
         every kind reduce the at-risk time; only the kind's are counted; all of
-        them are checked against the visits.
+        them are checked against the visits. An event True in the optional
+        column :data:`HISTORY_ONLY` reduces the at-risk time and is never
+        counted (nor listed as a start not at risk); it may lie in excluded time.
     port_experiences : pd.DataFrame
         The session's port experiences (one per visit, ``experience_id`` 0, 1,
         ... in time order), as the table builders take them
@@ -308,6 +319,16 @@ def visit_timebins(
         The shortest gap from an event's end to the next start that the event
         rule can give (s, finite, >= 0): ``parameters.NON_LOCAL_MIN_GAP_S``
         for the non-local events (default). A closer start is refused.
+    visit_time_cap_s : float or None
+        The cap on the time since a visit's first poke-in (s;
+        ``analysis.constants.VISIT_TIME_CAP_S``): the analyzed time inside a
+        visit is cut at ``first poke-in + cap``, so that no bin lies across
+        it (the bin before the cut ends there, partial, as at a poke-out). The
+        bins after the cut are returned as every other in-visit bin; the
+        cohort step leaves them out (``visit_cohort.cohort_rows``). An event
+        that starts exactly at the cut is counted in the bin that ends there
+        (a time at the cap is analyzed, ``well_visits.within_visit_time_cap``).
+        None (default): no cut.
 
     Returns
     -------
@@ -420,10 +441,14 @@ def visit_timebins(
     visit_id = np.arange(arrival.size, dtype=np.int64)
     _check_visit_times(stops, events, arrival, departure)
 
-    # The analyzed time of the stops, cut at the visit boundaries.
+    # The analyzed time of the stops, cut at the visit boundaries (and at the
+    # cap on the time since each visit's first poke-in).
+    check_visit_time_cap(visit_time_cap_s)
     analyzed = subtract(np.column_stack([stop_start, stop_end]), excluded)
     visits = np.column_stack([arrival, departure])
-    pieces = np.vstack([intersect(analyzed, visits), subtract(analyzed, visits)])
+    cuts = _cap_cuts(arrival, departure, visit_time_cap_s)
+    inside_visits = _split_at(intersect(analyzed, visits), cuts)
+    pieces = np.vstack([inside_visits, subtract(analyzed, visits)])
     pieces = pieces[np.argsort(pieces[:, 0], kind="stable")]
     piece_start, piece_end = pieces[:, 0], pieces[:, 1]
     piece_stop = np.searchsorted(stop_start, piece_start, side="right") - 1
@@ -484,6 +509,8 @@ def visit_timebins(
     risk_start = risk_start + origin
 
     kind_events = every if kind is None else every[every["is_swr"] == EVENT_KINDS[kind]]
+    if HISTORY_ONLY in kind_events:
+        kind_events = kind_events[~kind_events[HISTORY_ONLY].to_numpy(dtype=bool)]
     ev_start = kind_events["event_start_s"].to_numpy(dtype=float)
 
     # Each start in the bin that holds the at-risk time just before it.
@@ -495,6 +522,16 @@ def visit_timebins(
             "stop's analyzed time (first at "
             f"{ev_start[~placed][0]:.6f} s); the event and stop tables disagree"
         )
+    # A start exactly at a cut of the cap (a time at the cap is analyzed) is
+    # counted in the bin that ends at the cut, the last of the piece before it.
+    before = np.clip(start_piece - 1, 0, None)
+    at_cut = (
+        (start_piece > 0)
+        & (ev_start == piece_start[start_piece])
+        & np.isin(ev_start, cuts)
+        & (piece_end[before] == ev_start)
+    )
+    start_piece = np.where(at_cut, start_piece - 1, start_piece)
     offset = ev_start - piece_start[start_piece]
     start_binj = np.clip(
         np.ceil((offset - TIME_TOLERANCE_S) / bin_s).astype(int) - 1,
@@ -623,7 +660,7 @@ def past_events_in_visit(
     at-risk instant every past event has ended, and its kind is known at its
     end. An event of the visit is one of
     the events the models analyze that starts inside the visit
-    (``cohort_selection.select_visit_context`` with its default,
+    (``cohort_selection.select_visit_context_uncapped`` with its default,
     ``analysis.constants.STARTS_IN_WELL_VISIT``) and carries the visit's
     ``well_visit_id``. So an event that starts before the visit's first
     poke-in (also in the same stop), or in another visit, is not a past event
@@ -707,7 +744,7 @@ def past_events_in_visit(
         raise ValueError(f"bins (past events) of one session; got {len(sessions)}")
     if len(sessions):
         events = _of_session(events, sessions, "events (past events)")
-    of_visits = select_visit_context(events)
+    of_visits = select_visit_context_uncapped(events)
     twice = of_visits.duplicated(["event_start_s", "event_end_s", "is_swr"])
     if twice.any():
         raise ValueError(
@@ -815,6 +852,29 @@ def _first_at_risk(
         )
         split = inside & (after < bin_end - tol)
     return risk, split
+
+
+def _cap_cuts(
+    arrival: np.ndarray, departure: np.ndarray, cap_s: float | None
+) -> np.ndarray:
+    """The cut of each visit that lasts longer than the cap: ``first poke-in
+    + cap`` (absolute s), in visit order; none with no cap."""
+    if cap_s is None:
+        return np.empty(0)
+    cut = arrival + cap_s
+    return cut[cut < departure]
+
+
+def _split_at(intervals: np.ndarray, cuts: np.ndarray) -> np.ndarray:
+    """Disjoint, sorted ``intervals`` (shape ``(n, 2)``) split at the
+    ``cuts`` that lie strictly inside one, shape ``(n + n_inside, 2)``."""
+    if not cuts.size or not len(intervals):
+        return intervals
+    k = np.clip(np.searchsorted(intervals[:, 0], cuts, side="right") - 1, 0, None)
+    cuts = cuts[(cuts > intervals[k, 0]) & (cuts < intervals[k, 1])]
+    starts = np.sort(np.concatenate([intervals[:, 0], cuts]))
+    ends = np.sort(np.concatenate([cuts, intervals[:, 1]]))
+    return np.column_stack([starts, ends])
 
 
 def _piece_start_reason(

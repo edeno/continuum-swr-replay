@@ -1583,6 +1583,28 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
 `EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
 only from the repository root; the tests and the script now import it from the package.
 
+## The content rows' event end is the last sample, 2026-12-06
+
+The lead, 2026-12-06: "Make event end last sample". `content_cohort.EVENT_END` (`event_end_s`) on the content
+rows was `event_start_s + event_duration_s`, one sample interval (2 ms) after the event's last sample; it is now
+the event table's `event_end_s`, the last sample, as everywhere else. The duration is carried on the rows as
+`content_cohort.EVENT_DURATION` (the table's `event_duration_s`, the number of samples times the sample
+interval).
+
+| Old place | New place |
+| --- | --- |
+| `content_cohort.content_rows`: `EVENT_END` = start + duration | the table's `event_end_s` (2 ms earlier) |
+| `plain_shares.event_class_shares`: the length `EVENT_END - EVENT_START` | the rows' `content_cohort.EVENT_DURATION` (unchanged in value) |
+| `content_series.previous_event_shares`: `prev_*_lag_s` from start + duration | from the last sample (2 ms longer, the rate series' `lag_from_end_s`) |
+| `content_series_checks.successive_overlap`: the gap from start + duration | from the last sample (2 ms longer) |
+| `plain_shares.observed_shares`, the length's cells: the length as it is | the length plus `visit_design.TIME_TOLERANCE_S`, so that a length on a cell's lower edge is in that cell |
+
+The mPFC series builds its non-local event sets from the content rows (`mpfc_rows.nonlocal_event_sets`), so
+their `event_end_s` moves too, and the mPFC test
+`test_the_nonlocal_sets_are_the_rate_series_events` fails on this branch by 0.002 s, expected until the mPFC
+series adapts (its builder passes the span as the duration). Runs made before this change (the pinned
+`paths.CONTENT_SERIES_RUN`) hold rows with the old end and no `event_duration_s` column.
+
 ## Private names other modules import became public, 2026-12-06
 
 - `reported/behavior/common.py` helpers `_rows_where`, `_one_row`, `_finite`, `_without_value_note`,
@@ -2575,3 +2597,73 @@ Branch `thin-s4`.
 | `generate_raster_figure`: a kind's session raster and title; the session's y label | `raster_panels.draw_session_cell(ax, one, one_events, kind, k)`; `raster_panels.label_session(ax, key)` |
 | `generate_page3_figure`: `draw_leaving` then `set_title(..., "Before leaving, model")` | `rate_series_panels.draw_leaving_before(ax, tables)` |
 
+
+## The noise rule N2, 2026-12-08
+
+The analysis-only noise rule moved beside the visit rules, so that the reader of the
+analysis-only intervals (`analysis/event_definition/analysis_exclusions.py`, which
+imports only the foundation and its own package) can compare a run's recorded rule
+constants with the code's (`analysis_exclusions.intervals_run_settings`, which
+`analysis_only_run.run_settings` was). Paths are under `src/continuum_swr_replay/`.
+Branch `rebuild-fix-a`.
+
+| Old | New |
+|---|---|
+| `analysis/detection/artifacts/noise_rules.py` (removed: moved) | `analysis/event_definition/noise_rules.py` |
+| `analysis/detection/artifacts/analysis_only_run.py`: `run_settings`, `TRACKING_MARGIN_S` | `analysis/event_definition/analysis_exclusions.py`: `intervals_run_settings`, `TRACKING_MARGIN_S` |
+
+
+## The simplify pass on the events side, 2026-12-08
+
+Code-quality moves with no change of output. Paths are under `src/continuum_swr_replay/`.
+Branch `rebuild-simplify-e`.
+
+| Old | New |
+|---|---|
+| `analysis/event_definition/noise_rules.py`: `window_blocks` (and the block finder written again in `analysis/detection/artifacts/detect.py:s_cores`) | `intervals.py`: `window_blocks` (`core_run` and `gap` now required), called by rule S and rule N2 |
+| `analysis/event_definition/cohort_selection.py`: `table_visit_end_staleness(path)`, `table_exclusions_run_staleness(path)`; `analysis/replay_models/series_runner.py`: `TABLE_STALENESS` | `cohort_selection.table_staleness(path)` (both notes, in that order); `cohort_selection.stamp_table_rules(frame, visit_end, exclusions_run)` stamps both |
+| `analysis/event_tables/table_runner.py`: `shards_visit_end`, `shards_exclusions_run` | `table_runner.shards_stamp(shards, read, what)`; `table_runner.shards_rules(shards)` gives both |
+| `analysis/detection/artifacts/analysis_only_run.py`: `present_visits`, `setting_visits`, `read_epoch_position`, `read_lost_stretches`, `tracking_frames`, `EpochPosition`, `DIO_MARGIN_S`, `POSITION_COLUMNS` | `analysis/event_definition/visit_rule_inputs.py` (the table builders no longer import the detection package); `setting_visits(port_experiences, poke_bouts, visit_end)` takes the entry's frames, and `read_epoch_position` requires `track_graph` |
+| `session_cache.py`: `cached_track_graph` (removed: no caller left); `_checked_cache_entry` | `session_cache.cached_entry` (the run of analysis-only intervals reads an epoch's entry once) |
+
+
+## The frame remake out of the decoding script, 2026-12-08
+
+The decode frame's shared names and the frame remake with its check moved, unchanged,
+from `scripts/decoding/run_decoding_bandit.py` into `analysis/detection/` (the highest
+package they need: they read `analysis/event_definition` and `nonlocal_events`). The
+script keeps the decode driver and the command line (`remake_main`, `main`); the
+commands, records, files and messages are the same. Paths are under
+`src/continuum_swr_replay/`. Branch `rebuild-frame-remake`.
+
+| Old | New |
+|---|---|
+| `scripts/decoding/run_decoding_bandit.py`: `organize_results`, `load_epoch_data`, `RUNNER` | `analysis/detection/decode_frame.py` |
+| `scripts/decoding/run_decoding_bandit.py`: `REMAKE_RECORD_DIR`, `REMAKE_RECORD_NAME`, `REMAKE_CHANGED_COLUMNS`, `REMAKE_DROPPED_COLUMNS`, `REMAKE_ADDED_COLUMNS`, `remake_epoch_frame`, `remake_frames`, `compare_frames`, `check_epoch_frame`, `read_raw_frame_for_check`, `check_frames`, `check_recorded_epoch` and their private helpers | `analysis/detection/frame_remake.py` (`check_recorded_epoch` is now part of `check_epoch_frame`) |
+| `tests/scripts/decoding/test_remake_frames.py` (all but the command line's tests, which stay) | `tests/analysis/detection/test_frame_remake.py` |
+
+
+## The generic helpers of a stored piece out of the series' store, 2026-12-08
+
+The helpers of any stored piece, which the mPFC series imports too, moved unchanged from
+`analysis/replay_models/series_io.py` into the foundation module `runs/stored_pieces.py`. What
+names a model, settings, a cohort, a fit or the visit rules stays in `series_io.py`. No re-export
+is left: every importer names the new module. Paths are under `src/continuum_swr_replay/`.
+Branch `rebuild-stored-pieces`.
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_io.py`: `NON_FINITE`, `dumps_standard_json`, `loads_standard_json`, `write_text_atomically`, `read_stored_header`, `check_part`, `part_entry`, `write_netcdf`, `read_netcdf` (and their private helpers `_encoded`, `_decoded`, `_refused`, `_COMPLEVEL`) | `runs/stored_pieces.py`, the same names |
+| `analysis/replay_models/series_io._ADVICE` | `runs/stored_pieces.ADVICE` (public: `series_io` reads it too) |
+| `tests/analysis/replay_models/test_series_store.py`: the tests of the standard JSON's keys and of `write_netcdf` | `tests/runs/test_stored_pieces.py` |
+
+## The record of the analysis rules, 2026-12-10
+
+The intervals run's settings and their check moved from `analysis_exclusions.py` into the new
+module of the one record of the analysis rules,
+`analysis/event_definition/analysis_rules.py` (`docs/design/2026-12-10-rules-record.md`). No
+re-export is left. Branch `rebuild-rules-record`.
+
+| Old | New |
+|---|---|
+| `analysis/event_definition/analysis_exclusions.py`: `intervals_run_settings`, `intervals_run_staleness`, `_leaves`, `_VISIT_RULE_CONSTANTS` | `analysis/event_definition/analysis_rules.py`, the same names |

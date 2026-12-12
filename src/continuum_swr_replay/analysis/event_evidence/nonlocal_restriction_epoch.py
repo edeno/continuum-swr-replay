@@ -175,14 +175,14 @@ def run_epoch(
     epoch_id: str,
     data_dir: Path,
     output: Path,
+    models: tuple[str, ...],
     stored_dir: Path | None = None,
-    models: tuple[str, ...] = rc.ALL_MODELS,
 ) -> dict:
-    """Score one epoch, write its two tables and return its record.
+    """Score one epoch under ``models``, write its two tables and return its
+    record.
 
     With ``stored_dir``, each fold's fit is rebuilt from that run's record of
-    the epoch (no EM) and ``models`` are scored; the record compares the
-    scores with the stored run's."""
+    the epoch (no EM); the record compares the scores with the stored run's."""
     started = clock.time()
     log = logging.getLogger(epoch_id).info
     epoch = epoch_inputs(epoch_id, data_dir, trials=True)
@@ -218,11 +218,7 @@ def run_epoch(
     time, loaded, detector = epoch.time, epoch.loaded, epoch.detector
     del epoch, frame
 
-    from_stored = (
-        {}
-        if stored is None
-        else {"fit": nr.stored_fold_fit(stored["folds"]), "models": models}
-    )
+    from_stored = {} if stored is None else {"fit": nr.stored_fold_fit(stored["folds"])}
     scores, record = nr.fold_fit_scores(
         detector,
         time,
@@ -235,6 +231,7 @@ def run_epoch(
         folds=folds,
         margin_bins=margin_bins,
         linear_position=linear_position,
+        models=models,
         log=log,
         **from_stored,
     )
@@ -283,11 +280,11 @@ def run_epoch(
             **record,
             **share,
             "fit": rc.FIT,
+            "models": list(models),
             **(
                 {}
                 if stored is None
                 else {
-                    "models": list(models),
                     "stored_folds_check": folds_check,
                     "copied_from_stored": copied,
                     "stored_score_difference_max": max(

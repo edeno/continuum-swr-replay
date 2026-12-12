@@ -11,16 +11,21 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
-import pandas as pd
 import pytest
 
 from continuum_swr_replay import paths, pinned_runs
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import (
     models as rate_models,
 )
 from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     heldout_tables,
 )
+from continuum_swr_replay.runs import series_pieces as sp
+from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -234,7 +239,8 @@ def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
     the mean over the animals from ``low`` to ``high``, on Figure 4j's axis."""
     ax = figure.panel_axes(drawn, "heldout")
     assert [c for _, c in VARIANTS] == [
-        f"{name} against joint" for name in rate_models.VARIANTS
+        f"{name} against joint"
+        for name in ("joint:unc", "joint:value-smooth", "joint:evidence")
     ]
     assert _held_out_labels(ax) == [label for label, _ in VARIANTS]
     gains = tables["heldout_gains"]
@@ -329,11 +335,9 @@ def write_cohorts(run, animals=("aa",)) -> None:
             cohort = rate_models.CohortRows(
                 kind={"swr": "SWR", "no_swr": "No SWR"}[kind], rows=rows, counts={}
             )
-            path = run / "cohorts" / f"{animal}__{kind}.pkl"
-            pd.to_pickle({"cohort": {key: cohort}}, path)
-            path.with_suffix(".provenance.json").write_text(
-                json.dumps({"git_hash": "x"})
-            )
+            path = sp.cohort_path(run, animal, kind)
+            rate_io.save_cohort(path, {key: cohort}, rules=analysis_rules())
+            fit_provenance_path(path).write_text(json.dumps({"git_hash": "x"}))
 
 
 def test_the_diagram_draws_the_stretch_above_the_summaries(drawn, stretch):
@@ -356,7 +360,7 @@ def test_the_stretch_is_read_from_the_runs_cohorts_in_animal_order(tmp_path):
     write_cohorts(run, animals=("bb", "aa"))
     stretch, read = figure.read_stretch(run)
     assert stretch.visits["animal"].iloc[0] == "aa"
-    assert [p.name for p in read] == ["aa__swr.pkl", "aa__no_swr.pkl"]
+    assert [p.name for p in read] == ["aa__swr.cohort.json", "aa__no_swr.cohort.json"]
 
 
 def test_a_run_without_cohorts_is_refused(tmp_path):
@@ -402,7 +406,7 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     assert by_name["scores.parquet"]["git_hash"] == "commit-of-scores"
     assert details["heldout"]["comparisons"] == sorted(c for _, c in VARIANTS)
     assert details["stretch"]["visit_indices"] == list(range(30, 42))
-    assert {"aa__swr.pkl", "aa__no_swr.pkl"} <= set(by_name)
+    assert {"aa__swr.cohort.json", "aa__no_swr.cohort.json"} <= set(by_name)
     assert details["behavior"] == {"made": "up"}
     # the second page, from the run's own rates stage by default
     assert (tmp_path / "out" / "supp_figure04_page2.pdf").is_file()

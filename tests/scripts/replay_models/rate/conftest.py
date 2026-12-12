@@ -16,7 +16,6 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     family as rate_family,
 )
 from continuum_swr_replay.data_loaders import epoch_register
-from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from tests.support._event_history_simulation import simulate_session
 
@@ -69,7 +68,7 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
     monkeypatch.setattr(vt, "load_tables", lambda: tables)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    sp._COHORT.clear()
+    rs._COHORT.clear()
     rate_family._DESIGNS.clear()
     return tables
 

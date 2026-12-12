@@ -43,7 +43,8 @@ from tests.support._visit_rate_cohorts import KEYS
 PINNED = Path(__file__).parent / "data" / "old_joint_pinned.json"
 #: The tolerance of the comparison with the pinned coefficients.
 ATOL = 1e-8
-ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
+#: pinned on the arrival basis before the cap (0 to 20 s, 43 functions)
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal", arrival_range_s=20.0)
 
 
 def _rate_cohort() -> dict:
@@ -58,7 +59,16 @@ def _content_sessions() -> dict:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200101", "04_r2"))
     table, pe, visits = synthetic_sessions(keys, n_visits=80, swr_share=0.0, seed=11)
     rows = pd.concat(
-        list(cc.content_rows(table, pe, visits).kind_rows("No SWR").values()),
+        list(
+            cc.content_rows(
+                table,
+                pe,
+                visits,
+                reference_log_duration=cc.reference_log_duration(table),
+            )
+            .kind_rows("No SWR")
+            .values()
+        ),
         ignore_index=True,
     )
     effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
@@ -66,17 +76,20 @@ def _content_sessions() -> dict:
     return cc.session_rows(drawn)
 
 
-def fitted(model: str) -> dict[str, dict]:
-    """The coefficients of ``model``'s fit at the animal in each family, by
-    family."""
-    rate = rate_fit.fit_visit_rate(
-        _rate_cohort(), model=model, kind="SWR", settings=ANIMAL
-    )
-    content = content_fit.fit_content_series(
-        _content_sessions(), model=model, kind="No SWR", settings=ANIMAL
-    )
+def fitted(model: str, families=("rate", "content")) -> dict[str, dict]:
+    """The coefficients of ``model``'s fit at the animal in each of
+    ``families``, by family."""
+    fits = {}
+    if "rate" in families:
+        fits["rate"] = rate_fit.fit_visit_rate(
+            _rate_cohort(), model=model, kind="SWR", settings=ANIMAL
+        )
+    if "content" in families:
+        fits["content"] = content_fit.fit_content_series(
+            _content_sessions(), model=model, kind="No SWR", settings=ANIMAL
+        )
     out = {}
-    for family, fit in (("rate", rate), ("content", content)):
+    for family, fit in fits.items():
         (record,) = fit.records
         out[family] = {
             "status": record.status,
@@ -133,7 +146,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
             for spec in models.values()
             if spec.layer == "question"
             and spec.name not in ("Q-uncertainty",)
-            and spec.name != "Q-uncertainty-drift"
+            and spec.name not in ("Q-uncertainty-drift", "Q-first-visit")
             for t in spec.terms
         }
         assert others == set(models["joint"].terms), family
@@ -145,8 +158,14 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
     assert content_models.MODELS["Q-uncertainty"].added(content_models.MODELS) == (
         content_models.UNCERTAINTY_KEY,
     )
-    assert set(rate_models.SUPPLEMENTAL) == {"Q-uncertainty", "Q-uncertainty-drift"}
-    assert content_models.SUPPLEMENTAL == ("Q-uncertainty",)
+    assert set(rate_models.SUPPLEMENTAL) == {
+        "Q-uncertainty",
+        "Q-uncertainty-drift",
+        "Q-first-visit",
+    }
+    # the content series by place: the first visit after a switch is
+    # supplemental there too (decisions of 2026-12-11)
+    assert content_models.SUPPLEMENTAL == ("Q-first-visit", "Q-uncertainty")
 
 
 def test_the_variants_of_each_family():
@@ -158,6 +177,8 @@ def test_the_variants_of_each_family():
         "joint:unc": (rate_models.UNCERTAINTY_KEY,),
         "joint:value-smooth": (rate_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (rate_models.EVIDENCE_KEY,),
+        "joint:before-switch": (rate_models.BEFORE_SWITCH_KEY,),
+        "joint:first-visit": (rate_models.FIRST_VISIT_KEY,),
     }
     content = {
         name: spec.added(content_models.MODELS)
@@ -168,6 +189,8 @@ def test_the_variants_of_each_family():
         "joint:unc-visited": (content_models.UNCERTAINTY_VISITED_KEY,),
         "joint:value-smooth": (content_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (content_models.EVIDENCE_VISITED_KEY,),
+        "joint:first-visit": tuple(content_models.FIRST_VISIT_KEYS.values()),
+        "joint:before-switch": (content_models.BEFORE_SWITCH_KEY,),
     }
     for variants, models, every, value in (
         (
@@ -217,18 +240,18 @@ def test_the_value_smooth_is_a_curve_reml_chooses_in_both_families():
 
 
 def test_joint_unc_has_the_old_joint_models_terms_in_their_order():
+    """The rate series' (the content series by place, of 2026-12-11, has new
+    models: its old joint model is not one of them)."""
     stored = json.loads(PINNED.read_text())
     assert list(rate_models.VARIANTS["joint:unc"].terms) == stored["rate"]["terms"]
-    assert (
-        list(content_models.VARIANTS["joint:unc"].terms) == stored["content"]["terms"]
-    )
 
 
 @pytest.mark.slow
 def test_joint_unc_gives_the_old_joint_models_coefficients():
+    """The rate series' (the content series by place has new models)."""
     stored = json.loads(PINNED.read_text())
-    now = fitted("joint:unc")
-    for family in ("rate", "content"):
+    now = fitted("joint:unc", families=("rate",))
+    for family in ("rate",):
         assert now[family]["status"] == stored[family]["status"] == "converged"
         assert now[family]["coef_names"] == stored[family]["coef_names"]
         np.testing.assert_allclose(

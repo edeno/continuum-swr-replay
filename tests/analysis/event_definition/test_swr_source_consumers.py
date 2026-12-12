@@ -37,6 +37,9 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
+from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+    analysis_rules,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     swr_event_labels,
 )
@@ -47,7 +50,9 @@ from continuum_swr_replay.analysis.event_definition.swr_source import SwrSourceE
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.tables.io import read_table, write_table
+from tests.support._rules import with_current_rules
 from tests.support._swr_inventory_fixtures import (
+    stamp_event_rules,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -107,7 +112,7 @@ def stored_labels() -> np.ndarray:
 
 def decode_frame(**columns) -> pd.DataFrame:
     """A decode's ``data_over_time``, as ``get_data_over_time`` saves it."""
-    return pd.DataFrame(
+    frame = pd.DataFrame(
         {
             "non_local_event": 0,
             "SWR_event": stored_labels(),
@@ -125,6 +130,7 @@ def decode_frame(**columns) -> pd.DataFrame:
         },
         index=pd.Index(TIME, name="time"),
     )
+    return stamp_event_rules(frame)
 
 
 def assert_source_labels(frame: pd.DataFrame) -> None:
@@ -231,7 +237,7 @@ def test_the_replay_tables_build_on_the_sources_labels(
     monkeypatch.setattr(prepare_data, "validate_dot_event_contract", recorder(seen))
 
     with pytest.raises(_Stop):
-        prepare_data.build_session_tables(saved_decode)
+        prepare_data.build_session_tables(saved_decode, visit_end="last_nose_poke")
 
     assert_source_labels(seen[0])
 
@@ -245,7 +251,10 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
 
     with pytest.raises(_Stop):
         script.build_stop_table_scope(
-            [saved_decode], from_cache=True, output_dir=tmp_path / "out"
+            [saved_decode],
+            from_cache=True,
+            output_dir=tmp_path / "out",
+            visit_end="last_nose_poke",
         )
 
     assert_source_labels(seen[0])
@@ -314,12 +323,16 @@ def test_the_replay_tables_are_published_with_the_sources_stamp(
             ("event_table", "event", _stop_frame()),
         ),
         tmp_path,
+        rules=analysis_rules(selects=False, intervals_run="run_X"),
     )
 
     assert {name: attrs["swr_source"] for name, attrs in published.items()} == {
         "stop_table": swr_source.swr_source_name(),
         "event_table": swr_source.swr_source_name(),
     }
+    assert [attrs["rules"] for attrs in published.values()] == [
+        analysis_rules(selects=False, intervals_run="run_X")
+    ] * 2
 
 
 def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
@@ -329,7 +342,7 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
     monkeypatch.setattr(
         script,
         "load_behavioral_context",
-        lambda session, from_cache, cache_dir: (
+        lambda session, from_cache, cache_dir, classify_bouts: (
             pd.DataFrame(),
             pd.DataFrame(),
             object(),
@@ -337,11 +350,25 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
         ),
     )
     monkeypatch.setattr(
+        script, "prepare_port_experiences", lambda frame, *, visit_end: frame
+    )
+    monkeypatch.setattr(
         script, "build_stop_table", lambda *args, **kwargs: _stop_frame()
+    )
+    # the record of the rules reads no session cache entry here
+    monkeypatch.setattr(
+        script,
+        "table_rules",
+        lambda sessions, visit_end, cache_dir: analysis_rules(
+            selects=False, visit_end=visit_end
+        ),
     )
 
     script.build_stop_table_scope(
-        [saved_decode], from_cache=True, output_dir=tmp_path / "out"
+        [saved_decode],
+        from_cache=True,
+        output_dir=tmp_path / "out",
+        visit_end="last_nose_poke",
     )
 
     stop = read_table(tmp_path / "out" / "stop_table")
@@ -365,7 +392,7 @@ def test_the_stop_shard_assembly_needs_every_shard_from_the_source(
         frame = _stop_frame(stamp or swr_source.swr_source_name())
         frame["epoch"] = f"0{2 * index + 2}_r{index + 1}"
         frame["stop_id"] = index + 1
-        write_table(frame, shard / "stop_table.parquet")
+        write_table(with_current_rules(frame), shard / "stop_table.parquet")
         shards.append(shard)
 
     if stale_shard:
@@ -508,6 +535,11 @@ DECODE_FRAME_READERS = {
         "reads it through with_swr_source; artifact_event_drops of the frame as "
         "saved, from the one read its sha256 names"
     ),
+    "src/continuum_swr_replay/analysis/event_definition/visit_rule_inputs.py": (
+        "read_epoch_position: the head position, projected position and track "
+        "segment the visit rules read, and the grid's first and last time; no "
+        "event label"
+    ),
     "src/continuum_swr_replay/analysis/detection/detection_inputs.py": (
         "decode_marks: the grid's first and last time, the span the marks are "
         "loaded over"
@@ -532,6 +564,15 @@ DECODE_FRAME_READERS = {
         "read_dot_with_swr_source (position, speed, non-local probability, ripple "
         "power and the source's SWRs); read_pickle reads the environment and the "
         "cohort files"
+    ),
+    # the frame-remake check compares the stored labels of the old and the
+    # remade frame, which the SWR source would replace: it reads both raw, in
+    # one function (read_raw_frame_for_check) that only the --check path calls
+    # (test_the_remake_check_alone_reads_a_raw_frame)
+    "src/continuum_swr_replay/analysis/detection/frame_remake.py": (
+        "read_raw_frame_for_check, for --check of --remake-frames only: the "
+        "stored and the remade frame as saved, compared label by label; no "
+        "analysis"
     ),
     "src/continuum_swr_replay/analysis/replay_models/mpfc/family.py": (
         "reads it through with_swr_source (the time grid, head speed and the "
@@ -568,6 +609,37 @@ def test_only_the_listed_modules_unpickle_a_decode_frame():
     }
 
     assert found - set(DECODE_FRAME_READERS) == set()
+
+
+def test_the_remake_check_alone_reads_a_raw_frame():
+    """In the frame remake's module, ``read_pickle`` is called only inside
+    ``read_raw_frame_for_check``, and that function is called only by
+    ``check_epoch_frame`` (the ``--check`` path), so the allowance above
+    cannot serve an analysis."""
+    tree = ast.parse(
+        (
+            REPO / "src/continuum_swr_replay/analysis/detection/frame_remake.py"
+        ).read_text()
+    )
+    pickle_in, callers = set(), set()
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef):
+            continue
+        for node in ast.walk(function):
+            if isinstance(node, ast.Call):
+                name = getattr(node.func, "attr", getattr(node.func, "id", ""))
+                if name == "read_pickle":
+                    pickle_in.add(function.name)
+                elif name == "read_raw_frame_for_check":
+                    callers.add(function.name)
+    assert pickle_in == {"read_raw_frame_for_check"}
+    assert callers == {"check_epoch_frame"}
+    # and none outside a top-level function (a method or the module's body)
+    everywhere = sum(
+        isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "read_pickle"
+        for n in ast.walk(tree)
+    )
+    assert everywhere == 1
 
 
 def test_the_spike_evidence_baseline_lies_outside_excluded_time(source):

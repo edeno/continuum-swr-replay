@@ -17,6 +17,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+
 ANIMALS = ("a1", "a2", "a3")
 SETTINGS = "s0"
 DAY_SETTINGS = "s1"
@@ -166,9 +168,10 @@ def _drops(points: np.ndarray) -> pd.DataFrame:
     return pd.concat(rows, ignore_index=True)
 
 
-#: The reward effect's grid: the arrival clock's 40 points (the model's,
-#: ``series_form.clock_cells``), with the counts ``mark_support`` reads.
-N_ARRIVAL_POINTS = 40
+#: The reward effect's grid: the arrival clock's points (the model's,
+#: ``series_form.clock_cells``: 48 since the basis runs to 60 s, 40 before),
+#: with the counts ``mark_support`` reads.
+N_ARRIVAL_POINTS = sf.CLOCK_GRID_POINTS[sf.ARRIVAL]
 
 #: The arrival grid's points (by index) where each kind's reward effect has
 #: events of that kind in both reward states in every animal, by the event

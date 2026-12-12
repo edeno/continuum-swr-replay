@@ -10,14 +10,14 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties import content_runs
 from tests.reported.events.test_events_summary_subset import _labeled
 
 
 def test_content_bins_are_read_for_the_selected_events_only(tmp_path: Path):
-    events = select_visit_context(_labeled())
+    events = select_analyzed_events(_labeled())
     rows = []
     for event_id in [*events["event_id"], 100 + 5]:  # 105 is not selected
         rows += [{"event_id": event_id, "epoch_id": "e", "arm": 1}] * 2
@@ -43,7 +43,7 @@ def test_the_content_mass_is_summed_over_the_selected_events(tmp_path):
     """Each event of the run has two rows on one place (weights 1 and 3, the
     animal 10 and 30 cm away); the unselected event's rows are not read, and
     the rows of an epoch, animal and kind are one row per place and side."""
-    events = select_visit_context(_labeled())
+    events = select_analyzed_events(_labeled())
     rows = [
         {
             "event_id": event_id,
@@ -86,7 +86,7 @@ def test_the_content_mass_run_is_read_once_for_the_selected_events(tmp_path):
     shares 0.5, 0.25 and 0.25 (named apart from the table's own at_well), one
     well and one patch; the content by patch is one row per kind, animal and
     distance to the well; the unselected event is not read."""
-    events = select_visit_context(_labeled()).assign(current_patch=1)
+    events = select_analyzed_events(_labeled()).assign(current_patch=1)
     rows = [
         {
             "event_id": event_id,
@@ -144,7 +144,7 @@ def test_the_content_mass_run_is_read_once_for_the_selected_events(tmp_path):
 def test_each_selected_event_gets_where_its_content_starts_and_ends(tmp_path):
     """Every event's content is 5 cm from the animal at its first time bin and
     at a well 150 cm away at its last."""
-    events = select_visit_context(_labeled())
+    events = select_analyzed_events(_labeled())
     rows = [
         {
             "event_id": event_id,

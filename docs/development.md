@@ -67,19 +67,19 @@ builders called from a wheel still compute every value.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
-  suite is long: on the lab's Linux host, in 20 parallel processes on about 50 cores, it
-  took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
+  suite is long: on the lab's Linux host, in 20 parallel processes on 76 cores, it
+  took 18 minutes on 2026-12-11, and as one process it takes hours; run a single file
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
 - **Run more than a file or two in parallel** with `pytest-xdist`:
   `uv run --frozen pytest -n N --dist loadfile <paths>` runs the test files in N
   pytest processes, a file in one process ([tests/README.md](../tests/README.md),
-  "Running in parallel"). Give the run more cores than processes: the model tests'
-  time is the fitter's REML search, which JAX runs on every core the process may
-  use (`OMP_NUM_THREADS` does not limit it), so a run pinned to one core takes
-  several times longer. On a shared host, pin the whole run to a set of idle
-  cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
+  "Running in parallel"). Each process takes its own share of the run's cores
+  (`tests/conftest.py`), because JAX's threads wait by spinning and processes that
+  share cores stop each other; give the run three to four cores for each process.
+  On a shared host, pin the whole run to a set of idle
+  cores with `taskset`, a different set for each run, and set `JAX_PLATFORMS=cpu` where the GPU build is
   installed.
 - **mypy** runs in CI and in `make check` (not in pre-commit) as `mypy src/`. It
   checks the packages that pass today: the package root, `columns`, `data_types`,
@@ -176,7 +176,7 @@ load_data(nwb_file_name: str, epoch_name: str, ripple_detector_name: str = "Kay"
 1. **Position data** - Loads DLC-tracked position, linearizes to track graph, adds task-relevant spatial variables
 2. **Spike data** - Loads clusterless marks for HPC and sorted units for mPFC/OFC, filters coincident spikes
 3. **LFP data** - Loads ripple-band filtered LFP, theta phase/power, computes ripple consensus trace
-4. **Task events** - Loads DIO events (beam breaks, pump/reward, lights), constructs trials and well visits
+4. **Task events** - Loads DIO events (beam breaks, pump/reward, lights), constructs trials and well visits. The DIO events are read over the lab's interval `"<epoch> noPrePostTrialTimes"`, not over the span of the position samples. In some epochs (most of chimi's) the head position is missing for the first seconds of that interval, so a well visit can start, or lie wholly, before the first position sample. That visit keeps its first poke-in, its reward and its place in the visit order and in the reward history. Where the database has no such interval, the DIO events are read over the span of the position samples (`data_loaders/bandit_task.py`)
 5. **Task variables** - Computes derived variables (time/distance to goal, path progress, reward omissions, patch changes)
 
 Returns a dictionary containing all data types as pandas DataFrames or lists, indexed by time.
@@ -263,6 +263,39 @@ Spike times are organized as lists of arrays: `spike_times[brain_area][sort_grou
 
 ### Canonical per-event classification table
 
+**The non-local event rule.** A non-local event is a run of decode samples whose
+summed non-local probability (Continuous plus Fragmented) is strictly above 0.8
+for at least 15 ms, during which the animal is immobile throughout
+(`analysis/event_definition/nonlocal_event_rule.py:detect_nonlocal_events`). The
+15 ms is a count of samples (`minimum_run_samples`): the nearest whole number of
+samples of the grid's median step, halves up, so 8 samples on the 2 ms decode grid.
+Until 2026-11-30 it was 7 samples (see
+[docs/known_issues/nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md)).
+The read of a decode frame refuses a frame with a shorter label
+(`validate_nonlocal_event_minimum_contract`): make it again from its decode.
+
+**One minimum on the 2 ms grid.** A 15 ms minimum on the 2 ms decode grid is 8 samples
+for every detector on that grid: the non-local events and the MUA events
+(`data_loaders/lfp.get_multiunit_hse`, through `intervals.minimum_duration_on_grid`)
+count with `intervals.minimum_run_samples`. For the MUA events the minimum applies to
+the run of the z-scored population rate at or above its threshold; the labeled event
+is then extended to where the rate returns to its mean. The SWR detectors run on the
+1 kHz LFP, where their 15 and 20 ms are whole numbers of samples, and keep the
+package's count. Each decode frame carries the event rules its labels were made by
+(`attrs["event_rules"]`, `tables/versions.py:EVENT_RULES_VERSION`, stamped by the
+decode runner), and the read of a frame (`analyzed_time._frame_epoch`) refuses another
+stamp or none: an MUA label's length cannot show which rule made it.
+
+Three durations of one event are in use, and each names its convention. For the
+shortest event (8 samples of 2 ms):
+
+- the rule's count: 8 samples (15 ms, the nearest whole number of samples, halves up);
+- `get_confident_times`' `duration`: the span from the first to the last sample,
+  14 ms;
+- the event table's `event_duration_s` (`classified_table.py`, `event_duration`):
+  the span plus one step, 16 ms. The rule sweep and its reported values name a
+  minimum by this one ("a shortest event of 16 ms").
+
 The single source of truth for a non-local event's timing and its
 SWR-overlap classification is
 `analysis/event_definition/classified_table.py:build_classified_nonlocal_event_table`.
@@ -280,9 +313,41 @@ timing, per-event speed summaries, peak non-local probability, the 3-way
 An event of any kind (non-local, SWR, MUA, Widloski), an
 exposure second, a time bin with its history window, and a peri-event window
 are used only when they lie wholly outside excluded time. An event must also
-be immobile as a whole: every sampled speed finite and below 4 cm/s
-(`analysis/event_definition/immobility.py`). A kept event that overlaps a dropped SWR or MUA
+be immobile as a whole: every sampled speed finite and at or below 4 cm/s
+(`analysis/event_definition/immobility.py`). **One speed rule** (the lead's rule
+"A", 2026-12-06): the animal is still when its speed is at or below 4 cm/s and
+running when it is strictly above 4 cm/s; a sample without a finite speed is
+neither (`immobility.is_still`, `immobility.is_running`). Every analysis of ours
+reads it: an event's immobility, the stops, the speed regimes of the state
+evidence and the brain-state reference, the moving and immobile state fractions,
+the running-only encodings and the detector comparison's still time. The SWR and
+Carey detectors keep the speed rule of the papers they come from (speed at most
+4 cm/s at an event's first and last sample, `analysis/detection/swr_detectors.py`). A kept event that overlaps a dropped SWR or MUA
 event is dropped too, because its overlap class is unknown.
+
+Analyzed time is also only where there is position: a time bin, an exposure second, a stop and an event
+exist only from the first to the last position sample. The well visits are not cut there (see the data
+flow above): a visit that started before the first position sample labels the analyzed seconds inside it
+(`visit_context`, its clocks from the true first poke-in), and the visits before it count in the visit
+numbering and the reward history.
+
+The initial experience is the same for every animal: the first visit (first poke-in) inside the lab's
+interval. It is the origin of the first movement trial, so no trial arrives at it: its stops and events have
+no outcome (`is_rewarded_outcome` missing) and no arrival clock, but its reward, when it has one, enters the
+reward history of the later visits. The other animals' first poke is 5 s after the start of the interval and
+inside the position samples; in most of chimi's epochs the first visits lie before the first position sample.
+
+A stop or an event can begin at the first sample of the decode frame (the first position sample), where
+analyzed time begins. Its start is then the start of the samples, not a real onset: the animal may have
+stopped, or the event begun, earlier. Such a row is kept and is marked `starts_at_first_sample` (stop and
+event tables; [covariate_dictionary.md](covariate_dictionary.md)), so a statistic of a stop's start or
+duration can leave it out at the final summary.
+
+The trial folds of the held-out scores (`analysis/regression/folds.py:task_segment_starts`) leave out the
+trial departures before the decode's first sample; the stretch before the first departure inside the axis
+keeps the class `BEFORE_FIRST_TRIAL`, so the segments of the axis are those of the trials inside it. A
+departure more than `MAX_DEPARTURE_LEAD_S` (120 s) before the axis raises: the lab's interval starts at most
+72.85 s before the first sample (all 242 epochs, 2026-11-30). Decided by the lead on 2026-11-30.
 
 The rule is applied once, where a decode frame is read
 (`analysis/event_definition/analyzed_time.py:with_swr_source`), so every table
@@ -296,6 +361,24 @@ Inputs use the mask itself, not excluded time: the decoders' missing bins,
 the SWR detectors' normalization, and the ripple-power covariate
 (`SWR_zscore`, the Kay consensus over the tetrodes rule R-T keeps). With no
 artifact run configured, the rule changes nothing.
+
+**Analysis exclusions** are labels, not drops (the lead, 2026-12-07). A run of
+analysis-only intervals (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`; None until one
+is pinned, and then nothing changes) holds per analyzed epoch lost tracking, camera
+gaps, time away from the well (`analysis/event_definition/visit_rules.py`), the
+noise rule N2 (`analysis/event_definition/noise_rules.py`) and the epoch's tails,
+each interval with its reason and the statistic values that made it fire (made by
+`scripts/detection/run_analysis_only_intervals.py`). Every event, event x arm,
+event x patch and stop row keeps its place and carries the reasons its window
+touches (`analysis_exclusions`, one rule, N2 widened by the same 0.3 s as the
+mask, the others not); the selection of analyzed events
+(`cohort_selection.select_analyzed_events`) and of analyzed visit time
+(`well_visits.in_analyzed_visit_time`, whose `exclusions` keyword every caller
+passes) leaves out the active reasons (`analysis_exclusions.DEFAULT_ACTIVE_REASONS`:
+every approved one; the tails are labeled but not active). The decodes, the decode
+masks, the SWR inventory and the other inputs never read them
+(`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`). With a run
+pinned, a table without the labels is refused until the tables are rebuilt.
 
 Event-level `is_swr` means strict positive-duration overlap, not the old
 inclusive `any SWR_event > 0`. (The stop-level `is_swr_stop` flag in
@@ -318,16 +401,32 @@ builder pass does not recompute them. The shipped table carries only the
 `tables/covariate_registry.py:LEGACY_COLUMN_NAMES`, the deny-list that
 `assert_canonical_vocabulary` uses to reject them.
 
-Changing the eligible cohort renumbers non-local labels, so `event_id`
-hashes shift. `event_table`, `event_arm_table`, `event_sequence_table`,
-`stop_table`, and the qvals/stop joins must therefore be regenerated as
-one atomic set — a partial regeneration mis-joins silently on `event_id`.
-The artifact rule drops events without renumbering the rest, so kept
-`event_id`s do not shift; the atomic set is still regenerated together,
-because dropped events leave every table.
+An event's `event_id` is a hash of its session (animal, date, epoch) and the
+time of its first sample on the decode grid, read by its exact bits
+(`tables/event_ids.py:hash_event_id`); it is not a hash of its label. A label is
+the event's place in its epoch's numbering, so changing the event rule or the
+eligible cohort renumbers labels, but an event keeps its `event_id`, and an id
+made under one rule is never the id of another event under another. Until
+2026-11-30 the id was a hash of the label, so a renumbering gave a kept event the
+old id of another one. `event_table`, `event_arm_table`, `event_sequence_table`,
+`stop_table`, and the qvals/stop joins are still regenerated as one atomic set,
+because dropped and added events change every table; a stored per-event output
+made with the label hash matches no current `event_id`.
 
 **One well-visit label, one selection.** A well visit runs from the animal's first
-nose-poke in at a reward well to its final poke-out there. Every event and every
+nose-poke in at a reward well to its last nose poke-out there, the end of the last
+bout that the turned-around rule keeps: a beam break by a turned-around animal is
+not a poke (rule 1 of
+`analysis/event_definition/visit_rules.py`, the lead's decision of 2026-12-07). The
+session cache keeps both ends of every visit (`final_poke_out_time`, the final beam
+break; `last_nose_poke_out_time`) and the epoch's poke bouts with the rule's evidence;
+one setting, `session_cache.VISIT_END` (`"last_nose_poke"` or `"final_beam_break"`),
+picks the end, applied only by `prepare_port_experiences` and passed explicitly
+(`visit_end=`) by the table build (`--visit-end`), the time bins and the readers of
+visits (`well_visit_times`, `prepared_port_experiences`); outputs record it (their
+record of the rules, below), so one made with the other end reads as stale. Changing it is a rebuild of the tables. The trials stay on the final beam
+break. `tests/repository/test_visit_end_guard.py` fails when a module reads a visit's
+end around the preparing function. Every event and every
 stop carries `visit_context` (`analysis/event_tables/visit_context.py`; the values
 and the two 10 cm radii are in `analysis/constants.py`): `in_visit` exactly when
 `occupancy_state == "at_well"`, and otherwise where the window lies (across a visit
@@ -335,42 +434,85 @@ boundary, still next to the well just left, on the track, before the first visit
 The event, event × arm, event × patch and stop tables carry it, with the visit's id and the times
 since the last poke-out and until the next poke-in; the table contract
 (`table_contracts.require_visit_context_labels`) refuses a table without it. No row
-is dropped for its label: the analyses read the events and stops that start inside a well
+is dropped for its label: the analyses read the events that start inside a well
 visit (`in_visit` and `spans_visit_end`, `analysis/constants.py:STARTS_IN_WELL_VISIT`;
-an event belongs to the time when it starts, and the rate and the content models
-analyze the same events), selected by
-`analysis/event_definition/cohort_selection.py:select_visit_context`, whose default
-is that subset, and `count_visit_context` gives the rows kept and dropped per label.
-Do not re-implement the filter. At the stop grain the label is about the whole stop:
+an event belongs to the time when it starts), no later than the cap after its
+first poke-in (below) and without an active analysis exclusion (above), selected by
+`analysis/event_definition/cohort_selection.py:select_analyzed_events`, the one
+selection of the analyzed events (and of the event-arm rows and the rate bins) that
+every analysis reads: the events summary, the event figures, the measure scripts and
+the models. `count_visit_context` gives the rows per label. Do not re-implement the
+filter. The label alone, with no cap (`select_visit_context_uncapped`), is for the code
+that needs every event that happened (the rate bins' event history, the cohort step
+before its cap, the content rows before the previous event's columns);
+`tests/repository/test_visit_time_cap_guard.py` fails when any other module names it,
+or the uncapped masks below. At the stop grain the label is about the whole stop:
 most `mixed` stops start inside a visit and run past its final poke-out
 (`spans_visit_end`): the default selection keeps them, and selecting stops by
 `in_visit` alone would drop their in-visit seconds. An event or a stop that starts
 inside a visit and crosses its final poke-out takes the visit's well as its current
 arm, patch and `is_stay` (`visit_context.assign_visit_current_arm`), in every table.
 
+**The cap on the time since arrival.** The model series analyze a visit only up to
+60 s after its first poke-in (`analysis/constants.py:VISIT_TIME_CAP_S`, the lead's
+decision of 2026-12-06, "Lets try 60 to start"). A time since arrival `t` is analyzed
+when `t <= 60 s`; strictly later is out. One function states the rule:
+`analysis/event_definition/well_visits.py:within_visit_time_cap`. The cap is on the time
+since arrival, not on the visit's length: it uses only the past of each row, and dropping
+long visits would select on an outcome. The rate rows take it in the cohort step
+(`visit_cohort.cohort_rows`, last, after the history and the visit covariates are made),
+and the content rows through the rate design's list of the starts it does not count
+(`visit_cohort.not_at_risk_starts`, reason `after_visit_time_cap`). The time until
+leaving is still read from the true final poke-out, and an event after the cap still
+happened. A run's settings carry the cap and the arrival basis's range together
+(`VisitRateSettings.visit_time_cap_s`, `arrival_range_s`): 20 s and no cap are the
+sensitivity checks. The cap holds in every analysis (the lead's rule: every analysis
+uses the same events): the events summary, the event figures and the event-property and
+event-evidence measures read `select_analyzed_events` and `in_analyzed_visit_time`. A
+stop that crosses the cap is not selected as a stop by any analysis today; its time
+after the cap is not in the rate bins (the design cuts it).
+
 A quantity summed over time (seconds, SWRs, per-bin scores) is restricted to the
-visits with `analysis/event_definition/well_visits.py:in_well_visit` on its own time
-grid: a time is inside a visit from the first poke-in (included) to the final poke-out
-(not included), the per-sample rule the labels summarize. The decoder-validation values
+analyzed visit time with `analysis/event_definition/well_visits.py:in_analyzed_visit_time`
+(or `analyzed_visit_index`) on its own time grid: a time is inside a visit from the first
+poke-in (included) to the final poke-out (not included), the per-sample rule the labels
+summarize, and no later than the cap after the first poke-in. `in_well_visit` and
+`well_visit_index`, with no cap, are for the code that labels the visits and checks the
+labels. The decoder-validation values
 (the Local-state decoding error, the calibration of error against Local
 probability, the moving state fractions; `scripts/decoding/measure_decoder_quality.py`,
 drawn in Figure 2's supplement, panels S2d and S2e) are over all analyzed time on
 purpose, because they test the place-field fit, not the events at the wells (the lead's
 decision, 2026-11-22); only the immobile state fractions cited beside Figure 2a (and drawn in S2e) are inside
-the visits. An epoch's visits are read
+the analyzed visit time. An epoch's visits are read
 from the session cache only, by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`
-(a missing or off-contract entry is refused: nothing is fetched from Spyglass or
+(`analyzed_visits` adds the epoch's active analysis exclusions; a missing or off-contract entry is refused: nothing is fetched from Spyglass or
 written; a script loads the visits and passes the arrays or the mask down), and where
 the event table and the visits meet (the events summary, Figure 2) every event's label
 must agree with its start (`cohort_selection.check_visit_context_starts`). An SWR, or
 another detector's event, counts when its first sample is inside a visit. A stored
 table made over every event is read over the selected ones with
 `cohort_selection.select_events_in` (every row of a selected `event_id`), and an
-output re-run over the subset records `cohort_selection.ANALYZED_SUBSET` as its
-`subset`; an output whose content depends on the visits also records one digest of the
+output whose content depends on the visits also records one digest of the
 session-cache entries it read (`session_cache.session_cache_record`). The readers check
-both (`cohort_selection.subset_staleness`, `cohort_selection.time_mask_staleness`;
+it with the output's record of the rules (`cohort_selection.time_mask_staleness`;
 [figure-pipeline.md](figure-pipeline.md)).
+
+**One record of the analysis rules.** Every stored output keeps one key, `rules`
+(`analysis/event_definition/analysis_rules.py`,
+[design/2026-12-10-rules-record.md](design/2026-12-10-rules-record.md)): the visit's
+end, the turned-around rule's constants the session cache entries were made with
+(each entry stores them), the pinned analysis-only intervals run and the rules it was
+made with, and, in an output that selects, the selection (the well-visit labels
+analyzed, the active exclusions, the cap on the time since arrival and the arrival
+clock's range). A canonical table keeps it in its `attrs`, a per-epoch run and a
+measure script in its manifest, the intervals run in its header, a series run in its
+plan, cohort and fit headers. One comparison, `analysis_rules.rules_staleness`, names
+every differing rule with its constant: the readers of stored outputs compare with the
+paper's rules (an output made otherwise, or before the rules were recorded, reads as
+stale and its values pending), and a stage of a series run with its run's (a cohort,
+fit or plan of other rules is refused). A new rule is one line of `analysis_rules()`
+and one entry of `RULE_SOURCES`; `tests/repository/test_rule_record.py` guards it.
 
 ### Spatial Variables
 
@@ -395,14 +537,18 @@ Task-relevant derived variables:
 The rate of event starts is modeled on the in-visit time bins
 (`analysis/replay_models/visit_design.py`) by the visit rate model
 (`analysis/replay_models/rate/models.py`, fitted by `rate/fit.py`): Poisson with a `log(exposure)`
-offset, one fit per unit of the fit (a recording day or an animal) and per kind
-(SWR, No SWR), by the shared fitter. Its models are one table in three layers
+offset, one fit per animal and per kind (SWR, No SWR), by the shared fitter. A fit
+by recording day is available (`--fit-by animal day`) but not run by default: the series are
+fitted per animal (the lead's decision, 2026-12-11), and days are to be shrunk toward
+their animal once the models are settled. Its models are one table in three layers
 (`rate.models.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
 figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
-each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
+each curve's stiffness by REML (a day's fit, when run, holds its animal's). The bins and events
+later than 60 s after the visit's first poke-in are not analyzed (the cap above), and the
+arrival curve's basis covers 0 to 60 s. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks

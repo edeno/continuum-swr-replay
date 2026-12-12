@@ -10,7 +10,9 @@ The roster (:data:`ROSTER`):
 
 - the SWR detectors ``kay``, ``karlsson``, ``yu`` and ``zugaro`` (the SWR
   source run, ``pinned_runs.SWR_INVENTORY_RUN``) and ``carey``
-  (``--carey-run-id``), the five SWR definitions;
+  (``--carey-run-id``, refused unless made by the current rule against the
+  SWR run and the artifact run read here, ``swr_detectors.carey_run_problem``;
+  the rule is recorded in the settings), the five SWR definitions;
 - ``mua`` and ``state_space``, from the canonical decode frame;
 - ``memoryless`` (cohort ``published``) and ``memoryless_criteria`` (cohort
   ``replay_criteria``), from the memoryless run (``--memoryless-run-id``).
@@ -59,7 +61,7 @@ SWR source, the roster and its cohorts, the comparisons, the recount and the
 speed rule, and why MUA and state-space native counts equal their eligible
 counts) and one record per epoch: its status, the decode's sha256, the counts,
 the unavailable detectors, each output's path and sha256, its wall clock and
-the process's peak RSS so far (``process_peak_rss_gib``, cumulative over the
+the process's peak RSS so far (``peak_rss_gib``, cumulative over the
 epochs before it). Only this process writes it, atomically, after
 each epoch. A rerun under the same run id skips the epochs already ``ok``
 unless ``--overwrite`` is given, and refuses settings other than the ones the
@@ -78,7 +80,7 @@ Usage:
 """
 
 import argparse
-import resource
+import json
 import sys
 import time as clock
 import traceback
@@ -90,6 +92,10 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.analysis.detection.swr_detectors import (
+    carey_rule,
+    carey_run_problem,
+)
 from continuum_swr_replay.analysis.detector_comparison.adapters import (
     NATIVE_IS_ELIGIBLE,
 )
@@ -130,7 +136,12 @@ from continuum_swr_replay.paths import (
     memoryless_root,
     repository_root,
 )
-from continuum_swr_replay.runs.batch import RunManifest, record_epochs, run_lock
+from continuum_swr_replay.runs.batch import (
+    RunManifest,
+    peak_rss_gib,
+    record_epochs,
+    run_lock,
+)
 from continuum_swr_replay.runs.cli import (
     add_epoch_filters,
     add_run_id_argument,
@@ -263,10 +274,8 @@ def run_epoch(
     record["provenance"] = dict(provenance)
     record["wall_clock_s"] = clock.perf_counter() - started
     # the process's peak resident set over its life so far, every earlier
-    # epoch included: not this epoch's own (KiB on Linux)
-    record["process_peak_rss_gib"] = (
-        resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 2**20
-    )
+    # epoch included: not this epoch's own
+    record["peak_rss_gib"] = peak_rss_gib()
     ready: dict = json_ready(record)
     return ready
 
@@ -283,7 +292,7 @@ def summary(record: dict) -> str:
     return (
         f"ok: eligible {eligible}; unavailable: {unavailable}; "
         f"{record['wall_clock_s']:.0f} s, process peak RSS "
-        f"{record['process_peak_rss_gib']:.1f} GiB"
+        f"{record['peak_rss_gib']:.1f} GiB"
     )
 
 
@@ -298,6 +307,9 @@ def run_settings(carey_run_id: str, memoryless_run_id: str) -> dict:
                 "artifacts": pinned_runs.ARTIFACT_INTERVALS_RUN,
             },
             "swr_source": swr_source.swr_source_name(),
+            # the rule the Carey run was made by, checked when the run starts;
+            # the event features refuse a comparison made by another one
+            "carey_rule": carey_rule(),
             "roster": ROSTER,
             "swr_definitions": SWR_DEFINITIONS,
             "swr_cohorts": SEQUENCE_COHORTS,
@@ -322,7 +334,7 @@ def run_settings(carey_run_id: str, memoryless_run_id: str) -> dict:
                 "the SWR run's position_span_s",
                 "tolerance_s": BOUNDS_TOLERANCE_S,
             },
-            "peak_rss": "process_peak_rss_gib: the process's peak so far, "
+            "peak_rss": "peak_rss_gib: the process's peak so far, "
             "cumulative over the epochs run before",
             "decode": decode_path("{epoch_id}").name + ", read through the SWR source",
             "native_is_eligible": NATIVE_IS_ELIGIBLE,
@@ -380,6 +392,17 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         # a misspelt run would read unavailable in every epoch
         if not (run_dir / "manifest.json").exists():
             sys.exit(f"{option}: no run manifest at {run_dir}.")
+    # a Carey run made by another rule (before the theta gate and the one
+    # ripple channel, say), or against another SWR or artifact run than the
+    # ones read here, is refused, not compared as the current one
+    carey_manifest = json.loads((carey_dir / "manifest.json").read_text())
+    problem = carey_run_problem(
+        carey_manifest.get("settings", {}),
+        pinned_runs.SWR_INVENTORY_RUN,
+        pinned_runs.ARTIFACT_INTERVALS_RUN,
+    )
+    if problem is not None:
+        sys.exit(f"--carey-run-id {args.carey_run_id}: {problem}")
     settings = run_settings(args.carey_run_id, args.memoryless_run_id)
     epochs = select_analyzed_epochs(args)
     if not epochs:

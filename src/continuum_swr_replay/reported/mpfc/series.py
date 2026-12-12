@@ -61,6 +61,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
     LFP_ONLY_KERNEL,
     LFP_ONLY_MODEL,
 )
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    series_run_staleness,
+)
 from continuum_swr_replay.reported.behavior.common import (
     BY_DAY,
     ESTIMATE_TEXT,
@@ -140,6 +143,10 @@ class SeriesRun:
     source, heldout_source : str
         The run's summaries folder and the held-out summary, for the values'
         sources.
+    run_note : str or None
+        Why the run's values are pending, or None: stale for the rules of
+        the visits, or its fits not verified
+        (``series_run_reader.series_run_staleness``).
     """
 
     tables: dict[str, pd.DataFrame]
@@ -148,6 +155,7 @@ class SeriesRun:
     paths: tuple[Path, ...]
     source: str
     heldout_source: str
+    run_note: str | None = None
 
 
 def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
@@ -176,6 +184,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
     summary = reading.heldout_summary_dir
     return SeriesRun(
+        run_note=series_run_staleness(run_dir),
         tables=tables,
         heldout=reading.heldout,
         planned=planned.split(","),
@@ -485,7 +494,8 @@ def heldout_values(run: SeriesRun) -> list[Value]:
 
 def series_values(run: SeriesRun) -> list[Value]:
     """Every series value of ``run``, each pending (:data:`DRAFT_NOTE`, and the
-    staleness of the tables read)."""
+    staleness of the tables read and of the run: its visit rules and the
+    verify record of its fits, ``SeriesRun.run_note``)."""
     values = [*share_values(run), *similarity_values(run), *heldout_values(run)]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale)
+    return pend(values, DRAFT_NOTE, stale, run.run_note)

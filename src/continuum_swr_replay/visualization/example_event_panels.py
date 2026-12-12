@@ -22,6 +22,7 @@ from matplotlib.figure import Figure
 from matplotlib.gridspec import SubplotSpec
 from non_local_detector.environment import Environment
 
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_state_probability,
 )
@@ -321,7 +322,9 @@ def draw_overview(
         )
 
     speed = position["head_speed"].to_numpy()
-    for s0, e0 in spans(speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC, t_pos):
+    for s0, e0 in spans(
+        is_still(speed, DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC), t_pos
+    ):
         lane("Immobile", s0, e0)
     for state in ("Local", "No-Spike"):
         state_probability = probabilities.sel(states=state).to_numpy()

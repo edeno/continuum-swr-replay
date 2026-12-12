@@ -12,47 +12,56 @@ The comparisons (:data:`COMPARISONS`), each a gain of one question's own
 terms (the larger model's held-out log likelihood less the smaller's):
 
 - ``step``: each step of the base against the step before (C1 against C0,
-  ..., C6 against C5);
+  ..., C6 against C5; a step by place adds its four terms together);
 - ``alone``: each question's model against its parent (the base C6;
-  Q-uncertainty against Q-drift, its parent);
+  Q-history against Q-familiarity, Q-surprise against Q-value,
+  Q-uncertainty against Q-drift);
 - ``adjusted``: the joint model with the question's own terms against the
   joint model without them (:data:`DROP_ONE`, built by the rate series'
-  rule);
+  rule). Q-recency-and-switch's is the reading of the arms not visited
+  recently (:data:`NOT_VISITED_RECENTLY`, decision C12): the recency curve and
+  the patch-switch curves by place and on the patch just left, read as one
+  group;
 - ``rival``: Q-value against Q-history (decision C2: the arm's value as the
   rival description of the reward history). Not nested: positive when the
   value predicts the held-out events better. Under ``"held"`` penalties it
   leans toward Q-history (:data:`_RIVAL`), so it is read under ``"reml"`` as
   well;
-- ``group``: the slow curves (:data:`SLOW_CURVES`: the drift, the curve
-  after a rule change, the curve after a patch switch) alone (C6 with the
-  three against C6) and adjusted (the joint model against the joint model
-  without them); the reward on this visit (C4 against C2: ``rew:cur`` and
-  its curve over the time since arrival together); the previous event
-  (``joint:prev`` against ``joint``); the length terms (``joint:len``
-  against ``joint``);
+- ``group``: the slow curves (:data:`SLOW_CURVES`: the drift and the curves
+  after a rule change, by place) alone (C6 with them against C6) and adjusted
+  (the joint model against the joint model without them); the reward on this
+  visit (C4 against C2: ``rew:<place>`` and its curves over the time since
+  arrival together); the previous event (``joint:prev`` against ``joint``);
+  the two reduced forms (:data:`REDUCED_FORMS`, checks of the held-out stage
+  only): the joint model against the joint model with the leaving curves on
+  the current arm and the near trunk only, and against the joint model with
+  one drift curve on the far wells in place of the four by place (a drift
+  on the far wells is a common drift of the four places against them, so the
+  reduced form is nested);
 - ``adjusted``, the previous event of each kind (:data:`PREVIOUS_EVENT_DROP`):
   ``joint:prev`` against ``joint:prev`` without ``prev_other_arm``, the gain
   of the other kind's term with the same kind's in the model, and against
   ``joint:prev`` without ``prev_self_arm``, the reverse;
-- ``group``, the arms not visited recently (:data:`NOT_VISITED_RECENTLY`,
-  decision C12): the joint model against the joint model without the recency
-  curve and the patch-switch curve together (the two adjusted readings of
-  each stay; the uncertainty slope is no longer in the joint model, the
-  lead's decision of 2026-12-03);
 - ``adjusted``, each variant of the joint model against it
   (``models.VARIANTS``, ``series_comparison.variant_comparisons``):
   ``joint:unc`` (the uncertainty slope on every leaf row),
-  ``joint:unc-visited`` (the uncertainty slope on the visited other leaf
-  arms: the direct test of the uncertainty beyond the recency and
-  familiarity curves), ``joint:value-smooth`` (the value as a smooth in
-  place of its straight line) and ``joint:evidence`` (the log evidence count
-  on the visited other leaf arms), each against ``joint``.
+  ``joint:unc-visited`` (the uncertainty slope on the visited far wells: the
+  direct test of the uncertainty beyond the recency and familiarity curves),
+  ``joint:value-smooth`` (the value as a smooth in place of its straight
+  line), ``joint:evidence`` (the log evidence count on the visited far
+  wells) and ``joint:before-switch`` (the curve before a switch on the next
+  patch's wells; it reads the later visits), each against ``joint``.
   ``joint:value-smooth`` does not have ``joint``'s value slope, but
   ``joint`` is its limit: the smooth is centered with the second-order
   penalty, whose null space is the straight line, and a straight line on its
   column is the value slope plus a constant within the event, which the
   softmax cancels. Its gain is read as a nested gain, the gain of the curve's
-  bend (``Comparison.replaced``).
+  bend (``Comparison.replaced``). ``joint:first-visit`` (the first-visit
+  indicators in place of the patch-switch curves) is not nested
+  (``models.NOT_NESTED``): its comparison with ``joint`` is a ``rival``, and
+  the step itself is read as ``joint:first-visit`` against the joint model
+  without the patch-switch curves (:data:`FIRST_VISIT_STEP`, as the rate
+  series').
 
 The folds (:func:`event_folds`): the harness's blocks of visits
 (``series_comparison.visit_folds``) on the visits of the kind's events, in
@@ -63,7 +72,7 @@ visit's previous events, already in the rows) never read a training event's
 share as a covariate of a held-out one, nor the reverse.
 
 The fit of each fold: the series' fit (``fit.fit_content_series``)
-on the training events, per unit as the full fit (an animal, its role levels
+on the training events, per unit as the full fit (an animal, its place levels
 per day; a day), the curves' penalties held at the full-data animal fit's
 (``"held"``) or chosen by REML (``"reml"``), as the harness says.
 
@@ -75,14 +84,14 @@ the series' likelihood of one draw (the grouped softmax)::
     p_ek = exp(eta_ek) / sum_j exp(eta_ej),
 
 ``eta`` the training fit's linear predictor at the event's rows, with its
-session's arm levels and its day's role levels (``design.Design``). The
-design's constants (the curves' centering, the SD that scales a slope) are
-the training rows'; the columns that depend on the event alone (the clocks'
-axis, the value's deviation within the event, the length products) are
-made on the held-out rows as on the training rows
-(``design.event_columns``). An event is not scored, and is counted
+session's arm levels and its day's place levels (``design.Design``). The
+design's constants (the curves' centering, the SD that scales a slope, the
+surprise's centering on the current well's value) are the training rows';
+the columns that depend on the event alone (the clocks' axis, the value's
+deviation within the event) are made on the held-out rows as on the
+training rows (``design.event_columns``). An event is not scored, and is counted
 with the reason, when one of its rows reads a level the training fit does
-not have (an arm level of its session or a role level of its day that the
+not have (an arm level of its session or a place level of its day that the
 fitter left out, whose rows it dropped) or has a missing value. The events
 scored are named by a digest (``events_scored``): a session-fold where the
 two models of a gain scored different events has no gain. A gain per event
@@ -127,8 +136,10 @@ __all__ = [
     "CONTENT",
     "DROP_ONE",
     "GROUP",
+    "FIRST_VISIT_STEP",
     "LEFT_OUT",
-    "LENGTH_GROUP",
+    "PATCH_SWITCH_DROP",
+    "REDUCED_FORMS",
     "FIGURE5_HELDOUT_ENTRIES",
     "FIGURE6_HELDOUT_ENTRIES",
     "HELDOUT_ENTRIES",
@@ -160,16 +171,16 @@ LEFT_OUT: dict[str, tuple[str, ...]] = sc.left_out(MODELS, TERMS)
 #: reading's smaller model; not a model of ``models.MODELS``).
 DROP_ONE: dict[str, ContentModel] = sc.drop_one(MODELS, LEFT_OUT)
 
-#: The slow curves, read together as a group (as the rate series' D41).
+#: The slow curves, read together as a group (as the rate series' D41): the
+#: drift and the curves after a rule change, by place (the patch-switch curves
+#: are read with the recency curve, :data:`NOT_VISITED_RECENTLY`).
 SLOW_CURVES: tuple[str, ...] = (
-    content_models.DRIFT_KEY,
-    content_models.RULE_CHANGE_KEY,
-    content_models.PATCH_SWITCH_KEY,
+    *content_models.DRIFT_KEYS.values(),
+    *content_models.RULE_CHANGE_KEYS.values(),
 )
 
 _SLOW_QUESTION = (
-    "Does content change slowly, over the session, after the reward rule "
-    "changes or after the animal moves to a new patch?"
+    "Does content change slowly, over the session or after the reward rule changes?"
 )
 
 #: The slow curves' group models, by form: "alone" (C6 with the three
@@ -179,16 +190,15 @@ GROUP: dict[str, ContentModel] = sc.group_models(
 )
 
 #: The reward on this visit, read as one effect: the terms of C4 that C2 does
-#: not have (``rew:cur`` and its curve over the time since arrival).
+#: not have (``rew:<place>`` and its curves over the time since arrival).
 REWARD_ON_VISIT: tuple[str, ...] = tuple(
     t for t in MODELS["C4"].terms if t not in MODELS["C2"].terms
 )
 _REWARD_MODELS = ("C4", "C2")
-_REWARD_QUESTION = "Does a reward on this visit change the current arm's share?"
+_REWARD_QUESTION = "Does a reward on this visit change the places' shares?"
 
-#: The previous event's model (``joint:prev``, decision C8) and the
-#: length-adjusted joint model (``joint:len``), each read as a group against
-#: ``joint``.
+#: The previous event's model (``joint:prev``, decision C8), read as a group
+#: against ``joint``.
 PREVIOUS_EVENT: ContentModel = content_models.PREVIOUS_EVENT_ADJUSTED["joint"]
 
 #: ``joint:prev`` without one previous event's term (by its column), the
@@ -214,7 +224,6 @@ _PREVIOUS_EVENT_QUESTIONS = {
     content_models.PREV_SELF: "Does the previous event of the same kind add to the "
     "prediction, with the previous event of the other kind in the model?",
 }
-LENGTH_GROUP: ContentModel = content_models.LENGTH_ADJUSTED["joint"]
 
 #: The rival reading (decision C2): the arm's value against the reward
 #: history, two models that are not nested. Under ``"held"`` penalties the
@@ -227,33 +236,50 @@ _RIVAL_QUESTION = (
     "Which predicts content better: the value of an arm's well or its reward history?"
 )
 
-#: The overlapping terms read as one group (decision C12): the recency curve
-#: and the patch-switch curve (the uncertainty slope, the group's third term
-#: before, is not in the joint model since the lead's decision of 2026-12-03).
-NOT_VISITED_RECENTLY_TERMS: tuple[str, ...] = (
-    content_models.RECENCY_KEY,
-    content_models.PATCH_SWITCH_KEY,
-)
-_NOT_VISITED_RECENTLY_QUESTION = (
-    "Are the arms not visited recently represented more: the recency curve and "
-    "the patch-switch curve together?"
-)
-#: The joint model without the two (the group's smaller model; it exists for
-#: the held-out comparison only).
-NOT_VISITED_RECENTLY_MODEL: ContentModel = sc.group_models(
-    MODELS,
-    TERMS,
-    content_models.BASE,
-    NOT_VISITED_RECENTLY_TERMS,
-    _NOT_VISITED_RECENTLY_QUESTION,
-    "arms not visited recently",
-)["adjusted"]
-#: The name of the group's comparison: the joint model against it without the
-#: two terms.
+#: The reading of the arms not visited recently (decision C12): the recency
+#: curve and the patch-switch curves (by place and on the patch just left), the
+#: own terms of Q-recency-and-switch, read as one group: its adjusted reading,
+#: the joint model against the joint model without them (the lead,
+#: 2026-12-11).
+NOT_VISITED_RECENTLY_TERMS: tuple[str, ...] = content_models.MODELS[
+    "Q-recency-and-switch"
+].terms[len(content_models.MODELS[content_models.BASE].terms) :]
+#: The joint model without the group (the adjusted reading's smaller model).
+NOT_VISITED_RECENTLY_MODEL: ContentModel = DROP_ONE["Q-recency-and-switch"]
+#: The name of the group's comparison.
 NOT_VISITED_RECENTLY = f"joint against {NOT_VISITED_RECENTLY_MODEL.name}"
 
 #: The group's entry among :data:`HELDOUT_ENTRIES`: its label and comparison.
 NOT_VISITED_RECENTLY_ENTRY = ("Arms not visited recently", NOT_VISITED_RECENTLY)
+
+#: The joint model without the patch-switch curves (the recency curve kept):
+#: the smaller model of :data:`FIRST_VISIT_STEP`; it exists for the held-out
+#: comparison only.
+PATCH_SWITCH_DROP: ContentModel = sc.group_models(
+    MODELS,
+    TERMS,
+    content_models.BASE,
+    tuple(content_models.PATCH_SWITCH_KEYS.values()),
+    "Does each place's share change over the visits after a move to a new patch?",
+    "the patch-switch curves",
+)["adjusted"]
+
+#: The step on the first visit after a patch switch in the joint model, against
+#: the joint model with no term of the switch (the lead, 2026-12-11, as the
+#: rate series'): whether the step itself helps, where ``joint:first-visit
+#: against joint`` tells only whether it does as well as the curves.
+FIRST_VISIT_STEP = sc.Comparison(
+    f"{content_models.FIRST_VISIT_MODEL} against {PATCH_SWITCH_DROP.name}",
+    "adjusted",
+    "Q-first-visit",
+    MODELS["Q-first-visit"].question,
+    content_models.FIRST_VISIT_MODEL,
+    PATCH_SWITCH_DROP.name,
+)
+
+#: The two reduced forms of the joint model (``models.REDUCED_FORMS``): checks
+#: of the held-out stage only, each read as the joint model against it.
+REDUCED_FORMS: tuple[ContentModel, ...] = tuple(content_models.REDUCED_FORMS.values())
 
 
 def _comparisons() -> tuple[sc.Comparison, ...]:
@@ -268,12 +294,6 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
         sc.group_comparison(
             PREVIOUS_EVENT.name, "joint", PREVIOUS_EVENT.name, PREVIOUS_EVENT.question
         ),
-        sc.group_comparison(
-            LENGTH_GROUP.name,
-            "joint",
-            LENGTH_GROUP.name,
-            "Does the event's length change the readings of the joint model?",
-        ),
         *(
             sc.Comparison(
                 f"{PREVIOUS_EVENT.name} against {smaller.name}",
@@ -285,13 +305,14 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
             )
             for column, smaller in PREVIOUS_EVENT_DROP.items()
         ),
-        sc.group_comparison(
-            "joint",
-            NOT_VISITED_RECENTLY_MODEL.name,
-            "joint",
-            _NOT_VISITED_RECENTLY_QUESTION,
+        *(
+            sc.group_comparison("joint", reduced.name, "joint", reduced.question)
+            for reduced in REDUCED_FORMS
         ),
-        *sc.variant_comparisons(list(content_models.VARIANTS.values()), MODELS),
+        *sc.variant_comparisons(
+            list(content_models.VARIANTS.values()), MODELS, content_models.NOT_NESTED
+        ),
+        FIRST_VISIT_STEP,
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -299,10 +320,10 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
 
 
 #: Every gain of the content series: the steps, alone and adjusted in the
-#: order of the layers, the rival, the slow curves' two forms, the reward on
-#: this visit, the previous event and the length terms, the previous event of
-#: each kind adjusted, the arms not visited recently, and each variant of the
-#: joint model against it.
+#: order of the layers (the arms not visited recently among them), the rival,
+#: the slow curves' two forms, the reward on this visit, the previous event,
+#: the previous event of each kind adjusted, the two reduced forms, each
+#: variant of the joint model against it, and the first visit's step.
 COMPARISONS: tuple[sc.Comparison, ...] = _comparisons()
 
 
@@ -314,8 +335,8 @@ def compared_models() -> tuple[ContentModel, ...]:
         *GROUP.values(),
         PREVIOUS_EVENT,
         *PREVIOUS_EVENT_DROP.values(),
-        LENGTH_GROUP,
-        NOT_VISITED_RECENTLY_MODEL,
+        PATCH_SWITCH_DROP,
+        *REDUCED_FORMS,
         *content_models.VARIANTS.values(),
     )
 
@@ -368,6 +389,12 @@ def event_folds(
     return out
 
 
+#: Every centering constant at 0 (:func:`_common`).
+_ZERO = dict.fromkeys(
+    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
+)
+
+
 def _common(
     rows: pd.DataFrame,
     specs: Sequence[ContentModel],
@@ -376,11 +403,14 @@ def _common(
     """True on every row of an event whose rows have every column any of the
     models' designs reads (after ``design.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
-    event's lag is read only through whether it exists) and a share."""
+    event's lag is read only through whether it exists) and a share. The
+    centering of the surprise and of the levels by place is the training
+    unit's; it changes no value's being missing, so the columns are made here
+    at the center 0."""
     plain = settings.plain()
     ok = rows[content_cohort.RESPONSE].notna().to_numpy()
     for spec in specs:
-        prepared = content_design.event_columns(rows, spec, plain)
+        prepared = content_design.event_columns(rows, spec, plain, centers=_ZERO)
         reads = list(term_reads(content_models.model_terms(spec, plain)))
         absent = [c for c in reads if c not in prepared.columns]
         if absent:
@@ -441,7 +471,9 @@ def score_events(
         Its record of the unit that holds ``session``.
     rows : pd.DataFrame
         Held-out rows of one session of the fit, nine per event, as the
-        cohort holds them (``event_columns`` is applied here).
+        cohort holds them (``event_columns`` is applied here, the surprise
+        and the levels by place centered on the training unit's centers,
+        ``design.unit_centers``).
     session : (animal, session_date, epoch)
 
     Returns
@@ -472,7 +504,13 @@ def score_events(
     if session not in record.session_keys:
         return None, none, "session not in the fit"
     design = fit.design_of(record)
-    prepared = content_design.event_columns(rows, fit.spec, fit.settings)
+    scale = record.model_settings.get("covariate_scale", {})
+    prepared = content_design.event_columns(
+        rows,
+        fit.spec,
+        fit.settings,
+        centers=content_design.unit_centers(scale),
+    )
     eta, _, _, built = design.linear_predictor(record, prepared, session)
     full = design.for_sessions(record.session_keys)
     why = np.full(len(rows), "", dtype=object)
@@ -639,22 +677,23 @@ def gain_summary(
 #: (``content_series_panels.stored_terms``): the arms not visited recently
 #: (decision C12) in a run made before its group lost the uncertainty slope.
 HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
-    ("Arm role", "C1 against C0"),
+    ("Place", "C1 against C0"),
     ("Since arrival", "C2 against C1"),
     ("Until leaving", "C5 against C4"),
     ("Reward on this visit", "C4 against C2"),
     NOT_VISITED_RECENTLY_ENTRY,
-    ("Value", "joint against joint without Q-value"),
+    # Q-value's adjusted reading: the surprise reads the value, so both models
+    # of the gain are without it
+    ("Value", "joint without Q-surprise against joint without Q-value"),
     ("Reward history", "joint against joint without Q-history"),
     ("Slow changes", "joint against joint without the slow curves"),
     ("Previous event", "joint:prev against joint"),
-    ("Event length", "joint:len against joint"),
 )
 
 FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
     HELDOUT_ENTRIES,
     (
-        "Arm role",
+        "Place",
         "Since arrival",
         "Until leaving",
         NOT_VISITED_RECENTLY_ENTRY[0],

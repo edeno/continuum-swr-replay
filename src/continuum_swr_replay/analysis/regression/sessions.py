@@ -89,7 +89,9 @@ design of the kept rows is a slice. For each fit, in order:
    nuisance term, whose value is not reported or tested; a tested
    coefficient carries the penalty (:func:`.support.require_tested_penalized`).
    At the session's first fit a design not identified, or a numerical failure, is an
-   error that names the session. When a level is left out there, it is
+   error that names the session; with ``record_step_limit`` (:func:`fit_units`) a day
+   or a session whose first fit ends at the step limit has instead a record without a
+   kept fit, as after a later fit that ends so. When a level is left out there, it is
    removed as in step 2 and the steps run again from step 2 on the rows then
    kept. A term leaves whole: when the refit leaves out part of the columns
    of a term of several unpenalized columns (a smooth without a penalty, a
@@ -160,7 +162,7 @@ from .design import (
     UnitFitRefused,
 )
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
-from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
+from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED, STEP_LIMIT
 from .penalty_search import (
     PenaltySearch,
     PenaltySearchNotConverged,
@@ -188,6 +190,7 @@ __all__ = [
     "UnitFitRefused",
     "UnitNotFitted",
     "UnitReplay",
+    "column_sums_of",
     "fit_sessions",
     "fit_units",
     "held_from",
@@ -217,7 +220,8 @@ class UnitNotFitted(ValueError):
 
 class NumericalFitFailure(UnitFitRefused):
     """A unit's first fit ended in a numerical failure (a status other than
-    converged, no finite maximum or not identified; :meth:`_Session.fit`)."""
+    converged, no finite maximum or not identified; :meth:`_Session.fit`),
+    and :func:`fit_units` was not asked to record it (``record_step_limit``)."""
 
 
 class DesignNotIdentified(UnitFitRefused):
@@ -635,12 +639,14 @@ class _Session:
         data = SessionData(X, y, aux, self.name, ~inactive)
         return data, blocks, rho, [t.name for t in fitted]
 
-    def fit(self, first: bool) -> SessionRefit:
+    def fit(self, first: bool, record_step_limit: bool = False) -> SessionRefit:
         """The session's refit at the design's log penalties; then, when the
         design has active blocks of ``reml_terms`` and that refit converged
         with nothing left out, the refit at the log penalties REML chooses
         for those blocks (``penalty_search.select_penalties``, the other blocks held at
-        the design's values; step 4 of the module docstring).
+        the design's values; step 4 of the module docstring). With
+        ``record_step_limit``, a first fit that ends at the step limit is
+        returned as it ended, not raised.
 
         Raises
         ------
@@ -662,7 +668,10 @@ class _Session:
                     f"{self.name}: at its first fit its design is not identified, "
                     "in the coefficients " + _named(self.design, names, refit.refits[0])
                 )
-            if first and start not in (CONVERGED, NO_FINITE_MAXIMUM):
+            recorded = (CONVERGED, NO_FINITE_MAXIMUM) + (
+                (STEP_LIMIT,) if record_step_limit else ()
+            )
+            if first and start not in recorded:
                 raise NumericalFitFailure(
                     f"{self.name}: at its first fit its fit ended as {start}, "
                     "a numerical failure"
@@ -912,6 +921,7 @@ def _fit_unit(
     unit: str,
     cache: DesignCache | None = None,
     collinearity: bool = True,
+    record_step_limit: bool = False,
 ) -> FitRecord:
     """One unit's fit and record (the steps of the module docstring)."""
     name = f"{identity.fit_by} {'/'.join(identity.key)}"
@@ -932,7 +942,7 @@ def _fit_unit(
             why = session.judge()
             if why:
                 return _record(session, identity, why)
-            refit = session.fit(first)
+            refit = session.fit(first, record_step_limit)
         except UnitFitRefused as error:
             error.unit = tuple(identity.key)
             raise
@@ -962,6 +972,37 @@ def _session_copies(
     ]
 
 
+def column_sums_of(
+    coef_names: list[str] | tuple[str, ...], X: np.ndarray
+) -> dict[str, dict[str, float]]:
+    """Each design column's sum, and the sum of its absolute values, over the
+    rows a fit kept: what a fit's record stores (``FitRecord.column_sums``)
+    for ``stored_design.check_rebuilt_design`` to compare.
+
+    Parameters
+    ----------
+    coef_names : sequence of str, length p
+        The design's coefficient names (``Design.coef_names`` of the design
+        with its copies, as the record names them).
+    X : np.ndarray, shape (n_kept, p)
+        The design at the rows the fit kept.
+
+    Returns
+    -------
+    dict of str to dict
+        Coefficient name -> ``{"sum": float, "sum_abs": float}``, in column
+        order.
+    """
+    if X.shape[1] != len(coef_names):
+        raise ValueError(f"{X.shape[1]} columns for {len(coef_names)} names")
+    sums = np.sum(X, axis=0).tolist()
+    absolute = np.sum(np.abs(X), axis=0).tolist()
+    return {
+        name: {"sum": total, "sum_abs": size}
+        for name, total, size in zip(coef_names, sums, absolute, strict=True)
+    }
+
+
 def _record(
     session: _Session,
     identity: _Identity,
@@ -972,6 +1013,7 @@ def _record(
     or, with no ``refit``, of a fit that was not tried."""
     design = session.design
     kept = session.kept
+    column_sums = column_sums_of(design.coef_names, session._kept_design(kept))
     session.X = session.X_kept = None  # the record reads the fit's own design
     p = len(design.coef_names)
     beta, vcov = np.full(p, np.nan), np.full((p, p), np.nan)  # no fit tried
@@ -1035,6 +1077,7 @@ def _record(
         no_fit=no_fit,
         fit_by=identity.fit_by,
         sessions=session.session_entries(),
+        column_sums=column_sums,
     )
 
 
@@ -1232,6 +1275,7 @@ def fit_units(
     penalties_from: Sequence[FitRecord] | None = None,
     cache: DesignCache | None = None,
     collinearity: bool = True,
+    record_step_limit: bool = False,
 ) -> list[UnitFit]:
     """Every unit's fit, with the design it was fitted with and how its
     penalties were set, the units in the order of their first session given
@@ -1284,6 +1328,16 @@ def fit_units(
         held-out fold fit): each active term's entry is then NaN with
         ``"not_measured"`` saying it was not computed
         (``collinearity.NOT_ASKED``).
+    record_step_limit : bool
+        Whether a day or a session whose first fit ends at the Newton step
+        limit is recorded and the other units are fitted: its record has no
+        kept fit (``status`` "step limit reached", ``no_fit``
+        ``NoFit.OTHER_STATUS``, no coefficient). Its maximum, if it has one,
+        is out of the steps' reach, as where a curve's few events all have
+        the response on one side of a time. False: the unit is refused
+        (:class:`NumericalFitFailure`). An animal's fit, which gives its days
+        their penalties, is refused either way, as is any unit whose first fit
+        fails for another numerical reason.
 
     Returns
     -------
@@ -1306,9 +1360,10 @@ def fit_units(
         is built, naming the session and the rows); if a category has no rows
         of its reference level on the rows kept of a unit (of a session, for a
         baseline category), naming the unit; if a session's first fit finds
-        its design not identified or fails for a numerical reason, naming
-        the unit; if ``fit_by`` is not a unit; if ``fit_by`` is a day or an
-        animal and the design declares no baseline.
+        its design not identified or fails for a numerical reason (but see
+        ``record_step_limit``), naming the unit; if ``fit_by`` is not a unit;
+        if ``fit_by`` is a day or an animal and the design declares no
+        baseline.
     """
     built_once = isinstance(design, Design)
     if built_once:
@@ -1388,6 +1443,7 @@ def fit_units(
             unit,
             cache,
             collinearity,
+            record_step_limit and fit_by != "animal",
         )
         if held:
             record = replace(
@@ -1414,6 +1470,7 @@ def fit_sessions(
     held_log_penalties: Mapping[str, float] | None = None,
     start_log_penalties: Mapping[str, float] | None = None,
     penalties_from: Sequence[FitRecord] | None = None,
+    record_step_limit: bool = False,
 ) -> list[FitRecord]:
     """Every unit's record, the units in the order of their first session
     given: :func:`fit_units`' records (its parameters and errors)."""
@@ -1433,6 +1490,7 @@ def fit_sessions(
             held_log_penalties=held_log_penalties,
             start_log_penalties=start_log_penalties,
             penalties_from=penalties_from,
+            record_step_limit=record_step_limit,
         )
     ]
 

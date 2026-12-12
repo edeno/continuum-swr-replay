@@ -73,6 +73,16 @@ def test_the_state_bins_multi_index_is_rebuilt(tmp_path):
     )
 
 
+def test_opening_without_a_lock_reads_the_same_dataset(tmp_path):
+    path = _saved(tmp_path)
+    locked = xr.load_dataset(path, engine="h5netcdf")
+    with open_results(path) as results:
+        read = results.load().reset_index("state_bins")
+    xr.testing.assert_identical(read, locked)
+    for name, variable in locked.variables.items():
+        assert read[name].dtype == variable.dtype
+
+
 def test_the_conditional_posterior_reads_through_it(tmp_path):
     xr.testing.assert_identical(
         load_conditional_posterior(_saved(tmp_path)),

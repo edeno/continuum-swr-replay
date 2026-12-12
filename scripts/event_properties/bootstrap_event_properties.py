@@ -3,7 +3,7 @@
 For each Part 2 event property (``reported.events.properties`` ``property_values`` and the
 two added ones, start distance and arms visited), over the immobile non-local
 events of the canonical event table that start inside a well visit
-(``cohort_selection.select_visit_context``): the median of each class, the SWR minus
+(``cohort_selection.select_analyzed_events``): the median of each class, the SWR minus
 non-SWR difference, and the duration-matched difference (within ten quantile
 strata of the pooled event durations in whole decode samples, averaged by
 stratum size; ``analysis.event_properties.property_contrast``), each with a 95 %
@@ -33,11 +33,11 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
     count_visit_context,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties.event_speed import (
     with_event_speed,
@@ -88,7 +88,7 @@ def load_events() -> tuple[pd.DataFrame, pd.DataFrame, list[Path], list[Path]]:
     well-visit label (``count_visit_context``); the start-distance and the
     event-speed files read."""
     table = read_swr_table(table_path("event_table", replay_content_dir()))
-    events = select_visit_context(table)
+    events = select_analyzed_events(table)
     paths = sorted(
         (processed_data_dir() / EVENT_START_REST_THETA_DIR).glob("*.parquet")
     )
@@ -169,7 +169,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "n_files": len(speed_paths),
                 "sha256": files_sha256(speed_paths),
             },
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(),
             "visit_context_counts": {
                 label: int(n) for label, n in visit_counts["n"].items()
             },

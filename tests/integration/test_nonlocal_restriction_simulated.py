@@ -198,7 +198,11 @@ def chance(chance_recording):
     recording, detector = chance_recording
     no_swr = np.zeros(recording.time.size, dtype=bool)
     scores, record = nr.model_scores(
-        detector, _heldout_likelihood(recording, detector), no_swr, log=sim.quiet
+        detector,
+        _heldout_likelihood(recording, detector),
+        no_swr,
+        models=rc.MODELS,
+        log=sim.quiet,
     )
     return recording, pd.DataFrame(scores), record
 
@@ -320,7 +324,7 @@ def test_the_library_record_checks_hold(chance):
     _, scores, record = chance
     assert np.isfinite(scores[list(rc.SCORE_COLUMNS)].to_numpy()).all()
     # the checks' keys are the real record's
-    assert nr.check_failures(record) == []
+    assert nr.check_failures(record, rc.MODELS) == []
     for model in rc.MODELS:
         assert record[f"filter_identity_deviation_{model}"] < 1e-4
         assert record[f"causal_mass_deviation_{model}"] < 1e-3
@@ -467,6 +471,7 @@ def fold_fit():
             margin_bins=margin,
             linear_position=recording.position,
             fit=recording_fit,
+            models=rc.MODELS,
             log=sim.quiet,
         )
     return (
@@ -501,7 +506,7 @@ def test_each_fold_is_fit_without_its_bins(fold_fit):
         np.testing.assert_allclose(
             np.asarray(detector.discrete_state_transitions_).sum(axis=1), 1.0
         )
-    assert nr.fold_check_failures(record) == []
+    assert nr.fold_check_failures(record, rc.MODELS) == []
     assert [f["fold"] for f in record["folds"]] == list(range(fo.N_FOLDS))
     assert all(1 <= f["em_iterations"] <= 20 for f in record["folds"])
     assert np.isfinite(table[list(rc.SCORE_COLUMNS)].to_numpy()).all()
@@ -576,7 +581,7 @@ def test_each_bin_is_scored_by_its_own_folds_fit(fold_fit):
         args, kwargs = made["scores_args"]
         assert args[0] is detector and args[1] is made["likelihood"]
         np.testing.assert_array_equal(args[2], in_swr)
-        assert kwargs.get("models", rc.MODELS) == rc.MODELS
+        assert kwargs["models"] == rc.MODELS
         mine = folds == k
         np.testing.assert_array_equal(kwargs["summary_bins"], mine)
         for column in columns:
@@ -611,7 +616,12 @@ def test_a_folds_pass_is_reproduced_from_its_fitted_detector(fold_fit):
             is_missing,
         )
         again, _ = nr.model_scores(
-            detector, likelihood, in_swr, summary_bins=folds == k, log=sim.quiet
+            detector,
+            likelihood,
+            in_swr,
+            models=rc.MODELS,
+            summary_bins=folds == k,
+            log=sim.quiet,
         )
         mine = folds == k
         for column in columns:

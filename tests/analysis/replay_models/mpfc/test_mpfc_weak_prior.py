@@ -244,14 +244,15 @@ def test_the_eigenbasis_changes_nothing_but_the_prior():
 # --- The sparse cell (the case that motivated the prior) ----------------------------------
 
 
-def _sparse_day() -> mr.DayRows:
+def _sparse_day(**visits) -> mr.DayRows:
     """A synthetic day with two well-sampled cells (8 and 4 Hz) and one cell
     of 40 spikes, each at least 400 ms after the one before it: the sparse
     cell has no spike within :data:`mpfc_models.OWN_MAX_LAG_S` of its own spike, so
     the likelihood rises without bound along the own history's straight line
     (without the prior: "no finite maximum ... running away:
-    h(own_spikes)")."""
-    day = md.day_rows(0, n_visits=30, n_cells=3)
+    h(own_spikes)"). Its visits: ``md.day_rows``' (by default 30 visits of
+    1.2 s per epoch)."""
+    day = md.day_rows(0, n_cells=3, **({"n_visits": 30} | visits))
     n = len(day.rows)
     rng = np.random.default_rng(1)
     counts = np.zeros((n, 3), dtype=np.uint16)
@@ -279,6 +280,25 @@ def sparse_fits() -> tuple[mpfc_fit.DayFit, mpfc_fit.DayFit]:
     )
 
 
+#: A day whose visits reach the cap on the time since arrival, so that the
+#: default arrival basis (0 to 60 s, ``series_form.clock_basis``) has rows
+#: along its range: 5 visits of 60 s per epoch (two epochs), the fewest the
+#: support rule keeps an epoch's baseline with (``regression.support.MIN_UNITS``
+#: visits), 300,000 rows of 2 ms.
+AT_CAP = {"n_visits": 5, "visit_s": 60.0}
+
+
+@pytest.fixture(scope="module")
+def sparse_fits_at_cap() -> tuple[mpfc_fit.DayFit, mpfc_fit.DayFit]:
+    """Q-kinds and Q-kinds on B5 of the sparse day with visits that reach the
+    cap (:data:`AT_CAP`, 18 events per visit: the 180 of the 1.2 s day), at
+    the default settings."""
+    prepared = mpfc_design.prepare_day(_sparse_day(**AT_CAP, events_per_visit=18))
+    return mpfc_fit.fit_day("Q-kinds", prepared), mpfc_fit.fit_day(
+        "Q-kinds on B5", prepared
+    )
+
+
 def _largest_z(table_a, table_b, cell: int) -> float:
     a = table_a[table_a[mr.CELL] == cell]
     b = table_b[table_b[mr.CELL] == cell]
@@ -288,15 +308,21 @@ def _largest_z(table_a, table_b, cell: int) -> float:
 
 
 @pytest.mark.slow
-def test_the_sparse_cell_has_a_finite_fit_and_its_other_readings_stay(sparse_fits):
-    """3a. With the prior (SD 3) the sparse cell's fit with the own history
-    converges; its kernels, clock curves and simple values are within a
-    fraction of their standard errors of the model without the own history
-    (measured, SD 3: 0.017, 0.25 and 0.053 standard errors; SD 2: 0.012,
-    0.20, 0.040; SD 4: 0.036, 0.26, 0.060), and its own-history band is wide:
-    at 4 ms its standard error is 0.88 (SD 3), 4.5 times the larger of the two
-    well-sampled cells' (0.20)."""
-    full, b5 = sparse_fits
+def test_the_sparse_cell_has_a_finite_fit_and_its_other_readings_stay(
+    sparse_fits_at_cap,
+):
+    """3a, on visits that reach the cap (:data:`AT_CAP`), at the default
+    settings (the 60 s arrival basis). With the prior (SD 3) the sparse
+    cell's fit with the own history converges, and every cell's fit of both
+    models; its kernels, clock curves and simple values are within a fraction
+    of their standard errors of the model without the own history (measured
+    on 2026-12-08, SD 3: 0.0019, 0.0013 and 0.00043 standard errors), and its
+    own-history band is wide: at 4 ms its standard error is 1.25 (SD 3), 19
+    times the larger of the two well-sampled cells' (0.067). (On the 1.2 s
+    visits of the 20 s basis these were 0.017, 0.25, 0.053 and 0.88, 4.5
+    times 0.20; on those visits under the 60 s basis a cell of Q-kinds on B5
+    stopped at the step limit.)"""
+    full, b5 = sparse_fits_at_cap
     assert full.status == (newton.CONVERGED,) * 3
     assert b5.status == (newton.CONVERGED,) * 3
     assert (
@@ -369,21 +395,24 @@ def _readings(fit: mpfc_fit.DayFit, rows) -> dict:
 
 @pytest.mark.slow
 def test_well_sampled_cells_do_not_move():
-    """3b. Six cells of 10 to 30 Hz (850 to 2,300 spikes) on two epochs of 6
-    visits of 5 s, Q-kinds with the prior at SD 3 against the same fit with
-    every null-space block at log penalty -10 (SD 148), ``rew`` and the wells
-    at SD 3 in both: the largest change of each reading in units of its
-    standard error (without the prior), over the cells and the grid points
-    (a clock curve on the points inside the rows' clock range) was 0.017
-    (kernels), 0.053 (own history), 0.024 (simple values) and 0.27 (clock
-    curves; SD 2: 0.028, 0.071, 0.049, 0.86; SD 4: 0.012, 0.040, 0.014,
-    0.21). On visits of 1 s (the clocks' data covering a smaller part of
-    their axes) the changes were larger (SD 3: 0.36, 0.16, 0.40 and 8.1):
-    the prior binds where the rows do not identify a curve's line."""
+    """3b. Six cells of 10 to 30 Hz (8,400 to 20,600 spikes) on two epochs of
+    5 visits of 60 s (:data:`AT_CAP`: the visits reach the cap, so the
+    default arrival basis, 0 to 60 s, has rows along its range), 24 events
+    per visit (the 240 of the earlier day), Q-kinds with the prior at SD 3
+    against the same fit with every null-space block at log penalty -10 (SD
+    148), ``rew`` and the wells at SD 3 in both: the largest change of each
+    reading in units of its standard error (without the prior), over the
+    cells and the grid points (a clock curve on the points inside the rows'
+    clock range) was 0.0020 (kernels), 0.0028 (own history), 0.0082 (simple
+    values) and 0.093 (clock curves; measured on 2026-12-08, SD 3 only). On
+    the earlier day of 6 visits of 5 s per epoch (850 to 2,300 spikes) these
+    were 0.017, 0.053, 0.024 and 0.27 under the 20 s arrival basis, and the
+    kernels moved by 0.031 standard errors under the 60 s basis, most of
+    which had no rows; on visits of 1 s (20 s basis) the changes were larger
+    (SD 3: 0.36, 0.16, 0.40 and 8.1): the prior binds where the rows do not
+    identify a curve's line."""
 
-    day = md.planted_day(
-        5, _planted, n_cells=6, n_visits=6, visit_s=5.0, events_per_visit=20
-    )
+    day = md.planted_day(5, _planted, n_cells=6, events_per_visit=24, **AT_CAP)
     prepared = mpfc_design.prepare_day(day, sf.VisitRateSettings(weak_prior_sd=3.0))
     with_prior = mpfc_fit.fit_day("Q-kinds", prepared)
     without = mpfc_fit.fit_day(

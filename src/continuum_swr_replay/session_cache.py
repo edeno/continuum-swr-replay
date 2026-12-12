@@ -11,16 +11,30 @@ which fetches and rewrites a missing or off-contract entry, and
 keeps of the entries it read (:func:`session_cache_record`, checked by
 :func:`session_cache_staleness`). The well-visit intervals derived from an
 entry are ``analysis.behavior.covariates.visit_intervals``.
+
+**A visit's two ends.** Each visit of an entry keeps both of its ends: its
+final beam break (``departure_time``, ``final_poke_out_time``) and the end of
+its last real (nose) poke bout (``last_nose_poke_out_time``), with the number
+of bouts rule 1 ignored (``n_ignored_bouts``): a beam break by a turned-around
+animal is not a poke (``analysis.event_definition.visit_rules``, the lead's
+decision of 2026-12-07). The entry also keeps the epoch's poke bouts with the
+rule's evidence (``poke_bouts``, :data:`POKE_BOUT_CACHE_COLUMNS`). Which end
+defines a visit is one setting, :data:`VISIT_END` (one of :data:`VISIT_ENDS`),
+read when the visits are prepared
+(``analysis.behavior.covariates.history.prepare_port_experiences``) and
+recorded in every output's record of the rules
+(``analysis.event_definition.analysis_rules``).
 """
 
 from __future__ import annotations
 
 import logging
 import pickle
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.data_loaders.trials import (
@@ -51,14 +65,170 @@ def session_cache_dir() -> Path:
     return replay_content_dir() / "_session_cache"
 
 
+VISIT_END_LAST_NOSE_POKE = "last_nose_poke"
+"""A visit ends at the end of its last bout that the turned-around rule keeps
+(rule 1 of ``event_definition.visit_rules``: a beam break by a turned-around
+animal after a real poke of the visit is not a poke; the lead's decision of
+2026-12-07). A kept bout need not be a real poke: rule 1 ignores only a far
+bout pointing away with an earlier real bout in its visit. The name ("last
+nose poke") is the setting's stored value."""
+
+VISIT_END_FINAL_BEAM_BREAK = "final_beam_break"
+"""A visit ends at its final beam break, whatever broke the beam (the
+definition before 2026-12-07)."""
+
+VISIT_ENDS: tuple[str, ...] = (VISIT_END_LAST_NOSE_POKE, VISIT_END_FINAL_BEAM_BREAK)
+"""The two allowed values of :data:`VISIT_END`."""
+
+VISIT_END = VISIT_END_LAST_NOSE_POKE
+"""Which end defines a well visit: the one setting, read when called (as
+``session_cache.VISIT_END``) where the visits are prepared
+(``prepare_port_experiences``), passed explicitly by the callers that build
+tables and time bins, and recorded in every output's record of the rules
+(``analysis.event_definition.analysis_rules``). Changing it is a rebuild of
+the tables; every output made with the other end reads as stale."""
+
+VISIT_END_COLUMN: dict[str, str] = {
+    VISIT_END_LAST_NOSE_POKE: "last_nose_poke_out_time",
+    VISIT_END_FINAL_BEAM_BREAK: "final_poke_out_time",
+}
+"""The port-experience column that holds each end."""
+
+
+def check_visit_end(visit_end: str | None = None) -> str:
+    """`visit_end`, or the setting :data:`VISIT_END` (read now) when None.
+
+    Raises
+    ------
+    ValueError
+        If it is not one of :data:`VISIT_ENDS`.
+    """
+    chosen = VISIT_END if visit_end is None else visit_end
+    if chosen not in VISIT_ENDS:
+        raise ValueError(f"visit_end must be one of {VISIT_ENDS}, not {chosen!r}")
+    return chosen
+
+
+VISIT_END_LABEL = "visit_end"
+"""The column :func:`with_visit_end` adds: which end ``departure_time`` holds."""
+
+
+def with_visit_end(
+    port_experiences: pd.DataFrame, visit_end: str | None = None
+) -> pd.DataFrame:
+    """The port experiences with ``departure_time`` at the chosen end: the one
+    place a visit's end is chosen.
+
+    ``departure_time`` becomes the column of `visit_end`
+    (:data:`VISIT_END_COLUMN`) and :data:`VISIT_END_LABEL` names it. With
+    `visit_end` None, a frame that already names its end keeps it (a frame
+    prepared once is not switched again), one that holds both ends takes the
+    setting :data:`VISIT_END` (read now), and one that holds neither (not an
+    entry's: a hand-made frame) keeps its ``departure_time`` as its only end.
+
+    Parameters
+    ----------
+    port_experiences : pd.DataFrame
+        An entry's port experiences, or a frame made from them.
+    visit_end : str, optional
+        One of :data:`VISIT_ENDS`.
+
+    Returns
+    -------
+    pd.DataFrame
+        A copy.
+
+    Raises
+    ------
+    ValueError
+        If `visit_end` is not allowed, or its column is missing.
+    """
+    out = port_experiences.copy()
+    if visit_end is None:
+        if VISIT_END_LABEL in out.columns:
+            return out
+        if not set(VISIT_END_COLUMN.values()) <= set(out.columns):
+            return out
+    chosen = check_visit_end(visit_end)
+    column = VISIT_END_COLUMN[chosen]
+    if column not in out.columns:
+        raise ValueError(
+            f"the port experiences have no {column}: they cannot end at "
+            f"{chosen}; rebuild the behavioral-context cache"
+        )
+    out["departure_time"] = out[column]
+    out[VISIT_END_LABEL] = chosen
+    return out
+
+
+def final_beam_break_times(port_experiences: pd.DataFrame) -> np.ndarray:
+    """Each visit's final beam break (s): ``final_poke_out_time`` when the frame
+    holds it, else its ``departure_time`` (a hand-made frame's only end), the
+    clock the trials (``movement_start_time``, ``end_time``) and the omission's
+    outcome clock are made on."""
+    column = (
+        "final_poke_out_time"
+        if "final_poke_out_time" in port_experiences.columns
+        else "departure_time"
+    )
+    return port_experiences[column].to_numpy(dtype=float)
+
+
+def bout_is_poke(poke_bouts: pd.DataFrame, visit_end: str | None = None) -> np.ndarray:
+    """Which of an entry's poke bouts are pokes for `visit_end` (default the
+    setting): every bout for the final beam break; the bouts the turned-around
+    rule keeps (``is_ignored`` False) for the last nose poke."""
+    if check_visit_end(visit_end) == VISIT_END_FINAL_BEAM_BREAK:
+        return np.ones(len(poke_bouts), dtype=bool)
+    return ~poke_bouts["is_ignored"].to_numpy(dtype=bool)
+
+
 PORT_EXPERIENCE_CACHE_COLUMNS = (
     "is_boundary_derived",
     "outcome_observed",
     "first_poke_in_time",
     "first_poke_out_time",
     "final_poke_out_time",
+    "last_nose_poke_out_time",
+    "n_ignored_bouts",
     "n_physical_poke_bouts",
 )
+
+POKE_BOUT_CACHE_COLUMNS = (
+    "experience_id",
+    "port",
+    "start_time",
+    "end_time",
+    "head_x_median",
+    "head_y_median",
+    "port_x_cm",
+    "port_y_cm",
+    "distance_from_port_cm",
+    "angle_from_port_deg",
+    "filled_in",
+    "n_samples",
+    "is_real",
+    "is_ignored",
+)
+"""An entry's ``poke_bouts``: one row per physical poke bout of its visits, in
+time order: the visit (``experience_id``), port and times (s), the head's
+median position and the port point (cm), the distance (cm) and angle (degrees)
+rule 1 reads, whether its position is filled in, its samples, and the rule's
+calls (``visit_rules.classify_poke_bouts``)."""
+
+ClassifyBouts = Callable[[dict, pd.DataFrame, Any], tuple[pd.DataFrame, pd.DataFrame]]
+"""What turns a fetched session's port experiences and track graph into
+its port experiences with both visit ends and its classified poke bouts
+(``analysis.event_tables.visit_end_rule.classify_session_bouts``), the bouts'
+``attrs`` holding the rule's constants (:data:`VISIT_END_RULES`)."""
+
+VISIT_END_RULES = "visit_end_rules"
+"""The key of an entry that holds the constants of the turned-around rule it
+was made with (``event_definition.visit_rules.visit_end_rule_constants``, by
+their lower-case names): the classifier puts them in the poke bouts' ``attrs``
+and the entry keeps them. An entry without them was made before they were
+recorded: it is read as usual, and an output made from it records no
+``visit_end_rules`` (:func:`entries_visit_end_rules`), so it reads as stale."""
 
 
 # Written by ``load_data`` under the Comrie-aligned final-exit trial contract.
@@ -148,11 +318,94 @@ def _cache_entry_problem(cached: dict) -> str | None:
         validate_port_experience_pump_audit(experiences)
     except (KeyError, ValueError) as exc:
         return f"has invalid post-recovery pump audit metadata ({exc})"
+    rules = cached.get(VISIT_END_RULES)
+    if rules is not None and not isinstance(rules, Mapping):
+        return f"has malformed {VISIT_END_RULES} ({rules!r})"
+    return _poke_bouts_problem(experiences, cached.get("poke_bouts"))
+
+
+def bout_visit_ends(
+    visit: np.ndarray, end_time: np.ndarray, is_ignored: np.ndarray
+) -> pd.DataFrame:
+    """Each visit's two ends from its classified poke bouts: the end of its
+    last bout (``final_poke_out_time``, its final beam break), the end of its
+    last bout that the turned-around rule keeps (``last_nose_poke_out_time``;
+    NaN for a visit that keeps none) and its ignored bouts
+    (``n_ignored_bouts``).
+
+    Parameters
+    ----------
+    visit, end_time, is_ignored : np.ndarray, shape (n_bouts,)
+        Each bout's visit, end (s) and whether rule 1 ignores it.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per visit, indexed by ``visit`` in ascending order.
+    """
+    ends = np.asarray(end_time, dtype=float)
+    ignored = np.asarray(is_ignored, dtype=bool)
+    grouped = pd.DataFrame(
+        {
+            "visit": np.asarray(visit, dtype=np.int64),
+            "end": ends,
+            "kept_end": np.where(ignored, np.nan, ends),
+            "ignored": ignored.astype(np.int64),
+        }
+    ).groupby("visit", sort=True)
+    return pd.DataFrame(
+        {
+            "final_poke_out_time": grouped["end"].max(),
+            "last_nose_poke_out_time": grouped["kept_end"].max(),
+            "n_ignored_bouts": grouped["ignored"].sum().astype(np.int64),
+        }
+    )
+
+
+def _poke_bouts_problem(
+    experiences: pd.DataFrame, bouts: pd.DataFrame | None
+) -> str | None:
+    """Why an entry's poke bouts do not hold its visits' two ends, or None.
+
+    The bouts of each visit must start at its first poke-in, end at its final
+    beam break, and the last bout that the turned-around rule keeps end at its
+    last nose poke, with as many
+    ignored bouts as the visit counts.
+    """
+    if bouts is None:
+        return "has no classified poke bouts (poke_bouts)"
+    missing = [c for c in POKE_BOUT_CACHE_COLUMNS if c not in bouts.columns]
+    if missing:
+        return f"has poke bouts without {', '.join(missing)}"
+    visit = bouts["experience_id"].to_numpy(dtype=np.int64)
+    ids = experiences["experience_id"].to_numpy(dtype=np.int64)
+    if not np.array_equal(np.unique(visit), np.sort(ids)):
+        return "has poke bouts of other visits than its port experiences"
+    ends = bout_visit_ends(
+        visit,
+        bouts["end_time"].to_numpy(dtype=float),
+        bouts["is_ignored"].to_numpy(dtype=bool),
+    )
+    by_visit = experiences.set_index("experience_id")
+    checks = {
+        "first_poke_in_time": pd.Series(bouts["start_time"].to_numpy(dtype=float))
+        .groupby(visit)
+        .min(),
+        **{column: ends[column] for column in ends.columns},
+    }
+    for column, value in checks.items():
+        stored = by_visit.loc[value.index, column].to_numpy(dtype=float)
+        if not np.array_equal(stored, value.to_numpy(dtype=float)):
+            return f"has poke bouts that disagree with its visits' {column}"
     return None
 
 
 def load_behavioral_context(
-    session: dict, *, from_cache: bool, cache_dir: Path | None = None
+    session: dict,
+    *,
+    from_cache: bool,
+    cache_dir: Path | None = None,
+    classify_bouts: ClassifyBouts | None = None,
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None, object | None, bool]:
     """Return trials, port experiences, graph, and cache status.
 
@@ -174,6 +427,11 @@ def load_behavioral_context(
     explicit old/new comparison. Missing/mismatched versions or required columns
     are treated as cache misses and re-fetched from Spyglass; they are never
     silently interpreted under the current covariate definition.
+
+    A fetched session's poke bouts are classified by ``classify_bouts``
+    (:data:`ClassifyBouts`), which adds both visit ends to its port
+    experiences; the entry written keeps both ends and the bouts. A fetch
+    without it is refused.
     """
     cache_path = behavioral_context_cache_path(session, cache_dir=cache_dir)
     if from_cache and cache_path.exists():
@@ -200,6 +458,11 @@ def load_behavioral_context(
     # get_epoch_info.
     from continuum_swr_replay.data_loaders import load_data
 
+    if classify_bouts is None:
+        raise ValueError(
+            f"{session['session_id']} must be fetched, and an entry is written "
+            "only with its classified poke bouts: pass classify_bouts"
+        )
     data = load_data(
         session["nwb_file_name"],
         session["epoch_name"],
@@ -210,6 +473,12 @@ def load_behavioral_context(
     track_graph = data.get("track_graph")
     if trials is not None and port_experiences is not None and track_graph is not None:
         validate_port_experience_pump_audit(port_experiences)
+        port_experiences, poke_bouts = classify_bouts(
+            session, port_experiences, track_graph
+        )
+        problem = _poke_bouts_problem(port_experiences, poke_bouts)
+        if problem is not None:
+            raise ValueError(f"{session['session_id']}: the classified entry {problem}")
         cache_path.parent.mkdir(parents=True, exist_ok=True)
         # Atomic write: two sibling shards can target this shared cache dir, and
         # a crash or concurrent write to the same path would otherwise leave a
@@ -218,7 +487,9 @@ def load_behavioral_context(
             "cache_schema_version": BEHAVIORAL_CONTEXT_CACHE_VERSION,
             "trials": trials,
             "port_experiences": port_experiences,
+            "poke_bouts": poke_bouts,
             "track_graph": track_graph,
+            VISIT_END_RULES: poke_bouts.attrs.get(VISIT_END_RULES),
         }
 
         def write_cache(path: Path) -> None:
@@ -260,31 +531,88 @@ def cached_port_experiences(
     ValueError
         If its entry is off the current behavioral-context contract.
     """
+    return cached_entry(epoch_id, cache_dir=cache_dir)["port_experiences"]
+
+
+def cached_entry(epoch_id: str, *, cache_dir: Path | None = None) -> dict:
+    """An epoch's whole session cache entry (its ``port_experiences``,
+    ``poke_bouts``, ``track_graph``, ...), read once from the cache only and
+    checked as :func:`cached_port_experiences` checks it: for a reader that
+    needs several of its parts.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch has no cache entry.
+    ValueError
+        If its entry is off the current behavioral-context contract.
+    """
     cache_path = behavioral_context_cache_path(
         {"session_id": epoch_id}, cache_dir=cache_dir
     )
     if not cache_path.exists():
         raise FileNotFoundError(
-            f"{epoch_id} has no session cache entry ({cache_path}); the table "
-            "builders write it"
+            f"{epoch_id} has no session cache entry ({cache_path}); rebuild the "
+            "behavioral-context cache (scripts/tables/prepare_replay_content_data.py "
+            "--cache-only)"
         )
     cached = _read_cache_entry(cache_path)
     problem = _cache_entry_problem(cached)
     if problem is not None:
-        raise ValueError(f"session cache entry {cache_path} {problem}")
-    return cached["port_experiences"]
+        raise ValueError(
+            f"session cache entry {cache_path} {problem}; rebuild the "
+            "behavioral-context cache"
+        )
+    return cached
+
+
+def entries_visit_end_rules(
+    epoch_ids: Iterable[str], *, cache_dir: Path | None = None
+) -> dict | str | None:
+    """The constants of the turned-around rule that the session cache entries
+    of these epochs were made with (:data:`VISIT_END_RULES`): what an output
+    made from them records (``analysis_rules``, ``visit_end_rules``).
+
+    Returns
+    -------
+    dict, str or None
+        The entries' one set; None when an entry records none (made before
+        they were recorded); a text when the entries record different sets.
+
+    Raises
+    ------
+    FileNotFoundError
+        If an epoch has no cache entry.
+    """
+    found = []
+    for identifier in sorted(set(epoch_ids)):
+        path = behavioral_context_cache_path(
+            {"session_id": identifier}, cache_dir=cache_dir
+        )
+        rules = _read_cache_entry(path).get(VISIT_END_RULES)
+        if rules is None:
+            return None
+        if dict(rules) not in found:
+            found.append(dict(rules))
+    if len(found) > 1:
+        return "the session cache entries were made with different visit-end rules"
+    return found[0] if found else None
 
 
 def session_cache_record(
-    epoch_ids: Iterable[str], *, cache_dir: Path | None = None
+    epoch_ids: Iterable[str],
+    *,
+    cache_dir: Path | None = None,
 ) -> dict[str, object]:
     """The record a time-masked output keeps of the well visits it read.
 
     An output whose content depends on the visits (quiet rest, immobile time
     or bouts inside a visit) records one SHA-256 over the session-cache
     entries of the epochs it read (``runs.io.files_sha256``), under
-    ``session_cache`` in its manifest, so that a refreshed cache cannot pass
-    as the one it was made from (:func:`session_cache_staleness`).
+    ``session_cache`` in its manifest, so that a refreshed cache cannot pass as
+    the visits it was made from (:func:`session_cache_staleness`). Which end
+    defined a visit is in its record of the rules
+    (``analysis.event_definition.analysis_rules``).
 
     Parameters
     ----------
@@ -346,11 +674,11 @@ def session_cache_staleness(
     recorded = recorded_sha256(manifest, "session_cache")
     if recorded is None:
         return f"{what} records no session-cache SHA-256; rerun it before citing"
-    current = session_cache_record(epoch_ids, cache_dir=cache_dir)["sha256"]
-    if recorded != current:
+    current = session_cache_record(epoch_ids, cache_dir=cache_dir)
+    if recorded != current["sha256"]:
         return (
             f"{what} was made from other well visits than the current session "
-            f"cache's (sha256 {recorded[:12]}, current {current[:12]}); rerun it "
-            "before citing"
+            f"cache's (sha256 {recorded[:12]}, current {current['sha256'][:12]}); "
+            "rerun it before citing"
         )
     return None

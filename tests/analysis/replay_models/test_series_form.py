@@ -36,10 +36,10 @@ def test_both_families_read_one_settings_one_grid_and_one_reader():
             (content_models.ARM_SESSION_KEY, "s(trial)"),
             "terms not in",
         ),
-        (content_models.ContentModel, (content_models.ROLE_KEY,), "first term"),
+        (content_models.ContentModel, (content_models.PLACE_KEY,), "first term"),
         (
             content_models.ContentModel,
-            (content_models.ARM_SESSION_KEY, content_models.ROLE_KEY) * 2,
+            (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY) * 2,
             "repeated",
         ),
     ],
@@ -96,3 +96,15 @@ def test_category_cells_code_values_and_mark_others_as_none():
     codes, labels = sf.category_cells(np.array(["b", "a", "z"]), ["a", "b"])
     assert codes.tolist() == [1, 0, -1]
     assert [label[0] for label in labels] == ["a", "b"]
+
+
+def test_the_drawn_range_of_a_visit_clock_by_its_column_or_name():
+    """The drawn ranges' ends (8 s after arrival, 3 s before leaving) by the
+    clock's column or name; a point is inside from 0 to the end, both
+    included."""
+    assert sf.drawn_clock_end_s(sf.ARRIVAL) == sf.drawn_clock_end_s("arrival") == 8.0
+    assert sf.drawn_clock_end_s(sf.LEAVING) == sf.drawn_clock_end_s("leaving") == 3.0
+    with pytest.raises(ValueError, match="not a visit clock"):
+        sf.drawn_clock_end_s(sf.TRIAL)
+    inside = sf.in_drawn_range([0.0, 0.007, 7.513, 8.0, 8.598, 56.1], 8.0)
+    assert inside.tolist() == [True, True, True, True, False, False]

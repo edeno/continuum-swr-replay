@@ -30,6 +30,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition import analysis_rules
+from continuum_swr_replay.analysis.event_definition.analysis_rules import RULES
+from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.paths import (
@@ -38,6 +41,11 @@ from continuum_swr_replay.paths import (
     series_heldout_dir,
 )
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
+from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.runs.series_pieces import COHORT_HEADER, FIT_HEADER
+from continuum_swr_replay.runs.stored_pieces import (
+    loads_standard_json,
+)
 
 __all__ = [
     "BY_ANIMAL",
@@ -45,6 +53,7 @@ __all__ = [
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "SUMMARIES",
+    "VERIFIED_FITS",
     "check_complete",
     "check_same_fits",
     "heldout_paths",
@@ -53,7 +62,11 @@ __all__ = [
     "read_heldout_scores",
     "read_summaries",
     "series_run",
+    "rules_staleness_of_run",
+    "series_run_staleness",
+    "stored_fit_files",
     "summary_paths",
+    "verified_fits_staleness",
 ]
 
 
@@ -316,3 +329,146 @@ def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
         return run_dir, only_heldout_dir(run_dir)
     pinned = {"rate": rate_series_run_dir, "content": content_series_run_dir}
     return pinned[family](), series_heldout_dir(family)
+
+
+#: The advice of every reason :func:`rules_staleness_of_run` gives.
+_REFIT = "refit before citing"
+
+
+def rules_staleness_of_run(run_dir: Path) -> str | None:
+    """Why a finished rate, content or mPFC series run is stale for the rules,
+    or None: the record of the rules of one cohort header against the paper's
+    (``analysis_rules.rules_staleness`` in REPORT mode: a run made under
+    another cap, arrival range, active exclusions, visit end or intervals run,
+    a sensitivity run among them, is not the run the paper reports), and one
+    fit header's record against its own settings
+    (``series_io.check_rules_selection``). Read from the headers' JSON, not
+    from every fit. A run whose store predates the record (no cohort or fit
+    header, or a header without ``rules``) is stale, to be refitted, as a fit
+    without a provenance record is (``reported.behavior.inputs.fit_staleness``).
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run's folder.
+    """
+    run_dir = Path(run_dir)
+    what = f"the series run {run_dir.name!r}"
+    if not _stores_headers(run_dir):
+        return (
+            f"{what} stores no cohort or fit header (written before the store "
+            f"recorded the rules); {_REFIT}"
+        )
+    cohort_file = sorted((run_dir / "cohorts").glob(f"*{COHORT_HEADER}"))[0]
+    fit_file = sorted((run_dir / "fits").glob(f"*{FIT_HEADER}"))[0]
+    try:
+        cohort = loads_standard_json(cohort_file.read_text())
+        fit = loads_standard_json(fit_file.read_text())
+    except (OSError, ValueError) as error:
+        return f"{what} has a header that cannot be read ({error}); {_REFIT}"
+    note = analysis_rules.rules_staleness(cohort.get(RULES), what, advice=_REFIT)
+    if note is not None:
+        return note
+    try:
+        series_io.check_rules_selection(fit, fit_file)
+    except (KeyError, ValueError) as error:
+        return f"{what}: {error}; {_REFIT}"
+    return None
+
+
+def _stores_headers(run_dir: Path) -> bool:
+    """Whether a run stores a cohort header and a fit header (a pickled draft
+    run stores neither)."""
+    return any((run_dir / "cohorts").glob(f"*{COHORT_HEADER}")) and any(
+        (run_dir / "fits").glob(f"*{FIT_HEADER}")
+    )
+
+
+#: The record of the verify step of a run (``series_runner.verify_fits``,
+#: ``scripts/replay_models/verify_series_fits.py``), in the run folder.
+VERIFIED_FITS = "verified_fits.json"
+
+#: The advice of every reason :func:`verified_fits_staleness` gives.
+_VERIFY = "run scripts/replay_models/verify_series_fits.py before citing"
+
+
+def stored_fit_files(run_dir: Path) -> list[Path]:
+    """Every stored fit of a run of a series, by its
+    header: ``fits/`` and each held-out settings' ``full_fits/``, sorted."""
+    run_dir = Path(run_dir)
+    return sorted(
+        [
+            *run_dir.glob(f"fits/*{FIT_HEADER}"),
+            *run_dir.glob(f"heldout/*/full_fits/*{FIT_HEADER}"),
+        ]
+    )
+
+
+def verified_fits_staleness(run_dir: Path) -> str | None:
+    """Why a run's fits are not known to pass the full design check, or None:
+    None only when :data:`VERIFIED_FITS` lists every stored fit of the run
+    (:func:`stored_fit_files`) with the sha256 its header has now, and every
+    one passed. The record is the same for every family (rate, content,
+    mPFC).
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run's folder.
+    """
+    run_dir = Path(run_dir)
+    record_path = run_dir / VERIFIED_FITS
+    if not record_path.is_file():
+        return (
+            f"the run's fits were not verified (the series run {run_dir.name!r} "
+            f"has no {VERIFIED_FITS}); {_VERIFY}"
+        )
+    try:
+        recorded = json.loads(record_path.read_text())["fits"]
+        hashes = {name: entry["sha256"] for name, entry in recorded.items()}
+        failed = sorted(name for name, entry in recorded.items() if not entry["passed"])
+    except (KeyError, TypeError, AttributeError, ValueError) as error:
+        return (
+            f"the run's fits were not verified ({record_path} cannot be read: "
+            f"{error!r}); {_VERIFY}"
+        )
+    now = {
+        str(path.relative_to(run_dir)): sha256_file(path)
+        for path in stored_fit_files(run_dir)
+    }
+    notes = []
+    not_listed = sorted(set(now) - set(hashes))
+    if not_listed:
+        notes.append(
+            f"the run's fits were not verified: {VERIFIED_FITS} does not list "
+            f"the fits {not_listed}"
+        )
+    if failed:
+        notes.append(
+            f"the run's fits were not verified: the fits {failed} failed the full check"
+        )
+    changed = sorted(
+        name for name in hashes if name in now and now[name] != hashes[name]
+    ) + sorted(set(hashes) - set(now))
+    for name in changed:
+        notes.append(f"the run's fits were verified before fit {name} changed")
+    return f"{'; '.join(notes)}; {_VERIFY}" if notes else None
+
+
+def series_run_staleness(run_dir: Path) -> str | None:
+    """Why a finished series run's values are pending, or None: the run's
+    record of the rules (:func:`rules_staleness_of_run`) and the verify record
+    of its fits (:func:`verified_fits_staleness`). A run that stores no cohort
+    or fit header (a pickled draft) has one reason, that it is to be refitted:
+    its fits cannot be verified, so no second reason is added.
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run's folder.
+    """
+    rules = rules_staleness_of_run(run_dir)
+    if not _stores_headers(Path(run_dir)):
+        return rules
+    notes = [n for n in (rules, verified_fits_staleness(run_dir)) if n is not None]
+    return "; ".join(notes) if notes else None

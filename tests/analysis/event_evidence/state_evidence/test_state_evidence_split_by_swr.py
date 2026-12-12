@@ -7,6 +7,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     bout_statistics,
     bout_visit_counts,
@@ -84,7 +87,9 @@ def _labeled() -> pd.DataFrame:
 
 def test_a_bout_counts_when_its_first_sample_is_inside_a_visit_and_its_window_goes_with_it():
     # one visit from bin 8 to bin 22 (its final poke-out sample is outside)
-    out = mark_bouts_in_well_visits(_labeled(), TIME, [TIME[8]], [TIME[22]])
+    out = mark_bouts_in_well_visits(
+        _labeled(), TIME, [TIME[8]], [TIME[22]], exclusions=NO_EXCLUSIONS
+    )
     flags = out.set_index(
         ["kind", np.where(out["kind"] == "bout", out["bout_s"], out["matched_bout_s"])]
     )
@@ -98,13 +103,17 @@ def test_a_bout_counts_when_its_first_sample_is_inside_a_visit_and_its_window_go
 
 
 def test_a_bout_whose_first_sample_is_the_visit_s_final_poke_out_is_left_out():
-    out = mark_bouts_in_well_visits(_labeled(), TIME, [TIME[0]], [TIME[10]])
+    out = mark_bouts_in_well_visits(
+        _labeled(), TIME, [TIME[0]], [TIME[10]], exclusions=NO_EXCLUSIONS
+    )
     bouts = out[out["kind"] == "bout"].set_index("bout_s")
     assert bouts["starts_in_well_visit"].to_dict() == {2: True, 10: False}
 
 
 def test_the_counts_per_state_and_swr_label():
-    out = mark_bouts_in_well_visits(_labeled(), TIME, [TIME[8]], [TIME[22]])
+    out = mark_bouts_in_well_visits(
+        _labeled(), TIME, [TIME[8]], [TIME[22]], exclusions=NO_EXCLUSIONS
+    )
     counts = bout_visit_counts(out).set_index("state")
     assert counts.loc[
         "Non-Local Continuous | SWR", ["n_bouts", "n_kept", "n_left_out"]
@@ -145,6 +154,7 @@ def test_a_planted_bout_outside_every_visit_does_not_move_the_statistics():
         TIME,
         [TIME[2]],
         [TIME[29]],
+        exclusions=NO_EXCLUSIONS,
     )
     kept = marked[marked["starts_in_well_visit"]]
     stats = bout_statistics(
@@ -162,7 +172,9 @@ def test_windows_on_another_time_grid_refuse():
     labeled = _labeled()
     labeled["start_time"] += 0.001
     with pytest.raises(ValueError, match="not the decode time at s"):
-        mark_bouts_in_well_visits(labeled, TIME, [TIME[8]], [TIME[22]])
+        mark_bouts_in_well_visits(
+            labeled, TIME, [TIME[8]], [TIME[22]], exclusions=NO_EXCLUSIONS
+        )
 
 
 def test_a_running_bout_is_read_wherever_it_happens():
@@ -171,7 +183,11 @@ def test_a_running_bout_is_read_wherever_it_happens():
     labeled = _labeled()
     running = labeled.assign(regime="running")
     out = mark_bouts_in_well_visits(
-        pd.concat([labeled, running], ignore_index=True), TIME, [TIME[8]], [TIME[22]]
+        pd.concat([labeled, running], ignore_index=True),
+        TIME,
+        [TIME[8]],
+        [TIME[22]],
+        exclusions=NO_EXCLUSIONS,
     )
     bouts = out[out["kind"] == "bout"]
     immobile = bouts[bouts["regime"] == "immobile"].set_index("bout_s")
@@ -188,3 +204,30 @@ def test_a_running_bout_is_read_wherever_it_happens():
     assert counts.loc[("Non-Local Continuous | SWR", "running"), "n_kept"] == 1
     assert counts.loc[("Non-Local Continuous | SWR", "running"), "n_left_out"] == 0
     assert counts.loc[("Non-Local Continuous | SWR", "immobile"), "n_kept"] == 0
+
+
+def test_a_bout_whose_span_touches_an_active_exclusion_is_left_out():
+    """The bout at bins 10-12 starts in the visit; a camera gap from its last
+    bin leaves it out (the window rule), its matched window goes with it."""
+    from continuum_swr_replay.analysis.event_definition import analysis_exclusions as ax
+
+    gap = ax.ActiveExclusions(
+        ax.widened(
+            pd.DataFrame(
+                {
+                    "start_time": [TIME[12]],
+                    "end_time": [TIME[13]],
+                    "reason": ["camera_gap"],
+                }
+            )
+        ),
+        ax.active_reasons(None),
+    )
+    out = mark_bouts_in_well_visits(
+        _labeled(), TIME, [TIME[8]], [TIME[22]], exclusions=gap
+    )
+    flags = out.set_index(
+        ["kind", np.where(out["kind"] == "bout", out["bout_s"], out["matched_bout_s"])]
+    )
+    assert not flags.loc[("bout", 10), "starts_in_well_visit"]
+    assert not flags.loc[("baseline", 10), "in_analyzed_subset"]

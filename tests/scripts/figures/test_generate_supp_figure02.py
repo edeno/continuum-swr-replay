@@ -956,3 +956,17 @@ def test_the_state_fractions_panel_draws_each_animals_time_in_each_state(drawn):
         "moving", "still, at a well",
     ]  # fmt: skip
     assert ax.get_ylabel() == "% of time"
+
+
+def test_each_sweep_axis_ticks_the_value_the_rule_uses():
+    """The sweep panel ticks the rule's own value of each setting, in the
+    panel's units (the minimum run length as its shortest event in ms: 8
+    samples of 2 ms is 16 ms)."""
+    from continuum_swr_replay.analysis.event_properties import rule_sweep
+
+    for setting, value in rule_sweep.RULE.items():
+        drawn = value * rule_sweep_panels.SWEEP_SCALES[setting]
+        assert any(
+            np.isclose(drawn, tick) for tick in rule_sweep_panels.SWEEP_TICKS[setting]
+        )
+    assert rule_sweep_panels.SWEEP_TICKS["minimum_samples"][0] == 16

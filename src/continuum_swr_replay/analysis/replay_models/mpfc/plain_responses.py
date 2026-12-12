@@ -19,14 +19,18 @@ pairs, the seconds and the spikes. An event reaches the rows of its epoch
 within the half-width, rows of another visit among them (the kernel's reach).
 
 **The same around matched control windows** (:func:`matched_windows`): one
-window per event, of the event's duration (end less start), placed at a
+window per event, of the event's duration (its samples times the decode's
+sample, ``parameters.DECODE_SAMPLE_S``: an event's end is its last sample,
+so the duration is end less start plus one sample), placed at a
 row's left edge in the event's own visit so that the window lies within one
 piece of the visit's rows (a run of consecutive rows: in a stop, outside the
 reach of excluded time), and so that it overlaps no event of any set and no
-kernel window of one (each event's ``[start - 250 ms, max(end, start + 250
-ms)]``, with ``E_swr@lfp``'s ripple start as a start too), nor the span of an
-event the analyzed-time rule dropped (``DayRows.dropped_windows``, events in
-no set). The onset is drawn
+kernel window of one (each event's ``[start - 250 ms, max(end + one sample,
+start + 250 ms)]``, the event occupying its last sample's interval too, with
+``E_swr@lfp``'s ripple start as a start too), nor the span of an event the
+analyzed-time rule dropped or left out for the cap or an active analysis
+exclusion (``DayRows.dropped_windows``, events in no set, each to its end
+plus one sample). The onset is drawn
 uniformly over the legal row edges with a stream keyed by the seed, the day,
 the set, the epoch and the event's id, so an event's window does not depend
 on the order or the number of the other events drawn. An event with no legal
@@ -90,12 +94,14 @@ from patsy import dmatrix
 from scipy import sparse
 from scipy.stats import norm
 
+from continuum_swr_replay.analysis.event_definition.immobility import is_running
 from continuum_swr_replay.intervals import (
     get_spikecount_per_time_bin,
     interval_mask,
     merge_intervals,
 )
 from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     SAMPLING_FREQUENCY,
 )
@@ -158,7 +164,8 @@ class MatchedWindows(NamedTuple):
 
 def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
     """Each epoch's time no control window may overlap: every event's span
-    and kernel window, merged, shape ``(n_intervals, 2)`` per epoch."""
+    (to its end, its last sample, plus one sample) and kernel window, merged,
+    shape ``(n_intervals, 2)`` per epoch."""
     sessions, _ = mr.epoch_codes(day.rows)
     starts: list[np.ndarray] = []
     ends: list[np.ndarray] = []
@@ -167,7 +174,9 @@ def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
         if not len(events):
             continue
         epoch = mr.event_epochs(events, sessions)
-        end = events["event_end_s"].to_numpy(dtype=float)
+        # an event's end is its last sample: it occupies that sample's
+        # interval too
+        end = events["event_end_s"].to_numpy(dtype=float) + DECODE_SAMPLE_S
         for column in {"event_start_s", mpfc_models.start_column_of(event_set)}:
             s = events[column].to_numpy(dtype=float)
             ok = np.isfinite(s)
@@ -201,18 +210,16 @@ def _with_dropped(
     occupied: dict[int, np.ndarray], dropped: pd.DataFrame, sessions: list[tuple]
 ) -> dict[int, np.ndarray]:
     """Each epoch's occupied time (:func:`_occupied`) with the spans of the
-    events the analyzed-time rule dropped merged in (``start_time``,
-    ``end_time``, the session columns)."""
+    dropped windows merged in (``start_time``,
+    ``end_time``, the session columns; ``end_time`` the last sample, so a span
+    runs to it plus one sample)."""
     epoch = mr.event_epochs(dropped, sessions)
     out = dict(occupied)
     for k in np.unique(epoch[epoch >= 0]).tolist():
         mine = dropped[epoch == k]
-        spans = np.vstack(
-            [
-                out.get(k, np.empty((0, 2))),
-                mine[["start_time", "end_time"]].to_numpy(dtype=float),
-            ]
-        )
+        span = mine[["start_time", "end_time"]].to_numpy(dtype=float, copy=True)
+        span[:, 1] += DECODE_SAMPLE_S
+        spans = np.vstack([out.get(k, np.empty((0, 2))), span])
         out[k] = merge_intervals(spans[:, 0], spans[:, 1])
     return out
 
@@ -247,8 +254,9 @@ def matched_windows(
     half_width_s : float
         The kernel's half-width (s).
     dropped_windows : pd.DataFrame, optional
-        The events the analyzed-time rule dropped, which are in no set: the
-        session columns, ``start_time``, ``end_time`` (s). A window overlaps
+        The events in no set the day treats as dropped (the analyzed-time
+        rule's, and those left out for the cap or an active analysis
+        exclusion): the session columns, ``start_time``, ``end_time`` (s). A window overlaps
         none of their spans. The day's (``DayRows.dropped_windows``) when None;
         none when the day has none recorded.
 
@@ -287,9 +295,11 @@ def matched_windows(
         events = day.events[event_set]
         column = mpfc_models.start_column_of(event_set)
         start = events[column].to_numpy(dtype=float)
-        duration = (events["event_end_s"] - events["event_start_s"]).to_numpy(
-            dtype=float
-        )
+        # the event's duration: its samples times the sample interval, one
+        # sample more than its end (its last sample) less its start
+        duration = (
+            events["event_end_s"] - events["event_start_s"] + DECODE_SAMPLE_S
+        ).to_numpy(dtype=float)
         epoch = mr.event_epochs(events, sessions)
         ev_visit = events[sf.UNIT].to_numpy(dtype=float)
         reasons = []
@@ -753,7 +763,7 @@ THETA_FORMULA = "1 + np.cos(theta_phase) + np.sin(theta_phase)"
 
 def build_theta_design(
     theta_phase: pd.Series,
-    is_immobile: pd.Series,
+    running: pd.Series,
     sampling_frequency: float = SAMPLING_FREQUENCY,
 ) -> tuple[NDArray, NDArray]:
     """The running-bin mask and theta design the theta fit reads.
@@ -765,8 +775,10 @@ def build_theta_design(
     ----------
     theta_phase : pd.Series, shape (n_lfp_samples,)
         Theta phase timeseries (radians), on its own clock.
-    is_immobile : pd.Series, shape (n_time,)
-        Boolean series indicating immobility at each time bin.
+    running : pd.Series, shape (n_time,)
+        Whether the animal runs in each time bin
+        (``immobility.is_running``: a finite speed above the threshold; a bin
+        with no speed is neither running nor still).
     sampling_frequency : float
         Sampling frequency in Hz, used to set the reindex tolerance.
 
@@ -779,12 +791,12 @@ def build_theta_design(
     """
     reindexed_theta = reindex_by(
         theta_phase,
-        is_immobile.index,
+        running.index,
         tolerance=1.0 / sampling_frequency,
     )
     # Joint mask: running AND theta phase available
     valid = reindexed_theta.notna().to_numpy().ravel()
-    joint_mask = (~is_immobile).to_numpy() & valid
+    joint_mask = running.to_numpy(dtype=bool) & valid
 
     design_matrix = dmatrix(
         THETA_FORMULA,
@@ -796,7 +808,7 @@ def build_theta_design(
 
 def fit_theta_modulation(
     theta_phase: pd.Series,
-    is_immobile: pd.Series,
+    running: pd.Series,
     neuron_spike_count: NDArray,
     sampling_frequency: float = SAMPLING_FREQUENCY,
     *,
@@ -814,11 +826,11 @@ def fit_theta_modulation(
     ----------
     theta_phase : pd.Series, shape (n_lfp_samples,)
         Theta phase timeseries (radians). May have different sampling
-        rate from ``is_immobile``; reindexed internally.
-    is_immobile : pd.Series, shape (n_time,)
-        Boolean series indicating immobility at each time bin.
+        rate from ``running``; reindexed internally.
+    running : pd.Series, shape (n_time,)
+        Whether the animal runs in each time bin (:func:`build_theta_design`).
     neuron_spike_count : NDArray, shape (n_time,)
-        Binned spike counts aligned to ``is_immobile.index``.
+        Binned spike counts aligned to ``running.index``.
     sampling_frequency : float
         Sampling frequency in Hz, used to set reindex tolerance.
     design : tuple, optional
@@ -836,7 +848,7 @@ def fit_theta_modulation(
     """
     if design is None:
         design = build_theta_design(
-            theta_phase, is_immobile, sampling_frequency=sampling_frequency
+            theta_phase, running, sampling_frequency=sampling_frequency
         )
     joint_mask, design_matrix = design
 
@@ -873,7 +885,8 @@ def theta_phase_modulation(
     binned on the epoch's time axis
     (``intervals.get_spikecount_per_time_bin``), a Poisson GLM of the counts
     on ``1 + cos(phase) + sin(phase)`` over the running bins with a theta
-    phase (``head_speed`` not below the immobility threshold; the phase
+    phase (``immobility.is_running`` of ``head_speed``: finite and above the
+    threshold; a bin with no speed is neither running nor still; the phase
     reindexed onto the time axis within one sample), its modulation the
     length of the cos and sin coefficients and its preferred phase their
     angle. The theta phase is set to NaN inside
@@ -896,7 +909,7 @@ def theta_phase_modulation(
     excluded_intervals : pd.DataFrame, optional
         ``start_time``, ``end_time`` (s, closed).
     immobility_threshold : float
-        cm/s.
+        cm/s (``immobility.is_running``'s threshold).
 
     Returns
     -------
@@ -916,13 +929,9 @@ def theta_phase_modulation(
         phase.loc[
             interval_mask(phase.index.to_numpy(dtype=float), excluded_intervals)
         ] = np.nan
-    is_immobile = pd.Series(
-        np.asarray(head_speed, dtype=float) < immobility_threshold, index=time
-    )
+    running = pd.Series(is_running(head_speed, immobility_threshold), index=time)
     sampling_frequency = 1.0 / float(np.median(np.diff(time)))
-    design = build_theta_design(
-        phase, is_immobile, sampling_frequency=sampling_frequency
-    )
+    design = build_theta_design(phase, running, sampling_frequency=sampling_frequency)
     mask = design[0]
     out = []
     for c, spikes in zip(cells.itertuples(index=False), spike_times, strict=True):
@@ -932,7 +941,7 @@ def theta_phase_modulation(
         why = sf.no_value(sf.VALUE_NOT_FINITE, "no spike in the running bins")
         if n_spikes:
             mod, preferred = fit_theta_modulation(
-                phase, is_immobile, counts, sampling_frequency, design=design
+                phase, running, counts, sampling_frequency, design=design
             )
             why = ""
         out.append(

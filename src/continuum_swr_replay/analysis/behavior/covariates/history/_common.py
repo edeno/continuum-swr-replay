@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     WELL_PATCH_MAPPING,
@@ -28,10 +29,33 @@ _PORT_EXPERIENCE_COLUMNS = (
 )
 
 
-def prepare_port_experiences(port_experiences: pd.DataFrame) -> pd.DataFrame:
-    """Validate and chronologically order the canonical experience stream."""
+def prepare_port_experiences(
+    port_experiences: pd.DataFrame, *, visit_end: str | None = None
+) -> pd.DataFrame:
+    """Validate and chronologically order the canonical experience stream, each
+    visit ending at the chosen end.
+
+    The one place an entry's visits are prepared: ``departure_time`` is set to
+    `visit_end`'s column (``session_cache.with_visit_end``), so everything that
+    reads a visit's end follows the one setting.
+
+    Parameters
+    ----------
+    port_experiences : pd.DataFrame
+        The session cache's port experiences (or a frame made from them).
+    visit_end : str, optional
+        One of ``session_cache.VISIT_ENDS``. The callers that build tables and
+        time bins pass it. None: a frame already prepared keeps its end, an
+        entry's frame takes the setting ``session_cache.VISIT_END``.
+
+    Returns
+    -------
+    pd.DataFrame
+        Ordered by ``experience_id``; ``departure_time`` at the chosen end,
+        named by its ``visit_end`` column.
+    """
     require_columns(port_experiences, _PORT_EXPERIENCE_COLUMNS, "the port experiences")
-    out = port_experiences.copy()
+    out = session_cache.with_visit_end(port_experiences, visit_end)
     if out.empty:
         return out
     numeric = (
@@ -74,6 +98,9 @@ def prepare_port_experiences(port_experiences: pd.DataFrame) -> pd.DataFrame:
         raise ValueError("port-experience patch must exactly match its reward port")
     arrival = out["arrival_time"].to_numpy(dtype=float)
     departure = out["departure_time"].to_numpy(dtype=float)
+    # The omission's outcome clock is capped at the final beam break
+    # (``trial_clocks``), which a visit ending at its last nose poke can precede.
+    final_beam_break = session_cache.final_beam_break_times(out)
     outcome = out["outcome_known_time"].to_numpy(dtype=float)
     if (
         not np.isfinite(arrival).all()
@@ -100,7 +127,7 @@ def prepare_port_experiences(port_experiences: pd.DataFrame) -> pd.DataFrame:
         not np.isfinite(outcome).all()
         or np.any(np.diff(outcome) < 0)
         or np.any(outcome < arrival)
-        or np.any(outcome > departure)
+        or np.any(outcome > final_beam_break)
     ):
         raise ValueError(
             "port outcomes require ordered finite clocks within their dwell"

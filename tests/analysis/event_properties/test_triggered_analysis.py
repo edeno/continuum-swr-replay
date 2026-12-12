@@ -520,8 +520,8 @@ def test_an_epochs_trigger_windows_are_stored_a_row_per_window_and_signal(
     periods = pd.DataFrame(
         {"start_time": [0.002, 0.004], "end_time": [0.004, 0.006], "duration": 0.002}
     )
-    monkeypatch.setattr(ta, "no_spike_periods", lambda *args: periods)
-    monkeypatch.setattr(ta, "level_outside_periods", lambda *args: 0.25)
+    monkeypatch.setattr(ta, "no_spike_periods", lambda *args, **kwargs: periods)
+    monkeypatch.setattr(ta, "level_outside_periods", lambda *args, **kwargs: 0.25)
 
     def signal_windows(frame, event_times, signals, window_sec, event_id_col):
         index = pd.MultiIndex.from_arrays(

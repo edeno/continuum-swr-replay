@@ -6,7 +6,7 @@ event represents and how many patches it spans, where its content starts and
 ends, and slow and fast gamma during them.
 
 The immobile non-local events of the canonical event table that start inside
-a well visit (``cohort_selection.select_visit_context``), split by whether
+a well visit (``cohort_selection.select_analyzed_events``), split by whether
 they overlap an SWR. The panels follow the text of Figure 3.
 
 a — Six example events of the example session (``events_figure_inputs.SUPP_FIGURE03_EXAMPLES``,

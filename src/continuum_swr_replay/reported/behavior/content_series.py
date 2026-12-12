@@ -18,7 +18,8 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   patches (Figure 5b);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
   unit (the scale Figures 5c and 6d draw), for SWR, No SWR and SWR over No
-  SWR;
+  SWR; the models by place (the lead, 2026-12-11): the current arm's odds
+  against a well arm of another patch (the reference place);
 - :func:`content_heldout_values`: the held-out gain of each entry of
   ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
@@ -64,6 +65,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     read_heldout,
     read_summaries,
+    series_run_staleness,
 )
 from continuum_swr_replay.reported.behavior.common import (
     ESTIMATE_TEXT,
@@ -166,34 +168,28 @@ ESTIMANDS: tuple[Estimand, ...] = (
     Estimand(
         "current_arm",
         JOINT,
-        "role_current",
+        "place_current",
         TAGS["content_series_current"],
-        "the odds that content is on the arm of the current well against another "
-        "well arm, over the whole visit (role_current)",
-    ),
-    Estimand(
-        "previous_arm",
-        JOINT,
-        "role_previous",
-        TAGS["content_series_previous"],
-        "the odds that content is on the arm of the previous well against another "
-        "well arm (role_previous)",
+        "the odds that content is on the arm of the current well against a well "
+        "arm of another patch, for the unit's typical event (place_current)",
     ),
     Estimand(
         "leaving",
         JOINT,
-        "leaving_quarter_s_vs_2_s",
+        "leaving_quarter_s_vs_2_s:current",
         TAGS["content_series_current"],
-        "the odds on the arm of the current well in the last 0.25 s before leaving "
-        "over the same odds 2 s before leaving (leaving_quarter_s_vs_2_s)",
+        "the odds on the arm of the current well against a well arm of another "
+        "patch in the last 0.25 s before leaving over the same odds 2 s before "
+        "leaving (leaving_quarter_s_vs_2_s:current)",
     ),
     Estimand(
         "reward",
         JOINT,
-        "rew_at_event_times",
+        "rew_at_event_times:current",
         TAGS["content_series_reward"],
         "the reward on this visit's effect on the odds of the arm of the current "
-        "well, at the events' times (rew_at_event_times: rewarded over unrewarded)",
+        "well against a well arm of another patch, at the events' times "
+        "(rew_at_event_times:current: rewarded over unrewarded)",
     ),
     Estimand(
         "previous_event_same_kind",
@@ -271,6 +267,10 @@ class ContentRun:
         The run's summaries folder, for the values' sources.
     heldout_source : str
         The held-out summary, for the values' sources.
+    run_note : str or None
+        Why the run's values are pending, or None: stale for the rules of
+        the visits, or its fits not verified
+        (``series_run_reader.series_run_staleness``).
     """
 
     plan: dict[str, Any]
@@ -281,6 +281,7 @@ class ContentRun:
     paths: tuple[Path, ...]
     source: str
     heldout_source: str
+    run_note: str | None = None
 
 
 def content_table_names() -> list[str]:
@@ -366,6 +367,7 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
             check_complete(table, name)
     return ContentRun(
         plan=plan,
+        run_note=series_run_staleness(run_dir),
         tables=tables,
         gains=gains,
         gain_summary=summary,
@@ -514,7 +516,7 @@ def model_values(run: ContentRun) -> list[Value]:
 #: The key word and tags of each entry of ``HELDOUT_ENTRIES``, by its
 #: comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
-    "C1 against C0": ("arm_role", TAGS["content_series_heldout_arm_role"]),
+    "C1 against C0": ("place", TAGS["content_series_heldout_place"]),
     "C2 against C1": ("since_arrival", TAGS["content_series_heldout_visit_time"]),
     "C5 against C4": ("until_leaving", TAGS["content_series_heldout_visit_time"]),
     "C4 against C2": ("reward", TAGS["content_series_heldout_reward"]),
@@ -522,7 +524,10 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         "not_visited_recently",
         TAGS["content_series_heldout_recency"],
     ),
-    "joint against joint without Q-value": ("value", TAGS["content_series_heldout"]),
+    "joint without Q-surprise against joint without Q-value": (
+        "value",
+        TAGS["content_series_heldout"],
+    ),
     "joint against joint without Q-history": (
         "reward_history",
         TAGS["content_series_heldout"],
@@ -535,7 +540,6 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         "previous_event",
         TAGS["content_series_heldout_previous_event"],
     ),
-    "joint:len against joint": ("event_length", TAGS["content_series_heldout"]),
 }
 
 _QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
@@ -609,4 +613,4 @@ def content_series_values(run: ContentRun) -> list[Value]:
         *content_heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale)
+    return pend(values, DRAFT_NOTE, stale, run.run_note)

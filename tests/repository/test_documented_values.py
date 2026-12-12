@@ -82,7 +82,7 @@ def test_analyzed_time_margin_and_speed_limit():
 
     margin = re.search(r"widened by ([\d.]+) s on each side", DEVELOPMENT)
     speed = re.search(
-        r"every sampled speed finite and below ([\d.]+) cm/s", DEVELOPMENT
+        r"every sampled speed finite and at or below ([\d.]+) cm/s", DEVELOPMENT
     )
     assert margin and float(margin.group(1)) == ARTIFACT_REACH_S
     assert speed and float(speed.group(1)) == DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC

@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
 
@@ -14,29 +15,16 @@ from continuum_swr_replay.analysis.replay_models.content import models as conten
 @pytest.mark.parametrize(
     "terms",
     [
+        (content_models.ARM_SESSION_KEY, ":prev_self", content_models.PLACE_KEY),
         (
             content_models.ARM_SESSION_KEY,
-            content_models.LEN_KEY,
-            content_models.ROLE_KEY,
-        ),
-        (content_models.ARM_SESSION_KEY, ":prev_self", content_models.ROLE_KEY),
-        (
-            content_models.ARM_SESSION_KEY,
-            content_models.ROLE_KEY,
-            content_models.LEN_KEY,
-            ":prev_self",
-        ),
-        (
-            content_models.ARM_SESSION_KEY,
-            content_models.ROLE_KEY,
+            content_models.PLACE_KEY,
             ":prev_other",
             ":prev_self",
         ),
     ],
 )
-def test_a_model_with_the_previous_event_or_length_terms_out_of_order_is_refused(
-    terms,
-):
+def test_a_model_with_the_previous_event_terms_out_of_order_is_refused(terms):
     with pytest.raises(ValueError, match="order"):
         content_models.ContentModel("x", "question", "?", terms, None)
 
@@ -44,12 +32,103 @@ def test_a_model_with_the_previous_event_or_length_terms_out_of_order_is_refused
 def test_a_model_in_order_is_built():
     terms = (
         content_models.ARM_SESSION_KEY,
-        content_models.ROLE_KEY,
+        content_models.PLACE_KEY,
         ":prev_self",
         ":prev_other",
-        content_models.LEN_KEY,
     )
     assert content_models.ContentModel("x", "question", "?", terms, None).terms == terms
+
+
+def test_the_table_of_models_by_place():
+    """The lead's decisions of 2026-12-11: the base adds each effect by place,
+    every question's parent is C6 but those that extend another question,
+    and the joint model has every question's terms but the supplemental
+    ones."""
+    models = content_models.MODELS
+    places = content_cohort.EFFECT_PLACES
+    assert list(models) == [
+        *(f"C{k}" for k in range(7)),
+        "Q-familiarity",
+        "Q-history",
+        "Q-value",
+        "Q-surprise",
+        "Q-recency-and-switch",
+        "Q-first-visit",
+        "Q-drift",
+        "Q-uncertainty",
+        "Q-rule-change",
+        "joint",
+    ]
+    added = {
+        name: [t for t in spec.terms if t not in models[spec.parent].terms]
+        for name, spec in models.items()
+        if spec.parent is not None
+    }
+    assert added["C1"] == [content_models.PLACE_KEY]
+    assert added["C2"] == [content_models.ARRIVAL_KEYS[p] for p in places]
+    assert added["C3"] == [content_models.REW_KEYS[p] for p in places]
+    assert added["C5"] == [content_models.LEAVING_KEYS[p] for p in places]
+    assert added["C6"] == [content_models.CURRENT_WELL_KEY]
+    assert added["Q-surprise"] == list(content_models.SURPRISE_KEYS.values())
+    assert added["Q-recency-and-switch"] == [
+        content_models.RECENCY_KEY,
+        *content_models.PATCH_SWITCH_KEYS.values(),
+    ]
+    assert set(content_models.PATCH_SWITCH_KEYS) == {*places, "left_patch"}
+    parents = {n: s.parent for n, s in models.items() if s.layer == "question"}
+    assert parents == {
+        "Q-familiarity": "C6",
+        "Q-history": "Q-familiarity",
+        "Q-value": "C6",
+        "Q-surprise": "Q-value",
+        "Q-recency-and-switch": "C6",
+        "Q-first-visit": "C6",
+        "Q-drift": "C6",
+        "Q-uncertainty": "Q-drift",
+        "Q-rule-change": "C6",
+    }
+    joint = set(models["joint"].terms)
+    assert content_models.UNCERTAINTY_KEY not in joint
+    assert not joint & set(content_models.FIRST_VISIT_KEYS.values())
+    for name in ("Q-history", "Q-surprise", "Q-recency-and-switch", "Q-rule-change"):
+        assert set(models[name].terms) <= joint
+    # no length-adjusted model, no previous-well term
+    every = {t for m in content_models.ALL_MODELS.values() for t in m.terms}
+    assert not any("len" in t or "prev_well" in t for t in every)
+
+
+def test_the_variants_and_reduced_forms():
+    joint = content_models.MODELS["joint"].terms
+    variants = content_models.VARIANTS
+    first = variants[content_models.FIRST_VISIT_MODEL].terms
+    assert len(first) == len(joint)
+    for p, key in content_models.PATCH_SWITCH_KEYS.items():
+        assert key not in first
+        assert first[joint.index(key)] == content_models.FIRST_VISIT_KEYS[p]
+    assert variants[content_models.BEFORE_SWITCH_MODEL].terms == (
+        *joint,
+        content_models.BEFORE_SWITCH_KEY,
+    )
+    assert content_models.NOT_NESTED == (content_models.FIRST_VISIT_MODEL,)
+    leaving, drift = content_models.REDUCED_FORMS.values()
+    assert set(joint) - set(leaving.terms) == {
+        content_models.LEAVING_KEYS["near_well"],
+        content_models.LEAVING_KEYS["far_trunk"],
+    }
+    assert set(joint) - set(drift.terms) == set(content_models.DRIFT_KEYS.values())
+    assert set(drift.terms) - set(joint) == {content_models.DRIFT_FAR_KEY}
+    # the reduced forms are not models of the run
+    assert not set(content_models.REDUCED_FORMS) & set(content_models.ALL_MODELS)
+
+
+def test_every_term_of_every_model_builds():
+    settings = sf.VisitRateSettings()
+    for spec in (
+        *content_models.ALL_MODELS.values(),
+        *content_models.REDUCED_FORMS.values(),
+    ):
+        pairs = content_models.model_term_pairs(spec, settings)
+        assert [k for k, _ in pairs][0] == content_models.ARM_SESSION_KEY
 
 
 def _random_session(seed: int, n_events: int = 200) -> pd.DataFrame:

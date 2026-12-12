@@ -1,6 +1,6 @@
 """Centralized schema/version literals for the covariate pipeline.
 
-Three version strings, each versioned independently (today v5 / v4 / v1) but
+Three version strings, each versioned independently (today v6 / v6 / v1) but
 semantically related, so all three should be reviewed together whenever the
 behavioral derivation or the covariate contract changes. ``assert_versions_
 compatible`` checks each stamped/cached value against its own constant; it does
@@ -22,9 +22,28 @@ declared constant, keeps the bump a one-file edit and makes a drift loud.
 
 from __future__ import annotations
 
-COVARIATE_SCHEMA_VERSION = "covariate_contract_v5_dio_poke_trials"
-BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v4"
+# v6 (2026-11-30): the tables built from visits read over the lab's whole
+# interval. The visit and trial ids of an epoch shift where visits before the
+# first position sample are now read, so a reader must refuse v5 tables and a
+# v5 reader must refuse these.
+COVARIATE_SCHEMA_VERSION = "covariate_contract_v6_whole_interval_visits"
+# v6 (2026-11-30): the hardware events are read over the lab's whole interval
+# (``noPrePostTrialTimes``), not over the span of the position samples, so the
+# visits before the first complete position sample are in the entry (v5 kept
+# each visit's two ends and the classified poke bouts).
+BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v6_whole_interval"
 MANIFEST_SCHEMA = "covariate_regeneration_bundle_v1"
+
+EVENT_RULES_ATTR = "event_rules"
+"""The ``attrs`` key of a decode frame's event-rule stamp."""
+EVENT_RULES_VERSION = "minimum_8_samples_v1"
+"""The event rules a decode frame's labels were made by: since 2026-11-30, a
+15 ms minimum on the 2 ms grid is 8 samples for the non-local events and the
+MUA events alike (``intervals.minimum_run_samples``). The decode runner stamps
+it on each frame it writes (``analysis/detection/decode_frame.organize_results``)
+and the read of a frame (``analyzed_time._frame_epoch``) refuses a frame with
+another stamp or none: such a frame must be made again from its decode. Change
+it whenever the rules that make a frame's labels change."""
 
 
 def assert_versions_compatible(

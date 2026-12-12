@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import json
 from functools import cache
-from types import MappingProxyType, SimpleNamespace
+from types import SimpleNamespace
 
 import dask
 import joblib
@@ -25,9 +25,15 @@ from ripple_detection.simulate import simulate_session, simulate_time
 
 import scripts.detection.run_carey_detection as runner
 from continuum_swr_replay import pinned_runs
-from continuum_swr_replay.analysis.detection import detection_inputs
-from continuum_swr_replay.analysis.detection.swr_detectors import CAREY_SETTINGS
+from continuum_swr_replay.analysis.detection import carey_epoch, detection_inputs
+from continuum_swr_replay.analysis.detection.swr_detectors import (
+    CAREY_RIPPLE_CHANNEL_RULE,
+    best_ripple_channel,
+    carey_ripple_signal,
+    carey_rule,
+)
 from continuum_swr_replay.analysis.event_definition import swr_source
+from continuum_swr_replay.data_loaders.lfp import NoThetaChannelError
 from continuum_swr_replay.decoding.identifiers import parse_nwb_filename
 from continuum_swr_replay.runs.io import array_sha256, sha256_file
 from continuum_swr_replay.tables.io import read_table
@@ -52,6 +58,10 @@ TETRODE_RATE_HZ = (10.0, 40.0)
 BAND_ELECTRODE_IDS = np.array([0, 4, 8, 12])
 KEPT_ELECTRODE_IDS = [0, 4, 8]
 """The SWR run's rule R-T dropped electrode 12."""
+RAW_COUNTS_PER_UNIT = 200.0
+"""The simulated LFP in stored counts, so the dead-channel guard of the
+channel choice (an RMS of 1 count) passes."""
+THETA_ELECTRODE_ID = 16
 
 N_FEATURES = 4
 SPEED_CM_PER_S = 2.0
@@ -74,9 +84,21 @@ def _simulated_epoch() -> SimpleNamespace:
     ]
     rng = np.random.default_rng(1)
     features = [rng.normal(size=(times.size, N_FEATURES)) for times in spike_times]
+    elapsed = time - time[0]
+    raw = RAW_COUNTS_PER_UNIT * session.lfps
+    kept = np.isin(BAND_ELECTRODE_IDS, KEPT_ELECTRODE_IDS)
+    channel = best_ripple_channel(
+        raw[:, kept], time, FS, BAND_ELECTRODE_IDS[kept]
+    ).electrode_id
     return SimpleNamespace(
         time=time,
         band=filter_ripple_band(session.lfps, sampling_frequency=FS),
+        raw=raw,
+        zugaro_channel_id=int(channel),
+        # quiet theta: its envelope's z-score stays under 2 everywhere
+        theta=0.1
+        * (1 + 0.1 * np.sin(2 * np.pi * elapsed / 20.0))
+        * np.sin(2 * np.pi * 8.0 * elapsed),
         spike_times=spike_times,
         features=features,
         windows=session.ripple_windows,
@@ -94,7 +116,9 @@ def _swr_inputs(epoch: SimpleNamespace) -> dict:
         "input_sha256": {
             "time": array_sha256(epoch.time),
             "ripple_band": array_sha256(epoch.band[:, kept]),
+            "raw_referenced": array_sha256(epoch.raw[:, kept]),
         },
+        "zugaro_channel_id": epoch.zugaro_channel_id,
     }
 
 
@@ -110,6 +134,7 @@ def _fetchers(
     encoding_model: dict | None = None,
     n_tetrodes: int = N_TETRODES,
     decode_span_s: tuple[float, float] | None = None,
+    theta: np.ndarray | None = None,
 ) -> dict:
     """``run_epoch``'s fetch arguments, every one a fake.
 
@@ -124,6 +149,7 @@ def _fetchers(
     inputs = {
         "time": epoch.time,
         "ripple_band": epoch.band,
+        "raw_referenced": epoch.raw,
         "electrode_ids": BAND_ELECTRODE_IDS,
         "sampling_frequency": FS,
     }
@@ -163,6 +189,21 @@ def _fetchers(
             _swr_inputs(epoch) if swr_inputs is None else swr_inputs
         ),
         "fetch_marks": lambda identifier: marks,
+        "fetch_theta": lambda nwb_file_name, epoch_name, time: _theta_record(
+            epoch.theta if theta is None else theta, time
+        ),
+    }
+
+
+def _theta_record(theta: np.ndarray, time: np.ndarray) -> dict:
+    """``get_theta_raw_lfp``'s record; the theta covers the whole LFP span."""
+    assert theta.size == time.size
+    return {
+        "theta_lfp": theta,
+        "electrode_id": THETA_ELECTRODE_ID,
+        "reference_id": -1,
+        "lfp_merge_id": "00000000-0000-0000-0000-000000000001",
+        "band_filter_name": "theta_5_11",
     }
 
 
@@ -211,6 +252,25 @@ def test_an_epoch_writes_its_events_its_observed_stretches_and_its_record(tmp_pa
     )
 
     assert record["electrode_ids"] == KEPT_ELECTRODE_IDS
+    column = list(BAND_ELECTRODE_IDS).index(epoch.zugaro_channel_id)
+    assert record["ripple_channel"] == {
+        "electrode_id": epoch.zugaro_channel_id,
+        "swr_run_zugaro_channel": epoch.zugaro_channel_id,
+        "raw_sha256": array_sha256(epoch.raw[:, column]),
+        "n_unobserved_after_filter": int(
+            np.count_nonzero(
+                ~np.isfinite(carey_ripple_signal(epoch.raw[:, column], epoch.time, FS))
+            )
+        ),
+    }
+    assert record["theta"] == {
+        "electrode_id": THETA_ELECTRODE_ID,
+        "reference_id": -1,
+        "lfp_merge_id": "00000000-0000-0000-0000-000000000001",
+        "band_filter_name": "theta_5_11",
+        "sha256": array_sha256(epoch.theta),
+        "n_nonfinite": 0,
+    }
     assert record["n_multiunit_tetrodes"] == N_TETRODES
     assert record["input_sha256"] == _swr_inputs(epoch)["input_sha256"]
     assert record["n_dropped_overlapping_unobserved"] == 0
@@ -220,7 +280,7 @@ def test_an_epoch_writes_its_events_its_observed_stretches_and_its_record(tmp_pa
     assert record["marks"]["rule"] == "simulated"
     assert len(record["marks"]["sha256"]) == 64
     assert record["wall_clock_s"] > 0
-    assert record["worker_peak_rss_gib"] > 0
+    assert record["peak_rss_gib"] > 0
     assert {name: entry["path"] for name, entry in record["outputs"].items()} == {
         name: str(path) for name, path in paths.items()
     }
@@ -290,7 +350,7 @@ def test_lfp_outside_the_decode_span_is_unobserved(tmp_path):
         assert _overlapping(events, start_s, end_s).sum() == 1
 
 
-@pytest.mark.parametrize("name", ["time", "ripple_band"])
+@pytest.mark.parametrize("name", ["time", "ripple_band", "raw_referenced"])
 def test_inputs_other_than_the_swr_runs_fail_the_epoch_and_write_nothing(
     tmp_path, name
 ):
@@ -329,6 +389,127 @@ def test_a_band_without_the_swr_runs_electrodes_fails_the_epoch(tmp_path):
     assert record["status"] == "failed"
     assert "electrodes" in record["reason"]
     assert not any(path.exists() for path in _outputs(tmp_path / "out").values())
+
+
+def test_the_detector_reads_exactly_the_zugaro_channel_and_the_theta(
+    tmp_path, monkeypatch
+):
+    epoch = _simulated_epoch()
+    calls = []
+    real = carey_epoch.run_carey_detector
+
+    def spy(time, ripple_band, *args, **kwargs):
+        calls.append((ripple_band, kwargs["theta_lfp"]))
+        return real(time, ripple_band, *args, **kwargs)
+
+    monkeypatch.setattr(carey_epoch, "run_carey_detector", spy)
+
+    record = run_epoch(
+        NWB_FILE_NAME, EPOCH_NAME, output_dir=tmp_path / "out", **_fetchers(epoch)
+    )
+
+    assert record["status"] == "ok", record
+    ((ripple_band, theta),) = calls
+    column = list(BAND_ELECTRODE_IDS).index(epoch.zugaro_channel_id)
+    # the raw channel filtered at 140-250 Hz, not the stored band's column
+    np.testing.assert_array_equal(
+        ripple_band, carey_ripple_signal(epoch.raw[:, column], epoch.time, FS)
+    )
+    assert not np.allclose(
+        np.nan_to_num(ripple_band[:, 0]), epoch.band[:, column], atol=1e-3
+    )
+    np.testing.assert_array_equal(theta, epoch.theta)
+
+
+@pytest.mark.parametrize("channel", ["other", None])
+def test_an_swr_run_whose_zugaro_channel_is_not_the_rules_fails_the_epoch(
+    tmp_path, channel
+):
+    """The Carey run computes the channel itself and refuses an SWR run that
+    recorded another one, or none, for Zugaro."""
+    epoch = _simulated_epoch()
+    if channel == "other":
+        channel = next(e for e in KEPT_ELECTRODE_IDS if e != epoch.zugaro_channel_id)
+    swr_inputs = _swr_inputs(epoch) | {"zugaro_channel_id": channel}
+    message = "the run and the rule disagree"
+
+    record = run_epoch(
+        NWB_FILE_NAME,
+        EPOCH_NAME,
+        output_dir=tmp_path / "out",
+        **_fetchers(epoch, swr_inputs=swr_inputs),
+    )
+
+    assert record["status"] == "failed"
+    assert message in (record.get("reason") or record["error"])
+    assert not any(path.exists() for path in _outputs(tmp_path / "out").values())
+
+
+def test_the_channel_is_chosen_among_the_kept_electrodes_only(tmp_path):
+    """Electrode 12, which rule R-T dropped, carries the strongest ripples; the
+    channel is still chosen among the kept electrodes, as Zugaro's is."""
+    epoch = _simulated_epoch()
+    raw = epoch.raw.copy()
+    elapsed = epoch.time - epoch.time[0]
+    for center in np.arange(1.0, 29.0, 0.5):
+        window = (elapsed >= center - 0.03) & (elapsed <= center + 0.03)
+        raw[window, 3] += 2_000.0 * np.sin(2 * np.pi * 160.0 * elapsed[window])
+    assert (
+        best_ripple_channel(raw, epoch.time, FS, BAND_ELECTRODE_IDS).electrode_id == 12
+    )
+    changed = SimpleNamespace(**(vars(epoch) | {"raw": raw}))
+
+    record = run_epoch(
+        NWB_FILE_NAME, EPOCH_NAME, output_dir=tmp_path / "out", **_fetchers(changed)
+    )
+
+    assert record["status"] == "ok", record
+    assert record["ripple_channel"]["electrode_id"] == epoch.zugaro_channel_id
+
+
+def test_an_epoch_without_a_theta_channel_fails_and_writes_nothing(tmp_path):
+    epoch = _simulated_epoch()
+    fetchers = _fetchers(epoch)
+
+    def no_theta(nwb_file_name, epoch_name, time):
+        raise NoThetaChannelError("sim has 0 theta_5_11 bands, not one")
+
+    fetchers["fetch_theta"] = no_theta
+
+    record = run_epoch(
+        NWB_FILE_NAME, EPOCH_NAME, output_dir=tmp_path / "out", **fetchers
+    )
+
+    assert record["status"] == "failed"
+    assert "NoThetaChannelError" in record["error"]
+    assert "theta_5_11" in record["error"]
+    assert not any(path.exists() for path in _outputs(tmp_path / "out").values())
+
+
+def test_strong_theta_at_an_event_removes_it(tmp_path):
+    """The gate reaches the detector: strong theta over 14-16 s of the 30
+    removes the 15 s event and no other."""
+    epoch = _simulated_epoch()
+    elapsed = epoch.time - epoch.time[0]
+    theta = epoch.theta.copy()
+    strong = (elapsed >= 14.0) & (elapsed <= 16.0)
+    theta[strong] = np.sin(2 * np.pi * 8.0 * elapsed[strong])
+
+    quiet = run_epoch(
+        NWB_FILE_NAME, EPOCH_NAME, output_dir=tmp_path / "quiet", **_fetchers(epoch)
+    )
+    gated = run_epoch(
+        NWB_FILE_NAME,
+        EPOCH_NAME,
+        output_dir=tmp_path / "gated",
+        **_fetchers(epoch, theta=theta),
+    )
+
+    assert gated["status"] == "ok", gated
+    assert gated["n_events"] == quiet["n_events"] - 1
+    events = read_table(_outputs(tmp_path / "gated")["events"])
+    at = BASE_TIME_S + 15.0
+    assert not _overlapping(events, at - 1.0, at + 1.0).any()
 
 
 def test_marks_that_do_not_match_the_encoding_model_fail_the_epoch(tmp_path):
@@ -485,11 +666,13 @@ def test_the_manifest_records_the_settings_and_the_epoch(tmp_path, driver):
     manifest = _cli(tmp_path)
 
     settings = manifest["settings"]
-    assert settings["carey_settings"] == dict(CAREY_SETTINGS)
+    for name, value in carey_rule().items():
+        assert settings[name] == value
+    assert settings["ripple_channel_rule"] == CAREY_RIPPLE_CHANNEL_RULE
     assert settings["swr_run_id"] == pinned_runs.SWR_INVENTORY_RUN
     assert settings["artifacts"]["run_id"] is None
-    assert len(settings["adaptations"]) == 4
-    assert "tetrodes as units" in settings["configuration"]
+    assert len(settings["differences_from_published"]) == 7
+    assert "not the published detection" in settings["configuration"]
     assert {"ripple_detection_commit", "marks_rule", "grid"} <= set(settings)
     assert manifest["epochs"][IDENTIFIER]["status"] == "ok"
     assert (tmp_path / "logs" / f"{IDENTIFIER}_carey.log").exists()
@@ -512,8 +695,11 @@ def test_a_rerun_skips_an_ok_epoch_unless_overwritten(tmp_path, driver, capsys):
 
 def test_a_rerun_with_other_settings_is_refused(tmp_path, driver, monkeypatch):
     _cli(tmp_path)
-    changed = dict(CAREY_SETTINGS) | {"high_threshold": 4.0}
-    monkeypatch.setattr(runner, "CAREY_SETTINGS", MappingProxyType(changed))
+    rule = carey_rule()
+    changed = rule | {
+        "carey_settings": rule["carey_settings"] | {"theta_threshold": 3.0}
+    }
+    monkeypatch.setattr(runner, "carey_rule", lambda: changed)
 
     with pytest.raises(SystemExit, match="other settings"):
         _cli(tmp_path, "--overwrite")

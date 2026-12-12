@@ -56,17 +56,28 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition import (
+    analysis_rules,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    table_staleness,
+)
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+from continuum_swr_replay.analysis.replay_models import series_io
 from continuum_swr_replay.analysis.replay_models.series_form import (
+    SETTING_TYPES,
     BaseSeriesModel,
     VisitRateSettings,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import settings_id
-from continuum_swr_replay.analysis.replay_models.series_run_reader import SUMMARIES
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    SUMMARIES,
+    VERIFIED_FITS,
+    stored_fit_files,
+)
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
-from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import (
     record_inputs,
@@ -75,6 +86,7 @@ from continuum_swr_replay.runs.fit_provenance import (
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.runs.series_pieces import (
     ALLOW_REAL,
+    FIT_HEADER,
     STAGES,
     STAGES_OF_STORED_OUTPUTS,
     WITHOUT_ROWS,
@@ -90,7 +102,6 @@ from continuum_swr_replay.runs.series_pieces import (
     fit_path,
     piece_status,
     plan_path,
-    read_cohort,
     record_output,
     require_source,
     run_pieces,
@@ -100,7 +111,6 @@ from continuum_swr_replay.runs.series_pieces import (
     stage_parser,
     without_labels,
     without_times,
-    write_pickle,
 )
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
@@ -201,6 +211,12 @@ RATE_KINDS: tuple[str, ...] = ("swr", "no_swr")
 FIT_BYS: tuple[str, ...] = ("animal", "day")
 
 
+#: The units a run fits by default: the animal only (the lead's decision of
+#: 2026-12-11). A fit by day is run with ``--fit-by animal day``; days are to be
+#: shrunk toward the animal once the models are settled.
+DEFAULT_FIT_BYS: tuple[str, ...] = ("animal",)
+
+
 def models_of(kind: str, family: str = "rate") -> Mapping[str, BaseSeriesModel]:
     """The table of models of a kind of a family (:attr:`Family.kind_models`)."""
     return FAMILIES[family].kind_models(kind)
@@ -215,9 +231,13 @@ class Family:
     :func:`summarize_piece`, :func:`checks_piece`, :func:`checks_summary_piece`,
     :func:`heldout_piece`, :func:`heldout_summary_piece`) read what differs
     from here; a family's own stages (``cohort``, ``rates``) are its scripts'.
-    A fit is opaque to the runner: one stored object per piece and unit
-    (:func:`fit_path`), made by ``fit``, written by ``save_fit`` and read back
-    by ``load_fit``.
+    A fit is opaque to the runner: one stored fit per piece and unit
+    (:func:`fit_path`, its header file), made by ``fit``, written by
+    ``save_fit`` and read back by ``load_fit`` with the cohort rows it was
+    made from; a cohort is written by the family's cohort stage
+    (:func:`write_cohort`) and read back by ``read_cohort``
+    (:func:`read_cohort`). Neither is a pickle for the rate and content
+    series (``series_io``).
 
     Attributes
     ----------
@@ -260,8 +280,22 @@ class Family:
         (``series_comparison.HeldoutFamily``), for the held-out pieces that
         run the shared harness (:func:`heldout_piece`,
         :func:`heldout_summary_piece`); None without one.
-    load_fit : callable
-        path -> a stored fit of the ``fit`` stage.
+    load_fit : callable or None
+        (path, cohort) -> a stored fit of the ``fit`` stage as a read takes
+        it, each unit's design built again on ``cohort`` (the stored cohort's
+        ``cohort``) and its terms checked, no matrix of the rows (the read
+        stage); every family's takes the cohort. None: no shared stage reads
+        a fit.
+    load_checked_fit : callable or None
+        (path, cohort) -> as ``load_fit``, each unit's design fully checked
+        (``stored_designs.checked_designs``: the support, the columns left
+        out and the column sums too): the checks and held-out stages read
+        with it, and :func:`verify_fits` (every family), which gives ``memo=``
+        (``series_io.load_fit``), one per animal and kind, so that a day fit's
+        animal fit is not checked again.
+    read_cohort : callable or None
+        path -> the stored cohort of a kind, as the cohort stage's dict
+        (:func:`read_cohort`); None for a family whose stages read their own.
     plan_script : str
         The script whose ``plan`` command writes a run's plan.
     pieces : callable or None
@@ -284,9 +318,11 @@ class Family:
         whether the records' collinearity is measured).
     fit_record : callable or None
         fit -> what the provenance of its stored file adds.
-    save_fit : callable
-        (fit, path) -> store it (the folder exists); the files it writes
-        beside ``path`` are named from it (:func:`remove_outputs`).
+    save_fit : callable or None
+        (fit, path, cohort) -> store it with the visit rules of ``cohort``,
+        the stored cohort rows it was made from (the folder exists; a day
+        fit's animal fit is stored first); the files it writes beside
+        ``path`` are named from it (``runs.series_pieces.remove_outputs``).
     reading_tables : callable or None
         (fit, seed, cohort) -> the ``read`` piece's tables, by name.
     summaries : callable or None
@@ -334,14 +370,16 @@ class Family:
     check_models: tuple[str, ...] | None = None
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
-    load_fit: Callable[[Path], object] = stored_objects.load
+    load_fit: Callable[..., object] | None = None
+    load_checked_fit: Callable[..., object] | None = None
+    read_cohort: Callable[[Path], dict] | None = None
     plan_script: str = "fit_rate_series.py"
     pieces: Callable[[Plan, str, str], list[Piece]] | None = None
     scripts: dict[str, str] = field(default_factory=dict)
     compared_models: Callable[[], Sequence] | None = None
     fit: Callable[..., object] | None = None
     fit_record: Callable[[object], Mapping] | None = None
-    save_fit: Callable[[object, Path], object] = write_pickle
+    save_fit: Callable[[object, Path, object], object] | None = None
     reading_tables: Callable[..., Mapping[str, pd.DataFrame]] | None = None
     summaries: Callable[..., tuple[dict, dict]] | None = None
     checks: Callable[[object, object], object] | None = None
@@ -508,6 +546,10 @@ class Plan:
     model_terms : dict of str to list of str
         Each planned model's terms when the plan was written, for a family
         that pins them (``Family.pins_model_terms``); empty otherwise.
+    rules : dict
+        The record of the rules of the run (``analysis_rules.analysis_rules``
+        of its settings); a plan without it was written before the rules were
+        recorded, and its run is not continued (:func:`check_inputs`).
     """
 
     run_id: str
@@ -527,6 +569,7 @@ class Plan:
     not_analyzed: dict = field(default_factory=dict)
     family: str = "rate"
     model_terms: dict = field(default_factory=dict)
+    rules: dict = field(default_factory=dict)
 
     @property
     def animals(self) -> list[str]:
@@ -542,6 +585,12 @@ class Plan:
 
     def session_keys(self, animal: str) -> list[tuple[str, str, str]]:
         return [tuple(key) for key in self.sessions[animal]]
+
+
+def plan_settings(args: argparse.Namespace, names: Sequence[str]) -> dict:
+    """A plan's settings from its command line: each of the family's
+    settings."""
+    return {name: getattr(args, name) for name in names}
 
 
 def run_folder(
@@ -731,11 +780,40 @@ def input_hashes(plan: Plan) -> dict[str, str]:
     return {name: record["sha256"] for name, record in plan.inputs.items()}
 
 
+#: The input tables that keep the record of the rules they were built under
+#: (``cohort_selection.stamp_table_rules``, by
+#: ``table_runner.publish_replay_tables``).
+VISIT_STAMPED_INPUTS = ("stop_table", "event_table", "event_arm_table")
+
+
 def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
-    """Refuse tables that are not the bytes the plan recorded and, unless
-    ``sources`` is False, a source (the session cache's record) that is not
-    the plan's. A stage that only reads the tables checks their bytes: the
-    session cache's record holds its checkout's path."""
+    """Refuse a plan without its record of the rules or with other rules than
+    its run's now (``analysis_rules.rules_staleness`` in CONTINUE mode: a run
+    is continued only under its own rules; a pinned analysis-only intervals
+    run made under other rules than the code's included), tables that are not
+    the bytes the plan recorded, tables of :data:`VISIT_STAMPED_INPUTS` whose
+    record of the rules is not the code's (``cohort_selection.table_staleness``;
+    a run is made from tables of the code's rules, and the cohort stage and
+    every later stage check their inputs here), and, unless ``sources`` is
+    False, a source (the session cache's record and the rules of the visits
+    the tables read) that is not the plan's. A stage that only reads the
+    tables checks their bytes: the session cache's record holds its
+    checkout's path."""
+    if not plan.rules:
+        raise ValueError(
+            "the plan (run.json) was written before the rules were recorded: "
+            "its run is not continued; a new plan is a new run"
+        )
+    if (
+        note := analysis_rules.rules_staleness(
+            plan.rules,
+            "the plan (run.json)",
+            run_settings=plan.settings,
+            advice="a run is not continued under other rules than its own; a new "
+            "plan is a new run",
+        )
+    ) is not None:
+        raise ValueError(note)
     for name in sorted(set(plan.source) | set(tables.source)) if sources else ():
         if json_ready(tables.source.get(name)) != plan.source.get(name):
             raise ValueError(
@@ -750,6 +828,16 @@ def check_inputs(plan: Plan, tables: object, sources: bool = True) -> None:
                 f"{name} ({path}) has changed since the plan was written: a new "
                 "plan is a new run"
             )
+    stale = [
+        note
+        for name, path in tables.inputs.items()
+        if name in VISIT_STAMPED_INPUTS
+        and (note := table_staleness(Path(path))) is not None
+    ]
+    if stale:
+        raise ValueError(
+            f"the input tables are not of the code's settings: {'; '.join(stale)}"
+        )
 
 
 # --- Running pieces -------------------------------------------------------------------
@@ -1094,12 +1182,18 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
         help=f"Models of the family's table (default: all, {list(spec.plan_models())}).",
     )
     parser.add_argument(
-        "--fit-by", nargs="+", choices=list(FIT_BYS), default=list(FIT_BYS)
+        "--fit-by",
+        nargs="+",
+        choices=list(FIT_BYS),
+        default=list(DEFAULT_FIT_BYS),
+        help=f"Units of the fit (default: {list(DEFAULT_FIT_BYS)}; add day for day fits).",
     )
     defaults = VisitRateSettings()
     for name in spec.settings:
         parser.add_argument(
-            f"--{name.replace('_', '-')}", type=float, default=getattr(defaults, name)
+            f"--{name.replace('_', '-')}",
+            type=SETTING_TYPES.get(name, float),
+            default=getattr(defaults, name),
         )
     parser.add_argument(
         "--seed",
@@ -1171,7 +1265,8 @@ def make_plan(
         kinds=list(args.kinds),
         models=list(args.models),
         fit_bys=[f for f in FIT_BYS if f in args.fit_by],
-        settings={name: getattr(args, name) for name in FAMILIES[family].settings},
+        settings=(settings := plan_settings(args, FAMILIES[family].settings)),
+        rules=analysis_rules.analysis_rules(settings),
         seed=args.seed
         if args.seed is not None
         else (args.response.seed if args.response.simulated else 0),
@@ -1317,8 +1412,8 @@ def _plan_holds(plan: Plan, model: str) -> bool:
 
 def heldout_full_fit_path(run_dir: Path, tag: str, piece: Piece) -> Path:
     """Where a full-fit piece stores its fit: ``heldout/<settings>/full_fits/
-    <animal>__<kind>__<model>.pkl``."""
-    name = f"{safe(piece.animal)}__{piece.kind}__{safe(piece.model)}.pkl"
+    <animal>__<kind>__<model>.fit.json`` (its header file)."""
+    name = f"{safe(piece.animal)}__{piece.kind}__{safe(piece.model)}{FIT_HEADER}"
     return Path(run_dir) / "heldout" / tag / "full_fits" / name
 
 
@@ -1332,7 +1427,8 @@ def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> lis
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    series_io.require_current_rules(cohort, path, plan.settings)
     clock = time.perf_counter()
     fit = harness.fit_full(
         cohort,
@@ -1344,7 +1440,7 @@ def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> lis
     seconds = time.perf_counter() - clock
     out = heldout_full_fit_path(run_dir, tag, piece)
     out.parent.mkdir(parents=True, exist_ok=True)
-    family.save_fit(fit, out)
+    family.hook("save_fit")(fit, out, cohort)
     provenance(
         plan,
         piece,
@@ -1361,13 +1457,21 @@ def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> lis
 
 
 def heldout_full_fits(
-    plan: Plan, run_dir: Path, piece: Piece, models: Sequence[str], tag: str
+    plan: Plan,
+    run_dir: Path,
+    piece: Piece,
+    models: Sequence[str],
+    tag: str,
+    cohort: Mapping,
 ) -> dict:
     """Each model's full-data animal fit for a fold piece, by name: the run's
     stored fit for a model the plan holds (its ``fit`` piece), else the fit
     of its full-fit piece of the stage (:func:`heldout_full_fit_pieces`);
-    each source must be ok and unchanged (``require_source``)."""
-    family = FAMILIES[plan.family]
+    each source must be ok and unchanged (``require_source``), and each is
+    read with the piece's cohort rows (``cohort``) and fully checked
+    (:attr:`Family.load_checked_fit`): the fold fits build the matrix of the
+    rows anyway."""
+    load_checked = FAMILIES[plan.family].hook("load_checked_fit")
     out = {}
     for name in models:
         if _plan_holds(plan, name):
@@ -1380,7 +1484,7 @@ def heldout_full_fits(
             source = Piece("heldout", piece.animal, piece.kind, name, "animal")
             path, source_tag = heldout_full_fit_path(run_dir, tag, source), tag
         require_source(run_dir, source, path, tag=source_tag)
-        out[name] = family.load_fit(path)
+        out[name] = load_checked(path, cohort)
     return out
 
 
@@ -1389,14 +1493,17 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     :func:`heldout_full_fit_piece`), or one animal's, kind's, unit's and
     fold's held-out scores (``series_comparison.heldout_fold_scores`` on the
     family's part; under ``"held"`` from the stored full-data fits, under
-    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``."""
+    ``"reml"`` from none), ``heldout/<settings>/<piece>.parquet``. A cohort
+    made under other rules than the run's is refused
+    (``series_io.require_current_rules``)."""
     if piece.model is not None:
         return heldout_full_fit_piece(plan, piece, run_dir, args)
     harness = FAMILIES[plan.family].hook("heldout")()
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    series_io.require_current_rules(cohort, path, plan.settings)
     scores = sc.heldout_fold_scores(
         cohort,
         family=harness,
@@ -1406,7 +1513,7 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
         heldout=settings,
         full_fits=None
         if settings.penalties == "reml"
-        else heldout_full_fits(plan, run_dir, piece, models, tag),
+        else heldout_full_fits(plan, run_dir, piece, models, tag, cohort),
         fold=piece.fold,
     )
     path = Path(run_dir) / "heldout" / tag / f"{piece.name}.parquet"
@@ -1635,7 +1742,11 @@ def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     (:attr:`Family.fit`) from the stored cohort and stored by it
     (:attr:`Family.save_fit`) at :func:`fit_path`; ``args.collinearity``
     "skip": the records' collinearity is not measured (refused for the real
-    response)."""
+    response). A cohort made under other visit rules than the code's is
+    refused (``series_io.require_current_rules``), and each fit's header
+    records its cohort's rules. A day fit's stored header names its animal fit's file
+    (``series_io.save_fit``): in a plan without the animal unit, the animal
+    fit the day fit made is stored too, at its path, before it."""
     family = FAMILIES[plan.family]
     fit_one, save_fit, record = (
         family.hook(name) for name in ("fit", "save_fit", "fit_record")
@@ -1643,22 +1754,15 @@ def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     require_collinearity_allowed(plan, args.collinearity)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    # a run is fitted only under its own rules
+    series_io.require_current_rules(cohort, path, plan.settings)
     animal_fit, outputs = None, []
-    for fit_by in plan.fit_bys:
-        clock = time.perf_counter()
-        fit = fit_one(
-            cohort,
-            piece,
-            plan.visit_settings(fit_by),
-            input_hashes(plan),
-            animal_fit if fit_by != "animal" else None,
-            args.collinearity == "measure",
-        )
-        seconds = time.perf_counter() - clock
+
+    def stored(fit, fit_by: str, seconds: float) -> None:
         out = fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         out.parent.mkdir(parents=True, exist_ok=True)
-        save_fit(fit, out)
+        save_fit(fit, out, cohort)
         provenance(
             plan,
             piece,
@@ -1672,22 +1776,51 @@ def fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
             },
         )
         outputs.append(out)
+
+    for fit_by in plan.fit_bys:
+        clock = time.perf_counter()
+        fit = fit_one(
+            cohort,
+            piece,
+            plan.visit_settings(fit_by),
+            input_hashes(plan),
+            animal_fit if fit_by != "animal" else None,
+            args.collinearity == "measure",
+        )
+        seconds = time.perf_counter() - clock
+        if fit_by != "animal" and animal_fit is None and fit.animal_fit is not None:
+            # the animal fit the day fit made, which its header names
+            stored(fit.animal_fit, "animal", seconds)
+            animal_fit = fit.animal_fit
+        stored(fit, fit_by, seconds)
         if fit_by == "animal":
             animal_fit = fit
     return outputs
 
 
 def _stored_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
-    """A piece's stored fit (:attr:`Family.load_fit`) and the stored cohort
-    rows of its kind, each from a source piece that is ok and unchanged."""
+    """A piece's stored fit as a read takes it (:attr:`Family.load_fit`: its
+    designs' terms checked, no matrix of the rows) and the stored cohort rows
+    of its kind, each from a source piece that is ok and unchanged."""
+    return _fit_and_cohort(plan, piece, run_dir, "load_fit")
+
+
+def _checked_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
+    """As :func:`_stored_fit_and_cohort`, the fit fully checked
+    (:attr:`Family.load_checked_fit`), for a stage that builds the matrix of
+    the rows anyway (the checks)."""
+    return _fit_and_cohort(plan, piece, run_dir, "load_checked_fit")
+
+
+def _fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path, loader: str) -> tuple:
     fit_file = fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
     rows = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(
         run_dir, Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
     require_source(run_dir, Piece("cohort", piece.animal), rows)
-    fit = FAMILIES[plan.family].load_fit(fit_file)
-    return fit, read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+    cohort = read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    return FAMILIES[plan.family].hook(loader)(fit_file, cohort), cohort
 
 
 def write_tables(
@@ -1705,14 +1838,39 @@ def write_tables(
 
 
 def write_cohort(
-    plan: Plan, piece: Piece, run_dir: Path, kind: str, stored: Mapping, extra: Mapping
+    plan: Plan,
+    piece: Piece,
+    run_dir: Path,
+    kind: str,
+    write: Callable[[Path, dict], object],
+    extra: Mapping,
 ) -> Path:
-    """Store a cohort piece's dict of one kind at :func:`cohort_path`, with its
-    provenance (``extra``); returns the file."""
+    """Store a cohort piece's cohort of one kind at :func:`cohort_path` (its
+    header file) by the family's writer, ``write(path, rules)``
+    (``rate.io.save_cohort``, ``content.family.save_content_cohort``; the
+    record of the run's rules, ``analysis_rules.analysis_rules`` of the
+    plan's settings), with its provenance (``extra``); returns the header
+    file."""
     path = cohort_path(run_dir, piece.animal, kind)
-    write_pickle(path, stored)
+    write(path, analysis_rules.analysis_rules(plan.settings))
     provenance(plan, piece, path, extra)
     return path
+
+
+#: The stored cohort last read (:func:`read_cohort`), kept for the next piece.
+_COHORT: dict = {}
+
+
+def read_cohort(plan: Plan, run_dir: Path, animal: str, kind: str) -> dict:
+    """An animal's stored cohort of a kind (the cohort stage's dict, read by
+    the family's :attr:`Family.read_cohort`), kept for the next piece; a file
+    written again is read again."""
+    path = cohort_path(run_dir, animal, kind)
+    key = (path, path.stat().st_mtime_ns)
+    if _COHORT.get("key") != key:
+        _COHORT.clear()
+        _COHORT.update(key=key, value=FAMILIES[plan.family].hook("read_cohort")(path))
+    return _COHORT["value"]
 
 
 def read_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
@@ -1786,7 +1944,7 @@ def checks_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     name of :attr:`Family.check_tables`, ``checks/<piece>/<table>.parquet``."""
     family = FAMILIES[plan.family]
     check, names = family.hook("checks"), family.hook("check_tables")()
-    checks = check(*_stored_fit_and_cohort(plan, piece, run_dir))
+    checks = check(*_checked_fit_and_cohort(plan, piece, run_dir))
     tables = {name: getattr(checks, name) for name in names}
     return write_tables(plan, piece, Path(run_dir) / "checks" / piece.name, tables)
 
@@ -1877,3 +2035,72 @@ def stage_main(
         options=options,
     )
     exit_on_failure(counts)
+
+
+# --- The verify step -------------------------------------------------------------------
+# The record (VERIFIED_FITS) and the stored fits (stored_fit_files) are
+# series_run_reader's: its reader of the record cannot import this module.
+
+
+def verify_fits(run_dir: Path, family: str | None = None) -> dict:
+    """Fully check every stored fit of a run (:attr:`Family.load_checked_fit`,
+    with the run's stored cohort of the fit's animal and kind) and record,
+    per fit, that it passed: the verify step of a finished run (the lead's
+    decision of 2026-12-07, B: a read checks only what needs no matrix of
+    the rows).
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run folder (or a trial folder in its layout).
+    family : str, optional
+        The family; the plan's (``run.json``) when None.
+
+    Returns
+    -------
+    dict
+        What :data:`VERIFIED_FITS` holds: ``family``, ``code``
+        (``code_state``), ``verified_at``, ``fits`` (each fit's path in the
+        run -> ``sha256`` of its header, ``passed``, ``error`` (empty when
+        passed) and ``seconds``), ``n_fits``, ``n_passed`` and
+        ``all_passed``.
+    """
+    run_dir = Path(run_dir)
+    family = family or read_plan(run_dir).family
+    hooks = FAMILIES[family]
+    load, read = hooks.hook("load_checked_fit"), hooks.hook("read_cohort")
+    cohorts: dict[tuple[str, str], object] = {}
+    memo: dict = {}  # the fits checked with the cohorts kept
+    fits = {}
+    for path in stored_fit_files(run_dir):
+        animal, kind = path.name.split("__")[:2]
+        clock = time.perf_counter()
+        error = ""
+        try:
+            if (animal, kind) not in cohorts:
+                cohorts.clear()  # one animal's cohorts kept at a time
+                memo.clear()
+                cohorts[animal, kind] = read(cohort_path(run_dir, animal, kind))
+            cohort = cohorts[animal, kind]["cohort"]
+            load(path, cohort, memo=memo)
+        except (ValueError, FileNotFoundError) as failed:
+            # RebuiltDesignMismatch is a ValueError
+            error = f"{type(failed).__name__}: {failed}"
+        fits[str(path.relative_to(run_dir))] = {
+            "sha256": sha256_file(path),
+            "passed": not error,
+            "error": error,
+            "seconds": time.perf_counter() - clock,
+        }
+    n_passed = sum(entry["passed"] for entry in fits.values())
+    record = {
+        "family": family,
+        "code": code_state(),
+        "verified_at": datetime.now(UTC).isoformat(),
+        "fits": fits,
+        "n_fits": len(fits),
+        "n_passed": n_passed,
+        "all_passed": n_passed == len(fits),
+    }
+    write_json(run_dir / VERIFIED_FITS, json_ready(record), indent=1)
+    return record

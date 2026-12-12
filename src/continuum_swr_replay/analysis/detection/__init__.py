@@ -16,6 +16,10 @@ inventory the paper uses is ``event_definition.swr_source``'s.
   decode: the two non-local states' probability thresholded by
   ``event_definition.nonlocal_event_rule``, speed-gated and labeled on one
   time-indexed frame with behavior (``get_data_over_time``).
+- ``decode_frame``: an epoch's decode frame as a decode makes it (the
+  NonLocal runner ``RUNNER``, ``load_epoch_data``, ``organize_results``).
+- ``frame_remake``: the decode frames made again from the stored decodes on
+  CPU, and the check of a remake against the stored frames.
 - ``detection_inputs``: what the detection runners read from a saved HPC
   decode and from each other.
 

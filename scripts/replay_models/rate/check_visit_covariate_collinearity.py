@@ -1,10 +1,9 @@
 #!/usr/bin/env python
 """The collinearity gate of the rate series' covariates, on the analyzed visits.
 
-For every session of the canonical stop table, lays the in-visit bins
-(``replay_models.visit_design.visit_timebins`` with no events: the behavior
-only), keeps them by ``select_visit_context`` (the analyzed visits: those
-with a bin), and gives each visit its covariates
+For every session of the canonical stop table, makes the rate rows
+(``replay_models.visit_cohort.cohort_rows`` with no events: the behavior
+only; the analyzed visits are those with a row), and gives each visit its covariates
 (``replay_models.visit_covariates.visit_covariates``, from
 ``qvals_table`` and the session's port experiences, read from the
 behavioral-context cache only) and its outcome, ten earlier outcomes and
@@ -36,7 +35,7 @@ row per parameterization, scope and covariate) and
 ``visit_covariate_gate_pairs.parquet`` (one row per parameterization, scope
 and pair), each with its ``.provenance.json`` sidecar: the input tables'
 SHA-256, the commit and command line, the subset
-(``cohort_selection.ANALYZED_SUBSET``), the session-cache digest
+(its record of the rules, ``analysis_rules.analysis_rules``), the session-cache digest
 (``session_cache.session_cache_record``), the visits with a missing covariate
 by animal and reason with their rewarded share, the visits whose reward
 disagrees with ``qvals_table``, and each covariate's mean and SD over the
@@ -59,11 +58,9 @@ from functools import partial
 from pathlib import Path
 
 from continuum_swr_replay import session_cache
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
 )
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
@@ -178,16 +175,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     visits = add_products(visits)
     terms, pairs, gate_counts = gate_tables(visits)
+    epoch_ids = [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)]
     extra = json_ready(
         {
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(visits_of=epoch_ids, cache_dir=cache_dir),
             "analyzed_visits": (
-                "the well visits with an in-visit bin of visit_timebins (no events "
-                "read) kept by select_visit_context, in the analyzed epochs of "
-                "the canonical stop table"
+                "the well visits with a bin of the rate rows (cohort_rows, no "
+                "events read), in the analyzed epochs of the canonical stop table"
             ),
             "session_cache": session_cache.session_cache_record(
-                [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)],
+                epoch_ids,
                 cache_dir=cache_dir,
             ),
             "weighting": (

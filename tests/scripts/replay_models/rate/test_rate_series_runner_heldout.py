@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models import launch_series as launch
 from scripts.replay_models.rate import assess_rate_series as assess
@@ -35,7 +36,11 @@ def test_the_heldout_pieces_are_the_full_fits_and_the_folds(simulated, tmp_path)
     """B2 is not planned: one full-fit piece per animal and kind; the fold
     pieces wait for their animal's; the other stages' pieces keep their
     names. A plan without the animal unit holds no full-data fit."""
-    plan = rs.read_plan(_plan(tmp_path, "--kinds", "swr", models=("B0", "B1")))
+    plan = rs.read_plan(
+        _plan(
+            tmp_path, "--kinds", "swr", "--fit-by", "animal", "day", models=("B0", "B1")
+        )
+    )
     tag = rs.heldout_tag(5, 2, "held", MODELS)
     names = [p.name for p in rs.pieces(plan, "heldout", tag)]
     full = ["chimi__swr__B2__animal", "j16__swr__B2__animal"]
@@ -89,12 +94,12 @@ def _direct_gains(run_dir, plan, tag, settings) -> tuple[pd.DataFrame, pd.DataFr
     fold at once) on the stored cohorts and full-data fits."""
     parts = []
     for animal in plan.animals:
-        cohort = sp.read_cohort(run_dir, animal, "swr")["cohort"]
+        cohort = rate_io.read_cohort(sp.cohort_path(run_dir, animal, "swr"))["cohort"]
         fold = sp.Piece("heldout", animal, "swr", None, "animal", 0)
         full_fits = (
             None
             if settings.penalties == "reml"
-            else rs.heldout_full_fits(plan, run_dir, fold, MODELS, tag)
+            else rs.heldout_full_fits(plan, run_dir, fold, MODELS, tag, cohort)
         )
         for fit_by in plan.fit_bys:
             parts.append(
@@ -209,10 +214,11 @@ def test_the_launcher_counts_the_full_fits_and_the_folds(
     words = ["--run-dir", str(run_dir), "--stages", "heldout", "--models", *MODELS]
     launch.main([*words, "--penalties", "held"])
     out = capsys.readouterr().out
-    assert "heldout: 22 pieces (0 finished)" in out  # 2 full fits, 2 x 2 x 5 folds
+    # the default plan fits the animal unit only: 2 full fits, 2 x 1 x 5 folds
+    assert "heldout: 12 pieces (0 finished)" in out
     launch.main(words)
     out = capsys.readouterr().out
-    assert "heldout: 20 pieces (0 finished)" in out  # reml: the folds only
+    assert "heldout: 10 pieces (0 finished)" in out  # reml: the folds only
 
 
 def test_under_reml_the_stage_has_no_full_fit_piece_and_no_parent(simulated, tmp_path):

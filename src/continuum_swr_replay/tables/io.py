@@ -19,9 +19,13 @@ here as JSON in the parquet file's key-value metadata. Column dtypes, including
 the object-dtype boolean columns in ``stop_table``, are restored by arrow's own
 pandas metadata and need no help.
 
-Only dataframes belong here. Fitted models, detectors, environments and the
-session cache hold live objects (statsmodels results, NetworkX graphs) that
-have no columnar representation; those stay pickled.
+Only dataframes belong here. A column of an arrow type (``pd.ArrowDtype``,
+such as a column of lists) is read back as that type. Detectors, environments
+and the session cache hold live objects (NetworkX graphs, library objects)
+that have no columnar representation; those stay pickled. The three series
+store their cohorts and fits without pickles: their tables through
+:func:`write_table`, their arrays in netCDF and the rest in JSON
+(``analysis/replay_models/series_io.py``, ``mpfc/io.py``).
 
 The module is named ``io`` like the standard-library module on purpose: the
 interpreter loads ``io`` at startup, so a tool run from inside this directory
@@ -299,10 +303,44 @@ def read_table(
         )
 
     table = pq.read_table(parquet, columns=columns, filters=filters)
-    frame = table.to_pandas()
+    frame = _to_pandas(table)
 
     frame.attrs = _attrs_from_metadata(table.schema.metadata)
     return frame
+
+
+def _to_pandas(table: pa.Table) -> pd.DataFrame:
+    """``table`` as a frame, each column written from a pandas column of an
+    arrow type (a ``pd.ArrowDtype``, such as the lists of
+    ``visit_cohort.lag_lists``) read back as that type, chosen by the column's
+    NAME: arrow's pandas metadata names such a dtype by a string pandas cannot
+    parse, and a ``types_mapper`` sees only arrow types, so it would also turn
+    every other column of the same arrow type (an object column of lists, a
+    plain float64 column) into an arrow column."""
+    schema_metadata = table.schema.metadata or {}
+    if b"pandas" not in schema_metadata:
+        return table.to_pandas()
+    pandas_metadata = json.loads(schema_metadata[b"pandas"])
+    named_arrow = {
+        column.get("field_name", column["name"])
+        for column in pandas_metadata["columns"]
+        if str(column.get("numpy_type", "")).endswith("[pyarrow]")
+    }
+    if not named_arrow:
+        return table.to_pandas()
+    pandas_metadata["columns"] = [
+        column
+        for column in pandas_metadata["columns"]
+        if column.get("field_name", column["name"]) not in named_arrow
+    ]
+    arrow = [name for name in table.column_names if name in named_arrow]
+    rest = table.drop_columns(arrow).replace_schema_metadata(
+        {**schema_metadata, b"pandas": json.dumps(pandas_metadata).encode()}
+    )
+    frame = rest.to_pandas()
+    for name in arrow:
+        frame[name] = pd.arrays.ArrowExtensionArray(table.column(name))
+    return frame[[name for name in table.column_names if name in frame.columns]]
 
 
 def _attrs_from_metadata(metadata: dict[bytes, bytes] | None) -> dict[str, Any]:

@@ -6,6 +6,9 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
+    exclusion_label_columns,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
@@ -102,7 +105,10 @@ def build_event_arm_table(
         Columns: see :data:`_EVENT_ARM_TABLE_COLUMNS`. Empty (correct
         schema) if ``event_table`` is empty.
     """
-    canonical_column_order = list(EVENT_ARM_TABLE_BUILD_COLUMNS)
+    canonical_column_order = [
+        *EVENT_ARM_TABLE_BUILD_COLUMNS,
+        *exclusion_label_columns(),
+    ]
     if len(event_table) == 0:
         return stamp_covariate_schema(
             pd.DataFrame(columns=canonical_column_order), table="event_arm"
@@ -461,6 +467,8 @@ def build_event_patch_table(
             "nearest_well_distance_cm_max",
             *VISIT_CONTEXT_COLUMNS,
             *EVENT_VISIT_COLUMNS,
+            # the event's analysis exclusions, while a run is pinned
+            *exclusion_label_columns(),
         )
         if column in event_table.columns
     ]

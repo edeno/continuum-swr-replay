@@ -324,7 +324,10 @@ class SummaryReads:
     def stale(self, folder: Path) -> str | None:
         """Why an output was not made from the current event table, or None."""
         return output_staleness(
-            folder, event_table_sha256=self.current_sha256, subset=False
+            folder,
+            event_table_sha256=self.current_sha256,
+            event_table=self.inputs.event_table,
+            subset=False,
         )
 
     def off_subset(self, folder: Path) -> str | None:

@@ -77,6 +77,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     analyzed_bins,
     immobile_analyzed_bins,
 )
+from continuum_swr_replay.analysis.event_definition.immobility import is_running
 from continuum_swr_replay.analysis.shared_statistics import animal_session_values
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
@@ -248,7 +249,8 @@ def compute_state_fraction_during_movement(
 ) -> pd.DataFrame:
     """Fraction of movement time in each decoder state, plus collapse detection.
 
-    During movement (``head_speed > speed_threshold``), computes the fraction
+    During movement (finite ``head_speed`` above ``speed_threshold``,
+    ``immobility.is_running``), computes the fraction
     of time the decoder spends in each state (Local, No-Spike, Non-Local
     Continuous, Non-Local Fragmented). Also detects episodes where the local
     state collapses (``Local_prob < local_prob_threshold``) during movement.
@@ -278,7 +280,9 @@ def compute_state_fraction_during_movement(
     if group_cols is None:
         group_cols = list(_DEFAULT_GROUP_COLS)
 
-    is_moving_full = (data["head_speed"] > speed_threshold) & _analyzed_rows(data)
+    is_moving_full = is_running(data["head_speed"], speed_threshold) & _analyzed_rows(
+        data
+    )
 
     if not is_moving_full.any():
         return pd.DataFrame(
@@ -298,7 +302,7 @@ def compute_state_fraction_during_movement(
         # Moving bins outside excluded time: the means leave the excluded bins
         # out, and the collapse runs below treat them as gaps.
         analyzed = _analyzed_rows(group)
-        is_moving = (group["head_speed"] > speed_threshold).to_numpy() & analyzed
+        is_moving = is_running(group["head_speed"], speed_threshold) & analyzed
         n_moving = int(is_moving.sum())
         moving_block = group.loc[is_moving]
         result = {
@@ -526,8 +530,8 @@ def session_state_fractions(
     A session's fraction of a state is the mean of its probability over the
     session's bins outside excluded time: moving bins are those faster than
     ``speed_threshold`` (:func:`compute_state_fraction_during_movement`),
-    immobile bins those slower than it (strictly, the project's immobility
-    rule; a bin at the threshold or without a speed is in neither) and, given
+    immobile bins those at or below it (the project's rule,
+    ``immobility.is_still``; a bin without a speed is in neither) and, given
     ``in_visit``, inside a well visit, as the analyses take immobile time.
 
     Parameters

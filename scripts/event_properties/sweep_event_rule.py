@@ -38,16 +38,16 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
     read_verified_dot,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
-    select_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties.rule_sweep import (
     RULE,
@@ -84,7 +84,13 @@ def _epoch(job: tuple[str, str]) -> pd.DataFrame:
     identifier, expected_sha256 = job
     raw = read_verified_dot(inventory_run.decode_path(identifier), expected_sha256)
     animal, day, epoch = (raw[c].iloc[0] for c in ("animal", "day", "epoch"))
-    counts = epoch_sweep_counts(raw, *well_visit_times(identifier))
+    arrivals, departures, exclusions = analyzed_visits(identifier)
+    counts = epoch_sweep_counts(
+        raw,
+        arrivals,
+        departures,
+        exclusions=exclusions,
+    )
     counts.insert(0, "epoch", str(epoch))
     counts.insert(0, "session_date", int(day))
     counts.insert(0, "animal", str(animal))
@@ -109,7 +115,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         event_features_root() / args.event_features_run, args.epochs
     )
     event_table = table_path("event_table", replay_content_dir())
-    events = select_visit_context(read_swr_table(event_table))
+    events = select_analyzed_events(read_swr_table(event_table))
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         attempts = list(pool.map(partial(attempt, _epoch), jobs))
     measured, failed = sort_attempts([identifier for identifier, _ in jobs], attempts)
@@ -125,7 +131,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "produced_by": produced_by(__file__),
             "commit": described_commit(),
             "event_features_run": args.event_features_run,
-            "subset": ANALYZED_SUBSET,
+            "rules": analysis_rules(visits_of=identifiers),
             "session_cache": session_cache_record(identifiers),
             "inputs": {
                 "event_table": {

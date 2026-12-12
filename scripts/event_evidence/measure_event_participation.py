@@ -6,7 +6,7 @@ read through the SWR source) and one control window of the same length drawn fro
 Local rest inside one well visit of the same epoch
 (``analysis.event_evidence.participation``: every bin of the window is Local rest
 and in the same visit, the visits read from the session cache only,
-``visit_intervals.well_visit_times``), count each HPC tetrode's spikes and write:
+``visit_intervals.analyzed_visits``), count each HPC tetrode's spikes and write:
 
 - ``{epoch_id}_participation.parquet`` per epoch: one row per window (``kind`` ``"event"`` or
   ``"control"``), with ``event_id``, ``group`` (``"SWR"`` or ``"no SWR"``, the
@@ -23,7 +23,7 @@ An event with no window of its length inside one visit has no ``"control"`` row:
 each epoch's record counts those per group (``n_without_control``) and, beside
 them, the events Local rest anywhere in the epoch would leave without one
 (``n_without_control_any_local_rest``). The settings record the subset
-(``cohort_selection.ANALYZED_SUBSET``) and the control rule
+(its record of the rules, ``analysis_rules.analysis_rules``) and the control rule
 (``participation.CONTROL_RULE``); the inputs, the event table's SHA-256 and the
 session-cache entries' (``session_cache.session_cache_record``, over every epoch
 of the event table).
@@ -48,22 +48,20 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    well_visit_times,
+    analyzed_visits,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_rules import analysis_rules
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
     read_dot_with_swr_source,
     read_swr_table,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
     event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
-    well_visit_index,
+    analyzed_visit_index,
 )
 from continuum_swr_replay.analysis.event_evidence import participation as pt
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
@@ -148,7 +146,13 @@ def epoch_table(
     s, e = event_bins(
         time, events["event_start_s"].to_numpy(), events["event_end_s"].to_numpy()
     )
-    visit_index = well_visit_index(time, *well_visit_times(epoch_id))
+    arrivals, departures, exclusions = analyzed_visits(epoch_id)
+    visit_index = analyzed_visit_index(
+        time,
+        arrivals,
+        departures,
+        exclusions=exclusions,
+    )
     seed = (SEED, epoch_id)
     controls = pt.control_windows(s, e, local_rest, visit_index, seed=seed)
     anywhere = pt.windows_in_local_rest_anywhere(s, e, local_rest, seed=seed)
@@ -228,9 +232,9 @@ def main(argv: list[str] | None = None) -> None:
             "seed": SEED,
             "local_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
             "margin_s": pt.MARGIN_S,
-            "subset": ANALYZED_SUBSET,
             "control_rule": pt.CONTROL_RULE,
         },
+        "rules": analysis_rules(visits_of=every_epoch),
         "inputs": {
             "event_table": file_input(event_table),
             "session_cache": session_cache_record(every_epoch),

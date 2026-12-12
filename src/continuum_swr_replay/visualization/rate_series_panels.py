@@ -617,12 +617,13 @@ def draw_drift(
     axis: tuple[float, float, Sequence[float]] = (0.45, 2.2, [0.5, 0.75, 1, 1.5, 2]),
     ylabel: str = "Rate ratio",
     title: str = "Over the session",
+    **where: object,
 ) -> None:
     """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`, on
     the ratio axis ``axis`` (its limits and ticks, :func:`ratio_axis`); the
     labels and title by default the rate series' (the content series' S5d
-    gives its own)."""
-    draw_both_kinds(ax, tables, "drift_curves", "point")
+    gives its own, and ``where`` its place)."""
+    draw_both_kinds(ax, tables, "drift_curves", "point", **where)
     ax.set_xlim(0, DRIFT_LAST_VISIT)
     ax.set_xticks([0, 60, 120, 180])
     ax.set_xlabel(xlabel)

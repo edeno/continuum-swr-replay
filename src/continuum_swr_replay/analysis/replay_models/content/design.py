@@ -36,6 +36,7 @@ from continuum_swr_replay.analysis.regression.sessions import (
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
+    Slope,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
@@ -52,18 +53,20 @@ from ..content_cohort import (
     CUR,
     EVENT_END,
     EVENT_START,
+    FAR_VISITED,
     KIND,
     LEAF,
     LEAVING,
-    LEN,
-    LEN_X_ROLE,
-    OTH_VISITED,
+    NOT_IN_HISTORY_REASONS,
+    PLACE,
+    PLACE_COLUMNS,
     RESPONSE,
-    ROLE,
+    REW_X_PLACE,
     SINCE_VISIT,
     TRIAL,
     UNIT,
     VALUE_ARM,
+    VALUE_CURRENT,
     VISIT,
     ContentCohort,
     content_rows,
@@ -72,12 +75,12 @@ from ..content_cohort import (
 )
 from .models import (
     BASELINE,
+    CENTERED_LEVELS,
     CLOCK_CURVES,
     COUNT_CURVES,
-    DRIFT_KEY,
+    DRIFT_CURVES,
     FAMILIARITY_KEY,
     HISTORY_KEY,
-    LEN_KEY,
     LOG_ARRIVAL,
     LOG_LEAVING,
     PER_DAY,
@@ -88,12 +91,13 @@ from .models import (
     PREV_SELF_LAG,
     READ_SLOPES,
     RECENCY_KEY,
-    REWARD_EFFECT_KEY,
+    REWARD_EFFECT_KEYS,
+    SURPRISE,
+    SURPRISE_KEYS,
     VALUE_SMOOTH_KEY,
     VALUE_WITHIN_EVENT,
     WITHIN_EVENT_SLOPES,
     ContentModel,
-    length_product,
     model_spec,
     model_terms,
     previous_event_columns,
@@ -105,7 +109,12 @@ __all__ = [
     "recency_grid_cells",
     "axis_counts",
     "REWARD_AXIS",
+    "SURPRISE_CENTER",
+    "LEVEL_CENTERS",
     "VALUE_AXIS",
+    "centered_families",
+    "unit_centers",
+    "axis_name",
     "FittedCohort",
     "fitted_cohort",
     "build_content_design",
@@ -113,6 +122,7 @@ __all__ = [
     "refuse_event_level_columns",
     "previous_event_shares",
     "event_columns",
+    "has_surprise",
     "unit_rows",
     "with_previous_events",
     "value_within_event",
@@ -126,8 +136,9 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
     """Each row's share of its arm in the visit's most recent earlier event
     of the same kind and of the other kind.
 
-    An earlier event ended at or before this event's start; events of one
-    visit must not overlap (non-local events do not), whatever their kinds.
+    An earlier event ended at or before this event's start (an event's end is
+    its last sample, :data:`EVENT_END`); events of one visit must not overlap
+    (non-local events do not), whatever their kinds.
     Only the events of the same visit (``well_visit_id``) count: a visit's
     first event of a kind has no earlier one, and nothing carries over from
     another visit.
@@ -146,7 +157,7 @@ def previous_event_shares(rows: pd.DataFrame) -> pd.DataFrame:
         On ``rows``' index: :data:`PREV_SELF` and :data:`PREV_OTHER` (the
         earlier event's share on the row's arm; 0 with none), and
         :data:`PREV_SELF_LAG` and :data:`PREV_OTHER_LAG` (s from that event's
-        end to this event's start; NaN with none).
+        end, its last sample, to this event's start; NaN with none).
 
     Raises
     ------
@@ -223,7 +234,8 @@ def with_previous_events(
     run, the drawn shares of both kinds; in a real run, the real ones). Give
     it every event of the visits, those the cohort then leaves out
     (:func:`leave_out_not_at_risk`) included: an event left out is still an
-    earlier event of its visit.
+    earlier event of its visit; but not an event with an active analysis
+    exclusion, which is in no history (``NOT_IN_HISTORY_REASONS``).
 
     Parameters
     ----------
@@ -280,17 +292,19 @@ def fitted_cohort(
     visits: pd.DataFrame,
     not_at_risk: Callable[[SessionKey, str], pd.DataFrame],
     *,
+    reference_log_duration: float,
     kinds: Sequence[str] = dt.KINDS,
-    reference_log_duration: float | None = None,
     draw: Callable[[str, dict[SessionKey, pd.DataFrame]], dict] | None = None,
 ) -> FittedCohort:
     """The rows the content series fits, from the tables: the cohort rows
     (:func:`content_rows`); each kind's rows, drawn by ``draw`` when given
     (a simulated response); the previous event's columns from both kinds'
     events of each session (:func:`with_previous_events`, every event of the
-    visits, those left out next included); then, for each kind of
-    ``kinds``, without the events whose start the rate design does not
-    count (:func:`leave_out_not_at_risk`).
+    visits, those left out next included, but not the events with an active
+    analysis exclusion, which are in no history:
+    ``content_cohort.NOT_IN_HISTORY_REASONS``, left out first); then, for each
+    kind of ``kinds``, without the events whose start the rate design does
+    not count (:func:`leave_out_not_at_risk`).
 
     Parameters
     ----------
@@ -300,10 +314,10 @@ def fitted_cohort(
         ``(session key, kind) -> the starts the rate design does not count``
         (``visit_cohort.not_at_risk_starts``), for each session of a kind's
         rows.
+    reference_log_duration : float
+        As :func:`content_rows`.
     kinds : sequence of str
         The kinds whose fitted rows are returned (of ``KINDS``).
-    reference_log_duration : float, optional
-        As :func:`content_rows`.
     draw : callable, optional
         ``(kind, that kind's rows by session) -> the rows with the drawn
         shares``, called for every kind with rows (both kinds: the previous
@@ -319,18 +333,42 @@ def fitted_cohort(
         visits,
         reference_log_duration=reference_log_duration,
     )
-    by_kind = {}
+    by_kind, listed, out_of_history = {}, {}, {}
     for kind in dt.KINDS:
         rows = cohort.kind_rows(kind)
-        by_kind[kind] = draw(kind, rows) if draw is not None and rows else rows
-    # every event is an earlier event of its visit, those left out below too
+        rows = draw(kind, rows) if draw is not None and rows else rows
+        listed[kind] = {key: not_at_risk(key, kind) for key in rows}
+        # an event with an active analysis exclusion is in no history (as an
+        # event the analyzed-time rule drops): it leaves before the previous
+        # events are found, in both kinds
+        by_kind[kind], out_of_history[kind] = leave_out_not_at_risk(
+            rows, listed[kind], lambda reason: reason in NOT_IN_HISTORY_REASONS
+        )
+    # every other event is an earlier event of its visit, those left out below too
     by_kind = with_previous_events(by_kind)
     fitted, left_out = {}, {}
     for kind in kinds:
-        fitted[kind], left_out[kind] = leave_out_not_at_risk(
-            by_kind[kind], {key: not_at_risk(key, kind) for key in by_kind[kind]}
+        fitted[kind], after = leave_out_not_at_risk(
+            by_kind[kind],
+            listed[kind],
+            lambda reason: reason not in NOT_IN_HISTORY_REASONS,
         )
+        left_out[kind] = _added_counts(out_of_history[kind], after)
     return FittedCohort(cohort, fitted, left_out)
+
+
+def _added_counts(first: Mapping[str, dict], second: Mapping[str, dict]) -> dict:
+    """Two counts of :func:`leave_out_not_at_risk` of one kind's sessions as
+    one: each session's ``events`` added and its ``by_reason`` merged."""
+    out = {}
+    for session in [*first, *(s for s in second if s not in first)]:
+        a = first.get(session, {"events": 0, "by_reason": {}})
+        b = second.get(session, {"events": 0, "by_reason": {}})
+        by_reason = dict(a["by_reason"])
+        for reason, n in b["by_reason"].items():
+            by_reason[reason] = by_reason.get(reason, 0) + n
+        out[session] = {"events": a["events"] + b["events"], "by_reason": by_reason}
+    return out
 
 
 # --- The unit step -------------------------------------------------------------
@@ -378,25 +416,83 @@ def value_within_event(rows: pd.DataFrame) -> np.ndarray:
     return filled.to_numpy(dtype=float)
 
 
+#: The key of the unit step's record (``covariate_scale``) that holds the
+#: surprise's centering: the unit's mean of the current well's value over its
+#: events (``center``) and the events with a value (``n_events_known``).
+SURPRISE_CENTER = "surprise_value_center"
+
+
+#: The keys of the unit step's record (``covariate_scale``) that hold the
+#: centering of each family of :data:`models.CENTERED_LEVELS` (the lead's
+#: decision 13 of 2026-12-11): the unit's mean of the 0/1 variable over its
+#: events (``center``) and its events (``n_events``).
+LEVEL_CENTERS: dict[str, str] = {
+    family: f"{family}_level_center" for family in CENTERED_LEVELS
+}
+
+
+def has_surprise(spec: ContentModel) -> bool:
+    """Whether a model has a surprise term (:data:`models.SURPRISE_KEYS`)."""
+    return any(key in spec.terms for key in SURPRISE_KEYS.values())
+
+
+def centered_families(spec: ContentModel) -> tuple[str, ...]:
+    """The families of :data:`models.CENTERED_LEVELS` whose centered column a
+    slope of the model reads."""
+    built = {
+        term.column
+        for term in model_terms(spec, sf.VisitRateSettings())
+        if isinstance(term, Slope)
+    }
+    return tuple(
+        family
+        for family, places in CENTERED_LEVELS.items()
+        if any(centered in built for _, centered in places.values())
+    )
+
+
+def unit_centers(scale: Mapping[str, Mapping]) -> dict[str, float]:
+    """The centering constants a unit step recorded (its ``covariate_scale``):
+    :data:`SURPRISE_CENTER` and :data:`LEVEL_CENTERS` -> ``center``, for
+    :func:`event_columns` on rows the unit did not see (held-out rows)."""
+    keys = (SURPRISE_CENTER, *LEVEL_CENTERS.values())
+    return {k: float(scale[k]["center"]) for k in keys if k in scale}
+
+
 def event_columns(
     rows: pd.DataFrame,
     model: str | ContentModel,
     settings: sf.VisitRateSettings,
+    *,
+    centers: Mapping[str, float] | None = None,
 ) -> pd.DataFrame:
-    """One session's rows with the columns of the unit step that depend on a
-    row and its event only, for a model (a copy): the clocks on the series'
-    log axis; for a previous event's term, whether the row's event has an earlier
-    event of each kind (:data:`PREV_HAS`); for a model that reads the value
-    or the uncertainty, the column replaced by its deviation within the event
+    """One session's rows with the columns of the unit step, for a model (a
+    copy): the clocks on the series' log axis; for a previous event's term,
+    whether the row's event has an earlier event of each kind
+    (:data:`PREV_HAS`); for a model that reads the value or the uncertainty,
+    the column replaced by its deviation within the event
     (:func:`within_event_deviation`), and for ``joint:unc-visited``
     :data:`models.UNCERT_VISITED`, the uncertainty's deviation over the visited
-    other-leaf rows (for ``joint:evidence`` :data:`models.EVIDENCE_VISITED`, the log
-    evidence count's; :data:`WITHIN_EVENT_SLOPES`); for
-    ``joint:value-smooth`` :data:`VALUE_WITHIN_EVENT`
-    (:func:`value_within_event`); for the length-adjusted variant, each
-    read slope's column times ``len``. They use no constant of the unit, so
-    held-out rows get them as the training rows do (the design's own
-    constants, its centering and scales, come from the training rows)."""
+    far-well rows (for ``joint:evidence`` :data:`models.EVIDENCE_VISITED`, the
+    log evidence count's; :data:`WITHIN_EVENT_SLOPES`); for
+    ``joint:value-smooth`` :data:`VALUE_WITHIN_EVENT` (:func:`value_within_event`);
+    for a model with the surprise, its columns (:data:`models.SURPRISE`, on
+    each place's rows ``rew`` times the current well's value less the center
+    ``centers[SURPRISE_CENTER]``; a missing value at the center, the neutral
+    value); for each family of :func:`centered_families`, its centered columns
+    (:data:`models.CENTERED_LEVELS`: on the rows of place ``p`` the 0/1
+    variable less ``centers[LEVEL_CENTERS[family]]``, 0 on every other row).
+    The other columns use no constant of the unit, so held-out rows get them
+    as the training rows do (the design's own constants, its centering and
+    scales, come from the training rows); the centers are the training
+    unit's (:func:`unit_rows`, :func:`unit_centers`).
+
+    Raises
+    ------
+    ValueError
+        For a model with the surprise or a centered level without its center
+        in ``centers``.
+    """
     spec = model_spec(model)
     out = rows.copy()
     out[LOG_ARRIVAL] = settings.axis(out[ARRIVAL].to_numpy(dtype=float))
@@ -409,10 +505,26 @@ def event_columns(
             out[column] = within_event_deviation(rows, source, where)
     if VALUE_SMOOTH_KEY in spec.terms:
         out[VALUE_WITHIN_EVENT] = value_within_event(rows)
-    if LEN_KEY in spec.terms:
-        for column in READ_SLOPES:
-            if column in out:
-                out[length_product(column)] = out[column] * out[LEN]
+    centers = dict(centers or {})
+    for family in centered_families(spec):
+        key = LEVEL_CENTERS[family]
+        if key not in centers:
+            raise ValueError(f"{spec.name} reads {family} centered: {key} is needed")
+        for p, (raw, centered) in CENTERED_LEVELS[family].items():
+            out[centered] = out[raw].to_numpy(dtype=float) - centers[key] * out[
+                PLACE_COLUMNS[p]
+            ].to_numpy(dtype=float)
+    if has_surprise(spec):
+        if SURPRISE_CENTER not in centers:
+            raise ValueError(
+                f"{spec.name} has the surprise: its value's centering is needed"
+            )
+        value_center = centers[SURPRISE_CENTER]
+        value = out[VALUE_CURRENT].fillna(value_center).to_numpy(dtype=float)
+        for p, column in SURPRISE.items():
+            out[column] = out[REW_X_PLACE[p]].to_numpy(dtype=float) * (
+                value - value_center
+            )
     return out
 
 
@@ -433,8 +545,12 @@ def unit_rows(
     visited other-leaf rows (:data:`WITHIN_EVENT_SLOPES`); for
     ``joint:value-smooth`` the value of each leaf row and the event's mean
     value on every other row (:func:`value_within_event`; its leaf rows
-    without a value counted); for the length-adjusted variant, each read
-    slope's column times ``len``.
+    without a value counted); for a model with the surprise, its columns,
+    centered on the unit's mean of the current well's value over its events
+    (recorded as :data:`SURPRISE_CENTER`; a missing value at it, counted);
+    for each family of :func:`centered_families`, its centered columns, the
+    0/1 variable less its mean over the unit's events (each event once: the
+    mean of its current-arm rows; recorded as :data:`LEVEL_CENTERS`).
 
     Returns
     -------
@@ -464,10 +580,33 @@ def unit_rows(
                     f"session {'/'.join(key)} has no previous event's columns: "
                     "make them from both kinds' shares (with_previous_events)"
                 )
-    out = {key: event_columns(rows, spec, settings) for key, rows in sessions.items()}
-    reads = set(spec.terms)
     scale, filled = {}, {}
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    current = pooled[pooled[CUR].to_numpy() == 1]
+    for family in centered_families(spec):
+        # the 0/1 variable of an event is its current-arm row's column
+        raw = CENTERED_LEVELS[family]["current"][0]
+        scale[LEVEL_CENTERS[family]] = {
+            "center": float(current[raw].mean()) if len(current) else 0.0,
+            "n_events": len(current),
+        }
+    if has_surprise(spec):
+        known = current[VALUE_CURRENT].dropna()
+        if known.empty:
+            raise UnitNotFitted(
+                f"no_known_value: no event of the unit has {VALUE_CURRENT}"
+            )
+        center = float(known.mean())
+        scale[SURPRISE_CENTER] = {"center": center, "n_events_known": int(known.size)}
+        filled[SURPRISE_CENTER] = {
+            "rows": int(pooled[VALUE_CURRENT].isna().sum()),
+            "events": int(current[VALUE_CURRENT].isna().sum()),
+        }
+    out = {
+        key: event_columns(rows, spec, settings, centers=unit_centers(scale))
+        for key, rows in sessions.items()
+    }
+    reads = set(spec.terms)
     for key, source, column, where in WITHIN_EVENT_SLOPES:
         if key not in reads:
             continue
@@ -507,25 +646,17 @@ def unit_rows(
 # --- The design ---------------------------------------------------------------
 
 
-#: The columns of the read slopes (besides the role levels): the read slopes,
-#: their length products, the current and previous role's length levels.
-_READ_COLUMNS = frozenset(
-    (
-        *READ_SLOPES,
-        *(length_product(c) for c in READ_SLOPES),
-        LEN_X_ROLE["current"],
-        LEN_X_ROLE["previous"],
-    )
-)
+#: The columns of the read slopes (besides the place levels).
+_READ_COLUMNS = frozenset(READ_SLOPES)
 
 
 def _require_weak_penalty(design: Design) -> None:
-    """Every read coefficient that the design has carries a penalty: the role
-    levels, the read slopes and their length products."""
+    """Every read coefficient that the design has carries a penalty: the place
+    levels and the read slopes."""
     read = [
         t.name
         for t in design.terms
-        if t.term == ROLE or (t.kind != "smooth" and t.covariate in _READ_COLUMNS)
+        if t.term == PLACE or (t.kind != "smooth" and t.covariate in _READ_COLUMNS)
     ]
     if read:
         require_tested_penalized(design, read)
@@ -614,7 +745,7 @@ def build_content_design(
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
     sees none), the arm category the baseline (copied per session in a fit of
-    several), the role levels per day (:data:`PER_DAY`; copied for each day
+    several), the place levels per day (:data:`PER_DAY`; copied for each day
     in a fit of several days), each ``Smooth`` curve summing to zero over the
     rows where it applies (the clock, reward-effect, recency, drift and count
     curves; a count curve's level is its own slope) while the history and
@@ -660,9 +791,10 @@ def build_content_design(
 # --- The counts along the curves' axes ---------------------------------------------
 
 #: The points of the recency curve (trials since the arm's last visit): a
-#: visited other-leaf arm is at least 3 trials since its last visit (the
-#: current arm is 1, the previous arm 2), so the cell of 2 holds no row the
-#: curve acts on (only a never-visited arm's stand-in can be 2; decision C11).
+#: visited far well is at least 2 trials since its last visit (the current
+#: arm is 1; the previous arm, 2, is a far well on the first visit after a
+#: patch switch), so the cell of 2 holds the previous arm's rows the curve
+#: acts on (decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 
 
@@ -681,34 +813,47 @@ def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:
 
 
 AXIS_COUNTS = sf.AXIS_COUNTS
-#: The axis of the reward-effect curve's counts: the arrival clock's cells on
-#: the current arm's rows, by reward state (``series_form.STATES``).
+#: The axis of the reward-effect curves' counts: the arrival clock's cells on
+#: a place's rows, by reward state (``series_form.STATES``).
 REWARD_AXIS = "time_since_arrival_by_reward"
 #: The axis of the value curve's counts (``joint:value-smooth``): the value's
 #: cells (``series_form.value_cells``) on the leaf rows.
 VALUE_AXIS = "value"
 
 
+def axis_name(axis: str, place: str) -> str:
+    """The name of an axis of :func:`axis_counts` on the rows of a place (a
+    curve by place): ``"<axis>@<place>"``."""
+    return f"{axis}@{place}"
+
+
 def _state_cells(
-    sessions: Sequence[pd.DataFrame], points: np.ndarray, edges: np.ndarray
+    sessions: Sequence[pd.DataFrame], where: str, points: np.ndarray, edges: np.ndarray
 ) -> dict:
-    """The events and current-arm rows of each arrival cell in each reward
-    state (``series_form.STATES``: ``events_<state>``, ``rows_<state>``); a
-    current-arm row is one event, so the two counts are equal."""
+    """The events and rows of ``where`` (a place's 0/1 column) of each
+    arrival cell in each reward state (``series_form.STATES``:
+    ``events_<state>``, ``rows_<state>``)."""
     n = points.size
     out: dict = {"grid": points.tolist(), "edges": edges.tolist()}
-    counts = {state: np.zeros(n, dtype=int) for state in sf.STATES}
+    events = {state: np.zeros(n, dtype=int) for state in sf.STATES}
+    rows = {state: np.zeros(n, dtype=int) for state in sf.STATES}
     for part in sessions:
-        on = part[part[CUR] == 1]
+        on = part[part[where] == 1]
         if not len(on):
             continue
         cell = sf.cell_index(on[ARRIVAL].to_numpy(dtype=float), edges, name=ARRIVAL)
         state = sf.state_index(on)
         for k, name in enumerate(sf.STATES):
-            counts[name] += np.bincount(cell[state == k], minlength=n)
-    for name, values in counts.items():
-        out[f"events_{name}"] = values.tolist()
-        out[f"rows_{name}"] = values.tolist()
+            mine = state == k
+            rows[name] += np.bincount(cell[mine], minlength=n)
+            pairs = pd.DataFrame(
+                {"cell": cell[mine], "event": on[UNIT].to_numpy()[mine]}
+            )
+            per = pairs.drop_duplicates().groupby("cell").size()
+            events[name][per.index.to_numpy()] += per.to_numpy()
+    for name in sf.STATES:
+        out[f"events_{name}"] = events[name].tolist()
+        out[f"rows_{name}"] = rows[name].tolist()
     return out
 
 
@@ -766,20 +911,20 @@ def axis_counts(
     point, the events and the rows in the point's cell, over the rows where
     the curve applies. No response is read and nothing is judged.
 
-    The cells: a clock's (``series_form.clock_cells``) on the current arm's
-    rows; for the reward-effect curve (axis :data:`REWARD_AXIS`), the
-    arrival clock's on the current arm's rows in each reward state
-    (``events_<state>``, ``rows_<state>`` of ``series_form.STATES``); the visit index's (``series_form.drift_grid``, each cell from a
-    point to the next) on the current arm's rows; at each lag ``k``, the rows
-    whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0), and for the
-    familiarity curve (axis ``"familiarity_lag"``) the other-leaf rows whose
-    arm has a visit ``k`` back (``V_arm`` at ``k`` 1); the recency
+    The cells: a clock's (``series_form.clock_cells``) on each place's rows
+    (axis :func:`axis_name` of the clock column and the place); for the
+    reward-effect curves (axis :data:`REWARD_AXIS` at the place), the arrival
+    clock's on the place's rows in each reward state (``events_<state>``,
+    ``rows_<state>`` of ``series_form.STATES``); the visit index's
+    (``series_form.drift_grid``, each cell from a point to the next) on each
+    place's rows (``TRIAL`` at the place); at each lag ``k``, the far-well
+    rows whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0, axis
+    ``"lag"``; ``V_arm`` at ``k`` 1, axis ``"familiarity_lag"``); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
-    axis) on the other-leaf rows of an arm visited before (:data:`OTH_VISITED`,
-    the rows the recency curve acts on);
-    a count's
-    (``series_form.COUNT_GRID``) on the rows where its curve applies; for the
-    value as a smooth (axis :data:`VALUE_AXIS`), the value's
+    axis) on the visited far-well rows (:data:`FAR_VISITED`, the rows the
+    recency curve acts on); a count's (``series_form.COUNT_GRID``) on the
+    rows where each of its curves applies (the count column at the curve's
+    place); for the value as a smooth (axis :data:`VALUE_AXIS`), the value's
     (``series_form.value_cells``) on the leaf rows.
 
     Parameters
@@ -792,38 +937,40 @@ def axis_counts(
     Returns
     -------
     dict
-        Axis (a clock column, ``TRIAL``, ``"lag"``, ``"familiarity_lag"``,
-        ``"trials_since_last_visit"``, :data:`VALUE_AXIS` or a count column) ->
-        ``{"grid", "edges", "events", "rows"}`` (for :data:`REWARD_AXIS`
-        the events and rows of each state in place of ``events`` and
-        ``rows``), one entry per grid point, JSON-ready.
+        Axis -> ``{"grid", "edges", "events", "rows"}`` (for
+        :data:`REWARD_AXIS` the events and rows of each state in place of
+        ``events`` and ``rows``), one entry per grid point, JSON-ready.
     """
     terms = set(model_spec(model).terms)
     out: dict[str, dict] = {}
-    for key, clock in CLOCK_CURVES:
+    for key, clock, place in CLOCK_CURVES:
         if key in terms:
             points, edges = sf.clock_cells(clock, settings)
-            out[clock] = _cells(
+            out[axis_name(clock, place)] = _cells(
                 sessions,
-                CUR,
+                PLACE_COLUMNS[place],
                 lambda r, c=clock: r[c].to_numpy(dtype=float),
                 points,
                 edges,
                 clock,
             )
-    if REWARD_EFFECT_KEY in terms:
-        points, edges = sf.clock_cells(ARRIVAL, settings)
-        out[REWARD_AXIS] = _state_cells(sessions, points, edges)
-    if DRIFT_KEY in terms:
-        grid, edges = sf.drift_cells()
-        out[TRIAL] = _cells(
-            sessions,
-            CUR,
-            lambda r: r[TRIAL].to_numpy(dtype=float),
-            grid,
-            edges,
-            TRIAL,
-        )
+    for place, key in REWARD_EFFECT_KEYS.items():
+        if key in terms:
+            points, edges = sf.clock_cells(ARRIVAL, settings)
+            out[axis_name(REWARD_AXIS, place)] = _state_cells(
+                sessions, PLACE_COLUMNS[place], points, edges
+            )
+    for key, place in DRIFT_CURVES:
+        if key in terms:
+            grid, edges = sf.drift_cells()
+            out[axis_name(TRIAL, place)] = _cells(
+                sessions,
+                PLACE_COLUMNS[place],
+                lambda r: r[TRIAL].to_numpy(dtype=float),
+                grid,
+                edges,
+                TRIAL,
+            )
     if HISTORY_KEY in terms:
         out["lag"] = _lag_cells(sessions, ARM_REWARD_LAGS)
     if FAMILIARITY_KEY in terms:
@@ -832,7 +979,7 @@ def axis_counts(
         points, edges = recency_grid_cells()
         out["trials_since_last_visit"] = _cells(
             sessions,
-            OTH_VISITED,
+            FAR_VISITED,
             lambda r: np.exp(r[SINCE_VISIT].to_numpy(dtype=float)),
             points,
             edges,
@@ -848,10 +995,10 @@ def axis_counts(
             edges,
             VALUE_AXIS,
         )
-    for key, count, applies in COUNT_CURVES:
+    for key, count, applies, place in COUNT_CURVES:
         if key in terms:
             edges = np.asarray(sf.COUNT_GRID, dtype=float)
-            out[count] = _cells(
+            out[axis_name(count, place)] = _cells(
                 sessions,
                 applies,
                 lambda r, c=count: r[c].to_numpy(dtype=float),
