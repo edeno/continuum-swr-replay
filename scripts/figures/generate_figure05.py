@@ -41,15 +41,15 @@ the track segments; the wells are their end points.
             cells on one odds axis labeled once ("Odds ratio of content";
             0.25 to 16, the leaving curve's range), each title the contrast in
             plain words (``content_series_panels.SUMMARY_TITLES``): its level
-            against the reference arms, the other wells' arms
-            (``role_current``); the current well's arm against another well's
-            arm by the time until leaving, 3 s to 0, the model's curve (the
-            current role's level plus the current arm's leaving curve, with
-            no reward and the other curves at their means:
-            ``current_arm_clock_curves``, as S5l draws it), each animal thin,
-            the mean and its simultaneous band (the reported
-            ``leaving_quarter_s_vs_2_s`` is this curve at 0.25 s over 2 s
-            before leaving). The value cells of c, d and e are for No
+            against the reference arms, the well arms of the other patches
+            (``place_current``); the current well's arm against them by the
+            time until leaving, 3 s to 0, the model's curve (the current
+            place's level plus its leaving curve, at the unit's typical event
+            and the other curves at their means: ``place_clock_curves`` on
+            the current place, as S5l draws it), each animal thin, the mean
+            and its simultaneous band (the reported
+            ``leaving_quarter_s_vs_2_s:current`` is this curve at 0.25 s over
+            2 s before leaving). The value cells of c, d and e are for No
             SWR, SWR and their ratio, SWR over No SWR, drawn as every value
             cell of the figures (``series_figure_standards.draw_value_cell``: the
             same width, label pattern and reference line; the ratio's tick
@@ -60,34 +60,34 @@ the track segments; the wells are their end points.
             previous well's arm is the most recently visited other arm, 2
             trials in the model's count, every other visited arm 3 or more):
             first the previous well's arm's level against the reference arms
-            (``role_previous``; dots as c's, on an odds axis of its own with
-            c's limits, 0.25 to 16, and no y label: the same quantity against
-            the same reference arms as c's, labeled once, at c),
+            (``role_previous``; on an odds axis of its own with c's limits,
+            0.25 to 16, and no y label, labeled once, at c): the models by
+            place (the lead, 2026-12-11) have no such term, so the cell holds
+            its axes, its title and a note;
             then the model's recency curve, the effect of the trials since an
-            arm's well was last visited on the odds of content on that other
-            well's arm (the visited ones only, decision C11;
-            ``recency_curves``, the term
-            ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``,
-            animal fits), as odds against the curve's mean over the unit's
-            visited other-leaf rows (the curve sums to zero there), both
-            kinds overlaid, each animal thin, the mean and its simultaneous
-            band, 0 to 20 trials, where the curve rises (the stored grid runs
-            from 2 to 200; the curve is flat after, and 2 holds no row), on
-            its own log axis from 0.4 to 2.5
+            arm's well was last visited on the odds of content on that well
+            arm of another patch (the visited ones only, decision C11;
+            ``recency_curves``, the recency term of ``joint``, animal fits),
+            as odds against the curve's mean over the unit's visited far-well
+            rows (the curve sums to zero there), both kinds overlaid, each
+            animal thin, the mean and its simultaneous band, 0 to 20 trials,
+            where the curve rose in draft 5 (the stored grid runs from 2 to
+            200; a point with no row in an animal fit is not drawn), on its
+            own log axis from 0.4 to 2.5
             (``content_series_panels.draw_recency_model``). The two cells keep
-            their own axes: the level is against the other wells' arms' role,
-            the curve against its own mean over the visited ones. The observed
+            their own axes: the level is against the reference arms, the
+            curve against its own mean over the visited ones. The observed
             share by the same count, with the model's fitted share, and the
             curve of SWR over No SWR are S5n.
         e — reward, the model (the lead, 2026-12-04: reward its own letter):
             the current well's arm after the reward against no reward yet, at
-            the events' times (``rew_at_event_times``, ``rew:cur`` and its
-            curve, per raw unit: ``rew`` is 1 from a rewarded visit's pump
+            the events' times (``rew_at_event_times:current``,
+            ``rew:current`` and its curve, per raw unit: ``rew`` is 1 from a rewarded visit's pump
             onset on, 0 on an unrewarded visit and before the pump onset), on
             its own odds axis, 0.25 to 4.
         f — prediction of held-out events, across the figure's width: the
             gain of the terms a to e test (the lead, 2026-12-04), in the order
-            the text makes its claims, the arm role, the time since arrival,
+            the text makes its claims, the place, the time since arrival,
             the time until leaving, the arms not visited recently, the reward
             on this visit (``content.comparison.FIGURE5_HELDOUT_ENTRIES``),
             drawn as the supplement's full panel S5p draws every entry
@@ -143,8 +143,8 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
 from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
-    CURRENT_ARM_CURVES,
     OBSERVED_SHARES,
+    PLACE_CURVES,
     RECENCY_CURVES,
     RECENT_CELLS,
     REWARD_MODEL_CELL,
@@ -181,13 +181,13 @@ TABLES = (
     "units",
     "values",
     values_over_animals(JOINT),
-    CURRENT_ARM_CURVES,
-    over_animals(CURRENT_ARM_CURVES),
+    PLACE_CURVES,
+    over_animals(PLACE_CURVES),
     RECENCY_CURVES,
     over_animals(RECENCY_CURVES),
 )
 """The summary tables of the content run (``units`` for each kind's number of
-events in the fits; the current arm's curves for c's second cell; the
+events in the fits; the places' curves for c's second cell; the
 recency curve for d)."""
 
 RATE_TABLES = (OBSERVED_SHARES, over_animals(OBSERVED_SHARES))

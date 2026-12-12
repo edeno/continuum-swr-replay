@@ -60,12 +60,15 @@ coefficient), a thin line or a dot per animal.
         need not sit at their bands' heights).
     c — the reward on each of the ten earlier visits to an arm
         (``lag_curves``) and whether an earlier visit to an arm exists, k
-        visits back, on the other leaf arms (``familiarity_curves``).
-    d — over the session (``drift_curves``, to visit 180 as Figure 4i), after
-        a patch switch, on the arms of the patch just left
-        (``count_effect_curves_visits_since_patch_entry``), and after a rule
-        change, on the current arm
-        (``count_effect_curves_trials_since_block_change``).
+        visits back, on the well arms of the other patches
+        (``familiarity_curves``).
+    d — on the current arm over the session (``drift_curves``, to visit 180
+        as Figure 4i), after a patch switch, on the arms of the patch just
+        left (``count_effect_curves_visits_since_patch_entry``), and after a
+        rule change, on the current arm
+        (``count_effect_curves_trials_since_block_change``): each a curve by
+        place, the place drawn here (the models by place, the lead,
+        2026-12-11).
     e — the previous well's arm over the visit, the data (Figure 5c until
         the lead moved it here, 2026-12-03, drawn as it was there): the
         share on the arm of the previous well against the share per arm on
@@ -83,7 +86,8 @@ coefficient), a thin line or a dot per animal.
         animal, the line of equality dashed, both axes linear from 0 to 1
         (the lead, 2026-12-02). No summary over the animals.
 
-    g — the model's clocks on the current arm (``clock_curves``, ``joint``;
+    g — the model's clocks on the current arm (``clock_curves`` of the
+        current place, ``joint``;
         Figure 5e of the second draft): the time since arrival (left) and
         until leaving (right), at the stored curves' points joined, on the
         linear clocks (0 to 10 s; 5 s to 0: the stored leaving curve ends at
@@ -93,23 +97,23 @@ coefficient), a thin line or a dot per animal.
         (``observed_shares`` on the length axis; Figure 5f of the second
         draft), model free, in cells of 25 ms to 0.4 s on a linear axis
         (``plain_shares.LENGTH_CELLS``; past 0.4 s an animal has a few events
-        of a kind or none per cell): the length-adjusted model's length terms
-        have no stored reading.
+        of a kind or none per cell): the content models have no length term.
     i — the held-out gain of every term (the full split Figure 5i does not
-        show): the base steps against their parents (open) and each
-        question alone, against its parent (open; ``reading`` "alone"), and
-        with every other term in the model (filled; "adjusted"), the
-        recency curve and the patch switch each apart and their group after
-        them (decision C12); the uncertainty alone (open) and, since it left
-        the joint model (the lead, 2026-12-03), the variants of the joint
-        model against it (filled; ``content.models.VARIANTS``): ``joint:unc``
-        (the uncertainty slope on every leaf arm) beside its alone reading,
-        ``joint:unc-visited`` (on the visited other well arms) after it,
-        ``joint:value-smooth`` (the value as a smooth) and ``joint:evidence``
-        (the log evidence count) at the end; the previous event and the
-        length against ``joint`` (filled); a comparison the summary does not
-        hold with the series' question is not drawn, an entry left with none
-        empty with its label (``content_series_panels.stored_terms``: a run
+        show; ``content_supplement_panels.SPLIT_TERMS``): the base steps
+        against their parents (open) and each question alone, against its
+        parent (open; ``reading`` "alone"), and with every other term in the
+        model (filled; "adjusted"), the recency curve and the patch-switch
+        curves one question, the arms not visited recently (decision C12);
+        the uncertainty alone (open) and, since it left the joint model (the
+        lead, 2026-12-03), the variants of the joint model against it
+        (filled; ``content.models.VARIANTS``): ``joint:unc`` (the uncertainty
+        slope on every leaf arm) beside its alone reading,
+        ``joint:unc-visited`` (on the visited well arms of the other
+        patches) after it, ``joint:value-smooth`` (the value as a smooth)
+        and ``joint:evidence`` (the log evidence count) at the end; the
+        previous event against ``joint`` (filled); a comparison the summary
+        does not hold with the series' question is not drawn, an entry left
+        with none empty with its label (``content_series_panels.stored_terms``: a run
         made before 2026-12-03 has no variant, and its group held the
         uncertainty slope); No SWR then SWR, a
         dot per animal and the mean over the animals with its interval
@@ -123,9 +127,9 @@ coefficient), a thin line or a dot per animal.
         axis from 0.005 (a cell whose rate is 0 not drawn): on a linear axis
         reward's doubling of the low SWR current-arm cells does not show.
     k — the model's odds that content is on the arm of the current well
-        against another well arm by the time since arrival
-        (``current_arm_clock_curves``: the role's level plus the arrival
-        clock's curve, ``joint``, animal fits; each animal, the mean and its
+        against a well arm of another patch by the time since arrival
+        (``place_clock_curves`` of the current place: its level plus the
+        arrival clock's curve, ``joint``, animal fits; each animal, the mean and its
         simultaneous band; a run without that table has the cell's axes,
         title and a note), then that curve of SWR over No SWR (the stored
         difference curve, ``kind`` "SWR minus No SWR" of
@@ -136,14 +140,14 @@ coefficient), a thin line or a dot per animal.
         here; g's arrival cell is the clock's curve alone, without the
         level.
     l — as k by the time until leaving, 3 s to 0 (the poke-out at the
-        right): the role's level plus the leaving clock's curve, the arrival
+        right): the place's level plus the leaving clock's curve, the arrival
         clock's curve at its mean over the unit's current-arm rows (it sums
-        to zero there; ``current_arm_clock_curves``), on a wider odds axis
+        to zero there; ``place_clock_curves``), on a wider odds axis
         (0.25 to 16: the odds reach about 11 and 15 at the poke-out); g's
         leaving cell is that clock's curve alone.
     m — the model's reward effect on the arm of the current well by the
-        time since arrival (``reward_effect_curves``: ``rew:cur`` plus the
-        curve), the two kinds overlaid, then that curve of SWR over No SWR,
+        time since arrival (``reward_effect_curves`` of the current place:
+        ``rew:current`` plus the curve), the two kinds overlaid, then that curve of SWR over No SWR,
         as k. Figure 5d's first two cells until the same move.
     n — under k: the data of Figure 5d's model curve (Figure 4g until the
         lead made 4g the model's recency curve, 2026-12-04): the observed
@@ -153,11 +157,11 @@ coefficient), a thin line or a dot per animal.
         both kinds overlaid, a thin line per animal and the mean thick, with
         the model's fitted share thin in a darker shade of each kind
         (``fitted_recency_shares``) when the run has it; then the model's
-        recency curve of SWR over No SWR (``recency_curves``, the term
-        ``s(log_trials_since_last_visit):oth_visited=1``, ``joint``, animal
-        fits; the stored difference, each animal's line, the mean and its
-        simultaneous band), on its own odds axis: the curve sums to zero over
-        the unit's visited other-leaf rows, so its odds are against their
+        recency curve of SWR over No SWR (``recency_curves``, the recency
+        term of ``joint`` on the visited well arms of the other patches,
+        animal fits; the stored difference, each animal's line, the mean and
+        its simultaneous band), on its own odds axis: the curve sums to zero
+        over the unit's visited far-well rows, so its odds are against their
         mean. Both on a linear axis to 50 trials (the reading's grid: 2 to
         200 trials).
     q — value (the lead, 2026-12-04: value is of interest even where
@@ -210,10 +214,10 @@ from continuum_swr_replay.visualization import (
 from continuum_swr_replay.visualization.content_series_panels import (
     BY_SECOND,
     CONTENT_RATES,
-    CURRENT_ARM_CURVES,
     FITTED_BY_SECOND,
     FITTED_RECENCY_TABLES,
     OBSERVED_SHARES,
+    PLACE_CURVES,
     RECENCY_CURVES,
     RECENCY_SHARES,
     REWARD_CURVES,
@@ -467,15 +471,15 @@ def read_summary_inputs(
     run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir``
-    (``series_run_reader.series_run``), the current arm's curves
-    (``content_series_panels.CURRENT_ARM_CURVES``) when the run has them,
+    (``series_run_reader.series_run``), the places' curves
+    (``content_series_panels.PLACE_CURVES``) when the run has them,
     :data:`RATE_TABLES` from ``rates_dir`` (None: the run), the checks
     summary's calibration (refused when partial) and the held-out gains and
     their summary of the stage ``heldout``
     (``series_run_reader.read_heldout``)."""
     optional = (
-        CURRENT_ARM_CURVES,
-        over_animals(CURRENT_ARM_CURVES),
+        PLACE_CURVES,
+        over_animals(PLACE_CURVES),
         *FITTED_BY_SECOND_TABLES,
         *FITTED_RECENCY_TABLES,
     )
@@ -620,7 +624,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     page3_tables = tuple(
         name
         for curve in (
-            CURRENT_ARM_CURVES,
+            PLACE_CURVES,
             REWARD_CURVES,
             RECENCY_CURVES,
             FITTED_BY_SECOND,
