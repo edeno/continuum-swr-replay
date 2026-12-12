@@ -778,7 +778,7 @@ def test_the_place_scenario_plants_one_draw_per_kind_scaled_by_arm(day):
         base = planted.responses[sim.PlantedResponse(kind, "arm_1", stream=kind)]
         for w, scale in sim.PLACE_SCALES.items():
             r = sim.PlantedResponse(kind, w, stream=kind, scale=scale)
-            assert not r.term.centered
+            assert r.is_share
             np.testing.assert_allclose(planted.responses[r].size, base.size * scale)
             np.testing.assert_array_equal(planted.responses[r].peak_s, base.peak_s)
     assert sim.PLACE_SCALES["arm_0"] == sim.PLACE_SCALES["arm_7"] == 3.0
@@ -789,15 +789,31 @@ def test_the_place_scenario_plants_one_draw_per_kind_scaled_by_arm(day):
         ("E_swr", "cur"),
         ("E_noswr", "cur"),
     }
-    # the truth of a place kernel is its arm's response; the plain kernel of
-    # Q-kinds reads the arms' responses at their mean shares
+    # in Q-place the kind's kernel is the arms' equal-weight mean, an arm's
+    # difference its response less that mean, and an arm's response g + d_a
+    # the planted arm response; the plain kernel of Q-kinds reads the arms'
+    # responses at their mean shares
     table = sim.truth_table(day, planted, models=["Q-place", "Q-kinds"]).readings
-    swr = sim.PlantedResponse("E_swr", "arm_0", stream="E_swr", scale=3.0)
-    arm0 = _truth_of(table, "Q-place", "k(E_swr:arm_0)")["truth"].to_numpy()
-    np.testing.assert_allclose(
-        arm0.reshape(len(day.cells), -1),
-        planted.responses[swr](mpfc_models.KERNEL_GRID_S).T,
+    n = len(day.cells)
+    arm = {
+        w: planted.responses[sim.PlantedResponse("E_swr", w, stream="E_swr", scale=s)](
+            mpfc_models.KERNEL_GRID_S
+        ).T
+        for w, s in sim.PLACE_SCALES.items()
+    }
+    mean = sum(arm.values()) / len(arm)
+    g = _truth_of(table, "Q-place", "k(E_swr)")["truth"].to_numpy().reshape(n, -1)
+    np.testing.assert_allclose(g, mean)
+    for w in ("arm_0", "arm_4"):
+        k = _truth_of(table, "Q-place", f"k(E_swr:{w})")["truth"].to_numpy()
+        np.testing.assert_allclose(k.reshape(n, -1), arm[w])
+        d = _truth_of(table, "Q-place", f"d(E_swr:{w})")["truth"].to_numpy()
+        np.testing.assert_allclose(d.reshape(n, -1), arm[w] - mean)
+    total = sum(
+        _truth_of(table, "Q-place", f"d(E_swr:{w})")["truth"].to_numpy()
+        for w in sim.PLACE_SCALES
     )
+    np.testing.assert_allclose(total, 0.0, atol=1e-12)
     mix = sum(
         planted.weight_means[r] * planted.responses[r](mpfc_models.KERNEL_GRID_S).T
         for r in planted.responses
@@ -810,19 +826,16 @@ def test_the_place_scenario_plants_one_draw_per_kind_scaled_by_arm(day):
 
 
 @pytest.mark.slow
-def test_q_place_recovers_the_planted_arm_kernels():
+def test_q_place_recovers_the_planted_arm_responses():
     """``place`` on a drawn day of 20 cells that all respond (no base, no own
     history planted), Q-place on the session base, which holds every planted
     term. Reported, not asserted: the share of cells whose simultaneous band
-    holds the whole planted curve, per arm kernel. Asserted: every cell's fit
-    is kept with finite curves, and the arms with the larger planted
-    response (arms 0 and 7, three times the others) read larger at the
-    planted peak than the other arms, on average over the cells.
-
-    Measured on this seed (2026-12-11): the whole-curve coverage of the arm
-    kernels is 0.15 to 0.6 of the cells (0.6 and 0.4 for the SWR arms 0 and
-    7, 0.35 and 0.4 for No SWR), as low as Q-kinds' on one planted kernel
-    above (0.35): the penalized kernels shrink the peaks."""
+    holds the whole planted curve, per arm's response ``g + d_a`` and
+    difference ``d_a``, and the mean estimate at the planted peak. Asserted:
+    every cell's fit is kept with finite curves, and the arms with the
+    larger planted response (arms 0 and 7, three times the others) read
+    larger at the planted peak than the other arms, on average over the
+    cells."""
     nuisance = replace(
         QUIET, median_rate_hz=15.0, rate_log_sd=0.5, share_responding=1.0
     )
@@ -833,14 +846,17 @@ def test_q_place_recovers_the_planted_arm_kernels():
     inside = (joined["low"] <= joined["truth"]) & (joined["truth"] <= joined["high"])
     covered = inside.groupby([joined["term"], joined[mr.CELL]]).all()
     print(
-        "whole-curve coverage per arm kernel:",
-        covered.groupby(level=0).mean().to_dict(),
+        "\nwhole-curve coverage per curve:",
+        covered.groupby(level=0).mean().round(2).to_dict(),
     )
     peak = joined.loc[
         joined["truth"].abs().groupby([joined["term"], joined[mr.CELL]]).idxmax()
     ]
     size = (peak["estimate"] * np.sign(peak["truth"])).groupby(peak["term"]).mean()
-    print("mean estimate at the planted peak, signed by the truth:", size.to_dict())
+    print(
+        "mean estimate at the planted peak, signed by the truth:",
+        size.round(3).to_dict(),
+    )
     for kind in ("E_swr", "E_noswr"):
         large = size[[f"k({kind}:arm_0)", f"k({kind}:arm_7)"]].mean()
         others = size[[f"k({kind}:arm_{a})" for a in (1, 2, 3, 4, 5, 6, 8)]].mean()
@@ -851,11 +867,10 @@ def test_q_place_recovers_the_planted_arm_kernels():
 def test_q_place_content_puts_a_role_response_in_cur_not_in_the_arms():
     """``role_only`` (a plain response and a ``cur`` response on each kind),
     Q-place-content on the session base, which holds every planted term: the
-    nine arm kernels of a kind have one truth, the plain response (they are
-    equal), and the ``cur`` kernel holds the change. Reported: the share of
-    the (cell, lag) points where an arm kernel's band holds the common truth
-    (0.80 to 0.91 on this seed, 2026-12-11). Asserted: the
-    arm kernels' truths are equal, and the sign of the ``cur`` kernel at its
+    arm differences ``d_a`` of a kind have truth zero, and the ``cur`` kernel
+    holds the change. Reported: the share of the (cell, lag) points where a
+    difference's band holds zero, and the largest difference at a lag.
+    Asserted: the truths are zero, and the sign of the ``cur`` kernel at its
     planted peak for most cells (the check of the other weights above)."""
     nuisance = replace(
         QUIET,
@@ -868,14 +883,14 @@ def test_q_place_content_puts_a_role_response_in_cur_not_in_the_arms():
     assert truth["specified"].all()
     assert fit.kept.all()
     for kind in ("E_swr", "E_noswr"):
-        arms = joined[joined["term"].str.startswith(f"k({kind}:arm_")]
-        spread = arms.groupby([mr.CELL, "lag_s"])["truth"].agg(np.ptp)
-        assert (spread == 0).all()
-        inside = (arms["low"] <= arms["truth"]) & (arms["truth"] <= arms["high"])
+        arms = joined[joined["term"].str.startswith(f"d({kind}:arm_")]
+        assert len(arms) and (arms["truth"] == 0).all()
+        inside = (arms["low"] <= 0) & (0 <= arms["high"])
         print(
-            kind,
-            "share of (cell, lag) points whose band holds the common truth:",
-            inside.groupby(arms["term"]).mean().to_dict(),
+            f"\n{kind}: share of (cell, lag) points whose band holds zero:",
+            inside.groupby(arms["term"]).mean().round(2).to_dict(),
+            "largest |d_a|:",
+            round(float(arms["estimate"].abs().max()), 3),
         )
         cur = joined[joined["term"] == f"k({kind}:cur)"]
         at_peak = cur.loc[cur["truth"].abs().groupby(cur[mr.CELL]).idxmax()]

@@ -14,9 +14,12 @@ loses its rows in every model of the day (:func:`prepare_day`); a simple term
 or curve that fails is left out of the day's design; a kernel passes when
 ``MIN_UNITS`` visits have a row in reach of one of its events and as many a
 row out of reach (a weighted kernel: a row where the summed centered weights
-are below zero and one where they are above; a place kernel, whose shares are
-not centered: a row with a summed share above zero and one with none, the
-unweighted rule). A term left out is recorded
+are below zero and one where they are above). An arm of a place-difference
+term (``models.PlaceTerm``) passes by the unweighted rule on the rows its
+share reaches (a row with a summed share above zero and one with none); an
+arm that fails is left out of the term, which is built over the arms that
+remain (recorded in :attr:`DayDesign.kernel_counts`, ``in_term``), and the
+term is left out with fewer than two. A term left out is recorded
 with its reason and has no reading. No spike count is read by the rule, and
 no cell is left out for few spikes. A kernel whose columns are zero on every
 row of one cell's fit (its events reach only epochs in which the cell is
@@ -90,6 +93,7 @@ from .models import (
     KernelTerm,
     MpfcModel,
     OwnHistoryTerm,
+    PlaceTerm,
     check_orthonormal,
     check_zero_at,
     checked_eigenbasis,
@@ -100,6 +104,8 @@ from .models import (
     model_of,
     own_basis,
     penalty_eigenbasis,
+    place_contrast,
+    place_key,
 )
 
 __all__ = [
@@ -118,6 +124,9 @@ __all__ = [
     "epoch_slices",
     "kernel_columns",
     "kernel_pairs",
+    "share_columns",
+    "place_arms",
+    "place_columns",
     "place_shares_left_out",
     "prepare_day",
 ]
@@ -133,16 +142,17 @@ class KernelColumns:
     ----------
     values : np.ndarray, shape (n_rows, n_coef)
         Row ``j``'s columns: the sum over the set's events within the
-        half-width of ``w_e B(lag) Z`` (``w_e`` 1, or the centered weight).
+        half-width of ``w_e B(lag) Z`` (``w_e`` 1, the centered weight, or an
+        arm's share for an arm of a place-difference term).
     reach : np.ndarray, shape (n_rows,)
         The sum of ``w_e`` over those events (their number, unweighted).
     counts : dict
         ``n_events`` (the set's events of the day), ``n_without_start`` and
         ``n_without_weight`` (left out of this kernel), ``n_used``,
-        ``n_reaching_a_row``, ``n_pairs`` (row, event pairs), for a centered
-        weighted kernel ``weight_mean`` (the centering constant), and for a
-        place kernel (not centered, ``KernelTerm.centered``) ``share_sum``:
-        the summed share over the events in the kernel that reach a row.
+        ``n_reaching_a_row``, ``n_pairs`` (row, event pairs), for a weighted
+        kernel ``weight_mean`` (the centering constant), and for an arm's
+        share columns (:func:`share_columns`) ``share_sum``: the summed share
+        over the events that reach a row.
     """
 
     values: np.ndarray
@@ -257,10 +267,7 @@ def centered_weights(
 
     An event is in the kernel when its start (``term.start_column``) is
     finite and, for a weighted kernel, its weight too. Unweighted, ``w_e`` is
-    1. Weighted and not centered (a place kernel, ``term.centered`` False),
-    ``w_e`` is the weight itself (the event's share on the arm), and
-    ``weight_mean`` and ``rows`` are not read. Weighted and centered, ``w_e``
-    is the weight less the centering constant: the mean
+    1. Weighted, ``w_e`` is the weight less the centering constant: the mean
     of the weight over the events in the kernel that reach at least one of
     ``rows`` (:func:`kernel_pairs`: the events the kernel's columns on those
     rows are built from), or ``weight_mean``; every ``w_e`` is 0 when the
@@ -288,8 +295,8 @@ def centered_weights(
     use : np.ndarray of bool, shape (n_events,)
         The events in the kernel.
     mean : float
-        The centering constant (NaN unweighted, not centered, and with no
-        event to take a mean over).
+        The centering constant (NaN unweighted, and with no event to take a
+        mean over).
 
     Raises
     ------
@@ -302,8 +309,6 @@ def centered_weights(
         return np.where(use, 1.0, 0.0), use, np.nan
     m = pd.to_numeric(events[term.weight], errors="coerce").to_numpy(dtype=float)
     use &= np.isfinite(m)
-    if not term.centered:
-        return np.where(use, m, 0.0), use, np.nan
     if weight_mean is not None:
         mean = float(weight_mean)
     elif rows is None:
@@ -350,7 +355,7 @@ def kernel_columns(
         rows a fit was made on, applied unchanged to other rows); None: the
         mean of the weight over the events with a start and a weight that
         reach at least one of ``rows`` (:func:`centered_weights`). Not read
-        for an unweighted kernel or a place kernel (not centered).
+        for an unweighted kernel.
     slices : mapping of tuple to slice, optional
         Each epoch's rows, when the caller has them (:func:`kernel_pairs`).
     constraint : np.ndarray, optional
@@ -366,20 +371,39 @@ def kernel_columns(
     if term.weight is not None:
         needed.append(term.weight)
     require_columns(events, needed, f"the events of {term.event_set}")
-    basis, Z, _ = kernel_basis(constraint)
-    n = len(rows)
     start = events[term.start_column].to_numpy(dtype=float)
-    has_start = np.isfinite(start)
     weight, use, mean = centered_weights(
         events, term, weight_mean, rows=rows, slices=slices
     )
+    extra = {} if term.weight is None else {"weight_mean": mean}
+    return _weighted_columns(
+        rows, events, start, weight, use, extra, slices, constraint
+    )[0]
+
+
+def _weighted_columns(
+    rows: pd.DataFrame,
+    events: pd.DataFrame,
+    start: np.ndarray,
+    weight: np.ndarray,
+    use: np.ndarray,
+    extra: dict,
+    slices: Mapping[tuple, slice] | None,
+    constraint: np.ndarray | None,
+) -> tuple:
+    """The columns of a kernel whose events ``use`` carry the weights
+    ``weight`` (:func:`kernel_columns`, :func:`share_columns`), with the
+    counts and ``extra`` among them (after ``n_without_weight``); also the
+    events that reach a row."""
+    basis, Z, _ = kernel_basis(constraint)
+    n = len(rows)
+    has_start = np.isfinite(start)
     counts: dict = {
         "n_events": int(len(events)),
         "n_without_start": int((~has_start).sum()),
         "n_without_weight": int((has_start & ~use).sum()),
+        **extra,
     }
-    if term.weight is not None and term.centered:
-        counts["weight_mean"] = mean
     counts["n_used"] = int(use.sum())
     row, event, lag = kernel_pairs(
         rows, events, np.where(use, start, np.nan), slices=slices
@@ -392,9 +416,52 @@ def kernel_columns(
     reaching = np.unique(event)
     counts["n_reaching_a_row"] = int(reaching.size)
     counts["n_pairs"] = int(row.size)
-    if not term.centered:
-        counts["share_sum"] = float(weight[reaching].sum())
-    return KernelColumns(out, reach, counts)
+    return KernelColumns(out, reach, counts), reaching
+
+
+def share_columns(
+    rows: pd.DataFrame,
+    events: pd.DataFrame,
+    term: PlaceTerm,
+    weight: str,
+    *,
+    slices: Mapping[tuple, slice] | None = None,
+    constraint: np.ndarray | None = None,
+) -> KernelColumns:
+    """One arm's columns of a place-difference term: a kernel's columns on
+    the rows with each event weighted by its share on the arm, not centered
+    (an event with no start or no share is left out). Its counts carry
+    ``share_sum``, the summed share over the events that reach a row.
+
+    Parameters
+    ----------
+    rows, events : pd.DataFrame
+        As :func:`kernel_columns`; the events carry ``weight``.
+    term : PlaceTerm
+    weight : str
+        One of ``models.SHARE_WEIGHTS``.
+    slices, constraint
+        As :func:`kernel_columns`.
+
+    Returns
+    -------
+    KernelColumns
+    """
+    require_columns(rows, [*SESSION_COLUMNS, "bin_start_s", "bin_end_s"], "the rows")
+    require_columns(
+        events,
+        [*SESSION_COLUMNS, term.start_column, weight],
+        f"the events of {term.event_set}",
+    )
+    start = events[term.start_column].to_numpy(dtype=float)
+    share = pd.to_numeric(events[weight], errors="coerce").to_numpy(dtype=float)
+    use = np.isfinite(start) & np.isfinite(share)
+    w = np.where(use, share, 0.0)
+    kc, reaching = _weighted_columns(
+        rows, events, start, w, use, {}, slices, constraint
+    )
+    kc.counts["share_sum"] = float(w[reaching].sum())
+    return kc
 
 
 class OwnHistory:
@@ -754,7 +821,8 @@ class PreparedDay:
     cache : DesignCache
         The shared terms' pieces, reused by every model of the day.
     kernels : dict of KernelTerm to KernelColumns
-        Each kernel's columns, built once for the day.
+        Each kernel's columns, built once for the day (and each arm's columns
+        of a place-difference term, by ``(PlaceTerm, weight)``).
     own : OwnHistory or None
         Made when a model first needs it.
     own_sums : dict
@@ -805,6 +873,25 @@ class PreparedDay:
                 self.rows, self.events[term.event_set], term, slices=self.slices
             )
         return self.kernels[term]
+
+    def share_kernel(
+        self, term: PlaceTerm, weight: str, constraint: np.ndarray | None = None
+    ) -> KernelColumns:
+        """One arm's columns of a place-difference term on the kept rows
+        (:func:`share_columns`), built once (keyed as :meth:`kernel`)."""
+        key: tuple = (term, weight)
+        if constraint is not None and not np.array_equal(constraint, kernel_basis()[1]):
+            key += (np.asarray(constraint, dtype=float).tobytes(),)
+        if key not in self.kernels:
+            self.kernels[key] = share_columns(
+                self.rows,
+                self.events[term.event_set],
+                term,
+                weight,
+                slices=self.slices,
+                constraint=constraint,
+            )
+        return self.kernels[key]
 
     def own_history(self, constraint: np.ndarray | None = None) -> OwnHistory:
         """The cells' own history on the kept rows, read from their counts on
@@ -1027,7 +1114,10 @@ class DayDesign:
         The support entries of the simple terms, curves and kernels.
     kernel_counts : dict of str to dict
         Each kernel's counts (:class:`KernelColumns`) and the visits with a
-        row in its reach (``n_visits_in_reach``).
+        row in its reach (``n_visits_in_reach``); for each arm of a
+        place-difference term (``PlaceTerm.arm_name``) its share columns'
+        counts (``share_sum`` among them) and ``in_term``, whether the arm
+        passed the support rule and is in the term (:func:`place_arms`).
     base : Design
         The shared regression terms' design with the epochs' copies.
     pooled : Design
@@ -1083,6 +1173,38 @@ class DayDesign:
     def n_columns(self) -> int:
         """``P = p + q``."""
         return self.X.shape[1] + self.n_own
+
+
+def place_columns(arms: Sequence[np.ndarray]) -> np.ndarray:
+    """A place-difference term's columns from the share columns of the arms
+    in it (each ``(n_rows, K)``, in the order of ``models.SHARE_WEIGHTS``):
+    ``[X_1 ... X_m] (C kron I_K)``, ``C`` = ``models.place_contrast(m)``, so
+    the coefficients are ``gamma`` (``m - 1`` blocks of ``K``) and arm ``i``'s
+    difference curve has the coefficients ``sum_j C[i, j] gamma_j``.
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows, (m - 1) K)
+    """
+    C = place_contrast(len(arms))
+    return np.concatenate(
+        [sum(C[i, j] * arms[i] for i in range(len(arms))) for j in range(C.shape[1])],
+        axis=1,
+    )
+
+
+def place_arms(design: DayDesign, term: PlaceTerm) -> tuple[str, ...]:
+    """The arms (``models.SHARE_WEIGHTS``) in a place-difference term of the
+    design, in their order: those that passed the support rule
+    (``kernel_counts[...]["in_term"]``); empty when the term is left out of
+    the design."""
+    if place_key(term.event_set) not in design.term_columns:
+        return ()
+    return tuple(
+        w
+        for w in SHARE_WEIGHTS
+        if design.kernel_counts.get(term.arm_name(w), {}).get("in_term", False)
+    )
 
 
 def _kernel_support(reach: np.ndarray, unit: np.ndarray, weighted: bool) -> Support:
@@ -1141,7 +1263,7 @@ def build_day_design(
         p
         for key in spec.terms
         for p in pieces_by_key[key]
-        if not isinstance(p, KernelTerm | OwnHistoryTerm)
+        if not isinstance(p, KernelTerm | OwnHistoryTerm | PlaceTerm)
     ]
     base, pooled = _base_design(
         regression_terms,
@@ -1161,7 +1283,7 @@ def build_day_design(
     key_of_name: dict[str, str] = {}
     for key, pieces in pieces_by_key.items():
         for p in pieces:
-            if isinstance(p, KernelTerm | OwnHistoryTerm):
+            if isinstance(p, KernelTerm | OwnHistoryTerm | PlaceTerm):
                 key_of_name[p.name] = key
             elif getattr(p, "by", None) is not None:
                 for level in p.levels:
@@ -1264,12 +1386,53 @@ def build_day_design(
         for p in pieces_by_key[key]:
             if isinstance(p, OwnHistoryTerm):
                 own = True
+            if isinstance(p, PlaceTerm):
+                arms: list[np.ndarray] = []
+                for w in SHARE_WEIGHTS:
+                    kc = prepared.share_kernel(p, w, kernel_given)
+                    entry = _kernel_support(kc.reach, prepared.unit, False)
+                    support_record[p.arm_name(w)] = entry.record()
+                    kernel_counts[p.arm_name(w)] = {
+                        **kc.counts,
+                        "n_visits_in_reach": int(
+                            np.unique(prepared.unit[kc.reach != 0]).size
+                        ),
+                        "in_term": bool(entry.passes),
+                    }
+                    if entry.passes:
+                        arms.append(kc.values)
+                if len(arms) < 2:
+                    left_out[p.name] = (
+                        f"{len(arms)} arm(s) pass the support rule, the term needs 2"
+                    )
+                    continue
+                if transforms is not None and kernel_given is None:
+                    raise ValueError(
+                        f"the stored transforms have no kernel constraint, which "
+                        f"{p.name} needs"
+                    )
+                kernel_used = True
+                values = place_columns(arms)
+                K = S_kernel.shape[0]
+                cols = np.arange(start, start + values.shape[1])
+                columns.append(values)
+                coef_names += [
+                    f"{p.name}.{j}.{b}" for j in range(len(arms) - 1) for b in range(K)
+                ]
+                term_columns[key] = cols.tolist()
+                blocks.append(
+                    PenaltyBlock(cols, np.kron(np.eye(len(arms) - 1), S_kernel))
+                )
+                names.append(p.name)
+                block_keys.append(key)
+                rho.append(START_LOG_PENALTY)
+                held.append(False)
+                start += values.shape[1]
+                continue
             if not isinstance(p, KernelTerm):
                 continue
             kc = prepared.kernel(p, kernel_given)
-            entry = _kernel_support(
-                kc.reach, prepared.unit, p.weight is not None and p.centered
-            )
+            entry = _kernel_support(kc.reach, prepared.unit, p.weight is not None)
             support_record[p.name] = entry.record()
             kernel_counts[p.name] = {
                 **kc.counts,
@@ -1347,9 +1510,9 @@ def build_day_design(
 
 
 def place_shares_left_out(design: DayDesign) -> dict[str, dict]:
-    """Per kind of a model with place kernels (``models.SHARE_WEIGHTS``), the
-    content on the arms whose kernel the support rule left out of the day's
-    design: that content has no kernel in the fit.
+    """Per kind of a model with a place-difference term, the content on the
+    arms left out of the term by the support rule: those arms take the kind's
+    kernel ``g`` (no difference of their own).
 
     Parameters
     ----------
@@ -1358,34 +1521,39 @@ def place_shares_left_out(design: DayDesign) -> dict[str, dict]:
     Returns
     -------
     dict
-        Each event set with a place kernel (``E_swr``, ``E_noswr``) ->
-        ``arms_left_out`` (the share weights whose kernel is left out),
-        ``share_left_out`` (their summed share over the events in the kernels
-        that reach a row, ``KernelColumns.counts["share_sum"]``),
+        Each event set with a place-difference term (``E_swr``, ``E_noswr``)
+        -> ``arms_left_out`` (the share weights not in the term; all nine
+        when the term is left out), ``share_left_out`` (their summed share
+        over the events that reach a row, ``KernelColumns.counts["share_sum"]``),
         ``share_total`` (the same over the nine arms: the number of those
-        events, the nine shares of an event summing to 1) and
-        ``fraction_left_out`` (the first over the second; NaN with no share).
-        Empty for a model without place kernels.
+        events, the nine shares of an event summing to 1),
+        ``fraction_left_out`` (the first over the second; NaN with no share)
+        and ``term_left_out`` (the term's reason when it is left out, else
+        ``""``). Empty for a model without one.
     """
     out: dict[str, dict] = {}
     for key in design.model.terms:
         for p in TERMS[key].build(default_settings()):
-            if not (isinstance(p, KernelTerm) and p.weight in SHARE_WEIGHTS):
+            if not isinstance(p, PlaceTerm):
                 continue
-            entry = out.setdefault(
-                p.event_set,
-                {"arms_left_out": [], "share_left_out": 0.0, "share_total": 0.0},
+            kept = set(place_arms(design, p))
+            entry = {
+                "arms_left_out": [],
+                "share_left_out": 0.0,
+                "share_total": 0.0,
+                "term_left_out": design.left_out.get(p.name, ""),
+            }
+            for w in SHARE_WEIGHTS:
+                share = float(design.kernel_counts[p.arm_name(w)]["share_sum"])
+                entry["share_total"] += share
+                if w not in kept:
+                    entry["arms_left_out"].append(w)
+                    entry["share_left_out"] += share
+            total = entry["share_total"]
+            entry["fraction_left_out"] = (
+                entry["share_left_out"] / total if total > 0 else np.nan
             )
-            share = float(design.kernel_counts[p.name]["share_sum"])
-            entry["share_total"] += share
-            if p.name in design.left_out:
-                entry["arms_left_out"].append(p.weight)
-                entry["share_left_out"] += share
-    for entry in out.values():
-        total = entry["share_total"]
-        entry["fraction_left_out"] = (
-            entry["share_left_out"] / total if total > 0 else np.nan
-        )
+            out[p.event_set] = entry
     return out
 
 
@@ -1417,7 +1585,12 @@ def design_transforms(design: DayDesign) -> DayTransforms:
         name: (V, eigenvalues(name, V.shape[0]))
         for name, (_, V) in design.rotations.items()
     }
-    has_kernel = any(name not in design.left_out for name in design.kernel_counts)
+    has_kernel = any(
+        isinstance(p, KernelTerm | PlaceTerm)
+        for key in design.term_columns
+        if key in TERMS
+        for p in TERMS[key].build(default_settings())
+    )
     if has_kernel and design.kernel_constraint is None:
         raise ValueError(
             "the design has kernels and no kernel constraint recorded (a design "
@@ -1580,6 +1753,31 @@ class RowsAt:
         self.kernels: dict[tuple, np.ndarray] = {}
         self._slices: dict[tuple, slice] | None = None
 
+    def share_kernel(
+        self,
+        prepared: PreparedDay,
+        term: PlaceTerm,
+        weight: str,
+        constraint: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """One arm's share columns of a place-difference term at the rows
+        (:func:`share_columns`), built once."""
+        key: tuple = (term, weight)
+        if constraint is not None:
+            key += (np.asarray(constraint, dtype=float).tobytes(),)
+        if key not in self.kernels:
+            if self._slices is None:
+                self._slices = epoch_slices(self.rows)
+            self.kernels[key] = share_columns(
+                self.rows,
+                prepared.events[term.event_set],
+                term,
+                weight,
+                slices=self._slices,
+                constraint=constraint,
+            ).values
+        return self.kernels[key]
+
     def kernel(
         self,
         prepared: PreparedDay,
@@ -1619,7 +1817,8 @@ def design_at(
     the design's, :attr:`DayDesign.rotations`), each row's baseline the copy
     of its epoch; a kernel
     is built on ``prepared.events`` at its centering constant of the design
-    (``kernel_counts[...]["weight_mean"]``, :func:`kernel_columns`). The own
+    (``kernel_counts[...]["weight_mean"]``, :func:`kernel_columns`), a
+    place-difference term over the design's arms (:func:`place_arms`). The own
     history is each cell's and is not among them (:class:`OwnHistory` on
     the rows). The kernels are built with the design's kernel constraint
     (:attr:`DayDesign.kernel_constraint`; computed when None).
@@ -1658,6 +1857,16 @@ def design_at(
     settings = prepared.settings
     for key in design.model.terms:
         for piece in TERMS[key].build(settings):
+            if isinstance(piece, PlaceTerm) and key in design.term_columns:
+                values = place_columns(
+                    [
+                        at.share_kernel(prepared, piece, w, design.kernel_constraint)
+                        for w in place_arms(design, piece)
+                    ]
+                )
+                for k, j in enumerate(design.term_columns[key].tolist()):
+                    columns[j] = values[:, k]
+                continue
             if not isinstance(piece, KernelTerm) or key not in design.term_columns:
                 continue
             mean = design.kernel_counts[piece.name].get("weight_mean")

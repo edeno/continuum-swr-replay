@@ -209,24 +209,38 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   event's share on each of the nine arms, as the content series has them (the content rows' `candidate_arm`
   and `arm_fraction`): the summed `arm_fraction` of the event's rows on that arm, 0 (not NaN) when the event
   has no row on it. The nine sum to 1 for every event (`test_mpfc_rows.py` checks them against the content
-  rows). Plain labels name the arm and its kind (`models.kernel_label`): "arm 3 (leaf arm, well 3)", "arm 6
-  (trunk arm, patch 1)". They are read only by the place kernels `s(lag, by = E_kind:arm_a)` of Q-place and
-  Q-place-content, and **they are not centered** (`KernelTerm.centered` False, set by the weight in
-  `models.kernel_term`; every other weighted kernel stays centered, and its design columns are unchanged,
-  tested bit for bit): a place kernel is built with each event weighted by its raw share, so it is the
-  response to an event wholly on its arm, and the nine kernels of a kind together are the kind's response,
-  each event's the share-weighted mix of them. Centering them would make no kernel the response at the mean
-  and leave the level of the kind's response in no term, because the model has no plain kernel of the kind
-  beside them (the nine shares sum to 1, so a plain kernel beside the nine would be their sum: not
-  identified). The support rule of a place kernel is the unweighted one (visits with a row the kernel
-  reaches, here an event of the kind with a share above 0 on the arm, and visits without), not the weighted rule of a centered kernel (visits with a summed
-  weight below and above 0, which a share, never negative, cannot meet); an arm kernel that fails is left
-  out and recorded as every kernel is (`DayDesign.left_out`, `terms_left_out`), and the other arms' kernels
-  stay. The content on the arms whose kernel is left out is in no term: it is recorded per day and kind
-  (`design.place_shares_left_out`: the arms left out, their summed share over the kind's events that reach
-  a kept row, the kind's total and the fraction; stored in each fit's `design` reading table as
-  `place_share_left_out`), and in each place kernel's counts (`share_sum`, the summed
-  share over those events). A share kernel is never in the joint model.
+  rows). Plain labels name the arm and its kind (`models.SHARE_LABELS`): "arm 3 (leaf arm, well 3)", "arm 6
+  (trunk arm, patch 1)". They are read only by the place-difference terms of Q-place and Q-place-content
+  (below), and **they are not centered**: each event is weighted by its raw share. Every other weighted
+  kernel stays centered, and the columns of the models before the place models are unchanged (checked bit
+  for bit against the merge base, 569ed6be7).
+- The place-difference term `s(lag, arm, by = E_kind)` (`models.PlaceTerm`, built in
+  `design.build_day_design`; the project lead, 2026-12-11, "try it"): beside the kind's plain kernel `g`,
+  nine arm-difference curves `d_a(lag)`, each on the event's share on arm `a`, so the response to an event
+  is `g + sum_a share_a d_a`, and to an event wholly on arm `a` it is `g + d_a`. The nine curves sum to
+  zero at every lag, as mgcv's `"sz"` factor-smooth basis does: their coefficients are `(C kron I_K) gamma`,
+  `C` the 9 x 8 orthonormal sum-to-zero contrast (`models.place_contrast`, the normalized Helmert contrast,
+  a closed form) and `K` = 21 a kernel's coefficients, so the term's columns are `[X_1 ... X_9] (C kron
+  I_K)` (`design.place_columns`, `X_a` arm `a`'s share columns, `design.share_columns`). Then `g` is the
+  equal-weight mean of the nine arms' responses. The term has ONE smoothing parameter, shared by the nine
+  curves: one penalty block `I_8 kron S` on `gamma`, `S` a kernel's second-difference penalty (the same
+  basis, zero at both ends); because `C` is orthonormal this is the penalty `sum_a d_a' S d_a` on the nine
+  curves. Why one term and one penalty: the first design (one kernel per arm in place of the plain kernel,
+  each with its own penalty) failed in the limited simulated run (8 cells, seed 0, 2026-12-11). Each arm
+  saw about a ninth of the events, REML flattened most arm kernels to zero (log penalty 10 to 14) and one
+  arm took the whole response, often the wrong one (a cell planted at -1.95 on arms 0 and 7 and -0.65
+  elsewhere read -1.6 on arm 5 and about 0 elsewhere), and Q-kinds beat Q-place held out for 7 of 8 cells.
+  With `g` kept and one penalty on the differences, the shared response is estimated on every event and
+  the differences are shrunk together toward no place effect. The support rule of an arm is the unweighted
+  one (visits with a row its share reaches, a share above 0, and visits without), not the weighted rule of
+  a centered kernel (a share is never negative). An arm that fails is left out of the term, the contrast is
+  built over the arms that remain, and that arm takes `g` (no difference of its own); with fewer than two
+  arms the term is left out (`DayDesign.left_out`, `terms_left_out`). Each arm's counts are in
+  `kernel_counts` (`d(E_kind:arm_a)`, with `share_sum`, the summed share over the kind's events that reach
+  a kept row, and `in_term`), and the content on the arms left out is recorded per day and kind
+  (`design.place_shares_left_out`: the arms left out, their summed share, the kind's total, the fraction,
+  and the term's reason when it is left out; stored in each fit's `design` reading table as
+  `place_share_left_out`). The term is never in the joint model.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
   whatever those bins are (75 at a bin of exactly 2 ms; the count is the whole bins within 150 ms, and a
@@ -320,20 +334,20 @@ table are on the full base B6.
 | Q-lfp-start | question | B6 | `s(lag, by = E_swr@lfp) + s(lag, by = E_noswr)` | Is the non-local event's start a better alignment than its ripple's start? |
 | Q-content | question | Q-kinds | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:trunk_cur) + s(lag, by = E_noswr:trunk_cur) + s(lag, by = E_swr:trunk_oth) + s(lag, by = E_noswr:trunk_oth) + s(lag, by = E_swr:rec) + s(lag, by = E_noswr:rec)` | Does the response depend on how much of the event represents the arm of the current well, the arm of the previous well, the trunk arm of the same patch, the trunk arms of the other patches (each instead of the other wells' arms) and arms not visited recently? |
 | Q-reward | question | Q-kinds | `s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | Does it depend on reward on this visit? |
-| Q-place | question | B6 | `s(lag, by = E_swr:arm_0) + s(lag, by = E_swr:arm_1) + s(lag, by = E_swr:arm_2) + s(lag, by = E_swr:arm_3) + s(lag, by = E_swr:arm_4) + s(lag, by = E_swr:arm_5) + s(lag, by = E_swr:arm_6) + s(lag, by = E_swr:arm_7) + s(lag, by = E_swr:arm_8) + s(lag, by = E_noswr:arm_0) + s(lag, by = E_noswr:arm_1) + s(lag, by = E_noswr:arm_2) + s(lag, by = E_noswr:arm_3) + s(lag, by = E_noswr:arm_4) + s(lag, by = E_noswr:arm_5) + s(lag, by = E_noswr:arm_6) + s(lag, by = E_noswr:arm_7) + s(lag, by = E_noswr:arm_8)` | Does a unit respond differently depending on which arm the event represents? |
+| Q-place | question | Q-kinds | `s(lag, arm, by = E_swr) + s(lag, arm, by = E_noswr)` | Does a unit respond differently depending on which arm the event represents? |
 | Q-place-content | question | Q-place | `s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:trunk_cur) + s(lag, by = E_noswr:trunk_cur) + s(lag, by = E_swr:rec) + s(lag, by = E_noswr:rec)` | Does the response depend on the arm the event represents beyond the arm's relation to the animal? |
 | joint | joint | Q-kinds | `s(lag, by = E_lfp_only) + s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:prev) + s(lag, by = E_noswr:prev) + s(lag, by = E_swr:trunk_cur) + s(lag, by = E_noswr:trunk_cur) + s(lag, by = E_swr:trunk_oth) + s(lag, by = E_noswr:trunk_oth) + s(lag, by = E_swr:rec) + s(lag, by = E_noswr:rec) + s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | What is each with every other term in the model? |
 
-**The place models** (the project lead, 2026-12-11). A place is one of the nine arms. Q-place replaces each
-kind's plain kernel by nine kernels, one for each arm, on the event's share on the arm (the share weights,
-not centered, above): its parent is B6, and Q-kinds is Q-place with the nine kernels of each kind equal.
-Q-place-content adds the centered content weights `cur`, `prev`, `trunk_cur` and `rec` of each kind, but not
-`trunk_oth`: an event's `trunk_cur + trunk_oth` is its share on the three trunk arms, `arm_6 + arm_7 +
-arm_8`, so with the nine arm kernels the pair is not identified, and `trunk_oth` is left out (with
-`trunk_cur` kept, the trunk arms' kernels and the `trunk_cur` kernel together hold what `trunk_oth`'s would).
-The other content weights change with the animal's well from visit to visit while the arm does not, so they
-are identified beside the arm kernels on a day whose visits are at several wells (tested on a synthetic day:
-the fit converges with no NaN). Q-content is unchanged, and the joint model has no place kernel.
+**The place models** (the project lead, 2026-12-11). A place is one of the nine arms. Q-place is Q-kinds
+with each kind's place-difference term (above): it keeps each kind's plain kernel `g`, and Q-kinds is
+Q-place with the nine differences zero. Q-place-content adds the centered content weights `cur`, `prev`,
+`trunk_cur` and `rec` of each kind, but not `trunk_oth`: an event's `trunk_cur + trunk_oth` is its share on
+the three trunk arms, so a `trunk_oth` kernel `h` is represented by the arm differences `d_a = h (1[a trunk]
+- 1/3)` together with a shift of `g` by `h / 3`; beside the place-difference term it would be identified only
+through the penalties, and it is left out. The other content weights change with the animal's well from
+visit to visit while the arm does not, so they are identified beside the term on a day whose visits are at
+several wells (tested on a synthetic day: the fit converges with no NaN). Q-content is unchanged, and the
+joint model has no place-difference term.
 
 The event's length is in no model (the project lead, 2026-12-03 16:40 PST: "5. Take it out", and 16:53:
 "Standalone length can go"): the series has no `len` weight, no Q-length and no length in the joint model.
@@ -355,7 +369,7 @@ changes no other set (tested), so every other model's inputs are those without i
 
 The variants that are fitted beside the table (`models.VARIANTS`, made by `on_base`): every question
 model but the matched-count control, and the joint model, on the session base, named `<model> on B0` (B0's terms and the terms the model adds
-to B6; among them `Q-place on B0` and `Q-place-content on B0`, whose parent is `Q-place on B0`), and `Q-kinds on B5` (the visit terms without the own history). Every model that is fitted, the table's
+to B6; among them `Q-place on B0`, whose parent is `Q-kinds on B0`, and `Q-place-content on B0`, whose parent is `Q-place on B0`), and `Q-kinds on B5` (the visit terms without the own history). Every model that is fitted, the table's
 and the variants, is in `models.ALL_MODELS`.
 
 ## The code
@@ -419,10 +433,13 @@ summaries take one setting that leaves units out, a firing rate over the day's r
 not summarized (the `summarize` stage's `--min-rate-hz`, default none); the units it leaves out are counted
 per day (`units_below_rate`).
 
-A kernel's rows carry its `event_set` and `weight` and, for a place kernel, its arm named plainly in `place`
-(`models.kernel_label`: "arm 3 (leaf arm, well 3)", "arm 7 (trunk arm, patch 2)"; empty for every other
-kernel), and every reading reduces the place kernels arm by arm as any kernel. An arm kernel left out of a
-day's design by the support rule has NaN that day, with the reason in `why_no_value`, as every kernel left out
+A kernel's rows carry its `event_set` and `weight` (`place` empty). A place-difference term gives two
+curves per kind and arm, with `weight` the arm's share weight and `place` the arm named plainly
+(`models.SHARE_LABELS`: "arm 3 (leaf arm, well 3)", "arm 7 (trunk arm, patch 2)"): the arm's difference
+`d_a` (term `d(E_kind:arm_a)`) and the response to an event wholly on the arm, `g + d_a` (term
+`k(E_kind:arm_a)`), whose band is from the fit's covariance of `g` and the term. Every reading reduces them
+as any kernel. An arm left out of the term by the support rule has no difference that day (NaN, with the
+reason in `why_no_value`) and its response is `g`; a term left out has NaN for both
 (`readings.kernel_curves`; tested in `test_mpfc_place_models.py`).
 
 | Reading | Per day | What it cannot say |
@@ -511,20 +528,21 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   share-weighted mix of nine arm responses, `PlantedResponse` on the share weights, not centered, as the
   model reads them; a cell's nine arm responses of a kind are its one drawn response to the kind,
   `stream`, times the arm's `scale`, `PLACE_SCALES`: three times on arm 0, a leaf arm, and arm 7, a trunk
-  arm, once on the others: Q-place must recover the arm kernels); `role_only` (a plain response and a `cur`
-  response on each kind, with no other dependence on the arm: Q-place-content's nine arm kernels of a kind
-  must agree within noise while its `cur` kernel holds the change); `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
+  arm, once on the others: Q-place's `g + d_a` must read larger on arms 0 and 7); `role_only` (a plain
+  response and a `cur` response on each kind, with no other dependence on the arm: Q-place-content's arm
+  differences must hold zero while its `cur` kernel holds the change); `slow_visit_only` (a strong base, no event response: how much a kernel takes on the session base against
   the full base); `own_history_only` (the same for a strong own history); `outside_basis` (a response 3 to 8
   ms wide); `low_rate` (cells at 0.1 to 1 Hz).
-- **The place models' limited run** (`scripts/replay_models/mpfc/run_place_simulation.py`, prepared
-  2026-12-11, not yet run): one synthetic day (`validation/synthetic_days.py`, 2 epochs of 80 visits of 2 s,
+- **The place models' limited run** (`scripts/replay_models/mpfc/run_place_simulation.py`; run on
+  2026-12-11 with the first design, one kernel per arm, which failed, above; not yet run with the
+  place-difference term): one synthetic day (`validation/synthetic_days.py`, 2 epochs of 80 visits of 2 s,
   six events a visit, 20 cells; no real table is read), the planted truths `nonlocal_truth` (no place
   effect), `place` and `role_only`, and Q-kinds, Q-content, Q-place and Q-place-content on B6 with their
   fits, readings, truth, the content left out by support, and the two place comparisons held out (`run`;
-  `time` times one fit of one cell). Measured on 14 CPU cores (2026-12-11): one Q-place-content fit of one
-  cell took 57 s (696 columns, 160,000 rows, converged, the compilation included); a smoke run of one cell,
-  Q-kinds and Q-place on `place`, took 15 s and 35 s to fit and 192 s for the held-out folds. Read
-  linearly in the cells, the whole run is about 2.5 h of fits and 9 h of held-out folds.
+  `time` times one fit of one cell). Measured on 14 CPU cores (2026-12-11), with the first design: one
+  Q-place-content fit of one cell took 57 s (696 columns, 160,000 rows, converged, the compilation
+  included); a smoke run of one cell, Q-kinds and Q-place on `place`, took 15 s and 35 s to fit and 192 s
+  for the held-out folds. With the place-difference term: one Q-place-content fit of one cell took 46 s (696 columns, converged).
 - **The truth** (`truth_table`): for every model of the table and its variants, every cell and every
   reading (each kernel on its grid, the kernel difference, the own history, the clock curves, the reward
   effect, `rew`, the well levels), the planted value on the reading's scale and the model's centering: a
@@ -824,12 +842,11 @@ reference; in short:
   lead, 2026-12-03 16:40 PST, "9. Remove"), and the content weights are compared together, Q-content
   against Q-kinds ("8. Three together first"; since M44 the five content weights, `cur`, `prev`,
   `trunk_cur`, `trunk_oth` and `rec`, together); and the place models (2026-12-11): Q-place against Q-kinds
-  and Q-place-content against Q-content. The place comparisons are read as nested, not as rivals, with the
+  and Q-place-content against Q-content. Q-place against Q-kinds is nested (Q-place adds the
+  place-difference terms). Q-place-content against Q-content is read as nested, not as a rival, with the
   terms of the smaller model that the larger holds in another form named (`Comparison.replaced` of the
-  shared `series_comparison`): Q-kinds is Q-place with each kind's nine arm kernels equal, so each kind's plain
-  kernel is replaced; Q-content is inside Q-place-content, so the plain kernels and `trunk_oth`'s kernels are
-  replaced (`trunk_oth`'s by the three trunk arms' kernels with `trunk_cur`'s and a kernel equal on the nine
-  arms). A replaced term is the smaller model's own: a session-fold where it is out of the smaller model's
+  shared `series_comparison`): Q-content's two `trunk_oth` kernels, which Q-place-content holds in the
+  place-difference term and `g` (above). A replaced term is the smaller model's own: a session-fold where it is out of the smaller model's
   training fit has no gain, with the reason (`heldout_gains`). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.

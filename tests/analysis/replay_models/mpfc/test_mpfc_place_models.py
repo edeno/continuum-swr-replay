@@ -1,7 +1,8 @@
 """The place models of the mPFC series (the project lead's decisions of
-2026-12-11): Q-place and Q-place-content, their share weights (not centered),
-the support record of the arms left out, their readings and their held-out
-comparisons. Synthetic days only."""
+2026-12-11): Q-place (Q-kinds and each kind's place-difference term) and
+Q-place-content, the term's sum-to-zero contrast and single penalty, the arms
+left out by support, the readings and the held-out comparisons. Synthetic
+days only."""
 
 from __future__ import annotations
 
@@ -40,26 +41,52 @@ def day() -> mr.DayRows:
     )
 
 
+def _moved_to_arm_0(day: mr.DayRows, arms: tuple[str, ...], visits: int) -> mr.DayRows:
+    """The day with the shares of every SWR event on ``arms`` moved to arm 0,
+    but on the events of the first ``visits`` visits of each epoch."""
+    events = dict(day.events)
+    swr = events["E_swr"].copy()
+    keep = swr["well_visit_id"].to_numpy() < visits
+    for arm in arms:
+        moved = np.where(keep, 0.0, swr[arm].to_numpy())
+        swr["arm_0"] = swr["arm_0"] + moved
+        swr[arm] = swr[arm] - moved
+    events["E_swr"] = swr
+    return mr.DayRows(
+        cells=day.cells,
+        rows=day.rows,
+        counts=day.counts,
+        events=events,
+        lead_in=day.lead_in,
+        lead_in_counts=day.lead_in_counts,
+    )
+
+
 # --- The table ----------------------------------------------------------------------
 
 
-def test_q_place_replaces_each_kinds_kernel_by_nine_arm_kernels():
+def test_q_place_is_q_kinds_and_one_place_difference_term_per_kind():
     models = mpfc_models.MODELS
     place = models[mpfc_models.PLACE]
-    assert place.parent == mpfc_models.BASE
-    arms = tuple(_key(s, w) for s in KINDS for w in SHARES)
-    assert place.added(models) == arms
-    assert not {_key(s) for s in KINDS} & set(place.terms)
+    assert place.parent == "Q-kinds"
+    assert place.added(models) == tuple(mpfc_models.place_key(s) for s in KINDS)
+    # Q-place contains Q-kinds: the kinds' plain kernels are kept
+    assert set(models["Q-kinds"].terms) < set(place.terms)
+    assert {_key(s) for s in KINDS} <= set(place.terms)
     assert SHARES == tuple(f"arm_{a}" for a in range(9))
     assert place.question == (
         "Does a unit respond differently depending on which arm the event represents?"
     )
+    (term,) = mpfc_models.TERMS[mpfc_models.place_key("E_swr")].build(
+        mpfc_models.default_settings()
+    )
+    assert term == mpfc_models.PlaceTerm("E_swr")
+    assert term.name == "d(E_swr:arm)"
+    assert term.arm_name("arm_3") == "d(E_swr:arm_3)"
+    assert term.response_name("arm_3") == "k(E_swr:arm_3)"
 
 
 def test_q_place_content_adds_the_content_weights_but_trunk_oth():
-    """``trunk_cur + trunk_oth`` is the share on the three trunk arms, a sum
-    of the arm weights: with the nine arm kernels ``trunk_oth`` is not
-    identified, so Q-place-content leaves it out."""
     models = mpfc_models.MODELS
     spec = models[mpfc_models.PLACE_CONTENT]
     assert spec.parent == mpfc_models.PLACE
@@ -67,11 +94,11 @@ def test_q_place_content_adds_the_content_weights_but_trunk_oth():
         _key(s, w) for w in ("cur", "prev", "trunk_cur", "rec") for s in KINDS
     )
     assert not {_key(s, "trunk_oth") for s in KINDS} & set(spec.terms)
-    # Q-content is unchanged and the joint model has no place kernel
+    # Q-content is unchanged and the joint model has no place-difference term
     assert models["Q-content"].added(models) == tuple(
         _key(s, w) for w in mr.ARM_WEIGHTS for s in KINDS
     )
-    assert not {_key(s, w) for s in KINDS for w in SHARES} & set(models["joint"].terms)
+    assert not {mpfc_models.place_key(s) for s in KINDS} & set(models["joint"].terms)
 
 
 def test_the_place_models_have_their_session_base_variants():
@@ -82,34 +109,36 @@ def test_the_place_models_have_their_session_base_variants():
             mpfc_models.MODELS[mpfc_models.BASE].terms
         )
         assert set(variant.terms) == set(mpfc_models.MODELS["B0"].terms) | added
+    assert variants[f"{mpfc_models.PLACE} on B0"].parent == "Q-kinds on B0"
     assert variants[f"{mpfc_models.PLACE_CONTENT} on B0"].parent == (
         f"{mpfc_models.PLACE} on B0"
     )
 
 
-def test_only_a_share_weight_is_not_centered():
-    term = mpfc_models.kernel_term("E_swr", "arm_3")
-    assert not term.centered and term.name == "k(E_swr:arm_3)"
-    assert mpfc_models.kernel_term("E_swr", "cur").centered
-    assert mpfc_models.kernel_term("E_swr").centered
-    with pytest.raises(ValueError, match="share weight"):
+def test_a_kernel_takes_no_share_weight_and_a_place_term_only_a_kind():
+    with pytest.raises(ValueError, match="weight must be one of"):
         mpfc_models.KernelTerm("E_swr", "arm_3")
-    with pytest.raises(ValueError, match="share weight"):
-        mpfc_models.KernelTerm("E_swr", "cur", centered=False)
-    # every kernel of the models before the place models is centered as before
-    for name, spec in mpfc_models.ALL_MODELS.items():
-        if mpfc_models.PLACE in name:
-            continue
-        for key in spec.terms:
-            for p in mpfc_models.TERMS[key].build(mpfc_models.default_settings()):
-                if isinstance(p, mpfc_models.KernelTerm):
-                    assert p.centered and p.weight not in SHARES, (name, key)
-    assert mpfc_models.kernel_label(term) == "arm 3 (leaf arm, well 3)"
-    assert (
-        mpfc_models.kernel_label(mpfc_models.kernel_term("E_swr", "arm_7"))
-        == "arm 7 (trunk arm, patch 2)"
+    with pytest.raises(ValueError, match="event set must be one of"):
+        mpfc_models.PlaceTerm("E_nonlocal")
+
+
+@pytest.mark.parametrize("m", [2, 3, 8, 9])
+def test_the_contrast_is_orthonormal_and_sums_to_zero(m):
+    C = mpfc_models.place_contrast(m)
+    assert C.shape == (m, m - 1)
+    np.testing.assert_allclose(C.sum(axis=0), 0.0, atol=1e-15)
+    np.testing.assert_allclose(C.T @ C, np.eye(m - 1), atol=1e-15)
+    # with the mean: an orthonormal basis of every arm vector
+    full = np.column_stack([np.full(m, 1 / np.sqrt(m)), C])
+    np.testing.assert_allclose(full @ full.T, np.eye(m), atol=1e-15)
+
+
+def test_the_contrast_needs_two_arms():
+    np.testing.assert_allclose(
+        mpfc_models.place_contrast(2)[:, 0], np.array([1.0, -1.0]) / np.sqrt(2)
     )
-    assert mpfc_models.kernel_label(mpfc_models.kernel_term("E_swr", "cur")) == ""
+    with pytest.raises(ValueError, match="at least 2 arms"):
+        mpfc_models.place_contrast(1)
 
 
 # --- The design -----------------------------------------------------------------------
@@ -127,29 +156,27 @@ def test_the_synthetic_shares_sum_to_one_and_agree_with_the_class_weights(day):
     )
 
 
-def test_the_nine_arm_kernels_add_up_to_the_plain_kernel(day):
-    """Not centered: a place kernel's columns are the share-weighted plain
-    kernel's, so the nine of a kind sum to the kind's plain kernel (the
-    shares of an event sum to 1), and each arm's are the plain columns built
-    with each event weighted by its share."""
+def test_the_nine_share_columns_add_up_to_the_plain_kernel(day):
+    """Not centered: an arm's share columns are the plain kernel's with each
+    event weighted by its share, so the nine of a kind sum to the kind's
+    plain kernel (the shares of an event sum to 1)."""
     prepared = mpfc_design.prepare_day(day)
     for kind in KINDS:
-        plain = prepared.kernel(mpfc_models.kernel_term(kind))
-        arms = [prepared.kernel(mpfc_models.kernel_term(kind, w)) for w in SHARES]
+        term = mpfc_models.PlaceTerm(kind)
+        plain = prepared.kernel(mpfc_models.KernelTerm(kind))
+        arms = [prepared.share_kernel(term, w) for w in SHARES]
         np.testing.assert_allclose(
             sum(a.values for a in arms), plain.values, rtol=0, atol=1e-12
         )
         np.testing.assert_allclose(sum(a.reach for a in arms), plain.reach, atol=1e-12)
+        events = prepared.events[kind]
         for w, a in zip(SHARES, arms, strict=True):
             assert "weight_mean" not in a.counts
             assert a.counts["share_sum"] == pytest.approx(
-                prepared.events[kind][w]
-                .to_numpy()[np.isfinite(prepared.events[kind]["event_start_s"])]
-                .sum()
+                events[w].to_numpy()[np.isfinite(events["event_start_s"])].sum()
             )
         # by hand: one arm's columns are the pairs' basis rows times the share
         basis, Z, _ = mpfc_models.kernel_basis()
-        events = prepared.events[kind]
         row, event, lag = mpfc_design.kernel_pairs(
             prepared.rows, events, events["event_start_s"].to_numpy()
         )
@@ -161,49 +188,87 @@ def test_the_nine_arm_kernels_add_up_to_the_plain_kernel(day):
         np.testing.assert_allclose(arms[2].values, by_hand, atol=1e-12)
 
 
-def test_the_existing_weighted_kernels_are_still_centered(day):
+def test_the_term_is_the_contrast_of_the_share_columns_with_one_penalty(day):
+    """The term's columns are ``[X_1 ... X_9] (C kron I_K)``, its block one
+    penalty ``I_8 kron S`` (``S`` a kernel's), and Q-place's other columns are
+    Q-kinds' unchanged."""
     prepared = mpfc_design.prepare_day(day)
-    term = mpfc_models.kernel_term("E_swr", "cur")
-    kc = prepared.kernel(term)
-    events = prepared.events["E_swr"]
-    assert kc.counts["weight_mean"] == pytest.approx(events["cur"].mean())
-    assert "share_sum" not in kc.counts
+    place = mpfc_design.build_day_design(mpfc_models.PLACE, prepared)
+    kinds = mpfc_design.build_day_design("Q-kinds", prepared)
+    # the shared columns (the own history's are each cell's, not in X)
+    for key in set(kinds.term_columns) - {mpfc_models.OWN_KEY}:
+        np.testing.assert_array_equal(
+            place.X[:, place.term_columns[key]], kinds.X[:, kinds.term_columns[key]]
+        )
+    C = mpfc_models.place_contrast(9)
+    _, Z, S = mpfc_models.kernel_basis()
+    K = Z.shape[1]
+    for kind in KINDS:
+        term = mpfc_models.PlaceTerm(kind)
+        assert mpfc_design.place_arms(place, term) == SHARES
+        cols = place.term_columns[mpfc_models.place_key(kind)]
+        assert len(cols) == 8 * K
+        X = np.concatenate(
+            [prepared.share_kernel(term, w).values for w in SHARES], axis=1
+        )
+        np.testing.assert_allclose(
+            place.X[:, cols], X @ np.kron(C, np.eye(K)), rtol=0, atol=1e-12
+        )
+        (j,) = [i for i, n in enumerate(place.block_names) if n == term.name]
+        block = place.blocks[j]
+        np.testing.assert_array_equal(block.columns, cols)
+        assert block.rank == 8 * K
+        np.testing.assert_allclose(block.S, np.kron(np.eye(8), S))
+        assert not place.held[j]
+        assert place.coef_names[cols[0]] == f"{term.name}.0.0"
+        assert place.coef_names[cols[-1]] == f"{term.name}.7.{K - 1}"
+        for w in SHARES:
+            assert place.kernel_counts[term.arm_name(w)]["in_term"]
+    assert [n for n in place.block_names if n.startswith("d(")] == [
+        "d(E_swr:arm)",
+        "d(E_noswr:arm)",
+    ]
 
 
-def _one_arm_on_few_visits(day: mr.DayRows, arm: str, visits: int) -> mr.DayRows:
-    """The day with ``arm``'s share of every SWR event moved to arm 0, but on
-    the events of the first ``visits`` visits of each epoch."""
-    events = dict(day.events)
-    swr = events["E_swr"].copy()
-    keep = swr["well_visit_id"].to_numpy() < visits
-    moved = np.where(keep, 0.0, swr[arm].to_numpy())
-    swr["arm_0"] = swr["arm_0"] + moved
-    swr[arm] = swr[arm] - moved
-    events["E_swr"] = swr
-    return mr.DayRows(
-        cells=day.cells,
-        rows=day.rows,
-        counts=day.counts,
-        events=events,
-        lead_in=day.lead_in,
-        lead_in_counts=day.lead_in_counts,
-    )
+def test_the_held_out_columns_are_the_training_columns(day):
+    """``design_at`` on the day's own rows rebuilds the term's columns."""
+    prepared = mpfc_design.prepare_day(day)
+    design = mpfc_design.build_day_design(mpfc_models.PLACE, prepared)
+    X = mpfc_design.design_at(design, prepared, prepared.rows)
+    for kind in KINDS:
+        cols = design.term_columns[mpfc_models.place_key(kind)]
+        np.testing.assert_allclose(X[:, cols], design.X[:, cols], rtol=0, atol=1e-12)
 
 
-def test_an_arm_left_out_by_support_is_recorded_with_its_content(day):
-    """An arm kernel that fails the support rule (its content on fewer than
-    ``MIN_UNITS`` visits) is left out of the day's design and recorded as any
-    kernel; the share of the kind's content on it is recorded too
-    (``design.place_shares_left_out``): that content has no kernel."""
-    few = _one_arm_on_few_visits(day, "arm_8", 2)
+def test_an_arm_that_fails_support_is_left_out_of_the_term(day):
+    """An arm whose share reaches fewer than ``MIN_UNITS`` visits is out of
+    the term, which is built over the eight that remain; the share of the
+    kind's content on it is recorded (``design.place_shares_left_out``)."""
+    assert MIN_UNITS > 2
+    few = _moved_to_arm_0(day, ("arm_8",), 2)
     prepared = mpfc_design.prepare_day(few)
     design = mpfc_design.build_day_design(mpfc_models.PLACE, prepared)
-    name = mpfc_models.kernel_term("E_swr", "arm_8").name
-    assert name in design.left_out
-    assert _key("E_swr", "arm_8") in design.terms_left_out
-    assert _key("E_swr", "arm_7") not in design.terms_left_out
+    term = mpfc_models.PlaceTerm("E_swr")
+    assert not design.kernel_counts[term.arm_name("arm_8")]["in_term"]
+    assert mpfc_design.place_arms(design, term) == SHARES[:8]
+    assert term.name not in design.left_out
+    assert mpfc_models.place_key("E_swr") not in design.terms_left_out
+    _, Z, S = mpfc_models.kernel_basis()
+    K = Z.shape[1]
+    cols = design.term_columns[mpfc_models.place_key("E_swr")]
+    assert len(cols) == 7 * K
+    X = np.concatenate(
+        [prepared.share_kernel(term, w).values for w in SHARES[:8]], axis=1
+    )
+    np.testing.assert_allclose(
+        design.X[:, cols],
+        X @ np.kron(mpfc_models.place_contrast(8), np.eye(K)),
+        rtol=0,
+        atol=1e-12,
+    )
     left = mpfc_design.place_shares_left_out(design)
     assert left["E_swr"]["arms_left_out"] == ["arm_8"]
+    assert left["E_swr"]["term_left_out"] == ""
     assert left["E_noswr"]["arms_left_out"] == []
     events = prepared.events["E_swr"]
     on_few = events["well_visit_id"].to_numpy() < 2
@@ -212,40 +277,80 @@ def test_an_arm_left_out_by_support_is_recorded_with_its_content(day):
     )
     assert left["E_swr"]["share_left_out"] > 0
     assert left["E_swr"]["share_total"] == pytest.approx(
-        design.kernel_counts[mpfc_models.kernel_term("E_swr", "arm_0").name][
-            "n_reaching_a_row"
-        ]
+        design.kernel_counts["k(E_swr)"]["n_reaching_a_row"]
     )
     assert 0 < left["E_swr"]["fraction_left_out"] < 1
-    # a model without place kernels records nothing
+    # the held-out columns are over the same eight arms
+    at = mpfc_design.design_at(design, prepared, prepared.rows)
+    np.testing.assert_allclose(at[:, cols], design.X[:, cols], rtol=0, atol=1e-12)
+    # a model without the term records nothing
     assert (
         mpfc_design.place_shares_left_out(
             mpfc_design.build_day_design("Q-kinds", prepared)
         )
         == {}
     )
-    assert MIN_UNITS > 2
 
 
-def test_the_readings_name_each_arm_and_survive_an_arm_left_out(day):
-    few = _one_arm_on_few_visits(day, "arm_8", 2)
+def test_the_term_is_left_out_with_fewer_than_two_arms(day):
+    few = _moved_to_arm_0(day, SHARES[1:], 2)
     prepared = mpfc_design.prepare_day(few)
-    design = mpfc_design.build_day_design(mpfc_models.PLACE + " on B0", prepared)
+    design = mpfc_design.build_day_design(mpfc_models.PLACE, prepared)
+    term = mpfc_models.PlaceTerm("E_swr")
+    assert "1 arm(s) pass the support rule" in design.left_out[term.name]
+    assert mpfc_models.place_key("E_swr") in design.terms_left_out
+    assert mpfc_models.place_key("E_swr") not in design.term_columns
+    assert term.name not in design.block_names
+    assert mpfc_design.place_arms(design, term) == ()
+    left = mpfc_design.place_shares_left_out(design)["E_swr"]
+    assert left["arms_left_out"] == list(SHARES)
+    assert left["fraction_left_out"] == pytest.approx(1.0)
+    assert "support rule" in left["term_left_out"]
+    # the other kind's term is in
+    assert mpfc_design.place_arms(design, mpfc_models.PlaceTerm("E_noswr")) == SHARES
+
+
+def test_the_readings_give_each_arms_difference_and_response(day):
+    """Per kind and arm, ``d_a`` (``d(<set>:arm_<a>)``) and ``g + d_a``
+    (``k(<set>:arm_<a>)``), labeled with the arm; the nine differences sum to
+    zero at every lag; an arm left out of the term has no difference and its
+    response is the kind's kernel ``g``."""
+    few = _moved_to_arm_0(day, ("arm_8",), 2)
+    prepared = mpfc_design.prepare_day(few)
+    name = mpfc_models.PLACE + " on B0"
+    design = mpfc_design.build_day_design(name, prepared)
     held = {
         n: 5.0 for n, h in zip(design.block_names, design.held, strict=True) if not h
     }
-    fit = mpfc_fit.fit_day(mpfc_models.PLACE + " on B0", prepared, log_penalties=held)
+    fit = mpfc_fit.fit_day(name, prepared, log_penalties=held)
     curves = mpfc_readings.kernel_curves(fit)
     labels = curves.drop_duplicates("term").set_index("term")["place"]
     assert labels["k(E_swr:arm_3)"] == "arm 3 (leaf arm, well 3)"
-    assert labels["k(E_noswr:arm_6)"] == "arm 6 (trunk arm, patch 1)"
-    out = curves[curves["term"] == "k(E_swr:arm_8)"]
+    assert labels["d(E_noswr:arm_6)"] == "arm 6 (trunk arm, patch 1)"
+    assert labels["k(E_swr)"] == ""
+    by = {t: g.sort_values([mr.CELL, "lag_s"]) for t, g in curves.groupby("term")}
+    for kind in KINDS:
+        g = by[f"k({kind})"]["estimate"].to_numpy()
+        assert np.isfinite(g).all()
+        arms = SHARES[:8] if kind == "E_swr" else SHARES
+        total = sum(by[f"d({kind}:{w})"]["estimate"].to_numpy() for w in arms)
+        np.testing.assert_allclose(total, 0.0, atol=1e-10)
+        for w in arms:
+            d = by[f"d({kind}:{w})"]
+            k = by[f"k({kind}:{w})"]
+            assert (d["weight"] == w).all() and (d["event_set"] == kind).all()
+            np.testing.assert_allclose(
+                k["estimate"].to_numpy(), g + d["estimate"].to_numpy(), atol=1e-10
+            )
+            assert np.isfinite(k["se"]).all()
+    out = by["d(E_swr:arm_8)"]
     assert out["estimate"].isna().all()
-    assert out["why_no_value"].str.contains("left out").all()
-    kept = curves[curves["term"] == "k(E_swr:arm_3)"]
-    assert np.isfinite(kept["estimate"]).all()
-    assert (curves.loc[~curves["term"].str.contains(":arm_"), "place"] == "").all()
-    # the design table records the content with no kernel
+    assert out["why_no_value"].str.contains("not in the term", regex=False).all()
+    k8 = by["k(E_swr:arm_8)"]
+    g = by["k(E_swr)"]
+    for column in ("estimate", "se", "low", "high"):
+        np.testing.assert_allclose(k8[column].to_numpy(), g[column].to_numpy())
+    # the design table records the content on the arm left out
     recorded = mio.design_table(fit)["place_share_left_out"]
     assert recorded.nunique() == 1
     assert json.loads(recorded.iloc[0])["E_swr"]["arms_left_out"] == ["arm_8"]
@@ -254,35 +359,35 @@ def test_the_readings_name_each_arm_and_survive_an_arm_left_out(day):
 # --- The held-out comparisons -----------------------------------------------------------
 
 
-def test_the_place_comparisons_are_read_as_nested_with_the_terms_they_replace():
+def test_q_place_is_nested_and_q_place_content_replaces_trunk_oth():
     by_name = {c.name: c for c in mc.COMPARISONS}
     for base in ("", " on B0"):
         a = by_name[f"Q-place{base} against Q-kinds{base}"]
         assert a.reading == "alone"
-        assert set(a.replaced) == {_key("E_swr"), _key("E_noswr")}
+        assert a.replaced == ()
+        assert set(mpfc_models.model_of(a.against).terms) < set(
+            mpfc_models.model_of(a.model).terms
+        )
         b = by_name[f"Q-place-content{base} against Q-content{base}"]
         assert b.reading == "alone"
         assert set(b.replaced) == {
-            _key("E_swr"),
-            _key("E_noswr"),
             _key("E_swr", "trunk_oth"),
             _key("E_noswr", "trunk_oth"),
         }
-        for c in (a, b):
-            larger = set(mpfc_models.model_of(c.model).terms)
-            smaller = set(mpfc_models.model_of(c.against).terms)
-            assert smaller - set(c.replaced) < larger
-            assert set(c.replaced) <= smaller - larger
+        larger = set(mpfc_models.model_of(b.model).terms)
+        smaller = set(mpfc_models.model_of(b.against).terms)
+        assert smaller - set(b.replaced) < larger
+        assert set(b.replaced) <= smaller - larger
     names = {m.name for m in mc.compared_models()}
     assert {"Q-place", "Q-place-content", "Q-place on B0"} <= names
 
 
 def test_a_replaced_term_is_the_smaller_models_own_in_the_gain():
-    """Q-place against Q-kinds is read as nested with the kinds' plain
-    kernels replaced (``Comparison.replaced``): the gain is the larger
-    model's held-out log likelihood less the smaller's, a session-fold where
-    a replaced term is out of Q-kinds' training fit has no gain, and the
-    pair without ``replaced`` is refused (its terms are not nested). The
+    """Q-place-content against Q-content is read as nested with Q-content's
+    ``trunk_oth`` kernels replaced (``Comparison.replaced``): the gain is the
+    larger model's held-out log likelihood less the smaller's, a session-fold
+    where a replaced term is out of Q-content's training fit has no gain, and
+    the pair without ``replaced`` is refused (its terms are not nested). The
     scores are those of two cheap models relabeled, so that only the reading
     of the pair is tested."""
     small = md.with_counts(
@@ -292,30 +397,29 @@ def test_a_replaced_term_is_the_smaller_models_own_in_the_gain():
         seed=3,
     )
     scores = mc.heldout_scores(small, ["B0", "Q-event on B0"])
-    kinds, place = "Q-kinds on B0", "Q-place on B0"
+    content, place = "Q-content on B0", "Q-place-content on B0"
     relabeled = scores.assign(
-        model=scores["model"].map({"B0": kinds, "Q-event on B0": place}),
+        model=scores["model"].map({"B0": content, "Q-event on B0": place}),
         model_terms=scores["model"].map(
             {
-                "B0": json.dumps(list(mpfc_models.model_of(kinds).terms)),
+                "B0": json.dumps(list(mpfc_models.model_of(content).terms)),
                 "Q-event on B0": json.dumps(list(mpfc_models.model_of(place).terms)),
             }
         ),
     )
-    (comparison,) = [c for c in mc.COMPARISONS if c.name == f"{place} against {kinds}"]
+    (comparison,) = [
+        c for c in mc.COMPARISONS if c.name == f"{place} against {content}"
+    ]
     gains = mc.heldout_gains(relabeled, [comparison]).set_index(mr.CELL)
     assert (gains["why_no_gain"] == "").all()
     assert np.allclose(
         gains["gain_nats"], gains["log_likelihood"] - gains["log_likelihood_against"]
     )
-    # a replaced term out of Q-kinds' training fit: that session-fold has no gain
-    first = (relabeled["model"] == kinds) & (relabeled["fold"] == 0)
-    relabeled.loc[first, "terms_left_out"] = json.dumps({_key("E_swr"): "support"})
+    # a replaced term out of Q-content's training fit: that session-fold has no gain
+    trunk = _key("E_swr", "trunk_oth")
+    first = (relabeled["model"] == content) & (relabeled["fold"] == 0)
+    relabeled.loc[first, "terms_left_out"] = json.dumps({trunk: "support"})
     gains = mc.heldout_gains(relabeled, [comparison])
-    assert (
-        gains["why_no_gain_by_session_fold"]
-        .str.contains(_key("E_swr"), regex=False)
-        .all()
-    )
+    assert gains["why_no_gain_by_session_fold"].str.contains(trunk, regex=False).all()
     with pytest.raises(ValueError, match="not all terms"):
         mc.heldout_gains(relabeled, [comparison._replace(replaced=())])

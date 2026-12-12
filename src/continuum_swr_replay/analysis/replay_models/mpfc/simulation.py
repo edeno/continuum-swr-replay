@@ -39,10 +39,10 @@ and :func:`forward_counts`), in log spikes per row::
   without a value. So an unweighted and a weighted response on one set
   plant ``f + (m - mean) g``: the response at the mean weight and its change
   per raw unit of the weight. For a response on a share weight
-  (``models.SHARE_WEIGHTS``, the place kernels: the event's share on one
-  arm), ``w_e`` is the share itself, not centered, as the model's place
-  kernel reads it: the nine arm responses of a kind planted together give an
-  event the share-weighted mix of them (the ``place`` scenario).
+  (``models.SHARE_WEIGHTS``: the event's share on one arm), ``w_e`` is the
+  share itself, not centered, as the model's place-difference term reads it:
+  the nine arm responses of a kind planted together give an event the
+  share-weighted mix of them (the ``place`` scenario).
 - Responses to overlapping events add on the log scale (the model's rule; a
   default, :data:`OVERLAP_RULE`).
 - ``h``: the own-history curve (:class:`OwnHistoryShape`: a refractory dip,
@@ -334,7 +334,9 @@ class PlantedResponse:
     event_set : str
         One of ``rows.EVENT_SETS``.
     weight : str or None
-        One of ``models.WEIGHTS``.
+        One of ``models.WEIGHTS``, or of ``models.SHARE_WEIGHTS`` on a kind of
+        ``models.PLACE_SETS`` (a share response, the event's share on one
+        arm, not centered: :attr:`is_share`).
     width_range_s : tuple of float or None
         The widths (s) of this response's bumps; None for the nuisance's.
     stream : str or None
@@ -357,17 +359,35 @@ class PlantedResponse:
     scale: float = 1.0
 
     def __post_init__(self) -> None:
-        mpfc_models.kernel_term(self.event_set, self.weight)  # checks both
+        if self.is_share:
+            mpfc_models.PlaceTerm(self.event_set)  # checks the set
+        else:
+            mpfc_models.KernelTerm(self.event_set, self.weight)  # checks both
+
+    @property
+    def is_share(self) -> bool:
+        """Whether the weight is an arm's share (``models.SHARE_WEIGHTS``)."""
+        return self.weight in mpfc_models.SHARE_WEIGHTS
 
     @property
     def term(self) -> mpfc_models.KernelTerm:
-        """The model's kernel on the same events and weight (centered or
-        not by the weight, ``models.kernel_term``)."""
-        return mpfc_models.kernel_term(self.event_set, self.weight)
+        """The model's kernel on the same events and weight (not for a share
+        response, which the model holds in its place-difference term).
+
+        Raises
+        ------
+        ValueError
+            For a share response.
+        """
+        if self.is_share:
+            raise ValueError(f"{self.key}: a share response has no kernel of its own")
+        return mpfc_models.KernelTerm(self.event_set, self.weight)
 
     @property
     def key(self) -> str:
-        """The model's term key of that kernel."""
+        """The model's term key of that kernel; for a share response, a label
+        of the same form (no model has such a term: the place-difference term
+        ``models.place_key`` holds it)."""
         return mpfc_models.kernel_key(self.event_set, self.weight)
 
 
@@ -558,21 +578,21 @@ SCENARIOS: dict[str, Scenario] = {
         "the response to an event depends on the arm it represents (the place "
         "models, the project lead, 2026-12-11): each kind's response is the "
         "share-weighted mix of nine arm responses, the cell's response to the "
-        "kind three times larger on arms 0 and 7 (PLACE_SCALES): does Q-place "
-        "recover the arm kernels, and does Q-place-content put none of it in "
-        "the centered content weights?",
-        "an arm kernel's band misses the truth for more cells than its level "
-        "allows; a content weighted kernel of Q-place-content called above its "
-        "false-positive rate",
+        "kind three times larger on arms 0 and 7 (PLACE_SCALES): does Q-place's "
+        "place-difference term recover the arms' responses, and does "
+        "Q-place-content put none of it in the centered content weights?",
+        "an arm's response or difference band misses the truth for more cells "
+        "than its level allows; a content weighted kernel of Q-place-content "
+        "called above its false-positive rate",
         (*_place("E_swr"), *_place("E_noswr")),
     ),
     "role_only": Scenario(
         "a response to each kind and its change with the share on the current "
         "well's arm (cur), with no other dependence on the arm: in "
-        "Q-place-content the nine arm kernels of a kind must agree within "
-        "noise while the cur kernel holds the change",
-        "the arm kernels of Q-place-content differ beyond noise, or its cur "
-        "kernel is not recovered",
+        "Q-place-content the arm differences of a kind must hold zero while "
+        "the cur kernel holds the change",
+        "the arm differences of Q-place-content differ from zero beyond noise, "
+        "or its cur kernel is not recovered",
         (*_both(None), *_both("cur")),
     ),
     "low_rate": Scenario(
@@ -697,7 +717,17 @@ def _weights(
 ) -> tuple[np.ndarray, float]:
     """Each event's ``w_e`` and the centering constant: the model's rule
     (``design.centered_weights``), over the events that reach one of
-    ``rows`` or at ``weight_mean``."""
+    ``rows`` or at ``weight_mean``; for a share response the share itself
+    (0 without a start or a share) and NaN."""
+    if response.is_share:
+        start = events[mpfc_models.start_column_of(response.event_set)].to_numpy(
+            dtype=float
+        )
+        share = pd.to_numeric(events[response.weight], errors="coerce").to_numpy(
+            dtype=float
+        )
+        use = np.isfinite(start) & np.isfinite(share)
+        return np.where(use, share, 0.0), np.nan
     weight, _, mean = mpfc_design.centered_weights(
         events, response.term, weight_mean, rows=rows
     )
@@ -711,9 +741,12 @@ def _mean_share(
     a share that reach one of ``rows`` (the events a model's kernel on the set
     is built from): the weight of its arm's response in the response a plain
     kernel on the set reads (:func:`truth_table`). NaN with no such event."""
-    term = response.term
-    start = events[term.start_column].to_numpy(dtype=float)
-    share = pd.to_numeric(events[term.weight], errors="coerce").to_numpy(dtype=float)
+    start = events[mpfc_models.start_column_of(response.event_set)].to_numpy(
+        dtype=float
+    )
+    share = pd.to_numeric(events[response.weight], errors="coerce").to_numpy(
+        dtype=float
+    )
     use = np.isfinite(start) & np.isfinite(share)
     _, event, _ = mpfc_design.kernel_pairs(rows, events, np.where(use, start, np.nan))
     over = np.unique(event)
@@ -794,11 +827,11 @@ def plant_day(
     )
     for response in scenario.responses:
         size, peak, width = np.zeros(n), np.zeros(n), np.zeros(n)
-        # a share response (a place kernel, not centered) is a response at
-        # share 1: the size of an unweighted response
+        # a share response (not centered) is a response at share 1: the
+        # size of an unweighted response
         median = (
             nuisance.response_median
-            if response.weight is None or not response.term.centered
+            if response.weight is None or response.is_share
             else nuisance.weight_median[response.weight]
         )
         widths = response.width_range_s or nuisance.width_range_s
@@ -829,7 +862,7 @@ def plant_day(
         responses[response] = ResponseCells(size, peak, width)
         weight_means[response] = (
             _mean_share(day.events[response.event_set], response, kept)
-            if response.weight is not None and not response.term.centered
+            if response.is_share
             else _weights(
                 day.events[response.event_set],
                 response,
@@ -879,7 +912,9 @@ def _pairs(
     """The (row, event) pairs of a response: the model's reach
     (``design.kernel_pairs``), less the events of weight zero; a
     weighted response's weights centered at ``weight_mean``."""
-    start = events[response.term.start_column].to_numpy(dtype=float)
+    start = events[mpfc_models.start_column_of(response.event_set)].to_numpy(
+        dtype=float
+    )
     w, _ = _weights(events, response, weight_mean=weight_mean)
     row, event, lag = mpfc_design.kernel_pairs(rows, events, start)
     keep = w[event] != 0
@@ -1416,23 +1451,12 @@ class TruthTables:
 
 
 def _unweighted_kernels(model: mpfc_models.MpfcModel) -> set[str]:
-    """The sets on which the model has a plain kernel, or the nine place
-    kernels (``models.SHARE_WEIGHTS``), which together hold a plain response:
-    an event's nine shares sum to 1."""
-    terms = set(model.terms)
-    pieces = [
-        p
+    return {
+        p.event_set
         for key in model.terms
         for p in mpfc_models.TERMS[key].build(mpfc_models.default_settings())
-        if isinstance(p, mpfc_models.KernelTerm)
-    ]
-    out = {p.event_set for p in pieces if p.weight is None}
-    for s in {p.event_set for p in pieces}:
-        if all(
-            mpfc_models.kernel_key(s, w) in terms for w in mpfc_models.SHARE_WEIGHTS
-        ):
-            out.add(s)
-    return out
+        if isinstance(p, mpfc_models.KernelTerm) and p.weight is None
+    }
 
 
 def _representable(event_set: str, kernels: set[str]) -> bool:
@@ -1478,6 +1502,9 @@ def _planted_keys(planted: PlantedDay) -> list[tuple[str, Callable[[set, set], b
             continue
         if r.weight is None:
             out.append((r.key, lambda k, t, s=r.event_set: _representable(s, k)))
+        elif r.is_share:
+            held = mpfc_models.place_key(r.event_set)
+            out.append((r.key, lambda k, t, held=held: held in t))
         else:
             out.append((r.key, lambda k, t, key=r.key: key in t))
     return out
@@ -1527,15 +1554,17 @@ def truth_table(
       mixes the planted response with others. A weighted response missing
       from a model is an omitted term of mean zero over the set's events: the
       unweighted kernel's truth stays the planted response at the mean weight.
-      A place kernel (``models.SHARE_WEIGHTS``, not centered) is the response
-      to an event wholly on its arm: the planted responses its set's plain
-      kernel would read and the planted response on its arm. A plain kernel
-      in a model without its set's place kernels, under planted arm
-      responses, is their mix at the mean shares (each arm's response times
-      its mean share over the set's events that reach a kept row); a
-      planted arm response on a set the model has neither a plain nor a
-      place kernel on makes the kernels on sets that share its events have
-      no truth.
+      Planted arm responses (share responses, ``PlantedResponse.is_share``)
+      ``r_a`` on a kind: in a model with the kind's place-difference term
+      (``models.PlaceTerm``, the nine arms in the term), the kind's plain
+      kernel is the plain truth above plus the equal-weight mean of the
+      ``r_a``; an arm's difference ``d(<set>:arm_<a>)`` is ``r_a`` less that
+      mean, and its response ``k(<set>:arm_<a>)`` the plain kernel's truth
+      plus the difference. In a model without the term, the plain kernel
+      reads them at the mean shares (each ``r_a`` times its mean share over
+      the set's events that reach a kept row); a planted arm response on a
+      set the model has neither a plain kernel nor the term on makes the
+      kernels on sets that share its events have no truth.
     - ``kernel_difference`` (``kernel_difference_curves``, SWR less No SWR):
       the difference of the two kernels' truths.
     - ``own_history`` (``own_history_curves``, lags on ``OWN_GRID_S``): the
@@ -1671,14 +1700,50 @@ def truth_table(
         ] + [
             r.event_set
             for r in planted.responses
-            if r.weight in mpfc_models.SHARE_WEIGHTS
+            if r.is_share
             and np.any(planted.responses[r].size != 0)
-            and r.key not in terms
+            and mpfc_models.place_key(r.event_set) not in terms
             and r.event_set not in kernels
         ]
         kernel_truth: dict[tuple[str, str | None], tuple[np.ndarray, str]] = {}
+        n_arms = len(mpfc_models.SHARE_WEIGHTS)
+
+        def arm_part(s: str, weight: str) -> np.ndarray:
+            """The planted arm responses on set ``s`` and arm ``weight``."""
+            out = np.zeros((n, grid.size))
+            for r in planted.responses:
+                if r.is_share and r.event_set == s and r.weight == weight:
+                    out = out + response_truth(r)
+            return out
+
         for key in spec.terms:
             for piece in mpfc_models.TERMS[key].build(settings):
+                if isinstance(piece, mpfc_models.PlaceTerm):
+                    s = piece.event_set
+                    g, why = kernel_truth.get(
+                        (s, None),
+                        (np.full((n, grid.size), np.nan), f"no kernel of {s}"),
+                    )
+                    arms = {w: arm_part(s, w) for w in mpfc_models.SHARE_WEIGHTS}
+                    mean = sum(arms.values()) / n_arms
+                    for w, part in arms.items():
+                        d = part - mean if not why else np.full_like(part, np.nan)
+                        for name, values in (
+                            (piece.arm_name(w), d),
+                            (piece.response_name(w), g + d),
+                        ):
+                            parts.append(
+                                _long(
+                                    cells,
+                                    values,
+                                    grid,
+                                    why,
+                                    reading="kernel",
+                                    term=name,
+                                    **meta,
+                                )
+                            )
+                    continue
                 if not isinstance(piece, mpfc_models.KernelTerm):
                     continue
                 s, w = piece.event_set, piece.weight
@@ -1693,24 +1758,22 @@ def truth_table(
                 else:
                     values = np.zeros((n, grid.size))
                     why = ""
-                    place = w in mpfc_models.SHARE_WEIGHTS
                     for r in planted.responses:
-                        if r.weight == w or (place and r.weight is None):
+                        if r.weight == w:
                             if r.event_set == s or (
-                                r.weight is None and _carries(s, r.event_set, kernels)
+                                w is None and _carries(s, r.event_set, kernels)
                             ):
                                 values = values + response_truth(r)
-                        elif (
-                            w is None
-                            and r.weight in mpfc_models.SHARE_WEIGHTS
-                            and r.event_set == s
-                            and r.key not in terms
-                        ):
-                            # an arm response the model has no place kernel
-                            # for: the plain kernel reads it at the mean share
-                            values = values + planted.weight_means[r] * response_truth(
-                                r
-                            )
+                        elif w is None and r.is_share and r.event_set == s:
+                            if mpfc_models.place_key(s) in terms:
+                                # the kind's kernel is the arms' equal-weight mean
+                                values = values + response_truth(r) / n_arms
+                            else:
+                                # no place-difference term: the plain kernel
+                                # reads the arm response at its mean share
+                                values = values + planted.weight_means[
+                                    r
+                                ] * response_truth(r)
                 kernel_truth[(s, w)] = (values, why)
                 parts.append(
                     _long(

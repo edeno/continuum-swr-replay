@@ -201,7 +201,7 @@ def test_each_models_design_has_exactly_its_terms_columns(prepared, name):
         assert set(block.columns) <= set(design.term_columns[key])
     for name_, held in zip(design.block_names, design.held, strict=True):
         assert held == (
-            not name_.startswith(("s(", "k(", "h("))
+            not name_.startswith(("s(", "k(", "h(", "d("))
             or name_.endswith(mpfc_models.NULL_SPACE_SUFFIX)
         )
 

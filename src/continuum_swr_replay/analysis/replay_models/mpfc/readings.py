@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.regression.terms import term_name
 from .. import series_form as sf
 from ..series_readings import DRAWN_END, band_over, drawn_range, settings_id
 from . import rows as mr
-from .design import DayDesign, PreparedDay
+from .design import DayDesign, PreparedDay, place_arms
 from .fit import DayFit
 from .models import (
     ARRIVAL_KEY,
@@ -36,16 +36,20 @@ from .models import (
     OWN_KEY,
     REWARD_EFFECT_KEY,
     REWARD_KEY,
+    SHARE_LABELS,
+    SHARE_WEIGHTS,
     TERMS,
     WELL_COLUMNS,
     WELL_KEY,
     WELLS,
     KernelTerm,
     OwnHistoryTerm,
+    PlaceTerm,
     kernel_basis,
     kernel_key,
-    kernel_label,
     own_basis,
+    place_contrast,
+    place_key,
 )
 
 __all__ = [
@@ -204,18 +208,60 @@ def _kernels_of(fit: DayFit) -> list[tuple[str, KernelTerm]]:
     ]
 
 
+def _place_rows(
+    design: DayDesign, term: PlaceTerm, weight: str, grid: np.ndarray
+) -> tuple[np.ndarray | None, np.ndarray | None]:
+    """The rows of the coefficient vector giving, at the lags ``grid``, arm
+    ``weight``'s difference curve ``d_a`` of a place-difference term and the
+    response to an event wholly on that arm, ``g + d_a`` (``g`` the kind's
+    kernel), each shape ``(n_points, P)``. ``d_a`` is None for an arm not in
+    the term (its response is ``g``) and when the term is left out; the
+    response is None when the kind's kernel or the term is left out."""
+    arms = place_arms(design, term)
+    g = _kernel_rows(design, kernel_key(term.event_set), grid)
+    if not arms:
+        return None, None
+    d = None
+    if weight in arms:
+        basis, Z, _ = kernel_basis(design.kernel_constraint)
+        BZ = basis.design(grid) @ Z
+        K = BZ.shape[1]
+        C = place_contrast(len(arms))
+        i = arms.index(weight)
+        cols = design.term_columns[place_key(term.event_set)]
+        d = np.zeros((grid.size, design.n_columns))
+        for j in range(len(arms) - 1):
+            d[:, cols[j * K : (j + 1) * K]] = C[i, j] * BZ
+    response = None if g is None else (g if d is None else g + d)
+    return d, response
+
+
+def _places_of(fit: DayFit) -> list[tuple[str, PlaceTerm]]:
+    return [
+        (key, piece)
+        for key in fit.model.terms
+        for piece in TERMS[key].build(fit.settings)
+        if isinstance(piece, PlaceTerm)
+    ]
+
+
 def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
     """Each kernel of the fit, per cell, on :data:`KERNEL_GRID_S` (``lag_s``,
     from the event's start) with its pointwise and simultaneous bands.
 
     The value at a lag is the log rate ratio of a row with one event of the
     set at that lag against a row with none within the half-width; for a
-    weighted kernel, the change of that ratio per unit of the weight; for a
-    place kernel (a share weight, not centered), that ratio for an event
-    wholly on its arm (share 1). A kernel left out of the day's design has
-    NaN and ``term left out``. ``place`` names a place kernel's arm plainly
-    (``models.kernel_label``: ``"arm 3 (leaf arm, well 3)"``), ``""`` for
-    every other kernel.
+    weighted kernel, the change of that ratio per unit of the weight. A
+    kernel left out of the day's design has NaN and ``term left out``.
+
+    For a place-difference term (``models.PlaceTerm``), two curves per arm
+    (``weight`` the arm's share weight, ``place`` its plain name,
+    ``models.SHARE_LABELS``: ``"arm 3 (leaf arm, well 3)"``; ``""`` for every
+    other kernel): the arm's difference ``d_a`` (term ``d(<set>:arm_<a>)``),
+    and the response to an event wholly on the arm, ``g + d_a`` (term
+    ``k(<set>:arm_<a>)``), its band from the fit's covariance of the kind's
+    kernel ``g`` and the term. An arm left out of the term by the support
+    rule has no difference (NaN, with the reason) and its response is ``g``.
     """
     tables = []
     for key, piece in _kernels_of(fit):
@@ -232,11 +278,63 @@ def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                 {
                     "event_set": piece.event_set,
                     "weight": piece.weight or "",
-                    "place": kernel_label(piece),
+                    "place": "",
                 },
                 left_out=fit.design.left_out.get(piece.name, ""),
             )
         )
+    design = fit.design
+    for key, piece in _places_of(fit):
+        g_key = kernel_key(piece.event_set)
+        arms = place_arms(design, piece)
+        for w in SHARE_WEIGHTS:
+            d, response = _place_rows(design, piece, w, KERNEL_GRID_S)
+            extra = {
+                "event_set": piece.event_set,
+                "weight": w,
+                "place": SHARE_LABELS[w],
+            }
+            if arms and w not in arms:
+                why_d = (
+                    f"{w} is not in the term: it failed the support rule and "
+                    "takes the kind's kernel"
+                )
+            else:
+                why_d = design.left_out.get(piece.name, "")
+            tables.append(
+                _curve_table(
+                    fit,
+                    d,
+                    KERNEL_GRID_S,
+                    "lag_s",
+                    piece.arm_name(w),
+                    key,
+                    seed,
+                    extra,
+                    block_name=piece.name,
+                    left_out=why_d,
+                )
+            )
+            why_response = "; ".join(
+                f"{n}: {design.left_out[n]}"
+                for n in (KernelTerm(piece.event_set).name, piece.name)
+                if n in design.left_out
+            )
+            tables.append(
+                _curve_table(
+                    fit,
+                    response,
+                    KERNEL_GRID_S,
+                    "lag_s",
+                    piece.response_name(w),
+                    f"{g_key} + {key}",
+                    seed,
+                    extra,
+                    block_name="",
+                    left_out=why_response,
+                    keys=(g_key, key) if w in arms else (g_key,),
+                )
+            )
     return pd.concat(tables, ignore_index=True) if tables else pd.DataFrame()
 
 

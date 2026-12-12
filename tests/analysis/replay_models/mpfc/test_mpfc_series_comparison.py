@@ -68,8 +68,9 @@ def test_the_comparisons_are_the_plans_on_both_bases():
 
 def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
     """Nested once the replaced terms (``Comparison.replaced``: the smaller
-    model's terms the larger holds in another form, the place comparisons')
-    are set aside; a replaced term is the smaller model's only."""
+    model's terms the larger holds in another form, Q-content's ``trunk_oth``
+    kernels in Q-place-content) are set aside; a replaced term is the smaller
+    model's only."""
     for c in mc.COMPARISONS:
         a = set(mpfc_models.model_of(c.model).terms)
         b = set(mpfc_models.model_of(c.against).terms)
@@ -81,7 +82,7 @@ def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
             assert b - replaced < a, c.name
     assert {c.name for c in mc.COMPARISONS if c.replaced} == {
         f"{q}{base} against {against}{base}"
-        for q, against in (("Q-place", "Q-kinds"), ("Q-place-content", "Q-content"))
+        for q, against in (("Q-place-content", "Q-content"),)
         for base in ("", " on B0")
     }
 

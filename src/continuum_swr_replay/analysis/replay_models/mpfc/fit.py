@@ -61,7 +61,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import series_form as sf
 from . import rows as mr
 from .design import COLLINEARITY_RULE, DayDesign, PreparedDay, build_day_design
-from .models import KIND, SESSION_KEY, TERMS, KernelTerm, MpfcModel
+from .models import KIND, SESSION_KEY, TERMS, KernelTerm, MpfcModel, PlaceTerm
 
 __all__ = [
     "DayFit",
@@ -162,7 +162,8 @@ def _inactive_epochs(
 def _kernels_without_data(
     design: DayDesign, prepared: PreparedDay, silent: np.ndarray
 ) -> dict[int, list[str]]:
-    """Each cell (position) -> the kernels of the design (term keys) whose
+    """Each cell (position) -> the kernels and place-difference terms of the
+    design (term keys) whose
     columns are zero on every row of the epochs in which the cell fires; a
     cell with none is not a key. ``silent`` has shape ``(n_cells,
     n_epochs)``."""
@@ -170,7 +171,10 @@ def _kernels_without_data(
         key
         for key in design.model.terms
         if key in design.term_columns
-        and any(isinstance(p, KernelTerm) for p in TERMS[key].build(prepared.settings))
+        and any(
+            isinstance(p, KernelTerm | PlaceTerm)
+            for p in TERMS[key].build(prepared.settings)
+        )
     ]
     if not keys:
         return {}

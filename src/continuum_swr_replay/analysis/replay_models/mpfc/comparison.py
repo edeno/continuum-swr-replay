@@ -109,11 +109,11 @@ fits or in neither; else no gain, not a gain of 0, with the reason. A
 comparison with ``replaced`` terms (``series_comparison.Comparison.replaced``:
 terms of the smaller model that the larger holds in another form, as a
 special case) is read as nested, the replaced terms the smaller model's own:
-each must be in its training fit. The place models are such pairs: Q-kinds
-is Q-place with the nine arm kernels of each kind equal (the plain kernel
-replaced), and Q-content is inside Q-place-content (the plain kernels as
-above, and ``trunk_oth``'s centered kernel held by the three trunk arms'
-kernels, the ``trunk_cur`` kernel and a kernel equal on the nine arms). The gain
+each must be in its training fit. Q-place-content against Q-content is
+such a pair: ``trunk_oth``'s kernels of Q-content are represented in
+Q-place-content by the place-difference term (``d_a = h (1[a trunk] -
+1/3)``) and a shift of the kind's kernel. Q-place against Q-kinds is plainly
+nested (Q-place adds the place-difference terms). The gain
 is given in nats, in nats per held-out spike (``gain_per_spike``, the
 default) and in nats per held-out second (``gain_per_second``). Per spike is
 the default because it is the rate and content series' scale (nats per
@@ -328,22 +328,14 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
         )
         for q in ("Q-content", "Q-reward"):
             add(q, "Q-kinds", "alone", "depends on, alone")
-        kinds = tuple(mpfc_models.kernel_key(s) for s in ("E_swr", "E_noswr"))
-        add(
-            mpfc_models.PLACE,
-            "Q-kinds",
-            "alone",
-            "depends on the arm, alone",
-            replaced=kinds,
-        )
+        add(mpfc_models.PLACE, "Q-kinds", "alone", "depends on the arm, alone")
         add(
             mpfc_models.PLACE_CONTENT,
             "Q-content",
             "alone",
             "depends on the arm beyond its relation to the animal",
-            replaced=(
-                *kinds,
-                *(mpfc_models.kernel_key(s, "trunk_oth") for s in ("E_swr", "E_noswr")),
+            replaced=tuple(
+                mpfc_models.kernel_key(s, "trunk_oth") for s in ("E_swr", "E_noswr")
             ),
         )
     return tuple(out)
@@ -356,9 +348,9 @@ _TABLE = _comparisons()
 #: Q-lfp), its three sources (Q-control against Q-lfp, Q-lfp-only against
 #: Q-kinds, Q-kinds against Q-lfp-start), Q-kinds against Q-event, Q-kinds
 #: against Q-lfp, and each "depends on" model (Q-content, Q-reward)
-#: against Q-kinds, and the place models: Q-place against Q-kinds and
-#: Q-place-content against Q-content, each read as nested with the terms it
-#: replaces (``Comparison.replaced``). The joint model is in no comparison: the "joint without
+#: against Q-kinds, and the place models: Q-place against Q-kinds (nested)
+#: and Q-place-content against Q-content, read as nested with Q-content's
+#: ``trunk_oth`` kernels replaced (``Comparison.replaced``). The joint model is in no comparison: the "joint without
 #: one term" models are gone (the project lead, 2026-12-03 16:40 PST,
 #: "9. Remove").
 #: A comparison of two models that

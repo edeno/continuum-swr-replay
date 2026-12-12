@@ -1,6 +1,9 @@
 #!/usr/bin/env python
 """A limited simulated run of the mPFC series' place models on one synthetic
-day (the project lead's decisions of 2026-12-11). Prepared, not yet run.
+day (the project lead's decisions of 2026-12-11). Run once on 2026-12-11
+with the first design of Q-place (one kernel per arm), which failed
+(``docs/mpfc_series.md``, "The place models"); not yet run with the
+place-difference term.
 
 Not a run of the series' runner, which draws its spikes on the real rows of a
 recording day: here the day is synthetic (``validation.synthetic_days``: its
@@ -169,7 +172,7 @@ def run(
     (``io.save_day_fit``), ``<s>/readings/<model>/<table>.parquet``
     (``io.reading_tables``), ``<s>/truth.parquet`` (``simulation.truth_table``
     over the rows the fits keep), ``<s>/place_shares_left_out.json`` (per
-    model with place kernels, ``design.place_shares_left_out``), and with
+    model with a place-difference term, ``design.place_shares_left_out``), and with
     ``heldout`` ``<s>/heldout_scores.parquet`` and ``<s>/heldout_gains.parquet``
     (the gains of :data:`COMPARISONS` whose two models were fitted); and
     ``seconds.json``, the seconds of each step.

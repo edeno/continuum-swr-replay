@@ -49,15 +49,24 @@ content series derives its length-adjusted variant from a model of the table.
   the response at the mean ``m`` and the weighted one is the change per unit
   of ``m`` (not scaled by an SD). An event with no value of ``m`` is left out
   of the weighted kernel only, and counted.
-- ``s(lag, by = E_x:arm_a)``: a place kernel (Q-place, Q-place-content), each
-  event weighted by its share on arm ``a`` (:data:`SHARE_WEIGHTS`,
-  ``rows.ARM_SHARES``), NOT centered (``KernelTerm.centered`` False): the
-  nine shares of an event sum to 1, so with the nine kernels of a kind in
-  place of its plain kernel the response to an event is the share-weighted
-  mix of the nine arm kernels, and an event wholly on arm ``a`` gets arm
-  ``a``'s kernel. Centering the shares would take out the mean response,
-  which no other kernel of the model holds. The plain kernel of the kind is
-  the nine arm kernels all equal.
+- ``s(lag, arm, by = E_x)``: the place-difference term of a kind (Q-place,
+  Q-place-content; :class:`PlaceTerm`), beside the kind's plain kernel ``g``.
+  Nine arm-difference curves ``d_a`` over the lags, each event weighted by
+  its share on arm ``a`` (:data:`SHARE_WEIGHTS`, ``rows.ARM_SHARES``), not
+  centered, the nine held to sum to zero at every lag: the coefficients of
+  the nine curves are ``(C kron I_K) gamma``, ``C`` the orthonormal
+  sum-to-zero contrast of the arms in the term (:func:`place_contrast`),
+  ``K`` a kernel's coefficients (mgcv's ``"sz"`` factor-smooth basis). One
+  smoothing parameter for the term, its penalty ``I kron S`` on ``gamma``
+  (``S`` the kernel's). An event's response is ``g + sum_a share_a d_a``, so
+  an event wholly on arm ``a`` gets ``g + d_a`` and ``g`` is the equal-weight
+  mean of the arms' responses. An arm whose share fails the support rule is
+  left out of the term (the contrast is over the arms that remain) and takes
+  ``g``; with fewer than two arms the term is left out. Why one term and one
+  penalty, not one kernel per arm: with nine kernels in place of the plain
+  kernel, each with its own penalty, each arm saw about a ninth of the
+  events, REML flattened most of them to zero and one arm took the whole
+  response (the limited simulated run, 2026-12-11).
 - ``s(lag, by = own_spikes)``: the cell's own spike history, the last step
   of the base (``B6``). A row's term is the sum of a curve ``g`` over the
   cell's spikes in the bins of the epoch's time axis within
@@ -124,6 +133,7 @@ __all__ = [
     "KIND",
     "KernelTerm",
     "MATCHED",
+    "PlaceTerm",
     "MODELS",
     "MPFC_WEAK_PRIOR_SD",
     "NULL_SPACE_SUFFIX",
@@ -136,6 +146,7 @@ __all__ = [
     "OwnHistoryTerm",
     "PLACE",
     "PLACE_CONTENT",
+    "PLACE_SETS",
     "SHARE_LABELS",
     "SHARE_WEIGHTS",
     "START_LOG_PENALTY",
@@ -151,14 +162,14 @@ __all__ = [
     "default_settings",
     "kernel_basis",
     "kernel_key",
-    "kernel_label",
-    "kernel_term",
     "lag_cells",
     "model_of",
     "model_terms",
     "on_base",
     "own_basis",
     "penalty_eigenbasis",
+    "place_contrast",
+    "place_key",
     "start_column_of",
 ]
 
@@ -232,8 +243,9 @@ _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
 #: the other leaf arms; and the share-weighted recency of the visited other
 #: leaf arms), and reward on the visit.
 WEIGHTS: tuple[str, ...] = (*mr.ARM_WEIGHTS, "rew")
-#: The weights of a place kernel: the event's share on each of the nine arms
-#: (``rows.ARM_SHARES``). Not centered (module docstring).
+#: The weights of the place-difference term's curves: the event's share on
+#: each of the nine arms (``rows.ARM_SHARES``). Not centered (module
+#: docstring).
 SHARE_WEIGHTS: tuple[str, ...] = mr.ARM_SHARES
 #: Each share weight's plain name: the arm, leaf or trunk, and its well or
 #: patch (``data_loaders.constants``: arm ``i`` of the six leaf arms ends at
@@ -509,32 +521,17 @@ class KernelTerm:
     event_set : str
         One of ``rows.EVENT_SETS``.
     weight : str or None
-        One of :data:`WEIGHTS` or :data:`SHARE_WEIGHTS`; None for the
-        unweighted kernel.
-    centered : bool
-        Whether each event's weight is centered on the mean over the events
-        the kernel is built from (``design.centered_weights``). True for the
-        weights of :data:`WEIGHTS` (the change per unit of the weight beside
-        the plain kernel), False for the share weights of
-        :data:`SHARE_WEIGHTS` (the place kernels, which stand in place of the
-        plain kernel; module docstring); True and unread for an unweighted
-        kernel. :func:`kernel_term` sets it by the weight.
+        One of :data:`WEIGHTS`; None for the unweighted kernel.
     """
 
     event_set: str
     weight: str | None = None
-    centered: bool = True
 
     def __post_init__(self) -> None:
         if self.event_set not in KERNEL_SETS:
             raise ValueError(f"event set must be one of {KERNEL_SETS}")
-        if self.weight is not None and self.weight not in (*WEIGHTS, *SHARE_WEIGHTS):
-            raise ValueError(f"weight must be one of {(*WEIGHTS, *SHARE_WEIGHTS)}")
-        if self.centered != (self.weight not in SHARE_WEIGHTS):
-            raise ValueError(
-                f"{self.name}: a share weight ({SHARE_WEIGHTS}) is not centered, "
-                "every other weight is"
-            )
+        if self.weight is not None and self.weight not in WEIGHTS:
+            raise ValueError(f"weight must be one of {WEIGHTS}")
 
     @property
     def name(self) -> str:
@@ -551,18 +548,73 @@ class KernelTerm:
         return start_column_of(self.event_set)
 
 
-def kernel_term(event_set: str, weight: str | None = None) -> KernelTerm:
-    """The kernel on ``event_set`` weighted by ``weight``, centered or not by
-    the weight (:attr:`KernelTerm.centered`: a share weight of
-    :data:`SHARE_WEIGHTS` is not centered)."""
-    return KernelTerm(event_set, weight, centered=weight not in SHARE_WEIGHTS)
+#: The kinds a place-difference term can be on.
+PLACE_SETS: tuple[str, ...] = ("E_swr", "E_noswr")
 
 
-def kernel_label(term: KernelTerm) -> str:
-    """A kernel's plain label for the tables: ``""`` but for a place kernel,
-    whose label is its arm's (:data:`SHARE_LABELS`, for example ``"arm 3
-    (leaf arm, well 3)"``)."""
-    return SHARE_LABELS.get(term.weight or "", "")
+@dataclass(frozen=True)
+class PlaceTerm:
+    """The place-difference term of a kind (module docstring): nine
+    arm-difference curves on the event's shares on the arms, summing to zero,
+    with one penalty.
+
+    Attributes
+    ----------
+    event_set : str
+        One of :data:`PLACE_SETS`.
+    """
+
+    event_set: str
+
+    def __post_init__(self) -> None:
+        if self.event_set not in PLACE_SETS:
+            raise ValueError(f"event set must be one of {PLACE_SETS}")
+
+    @property
+    def name(self) -> str:
+        """The design name: ``d(<set>:arm)``."""
+        return f"d({self.event_set}:arm)"
+
+    @property
+    def start_column(self) -> str:
+        """The events' column the lags are measured from."""
+        return start_column_of(self.event_set)
+
+    def arm_name(self, weight: str) -> str:
+        """One arm's difference curve: ``d(<set>:arm_<a>)``."""
+        return f"d({self.event_set}:{weight})"
+
+    def response_name(self, weight: str) -> str:
+        """The response to an event wholly on one arm, ``g + d_a``:
+        ``k(<set>:arm_<a>)``."""
+        return f"k({self.event_set}:{weight})"
+
+
+def place_contrast(n_arms: int) -> np.ndarray:
+    """The orthonormal sum-to-zero contrast of a place-difference term over
+    ``n_arms`` arms: the normalized Helmert contrast, a closed form (no
+    decomposition, so it is the same on every machine).
+
+    Returns
+    -------
+    np.ndarray, shape (n_arms, n_arms - 1)
+        Orthonormal columns, each summing to zero: column ``j`` is ``1`` on
+        the first ``j + 1`` arms, ``-(j + 1)`` on arm ``j + 1``, zero after,
+        divided by its norm.
+
+    Raises
+    ------
+    ValueError
+        If ``n_arms`` is below 2.
+    """
+    if n_arms < 2:
+        raise ValueError(f"a contrast needs at least 2 arms: {n_arms}")
+    C = np.zeros((n_arms, n_arms - 1))
+    for j in range(n_arms - 1):
+        C[: j + 1, j] = 1.0
+        C[j + 1, j] = -(j + 1.0)
+        C[:, j] /= np.sqrt((j + 1.0) * (j + 2.0))
+    return C
 
 
 @dataclass(frozen=True)
@@ -588,6 +640,11 @@ OWN_KEY = "s(lag, by = own_spikes)"
 def kernel_key(event_set: str, weight: str | None = None) -> str:
     """A kernel's term key: ``s(lag, by = <set>)`` or ``s(lag, by = <set>:<m>)``."""
     return f"s(lag, by = {event_set}{'' if weight is None else ':' + weight})"
+
+
+def place_key(event_set: str) -> str:
+    """A place-difference term's key: ``s(lag, arm, by = <set>)``."""
+    return f"s(lag, arm, by = {event_set})"
 
 
 # A copy of the rate series' well coding: it is to come from the shared
@@ -631,11 +688,9 @@ def _kernel_definition(event_set: str, weight: str | None = None) -> sf.TermDefi
         f"a kernel on {event_set}: the sum of a curve over -250 to 250 ms from "
         "each event's start over the events near the row, zero at both ends"
     )
-    if weight in SHARE_WEIGHTS:
-        what += f", each event weighted by its {weight} (its share on that arm, not centered)"
-    elif weight is not None:
+    if weight is not None:
         what += f", each event weighted by its {weight} less the day's mean"
-    term = kernel_term(event_set, weight)
+    term = KernelTerm(event_set, weight)
     return sf.TermDefinition(
         kernel_key(event_set, weight),
         what,
@@ -714,9 +769,15 @@ TERMS: dict[str, sf.TermDefinition] = {
             for event_set in ("E_swr", "E_noswr")
         ),
         *(
-            _kernel_definition(event_set, weight)
-            for event_set in ("E_swr", "E_noswr")
-            for weight in SHARE_WEIGHTS
+            sf.TermDefinition(
+                place_key(event_set),
+                f"the place-difference term of {event_set}: nine arm-difference "
+                "curves over -250 to 250 ms, each event weighted by its share on "
+                "the arm (not centered), summing to zero over the arms, one penalty",
+                reads=("bin_start_s", "bin_end_s"),
+                build=lambda settings, s=event_set: [PlaceTerm(s)],
+            )
+            for event_set in PLACE_SETS
         ),
     )
 }
@@ -821,21 +882,22 @@ _QUESTIONS = (
         "Does it depend on reward on this visit?",
         "Q-kinds",
     ),
-    # The place models (the project lead, 2026-12-11): each kind's plain
-    # kernel replaced by nine kernels on the event's shares on the nine arms,
-    # not centered (module docstring). Q-kinds is Q-place with the nine
-    # kernels of each kind equal.
+    # The place models (the project lead, 2026-12-11; the one-penalty
+    # place-difference term, 2026-12-11, "try it"): Q-kinds and each kind's
+    # place-difference term (module docstring). Q-kinds is Q-place with the
+    # arm differences zero.
     (
         PLACE,
-        tuple(kernel_key(s, w) for s in ("E_swr", "E_noswr") for w in SHARE_WEIGHTS),
+        tuple(place_key(s) for s in PLACE_SETS),
         "Does a unit respond differently depending on which arm the event represents?",
-        BASE,
+        "Q-kinds",
     ),
-    # Q-place with the centered weights of Q-content but trunk_oth: with the
-    # nine arm kernels in the model, trunk_cur + trunk_oth is the event's
-    # share on the three trunk arms, a sum of the arm weights, so a kernel on
-    # trunk_oth is not identified beside the trunk arms' kernels and the
-    # trunk_cur kernel.
+    # Q-place with the centered weights of Q-content but trunk_oth: an
+    # event's trunk_cur + trunk_oth is its share on the three trunk arms, so
+    # a trunk_oth kernel h is represented by the arm differences
+    # d_a = h (1[a trunk] - 1/3) together with a shift of the kind's kernel
+    # by h / 3; beside the place-difference term it is identified only
+    # through the penalties, and it is left out.
     (
         PLACE_CONTENT,
         tuple(k for w in mr.ARM_WEIGHTS if w != "trunk_oth" for k in _weighted(w)),
@@ -846,7 +908,7 @@ _QUESTIONS = (
 )
 
 #: The joint model: Q-kinds and the terms of Q-lfp-only, Q-content and
-#: Q-reward (not the place kernels of Q-place). The event's length is in no
+#: Q-reward (not the place-difference terms of Q-place). The event's length is in no
 #: model of the series (the project
 #: lead, 2026-12-03, 16:40 PST "5. Take it out", 16:53 "Standalone length
 #: can go").
@@ -952,6 +1014,7 @@ def model_of(model: str | MpfcModel) -> MpfcModel:
 
 def model_terms(model: str | MpfcModel, settings: sf.VisitRateSettings) -> list[object]:
     """A model's pieces, in the order of its terms: the shared regression
-    terms of the base, :class:`KernelTerm` and :class:`OwnHistoryTerm`."""
+    terms of the base, :class:`KernelTerm`, :class:`PlaceTerm` and
+    :class:`OwnHistoryTerm`."""
     spec = model_of(model)
     return [piece for key in spec.terms for piece in TERMS[key].build(settings)]
