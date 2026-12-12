@@ -149,10 +149,11 @@ SIMILARITY_DRAWS, SIMILARITY_SEED = 2_000, 0
 #: The day's key columns, as the shared unit tables have them for a day fit.
 _DAY = list(sr.UNIT_KEY_COLUMNS)
 
-#: The labels of a curve this series' tables carry beside the shared ones: a
-#: kernel's event set, weight and, for a place-difference term's curves, the
-#: arm's plain name (functions of its ``term``).
-_KERNEL_LABELS = ("event_set", "weight", "place")
+#: The labels of a curve this series' tables carry beside the shared ones
+#: (``series_readings.CURVE_LABEL_COLUMNS``, whose ``place`` holds a
+#: place-difference term's arm's plain name): a kernel's event set and weight
+#: (functions of its ``term``).
+_KERNEL_LABELS = ("event_set", "weight")
 
 #: The columns that tell apart the readings of one day table that the
 #: shared readings would otherwise reduce together.
