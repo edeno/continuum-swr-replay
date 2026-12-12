@@ -169,9 +169,10 @@ DRAWN_END = "drawn_end_s"
 
 #: The columns that describe a curve where a table has them (the clock
 #: column or the visit index of the axis; the past event's kind of a history
-#: curve; the end of a clock curve's drawn range). Each is a function of the
-#: curve's term: one value per curve.
-CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END)
+#: curve; the end of a clock curve's drawn range; the content series' place,
+#: the rows a curve acts on). Each is a function of the curve's term: one
+#: value per curve.
+CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END, "place")
 
 #: The point column of each curve table: a curve table has exactly one.
 POINT_COLUMNS: tuple[str, ...] = (
