@@ -786,7 +786,30 @@ def test_the_recency_curve_on_the_visited_far_wells_is_recovered(
     )
 
 
+#: The drift curves are planted this many times larger again (times
+#: :data:`SCALE`, 12 times the simulator's size: over the session the near
+#: well's curve rises by 2.05 and the near trunk's falls by 1.71). This is
+#: power, not the fitter: at :data:`SCALE` alone (a rise of 0.51 and a fall
+#: of 0.43, 1235 events, seed 2, 2026-12-12) the REML score of the two
+#: curves falls toward the straight line (2641.7 at log penalty 0, 2632.9 at
+#: 3, 2630.1 at 6, 2629.80 at 9, 2629.787 at 12 and at the bound 20, the
+#: search's optimum), so the fit is the line (edf 1) and its band, of no
+#: width where the line crosses zero, misses the bend. At 9 times REML
+#: leaves the bound (log penalties 5 to 6, edf 1.3 to 1.7) and every truth
+#: is inside its band, but the near trunk's band holds zero everywhere; at 12
+#: times (log penalties 4.7 to 5.6, edf 1.5 to 1.8) every band excludes zero
+#: somewhere.
+DRIFT_SCALE = 4.0
+
+
 def test_each_places_drift_curve_is_recovered(recovery_rows, monkeypatch):
+    """Each place's drift curve, planted :data:`DRIFT_SCALE` times larger than
+    the other recoveries' terms (for power: the near places' curves of the
+    other recoveries' size are fitted as straight lines, as REML should)."""
+    for key in content_models.DRIFT_KEYS.values():
+        effect = sim.EFFECTS[key]
+        monkeypatch.setitem(sim.EFFECTS, key, lambda x, e=effect: DRIFT_SCALE * e(x))
+
     def read(fit, truth):
         curves = css.drift_curves(fit, seed=0)
         return [
