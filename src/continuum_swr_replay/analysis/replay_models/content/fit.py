@@ -32,9 +32,9 @@ from .. import declared_tests as dt
 from .. import series_form as sf
 from ..content_cohort import (
     KIND,
+    PLACE,
     RESPONSE,
-    REW_X_CUR,
-    ROLE,
+    REW_X_PLACE,
     UNIT,
 )
 from ..stored_designs import RebuiltUnit, rebuild_units
@@ -48,7 +48,7 @@ from .design import (
 from .models import (
     COUNT_CURVES,
     PER_DAY,
-    REWARD_EFFECT_KEY,
+    REWARD_EFFECT_KEYS,
     ContentModel,
     model_spec,
     model_terms,
@@ -68,10 +68,13 @@ __all__ = [
 #: (``series_form.unit_keys``): a count curve, or the reward-effect curve,
 #: leaves a unit with no row where it applies (it can be centered on no row).
 _UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
-    (REWARD_EFFECT_KEY, REW_X_CUR, "the unit has no row of rew:cur 1"),
+    *(
+        (key, REW_X_PLACE[p], f"the unit has no row of rew:{p} 1")
+        for p, key in REWARD_EFFECT_KEYS.items()
+    ),
     *(
         (key, applies, "the unit has no row where the curve applies")
-        for key, _, applies in COUNT_CURVES
+        for key, _, applies, _ in COUNT_CURVES
     ),
 )
 
@@ -91,7 +94,7 @@ class ContentSeriesFit(NamedTuple):
     records : list of FitRecord
         One per unit, its ``model_settings`` naming the model, its terms, the
         terms left out, the penalty rule, the animal fit held from, the weak
-        prior SD, the unit step's ``covariate_scale``, and whether the role
+        prior SD, the unit step's ``covariate_scale``, and whether the place
         levels are per day (:data:`PER_DAY`); its
         ``cohort_counts`` the unit step's ``neutral_filled``.
     animal_fit : ContentSeriesFit or None
@@ -306,7 +309,7 @@ def fit_content_series(
                     start=fit.start,
                     covariate_scale=prepared.get("covariate_scale", {}),
                 ),
-                "role_levels_per_day": ROLE in PER_DAY,
+                "place_levels_per_day": PLACE in PER_DAY,
             },
         )
         designs[record.unit_key] = fit.design

@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """Fit the models of the content series, and store the fits.
 
-The series is ``content.models.MODELS`` and its length-adjusted variants
-(``content.models.LENGTH_ADJUSTED``). The run folder, the plan, the pieces,
+The series is ``content.models.MODELS`` and its variants
+(``content.models.ALL_MODELS``; the content series by place, the lead's
+decisions of 2026-12-11). The run folder, the plan, the pieces,
 their claims and status, the code state, the manifest and the launcher are the
 series' runner's (``analysis/replay_models/series_runner.py``, the family
 ``content`` of ``analysis/replay_models/content/family.py``,
