@@ -36,10 +36,10 @@ def test_both_families_read_one_settings_one_grid_and_one_reader():
             (content_models.ARM_SESSION_KEY, "s(trial)"),
             "terms not in",
         ),
-        (content_models.ContentModel, (content_models.ROLE_KEY,), "first term"),
+        (content_models.ContentModel, (content_models.PLACE_KEY,), "first term"),
         (
             content_models.ContentModel,
-            (content_models.ARM_SESSION_KEY, content_models.ROLE_KEY) * 2,
+            (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY) * 2,
             "repeated",
         ),
     ],

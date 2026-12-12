@@ -76,17 +76,20 @@ def _content_sessions() -> dict:
     return cc.session_rows(drawn)
 
 
-def fitted(model: str) -> dict[str, dict]:
-    """The coefficients of ``model``'s fit at the animal in each family, by
-    family."""
-    rate = rate_fit.fit_visit_rate(
-        _rate_cohort(), model=model, kind="SWR", settings=ANIMAL
-    )
-    content = content_fit.fit_content_series(
-        _content_sessions(), model=model, kind="No SWR", settings=ANIMAL
-    )
+def fitted(model: str, families=("rate", "content")) -> dict[str, dict]:
+    """The coefficients of ``model``'s fit at the animal in each of
+    ``families``, by family."""
+    fits = {}
+    if "rate" in families:
+        fits["rate"] = rate_fit.fit_visit_rate(
+            _rate_cohort(), model=model, kind="SWR", settings=ANIMAL
+        )
+    if "content" in families:
+        fits["content"] = content_fit.fit_content_series(
+            _content_sessions(), model=model, kind="No SWR", settings=ANIMAL
+        )
     out = {}
-    for family, fit in (("rate", rate), ("content", content)):
+    for family, fit in fits.items():
         (record,) = fit.records
         out[family] = {
             "status": record.status,
@@ -160,7 +163,9 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
         "Q-uncertainty-drift",
         "Q-first-visit",
     }
-    assert content_models.SUPPLEMENTAL == ("Q-uncertainty",)
+    # the content series by place: the first visit after a switch is
+    # supplemental there too (decisions of 2026-12-11)
+    assert content_models.SUPPLEMENTAL == ("Q-first-visit", "Q-uncertainty")
 
 
 def test_the_variants_of_each_family():
@@ -184,6 +189,8 @@ def test_the_variants_of_each_family():
         "joint:unc-visited": (content_models.UNCERTAINTY_VISITED_KEY,),
         "joint:value-smooth": (content_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (content_models.EVIDENCE_VISITED_KEY,),
+        "joint:first-visit": tuple(content_models.FIRST_VISIT_KEYS.values()),
+        "joint:before-switch": (content_models.BEFORE_SWITCH_KEY,),
     }
     for variants, models, every, value in (
         (
@@ -233,18 +240,18 @@ def test_the_value_smooth_is_a_curve_reml_chooses_in_both_families():
 
 
 def test_joint_unc_has_the_old_joint_models_terms_in_their_order():
+    """The rate series' (the content series by place, of 2026-12-11, has new
+    models: its old joint model is not one of them)."""
     stored = json.loads(PINNED.read_text())
     assert list(rate_models.VARIANTS["joint:unc"].terms) == stored["rate"]["terms"]
-    assert (
-        list(content_models.VARIANTS["joint:unc"].terms) == stored["content"]["terms"]
-    )
 
 
 @pytest.mark.slow
 def test_joint_unc_gives_the_old_joint_models_coefficients():
+    """The rate series' (the content series by place has new models)."""
     stored = json.loads(PINNED.read_text())
-    now = fitted("joint:unc")
-    for family in ("rate", "content"):
+    now = fitted("joint:unc", families=("rate",))
+    for family in ("rate",):
         assert now[family]["status"] == stored[family]["status"] == "converged"
         assert now[family]["coef_names"] == stored[family]["coef_names"]
         np.testing.assert_allclose(
