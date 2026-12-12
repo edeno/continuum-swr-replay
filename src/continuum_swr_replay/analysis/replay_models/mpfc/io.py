@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import dataclasses
 import json
-import math
 import re
 import zlib
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -57,16 +56,15 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from continuum_swr_replay.analysis.event_definition.analysis_rules import (
-    RULES,
-    rules_staleness,
-)
+from continuum_swr_replay.analysis.event_definition.analysis_rules import RULES
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import column_sums_of
 from continuum_swr_replay.analysis.regression.stored_design import (
     EXACT_KINDS,
     FLOAT_RTOL,
     RebuiltDesignMismatch,
+    first_key_difference,
+    standardization_equal,
 )
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.runs.series_pieces import (
@@ -75,6 +73,7 @@ from continuum_swr_replay.runs.series_pieces import (
     part_path,
 )
 from continuum_swr_replay.runs.stored_pieces import (
+    ADVICE,
     check_part,
     dumps_standard_json,
     loads_standard_json,
@@ -318,8 +317,6 @@ FIT_PARTS: tuple[str, ...] = ("units.parquet", "arrays.nc", "search.json")
 #: (:func:`own_column_sums`).
 _OWN_CHUNK_BYTES = 2**29
 
-_ADVICE = "read it with the code of its commit (its provenance), or fit it again"
-
 
 def fit_family() -> sio.FitFamily:
     """The family a stored day fit's header names, with the digest of the
@@ -351,7 +348,7 @@ def refuse_pickle(path: Path, what: str) -> None:
         f"{old} is a {what} of the store of pickles, which this code does not "
         f"read (docs/design/2026-12-06-stored-fits-without-pickles.md); "
         + (
-            _ADVICE
+            ADVICE
             if what == "fit"
             else "read it with the code of its commit (its "
             "provenance), or run the cohort stage again"
@@ -691,7 +688,7 @@ def read_day_fit(path: Path) -> StoredDayFit:
     if header.get("family_digest") != family.digest:
         raise ValueError(
             f"{path}: the mPFC series' table of models is defined otherwise in the "
-            f"code now (its digest differs); {_ADVICE}"
+            f"code now (its digest differs); {ADVICE}"
         )
     parts = header["parts"]
     units = read_table(check_part(path, parts["units.parquet"]))
@@ -734,30 +731,7 @@ def _few(values: np.ndarray) -> str:
 def _mismatch(path: Path, what: str) -> RebuiltDesignMismatch:
     return RebuiltDesignMismatch(
         f"{path}: the design rebuilt from the cohort rows is not the stored fit's: "
-        f"{what}; {_ADVICE}"
-    )
-
-
-def _first_difference(stored: Mapping, rebuilt: Mapping, equal=None) -> str | None:
-    """The first key, in the stored order then the rebuilt one, whose values
-    differ (by ``==``, or ``equal``) or that one side lacks, described."""
-    for key in [*stored, *(k for k in rebuilt if k not in stored)]:
-        if key not in rebuilt:
-            return f"{key!r}: stored {stored[key]!r}, not in the rebuilt design"
-        if key not in stored:
-            return f"{key!r}: rebuilt {rebuilt[key]!r}, not in the stored fit"
-        a, b = stored[key], rebuilt[key]
-        if not (a == b if equal is None else equal(a, b)):
-            return f"{key!r}: stored {a!r}, rebuilt {b!r}"
-    return None
-
-
-def _standardization_equal(a: Mapping, b: Mapping) -> bool:
-    return set(a) == set(b) and all(
-        math.isclose(float(a[f]), float(b[f]), rel_tol=FLOAT_RTOL, abs_tol=0.0)
-        if f in ("sd", "reference")
-        else a[f] == b[f]
-        for f in a
+        f"{what}; {ADVICE}"
     )
 
 
@@ -770,8 +744,8 @@ def _read_level(
     """The day's design built again with the stored transforms, and the
     comparisons that need no sum over the rows: the day, its epochs and rows,
     the settings, the names, columns and blocks, the curves' columns, the
-    shared terms' bases (exactly) and standardizations (within a relative
-    ``FLOAT_RTOL``)."""
+    shared terms' bases (exactly) and standardizations
+    (``stored_design.standardization_equal``)."""
     path, s, h = stored.path, stored.search, stored.header
     for what, a, b in (
         ("the day", list(h["day"]), list(prepared.day)),
@@ -827,21 +801,22 @@ def _read_level(
     ):
         if a != b:
             difference = (
-                _first_difference(a, b)
+                first_key_difference(a, b)
                 if isinstance(a, dict)
                 else f"stored {a!r}, rebuilt {b!r}"
             )
             raise _mismatch(path, f"{what} {difference}")
-    for what, a, b, equal in (
-        ("basis", s["base_basis"], design.pooled.basis_record(), None),
+    for what, difference in (
+        ("basis", first_key_difference(s["base_basis"], design.pooled.basis_record())),
         (
             "standardization",
-            s["standardization"],
-            design.pooled.standardization_record(),
-            _standardization_equal,
+            first_key_difference(
+                s["standardization"],
+                design.pooled.standardization_record(),
+                standardization_equal,
+            ),
         ),
     ):
-        difference = _first_difference(a, b, equal)
         if difference is not None:
             raise _mismatch(path, f"{what} {difference}")
     return design
@@ -879,7 +854,7 @@ def _full_check(
     cell's own columns' sums over the rows of its fit."""
     path, s, a = stored.path, stored.search, stored.arrays
     for name in ("left_out", "support", "kernel_counts", "terms_left_out"):
-        difference = _first_difference(s[name], dict(getattr(design, name)))
+        difference = first_key_difference(s[name], dict(getattr(design, name)))
         if difference is not None:
             raise _mismatch(path, f"{name} {difference}")
     kinds = {
@@ -916,27 +891,17 @@ def _full_check(
 def _load(path: Path, prepared: mpfc_design.PreparedDay, full: bool) -> mpfc_fit.DayFit:
     stored = read_day_fit(path)
     h, s, u, a = stored.header, stored.search, stored.units, stored.arrays
-    # a fit and its cohort of one run: the same rules (the shared store's
-    # rule, series_io.load_fit)
-    note = rules_staleness(
-        h[RULES],
-        f"{path}: the fit",
-        against=sio.cohort_rules(prepared, h["settings"]),
-        against_what="the cohort it is read with",
-        advice="they are not one run's",
-    )
-    if note is not None:
-        raise ValueError(note)
+    sio.require_fit_rules(h, path, prepared)
     model = sio.model_from_entry(mpfc_models.MpfcModel, h["model"])
     try:
         now = cmp.model_named(model.name)
     except ValueError as error:
         raise ValueError(
-            f"{path}: {model.name} is not a model of the series now; {_ADVICE}"
+            f"{path}: {model.name} is not a model of the series now; {ADVICE}"
         ) from error
     if tuple(now.terms) != tuple(model.terms):
         raise ValueError(
-            f"{path}: the terms of {model.name} differ from the table now; {_ADVICE}"
+            f"{path}: the terms of {model.name} differ from the table now; {ADVICE}"
         )
     settings = sio.settings_from_entry(h["settings"])
     ids = a["cell_id"].values.astype(np.int64)
@@ -1036,7 +1001,7 @@ def load_day_fit(path: Path, prepared: mpfc_design.PreparedDay) -> mpfc_fit.DayF
 
 
 def load_checked_day_fit(
-    path: Path, prepared: mpfc_design.PreparedDay
+    path: Path, prepared: mpfc_design.PreparedDay, memo: dict | None = None
 ) -> mpfc_fit.DayFit:
     """A stored day fit fully checked: :func:`load_day_fit`, then the pieces
     left out, the support, the kernels' counts and the terms left out
@@ -1044,6 +1009,10 @@ def load_checked_day_fit(
     own columns' sums over the rows of its fit (the 0/1 columns exactly,
     the others within ``FLOAT_RTOL`` times their sum of absolute values): what
     the checks and held-out stages and the verify step read with.
+
+    ``memo`` is not used: a day's fit reads no other fit, so there is none to
+    keep. It is here because every family's reader of a checked fit takes it
+    (``series_io.load_fit``, ``series_runner.verify_fits``).
 
     Raises
     ------

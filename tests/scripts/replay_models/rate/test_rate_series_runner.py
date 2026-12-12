@@ -41,8 +41,18 @@ from tests.scripts.replay_models.rate.conftest import (
 MEASURE = argparse.Namespace(collinearity="measure")
 
 
+def test_a_plan_fits_by_animal_unless_asked_for_days(simulated, tmp_path):
+    """The series are fitted by animal by default (the lead's decision of
+    2026-12-11); a fit by day is planned only when asked for."""
+    assert rs.DEFAULT_FIT_BYS == ("animal",)
+    assert rs.plan_parser("rate").get_default("fit_by") == ["animal"]
+    assert rs.read_plan(_plan(tmp_path / "default")).fit_bys == ["animal"]
+    asked = _plan(tmp_path / "days", "--fit-by", "day", "animal")
+    assert rs.read_plan(asked).fit_bys == ["animal", "day"]
+
+
 def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
-    run_dir = _plan(tmp_path)
+    run_dir = _plan(tmp_path, "--fit-by", "animal", "day")
     for stage in ("cohort", "fit"):
         fit_script.main([stage, "--run-dir", str(run_dir)])
     for stage in ("read", "rates", "summarize"):
@@ -319,9 +329,13 @@ def test_a_simulated_output_is_labeled_and_cannot_be_read_as_real(simulated, tmp
 def test_every_count_of_a_simulated_run_is_of_the_drawn_events(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--fit-by", "animal", models=("B0",))
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
-    events = rate_family.read_drawn_events(
+    stored = pd.read_parquet(
         sp.truth_path(run_dir, "j16").with_suffix(".events.parquet")
     )
+    events = {
+        tuple(name.split("/")): frame.droplevel(rate_family.SESSION_LEVEL)
+        for name, frame in stored.groupby(level=rate_family.SESSION_LEVEL, sort=False)
+    }
     kind_rows = rate_io.read_cohort(sp.cohort_path(run_dir, "j16", "kind"))["cohort"]
     drawn_starts = {}
     for kind, flag in (("swr", True), ("no_swr", False)):
@@ -426,7 +440,9 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
 def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(
     simulated, tmp_path
 ):
-    run_dir = _plan(tmp_path, "--kinds", "swr", "kind", models=("B2",))
+    run_dir = _plan(
+        tmp_path, "--kinds", "swr", "kind", "--fit-by", "animal", "day", models=("B2",)
+    )
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
     fit_script.main(["fit", "--run-dir", str(run_dir)])
     for kind in ("swr", "kind"):
@@ -680,7 +696,9 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
     stored = {}
     for choice in ("measure", "skip"):
         root = tmp_path / choice
-        run_dir = _plan(root, "--kinds", "swr", "--models", "B2")
+        run_dir = _plan(
+            root, "--kinds", "swr", "--fit-by", "animal", "day", "--models", "B2"
+        )
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
         rs._COHORT.clear()
         rate_family._DESIGNS.clear()

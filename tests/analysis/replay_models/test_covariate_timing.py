@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import pytest
 
-from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     ABSOLUTE_SESSION_CLOCKS,
@@ -126,24 +125,10 @@ def test_descriptive_whitelists_both_leak_types():
     )  # no raise
 
 
-#: The columns the content series makes itself, from an event's roles and the
-#: session's port experiences (``content_cohort.content_rows``): not covariates
-#: of the catalog.
-_CONTENT_SERIES_OWN_COLUMNS = frozenset(
-    (
-        content_cohort.ARM,
-        content_cohort.ROLE,
-        content_cohort.CUR,
-        content_cohort.LEAF,
-        content_cohort.REW_X_CUR,
-        content_cohort.SINCE_VISIT,
-        content_cohort.OTH_VISITED,
-        content_cohort.RULE_CHANGE_APPLIES,
-        content_cohort.PATCH_SWITCH_APPLIES,
-        *content_cohort.ARM_REWARD_LAGS,
-        *content_cohort.ARM_VISIT_LAGS,
-    )
-)
+#: The columns the content series makes itself, from an event's places and the
+#: session's port experiences (``content_cohort.content_rows``) or in the unit
+#: step (``content.models.OWN_COLUMNS``): not covariates of the catalog.
+_CONTENT_SERIES_OWN_COLUMNS = content_models.OWN_COLUMNS
 
 
 def _all_ladder_predictors():

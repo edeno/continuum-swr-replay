@@ -4,9 +4,11 @@ table, the port experiences and the rate series' visit table.
 
 :func:`content_rows`: ``select_visit_context_uncapped`` (the events that start inside
 a well visit) -> the nine rows of each event checked (:func:`check_candidates`)
--> each row's role (:func:`assign_roles`) -> the event-level covariates of the
-event's visit and the arm-level covariates (:func:`arm_reward_lags`,
-:func:`arm_visit_lags`, :func:`left_patch_of`) -> ``len`` against ``L0``, as a
+-> each row's role (:func:`assign_roles`, read by the mPFC series and the plain
+shares) and place (:func:`assign_places`, read by the content models) -> the
+event-level covariates of the event's visit and the arm-level covariates
+(:func:`arm_reward_lags`, :func:`arm_visit_lags`, :func:`left_patch_of`,
+:func:`next_patch_of`) -> ``len`` against ``L0``, as a
 :class:`ContentCohort` with the counts of what was kept and dropped. The
 columns are named here (:data:`RESPONSE`, :data:`ARM`, :data:`ROLE`, ...);
 what each covariate is, is written in ``content.models``' module
@@ -39,6 +41,7 @@ from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
+    TRACK_SEGMENT_TO_PATCH,
     TRUNK_ARMS,
     WELL_ARMS,
     WELL_PATCH_MAPPING,
@@ -53,8 +56,10 @@ from .visit_cohort import IN_ANALYSIS_EXCLUSION
 from .visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
+    BEFORE_PATCH_SWITCH,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
     attach_visit_covariates,
     evidence_count,
 )
@@ -65,49 +70,65 @@ __all__ = [
     "ARM_REWARD_LAGS",
     "ARM_VISIT_LAGS",
     "ARRIVAL",
+    "BEFORE_SWITCH_APPLIES",
     "BELIEF_COLUMNS",
     "CANDIDATE_ARM_COLUMNS",
     "CUR",
+    "CURRENT_WELL_COLUMNS",
+    "EFFECT_PLACES",
     "EVENT_DURATION",
     "EVENT_END",
     "EVENT_START",
     "EVIDENCE_ARM",
+    "FAR_VISITED",
+    "FAR_WELL",
+    "FIRST_VISIT",
     "KIND",
     "LEAF",
     "LEAVING",
     "LEFT_PATCH",
     "LEN",
-    "LEN_X_ROLE",
     "LOG_COUNT",
     "NEVER_X_OTH",
+    "NEXT_PATCH",
     "NOT_AT_RISK_LEFT_OUT",
     "NOT_IN_HISTORY_REASONS",
     "OTH",
-    "OTH_VISITED",
     "PATCH_SWITCH_APPLIES",
+    "PLACE",
+    "PLACES",
+    "PLACE_COLUMNS",
     "RECENCY_TRIALS",
+    "REFERENCE_PLACE",
     "REFERENCE_ROLE",
     "RESPONSE",
     "REWARD",
     "REW_X_CUR",
+    "REW_X_PLACE",
     "ROLE",
     "ROLES",
     "RULE_CHANGE_APPLIES",
     "SINCE_VISIT",
+    "SWITCH_PLACES",
     "TRIAL",
     "UNCERT_ARM",
+    "UNCODED_PLACES",
     "UNIT",
     "VALUE_ARM",
+    "VALUE_CURRENT",
     "VISIT",
     "VISIT_REWARDED",
     "ContentCohort",
     "arm_reward_lags",
     "arm_visit_lags",
+    "assign_places",
     "assign_roles",
     "check_candidates",
     "content_rows",
+    "first_visit",
     "leave_out_not_at_risk",
     "left_patch_of",
+    "next_patch_of",
     "reference_log_duration",
     "session_rows",
 ]
@@ -121,10 +142,31 @@ EVENT_START = "event_start_s"
 RESPONSE = "arm_fraction"
 ARM = "candidate_arm"
 ROLE = "role"
-#: The arm roles, the reference first (``content.models``' module
-#: docstring).
+#: The arm roles, the reference first: the mPFC series (``mpfc.rows``) and the
+#: plain shares (``content.plain_shares``) read them; no content model does
+#: (the lead, 2026-12-11: the places replace them).
 ROLES: tuple[str, ...] = ("other_leaf", "current", "previous", "trunk")
 REFERENCE_ROLE = "other_leaf"
+#: Each arm's place relative to the animal (:func:`assign_places`, the lead's
+#: decision of 2026-12-11), the reference first: the current well's arm; the
+#: other well of the current patch (``near_well``); the current patch's trunk
+#: (``near_trunk``); the trunks of the other patches (``far_trunk``); the
+#: wells of the other patches (``far_well``, the reference: the previous well
+#: is among them on the first visit after a patch switch).
+PLACE = "place"
+PLACES: tuple[str, ...] = (
+    "far_well",
+    "current",
+    "near_well",
+    "near_trunk",
+    "far_trunk",
+)
+REFERENCE_PLACE = "far_well"
+#: The place with no coded level: on a trunk of another patch the level is the
+#: arm effect itself (``arm:session``), as the trunk role's was.
+UNCODED_PLACES: tuple[str, ...] = ("far_trunk",)
+#: The places an event-level term acts on (each against the far wells).
+EFFECT_PLACES: tuple[str, ...] = ("current", "near_well", "near_trunk", "far_trunk")
 VISIT = sf.UNIT
 
 #: The event-level covariates of the rate series (their columns there).
@@ -134,48 +176,77 @@ ARRIVAL = sf.ARRIVAL
 LEAVING = sf.LEAVING
 TRIAL = sf.TRIAL
 
-#: The arm indicators: 1 on the current arm's row, on the other-leaf rows, on
-#: the six arms that end in a well.
+#: The arm indicators: 1 on the current arm's row, on the other-leaf rows (the
+#: role ``other_leaf``), on the six arms that end in a well.
 CUR = "cur"
 OTH = "oth"
 LEAF = "leaf"
-#: ``rew`` on the current arm's row (0 elsewhere): the column of ``rew:cur``.
-REW_X_CUR = "rew_x_cur"
+#: 1 on the rows of each place: ``by`` of the terms by place.
+FAR_WELL = "far_well_arm"
+PLACE_COLUMNS: dict[str, str] = {
+    "current": CUR,
+    "near_well": "near_well_arm",
+    "near_trunk": "near_trunk_arm",
+    "far_trunk": "far_trunk_arm",
+    "far_well": FAR_WELL,
+}
+#: ``rew`` on the rows of each place of :data:`EFFECT_PLACES` (0 elsewhere):
+#: the columns of ``rew:<place>``.
+REW_X_PLACE: dict[str, str] = {
+    p: ("rew_x_cur" if p == "current" else f"rew_x_{p}") for p in EFFECT_PLACES
+}
+REW_X_CUR = REW_X_PLACE["current"]
 #: 1 on the leaf arms of the patch the animal left at its last patch switch.
 LEFT_PATCH = "left_patch"
-#: The outcomes of the arm's own earlier visits, lag 1 the most recent.
-ARM_REWARD_LAGS: tuple[str, ...] = tuple(f"arm_reward_lag_{k}" for k in sf.LAGS)
+#: 1 on the leaf arms of the patch the animal moves to at its next patch
+#: switch (:func:`next_patch_of`; 0 on every row of a visit after the
+#: session's last switch).
+NEXT_PATCH = "next_patch"
+#: The rows each patch-switch term acts on: each place of
+#: :data:`EFFECT_PLACES` and the leaf arms of the patch just left.
+SWITCH_PLACES: tuple[str, ...] = (*EFFECT_PLACES, LEFT_PATCH)
+#: The outcomes of the arm's own earlier visits, lag 1 the most recent, on the
+#: far-well rows only (0 elsewhere; the lead, 2026-12-11).
+ARM_REWARD_LAGS: tuple[str, ...] = tuple(f"arm_reward_lag_{k}_x_far" for k in sf.LAGS)
 #: Whether the k-th most recent earlier visit to this arm's well exists (1)
-#: or not (0), on the other-leaf rows only (0 elsewhere), lag 1 the most
+#: or not (0), on the far-well rows only (0 elsewhere), lag 1 the most
 #: recent: the familiarity curve's columns.
-ARM_VISIT_LAGS: tuple[str, ...] = tuple(f"arm_visited_lag_{k}_x_oth" for k in sf.LAGS)
+ARM_VISIT_LAGS: tuple[str, ...] = tuple(f"arm_visited_lag_{k}_x_far" for k in sf.LAGS)
 #: The belief about the arm's well before the outcome (leaf rows).
 VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
+#: The current well's belief mean before the outcome (the event's current
+#: row's :data:`VALUE_ARM`), on every row of the event: the value in the
+#: surprise terms (``content.models``).
+VALUE_CURRENT = "value_current_well"
 #: The two belief columns of a candidate arm, on the leaf rows (0 on the trunk
 #: rows): the columns of the content series' belief slopes
 #: (``content.models.BELIEF_SLOPES``, in this order).
 BELIEF_COLUMNS: tuple[str, ...] = (VALUE_ARM, UNCERT_ARM)
 #: The log evidence count of the belief about the arm's well, ``log(n + 1)``
 #: with ``n`` from its mean and variance (``visit_covariates.evidence_count``),
-#: on the visited other-leaf rows (:data:`OTH_VISITED`; NaN there where the
+#: on the visited far-well rows (:data:`FAR_VISITED`; NaN there where the
 #: value or the variance is missing, 0 on every other row), made by
 #: :func:`content_rows`.
 EVIDENCE_ARM = "log1p_evidence_count_candidate_arm"
-#: The trials since the arm's well was last visited, on ``log``, clipped
-#: (other-leaf rows; 0 elsewhere). An arm never visited so far carries the
-#: log of the censored count (the port experiences so far plus one), a
-#: stand-in the recency curve does not read (its ``by``, :data:`OTH_VISITED`,
-#: is 0 there).
+#: The trials since the arm's well was last visited, on ``log``, clipped, on
+#: every leaf row but the current arm's (0 there and on the trunk rows). An arm
+#: never visited so far carries the log of the censored count (the port
+#: experiences so far plus one), a stand-in the recency curve does not read
+#: (its ``by``, :data:`FAR_VISITED`, is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
-#: Never visited so far in the session, on the other-leaf rows (no model
-#: term reads it: the familiarity curve carries an arm never visited;
-#: :data:`OTH_VISITED` is made from it).
+#: Never visited so far in the session, on the other-leaf rows (the plain
+#: shares read it; no model term does).
 NEVER_X_OTH = "never_visited_x_oth"
-#: 1 on the other-leaf rows of an arm visited before in the session
-#: (:data:`OTH` times ``1 -`` :data:`NEVER_X_OTH`): the rows the recency curve
-#: acts on (decision C11).
-OTH_VISITED = "oth_visited"
+#: 1 on the far-well rows of an arm visited before in the session: the rows
+#: the recency curve acts on (decision C11, on the far wells since the lead's
+#: decision of 2026-12-11).
+FAR_VISITED = "far_well_visited"
+#: Each well but the last, effect coded on the current arm's row: 1 where the
+#: current well is that well, -1 where it is the last well, 0 elsewhere (and
+#: on every other row): the columns of ``current:well``, whose six levels sum
+#: to zero.
+CURRENT_WELL_COLUMNS: dict[int, str] = {w: f"current_well_{w}" for w in WELL_ARMS[:-1]}
 #: ``log(duration) - L0``.
 LEN = "len"
 #: The event's end (s, the session's clock): its last sample's time, the
@@ -186,18 +257,23 @@ EVENT_END = "event_end_s"
 #: interval, the event table's ``event_duration_s``; not :data:`EVENT_END`
 #: less :data:`EVENT_START`, which is one sample interval shorter.
 EVENT_DURATION = "event_duration_s"
-#: The by of each count curve: 1 where it applies. The rule-change curve
-#: applies on the current arm's row after the session's first real rule change
-#: (and where the count is known); the patch-switch curve on the
-#: ``left_patch`` rows (after the session's first patch switch by
-#: construction).
-RULE_CHANGE_APPLIES = "rule_change_curve_applies_cur"
-PATCH_SWITCH_APPLIES = "patch_switch_curve_applies_left"
-LOG_COUNT = sf.LOG_COUNT
-#: The length products of the role levels: ``len`` on the rows of a role.
-LEN_X_ROLE: dict[str, str] = {
-    role: f"len_x_{role}" for role in ("current", "previous", "trunk")
+#: The by of each count curve: 1 where it applies. The rule-change curves
+#: apply on the rows of each place after the session's first real rule change
+#: (and where the count is known); the patch-switch curves on the rows of
+#: each place and on the ``left_patch`` rows, after the session's first patch
+#: switch; the curve over the visits until the next switch on the
+#: ``next_patch`` rows, before the session's last switch.
+RULE_CHANGE_APPLIES: dict[str, str] = {
+    p: f"rule_change_curve_applies_{p}" for p in EFFECT_PLACES
 }
+PATCH_SWITCH_APPLIES: dict[str, str] = {
+    p: f"patch_switch_curve_applies_{p}" for p in SWITCH_PLACES
+}
+BEFORE_SWITCH_APPLIES = "before_switch_curve_applies_next"
+#: 1 on the rows of each place (and of the patch just left) of an event in the
+#: first visit after a patch switch (:func:`first_visit`), else 0.
+FIRST_VISIT: dict[str, str] = {p: f"first_visit_x_{p}" for p in SWITCH_PLACES}
+LOG_COUNT = sf.LOG_COUNT
 
 #: The recency's range in trials.
 RECENCY_TRIALS = (1.0, 200.0)
@@ -364,12 +440,6 @@ def leave_out_not_at_risk(
     return kept, counts
 
 
-def _median_log_duration(table: pd.DataFrame) -> float:
-    """The median over the events of ``table`` of their log duration (s)."""
-    per_event = table.groupby(UNIT, sort=False)["event_duration_s"].first()
-    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
-
-
 def reference_log_duration(
     event_arm_table: pd.DataFrame,
     *,
@@ -386,8 +456,11 @@ def reference_log_duration(
     exclusions, never over a run's own sessions or settings, so that readings
     "at the reference length" are at one length in the main run, a
     sensitivity run and a run of some sessions. The content and the mPFC
-    series both pass the whole table."""
-    return _median_log_duration(select_analyzed_events(event_arm_table, contexts))
+    series both pass the table's rows of every epoch the register analyzes
+    (``visit_tables.register_reference_log_duration``)."""
+    analyzed = select_analyzed_events(event_arm_table, contexts)
+    per_event = analyzed.groupby(UNIT, sort=False)["event_duration_s"].first()
+    return float(np.median(np.log(per_event.to_numpy(dtype=float))))
 
 
 def missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
@@ -423,6 +496,38 @@ def assign_roles(
     role[arm == current] = "current"
     role[np.isin(arm, TRUNK_ARMS)] = "trunk"  # a trunk arm is no well's arm
     return role
+
+
+#: The patch of each arm (a leaf arm: its well's; a trunk: the patch it joins).
+_ARM_PATCH = np.array([TRACK_SEGMENT_TO_PATCH[a] for a in ALL_ARMS], dtype=float)
+
+
+def assign_places(candidate_arm: np.ndarray, current_arm: np.ndarray) -> np.ndarray:
+    """Each candidate row's place relative to the animal (:data:`PLACES`).
+
+    Parameters
+    ----------
+    candidate_arm, current_arm : np.ndarray, shape (n_rows,)
+        The row's arm and the current well's arm (a leaf arm).
+
+    Returns
+    -------
+    np.ndarray of str, shape (n_rows,)
+        ``current`` (the current well's arm), ``near_well`` (the other well
+        of the current patch), ``near_trunk`` (the current patch's trunk),
+        ``far_trunk`` (another patch's trunk) or ``far_well`` (a well of
+        another patch).
+    """
+    arm = np.asarray(candidate_arm, dtype=np.int64)
+    current = np.asarray(current_arm, dtype=np.int64)
+    same = _ARM_PATCH[arm] == _ARM_PATCH[current]
+    trunk = np.isin(arm, TRUNK_ARMS)
+    place = np.full(arm.shape, REFERENCE_PLACE, dtype=object)
+    place[~trunk & same] = "near_well"
+    place[trunk & same] = "near_trunk"
+    place[trunk & ~same] = "far_trunk"
+    place[arm == current] = "current"
+    return place
 
 
 def check_candidates(table: pd.DataFrame) -> None:
@@ -568,6 +673,46 @@ def left_patch_of(patch: np.ndarray) -> np.ndarray:
     return out
 
 
+def next_patch_of(patch: np.ndarray) -> np.ndarray:
+    """The patch each visit's animal moves to at its next patch switch.
+
+    Parameters
+    ----------
+    patch : np.ndarray of int, shape (n_experiences,)
+        The patch of each port experience, in order.
+
+    Returns
+    -------
+    np.ndarray of float, shape (n_experiences,)
+        The patch of the first visit after the visit's present stay in its
+        patch ends (the first later visit whose patch differs from the one
+        before it); NaN after the session's last switch. The mirror of
+        :func:`left_patch_of`.
+    """
+    patch = np.asarray(patch, dtype=float)
+    n = patch.size
+    switch = np.r_[False, patch[1:] != patch[:-1]]
+    index = np.where(switch, np.arange(n), n)
+    # the first switch strictly after each visit
+    after = np.r_[np.minimum.accumulate(index[::-1])[::-1][1:], n] if n else index
+    out = np.full(n, np.nan)
+    has = after < n
+    out[has] = patch[after[has]]
+    return out
+
+
+def first_visit(rows: pd.DataFrame) -> np.ndarray:
+    """1.0 on the rows of an event in the first visit after a patch switch
+    (the session's first visit, which no switch is before, is not one), else
+    0.0, shape ``(n_rows,)``: the rate series' ``rate.models.first_visit``
+    on the rows' visit columns."""
+    return (
+        rows[SINCE_PATCH_SWITCH].notna().to_numpy()
+        & (rows[AFTER_PATCH_SWITCH].to_numpy(dtype=float) == 1)
+        & (rows[SINCE_PATCH_SWITCH].to_numpy(dtype=float) == 0)
+    ).astype(float)
+
+
 def _session_covariates(
     table: pd.DataFrame, port_experiences: pd.DataFrame
 ) -> pd.DataFrame:
@@ -623,12 +768,12 @@ def _session_covariates(
     visited = arm_visit_lags(visit, arm, port)
     for j, column in enumerate(ARM_VISIT_LAGS):
         out[column] = visited[:, j]
-    left = left_patch_of(patch)[visit]
     patch_of_arm = np.full(max(ALL_ARMS) + 1, np.nan)
     for a in LEAF_ARMS:
         patch_of_arm[a] = WELL_PATCH_MAPPING.get(int(a), np.nan)
     arm_patch = patch_of_arm[arm]
-    out[LEFT_PATCH] = (arm_patch == left).astype(float)
+    out[LEFT_PATCH] = (arm_patch == left_patch_of(patch)[visit]).astype(float)
+    out[NEXT_PATCH] = (arm_patch == next_patch_of(patch)[visit]).astype(float)
     return out
 
 
@@ -637,8 +782,8 @@ def content_rows(
     port_experiences: Mapping[SessionKey, pd.DataFrame],
     visits: pd.DataFrame,
     *,
+    reference_log_duration: float,
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
-    reference_log_duration: float | None = None,
 ) -> ContentCohort:
     """The cohort rows of the content series (``content.models``'
     module docstring).
@@ -651,15 +796,16 @@ def content_rows(
     port_experiences : mapping of (animal, session_date, epoch) to pd.DataFrame
         Each session's port experiences (the rate series reads the same).
     visits : pd.DataFrame
-        The rate series' visit covariates of the sessions
-        (``visit_covariates.visit_covariates`` of each session's bins,
-        concatenated): one row per analyzed visit.
+        The sessions' visit covariates
+        (``visit_cohort.session_visit_covariates``, concatenated): one row per
+        visit with a bin outside excluded time, also a visit an analysis
+        exclusion covers (its events are joined here and leave afterward,
+        :func:`leave_out_not_at_risk`).
+    reference_log_duration : float
+        ``L0`` (:func:`reference_log_duration`), of the whole cohort's table
+        when the rows given are part of it (one animal's of a run).
     contexts : str or sequence of str
         The ``visit_context`` labels kept (``select_visit_context_uncapped``).
-    reference_log_duration : float, optional
-        ``L0``, when the rows given are part of a larger cohort (one animal's
-        of a run): :func:`reference_log_duration` of the whole cohort's
-        table. Default: that of ``event_arm_table``'s analyzed events.
 
     Returns
     -------
@@ -717,26 +863,53 @@ def content_rows(
     joined = attach_visit_covariates(
         rows[[*SESSION_COLUMNS, VISIT]].astype({VISIT: np.int64}), visits
     )
-    for column in (SINCE_RULE_CHANGE, AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH):
+    for column in (
+        SINCE_RULE_CHANGE,
+        AFTER_RULE_CHANGE,
+        SINCE_PATCH_SWITCH,
+        AFTER_PATCH_SWITCH,
+        UNTIL_PATCH_SWITCH,
+        BEFORE_PATCH_SWITCH,
+    ):
         rows[column] = joined[column].to_numpy(dtype=float)
-    rows[AFTER_PATCH_SWITCH] = joined[AFTER_PATCH_SWITCH].to_numpy(dtype=float)
 
     is_role = {r: (rows[ROLE] == r).to_numpy() for r in ROLES}
+    place = assign_places(
+        table[ARM].to_numpy(), table["occupancy_well_arm"].to_numpy(dtype=float)
+    )
+    rows[PLACE] = place
+    is_place = {p: place == p for p in PLACES}
     leaf = rows[ARM].isin(LEAF_ARMS).to_numpy()
-    rows[CUR] = is_role["current"].astype(float)
     rows[OTH] = is_role[REFERENCE_ROLE].astype(float)
     rows[LEAF] = leaf.astype(float)
-    rows[REW_X_CUR] = rows[REWARD] * rows[CUR]
+    for p, column in PLACE_COLUMNS.items():
+        rows[column] = is_place[p].astype(float)
+    for p, column in REW_X_PLACE.items():
+        rows[column] = rows[REWARD] * rows[PLACE_COLUMNS[p]]
     for column in BELIEF_COLUMNS:
         rows[column] = np.where(leaf, table[column].to_numpy(dtype=float), 0.0)
+    # nine contiguous rows per event (sorted by session, event and arm), one
+    # of them the current arm's
+    n_arms = len(ALL_ARMS)
+    on_current = is_place["current"].reshape(-1, n_arms)
+    value = rows[VALUE_ARM].to_numpy(dtype=float).reshape(-1, n_arms)
+    rows[VALUE_CURRENT] = np.repeat(
+        np.where(on_current, value, 0.0).sum(axis=1), n_arms
+    )
+    arm = rows[ARM].to_numpy()
+    for w, column in CURRENT_WELL_COLUMNS.items():
+        rows[column] = is_place["current"] * (
+            (arm == w).astype(float) - (arm == WELL_ARMS[-1]).astype(float)
+        )
     recency = np.clip(
         table["visit_recency_trials"].to_numpy(dtype=float), *RECENCY_TRIALS
     )
-    rows[SINCE_VISIT] = np.where(is_role[REFERENCE_ROLE], np.log(recency), 0.0)
+    rows[SINCE_VISIT] = np.where(leaf & ~is_place["current"], np.log(recency), 0.0)
     never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
     rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
-    rows[OTH_VISITED] = rows[OTH] * (1.0 - rows[NEVER_X_OTH])
-    visited = rows[OTH_VISITED].to_numpy() == 1
+    far = is_place[REFERENCE_PLACE]
+    rows[FAR_VISITED] = (far & (never != 1)).astype(float)
+    visited = rows[FAR_VISITED].to_numpy() == 1
     rows[EVIDENCE_ARM] = 0.0
     rows.loc[visited, EVIDENCE_ARM] = np.log1p(
         evidence_count(
@@ -744,28 +917,32 @@ def content_rows(
             rows.loc[visited, UNCERT_ARM].to_numpy(dtype=float),
         )
     )
-    for column in ARM_VISIT_LAGS:
-        rows[column] = np.where(is_role[REFERENCE_ROLE], rows[column], 0.0)
+    for column in (*ARM_VISIT_LAGS, *ARM_REWARD_LAGS):
+        rows[column] = np.where(far, rows[column], 0.0)
 
     known = rows[SINCE_RULE_CHANGE].notna().to_numpy()
-    rows[RULE_CHANGE_APPLIES] = (
-        known & (rows[AFTER_RULE_CHANGE].to_numpy() == 1) & is_role["current"]
+    after_rule = known & (rows[AFTER_RULE_CHANGE].to_numpy() == 1)
+    for p, column in RULE_CHANGE_APPLIES.items():
+        rows[column] = (after_rule & is_place[p]).astype(float)
+    after_switch = rows[SINCE_PATCH_SWITCH].notna().to_numpy() & (
+        rows[AFTER_PATCH_SWITCH].to_numpy() == 1
+    )
+    first = first_visit(rows) == 1
+    for p in SWITCH_PLACES:
+        on = rows[LEFT_PATCH].to_numpy() == 1 if p == LEFT_PATCH else is_place[p]
+        rows[PATCH_SWITCH_APPLIES[p]] = (after_switch & on).astype(float)
+        rows[FIRST_VISIT[p]] = (first & on).astype(float)
+    rows[BEFORE_SWITCH_APPLIES] = (
+        rows[UNTIL_PATCH_SWITCH].notna().to_numpy()
+        & (rows[BEFORE_PATCH_SWITCH].to_numpy() == 1)
+        & (rows[NEXT_PATCH].to_numpy() == 1)
     ).astype(float)
-    rows[PATCH_SWITCH_APPLIES] = (
-        (rows[LEFT_PATCH].to_numpy() == 1) & (rows[AFTER_PATCH_SWITCH].to_numpy() == 1)
-    ).astype(float)
-    for count in (SINCE_RULE_CHANGE, SINCE_PATCH_SWITCH):
+    for count in (SINCE_RULE_CHANGE, SINCE_PATCH_SWITCH, UNTIL_PATCH_SWITCH):
         rows[LOG_COUNT[count]] = np.log1p(rows[count].fillna(0.0).to_numpy())
 
     log_duration = np.log(table["event_duration_s"].to_numpy(dtype=float))
-    reference = (
-        _median_log_duration(select_analyzed_events(table, contexts))
-        if reference_log_duration is None
-        else float(reference_log_duration)
-    )
+    reference = float(reference_log_duration)
     rows[LEN] = log_duration - reference
-    for role_name, column in LEN_X_ROLE.items():
-        rows[column] = rows[LEN] * is_role[role_name]
 
     counts = {
         "visit_context": {

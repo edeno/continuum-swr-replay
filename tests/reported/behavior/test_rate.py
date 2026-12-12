@@ -33,6 +33,7 @@ GRIDS = {
     "lag": list(range(1, 11)),
     "trials_since_block_change": [0, 1, 2, 4, 8],
     "visits_since_patch_entry": [0, 1, 2, 4, 8],
+    "visits_until_patch_switch": [0, 1, 2, 4, 8],
 }
 DRIFT_GRID = [0, 30, 60, 90, 120, 150, 180, 210]
 PLAN = {
@@ -43,7 +44,7 @@ PLAN = {
     "kinds": ["swr", "no_swr", "kind"],
     "models": ["B7", "joint"],
     "settings": {"weak_prior_sd": 2.0},
-    "fit_bys": ["animal", "day"],
+    "fit_bys": ["animal"],
     "response": "real",
     "inputs": {"event_table": {"sha256": "abc", "hashed_at": "t"}},
     "n_draws": 200,
@@ -69,7 +70,7 @@ def _summary_row(estimate: float, **extra) -> dict:
 def _value_tables() -> dict[str, pd.DataFrame]:
     rows: dict[str, list[dict]] = {}
     for c in rate.COEFFICIENTS:
-        for fit_by in ("animal", "day"):
+        for fit_by in ("animal",):
             name = f"values__over_animals__{fit_by}__{c.model}"
             for scale, filler in SCALE_FILLER.items():
                 for tested in rate.TESTED.values():
@@ -107,7 +108,7 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
         name = f"{curve.table}__over_animals__animal"
         grid = DRIFT_GRID if curve.table == "drift_curves" else GRIDS[curve.point]
         for where in curve.lines.values():
-            for model, fit_by in (("joint", "animal"), ("B7", "animal")):
+            for model, fit_by in ((curve.model, "animal"), ("B7", "animal")):
                 for x in grid:
                     row = {
                         "model": model,
@@ -116,7 +117,7 @@ def _curve_tables() -> dict[str, pd.DataFrame]:
                         "past_kind": "",
                         **where,
                         curve.point: float(x),
-                        **_summary_row(0.5 if model == "joint" else 8.0),
+                        **_summary_row(0.5 if model == curve.model else 8.0),
                     }
                     if curve.clock is not None:
                         # the band of a clock curve is simultaneous over the
@@ -139,7 +140,12 @@ def _set(table: pd.DataFrame, values: dict, **where) -> None:
 
 def _gains() -> pd.DataFrame:
     comparisons = [
-        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+        c
+        for _, c in (
+            *rsc.HELDOUT_TERMS,
+            *rsc.SUPPLEMENT_HELDOUT_TERMS,
+            *rsc.PATCH_SWITCH_HELDOUT_TERMS,
+        )
     ] + [rate.RIVAL]
     return pd.DataFrame(
         [
@@ -169,6 +175,24 @@ def tables() -> dict[str, pd.DataFrame]:
                 "no_fit": ["", "one_kind_only", ""],
                 **{k: [v] * 3 for k, v in WHOLE.items()},
             }
+        ),
+        "plain_rates": pd.DataFrame(
+            [
+                {
+                    "animal": animal,
+                    "fit_by": "animal",
+                    "kind": kind,
+                    "at_risk_s": 100.0,
+                    "rate": rate,
+                    **WHOLE,
+                }
+                for animal, kind, rate in (
+                    ("ana", "SWR", 0.2),
+                    ("ana", "No SWR", 0.8),
+                    ("bob", "SWR", 0.3),
+                    ("bob", "No SWR", 0.3),
+                )
+            ]
         ),
         "plain_rates__over_animals__session": pd.DataFrame(
             [
@@ -211,14 +235,14 @@ def tables() -> dict[str, pd.DataFrame]:
         tested="SWR",
     )
     _set(
-        found["values__over_animals__day__joint"],
+        found["values__over_animals__animal__joint"],
         {"estimate": 0.41},
         estimand_id="rew_at_event_times",
         scale="per_raw_unit",
         tested="SWR minus No SWR",
     )
     _set(
-        found["values__over_animals__day__Q-value"],
+        found["values__over_animals__animal__Q-value"],
         {"estimate": -0.12, "low": -0.3, "high": 0.05},
         estimand_id="reward_belief_mean_chosen_arm_preoutcome",
         scale="per_visit_sd",
@@ -267,9 +291,15 @@ def _without_variants(
     found: dict[str, pd.DataFrame], gains: pd.DataFrame
 ) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
     """A run made before 2026-12-03: no variant of the joint model fitted."""
-    variants = {c for _, c in rsc.SUPPLEMENT_HELDOUT_TERMS}
+    variants = {
+        c for _, c in (*rsc.SUPPLEMENT_HELDOUT_TERMS, *rsc.PATCH_SWITCH_HELDOUT_TERMS)
+    }
     return (
-        {k: v for k, v in found.items() if not k.endswith("__joint:unc")},
+        {
+            k: v
+            for k, v in found.items()
+            if not k.endswith(("__joint:unc", "__joint:first-visit"))
+        },
         gains[~gains["comparison"].isin(variants)],
     )
 
@@ -312,11 +342,14 @@ def test_each_value_is_read_from_its_table_row_and_scale(tmp_path):
     assert got["rate_reward_at_events_joint_animal_swr_animals_same_sign"] == 1
     assert got["rate_reward_at_events_joint_animal_swr_animals"] == 2
     assert got["rate_reward_at_events_base_animal_swr"] == 0.21
-    assert got["rate_reward_at_events_joint_day_difference"] == 0.41
+    assert got["rate_reward_at_events_joint_animal_difference"] == 0.41
     assert got["rate_reward_at_events_joint_animal_no_swr"] == 0.5
-    # the value-only slope per SD of value over the visits, of the day fits
-    assert got["rate_value_only_day_difference"] == -0.12
-    assert got["rate_value_only_day_difference_low"] == -0.3
+    # the value-only slope per SD of value over the visits
+    assert got["rate_value_only_animal_difference"] == -0.12
+    assert got["rate_value_only_animal_difference_low"] == -0.3
+    # the series are fitted by animal (the lead's decision of 2026-12-11): no
+    # value of the day fits is read
+    assert not [k for k in got if "_day_" in k]
     # the uncertainty slope of joint:unc (it left the joint model, 2026-12-03)
     assert got["rate_uncertainty_animal_swr"] == SCALE_FILLER["per_visit_sd"]
     assert got["rate_uncertainty_animal_no_swr"] == 0.07
@@ -353,6 +386,9 @@ def test_the_cohort_and_the_fits_health_are_counted_from_the_run(tmp_path):
     # a fit with a cause of no fit, or not converged, is not counted converged
     assert (got["rate_unit_fits"], got["rate_unit_fits_converged"]) == (3, 1)
     assert (got["rate_plain_swr"], got["rate_plain_no_swr"]) == (0.25, 0.34)
+    # the geometric mean of the animals' own ratios, 4 and 1
+    assert got["rate_ratio_plain_no_swr_over_swr"] == pytest.approx(2.0)
+    assert got["rate_ratio_plain_no_swr_over_swr_animals"] == 2
 
 
 def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_path):
@@ -424,7 +460,9 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     found, gains = _without_variants(tables(), _gains())
     values = build(tmp_path, found=found, gains=gains)
     missing = values["rate_coefficients_not_stored"]
-    assert missing.value == 1 and "uncertainty (joint:unc)" in missing.description
+    assert missing.value == 2 and "uncertainty (joint:unc)" in missing.description
+    assert "patch_first_visit (joint:first-visit)" in missing.description
+    assert values["rate_heldout_patch_switch_not_stored"].value == 4
     variants = values["rate_heldout_variants_not_stored"]
     assert variants.value == 3
     assert "Uncertainty (joint:unc against joint)" in variants.description
@@ -598,7 +636,12 @@ def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     # for no other comparison (the uncertainty's old adjusted reading left
     # with it, the lead's decision of 2026-12-03)
     assert set(rate.HELDOUT_WORDS) == {
-        c for _, c in (*rsc.HELDOUT_TERMS, *rsc.SUPPLEMENT_HELDOUT_TERMS)
+        c
+        for _, c in (
+            *rsc.HELDOUT_TERMS,
+            *rsc.SUPPLEMENT_HELDOUT_TERMS,
+            *rsc.PATCH_SWITCH_HELDOUT_TERMS,
+        )
     }
     rate_tags = {k: t for k, t in TAGS.items() if k.startswith("rate_")}
     assert rate_tags

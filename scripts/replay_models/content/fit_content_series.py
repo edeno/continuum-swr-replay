@@ -1,13 +1,17 @@
 #!/usr/bin/env python
 """Fit the models of the content series, and store the fits.
 
-The series is ``content.models.MODELS`` and its length-adjusted variants
-(``content.models.LENGTH_ADJUSTED``). The run folder, the plan, the pieces,
+The series is ``content.models.MODELS`` and its variants
+(``content.models.ALL_MODELS``; the content series by place, the lead's
+decisions of 2026-12-11). The run folder, the plan, the pieces,
 their claims and status, the code state, the manifest and the launcher are the
 series' runner's (``analysis/replay_models/series_runner.py``, the family
 ``content`` of ``analysis/replay_models/content/family.py``,
 where its stages are); this script runs the content rows and the fits, and
-``read_content_series.py`` the readings.
+``read_content_series.py`` the readings. The fits are per animal (the default
+since the lead's decision of 2026-12-11); a fit by day is run only with
+``--fit-by animal day``, days to be shrunk toward the animal once the models
+are settled.
 
 Commands:
 
@@ -25,9 +29,10 @@ Commands:
   (``content_cohort.content_rows``: the event-arm table's rows of the events
   that start inside a well visit, the rate series' visit covariates of the
   session joined on the event's visit, the cached port experiences), with
-  ``len`` read against the median log duration over every planned session's
-  events (``content_cohort.reference_log_duration``: of the cohort's events
-  before the events the rate design does not count are left out, below). With a simulated
+  ``len`` read against the median log duration over the events of every epoch
+  the register analyzes, planned or not
+  (``visit_tables.register_reference_log_duration``: before the events the
+  rate design does not count are left out, below). With a simulated
   response the shares of each kind are drawn on these rows
   (``content.simulation.draw_response``, the scenario and seed of the
   response), and the planted truth of every reading, at each unit of the
@@ -53,7 +58,8 @@ Commands:
   error), the last also, with its count, in the provenance.
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
-  a day's fit holds the curves' penalties of the animal fit of the same run
+  a day's fit (with ``--fit-by animal day``) holds the curves' penalties of the
+  animal fit of the same run
   (``content.fit.fit_content_series`` with ``animal_fit``,
   ``content.family.content_fit``). Stored without pickles as
   ``fits/<animal>__<kind>__<model>__<unit>.fit.json`` with

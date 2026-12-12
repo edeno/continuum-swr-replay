@@ -77,8 +77,8 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     tables = vt.load_content_tables()
     rs.check_inputs(plan, tables)
     # one reference event length for every run (the lead, 2026-12-08): over
-    # every session of the event x arm table, not the plan's sessions
-    reference = cc.reference_log_duration(
+    # every analyzed epoch of the event x arm table, not the plan's sessions
+    reference = vt.register_reference_log_duration(
         pd.concat(list(tables.event_arms.values()), ignore_index=True)
     )
     keys = [k for k in plan.session_keys(piece.animal) if k in tables.event_arms]
@@ -208,7 +208,8 @@ def content_fit(
 ) -> object:
     """One content series model's fit of one kind at one unit
     (``fit.fit_content_series``; the content family's
-    :attr:`Family.fit`)."""
+    :attr:`Family.fit`). A day whose fit ends at the step limit is recorded
+    without a value."""
     from continuum_swr_replay.analysis.replay_models.content.fit import (
         fit_content_series,
     )
@@ -221,6 +222,7 @@ def content_fit(
         animal_fit=animal_fit,
         table_sha256=table_sha256,
         collinearity=collinearity,
+        record_step_limit=True,
     )
 
 
@@ -498,7 +500,6 @@ FAMILIES["content"] = Family(
     heldout=_content_heldout,
     load_fit=load_content_fit,
     load_checked_fit=load_checked_content_fit,
-    checked_fit_memo=True,
     read_cohort=read_content_cohort,
     plan_script="fit_content_series.py",
     scripts=stage_scripts("content"),

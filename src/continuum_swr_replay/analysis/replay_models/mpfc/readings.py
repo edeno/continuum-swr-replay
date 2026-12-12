@@ -18,11 +18,11 @@ import pandas as pd
 from scipy.stats import norm
 
 from continuum_swr_replay.analysis.regression import newton
-from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL, simultaneous_band
+from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
 from continuum_swr_replay.analysis.regression.terms import term_name
 
 from .. import series_form as sf
-from ..series_readings import DRAWN_END, settings_id
+from ..series_readings import DRAWN_END, band_over, drawn_range, settings_id
 from . import rows as mr
 from .design import DayDesign, PreparedDay
 from .fit import DayFit
@@ -117,7 +117,7 @@ def _curve_table(
     clock: str | None = None,
 ) -> pd.DataFrame:
     """One row per cell and grid point of ``C @ beta`` with its pointwise
-    and simultaneous bands (``bands.simultaneous_band``), or NaN and the
+    and simultaneous bands (``series_readings.band_over``), or NaN and the
     reason (``why_no_value``): the rate readings' columns. ``C`` None: the
     curve is left out of the day's design, for the reason ``left_out``.
     ``keys``: the terms the curve reads (``(key,)`` when empty); a cell
@@ -126,25 +126,16 @@ def _curve_table(
 
     Given ``clock`` (a visit clock's column), ``grid`` is in seconds on that
     clock and the simultaneous band is simultaneous over the points of the
-    clock's drawn range only (``series_form.in_drawn_range``, the rule of
-    ``series_readings.unit_curve_rows``): its critical value is
-    ``bands.simultaneous_band``'s over those points, and the band at every
-    point is the estimate plus or minus that critical value times ``se``.
-    The table then has ``series_readings.DRAWN_END``, the range's end.
+    clock's drawn range only (``series_readings.drawn_range``, the rule of
+    ``series_readings.unit_curve_rows``). The table then has
+    ``series_readings.DRAWN_END``, the range's end.
 
     Raises
     ------
     ValueError
         If no point of ``grid`` lies in the clock's drawn range.
     """
-    drawn_end = None if clock is None else sf.drawn_clock_end_s(clock)
-    inside = (
-        np.ones(np.size(grid), dtype=bool)
-        if drawn_end is None
-        else sf.in_drawn_range(grid, drawn_end)
-    )
-    if not inside.any():
-        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
+    drawn_end, inside = drawn_range(clock, grid)
     n, g = fit.cell_ids.size, grid.size
     estimate, se, low, high = (np.full((n, g), np.nan) for _ in range(4))
     critical = np.full(n, np.nan)
@@ -157,15 +148,9 @@ def _curve_table(
         elif fit.why_term_no_value(b, keys or (key,)):
             why = fit.why_term_no_value(b, keys or (key,))
         else:
-            band = simultaneous_band(C, fit.beta[b], fit.covariance[b], seed=seed)
-            critical[b] = band.critical
-            if not inside.all():
-                critical[b] = simultaneous_band(
-                    C[inside], fit.beta[b], fit.covariance[b], seed=seed
-                ).critical
-            estimate[b], se[b] = band.estimate, band.se
-            low[b] = band.estimate - critical[b] * band.se
-            high[b] = band.estimate + critical[b] * band.se
+            estimate[b], se[b], low[b], high[b], critical[b] = band_over(
+                C, fit.beta[b], fit.covariance[b], inside, seed
+            )
             why = ""
         whys.append(why)
         cells.append(

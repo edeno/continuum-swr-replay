@@ -148,13 +148,16 @@ def remake(monkeypatch, tmp_path):
 
 
 def _stored_frame(local_prob: np.ndarray) -> pd.DataFrame:
-    """A stored frame: two events of each label, a decode count column."""
+    """A stored frame: a non-local event of 8 samples and one of 4, an MUA
+    event of 8 above the threshold, a decode count column."""
+    mua = np.repeat([0, 1, 1, 0, 0], 4)
     return pd.DataFrame(
         {
-            "non_local_event": np.repeat([0, 1, 0, 2, 0], 4),
-            "MUA_event": np.repeat([0, 1, 1, 0, 0], 4),
+            "non_local_event": np.repeat([1, 1, 0, 2, 0], 4),
+            "MUA_event": mua,
             "local_prob": local_prob,
-            "MUA_zscore": 0.0,
+            "MUA_zscore": np.where(mua > 0, 3.0, 0.0),
+            "head_speed": 1.0,
             "n_non_local": 2,
             "animal": "testrat",
         },
@@ -277,8 +280,12 @@ def test_the_check_fails_on_another_column_and_names_it(remake, tmp_path):
 
 def test_compare_frames_allows_only_the_rule_changes(remake):
     old = _stored_frame(np.linspace(0.0, 1.0, TIME.size))
+    old.loc[old.index[4:6], "MUA_zscore"] = 0.0  # a core of 6 samples
     new = old.drop(columns="n_non_local")
     new["MUA_event"] = 0
+    new["non_local_event"] = new["non_local_event"].where(
+        new["non_local_event"] != 2, 0
+    )
     new["in_excluded_time"] = False
     new.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
     assert remake.compare_frames(old, new)["status"] == "pass"
@@ -312,7 +319,9 @@ def test_compare_frames_allows_only_the_rule_changes(remake):
 
 def test_compare_frames_allows_only_dropped_short_events(remake):
     old = _stored_frame(np.linspace(0.0, 1.0, TIME.size))
-    old["MUA_zscore"] = np.where(old["MUA_event"] > 0, 3.0, 0.0)
+    old["non_local_event"] = old["non_local_event"].where(
+        old["non_local_event"] != 2, 0
+    )
     new = old.drop(columns="n_non_local").assign(in_excluded_time=False)
     new.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
 
@@ -323,7 +332,7 @@ def test_compare_frames_allows_only_dropped_short_events(remake):
     ]
     # a remade event the stored frame does not hold
     added = new.copy()
-    added.iloc[16:20, added.columns.get_loc("non_local_event")] = 3
+    added.iloc[10:20, added.columns.get_loc("non_local_event")] = 3
     assert remake.compare_frames(old, added)["problems"] == [
         "column non_local_event: 1 events not in the stored frame"
     ]
@@ -332,3 +341,79 @@ def test_compare_frames_allows_only_dropped_short_events(remake):
     result = remake.compare_frames(old, renumbered)
     assert result["status"] == "pass"
     assert result["events"]["non_local_event"]["dropped"] == 0
+
+
+@pytest.mark.parametrize(
+    ("fastest", "allowed"), [(4.0, True), (3.99, False), (4.01, False)]
+)
+def test_compare_frames_allows_an_event_the_speed_rule_now_admits(
+    remake, fastest, allowed
+):
+    """An event whose fastest sample is at 4 cm/s was not an event before the
+    limit itself counted as still; one below it was, and one above is not."""
+    old = _stored_frame(np.linspace(0.0, 1.0, TIME.size))
+    old["non_local_event"] = old["non_local_event"].where(
+        old["non_local_event"] != 2, 0
+    )
+    old.loc[old.index[12], "head_speed"] = fastest
+    new = old.drop(columns="n_non_local").assign(in_excluded_time=False)
+    new.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
+    new.iloc[10:20, new.columns.get_loc("non_local_event")] = 3
+    result = remake.compare_frames(old, new)
+    assert result["events"]["non_local_event"]["added"] == 1
+    assert (result["status"] == "pass") is allowed
+
+
+@pytest.mark.parametrize("column", ["MUA_event", "non_local_event"])
+def test_compare_frames_refuses_a_kept_event_shorter_than_the_minimum(remake, column):
+    """An event in both frames whose run is 7 samples: the rule drops it."""
+    old = _stored_frame(np.linspace(0.0, 1.0, TIME.size))
+    old["non_local_event"] = old["non_local_event"].where(
+        old["non_local_event"] != 2, 0
+    )
+    changed = "MUA_zscore" if column == "MUA_event" else column
+    old.iloc[4, old.columns.get_loc("MUA_zscore")] = 0.0 if column == "MUA_event" else 3
+    if column == "non_local_event":
+        old.iloc[0, old.columns.get_loc(changed)] = 0
+    new = old.drop(columns="n_non_local").assign(in_excluded_time=False)
+    new.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
+    assert remake.compare_frames(old, new)["problems"] == [
+        f"column {column}: 1 remade events shorter than 8 samples"
+    ]
+
+
+def test_compare_frames_reads_the_normalized_columns_without_the_artifact_mask(
+    remake, monkeypatch
+):
+    """The stored theta power is z-scored over every bin, the remade one over
+    the bins outside the mask: equal as a reader takes them; another value is
+    named."""
+    from continuum_swr_replay.analysis.event_definition import analyzed_time
+
+    source = types.SimpleNamespace(
+        artifacts=pd.DataFrame({"start_time": [TIME[17]], "end_time": [TIME[19]]})
+    )
+    monkeypatch.setattr(analyzed_time.swr_source, "epoch_source", lambda epoch: source)
+    old = _stored_frame(np.linspace(0.0, 1.0, TIME.size)).assign(
+        theta_power_zscore=np.linspace(-1.0, 2.0, TIME.size),
+        run_speed_baseline=5.0,
+        day="20990101",
+        epoch="02_r1",
+    )
+    old["head_speed"] = np.linspace(0.0, 2.0, TIME.size)
+    old["non_local_event"] = old["non_local_event"].where(
+        old["non_local_event"] != 2, 0
+    )
+    new = old.drop(columns="n_non_local").assign(in_excluded_time=False)
+    new.attrs[EVENT_RULES_ATTR] = EVENT_RULES_VERSION
+    outside = old["theta_power_zscore"].to_numpy()[:17]
+    theta = (old["theta_power_zscore"] - outside.mean()) / outside.std()
+    new["theta_power_zscore"] = theta.where(np.arange(TIME.size) < 17)
+    new["run_speed_baseline"] = np.percentile(old["head_speed"].to_numpy()[:17], 90)
+    result = remake.compare_frames(old, new)
+    assert result["status"] == "pass", result["problems"]
+
+    wrong = new.assign(run_speed_baseline=4.0)
+    assert remake.compare_frames(old, wrong)["problems"] == [
+        "column run_speed_baseline differs in 20 rows"
+    ]

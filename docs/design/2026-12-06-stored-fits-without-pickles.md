@@ -246,7 +246,7 @@ stored transforms passed in, the basis is fixed by construction, and a fit
 made on one machine reads the same on another.
 
 **The check a reader runs** (a function of `regression/`, shared by the three
-series), before any reading. Each step refuses on a mismatch, except step 4:
+series), before any reading. Each step refuses on a mismatch:
 
 1. `left_out` and `support` equal the stored ones exactly. They decide which
    columns exist, so they are compared first.
@@ -264,9 +264,6 @@ series), before any reading. Each step refuses on a mismatch, except step 4:
    the epochs where it is silent. So the shared columns' sums are checked once
    per day and model on the day's rows, and each cell's own columns only over
    its kept epochs (the mask from `DayFit.silent_epochs`).
-4. At most a warning: the recomputed transform spans the same space as the
-   stored one. It shows that the rows give the same constraint, but the
-   reading does not depend on it.
 
 **Two levels, where the matrix exists (the lead's decision of 2026-12-07,
 B).** Steps 1 and 3 need the matrix of the rows the fit kept, with the

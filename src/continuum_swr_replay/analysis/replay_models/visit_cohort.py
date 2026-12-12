@@ -77,6 +77,7 @@ __all__ = [
     "history_columns",
     "lag_lists",
     "not_at_risk_starts",
+    "session_visit_covariates",
     "run_excluded_time",
 ]
 
@@ -474,6 +475,44 @@ def cohort_rows(
     # bins whose at-risk time is in two pieces: history read at the first
     counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
     return CohortRows(kind, selected, counts)
+
+
+def session_visit_covariates(
+    stop_table: pd.DataFrame,
+    events: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+    qvals: pd.DataFrame,
+    *,
+    excluded_intervals: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The covariates of every visit a session's events can be in
+    (``visit_covariates.visit_covariates``): the visit table the content and
+    the mPFC series join to the events (``content_cohort.content_rows``).
+
+    The visits are those with a time bin outside excluded time, with NO cap on
+    the time since arrival and NO analysis exclusion cut out, whatever the
+    run's settings. Both leave out events and bins, not visits: the events
+    are joined to their visits before they leave (:func:`not_at_risk_starts`),
+    because some of them stay in the history, and an exclusion can cover
+    every bin of a visit that has events.
+
+    Parameters
+    ----------
+    stop_table, events, port_experiences, excluded_intervals
+        As :func:`cohort_rows`; no event is counted.
+    qvals : pd.DataFrame
+        ``qvals_table``.
+    """
+    bins = cohort_rows(
+        stop_table,
+        events.iloc[:0],
+        port_experiences,
+        kind="SWR",
+        excluded_intervals=excluded_intervals,
+        visit_time_cap_s=None,
+        active_exclusions=(),
+    ).rows
+    return visit_covariates(bins, port_experiences, qvals)
 
 
 def not_at_risk_starts(

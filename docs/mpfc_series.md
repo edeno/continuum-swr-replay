@@ -913,7 +913,9 @@ made ready (`family.prepared_day`) and builds the design again with the stored t
 on any machine. A read (the `read` stage, the parent fit a child's search starts from) then compares what
 needs no sum over the rows: the day, its epochs, row count, rows dropped and settings; the coefficient
 names, `n_own`, the term columns, the penalty blocks (name, term, columns, held, log penalty) and the curves'
-columns exactly; the shared terms' bases exactly and their standardizations within a relative `1e-9`.
+columns exactly; the shared terms' bases exactly and their standardizations by the rule of the rate and content
+fits (`stored_design.standardization_equal`; no model of this series has a standardized covariate today, its
+slopes being 0/1 columns, so the record is empty).
 `io.load_checked_day_fit`, what the `checks` stage, the held-out stage's held fits and the verify step read
 with, also compares the pieces left out, the support, the kernels' counts and the terms left out exactly and
 the column sums: each shared column's sum over the day's rows (every cell's fit shares them; the 0/1 columns,

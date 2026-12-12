@@ -4,7 +4,9 @@ their columns, readings, held-out comparisons and simulated truths.
 The lead's decision (2026-12-03): the uncertainty leaves the joint model
 (``joint:unc`` keeps it), and two more variants are built for experiments:
 the value as a smooth (``joint:value-smooth``) and a slope on the log evidence
-count (``joint:evidence``). The scientific point of the smooth is checked here
+count (``joint:evidence``). Two are about the patch switch (the lead, 2026-12-11):
+the visits before the next one (``joint:before-switch``) and one indicator of
+the first visit after one (``joint:first-visit``). The scientific point of the smooth is checked here
 on simulated data (acceptance test c, on the rate family; the content
 family's smooth is checked for its limit in its own tests): with a planted
 inverted-U value effect (``value (1 - value)``) and an uncertainty that is
@@ -25,6 +27,9 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models.covariate_timing import (
+    assert_predictor_timing,
+)
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rc,
 )
@@ -37,7 +42,10 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     summaries as vst,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    BEFORE_PATCH_SWITCH,
+    SINCE_PATCH_SWITCH,
     UNCERTAINTY,
+    UNTIL_PATCH_SWITCH,
     VALUE,
     evidence_count,
 )
@@ -233,6 +241,131 @@ def test_a_planted_evidence_slope_is_recovered_and_read_on_every_scale():
     assert np.isfinite(values.loc["per_visit_sd", "estimate"])
 
 
+# --- The patch switch: the visits before it, the first visit after it ---------------
+
+BEFORE = _model("before", rate_models.PATCH_SWITCH_KEY, rate_models.BEFORE_SWITCH_KEY)
+SINCE = _model("since", rate_models.PATCH_SWITCH_KEY)
+FIRST = _model("first", rate_models.FIRST_VISIT_KEY)
+
+
+def _patch_cohort(effect) -> dict:
+    """Sessions of 120 visits, a new patch every seventh visit or so."""
+    return planted_cohort(
+        KEYS,
+        n_visits=120,
+        total=3000.0,
+        seed=7,
+        effect=effect,
+        covariates={"first_switch": 3},
+        bin_s=0.1,
+    )
+
+
+def _after(rows: pd.DataFrame) -> np.ndarray:
+    """+0.6 on the first visit after a switch only."""
+    return 0.6 * rate_models.first_visit(rows)
+
+
+def _before(rows: pd.DataFrame) -> np.ndarray:
+    """A fall to -0.6 at the last visit before a switch, over about 2 visits."""
+    n = rows[UNTIL_PATCH_SWITCH].to_numpy(dtype=float)
+    return -0.6 * np.exp(-n / 2.0) * (rows[BEFORE_PATCH_SWITCH] == 1).to_numpy()
+
+
+def test_the_first_visit_column_is_one_on_the_first_visit_after_a_switch_only():
+    cohort = _patch_cohort(None)
+    rows, _ = rate_fit.model_rows(cohort[KEYS[0]].rows, FIRST, ANIMAL)
+    visits = rows.drop_duplicates("well_visit_id").set_index("well_visit_id")
+    since = visits[SINCE_PATCH_SWITCH]
+    first = visits[rate_models.FIRST_VISIT]
+    # the session's first visit has the count 0 and is after no switch
+    assert since.loc[0] == 0 and first.loc[0] == 0
+    assert first.loc[3] == 1
+    np.testing.assert_array_equal(first.iloc[1:], (since.iloc[1:] == 0).astype(float))
+    assert (
+        rate_models.FIRST_VISIT
+        not in rate_fit.model_rows(cohort[KEYS[0]].rows, SINCE, ANIMAL)[0]
+    )
+
+
+def test_the_curve_before_a_switch_describes_and_leaves_out_the_last_stay():
+    # it reads the later visits: the timing rule takes it as descriptive only
+    assert rate_models.TERMS[rate_models.BEFORE_SWITCH_KEY].descriptive
+    with pytest.raises(ValueError, match="descriptive"):
+        assert_predictor_timing([UNTIL_PATCH_SWITCH], in_visit_bin=True)
+    cohort = _patch_cohort(None)
+    (key, *_) = cohort
+    rows, _ = rate_fit.model_rows(cohort[key].rows, BEFORE, ANIMAL)
+    out, record = rate_fit.unit_rows({key: rows}, BEFORE, ANIMAL)
+    applies = out[key][rate_models.APPLIES[UNTIL_PATCH_SWITCH]]
+    np.testing.assert_array_equal(applies, rows[BEFORE_PATCH_SWITCH])
+    last_stay = out[key].loc[applies == 0, "well_visit_id"].unique()
+    assert last_stay.max() == rows["well_visit_id"].max()
+    filled = record["neutral_filled"][UNTIL_PATCH_SWITCH]
+    assert filled["not_applied"]["visits"] == len(last_stay)
+    assert filled["missing"]["visits"] == 0
+
+
+@pytest.mark.slow
+def test_an_effect_before_a_switch_and_one_after_it_are_told_apart():
+    """Both planted: the curve over the visits until the switch and the one
+    over the visits since it each recover their own, the last and the first
+    visit of a stay included; with the one after it planted only, the curve
+    before it is flat."""
+
+    def shapes(effect):
+        cohort = _patch_cohort(effect)
+        fit = rate_fit.fit_visit_rate(cohort, model=BEFORE, kind="SWR", settings=ANIMAL)
+        rows = pd.concat([c.rows for c in cohort.values()])
+        out = {}
+        for count in (SINCE_PATCH_SWITCH, UNTIL_PATCH_SWITCH):
+            curve = vst.count_shape_curves(fit, count, seed=0).set_index(count)
+            out[count] = curve["estimate"]
+        return out, rows
+
+    both, rows = shapes(lambda r: _after(r) + _before(r))
+    applied = rows[rows[BEFORE_PATCH_SWITCH] == 1]
+    truth = _before(applied)
+    n = applied[UNTIL_PATCH_SWITCH].to_numpy()
+    for visits in (0.0, 1.0, 4.0):
+        planted = truth[n == visits].mean() - truth.mean()
+        assert abs(both[UNTIL_PATCH_SWITCH].loc[visits] - planted) < 0.15
+    assert both[SINCE_PATCH_SWITCH].loc[0.0] > 0.3
+    after_only, _ = shapes(_after)
+    assert np.abs(after_only[UNTIL_PATCH_SWITCH].loc[:8.0]).max() < 0.15
+    assert after_only[SINCE_PATCH_SWITCH].loc[0.0] > 0.3
+
+
+@pytest.mark.slow
+def test_the_first_visit_step_is_recovered_and_beats_the_curve_held_out():
+    """A planted step on the first visit only: its slope is recovered, and the
+    one indicator predicts held-out visits no worse than the curve."""
+    cohort = _patch_cohort(_after)
+    fit = rate_fit.fit_visit_rate(cohort, model=FIRST, kind="SWR", settings=ANIMAL)
+    value = vst.unit_estimands(fit, rate_models.FIRST_VISIT, scale="per_raw_unit")
+    assert (value["why_no_value"] == "").all()
+    assert (abs(value["estimate"] - 0.6) < 3 * value["se"]).all()
+    scores = sc.heldout_scores(
+        cohort,
+        family=rc.RATE,
+        models=[FIRST, SINCE, rate_models.MODELS["B4"]],
+        kind="SWR",
+        settings=ANIMAL,
+        heldout=sc.HeldoutSettings(penalties="reml"),
+    )
+    gains = rc.heldout_gains(
+        scores,
+        [
+            sc.Comparison("step", "adjusted", "first", "q", "first", "B4"),
+            sc.Comparison("rival", "rival", "first", "q", "first", "since"),
+        ],
+    )
+    assert (gains["why_no_gain"] == "").all()
+    gain = dict(zip(gains["comparison"], gains["gain_nats"], strict=True))
+    assert gain["step"] > 10.0
+    assert gain["rival"] > -NOISE_NATS
+
+
 # --- (e) The comparisons of the variants against the joint model -------------------
 
 
@@ -240,13 +373,17 @@ def test_the_comparisons_name_each_variant_against_the_joint_model():
     names = {c.name: c for c in rc.COMPARISONS}
     for variant in rate_models.VARIANTS.values():
         comparison = names[f"{variant.name} against joint"]
-        assert comparison.reading == "adjusted"
+        assert comparison.reading == (
+            "rival" if variant.name == rate_models.FIRST_VISIT_MODEL else "adjusted"
+        )
         assert (comparison.model, comparison.against) == (variant.name, "joint")
         assert comparison.question == variant.question
     assert names["joint:value-smooth against joint"].replaced == (
         rate_models.VALUE_KEY,
     )
     assert names["joint:unc against joint"].replaced == ()
+    assert names["joint:first-visit against joint"].replaced == ()
+    assert names["joint:before-switch against joint"].replaced == ()
     # the old adjusted reading of the uncertainty is gone, and so is its model
     assert "joint against joint without Q-uncertainty" not in names
     assert "Q-uncertainty" not in rc.DROP_ONE
@@ -256,10 +393,21 @@ def test_the_comparisons_name_each_variant_against_the_joint_model():
     assert "joint without Q-uncertainty" not in compared
     # the figure's list and the supplement's
     assert all(label != "Uncertainty" for label, _ in rc.HELDOUT_TERMS)
-    assert [c for _, c in rc.SUPPLEMENT_HELDOUT_TERMS] == [
+    # the figure's list holds the first three; the two about the patch switch
+    # are reported and drawn in no figure
+    variants = (*rc.SUPPLEMENT_HELDOUT_TERMS, *rc.PATCH_SWITCH_HELDOUT_TERMS)
+    assert [c for _, c in variants if c.endswith("against joint")] == [
         f"{name} against joint" for name in rate_models.VARIANTS
     ]
-    for _, comparison in (*rc.HELDOUT_TERMS, *rc.SUPPLEMENT_HELDOUT_TERMS):
+    # the step itself, beside every other question's term: its own gain
+    step = names["joint:first-visit against joint without Q-patch-switch"]
+    models = {m.name: m for m in rc.compared_models()}
+    assert step.reading == "adjusted" and step.replaced == ()
+    assert set(models[step.model].terms) - set(models[step.against].terms) == {
+        rate_models.FIRST_VISIT_KEY
+    }
+    assert set(models[step.against].terms) < set(models[step.model].terms)
+    for _, comparison in (*rc.HELDOUT_TERMS, *variants):
         assert comparison in names
 
 
@@ -286,7 +434,11 @@ def test_a_replaced_term_must_be_the_smaller_models_alone():
 
 @pytest.mark.slow
 def test_each_variant_comparison_gives_a_gain_on_a_small_cohort():
-    cohort = drawn_cohort(KEYS[:2], seed=5, n_visits=60, covariates={"first_switch": 3})
+    # enough visits before the first switch in each training fold for the level
+    # of the curve over the visits since it (``support.MIN_UNITS``)
+    cohort = drawn_cohort(
+        KEYS[:2], seed=5, n_visits=60, covariates={"first_switch": 10}
+    )
     scores = sc.heldout_scores(
         cohort,
         family=rc.RATE,

@@ -4,7 +4,8 @@
 tetrodes over all of each epoch's immobile time, before the analyses were
 restricted to the time inside a well visit. This runner reads its stored
 per-epoch windows, keeps the immobile calibration windows that start inside a
-well visit (``state_evidence.calibration_windows_in_well_visits``, each epoch's
+well visit and touch no active analysis exclusion
+(``state_evidence.calibration_windows_in_well_visits``, each epoch's
 visits from ``behavior.covariates.visit_intervals.analyzed_visits``), and summarizes
 them with the module's own statistics (``state_evidence.calibration_statistics``
 over ``IN_VISIT_CALIBRATION_METRICS``: the animal-level estimate and its nested
@@ -71,6 +72,7 @@ COLUMNS = [
     "kind",
     "regime",
     "start_time",
+    "end_time",
     *(f"p_{state}" for state in IN_VISIT_CALIBRATION_METRICS),
     *METRICS,
 ]

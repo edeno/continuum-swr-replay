@@ -274,7 +274,7 @@ def test_a_run_under_other_rules_is_stale_naming_them(
         monkeypatch.setattr(session_cache, "VISIT_END", "final_beam_break")
     elif change == "pin":
         monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "another_run")
-        monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
+        monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
         monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
     elif change == "default_set":
         monkeypatch.setattr(analysis_exclusions, "DEFAULT_ACTIVE_REASONS", ())
@@ -296,7 +296,7 @@ def test_a_run_is_stale_when_the_pinned_intervals_run_has_other_rules(
     from continuum_swr_replay.analysis.event_definition import analysis_rules
 
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_old")
-    monkeypatch.setattr(analysis_rules, "_pinned_intervals_rules", lambda run: None)
+    monkeypatch.setattr(analysis_rules, "_pinned_intervals", lambda run: {})
     run = _stored_run(tmp_path)
     monkeypatch.setattr(
         analysis_rules,

@@ -19,9 +19,10 @@ Every curve is read in the same four ways, in the same columns:
   reward-effect curve), :func:`lag_curves` (the reward history over lags 1
   to 10), :func:`history_curves` (one past event of a kind at a lag from its
   end against none within 5 s), :func:`drift_curves` (the drift over the
-  session) and :func:`count_effect_curves` (the level after the session's
+  session), :func:`count_effect_curves` (the level after the session's
   first real change plus the curve over the trials since the rule change or
-  the visits since the patch switch) and :func:`value_curves` (the value as
+  the visits since the patch switch), :func:`count_shape_curves` (that curve
+  without the level, against its own mean) and :func:`value_curves` (the value as
   a smooth, ``joint:value-smooth``, against value 0.5). Every row carries
   its unit's key, ``kind``, ``model`` and ``term``.
 - (b) The data counts along the axis, joined to each point: on a time,
@@ -140,6 +141,8 @@ from .models import (
     DRIFT_TERM,
     EVIDENCE,
     EVIDENCE_KEY,
+    FIRST_VISIT,
+    FIRST_VISIT_KEY,
     HISTORY_OTHER_KEY,
     HISTORY_OTHER_TERM,
     HISTORY_SELF_KEY,
@@ -205,6 +208,7 @@ __all__ = [
     "axis_count_table",
     "clock_curves",
     "count_effect_curves",
+    "count_shape_curves",
     "curve_over_animals",
     "drift_curves",
     "history_curves",
@@ -291,6 +295,7 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     VALUE: (VALUE, VALUE_KEY),
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
     EVIDENCE: (EVIDENCE, EVIDENCE_KEY),
+    FIRST_VISIT: (FIRST_VISIT, FIRST_VISIT_KEY),
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
     VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
@@ -1210,6 +1215,63 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     )
 
 
+def _count_key(fit: VisitRateFit, count: str) -> str:
+    """The term key of the count curve over ``count``; a ``count`` that is
+    not one of the series' counts, or a model without its curve, is
+    refused."""
+    keys = [k for k, c in COUNT_TERMS.items() if c == count]
+    if not keys:
+        raise ValueError(
+            f"count must be one of {sorted(COUNT_TERMS.values())}: {count!r}"
+        )
+    (key,) = keys
+    if not _has(fit, key):
+        raise ValueError(f"model {fit.model} has no {key}")
+    return key
+
+
+def count_shape_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:
+    """A count curve alone, without its level, in each unit of the fit, with
+    its bands: the log rate ratio at each count of ``COUNT_GRID`` but the
+    last against the curve's own mean over the unit's bins where it applies
+    (after the session's first real change or switch). It says how the rate
+    changes with the count, and :func:`count_effect_curves` how the rate at
+    a count compares with the visits before the first change, a comparison
+    that holds the level's uncertainty too. Shown, not tested.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+    count : str
+        ``visit_covariates.SINCE_RULE_CHANGE``, ``SINCE_PATCH_SWITCH`` or
+        ``UNTIL_PATCH_SWITCH``.
+    seed : int
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`drift_curves`, the point named ``count``.
+
+    Raises
+    ------
+    ValueError
+        For a ``count`` that is not one of the series' counts, or a model
+        without its curve.
+    """
+    key, term = _count_key(fit, count), COUNT_CURVE_TERMS[count]
+    grid = np.asarray(COUNT_GRID[:-1], dtype=float)
+    return _curve_table(
+        fit,
+        key,
+        term,
+        lambda design: curve_rows(design, term, probe)(np.log1p(grid)),
+        grid,
+        count,
+        seed,
+        count,
+    )
+
+
 def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:
     """A count curve's total effect in each unit of the fit, with its
     bands: the level after the session's first real change or switch plus
@@ -1223,7 +1285,8 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
     ----------
     fit : VisitRateFit
     count : str
-        ``visit_covariates.SINCE_RULE_CHANGE`` or ``SINCE_PATCH_SWITCH``.
+        ``visit_covariates.SINCE_RULE_CHANGE``, ``SINCE_PATCH_SWITCH`` or
+        ``UNTIL_PATCH_SWITCH``.
     seed : int
 
     Returns
@@ -1238,14 +1301,7 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
         For a ``count`` that is not one of the series' counts, or a model
         without its curve.
     """
-    keys = [k for k, c in COUNT_TERMS.items() if c == count]
-    if not keys:
-        raise ValueError(
-            f"count must be one of {sorted(COUNT_TERMS.values())}: {count!r}"
-        )
-    (key,) = keys
-    if not _has(fit, key):
-        raise ValueError(f"model {fit.model} has no {key}")
+    key = _count_key(fit, count)
     grid = np.asarray(COUNT_GRID[:-1], dtype=float)
     curve = COUNT_CURVE_TERMS[count]
     curves = unit_curve_rows(

@@ -7,7 +7,7 @@ The slice: three sessions, the first analyzed session in the stop table of chimi
 events only, each fitted alone by ``sessions.fit_sessions`` at fixed log
 penalties with two models:
 
-- rate (Poisson): the in-visit 15 ms bins of ``visit_design.visit_timebins``
+- rate (Poisson): the in-visit 15 ms bins of ``visit_cohort.cohort_rows``
   over the canonical stop and event tables, with the last outcome known; a
   P-spline of the time since arrival (43 basis functions over 0 to 20 s, log
   penalty 1.77) and of the time until departure (33 over 0 to 3 s, 3.17), the
@@ -51,11 +51,6 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay import session_cache
-from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    prepared_port_experiences,
-)
-from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
@@ -81,12 +76,9 @@ from continuum_swr_replay.analysis.regression.terms import (
 from continuum_swr_replay.analysis.regression.validation import (
     reference_cases as reference,
 )
-from continuum_swr_replay.analysis.replay_models.visit_design import (
-    visit_timebins,
-)
-from continuum_swr_replay.decoding.identifiers import (
-    format_epoch_identifier,
-    nwb_file_name,
+from continuum_swr_replay.analysis.replay_models.visit_cohort import cohort_rows
+from continuum_swr_replay.analysis.replay_models.visit_tables import (
+    cached_experiences,
 )
 from continuum_swr_replay.paths import processed_data_dir, table_path
 from continuum_swr_replay.runs.device import default_jax_platforms
@@ -119,20 +111,13 @@ def rate_sessions() -> dict[tuple, pd.DataFrame]:
     out = {}
     for key in SESSIONS:
         session_stops = stops[(stops[KEYS] == key).all(axis=1)]
-        experiences = prepared_port_experiences(
-            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC"),
-            visit_end=session_cache.VISIT_END,
-        )
-        bins = select_analyzed_events(
-            visit_timebins(
-                session_stops,
-                events[(events[KEYS] == key).all(axis=1)],
-                experiences,
-                kind="SWR",
-                excluded_intervals=excluded[(excluded[KEYS] == key).all(axis=1)],
-                visit_time_cap_s=VISIT_TIME_CAP_S,
-            )
-        )
+        bins = cohort_rows(
+            session_stops,
+            events[(events[KEYS] == key).all(axis=1)],
+            cached_experiences(key),
+            kind="SWR",
+            excluded_intervals=excluded[(excluded[KEYS] == key).all(axis=1)],
+        ).rows
         bins = bins[bins[LAG1].notna()].reset_index(drop=True)
         bins["rewarded"] = bins[LAG1].astype(float)
         bins["well_visit_id"] = bins["well_visit_id"].astype("int64")

@@ -32,6 +32,7 @@ from continuum_swr_replay.decoding.identifiers import (
 from continuum_swr_replay.runs.series_pieces import WITHOUT_ROWS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from . import content_cohort as cc
 from . import visit_cohort as vc
 
 #: The rate series' key: the analyzed epochs with no row of the stop table.
@@ -128,25 +129,14 @@ class Tables:
         )
 
     def visits(self, key: tuple) -> pd.DataFrame:
-        """A session's visit covariates: those of its in-visit bins with no
-        event counted (every analyzed visit, whatever the kind), with no cap
-        on the time since arrival (the cap leaves out rows, not visits: a
-        visit's place among the session's visits stays). The content series'
-        rows and Figure S5a read them."""
-        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-            visit_covariates,
-        )
-
+        """A session's visit covariates, joined to its events: every visit
+        outside excluded time, also one that an analysis exclusion covers
+        (``visit_cohort.session_visit_covariates``). The content series' rows
+        and Figure S5a read them."""
         stops, events, experiences, excluded = self.session(key)
-        bins = vc.cohort_rows(
-            stops,
-            events.iloc[:0],
-            experiences,
-            kind="SWR",
-            excluded_intervals=excluded,
-            visit_time_cap_s=None,
-        ).rows
-        return visit_covariates(bins, experiences, self.qvals)
+        return vc.session_visit_covariates(
+            stops, events, experiences, self.qvals, excluded_intervals=excluded
+        )
 
 
 def cached_experiences(
@@ -216,6 +206,23 @@ def read_event_arms() -> tuple[Path, dict]:
     return path, dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True)))
 
 
+def register_reference_log_duration(event_arm_table: pd.DataFrame) -> float:
+    """The one reference event length of the content and the mPFC series
+    (``content_cohort.reference_log_duration``), over the sessions of the
+    event-arm table that the epoch register analyzes: a session the table
+    holds and the register excludes is not in it.
+
+    Parameters
+    ----------
+    event_arm_table : pd.DataFrame
+        The whole event-arm table, its session columns as strings
+        (:func:`read_session_table`).
+    """
+    keys = pd.MultiIndex.from_frame(event_arm_table[list(SESSION_COLUMNS)])
+    analyzed = keys.isin(register_analyzed_keys())
+    return cc.reference_log_duration(event_arm_table[analyzed])
+
+
 #: The key, in the tables' ``source`` (and so in the plan's), of the
 #: register's analyzed epochs that have no row of the event-arm table.
 WITHOUT_EVENT_ARM_ROWS = f"{WITHOUT_ROWS}event_arm_rows"
@@ -232,12 +239,12 @@ class ContentTables:
     experiences_of : callable
         Session key -> its port experiences (the session cache).
     visits_of : callable
-        Session key -> the rate series' visit covariates of the session
-        (``visit_covariates.visit_covariates``).
+        Session key -> the visit covariates of the session
+        (:meth:`Tables.visits`).
     not_at_risk_of : callable
-        (session key, kind, cap) -> the event starts of the kind that the
-        rate design does not count with the cap on the time since arrival
-        ``cap`` (s or None), with the design's reason
+        (session key, kind, cap, active analysis exclusions) -> the event
+        starts of the kind that the rate design does not count with the cap
+        on the time since arrival ``cap`` (s or None), with the design's reason
         (``visit_cohort.not_at_risk_starts``; :func:`session_not_at_risk`).
     inputs : dict of str to Path
         The table files read (hashed into the plan).

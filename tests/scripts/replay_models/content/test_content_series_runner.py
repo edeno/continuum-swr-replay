@@ -143,6 +143,20 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     assert stored["reference_log_duration"] == whole
 
 
+def test_the_reference_event_length_is_over_the_registers_analyzed_epochs(
+    simulated, tmp_path, monkeypatch
+):
+    excluded = KEYS[3]
+    register = write_register(tmp_path / "register.csv", first_exposure=excluded)
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
+    table = pd.concat(simulated.event_arms.values(), ignore_index=True)
+    analyzed = cc.reference_log_duration(
+        pd.concat(v for k, v in simulated.event_arms.items() if k != tuple(excluded))
+    )
+    assert vt.register_reference_log_duration(table) == analyzed
+    assert analyzed != cc.reference_log_duration(table)
+
+
 def test_the_rate_designs_list_is_read_from_the_rate_tables():
     from tests.support._event_history_simulation import simulate_session
 
@@ -199,7 +213,7 @@ def _plan(tmp_path, *extra, response="simulated:nothing:3", models=("C1",)):
 
 
 def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_path):
-    run_dir = _plan(tmp_path, models=("C1", "C1:len"))
+    run_dir = _plan(tmp_path, "--fit-by", "animal", "day", models=("C1", "joint:unc"))
     plan = rs.read_plan(run_dir)
     assert plan.family == "content"
     assert run_dir.name == "t__response-simulated-nothing-3"
@@ -209,7 +223,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
         f"{a}__{k}__{m}"
         for a in ("chimi", "j16")
         for k in ("swr", "no_swr")
-        for m in ("C1", "C1_len")
+        for m in ("C1", "joint_unc")
     ]
     reads = rs.pieces(plan, "read")
     assert len(reads) == len(fits) * 2  # the animal and the day
@@ -223,7 +237,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     # full-data fit piece per animal, kind and compared model the plan does
     # not hold
     assert len(rs.pieces(plan, "heldout")) == 2 * 2 * 2 * 5
-    planned = {"C1", "C1:len"}
+    planned = {"C1", "joint:unc"}
     n_full = sum(m.name not in planned for m in cs_comparison.compared_models())
     held = rs.heldout_tag(5, 5, "held", None, "content")
     assert len(rs.pieces(plan, "heldout", held)) == 2 * 2 * n_full + 2 * 2 * 2 * 5
@@ -246,10 +260,14 @@ def _run(run_dir, script, *stages):
 
 
 def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
-    # no length term planted, so that the unadjusted C1's role level has a
-    # known truth (content.simulation's truth rule)
     run_dir = _plan(
-        tmp_path, "--kinds", "no_swr", response="simulated:nothing_no_length:3"
+        tmp_path,
+        "--kinds",
+        "no_swr",
+        "--fit-by",
+        "animal",
+        "day",
+        response="simulated:nothing:3",
     )
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, read_script, "read", "rates", "summarize")
@@ -276,12 +294,12 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     animal = rs.FAMILIES["content"].load_fit(
         sp.fit_path(run_dir, "chimi", "no_swr", "C1", "animal"), stored["cohort"]
     )
-    assert any(n.startswith("role[current]@") for n in animal.records[0].coef_names)
+    assert any(n.startswith("place[current]@") for n in animal.records[0].coef_names)
     values = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__C1__animal" / "values.parquet"
     )
     current = values[
-        (values["estimand_id"] == "role_current") & (values["scale"] == "per_row_sd")
+        (values["estimand_id"] == "place_current") & (values["scale"] == "per_row_sd")
     ]
     (row,) = current.itertuples()
     truth = pd.read_parquet(sp.truth_path(run_dir, "chimi"))
@@ -289,23 +307,22 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
         "animal",
         "day",
     }
-    assert set(truth["scenario"]) == {"nothing_no_length"}
+    assert set(truth["scenario"]) == {"nothing"}
     assert set(truth["seed"]) == {3}
     (planted,) = truth.loc[
         (truth["fit_by"] == "animal")
         & (truth["reading"] == "values")
-        & (truth["name"] == "role_current")
-        & (truth["scale"] == "per_row_sd")
-        & (truth["variant"] == "unadjusted"),
+        & (truth["name"] == "place_current")
+        & (truth["scale"] == "per_row_sd"),
         "truth",
     ]
     assert abs(row.estimate - planted) < 4 * row.se
     assert row.copies_left_out == 0
-    assert row.response == "simulated:nothing_no_length:3"
+    assert row.response == "simulated:nothing:3"
     days = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__C1__animal" / "day_levels.parquet"
     )
-    assert len(days) == 4  # two levels on each of two days
+    assert len(days) == 6  # three place levels on each of two days
     summary = pd.read_parquet(run_dir / "summaries" / "values.parquet")
     assert set(summary["animal"]) == {"chimi", "j16"}
     assert not summary["partial"].any()
@@ -442,13 +459,15 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
         "analysis_exclusions": None,
     }
     assert plan.rules == analysis_rules(plan.settings)
+    # fitted by animal unless a fit by day is asked for (2026-12-11)
+    assert plan.fit_bys == ["animal"]
     help_text = rs.plan_parser("content").format_help()
     assert "content.simulation" in help_text
     assert "forward on the real visits" not in help_text
 
 
 def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_path):
-    run_dir = _plan(tmp_path, models=("C1", "C6", "joint"))
+    run_dir = _plan(tmp_path, "--fit-by", "animal", "day", models=("C1", "C6", "joint"))
     plan = rs.read_plan(run_dir)
     checks = {(p.model, p.fit_by) for p in rs.pieces(plan, "checks")}
     assert checks == {(m, f) for m in ("C6", "joint") for f in ("animal", "day")}
@@ -457,7 +476,9 @@ def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_
 
 
 def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
+    run_dir = _plan(
+        tmp_path, "--kinds", "no_swr", "--fit-by", "animal", "day", models=("C6",)
+    )
     _run(run_dir, fit_script, "cohort", "fit")
     cohort = content_family.read_content_cohort(
         sp.cohort_path(run_dir, "chimi", "no_swr")
@@ -502,7 +523,7 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
     assert not summary["partial"].any()
     assert (summary["why_no_check"] == "").all()
     cells = pd.read_parquet(run_dir / "checks" / "summary" / "cells.parquet")
-    assert {"role", "arm", cc.ARRIVAL, "earlier_visits"} <= set(cells["axis"])
+    assert {"place", "arm", cc.ARRIVAL, "earlier_visits"} <= set(cells["axis"])
     dispersion = pd.read_parquet(run_dir / "checks" / "summary" / "dispersion.parquet")
     all_events = dispersion[dispersion["by"] == "all"]
     assert len(all_events) == 2 + 4  # two animal fits, four day fits
@@ -512,7 +533,9 @@ def test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary(simulated, tmp_pa
     """Plan, cohort, fit, heldout and heldout_summary of two models: the
     stored fits are the full-data fits; the shared stages write the scores
     and the gains under the run folder, by settings."""
-    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C0", "C1"))
+    run_dir = _plan(
+        tmp_path, "--kinds", "no_swr", "--fit-by", "animal", "day", models=("C0", "C1")
+    )
     _run(run_dir, fit_script, "cohort", "fit")
     # the default penalties ("reml")
     common = ["--run-dir", str(run_dir), "--models", "C0", "C1", "--block-visits", "2"]
@@ -572,20 +595,22 @@ def test_a_tiny_every_effect_run_reads_the_reward_effect_end_to_end(
     _run(run_dir, assess_script, "checks", "checks_summary")
     readings = run_dir / "readings" / "chimi__no_swr__C4__animal"
     curves = pd.read_parquet(readings / "reward_effect_curves.parquet")
-    assert curves["time_since_arrival_s"].is_monotonic_increasing
+    assert set(curves["place"]) == set(cc.EFFECT_PLACES)
+    for _, place_curve in curves.groupby("place"):
+        assert place_curve["time_since_arrival_s"].is_monotonic_increasing
     assert "events_rewarded_after_pump" in curves and "events_omission" in curves
     assert (curves["why_no_value"] == "").all()
     values = pd.read_parquet(readings / "values.parquet")
-    at_events = values[values["estimand_id"] == "rew_at_event_times"]
-    assert len(at_events) == 2  # the two scales
+    at_events = values[values["estimand_id"].str.startswith("rew_at_event_times:")]
+    assert len(at_events) == 2 * 4  # the two scales, the four places
     assert (at_events["why_no_value"] == "").all()
     assert at_events["se"].gt(0).all()
     # C3 has no reward-effect curve and no value at the events' times
     c3 = run_dir / "readings" / "chimi__no_swr__C3__animal"
     assert not (c3 / "reward_effect_curves.parquet").exists()
     c3_values = pd.read_parquet(c3 / "values.parquet")
-    assert "rew_at_event_times" not in set(c3_values["estimand_id"])
-    assert "rew:cur" in set(c3_values["estimand_id"])
+    assert not c3_values["estimand_id"].str.startswith("rew_at_event_times").any()
+    assert "rew:current" in set(c3_values["estimand_id"])
     summaries = run_dir / "summaries"
     over = pd.read_parquet(
         summaries / "reward_effect_curves__over_animals__animal.parquet"
@@ -593,7 +618,7 @@ def test_a_tiny_every_effect_run_reads_the_reward_effect_end_to_end(
     assert set(over["model"]) == {"C4", "C6"}
     truth = pd.read_parquet(sp.truth_path(run_dir, "chimi"))
     assert {"reward_effect_curves"} <= set(truth["reading"])
-    assert "rew_at_event_times" in set(truth["name"])
+    assert "rew_at_event_times:current" in set(truth["name"])
     cells = pd.read_parquet(run_dir / "checks" / "summary" / "cells.parquet")
     axis = cells[cells["axis"] == content_design.REWARD_AXIS]
     assert len(axis) and axis["in_model"].all()  # C6 is checked, and has it
@@ -625,6 +650,7 @@ def test_a_content_plan_without_its_models_terms_is_refused(simulated, tmp_path)
     assert not (run_dir / "pieces").exists()
 
 
+@pytest.mark.slow  # fits of joint and joint:prev, both kinds
 def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path):
     """The alternative full model (C8): its covariates made at the cohort
     stage from both kinds' drawn shares, its values read, and every reading
@@ -670,7 +696,7 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
     assert {"estimate_joint", "se_joint", "estimate_joint_prev", "difference"} <= set(
         compared.columns
     )
-    assert "rew:cur" in set(compared["estimand_id"])
+    assert "rew:current" in set(compared["estimand_id"])
     assert content_models.PREV_SELF not in set(compared["estimand_id"])
     assert (
         summaries / "values__over_animals__animal__joint_vs_joint_prev.parquet"
@@ -778,6 +804,9 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         "no_swr",
         "--animals",
         "chimi",
+        "--fit-by",
+        "animal",
+        "day",
         response="simulated:every_effect:5",
         models=VARIANT_RUN_MODELS,
     )
@@ -816,14 +845,14 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
     readings = run_dir / "readings"
     smooth = readings / "chimi__no_swr__joint_value-smooth__animal"
     assert (smooth / "value_curves.parquet").exists()
-    # the current arm's level plus each clock's curve, read and summarized
+    # each coded place's level plus each clock's curve, read and summarized
     assert (
-        readings / "chimi__no_swr__joint__day" / "current_arm_clock_curves.parquet"
+        readings / "chimi__no_swr__joint__day" / "place_clock_curves.parquet"
     ).exists()
     summaries = run_dir / "summaries"
     for name in (
-        "current_arm_clock_curves__over_animals__animal",
-        "current_arm_clock_curves__spread_over_days",
+        "place_clock_curves__over_animals__animal",
+        "place_clock_curves__spread_over_days",
     ):
         assert (summaries / f"{name}.parquet").exists(), name
     evidence = pd.read_parquet(

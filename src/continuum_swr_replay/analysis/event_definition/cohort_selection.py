@@ -339,14 +339,15 @@ def select_analyzed_events(
     first poke-in (``well_visits.within_visit_time_cap`` of
     ``time_since_visit_start_s``; ``analysis.constants.VISIT_TIME_CAP_S``,
     the lead's decision of 2026-12-06). The one selection of the events (and
-    of the event-arm rows and the rate bins) that every analysis reads: the
-    events summary, the event figures, the measure scripts and the models.
+    of the event-arm rows) that every analysis reads: the events summary, the
+    event figures, the measure scripts and the models. The rate bins carry no
+    exclusion label: their selection is ``visit_cohort.cohort_rows``.
 
     Parameters
     ----------
     table : pandas.DataFrame
         A table with ``visit_context`` and ``time_since_visit_start_s`` (the
-        event, event-arm or event-patch table, the rate bins).
+        event, event-arm or event-patch table).
     contexts : str or sequence of str
         As :func:`select_visit_context_uncapped`; default
         ``STARTS_IN_WELL_VISIT``. The cap reads the rows of the labels that

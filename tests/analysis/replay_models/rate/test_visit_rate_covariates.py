@@ -34,6 +34,7 @@ from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     SCALES,
     axis_count_table,
     count_effect_curves,
+    count_shape_curves,
     drift_curves,
     lag_curves,
     unit_estimands,
@@ -498,8 +499,9 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
         return _planted(rows[count].fillna(0.0)) * (rows[after] == 1)
 
     spec = rate_models.on_b4(question)
+    cohort = _cohort(effect, n_visits=120, seed=41, **kwargs)
     fit = rate_fit.fit_visit_rate(
-        _cohort(effect, n_visits=120, seed=41, **kwargs),
+        cohort,
         model=spec,
         kind="SWR",
         settings=NEUTRAL,
@@ -507,6 +509,14 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
     curve = _count_effect(fit, count)
     near = curve[curve[count] <= 20]
     assert np.max(np.abs(near["estimate"] - _planted(near[count]))) < 0.15
+    # the curve alone: the total effect less the level, and the planted effect
+    # less its mean over the bins where the curve applies
+    shape = count_shape_curves(fit, count, seed=0)
+    np.testing.assert_allclose(shape["estimate"], curve["estimate"] - curve["level"])
+    rows = pd.concat([c.rows for c in cohort.values()])
+    applied = rows.loc[rate_models.curve_applies(rows, count), count]
+    planted = _planted(shape[count]) - _planted(applied).mean()
+    assert np.max(np.abs(shape["estimate"] - planted)[shape[count] <= 20]) < 0.15
     null_cohort = _cohort(n_visits=120, seed=42, **kwargs)
     null = rate_fit.fit_visit_rate(
         null_cohort, model=spec, kind="SWR", settings=NEUTRAL

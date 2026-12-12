@@ -1,10 +1,9 @@
 #!/usr/bin/env python
 """The collinearity gate of the rate series' covariates, on the analyzed visits.
 
-For every session of the canonical stop table, lays the in-visit bins
-(``replay_models.visit_design.visit_timebins`` with no events: the behavior
-only), keeps them by ``select_analyzed_events`` (the analyzed visits: those
-with a bin), and gives each visit its covariates
+For every session of the canonical stop table, makes the rate rows
+(``replay_models.visit_cohort.cohort_rows`` with no events: the behavior
+only; the analyzed visits are those with a row), and gives each visit its covariates
 (``replay_models.visit_covariates.visit_covariates``, from
 ``qvals_table`` and the session's port experiences, read from the
 behavioral-context cache only) and its outcome, ten earlier outcomes and
@@ -181,9 +180,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         {
             "rules": analysis_rules(visits_of=epoch_ids, cache_dir=cache_dir),
             "analyzed_visits": (
-                "the well visits with an in-visit bin of visit_timebins (no events "
-                "read) kept by select_analyzed_events, in the analyzed epochs of "
-                "the canonical stop table"
+                "the well visits with a bin of the rate rows (cohort_rows, no "
+                "events read), in the analyzed epochs of the canonical stop table"
             ),
             "session_cache": session_cache.session_cache_record(
                 epoch_ids,

@@ -132,16 +132,18 @@ def drawn(tables):
 
 
 def test_f_is_one_row_of_the_models_summaries(drawn, tables):
-    """Figure 5c: the current well's arm, its level and its curve by the time
-    until leaving on one odds axis (0.25 to 16, the leaving curve's) labeled
-    once; 5d's first cell, the previous well's arm's level, on c's limits
-    without a y label (the same quantity against the same reference arms);
-    5e, the reward effect at the events' times, on its own labeled odds axis
-    (0.25 to 4); each title the contrast in plain words; the value cells'
-    third group "Ratio, SWR to No SWR"."""
+    """Figure 5c: the current well's arm, its level against a well arm of
+    another patch and its curve by the time until leaving on one odds axis
+    (0.25 to 16, the leaving curve's) labeled once; 5d's first cell, the
+    previous well's arm's level, on c's limits without a y label, which the
+    models by place do not have: its axes, title and a note; 5e, the reward
+    effect on the current arm at the events' times, on its own labeled odds
+    axis (0.25 to 4); each title the contrast in plain words; the value
+    cells' third group "Ratio, SWR to No SWR". The current place's rows are
+    drawn, not another place's."""
     from tests.support._rate_series_summaries import assert_curve
 
-    assert figure.SUMMARY_CELLS == ("role_current", "leaving_curve")
+    assert figure.SUMMARY_CELLS == ("place_current", "leaving_curve")
     assert figure.RECENT_CELLS == ("role_previous", "recency")
     assert figure.REWARD_MODEL_CELL == "reward_level"
     assert figure.SUMMARY_CELLS in figure.CLOSE
@@ -155,10 +157,13 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     assert not previous.get_ylabel()
     for ax in (previous, reward):
         assert ax.yaxis.get_tick_params()["labelleft"]
+    (note,) = [t for t in previous.texts if t.get_gid() == "not in this run"]
+    assert "no such term" in note.get_text()
+    assert not previous.collections  # no dot; the line at 1 only
+    assert [list(line.get_ydata()) for line in previous.lines] == [[1, 1]]
     for name, estimand in (
-        ("role_current", "role_current"),
-        ("role_previous", "role_previous"),
-        ("reward_level", "rew_at_event_times"),
+        ("place_current", "place_current"),
+        ("reward_level", "rew_at_event_times:current"),
     ):
         ax = figure.panel_axes(drawn, name)
         assert_values(ax, tables, estimand, "per_raw_unit", "joint")
@@ -169,8 +174,8 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     curve = figure.panel_axes(drawn, "leaving_curve")
     for kind in ("No SWR", "SWR"):
         assert_curve(
-            curve, tables, figure.CURRENT_ARM_CURVES, "point", kind,
-            **{figure.CLOCK: figure.MODEL_CLOCKS["leaving"]},
+            curve, tables, figure.PLACE_CURVES, "point", kind,
+            **{figure.CLOCK: figure.MODEL_CLOCKS["leaving"], "place": "current"},
         )  # fmt: skip
     assert curve.get_xlim() == (3, 0)
     assert curve.get_xlabel() == figure.CLOCK_LABELS["leaving"]
@@ -178,9 +183,9 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     assert cells[1].get_ylabel() == ""
     assert not cells[1].yaxis.get_tick_params()["labelleft"]
     assert [ax.get_title() for ax in (*cells, previous, reward)] == [
-        "Current well's arm\nvs another well's arm",
+        "Current well's arm vs\nwell arm, other patch",
         "Current well's arm,\nby time until leaving",
-        "Previous well's arm\nvs another well's arm",
+        "Previous well's arm vs\nwell arm, other patch",
         "Current well's arm:\nreward vs no reward",
     ]
     assert not hasattr(figure, "draw_leaving_level")
@@ -421,9 +426,9 @@ def test_panel_c_draws_both_states_alike_for_each_class(drawn, tables):
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
     assert_values(
-        figure.panel_axes(drawn, "role_current"),
+        figure.panel_axes(drawn, "place_current"),
         tables,
-        "role_current",
+        "place_current",
         "per_raw_unit",
         "joint",
     )
@@ -475,17 +480,17 @@ def test_panel_h_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
 
 
 def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
-    """Decision C12's group of two terms: read when the summary has its
-    comparison with the series' question, an empty entry without it; the
-    group of a run made before 2026-12-03 (three terms, the uncertainty
-    slope with them, under the same name) is not read as it."""
+    """Decision C12's group (since 2026-12-11 Q-recency-and-switch's adjusted
+    reading): read when the summary has its comparison with the series'
+    question, an empty entry without it; a group stored with another question
+    under the same name is not read as it."""
     import pandas as pd
 
     from continuum_swr_replay.analysis.replay_models.content import (
         comparison as csc,
     )
 
-    name = "joint against joint without arms not visited recently"
+    name = csc.NOT_VISITED_RECENTLY
     (declared,) = [c for c in csc.COMPARISONS if c.name == name]
     old = (
         "Are the arms not visited recently represented more: the recency curve, "
@@ -695,7 +700,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
         (
             csc.FIGURE5_HELDOUT_ENTRIES,
             [
-                "Arm role",
+                "Place",
                 "Since arrival",
                 "Until leaving",
                 P.NOT_VISITED_RECENTLY[0],

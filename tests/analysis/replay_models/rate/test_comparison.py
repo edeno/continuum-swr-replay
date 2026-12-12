@@ -315,6 +315,8 @@ def test_each_question_leaves_out_its_own_terms_of_the_joint_model():
     # form (it is joint:unc against joint).
     assert "Q-uncertainty" not in rc.LEFT_OUT
     assert "Q-uncertainty-drift" not in rc.LEFT_OUT
+    # nor has the first visit, a point of the curve the joint model has
+    assert "Q-first-visit" not in rc.LEFT_OUT
     assert set(rc.DROP_ONE) == set(rc.LEFT_OUT)
     for question, spec in rc.DROP_ONE.items():
         assert spec.name not in rate_models.MODELS
@@ -412,6 +414,7 @@ PINNED_COMPARISONS = (
     ),
     ("Q-rule-change against B7", "alone", "Q-rule-change", "Q-rule-change", "B7"),
     ("Q-patch-switch against B7", "alone", "Q-patch-switch", "Q-patch-switch", "B7"),
+    ("Q-first-visit against B7", "alone", "Q-first-visit", "Q-first-visit", "B7"),
     (
         "joint against joint without Q-history",
         "adjusted",
@@ -1331,8 +1334,21 @@ def test_the_rival_and_group_comparisons_and_their_models():
         ),
         ("B3 against B1", "group", "B3", "B3", "B1"),
         *(
-            (f"{name} against joint", "adjusted", name, name, "joint")
+            (
+                f"{name} against joint",
+                "rival" if name in rate_models.NOT_NESTED else "adjusted",
+                name,
+                name,
+                "joint",
+            )
             for name in rate_models.VARIANTS
+        ),
+        (
+            "joint:first-visit against joint without Q-patch-switch",
+            "adjusted",
+            "Q-first-visit",
+            "joint:first-visit",
+            "joint without Q-patch-switch",
         ),
     ]
     assert new[1].question == new[2].question == rc.GROUP["alone"].question

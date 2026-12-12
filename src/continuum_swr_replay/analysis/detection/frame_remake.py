@@ -35,10 +35,13 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     DECODE_SWR_COUNT_COLUMNS,
     IN_EXCLUDED_TIME_COLUMN,
     LABEL_COLUMNS,
+    NORMALIZED_COLUMNS,
+    normalized_outside_mask,
 )
 from continuum_swr_replay.analysis.event_definition.decode_masks import (
     require_saved_decode_masks,
 )
+from continuum_swr_replay.analysis.event_definition.immobility import is_still
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.files import (
     decode_paths,
@@ -50,6 +53,7 @@ from continuum_swr_replay.decoding.identifiers import (
 )
 from continuum_swr_replay.intervals import contiguous_true_runs, minimum_run_samples
 from continuum_swr_replay.parameters import (
+    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
     HSE_MINIMUM_DURATION_SEC,
     HSE_ZSCORE_THRESHOLD,
@@ -99,6 +103,11 @@ event counts, which ``with_swr_source`` now drops from the frame it writes."""
 REMAKE_ADDED_COLUMNS = (IN_EXCLUDED_TIME_COLUMN,)
 """The column a remade frame may hold and a stored one not: ``with_swr_source``
 adds it, and frames written before it did lack it."""
+
+
+NORMALIZED_TOLERANCE = 1e-9
+"""The largest difference of a normalized column (a z-score, cm/s) that is
+rounding: the stored theta power is z-scored twice, the remade once more."""
 
 
 def _frame_path(epoch_id: str, folder: Path) -> Path:
@@ -348,40 +357,83 @@ def _events(labels: pd.Series) -> dict[tuple[float, float, int], np.ndarray]:
     }
 
 
-def _label_changes(old: pd.DataFrame, new: pd.DataFrame, column: str) -> dict:
-    """How the events of a label column changed: the rule only drops events.
-
-    A dropped event's run is what the minimum counts: a non-local event's
+def _event_run(frame: pd.DataFrame, column: str, rows: np.ndarray) -> int:
+    """The samples of an event that the minimum counts: a non-local event's
     rows, an MUA event's longest run of ``MUA_zscore`` at or above the HSE
     threshold (the detector's above-threshold core, which it extends to the
-    mean). Every dropped event's run must be shorter than the minimum on the
-    frame's grid (``intervals.minimum_run_samples``), and no remade event may be
-    missing from the stored frame.
+    mean)."""
+    if column != "MUA_event":
+        return len(rows)
+    above = frame["MUA_zscore"].to_numpy()[rows] >= HSE_ZSCORE_THRESHOLD
+    return int(np.diff(contiguous_true_runs(above)).max(initial=0))
+
+
+def _admitted_at_the_limit(frame: pd.DataFrame, rows: np.ndarray) -> bool:
+    """Whether the speed rule admits an event that the rule before it (every
+    speed strictly below the limit) did not: every sample is still and one is
+    at the limit."""
+    speed = frame["head_speed"].to_numpy(dtype=float)[rows]
+    return bool(
+        is_still(speed).all()
+        and (speed == DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC).any()
+    )
+
+
+def _label_changes(old: pd.DataFrame, new: pd.DataFrame, column: str) -> dict:
+    """How the events of a label column changed: the event rules drop the
+    events shorter than the minimum, and the speed rule admits those that
+    reach the limit and do not pass it (:func:`_admitted_at_the_limit`).
+
+    ``too_long``: the dropped events whose run (:func:`_event_run`) is not
+    shorter than the minimum on the frame's grid
+    (``intervals.minimum_run_samples``); ``too_short``: the remade events whose
+    run is; ``added``: the remade events the stored frame does not hold, and
+    ``added_unexplained`` those the speed rule does not explain.
     """
     stored, remade = _events(old[column]), _events(new[column])
     dropped = [key for key in stored if key not in remade]
     added = [key for key in remade if key not in stored]
-    time = old.index.to_numpy()
-    if column == "MUA_event":
-        minimum = minimum_run_samples(time, HSE_MINIMUM_DURATION_SEC)
-        above = old["MUA_zscore"].to_numpy() >= HSE_ZSCORE_THRESHOLD
-        runs = [
-            int(np.diff(contiguous_true_runs(above[stored[key]])).max(initial=0))
-            for key in dropped
-        ]
-    else:
-        minimum = minimum_run_samples(time, NON_LOCAL_MINIMUM_DURATION_S)
-        runs = [n for _, _, n in dropped]
+    minimum = minimum_run_samples(
+        old.index.to_numpy(),
+        HSE_MINIMUM_DURATION_SEC
+        if column == "MUA_event"
+        else NON_LOCAL_MINIMUM_DURATION_S,
+    )
+    runs = [_event_run(old, column, stored[key]) for key in dropped]
     counts = pd.Series(runs, dtype=int).value_counts().sort_index()
     return {
         "stored": len(stored),
         "remade": len(remade),
         "dropped": len(dropped),
         "added": len(added),
+        "added_unexplained": sum(
+            not _admitted_at_the_limit(new, remade[key]) for key in added
+        ),
         "minimum_samples": minimum,
         "dropped_runs": {str(run): int(n) for run, n in counts.items()},
         "too_long": int(sum(run >= minimum for run in runs)),
+        "too_short": sum(
+            _event_run(new, column, rows) < minimum for rows in remade.values()
+        ),
     }
+
+
+def _stored_as_normalized_now(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """The stored frame with its ``NORMALIZED_COLUMNS`` taken again without the
+    artifact mask (``analyzed_time.normalized_outside_mask``), as every reader
+    takes them and a remade frame holds them, where the remade frame's are those
+    values to ``NORMALIZED_TOLERANCE``; a column that is not keeps the stored
+    values, so the comparison names it."""
+    columns = [c for c in NORMALIZED_COLUMNS if c in old.columns and c in new.columns]
+    if not any(_differing_rows(old[c], new[c]) for c in columns):
+        return old
+    out, expected = old.copy(deep=False), normalized_outside_mask(old)
+    for c in columns:
+        if np.allclose(
+            expected[c], new[c], rtol=0.0, atol=NORMALIZED_TOLERANCE, equal_nan=True
+        ):
+            out[c] = new[c]
+    return out
 
 
 def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
@@ -392,10 +444,13 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
     columns of ``REMAKE_DROPPED_COLUMNS`` are gone and those of
     ``REMAKE_ADDED_COLUMNS`` new, the attrs differ only in the remade frame's
     event-rules stamp, which must be ``EVENT_RULES_VERSION``. The time index
-    must be equal. In each changed label column, the remade events must be
-    stored events and every dropped one shorter than the minimum
-    (:func:`_label_changes`). A label column's ``differing_rows`` counts the
-    renumbered labels after a dropped event too.
+    must be equal. The columns normalized over the epoch
+    (``analyzed_time.NORMALIZED_COLUMNS``) are compared as a reader takes them,
+    without the artifact mask (:func:`_stored_as_normalized_now`). In each
+    changed label column, every remade event must be a stored one, or one the
+    speed rule now admits, and at least as long as the minimum, and every
+    dropped one shorter than it (:func:`_label_changes`). A label column's
+    ``differing_rows`` counts the renumbered labels after a dropped event too.
 
     Returns
     -------
@@ -425,6 +480,7 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
     ]
     differing, dtypes = {}, {}
     if not problems:
+        old = _stored_as_normalized_now(old, new)
         for column in (c for c in old.columns if c in new.columns):
             n = _differing_rows(old[column], new[column])
             if n:
@@ -445,9 +501,15 @@ def compare_frames(old: pd.DataFrame, new: pd.DataFrame) -> dict[str, Any]:
     if not problems:
         events = {c: _label_changes(old, new, c) for c in REMAKE_CHANGED_COLUMNS}
     for column, change in events.items():
-        if change["added"]:
+        if change["added_unexplained"]:
             problems.append(
-                f"column {column}: {change['added']} events not in the stored frame"
+                f"column {column}: {change['added_unexplained']} events not in the "
+                "stored frame"
+            )
+        if change["too_short"]:
+            problems.append(
+                f"column {column}: {change['too_short']} remade events shorter than "
+                f"{change['minimum_samples']} samples"
             )
         if change["too_long"]:
             problems.append(

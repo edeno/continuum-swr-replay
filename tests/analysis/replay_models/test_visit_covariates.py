@@ -12,16 +12,19 @@ from continuum_swr_replay.analysis.replay_models.covariate_timing import (
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
+    BEFORE_PATCH_SWITCH,
     SERIES_COLUMNS,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     TRIAL,
     UNCERTAINTY,
+    UNTIL_PATCH_SWITCH,
     VALUE,
     VISIT_COVARIATES,
     attach_visit_covariates,
     visit_covariates,
     visits_since_patch_entry,
+    visits_until_patch_switch,
 )
 
 SESSION = {"animal": "rat", "session_date": "20200101", "epoch": "02_r1"}
@@ -100,6 +103,14 @@ def test_visits_since_patch_entry_by_hand():
     np.testing.assert_array_equal(
         visits_since_patch_entry(patch), [0, 1, 2, 0, 1, 2, 0, 1, 0]
     )
+
+
+def test_visits_until_patch_switch_by_hand():
+    patch = np.array([1, 1, 1, 2, 2, 2, 3, 3, 1])
+    np.testing.assert_array_equal(
+        visits_until_patch_switch(patch), [2, 1, 0, 2, 1, 0, 1, 0, 0]
+    )
+    assert visits_until_patch_switch(np.array([])).size == 0
 
 
 def test_one_row_per_analyzed_visit_and_none_dropped():
@@ -198,6 +209,24 @@ def test_the_first_patch_switch_flag():
     np.testing.assert_array_equal(out[AFTER_PATCH_SWITCH], [0, 0, 0, 1, 1, 1, 1])
 
 
+def test_the_visits_until_a_switch_count_every_visit_and_not_the_last_stay():
+    """The wells 0 1 0 | 2 3 2 | 4 5, visit 6 with no analyzed bin: the last
+    stay is ended by no switch, so its flag is 0."""
+    out = visit_covariates(_bins(), _experiences(), _qvals())
+    np.testing.assert_array_equal(out[UNTIL_PATCH_SWITCH], [2, 1, 0, 2, 1, 0, 0])
+    np.testing.assert_array_equal(out[BEFORE_PATCH_SWITCH], [1, 1, 1, 1, 1, 1, 0])
+    attached = attach_visit_covariates(
+        _bins().query("well_visit_id.notna()").reset_index(drop=True), out
+    )
+    assert attached[BEFORE_PATCH_SWITCH].notna().all()
+
+
+def test_a_session_in_one_patch_has_no_visit_before_a_switch():
+    out = visit_covariates(_bins(), _experiences((0, 1) * 4), _qvals())
+    assert (out[BEFORE_PATCH_SWITCH] == 0).all()
+    assert (out[AFTER_PATCH_SWITCH] == 0).all()
+
+
 def test_a_stop_id_twice_in_qvals_is_refused():
     q = pd.concat([_qvals(), _qvals().iloc[:1]], ignore_index=True)
     with pytest.raises(ValueError, match="stop_id"):
@@ -257,6 +286,7 @@ def test_series_names_map_to_the_columns():
         "trial": TRIAL,
         "since_rule_change": SINCE_RULE_CHANGE,
         "since_patch_switch": SINCE_PATCH_SWITCH,
+        "until_patch_switch": UNTIL_PATCH_SWITCH,
     }
 
 

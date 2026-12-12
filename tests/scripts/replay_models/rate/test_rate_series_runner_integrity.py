@@ -52,7 +52,7 @@ def _run(run_dir, *stages):
 def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
     simulated, tmp_path, monkeypatch
 ):
-    run_dir = _plan(tmp_path, *ONE, models=("B0",))
+    run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", "day", models=("B0",))
     _run(run_dir, "cohort", "fit", "read")
     day = sp.fit_path(run_dir, "chimi", "swr", "B0", "day")
     assert day.exists()
@@ -174,6 +174,22 @@ def test_a_stage_with_a_failed_piece_exits_with_an_error_and_the_driver_stops(
     script = launch.driver(args, rs.read_plan(run_dir))
     assert 'wait "$pid" || failed=1' in script
     assert script.count("exit 1") == 2
+
+
+def test_the_driver_gives_the_workers_the_launchers_data_root(
+    simulated, tmp_path, monkeypatch
+):
+    """A tmux session has its server's environment: without the line the
+    workers would read the tables of another data root."""
+    run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("Q-value",))
+    args = launch.parser().parse_args(["--run-dir", str(run_dir), "--stages", "cohort"])
+    args.started = "2026-01-01T00:00:00+00:00"
+    plan = rs.read_plan(run_dir)
+    monkeypatch.setenv("CSR_PROCESSED_DATA_DIR", str(tmp_path / "a root"))
+    script = launch.driver(args, plan)
+    assert f"export CSR_PROCESSED_DATA_DIR='{tmp_path / 'a root'}'" in script
+    monkeypatch.delenv("CSR_PROCESSED_DATA_DIR")
+    assert "unset CSR_PROCESSED_DATA_DIR" in launch.driver(args, plan)
 
 
 # --- M2: the code a run ran ---------------------------------------------------------
@@ -543,7 +559,7 @@ def test_the_input_check_refuses_tables_labeled_by_another_intervals_run(
     from continuum_swr_replay.tables.io import write_table
 
     monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
-    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
+    monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
 
     def stamped(folder, run):
         plan, tables, table = _plan_and_tables(folder)
@@ -573,7 +589,7 @@ def test_the_input_check_refuses_an_intervals_run_of_other_rules(tmp_path, monke
     from continuum_swr_replay.analysis.event_definition import analysis_rules as ar
 
     monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "run_old")
-    monkeypatch.setattr(ar, "_pinned_intervals_rules", lambda run: None)
+    monkeypatch.setattr(ar, "_pinned_intervals", lambda run: {})
     monkeypatch.setattr(ar, "intervals_run_staleness", lambda: None)
     plan, tables, _ = _plan_and_tables(tmp_path)
     plan.inputs, tables.inputs = {}, {}

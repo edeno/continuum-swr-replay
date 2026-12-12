@@ -63,6 +63,7 @@ from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     DIP,
     Planted,
+    kind_cohort,
     simulate_session,
     simulated_cohort,
 )
@@ -139,6 +140,7 @@ def test_the_table_has_the_three_layers() -> None:
         "Q-uncertainty-drift": ("s(trial)", "uncert"),
         "Q-rule-change": ("s(since_rule_change)",),
         "Q-patch-switch": ("s(since_patch_switch)",),
+        "Q-first-visit": ("first_visit",),
     }
     for name, added in questions.items():
         spec = rate_models.MODELS[name]
@@ -168,7 +170,11 @@ def test_the_table_has_the_three_layers() -> None:
     assert joint.terms == (*base_terms, *every)
     assert set(rate_models.MODELS) == {*base, *questions, "joint"}
     # the variants' own terms are in no model of the table
-    variant_terms = {rate_models.VALUE_SMOOTH_KEY, rate_models.EVIDENCE_KEY}
+    variant_terms = {
+        rate_models.VALUE_SMOOTH_KEY,
+        rate_models.EVIDENCE_KEY,
+        rate_models.BEFORE_SWITCH_KEY,
+    }
     assert {t for m in rate_models.MODELS.values() for t in m.terms} == set(
         rate_models.TERMS
     ) - (variant_terms)
@@ -1221,14 +1227,7 @@ def test_a_model_name_is_read_from_the_familys_table() -> None:
     )
 
     session = simulate_session(("rat", "20200101", "02_r1"), n_visits=30, seed=2)
-    cohort = {
-        session.key: ek.kind_cohort_rows(
-            session.stop_table,
-            session.events,
-            session.port_experiences,
-            excluded_intervals=session.excluded_intervals,
-        )
-    }
+    cohort = {session.key: kind_cohort(session)}
     fit = rate_fit.fit_visit_rate(
         cohort, model="B6", kind=ek.KIND, settings=ANIMAL_FIT, family=ek.KIND_FAMILY
     )

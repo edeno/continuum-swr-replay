@@ -349,7 +349,12 @@ class ContentRows:
         experiences = self.rate.session(key)[2]
         visits = self.rate.visits(key)
         return content_cohort.content_rows(
-            self.tables[key], {key: experiences}, visits
+            self.tables[key],
+            {key: experiences},
+            visits,
+            reference_log_duration=content_cohort.reference_log_duration(
+                self.tables[key]
+            ),
         ).rows
 
     def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> tuple[list, dict]:

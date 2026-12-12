@@ -3,7 +3,7 @@
 Given that an analyzed non-local event starts in a bin of the visit rate
 series, is it an SWR event or a No SWR event? The model is on the events, one
 row per event start that the two rate models count
-(:func:`kind_cohort_rows`), with the response ``is_swr`` (1 an SWR event, 0
+(:func:`kind_cohort_from`), with the response ``is_swr`` (1 an SWR event, 0
 a No SWR event) and a logit link. Its models (:data:`KIND_MODELS`) have the
 series' terms (``models.TERMS``) and its rules: one fit per unit
 (``fit_by``: an animal or a day, each session with its own baseline), the
@@ -76,7 +76,7 @@ onset, has ``rew`` 0, as its start bin has (the left-edge rule); the lags of
 its past events are from the bin's first at-risk instant
 (``visit_design.visit_timebins``' ``risk_start_s``), so the event whose dead
 time ended inside the start bin is a past event at the lag of the dead time
-(``visit_cohort.MIN_LAG_S``). :func:`kind_cohort_rows` checks
+(``visit_cohort.MIN_LAG_S``). :func:`kind_cohort_from` checks
 that a session's rows are exactly the two kinds' counted starts and records
 the numbers (``rows``, ``starts_swr``, ``starts_no_swr``), which each record
 holds summed over its unit. In a record of the kind model the series'
@@ -139,15 +139,12 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli
 from continuum_swr_replay.analysis.regression.sessions import (
     SessionKey,
     UnitNotFitted,
 )
-from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 
-from .. import visit_cohort as vc
 from ..declared_tests import KINDS
 from ..visit_design import KIND_GIVEN_AN_EVENT
 from . import fit as rate_fit
@@ -163,7 +160,6 @@ __all__ = [
     "fit_event_kind",
     "kind_axis_counts",
     "kind_cohort_from",
-    "kind_cohort_rows",
     "support_actions",
 ]
 
@@ -177,87 +173,22 @@ PAST_SWR_TERM = rate_models.HISTORY_SELF_TERM
 #: The history curve of a past No SWR event.
 PAST_NO_SWR_TERM = rate_models.HISTORY_OTHER_TERM
 
-#: The rows' history is that of the SWR rate's rows.
-_ORIENTED_AS = "SWR"
 #: The columns that tell two cohort-row tables are of the same bins.
 _SAME_BINS = ("bin_start_s", rate_models.UNIT, rate_models.EXPOSURE)
-
-
-def kind_cohort_rows(
-    stop_table: pd.DataFrame,
-    events: pd.DataFrame,
-    port_experiences: pd.DataFrame,
-    *,
-    excluded_intervals: pd.DataFrame | None = None,
-    bin_s: float = RATE_BIN_S,
-    qvals: pd.DataFrame | None = None,
-    visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
-) -> rate_models.CohortRows:
-    """One session's rows of the kind model: one row per counted start.
-
-    The two kinds' cohort rows (``visit_cohort.cohort_rows``) are the same
-    bins (the shared risk set; checked). Each bin gives one row for each of
-    its SWR starts (``is_swr`` 1) and one for each of its No SWR starts
-    (``is_swr`` 0), in the bins' order, with every column of the bin as the
-    SWR rate's rows have it (so the series' "same kind" history is the past
-    SWR events) but the bin's count of starts (``visit_cohort.RESPONSE``): each
-    row is one event start.
-
-    Parameters
-    ----------
-    stop_table, events, port_experiences : pd.DataFrame
-        As ``visit_cohort.cohort_rows`` takes them.
-    excluded_intervals : pd.DataFrame, optional
-    bin_s : float
-    qvals : pd.DataFrame, optional
-    visit_time_cap_s : float or None
-        As ``visit_cohort.cohort_rows`` takes them.
-
-    Returns
-    -------
-    CohortRows
-        ``kind`` :data:`KIND`; ``rows`` of shape ``(n_starts, n_columns)``;
-        ``design_rows``, the SWR rate's cohort rows (the bins, shape
-        ``(n_bins, n_columns)``), on which each unit's design is built;
-        ``counts``: ``SWR`` and ``No SWR`` (each kind's cohort counts),
-        ``rows``, ``starts_swr`` and ``starts_no_swr`` (the counted starts of
-        the selected bins: ``rows`` is their sum), and, with ``qvals``,
-        ``visit_covariates``.
-
-    Raises
-    ------
-    ValueError
-        If the two kinds' bins differ, or the rows are not the counted
-        starts.
-    """
-    swr, no_swr = (
-        vc.cohort_rows(
-            stop_table,
-            events,
-            port_experiences,
-            kind=kind,
-            excluded_intervals=excluded_intervals,
-            bin_s=bin_s,
-            qvals=qvals if kind == _ORIENTED_AS else None,
-            visit_time_cap_s=visit_time_cap_s,
-        )
-        for kind in KINDS
-    )
-    return kind_cohort_from(swr, no_swr)
 
 
 def kind_cohort_from(
     swr: rate_models.CohortRows, no_swr: rate_models.CohortRows
 ) -> rate_models.CohortRows:
-    """One session's rows of the kind model, from its two kinds' cohort rows.
+    """One session's rows of the kind model, one row per counted start, from
+    its two kinds' cohort rows.
 
-    The rule of :func:`kind_cohort_rows`, on the two kinds' cohort rows
-    already made (``visit_cohort.cohort_rows``), so that a runner makes each
-    kind's cohort rows once and reads the kind model's rows from them: the
-    two kinds' rows are the same bins (checked); each bin gives one row for
-    each of its SWR starts (``is_swr`` 1) and one for each of its No SWR
-    starts (``is_swr`` 0), in the bins' order, with every column of the SWR
-    rows but the count; the design rows are the SWR rows.
+    The two kinds' cohort rows are the same bins (the shared risk set;
+    checked). Each bin gives one row for each of its SWR starts (``is_swr``
+    1) and one for each of its No SWR starts (``is_swr`` 0), in the bins'
+    order, with every column of the bin as the SWR rate's rows have it (so
+    the series' "same kind" history is the past SWR events) but the bin's
+    count of starts (``visit_cohort.RESPONSE``): each row is one event start.
 
     Parameters
     ----------
@@ -269,10 +200,13 @@ def kind_cohort_from(
     Returns
     -------
     CohortRows
-        As :func:`kind_cohort_rows` returns it: ``rows`` of shape
-        ``(n_starts, n_columns)``, ``design_rows`` the SWR rows, ``counts``
-        with ``SWR``, ``No SWR``, ``rows``, ``starts_swr``, ``starts_no_swr``
-        and, where the SWR rows have them, ``visit_covariates``.
+        ``kind`` :data:`KIND`; ``rows`` of shape ``(n_starts, n_columns)``;
+        ``design_rows``, the SWR rows (the bins, shape
+        ``(n_bins, n_columns)``), on which each unit's design is built;
+        ``counts``: ``SWR`` and ``No SWR`` (each kind's cohort counts),
+        ``rows``, ``starts_swr`` and ``starts_no_swr`` (the counted starts of
+        the selected bins: ``rows`` is their sum) and, where the SWR rows
+        have them, ``visit_covariates``.
 
     Raises
     ------
@@ -422,6 +356,8 @@ _KIND_QUESTIONS = {
     "changes?",
     "Q-patch-switch": "Is the share of SWR events different just after the "
     "animal moves to a new patch?",
+    "Q-first-visit": "Is the share of SWR events different on the first visit "
+    "after the animal moves to a new patch?",
     "joint": "What is each question's effect on the share with every other "
     "question's term in the model?",
 }
@@ -536,6 +472,7 @@ def fit_event_kind(
     table_sha256: Mapping[str, str] | None = None,
     animal_fit: rate_fit.VisitRateFit | None = None,
     collinearity: bool = True,
+    record_step_limit: bool = False,
 ) -> rate_fit.VisitRateFit:
     """Fit one model of the series to the kind given an event, in every unit.
 
@@ -550,7 +487,7 @@ def fit_event_kind(
     Parameters
     ----------
     cohort : mapping of (animal, session_date, epoch) to CohortRows
-        Each session's rows (:func:`kind_cohort_rows`).
+        Each session's rows (:func:`kind_cohort_from`).
     model : str or SeriesModel
         A model of :data:`KIND_MODELS` (by name; the kind model has no B5),
         or a model given whole.
@@ -562,6 +499,8 @@ def fit_event_kind(
     collinearity : bool
         Measure the terms' collinearity in each record
         (``fit.fit_visit_rate``).
+    record_step_limit : bool
+        As ``fit.fit_visit_rate``.
 
     Returns
     -------
@@ -577,4 +516,5 @@ def fit_event_kind(
         animal_fit=animal_fit,
         family=KIND_FAMILY,
         collinearity=collinearity,
+        record_step_limit=record_step_limit,
     )

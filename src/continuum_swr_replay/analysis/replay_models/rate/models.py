@@ -12,13 +12,16 @@ The series has three layers (:data:`MODELS`, the one table of its models):
   step its parent's terms and one term more;
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term but the uncertainty's
-  (:data:`SUPPLEMENTAL`, the lead's decision of 2026-12-03).
+  and the first visit's (:data:`SUPPLEMENTAL`, the lead's decisions of
+  2026-12-03 and 2026-12-11).
 
 Beside the table, the variants of the joint model (:data:`VARIANTS`,
 ``series_form.variant``): ``joint:unc`` (with the uncertainty slope, the joint
-model as it was), ``joint:value-smooth`` (the value as a smooth) and
-``joint:evidence`` (with a slope on the log evidence count); :data:`ALL_MODELS`
-holds both.
+model as it was), ``joint:value-smooth`` (the value as a smooth),
+``joint:evidence`` (with a slope on the log evidence count),
+``joint:before-switch`` (with a curve over the visits until the next patch
+switch) and ``joint:first-visit`` (one indicator of the first visit after a
+patch switch in place of the curve); :data:`ALL_MODELS` holds both.
 
 Each model is a name, its layer, its question, its terms (keys of
 :data:`TERMS`, in mgcv notation) and its parent. :func:`model_terms` builds a
@@ -233,9 +236,11 @@ from ..visit_cohort import EXPOSURE, RESPONSE, CohortRows
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
+    BEFORE_PATCH_SWITCH,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,
+    UNTIL_PATCH_SWITCH,
     VALUE,
 )
 from . import event_history as eh
@@ -255,13 +260,16 @@ __all__ = [
     "BASE",
     "BASELINE",
     "BASELINE_KEY",
+    "BEFORE_SWITCH_KEY",
+    "BEFORE_SWITCH_MODEL",
     "CLOCK_BASES",
     "CLOCK_GRID_POINTS",
     "COEFFICIENT_LEFT_OUT",
     "COUNT_BASES",
     "COUNT_CURVE_TERMS",
     "COUNT_GRID",
-    "COUNT_AFTER",
+    "COUNT_FLAG",
+    "COUNT_NOT_APPLIED",
     "COUNT_TERMS",
     "CohortRows",
     "DERIVED_TIMING",
@@ -272,6 +280,9 @@ __all__ = [
     "EVIDENCE",
     "EVIDENCE_KEY",
     "EXPOSURE",
+    "FIRST_VISIT",
+    "FIRST_VISIT_KEY",
+    "FIRST_VISIT_MODEL",
     "FIT_NOT_KEPT",
     "HISTORY_OTHER_KEY",
     "HISTORY_OTHER_TERM",
@@ -290,6 +301,7 @@ __all__ = [
     "MODELS",
     "NEUTRAL_FILLED",
     "NOT_IN_MODEL",
+    "NOT_NESTED",
     "NO_VALUE_REASONS",
     "NO_VISIT_SD",
     "NotBuiltError",
@@ -337,6 +349,7 @@ __all__ = [
     "curve_applies",
     "curve_terms",
     "drift_grid",
+    "first_visit",
     "fit_not_kept",
     "model_terms",
     "no_value",
@@ -363,6 +376,9 @@ REW_X_VALUE = "reward_this_visit_x_value_centered"
 #: where either is missing, which the unit step sets to the unit's mean over
 #: its visits): the column of ``joint:evidence``'s slope.
 EVIDENCE = "log1p_evidence_count_chosen_arm"
+#: 1 on the first visit after a patch switch, else 0 (:func:`first_visit`;
+#: :func:`model_rows` makes it): the column of ``joint:first-visit``'s slope.
+FIRST_VISIT = "first_visit_after_patch_switch"
 #: The covariates a missing value of which is set to the neutral value at the
 #: unit (:func:`unit_rows`) in place of dropping the bin: value and
 #: uncertainty to the unit's mean over its visits, the rule-change count to
@@ -407,6 +423,11 @@ VALUE_SMOOTH_KEY = "s(value)"
 EVIDENCE_KEY = "evidence"
 RULE_CHANGE_KEY = "s(since_rule_change)"
 PATCH_SWITCH_KEY = "s(since_patch_switch)"
+#: The curve over the visits until the next patch switch
+#: (``joint:before-switch``) and the indicator of the first visit after one
+#: (``Q-first-visit``, ``joint:first-visit``): not terms of the joint model.
+BEFORE_SWITCH_KEY = "s(until_patch_switch)"
+FIRST_VISIT_KEY = "first_visit"
 WELL_KEY = "well"
 
 #: Each count curve's ``by``: 1 on the rows where the curve applies
@@ -414,28 +435,48 @@ WELL_KEY = "well"
 APPLIES: dict[str, str] = {
     SINCE_RULE_CHANGE: "rule_change_curve_applies",
     SINCE_PATCH_SWITCH: "patch_switch_curve_applies",
+    UNTIL_PATCH_SWITCH: "before_switch_curve_applies",
 }
-#: Each count's column that is 1 on a visit after the session's first real
-#: change or switch.
-COUNT_AFTER: dict[str, str] = {
+#: Each count's 0/1 column of the visits its curve is about: 1 after the
+#: session's first real change or switch; for the visits until a switch, 1 in
+#: a stay that a switch ends.
+COUNT_FLAG: dict[str, str] = {
     SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
+    UNTIL_PATCH_SWITCH: BEFORE_PATCH_SWITCH,
+}
+#: The name of the rows where a count is known and its curve does not apply.
+COUNT_NOT_APPLIED: dict[str, str] = {
+    SINCE_RULE_CHANGE: "before_first_change",
+    SINCE_PATCH_SWITCH: "before_first_change",
+    UNTIL_PATCH_SWITCH: "after_last_change",
 }
 
 
 def curve_applies(rows: pd.DataFrame, count: str) -> np.ndarray:
     """Where the count curve of ``count`` applies, shape ``(n_rows,)``: the
-    count is known and the visit is after the session's first real change
-    or switch (:data:`COUNT_AFTER` is 1)."""
+    count is known and the visit is one its curve is about
+    (:data:`COUNT_FLAG` is 1)."""
     return rows[count].notna().to_numpy() & (
-        rows[COUNT_AFTER[count]].to_numpy(dtype=float) == 1
+        rows[COUNT_FLAG[count]].to_numpy(dtype=float) == 1
     )
+
+
+def first_visit(rows: pd.DataFrame) -> np.ndarray:
+    """1.0 on the rows of the first visit after a patch switch, else 0.0 (the
+    session's first visit, which no switch is before, is 0), shape
+    ``(n_rows,)``."""
+    return (
+        curve_applies(rows, SINCE_PATCH_SWITCH)
+        & (rows[SINCE_PATCH_SWITCH].to_numpy(dtype=float) == 0)
+    ).astype(float)
 
 
 #: The term key of each count curve.
 COUNT_TERMS: dict[str, str] = {
     RULE_CHANGE_KEY: SINCE_RULE_CHANGE,
     PATCH_SWITCH_KEY: SINCE_PATCH_SWITCH,
+    BEFORE_SWITCH_KEY: UNTIL_PATCH_SWITCH,
 }
 
 
@@ -608,6 +649,24 @@ TERMS: dict[str, TermDefinition] = {
                 SINCE_PATCH_SWITCH, APPLIES[SINCE_PATCH_SWITCH], settings
             ),
         ),
+        TermDefinition(
+            BEFORE_SWITCH_KEY,
+            "a curve over the visits until the animal leaves the present patch, "
+            "on log(1 + n), in the stays that a switch ends "
+            "(joint:before-switch). It reads the later visits: it describes",
+            reads=(UNTIL_PATCH_SWITCH, BEFORE_PATCH_SWITCH),
+            build=lambda settings: sf.count_smooth(
+                UNTIL_PATCH_SWITCH, APPLIES[UNTIL_PATCH_SWITCH], settings
+            ),
+            descriptive=True,
+        ),
+        TermDefinition(
+            FIRST_VISIT_KEY,
+            "1 on the first visit after a patch switch, against every other "
+            "visit (the weak penalty; Q-first-visit, joint:first-visit)",
+            reads=(SINCE_PATCH_SWITCH, AFTER_PATCH_SWITCH),
+            build=lambda settings: [Slope(FIRST_VISIT, settings.weak_log_penalty)],
+        ),
     )
 }
 
@@ -694,6 +753,13 @@ _QUESTIONS = (
         "Does the rate differ just after the animal moves to a new patch?",
         BASE,
     ),
+    (
+        "Q-first-visit",
+        (FIRST_VISIT_KEY,),
+        "Is the rate different on the first visit after the animal moves to a "
+        "new patch?",
+        BASE,
+    ),
 )
 
 
@@ -702,7 +768,15 @@ _QUESTIONS = (
 #: ``value (1 - value) / (n + 1)``, ``n`` the evidence count, so it is not a
 #: covariate of its own. The two models stay (the uncertainty against its
 #: parent), and the joint model with it is ``joint:unc`` (:data:`VARIANTS`).
-SUPPLEMENTAL: tuple[str, ...] = ("Q-uncertainty", "Q-uncertainty-drift")
+#: The first visit after a patch switch is a point of the curve over the
+#: visits since it, which the joint model has (the lead, 2026-12-11): the
+#: joint model with the one indicator in the curve's place is
+#: ``joint:first-visit``.
+SUPPLEMENTAL: tuple[str, ...] = (
+    "Q-uncertainty",
+    "Q-uncertainty-drift",
+    "Q-first-visit",
+)
 
 #: The models of the series, by name, in the order of the layers.
 MODELS: dict[str, SeriesModel] = sf.series_models(
@@ -713,6 +787,11 @@ MODELS: dict[str, SeriesModel] = sf.series_models(
     "What is each question's effect with every other question's term in the model?",
     supplemental=SUPPLEMENTAL,
 )
+
+#: The suffixes of the two variants about the patch switch, the rate
+#: series' own (:data:`VARIANTS`).
+BEFORE_SWITCH_SUFFIX = ":before-switch"
+FIRST_VISIT_SUFFIX = ":first-visit"
 
 #: The variants of the joint model (``series_form.variant``), alternative
 #: models compared against it (``comparison``), not models of
@@ -728,6 +807,15 @@ MODELS: dict[str, SeriesModel] = sf.series_models(
 #:   straight line (unpenalized there, where the slope has the weak penalty).
 #: - ``joint:evidence``: the joint model and a slope on the log evidence count
 #:   (:data:`EVIDENCE_KEY`).
+#: - ``joint:before-switch``: the joint model and a curve over the visits
+#:   until the next patch switch (:data:`BEFORE_SWITCH_KEY`), beside the curve
+#:   over the visits since the last one: stays are short, so a visit just
+#:   after a switch is often just before the next (the lead, 2026-12-11). It
+#:   reads the later visits, as the time until leaving does: it describes.
+#: - ``joint:first-visit``: the curve over the visits since the switch and its
+#:   level replaced, in their place, by one indicator of the first visit after
+#:   a switch (:data:`FIRST_VISIT_KEY`; the lead, 2026-12-11). Neither model
+#:   is a limit of the other (:data:`NOT_NESTED`).
 VARIANTS: dict[str, SeriesModel] = {
     m.name: m
     for m in (
@@ -736,9 +824,9 @@ VARIANTS: dict[str, SeriesModel] = {
             sf.UNCERTAINTY_SUFFIX,
             "Are events more frequent when the animal is unsure about this "
             "well, with every question's term in the model?",
-            # every question's terms, none left out: the joint model's terms
-            # before the decision, in their order
-            sf.joint_terms(MODELS[BASE].terms, _QUESTIONS),
+            # every question's terms but the first visit's: the joint model's
+            # terms before the decision, in their order
+            sf.joint_terms(MODELS[BASE].terms, _QUESTIONS, ("Q-first-visit",)),
         ),
         sf.variant(
             MODELS["joint"],
@@ -755,12 +843,36 @@ VARIANTS: dict[str, SeriesModel] = {
             "rests on more outcomes, with every question's term in the model?",
             [*MODELS["joint"].terms, EVIDENCE_KEY],
         ),
+        sf.variant(
+            MODELS["joint"],
+            BEFORE_SWITCH_SUFFIX,
+            "Does the rate change over the last visits before the animal moves "
+            "to another patch, with every question's term in the model?",
+            [*MODELS["joint"].terms, BEFORE_SWITCH_KEY],
+        ),
+        sf.variant(
+            MODELS["joint"],
+            FIRST_VISIT_SUFFIX,
+            "Is the effect of a move to a new patch a step on the first visit only?",
+            [
+                FIRST_VISIT_KEY if t == PATCH_SWITCH_KEY else t
+                for t in MODELS["joint"].terms
+            ],
+        ),
     )
 }
 
 #: The name of the joint model with the uncertainty slope (:data:`VARIANTS`),
 #: whose slope Figure S4e draws and the behavior summary reports.
 UNCERTAINTY_MODEL = f"joint{sf.UNCERTAINTY_SUFFIX}"
+
+#: The names of the two variants about the patch switch (:data:`VARIANTS`).
+BEFORE_SWITCH_MODEL = f"joint{BEFORE_SWITCH_SUFFIX}"
+FIRST_VISIT_MODEL = f"joint{FIRST_VISIT_SUFFIX}"
+
+#: The variants that are not nested with the joint model: their comparison
+#: with it is a ``rival`` (``series_comparison.variant_comparisons``).
+NOT_NESTED: tuple[str, ...] = (FIRST_VISIT_MODEL,)
 
 #: Every model by name: :data:`MODELS` and :data:`VARIANTS`.
 ALL_MODELS: dict[str, SeriesModel] = {**MODELS, **VARIANTS}
@@ -857,8 +969,11 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     EVIDENCE: (VALUE, UNCERTAINTY),
     LOG_COUNT[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
     LOG_COUNT[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+    LOG_COUNT[UNTIL_PATCH_SWITCH]: (UNTIL_PATCH_SWITCH,),
     APPLIES[SINCE_RULE_CHANGE]: (SINCE_RULE_CHANGE,),
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
+    APPLIES[UNTIL_PATCH_SWITCH]: (UNTIL_PATCH_SWITCH,),
+    FIRST_VISIT: (SINCE_PATCH_SWITCH,),
     eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
     eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
     **dict.fromkeys(WELL_COLUMNS.values(), (WELL,)),
@@ -958,6 +1073,7 @@ READ_SLOPES: tuple[str, ...] = (
     UNCERTAINTY,
     REW_X_VALUE,
     EVIDENCE,
+    FIRST_VISIT,
     *APPLIES.values(),
     *WELL_COLUMNS.values(),
 )

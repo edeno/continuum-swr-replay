@@ -447,12 +447,16 @@ unless the time index is equal, values differ only in `non_local_event` and `MUA
 the only columns gone are the decode's event counts (`analyzed_time`'s
 `DECODE_SWR_COUNT_COLUMNS`, `DECODE_EVENT_COUNT_COLUMNS`, which `with_swr_source` no
 longer writes), the only new column is `in_excluded_time`, and the frame carries the
-current stamp. Within the two label columns the rule may only drop events: every
-remade event must be a stored one (same first and last time and rows; the labels are
-renumbered, so the rows whose label differs are many more than the dropped events'),
-and every dropped event's run must be shorter than the minimum on the grid (8 samples):
-a non-local event's rows, an MUA event's longest run of `MUA_zscore` at or above the
-HSE threshold, the core the detector extends to the mean. `check.json` says whether
+current stamp. `theta_power_zscore` and `run_speed_baseline` are compared as every reader
+takes them, without the artifact mask (`analyzed_time.normalized_outside_mask`): a remade
+frame holds those values, and one stored earlier may hold the decode's. Within the two
+label columns every remade event must be a stored one (same first and last time and rows;
+the labels are renumbered, so the rows whose label differs are many more than the dropped
+events'), or one that the speed rule now admits (every speed at most 4 cm/s and one
+exactly 4). Every dropped event's run must be shorter than the minimum on the grid (8
+samples), and no remade event's run may be: a non-local event's rows, an MUA event's
+longest run of `MUA_zscore` at or above the HSE threshold, the core the detector extends
+to the mean. `check.json` says whether
 the remake covers every analyzed epoch (`complete`). Moving the new frames into place is a separate step, not the remake's.
 
 ## What is committed

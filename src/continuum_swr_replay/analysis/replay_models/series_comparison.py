@@ -368,7 +368,9 @@ def series_comparisons(
 
 
 def variant_comparisons(
-    variants: Sequence[Model], models: Mapping[str, Model]
+    variants: Sequence[Model],
+    models: Mapping[str, Model],
+    not_nested: Sequence[str] = (),
 ) -> tuple[Comparison, ...]:
     """Each variant of the joint model against its parent
     (``series_form.variant``): ``"<variant> against <parent>"``, read
@@ -376,26 +378,31 @@ def variant_comparisons(
     model in both models), its question the variant's. A term of the parent
     that the variant replaces (a straight line it has as a smooth) is the
     comparison's ``replaced``: the gain is read as nested, the parent being
-    the variant's limit (:class:`Comparison`).
+    the variant's limit (:class:`Comparison`). A variant of ``not_nested``
+    has a term in place of one of its parent's that is not its limit (a step
+    in place of a curve): its comparison is a ``rival``.
 
     Parameters
     ----------
     variants : sequence of model
     models : mapping of str to model
         The table the variants' parents are in.
+    not_nested : sequence of str
+        The names of the variants not nested with their parent.
     """
     out = []
     for spec in variants:
         parent = models[spec.parent]
+        rival = spec.name in not_nested
         out.append(
             Comparison(
                 f"{spec.name} against {parent.name}",
-                "adjusted",
+                "rival" if rival else "adjusted",
                 spec.name,
                 spec.question,
                 spec.name,
                 parent.name,
-                tuple(t for t in parent.terms if t not in spec.terms),
+                () if rival else tuple(t for t in parent.terms if t not in spec.terms),
             )
         )
     return tuple(out)

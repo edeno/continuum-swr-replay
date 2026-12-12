@@ -54,12 +54,19 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from continuum_swr_replay.analysis.replay_models.declared_tests import (
+    DIFFERENCE,
+    KINDS,
+)
+from continuum_swr_replay.analysis.replay_models.rate.models import FIRST_VISIT
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     count_effect_table,
+    count_shape_table,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
 )
 
 __all__ = [
@@ -98,6 +105,10 @@ CURVES: dict[str, str] = {
     "value_curves": "point",
     count_effect_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
     count_effect_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
+    count_shape_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
+    count_shape_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
+    count_effect_table(UNTIL_PATCH_SWITCH): UNTIL_PATCH_SWITCH,
+    count_shape_table(UNTIL_PATCH_SWITCH): UNTIL_PATCH_SWITCH,
 }
 #: What one measure is made per (never pooled over models).
 GROUP: list[str] = [
@@ -215,6 +226,15 @@ def unit_readings(run: Path) -> pd.DataFrame:
     return pd.concat([p[columns] for p in parts], ignore_index=True)
 
 
+def _no_exact_truth(out: pd.DataFrame) -> pd.Series:
+    """The values whose truth can be NaN: a count curve's level (a unit with
+    no row where the curve applies), and the indicator of the first visit
+    after a patch switch where a curve over the visits is planted."""
+    return (out["reading"] == "values") & (
+        out["name"].str.endswith("_applies") | (out["name"] == FIRST_VISIT)
+    )
+
+
 def with_truth(readings: pd.DataFrame, truth: pd.DataFrame) -> pd.DataFrame:
     """The readings joined to their truth (a curve on its reading, past kind
     and point; a value on its estimand id).
@@ -233,9 +253,7 @@ def with_truth(readings: pd.DataFrame, truth: pd.DataFrame) -> pd.DataFrame:
     out = readings.merge(truth.drop(columns="point"), on=on, how="left")
     if len(out) != len(readings):
         raise ValueError("the truth is not one to one with the readings")
-    missing = out["truth"].isna() & ~(
-        (out["reading"] == "values") & out["name"].str.endswith("_applies")
-    )
+    missing = out["truth"].isna() & ~_no_exact_truth(out)
     if missing.any():
         first = out.loc[missing].iloc[0]
         raise ValueError(
@@ -453,18 +471,18 @@ def no_value(joined: pd.DataFrame) -> pd.DataFrame:
 def _summary_truth(joined: pd.DataFrame) -> pd.DataFrame:
     """The truth over the animals of each model, kind, term and point: the
     mean over the animals of each animal's mean truth over its units with a
-    value (the units the summaries use); for the values, also the difference
-    SWR minus No SWR, over the units where both kinds have a value (as
-    ``summaries.summarize_estimands`` takes it)."""
+    value (the units the summaries use); also the difference SWR minus No SWR,
+    over the units where both kinds have a value (as the summaries take it,
+    of the values and of the curves)."""
     keys = ["model", "fit_by", "kind", "reading", "name", "past_kind"]
     j = joined[joined["why_no_value"] == ""].assign(key=_point(joined))
     per_animal = j.groupby([*keys, "key", "animal"], dropna=False)["truth"].mean()
     out = per_animal.groupby([*keys, "key"], dropna=False).mean().reset_index()
     unit = ["model", "fit_by", "reading", "name", "past_kind", "key", *UNIT[:3]]
-    values = j[(j["reading"] == "values") & j["kind"].isin(["SWR", "No SWR"])]
-    wide = values.pivot_table(index=unit, columns="kind", values="truth")
-    if {"SWR", "No SWR"} <= set(wide.columns):
-        both = wide.dropna(subset=["SWR", "No SWR"])
+    of_kind = j[j["kind"].isin(KINDS)]
+    wide = of_kind.pivot_table(index=unit, columns="kind", values="truth")
+    if set(KINDS) <= set(wide.columns):
+        both = wide.dropna(subset=list(KINDS))
         diff = (both["SWR"] - both["No SWR"]).rename("truth").reset_index()
         diff = (
             diff.groupby([*unit[:-2]], dropna=False)["truth"]
@@ -475,10 +493,6 @@ def _summary_truth(joined: pd.DataFrame) -> pd.DataFrame:
         )
         out = pd.concat([out, diff.assign(kind=DIFFERENCE)], ignore_index=True)
     return out
-
-
-#: The kind of the difference of the kinds' values over the animals.
-DIFFERENCE = "SWR minus No SWR"
 
 
 def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
@@ -545,7 +559,7 @@ def over_animals(run: Path, record: dict, joined: pd.DataFrame) -> pd.DataFrame:
     missing = (
         out["truth"].isna()
         & np.isfinite(out["estimate"].astype(float))
-        & ~((out["reading"] == "values") & out["name"].str.endswith("_applies"))
+        & ~_no_exact_truth(out)
     )
     if missing.any():
         first = out.loc[missing].iloc[0]

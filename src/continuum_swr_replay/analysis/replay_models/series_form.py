@@ -14,7 +14,7 @@ each other.
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import numpy as np
@@ -58,7 +58,11 @@ from continuum_swr_replay.tables.session_keys import (
 )
 
 from .fit_by import BEHAVIOR_FIT_BY
-from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
+from .visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
+)
 from .visit_covariates import TRIAL as _VISIT_INDEX
 
 __all__ = [
@@ -260,7 +264,7 @@ LAGS: tuple[int, ...] = tuple(range(1, REWARD_HISTORY_N_LAGS + 1))
 #: largest visit index of the analyzed visits.
 DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
 
-#: The two curves over a count of trials or visits, by the count's column:
+#: The curves over a count of trials or visits, by the count's column:
 #: the count's range and the number of basis functions. The axis is
 #: ``log(1 + n)`` with the knots even on it (the author's choice, as for log
 #: time: most visits and any fast change are in the first few trials); beyond
@@ -270,11 +274,13 @@ DRIFT_BASIS: tuple[float, float, int] = (0.0, 300.0, 18)
 COUNT_BASES: dict[str, tuple[float, float, int]] = {
     SINCE_RULE_CHANGE: (0.0, 100.0, 12),
     SINCE_PATCH_SWITCH: (0.0, 100.0, 12),
+    UNTIL_PATCH_SWITCH: (0.0, 100.0, 12),
 }
 #: Each count's column on the axis ``log(1 + n)`` (the families' unit steps).
 LOG_COUNT: dict[str, str] = {
     SINCE_RULE_CHANGE: "log1p_trials_since_block_change",
     SINCE_PATCH_SWITCH: "log1p_visits_since_patch_entry",
+    UNTIL_PATCH_SWITCH: "log1p_visits_until_patch_switch",
 }
 
 #: The value as a smooth (``joint:value-smooth``, the lead's decision of
@@ -426,29 +432,6 @@ class VisitRateSettings:
                 check_log_penalty(value, f"{name}[{curve!r}]")
             # a read-only copy: the caller's mapping can change after this
             object.__setattr__(self, name, _ReadOnly(given))
-
-    def __setstate__(self, state: dict) -> None:
-        """Read back a pickled copy, refusing one written before a setting
-        existed: its missing field would otherwise read as the class default
-        (the cap and the arrival range of 2026-12-06 among them), silently.
-
-        Raises
-        ------
-        ValueError
-            Naming the settings the stored copy lacks.
-        """
-        # written before the analysis exclusions existed: no run of them was
-        # pinned, so the default set applied none (the value None)
-        state = {"analysis_exclusions": None, **state}
-        missing = sorted({f.name for f in fields(self)} - set(state))
-        if missing:
-            raise ValueError(
-                f"stored series settings lack the settings {missing}: they were "
-                "written before these existed (the fit was made with other rows or "
-                "another basis); read it with the code of its commit (its "
-                "provenance), or fit it again"
-            )
-        self.__dict__.update(state)
 
     def resolved(self) -> VisitRateSettings:
         """These settings with the analysis exclusions resolved
@@ -792,18 +775,19 @@ def joint_terms(
 
 def series_models(
     model: type[BaseSeriesModel],
-    base_steps: Sequence[tuple[str, str, str]],
+    base_steps: Sequence[tuple[str, str | tuple[str, ...], str]],
     base: str,
     questions: Sequence[tuple[str, tuple[str, ...], str, str]],
     joint_question: str,
     supplemental: Collection[str] = (),
 ) -> dict[str, Any]:
     """A family's table of models: the base's steps (each ``(name, term,
-    question)``, each adding its term to the step before), the questions'
-    models (each ``(name, added terms, question, parent)``, the base's terms
-    and its own), the joint model (the base's terms and every question's but
-    those only ``supplemental`` questions add, :func:`joint_terms`; its
-    parent the base).
+    question)``, each adding its term to the step before; ``term`` a key, or
+    a tuple of keys a step adds together, as the content series' terms by
+    place), the questions' models (each ``(name, added terms, question,
+    parent)``, the base's terms and its own), the joint model (the base's
+    terms and every question's but those only ``supplemental`` questions add,
+    :func:`joint_terms`; its parent the base).
 
     Parameters
     ----------
@@ -828,7 +812,7 @@ def series_models(
     terms: tuple[str, ...] = ()
     parent = None
     for name, term, question in base_steps:
-        terms = (*terms, term)
+        terms = (*terms, *((term,) if isinstance(term, str) else term))
         out[name] = model(name, "base", question, terms, parent)
         parent = name
     base_terms = out[base].terms

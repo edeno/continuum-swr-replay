@@ -347,8 +347,7 @@ The trial folds of the held-out scores (`analysis/regression/folds.py:task_segme
 trial departures before the decode's first sample; the stretch before the first departure inside the axis
 keeps the class `BEFORE_FIRST_TRIAL`, so the segments of the axis are those of the trials inside it. A
 departure more than `MAX_DEPARTURE_LEAD_S` (120 s) before the axis raises: the lab's interval starts at most
-72.85 s before the first sample (all 242 epochs, 2026-11-30). Decided by the lead on 2026-11-30, as reported
-by the lead's Figure 2 session.
+72.85 s before the first sample (all 242 epochs, 2026-11-30). Decided by the lead on 2026-11-30.
 
 The rule is applied once, where a decode frame is read
 (`analysis/event_definition/analyzed_time.py:with_swr_source`), so every table
@@ -538,14 +537,16 @@ Task-relevant derived variables:
 The rate of event starts is modeled on the in-visit time bins
 (`analysis/replay_models/visit_design.py`) by the visit rate model
 (`analysis/replay_models/rate/models.py`, fitted by `rate/fit.py`): Poisson with a `log(exposure)`
-offset, one fit per unit of the fit (a recording day or an animal) and per kind
-(SWR, No SWR), by the shared fitter. Its models are one table in three layers
+offset, one fit per animal and per kind (SWR, No SWR), by the shared fitter. A fit
+by recording day is available (`--fit-by animal day`) but not run by default: the series are
+fitted per animal (the lead's decision, 2026-12-11), and days are to be shrunk toward
+their animal once the models are settled. Its models are one table in three layers
 (`rate.models.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
 figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
-each curve's stiffness by REML, and a day's fit holds its animal's. The bins and events
+each curve's stiffness by REML (a day's fit, when run, holds its animal's). The bins and events
 later than 60 s after the visit's first poke-in are not analyzed (the cap above), and the
 arrival curve's basis covers 0 to 60 s. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on

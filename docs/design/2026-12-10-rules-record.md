@@ -26,6 +26,7 @@ Every stored output keeps one key, `rules`:
                      "port_point_min_rewarded_bouts": 5, "port_point_min_any_bouts": 3},
  "intervals_run": null,
  "intervals_rules": null,
+ "intervals_files": null,
  "exclusion_reach_s": {"lost_tracking_at_first_poke": 0.0, "noise_n2": 0.3, "...": 0.0},
  "selection": {"visit_contexts": ["in_visit", "spans_visit_end"],
                "active_reasons": ["lost_tracking_at_first_poke", "lost_tracking_moved",
@@ -36,7 +37,8 @@ Every stored output keeps one key, `rules`:
 
 - Code-level facts: `format` (bumped by hand when a rule's meaning changes and no
   recorded value does), `visit_end` (`session_cache.VISIT_END`), `visit_end_rules`,
-  `intervals_run` (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`) and `intervals_rules`.
+  `intervals_run` (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`), `intervals_rules` and
+  `intervals_files`.
 - `visit_end_rules`: the turned-around rule's constants
   (`visit_rules.VISIT_END_RULE_CONSTANTS`). They act when the session cache is built,
   so each cache entry stores the values it was made with (`session_cache.VISIT_END_RULES`),
@@ -45,6 +47,11 @@ Every stored output keeps one key, `rules`:
   entry records the code's.
 - `intervals_rules`: the rules the pinned intervals run was made with, copied from its
   manifest (a run id can be reused, so the run is kept by id and by value).
+- `intervals_files`: one SHA-256 over each epoch's status and interval file hash in that
+  manifest. A run made again under the same id and the same constants can hold other
+  intervals (its code or its inputs changed); the tables' labels and the exposure would
+  then come from different intervals, so every output made before reads as stale. The
+  intervals run's own record has none (its manifest holds the hashes).
 - `exclusion_reach_s`: how far each reason's intervals are widened on each side when
   they are read (`analysis_exclusions.REACH_S`). The intervals run stores them
   unwidened, so its own record does not hold it.

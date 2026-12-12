@@ -52,9 +52,8 @@ from functools import partial
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_analyzed_events,
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    LABEL_COLUMN,
 )
 from continuum_swr_replay.analysis.regression.collinearity import (
     NOT_VARYING,
@@ -72,6 +71,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
 from ..covariate_timing import assert_predictor_timing
+from ..visit_cohort import cohort_rows
 from ..visit_covariates import (
     MISSING_REASONS,
     SINCE_PATCH_SWITCH,
@@ -81,7 +81,6 @@ from ..visit_covariates import (
     VISIT_COVARIATES,
     visit_covariates,
 )
-from ..visit_design import visit_timebins
 from ..visit_tables import cached_experiences
 from . import models as rate_models
 
@@ -446,9 +445,9 @@ _EVENT_COLUMNS = (
 def _no_events() -> pd.DataFrame:
     """An event frame with no rows: the bins of the behavior only."""
     frame = pd.DataFrame({column: pd.Series(dtype=float) for column in _EVENT_COLUMNS})
-    for column in (*SESSION_COLUMNS, "visit_context"):
+    for column in (*SESSION_COLUMNS, "visit_context", LABEL_COLUMN):
         frame[column] = pd.Series(dtype=object)
-    return frame
+    return frame.assign(is_swr=pd.Series(dtype=bool))
 
 
 def session_visits(
@@ -457,7 +456,8 @@ def session_visits(
     excluded: pd.DataFrame,
     experiences_of: Callable[[tuple], pd.DataFrame] = cached_experiences,
 ) -> tuple[pd.DataFrame, list[dict]]:
-    """The analyzed visits of every session with their covariates.
+    """The analyzed visits of every session with their covariates: those of the
+    rate rows (``visit_cohort.cohort_rows``) with no event given.
 
     Parameters
     ----------
@@ -503,16 +503,13 @@ def session_visits(
     parts, counts = [], []
     for key, session_stops in stops.groupby(keys, sort=True, observed=True):
         experiences = experiences_of(key)
-        bins = select_analyzed_events(
-            visit_timebins(
-                session_stops,
-                events,
-                experiences,
-                kind=None,
-                excluded_intervals=excluded_by_session.get(key, excluded.iloc[:0]),
-                visit_time_cap_s=VISIT_TIME_CAP_S,
-            )
-        )
+        bins = cohort_rows(
+            session_stops,
+            events,
+            experiences,
+            kind="SWR",
+            excluded_intervals=excluded_by_session.get(key, excluded.iloc[:0]),
+        ).rows
         n_excluded = len(excluded_by_session.get(key, excluded.iloc[:0]))
         visits = visit_covariates(bins, experiences, qvals)
         first_bins = (

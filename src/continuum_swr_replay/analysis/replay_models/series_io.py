@@ -56,7 +56,6 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
-from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     RULES,
     analysis_rules,
@@ -98,6 +97,7 @@ __all__ = [
     "check_rules_selection",
     "cohort_rules",
     "require_current_rules",
+    "require_fit_rules",
     "fit_header",
     "load_cohort",
     "load_fit",
@@ -235,17 +235,18 @@ def settings_entry(settings: VisitRateSettings) -> dict:
     """The settings as a header stores them: each field as the fit used it,
     never a pointer to a default that can move. A mapping is a dict; the
     active analysis exclusions are always the resolved list of reasons in
-    ``analysis_exclusions.REASONS``' order (``active_reasons``: the default set
-    resolved now, ``[]`` for none), never null; the cap on the time since
-    arrival (``visit_time_cap_s``) is null only for no cap, which is a value,
-    not a default; the arrival range is always a number."""
+    ``analysis_exclusions.REASONS``' order (``VisitRateSettings.resolved``: the
+    default set resolved now, ``[]`` for none), never null; the cap on the time
+    since arrival (``visit_time_cap_s``) is null only for no cap, which is a
+    value, not a default; the arrival range is always a number."""
     out = {}
-    for f in dataclasses.fields(settings):
-        value = getattr(settings, f.name)
-        if f.name == "analysis_exclusions":
-            value = list(analysis_exclusions.active_reasons(value))
-        elif isinstance(value, Mapping):
+    resolved = settings.resolved()
+    for f in dataclasses.fields(resolved):
+        value = getattr(resolved, f.name)
+        if isinstance(value, Mapping):
             value = dict(value)
+        elif isinstance(value, tuple):
+            value = list(value)
         out[f.name] = value
     return out
 
@@ -335,6 +336,36 @@ def require_current_rules(cohort: Mapping, path: Path, run_settings: Any) -> Non
         run_settings=run_settings,
         advice="a run is not continued under other rules than its own; make the "
         "cohort again (a new run)",
+    )
+    if note is not None:
+        raise ValueError(note)
+
+
+def require_fit_rules(header: Mapping, path: Path, cohort: Any) -> None:
+    """Refuse to read a stored fit with a cohort made under other rules than
+    the fit's: a fit and a cohort of two runs.
+
+    Parameters
+    ----------
+    header : mapping
+        The fit's header, with its record of the rules and its settings.
+    path : Path
+        The fit's file, for the message.
+    cohort : the cohort the fit is read with
+        As :func:`cohort_rules` takes it: the series' cohort rows or an mPFC
+        day.
+
+    Raises
+    ------
+    ValueError
+        If the fit's record of the rules is not the cohort's.
+    """
+    note = rules_staleness(
+        header[RULES],
+        f"{path}: the fit",
+        against=cohort_rules(cohort, header["settings"]),
+        against_what="the cohort it is read with",
+        advice="they are not one run's",
     )
     if note is not None:
         raise ValueError(note)
@@ -717,20 +748,12 @@ def load_fit(
     ------
     ValueError
         As :func:`read_fit`; or if the fit's record of the rules is not the
-        cohort's (:func:`cohort_rules`): a fit and a cohort of two runs.
+        cohort's (:func:`require_fit_rules`): a fit and a cohort of two runs.
     RebuiltDesignMismatch
         If a design built again is not the fit's.
     """
     stored = read_fit(path, family)
-    note = rules_staleness(
-        stored.header[RULES],
-        f"{path}: the fit",
-        against=cohort_rules(cohort, stored.header["settings"]),
-        against_what="the cohort it is read with",
-        advice="they are not one run's",
-    )
-    if note is not None:
-        raise ValueError(note)
+    require_fit_rules(stored.header, path, cohort)
     animal = None
     if stored.animal_fit is not None:
         key = (stored.animal_fit.resolve(), stored.header["animal_fit"]["sha256"])

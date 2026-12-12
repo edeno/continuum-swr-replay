@@ -257,6 +257,23 @@ def _fitted_recency(recency: pd.DataFrame) -> pd.DataFrame:
     return recency.assign(share=recency["share"] * FITTED_FACTOR)
 
 
+#: The place the panels draw of each curve table that is by place, and the
+#: other place each table holds too (its curves differ: a panel that reads
+#: every place, or the wrong one, shows). The models by place label each curve
+#: by its place (``content_cohort.PLACES``; the lead, 2026-12-11).
+DRAWN_PLACES = {
+    "clock_curves": ("current", "near_well"),
+    "place_clock_curves": ("current", "near_well"),
+    "reward_effect_curves": ("current", "near_trunk"),
+    "drift_curves": ("current", "far_trunk"),
+    "count_effect_curves_trials_since_block_change": ("current", "near_well"),
+    "count_effect_curves_visits_since_patch_entry": (
+        content_cohort.LEFT_PATCH,
+        "current",
+    ),
+}
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table Figure 5 and the second page of S5 read (the
     ``rates`` stage's among them), each of a run read whole."""
@@ -265,53 +282,64 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         groups = [{"kind": kind, "model": model, **identity} for kind in KINDS]
         return groups + [{"kind": "SWR", "model": "C1", **identity}]
 
+    def by_place(name: str, point: str, grid: np.ndarray, **identity) -> dict:
+        """A curve table of both places of :data:`DRAWN_PLACES`, the drawn
+        one's curves first (as the table of one place had them)."""
+        return _curve_tables(
+            name,
+            point,
+            grid,
+            [
+                group
+                for place in DRAWN_PLACES[name]
+                for group in kinds(place=place, **identity)
+            ],
+        )
+
+    def by_clock(name: str) -> dict:
+        """A curve table of both visit clocks, each named in ``axis``."""
+        tables = by_place(name, "point", arrival, axis=content_cohort.ARRIVAL)
+        for table_name, table in by_place(
+            name, "point", leaving, axis=content_cohort.LEAVING
+        ).items():
+            tables[table_name] = pd.concat(
+                [tables[table_name], table], ignore_index=True
+            )
+        return tables
+
     arrival = np.geomspace(0.1, 20, 8)
     leaving = np.geomspace(0.01, 3, 8)
-    clocks = _curve_tables(
-        "clock_curves", "point", arrival, kinds(axis=content_cohort.ARRIVAL)
-    )
-    for name, table in _curve_tables(
-        "clock_curves", "point", leaving, kinds(axis=content_cohort.LEAVING)
-    ).items():
-        clocks[name] = pd.concat([clocks[name], table], ignore_index=True)
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
     by_second = _observed_shares(("arrival",), ps.WIDE_ARRIVAL_CELL_S)
     ratio, overlap = _previous_ratio(), _successive()
-    # the current arm's odds by a visit clock (``current_arm_clock_curves``:
-    # the level plus the clock's curve), each clock named in ``axis``, as
-    # ``clock_curves``
-    current = _curve_tables(
-        "current_arm_clock_curves", "point", arrival, kinds(axis=content_cohort.ARRIVAL)
-    )
-    for name, table in _curve_tables(
-        "current_arm_clock_curves", "point", leaving, kinds(axis=content_cohort.LEAVING)
-    ).items():
-        current[name] = pd.concat([current[name], table], ignore_index=True)
+    far_well = content_cohort.REFERENCE_PLACE
     tables = {
         "units": _units(),
-        **clocks,
-        **current,
+        # the clocks' curves, and a place's odds by a visit clock
+        # (``place_clock_curves``: the level plus the clock's curve)
+        **by_clock("clock_curves"),
+        **by_clock("place_clock_curves"),
+        **by_place("reward_effect_curves", "time_since_arrival_s", arrival),
+        **_curve_tables("lag_curves", "lag", np.arange(1, 11), kinds(place=far_well)),
         **_curve_tables(
-            "reward_effect_curves", "time_since_arrival_s", arrival, kinds()
+            "familiarity_curves", "lag", np.arange(1, 11), kinds(place=far_well)
         ),
-        **_curve_tables("lag_curves", "lag", np.arange(1, 11), kinds()),
-        **_curve_tables("familiarity_curves", "lag", np.arange(1, 11), kinds()),
-        **_curve_tables("drift_curves", "point", np.linspace(0, 200, 6), kinds()),
+        **by_place("drift_curves", "point", np.linspace(0, 200, 6)),
         **{
             name: table
             for count in ("trials_since_block_change", "visits_since_patch_entry")
-            for name, table in _curve_tables(
-                f"count_effect_curves_{count}", count, np.arange(0, 65, 8.0), kinds()
+            for name, table in by_place(
+                f"count_effect_curves_{count}", count, np.arange(0, 65, 8.0)
             ).items()
         },
         **_values(
             [
-                ("role_current", "per_raw_unit", "joint"),
-                ("role_previous", "per_raw_unit", "joint"),
-                ("rew_at_event_times", "per_raw_unit", "joint"),
+                ("place_current", "per_raw_unit", "joint"),
+                ("place_near_well", "per_raw_unit", "joint"),
+                ("rew_at_event_times:current", "per_raw_unit", "joint"),
                 (content_models.PREV_SELF, "per_raw_unit", "joint:prev"),
                 (content_models.PREV_OTHER, "per_raw_unit", "joint:prev"),
-                ("leaving_quarter_s_vs_2_s", "per_raw_unit", "joint"),
+                ("leaving_quarter_s_vs_2_s:current", "per_raw_unit", "joint"),
                 ("value_arm", "per_raw_unit", "joint"),
                 ("value_arm", "per_raw_unit", "Q-value"),
             ]
@@ -342,7 +370,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             "recency_curves",
             "point",
             np.asarray(content_design.RECENCY_GRID, dtype=float),
-            kinds(axis="trials_since_last_visit"),
+            kinds(axis="trials_since_last_visit", place=far_well),
         ),
         "observed_recency_shares__over_animals__animal": (
             ps.summarize_observed_recency_shares(recency)
@@ -351,9 +379,9 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             cwr.summarize_content_weighted_rates(rates)
         ),
     }
-    # the recency curve's rows per point, as the real table has them: no
-    # visited other-leaf arm is 2 trials since its last visit (the current arm
-    # is 1, the previous arm 2; ``content.design.RECENCY_GRID``)
+    # the recency curve's rows per point: none at 2 trials (only the previous
+    # well's arm on the first visit after a patch switch is 2 trials since its
+    # last visit, ``content.design.RECENCY_GRID``: an animal may have no row)
     recency_units = tables["recency_curves"]
     tables["recency_curves"] = recency_units.assign(
         rows=np.where(recency_units["point"] == 2, 0, 100)
@@ -361,11 +389,11 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     # the curve of SWR minus No SWR over the animals, as curve_over_animals
     # adds it: the difference of the kinds' means (the made-up animals'
     # differences average to it), the band -0.2 to +0.3 about it
-    for name in ("current_arm_clock_curves", "reward_effect_curves", "recency_curves"):
+    for name in ("place_clock_curves", "reward_effect_curves", "recency_curves"):
         over = tables[f"{name}__over_animals__animal"]
         joint = over[over["model"] == "joint"]
         point = "point" if "point" in joint else "time_since_arrival_s"
-        keys = [c for c in ("axis", point) if c in joint]
+        keys = [c for c in ("axis", "place", point) if c in joint]
         swr = joint[joint["kind"] == "SWR"].set_index(keys)
         no_swr = joint[joint["kind"] == "No SWR"].set_index(keys)
         difference = swr.assign(

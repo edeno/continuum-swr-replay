@@ -11,13 +11,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.replay_models import content_cohort
+from continuum_swr_replay.analysis.regression.support import Removed
+from continuum_swr_replay.analysis.replay_models import content_cohort, visit_covariates
 from continuum_swr_replay.analysis.replay_models.content import (
     checks as cc,
 )
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
+from continuum_swr_replay.analysis.replay_models.content import readings
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import softmax_shares, synthetic_sessions
 
@@ -38,14 +40,14 @@ def test_the_clustered_ratio_is_the_sandwich_over_visits():
     assert np.isnan(cc.clustered_ratio(a, b, np.zeros(4))[1])
 
 
-def _frame(y, p, *, visits, roles=None, arms=None, wells=None, length=0.0):
+def _frame(y, p, *, visits, places=None, arms=None, wells=None, length=0.0):
     """Hand rows: events of nine arms (or as many as ``y`` has per event)."""
     y, p = np.asarray(y, float), np.asarray(p, float)
     n_events, k = y.shape
     arms = np.tile(np.arange(k) if arms is None else arms, n_events)
     event = np.repeat(np.arange(n_events), k)
-    roles = np.tile(
-        ["current", "previous", *["other_leaf"] * (k - 2)] if roles is None else roles,
+    places = np.tile(
+        ["current", "near_well", *["far_well"] * (k - 2)] if places is None else places,
         n_events,
     )
     well = np.repeat(np.zeros(n_events, int) if wells is None else wells, k)
@@ -57,7 +59,7 @@ def _frame(y, p, *, visits, roles=None, arms=None, wells=None, length=0.0):
             content_cohort.UNIT: event + 1,
             content_cohort.VISIT: np.repeat(visits, k),
             content_cohort.ARM: arms,
-            content_cohort.ROLE: roles,
+            content_cohort.PLACE: places,
             content_cohort.RESPONSE: y.ravel(),
             cc.PREDICTED: p.ravel(),
             cc.RESIDUAL: (y - p).ravel(),
@@ -141,7 +143,7 @@ def test_the_pearson_statistic_of_a_one_hot_event_is_one_over_p_less_one():
     # (1 - .25)^2 / .25 + .5 + .25 = 3 = 1 / p_k - 1; expected K - 1 = 2
     assert table.loc[("all", "all"), "mean_pearson"] == pytest.approx(3.0)
     assert table.loc[("all", "all"), "ratio"] == pytest.approx(1.5)
-    assert table.loc[("top_role", "current"), "n_events"] == 1
+    assert table.loc[("top_place", "current"), "n_events"] == 1
 
 
 def test_the_one_draw_expectation_of_the_pearson_statistic_by_simulation():
@@ -205,7 +207,7 @@ def test_one_hot_events_of_every_arm_at_uniform_p_have_no_arm_excess():
 
 # --- Simulated units ----------------------------------------------------------------------
 
-#: Arm effects, role levels and the reward slope of the drawn model.
+#: Arm effects, place levels and the reward slope of the drawn model.
 ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
 SETTINGS = rate_models.VisitRateSettings(fit_by="animal")
 #: An arm adjacent to each arm on the track: a leaf's own trunk; a trunk's
@@ -217,17 +219,22 @@ ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])
 def unit_rows() -> pd.DataFrame:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=150, swr_share=0.0, seed=3)
-    cohort = content_cohort.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(
+        table,
+        pe,
+        visits,
+        reference_log_duration=content_cohort.reference_log_duration(table),
+    )
     return pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
 
 
 def _eta(rows: pd.DataFrame) -> np.ndarray:
-    role = rows[content_cohort.ROLE].to_numpy()
+    place = rows[content_cohort.PLACE].to_numpy()
     return (
         ARM_EFFECTS[rows[content_cohort.ARM].to_numpy()]
-        + 0.8 * (role == "current")
-        + 0.4 * (role == "previous")
-        + 0.5 * rows[content_cohort.REW_X_CUR].to_numpy()
+        + 0.8 * (place == "current")
+        + 0.4 * (place == "near_well")
+        + 0.5 * rows[content_cohort.REW_X_PLACE["current"]].to_numpy()
     )
 
 
@@ -260,9 +267,31 @@ def _avoiding(rows: pd.DataFrame, p: np.ndarray, rng) -> np.ndarray:
     return y
 
 
-def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
+def _small(name: str, *keys: str) -> content_models.ContentModel:
+    """The smallest model of a check: the session's arm effects, the places
+    and ``keys``."""
+    return content_models.ContentModel(
+        name,
+        "question",
+        "a test's smallest model of its terms",
+        (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY, *keys),
+        None,
+    )
+
+
+#: The model of :func:`_eta`'s form: the places and the reward on this visit
+#: by place.
+PLANTED = _small("planted", *content_models.REW_KEYS.values())
+#: :data:`PLANTED` with the value slope.
+PLANTED_VALUE = _small(
+    "planted_value", *content_models.REW_KEYS.values(), content_models.VALUE_KEY
+)
+
+
+def _checks(rows, how="one", *, seed=1, model=PLANTED, value_slope=0.0):
     """Draw the shares of ``rows`` (one draw per event, or a planted
-    violation), fit ``model`` and return its checks."""
+    violation), fit ``model`` (default :data:`PLANTED`, the form of
+    :func:`_eta`) and return its checks."""
     rng = np.random.default_rng(seed)
     eta = _eta(rows) + value_slope * content_design.within_event_deviation(
         rows, content_cohort.VALUE_ARM
@@ -330,6 +359,51 @@ def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
     short[key] = sessions[key].iloc[N_ARMS:]  # one event fewer
     with pytest.raises(ValueError, match="not the one fitted"):
         cc.fitted_rows(fit, short)
+
+
+def test_an_arm_without_share_in_an_epoch_has_the_fitted_share_zero(unit_rows):
+    """No event of one epoch has share on arm 0: the arm's level has no finite
+    maximum there, and its rows leave the fit, the current arm's row of the
+    events at arm 0 among them. The fitted shares read those rows with the
+    share 0, the limit; the fit's other rows keep theirs."""
+    rng = np.random.default_rng(0)
+    p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
+    day = unit_rows["session_date"].to_numpy().reshape(-1, N_ARMS)[:, 0] == "20200101"
+    arm = unit_rows[content_cohort.ARM].to_numpy().reshape(-1, N_ARMS)
+    p[(arm == 0) & day[:, None]] = 0.0
+    p /= p.sum(axis=1, keepdims=True)
+    rows = unit_rows.assign(**{content_cohort.RESPONSE: _one_hot(p, rng).ravel()})
+    sessions = content_cohort.session_rows(rows)
+    fit = content_fit.fit_content_series(
+        sessions, model=PLANTED, kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    (record,) = fit.records
+    assert record.left_out == {
+        f"{content_cohort.ARM}[0]@a1/20200101/02_r1": Removed.NO_FINITE_MAXIMUM
+    }
+    (of_fit,) = cc.fitted_rows(fit, sessions).values()
+    (shown,) = cc.fitted_rows(fit, sessions, zero_share_rows=True).values()
+    assert len(of_fit) == record.n_rows == len(shown) - day.sum()
+    by = [content_cohort.UNIT, content_cohort.ARM]
+    added = shown.merge(of_fit[by], on=by, how="left", indicator=True)
+    added = added[added["_merge"] == "left_only"]
+    assert set(added[content_cohort.ARM]) == {0}
+    assert (added[cc.PREDICTED] == 0).all() and (added[cc.RESIDUAL] == 0).all()
+    assert (added[content_cohort.CUR] == 1).any()  # the events at arm 0
+    same = of_fit.merge(shown[[*by, cc.PREDICTED]], on=by, suffixes=("", "_shown"))
+    np.testing.assert_array_equal(same[cc.PREDICTED], same[f"{cc.PREDICTED}_shown"])
+
+    # the fitted share tables the read stage makes of the joint model's fit
+    # (``readings.reading_tables``), made here of this fit's
+    tables = readings.fitted_share_tables(
+        cc.fitted_rows(fit, sessions, zero_share_rows=True)
+    )
+    observed = readings.share_tables(sessions, content_cohort.RESPONSE)
+    for name, table in observed.items():
+        fitted = tables[f"fitted_{name}"]
+        counts = [c for c in table if c.startswith("arms_") or c in ("events", "rows")]
+        assert counts, name
+        pd.testing.assert_frame_equal(fitted[counts], table[counts])
 
 
 def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(
@@ -444,21 +518,21 @@ def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
         cells = checks.cells
         return cells[(cells["axis"] == axis) & (cells["n_rows"] > 0)]
 
-    without = value_cells("C6")
+    without = value_cells(PLANTED)
     assert not without["in_model"].any()
     assert without["standardized"].abs().max() > DETECTED
     # high value, represented less: the lowest decile above its prediction,
     # the upper half below
     assert without["standardized"].iloc[0] > DETECTED
     assert (without["difference"].iloc[5:10] < 0).all()
-    with_term = value_cells("Q-value")
+    with_term = value_cells(PLANTED_VALUE)
     assert with_term["in_model"].all()
     assert with_term["standardized"].abs().max() < cc.sf.RESIDUAL_BAND + 1.0
 
 
-def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
-    """Decision C11: the recency curve acts on the visited other leaf arms
-    only, so its axis has their cells and no cell of a never-visited arm
+def test_the_recency_axis_is_on_the_visited_far_well_rows(unit_rows):
+    """Decision C11: the recency curve acts on the visited far wells only, so
+    its axis has their cells and no cell of a never-visited arm
     (that arm's level is the familiarity curve's, read on the axis of the
     earlier visits, whose cell 0 holds it)."""
     axes = {
@@ -466,13 +540,43 @@ def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
         for a in cc.residual_axes(unit_rows, {content_models.RECENCY_KEY}, SETTINGS)
     }
     recency = axes["trials_since_last_visit"]
-    visited = unit_rows[content_cohort.OTH_VISITED].to_numpy() == 1
+    visited = unit_rows[content_cohort.FAR_VISITED].to_numpy() == 1
     np.testing.assert_array_equal(recency.applies, visited)
     assert recency.in_model and (recency.codes[visited] >= 0).all()
     assert "never" not in [label for label, *_ in recency.labels]
     earlier = axes["earlier_visits"]
     never = unit_rows[content_cohort.NEVER_X_OTH].to_numpy() == 1
-    assert never.any() and (earlier.codes[never] == 0).all()
+    far = (unit_rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
+    assert (never & far).any() and (earlier.codes[never & far] == 0).all()
+    assert (earlier.applies == far).all()
+
+
+def test_the_axes_by_place(unit_rows):
+    """The clocks, the reward, the drift and the count after a rule change
+    have one axis per place, on that place's rows, in the model with its
+    place's key; the patch-switch axis one per place it acts on."""
+    keys = set(content_models.MODELS["joint"].terms)
+    axes = cc.residual_axes(unit_rows, keys, SETTINGS)
+    place = unit_rows[content_cohort.PLACE].to_numpy()
+    for p in content_cohort.EFFECT_PLACES:
+        for name in (
+            content_cohort.ARRIVAL,
+            content_cohort.LEAVING,
+            content_cohort.REWARD,
+            content_cohort.TRIAL,
+        ):
+            (axis,) = [a for a in axes if a.name == name and a.rows == p]
+            np.testing.assert_array_equal(axis.applies, place == p)
+            assert axis.in_model, (name, p)
+    switch = [a for a in axes if a.name == visit_covariates.SINCE_PATCH_SWITCH]
+    assert {a.rows for a in switch} == {
+        f"patch_switch_{p}" for p in content_cohort.SWITCH_PLACES
+    }
+    assert all(a.in_model for a in switch)
+    (well,) = [a for a in axes if a.name == "well"]
+    assert well.in_model and (well.applies == (place == "current")).all()
+    # the length is a check only: no model has a length term
+    assert not any(a.in_model for a in axes if a.name == content_cohort.LEN)
 
 
 def _successive_rows(event, visit, well, shares, start, end, kind="SWR"):

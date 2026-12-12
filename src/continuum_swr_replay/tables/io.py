@@ -22,11 +22,10 @@ pandas metadata and need no help.
 Only dataframes belong here. A column of an arrow type (``pd.ArrowDtype``,
 such as a column of lists) is read back as that type. Detectors, environments
 and the session cache hold live objects (NetworkX graphs, library objects)
-that have no columnar representation; those stay pickled. The rate and content
-series store their cohorts and fits without pickles: their tables through
+that have no columnar representation; those stay pickled. The three series
+store their cohorts and fits without pickles: their tables through
 :func:`write_table`, their arrays in netCDF and the rest in JSON
-(``analysis/replay_models/series_io.py``); the mPFC series' fits are still
-pickles until its own change.
+(``analysis/replay_models/series_io.py``, ``mpfc/io.py``).
 
 The module is named ``io`` like the standard-library module on purpose: the
 interpreter loads ``io`` at startup, so a tool run from inside this directory

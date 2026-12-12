@@ -30,7 +30,7 @@ import dataclasses
 import hashlib
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 import numpy as np
 import pandas as pd
@@ -38,7 +38,6 @@ from numpy.typing import ArrayLike
 from scipy.stats import norm
 from scipy.stats import t as student_t
 
-from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.regression.bands import (
     BAND_LEVEL,
     across_session_band,
@@ -82,10 +81,15 @@ from .series_form import (
     term_left_out,
     unit_columns,
 )
-from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
+from .visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
+)
 
 __all__ = [
     "count_effect_table",
+    "count_shape_table",
     "COUNT_COLUMNS",
     "CURVE_IDENTITY_COLUMNS",
     "CURVE_LABEL_COLUMNS",
@@ -100,9 +104,12 @@ __all__ = [
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
+    "CurveBand",
     "as_ratio",
+    "band_over",
     "ratio_from_log",
     "curve_contrast_units",
+    "drawn_range",
     "curve_name",
     "curve_peak",
     "nearest_points",
@@ -162,9 +169,10 @@ DRAWN_END = "drawn_end_s"
 
 #: The columns that describe a curve where a table has them (the clock
 #: column or the visit index of the axis; the past event's kind of a history
-#: curve; the end of a clock curve's drawn range). Each is a function of the
-#: curve's term: one value per curve.
-CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END)
+#: curve; the end of a clock curve's drawn range; the content series' place,
+#: the rows a curve acts on). Each is a function of the curve's term: one
+#: value per curve.
+CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END, "place")
 
 #: The point column of each curve table: a curve table has exactly one.
 POINT_COLUMNS: tuple[str, ...] = (
@@ -174,6 +182,7 @@ POINT_COLUMNS: tuple[str, ...] = (
     "lag_s",
     SINCE_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
+    UNTIL_PATCH_SWITCH,
 )
 
 #: The columns that name one coefficient of a value table
@@ -273,6 +282,13 @@ def count_effect_table(count: str) -> str:
     return f"count_effect_curves_{count}"
 
 
+def count_shape_table(count: str) -> str:
+    """The name of the rate series' table of the curve by the count column
+    ``count`` alone, without its level: ``count_shape_curves_<count>``
+    (``rate.summaries.count_shape_curves``)."""
+    return f"count_shape_curves_{count}"
+
+
 def event_averaged_value(
     record: FitRecord,
     design: Design,
@@ -357,6 +373,7 @@ def event_time_estimands(
     probe: Callable[[Design, int], pd.DataFrame],
     factor: Callable[[Design, FitRecord], float],
     extra: Mapping[str, Any] | None = None,
+    level_weight: Callable[[Design], float] | None = None,
 ) -> pd.DataFrame:
     """A family's reading of :data:`REWARD_AT_EVENT_TIMES` in each unit: the
     level plus the reward-effect curve averaged over the unit's events
@@ -385,6 +402,10 @@ def event_time_estimands(
         ``scale``.
     extra : mapping, optional
         Columns added to every row, last.
+    level_weight : callable, optional
+        ``design -> float``: the weight of the level's coefficient in the
+        contrast (1 without; the reciprocal of the column's SD for a level
+        read per raw unit of a standardized column).
 
     Returns
     -------
@@ -404,7 +425,8 @@ def event_time_estimands(
             estimate, variance, why = event_averaged_value(
                 record,
                 design,
-                coefficient_contrast(design.coef_names, (level,)),
+                (1.0 if level_weight is None else level_weight(design))
+                * coefficient_contrast(design.coef_names, (level,)),
                 curve_rows(design, term, probe)(x),
                 n,
             )
@@ -530,12 +552,16 @@ def level_plus_curve_rows(
     term: str,
     probe: Callable[[Design, int], pd.DataFrame],
     x: np.ndarray,
+    *,
+    level_weight: float = 1.0,
 ) -> np.ndarray:
     """The rows of the coefficient vector that give a level plus a curve at
     each point of ``x`` (the curve's own axis): the coefficient ``level``
-    (``Design.contrast_on`` reads its copies) plus :func:`curve_rows` of
-    ``term`` there, shape ``(n_points, n_coef)``."""
-    level_row = coefficient_contrast(design.coef_names, (level,))
+    (``Design.contrast_on`` reads its copies) times ``level_weight`` (1; the
+    reciprocal of the column's SD for a level read per raw unit of a
+    standardized column) plus :func:`curve_rows` of ``term`` there, shape
+    ``(n_points, n_coef)``."""
+    level_row = level_weight * coefficient_contrast(design.coef_names, (level,))
     return level_row[None, :] + curve_rows(design, term, probe)(x)
 
 
@@ -570,20 +596,10 @@ def lag_curve_rows(
 def _canonical(value: object) -> object:
     """A value in one form for each meaning: a number as a float, a mapping
     as a tuple of its items sorted by key, a sequence as a tuple, a dataclass
-    as its fields by name; recursively. The analysis exclusions of settings
-    always enter as the resolved set (``analysis_exclusions.active_reasons``,
-    as a stored fit holds it, ``series_io.settings_entry``): None and the
-    default set it resolves to are one meaning."""
+    as its fields by name; recursively."""
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         return tuple(
-            (
-                f.name,
-                _canonical(
-                    analysis_exclusions.active_reasons(getattr(value, f.name))
-                    if f.name == "analysis_exclusions"
-                    else getattr(value, f.name)
-                ),
-            )
+            (f.name, _canonical(getattr(value, f.name)))
             for f in dataclasses.fields(value)
         )
     if isinstance(value, Mapping):
@@ -605,10 +621,12 @@ def settings_id(settings: VisitRateSettings) -> str:
     numbers are typed and their mappings ordered (the calibrated penalties
     and their records included); settings that differ in any field differ.
     It is a function of the settings as stored alone: the analysis exclusions
-    always enter as their resolved set, so two different sets never share an
-    id and a stored fit's id does not move when the code's default set does.
+    always enter as their resolved set (``VisitRateSettings.resolved``, as a
+    stored fit holds it): None and the default set it resolves to are one id,
+    two different sets never share one, and a stored fit's id does not move
+    when the code's default set does.
     """
-    text = repr(_canonical(settings))
+    text = repr(_canonical(settings.resolved()))
     return hashlib.sha256(text.encode()).hexdigest()[:16]
 
 
@@ -786,6 +804,84 @@ def _difference_reasons(estimate: pd.DataFrame, reason: pd.DataFrame) -> list[st
     return out
 
 
+def drawn_range(clock: str | None, grid: np.ndarray) -> tuple[float | None, np.ndarray]:
+    """The points of a curve's grid that its simultaneous band is over.
+
+    Parameters
+    ----------
+    clock : str or None
+        The visit clock ``grid`` is on (``series_form.drawn_clock_end_s``);
+        None for another axis.
+    grid : ndarray, shape (n_points,)
+
+    Returns
+    -------
+    end : float or None
+        The end (s) of the clock's drawn range; None without a clock.
+    inside : ndarray of bool, shape (n_points,)
+        Whether each point lies in that range (``series_form.in_drawn_range``);
+        all True without a clock.
+
+    Raises
+    ------
+    ValueError
+        If no point of ``grid`` lies in the clock's drawn range.
+    """
+    end = None if clock is None else drawn_clock_end_s(clock)
+    inside = (
+        np.ones(np.size(grid), dtype=bool) if end is None else in_drawn_range(grid, end)
+    )
+    if not inside.any():
+        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
+    return end, inside
+
+
+class CurveBand(NamedTuple):
+    """A curve on a grid with its simultaneous band over some of the points
+    (:func:`band_over`); each but ``critical`` of shape ``(n_points,)``."""
+
+    estimate: np.ndarray
+    se: np.ndarray
+    low: np.ndarray
+    high: np.ndarray
+    critical: float
+
+
+def band_over(
+    C: np.ndarray,
+    beta: np.ndarray,
+    vcov: np.ndarray,
+    inside: np.ndarray,
+    seed: int,
+) -> CurveBand:
+    """The curve ``C @ beta`` with a band simultaneous over the points
+    ``inside`` (:func:`drawn_range`): the critical value is
+    ``bands.simultaneous_band``'s over those points, and the band at every
+    point is the estimate plus or minus that value times ``se``.
+
+    Parameters
+    ----------
+    C : ndarray, shape (n_points, n_coef)
+    beta : ndarray, shape (n_coef,)
+    vcov : ndarray, shape (n_coef, n_coef)
+    inside : ndarray of bool, shape (n_points,)
+        At least one True.
+    seed : int
+        The seed of the critical value's draws.
+    """
+    band = simultaneous_band(C, beta, vcov, seed=seed)
+    critical = band.critical
+    if not inside.all():
+        critical = simultaneous_band(C[inside], beta, vcov, seed=seed).critical
+    return CurveBand(
+        band.estimate,
+        band.se,
+        band.estimate - critical * band.se,
+        band.estimate + critical * band.se,
+        critical,
+    )
+
+
 def unit_curve_rows(
     fit: FitOfASeries,
     C_of: Callable[[Design], np.ndarray],
@@ -824,23 +920,14 @@ def unit_curve_rows(
     Given ``clock`` (a visit clock's column, ``series_form.ARRIVAL`` or
     ``LEAVING``), ``grid`` is in seconds on that clock and the simultaneous
     band is simultaneous over the points of the clock's drawn range only
-    (``series_form.in_drawn_range``): its critical value is
-    ``bands.simultaneous_band``'s over those points, and the band at every
-    point is the estimate plus or minus that critical value times ``se``
-    (past the drawn range it is not simultaneous, and nothing reads or draws
-    it there). The table then has :data:`DRAWN_END`, the range's end.
+    (:func:`drawn_range`, :func:`band_over`); past it the band is not
+    simultaneous, and nothing reads or draws it there. The table then has
+    :data:`DRAWN_END`, the range's end.
 
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
     (no such correction is implemented)."""
-    drawn_end = None if clock is None else drawn_clock_end_s(clock)
-    inside = (
-        np.ones(grid.size, dtype=bool)
-        if drawn_end is None
-        else in_drawn_range(grid, drawn_end)
-    )
-    if not inside.any():
-        raise ValueError(f"no point of the grid lies in the drawn range of {clock}")
+    drawn_end, inside = drawn_range(clock, grid)
     rows = []
     for record in fit_records(fit):
         design = fit.design_of(record)
@@ -857,20 +944,7 @@ def unit_curve_rows(
             )
             used = np.any(C_fit != 0.0, axis=0)
             if np.isfinite(beta[used]).all():
-                vcov = np.asarray(record.vcov)
-                band = simultaneous_band(C_fit, beta, vcov, seed=seed)
-                critical = band.critical
-                if not inside.all():
-                    critical = simultaneous_band(
-                        C_fit[inside], beta, vcov, seed=seed
-                    ).critical
-                values = (
-                    band.estimate,
-                    band.se,
-                    band.estimate - critical * band.se,
-                    band.estimate + critical * band.se,
-                    critical,
-                )
+                values = band_over(C_fit, beta, np.asarray(record.vcov), inside, seed)
                 why = ""
             else:
                 lost = np.flatnonzero(used & ~np.isfinite(beta))

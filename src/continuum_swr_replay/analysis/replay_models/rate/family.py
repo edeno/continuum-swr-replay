@@ -6,7 +6,7 @@ own stages, which its scripts (``scripts/replay_models/rate/``) run.
   animal, the bins' rooms and the events' durations (``rate.io.save_cohort``);
   with a simulated response, made from events drawn on the real visits
   (:func:`simulated_cohort_piece`), with the planted truth and the drawn
-  events (:func:`save_drawn_events`, :func:`read_drawn_events`);
+  events (:func:`save_drawn_events`);
 - the fit (:func:`rate_fit`): one model's fit of one kind at one unit, with
   the animal's design cache (:func:`design_cohort`);
 - the readings of a stored fit (:func:`reading_tables`, the curve tables of
@@ -28,7 +28,7 @@ import pandas as pd
 from continuum_swr_replay.paths import rate_series_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
-from continuum_swr_replay.tables.io import read_table, write_table
+from continuum_swr_replay.tables.io import write_table
 from continuum_swr_replay.tables.session_keys import unit_fields, unit_key
 
 from .. import observed_cells, series_readings
@@ -86,7 +86,8 @@ def rate_fit(
     """One rate series model's fit of one kind at one unit (the rate family's
     :attr:`Family.fit`): the kind given an event
     (``event_kind_model.fit_event_kind``) or a rate
-    (``fit.fit_visit_rate``, with the animal's design cache)."""
+    (``fit.fit_visit_rate``, with the animal's design cache). A day whose fit
+    ends at the step limit is recorded without a value."""
     if piece.kind == "kind":
         return ekm.fit_event_kind(
             cohort,
@@ -95,6 +96,7 @@ def rate_fit(
             table_sha256=table_sha256,
             animal_fit=animal_fit,
             collinearity=collinearity,
+            record_step_limit=True,
         )
     return rate_fitting.fit_visit_rate(
         design_cohort(piece.animal, cohort),
@@ -104,6 +106,7 @@ def rate_fit(
         table_sha256=table_sha256,
         animal_fit=animal_fit,
         collinearity=collinearity,
+        record_step_limit=True,
     )
 
 
@@ -234,18 +237,6 @@ def save_drawn_events(path: Path, events: Mapping[tuple, pd.DataFrame]) -> Path:
     return write_table(table, path)
 
 
-def read_drawn_events(path: Path) -> dict[tuple, pd.DataFrame]:
-    """The drawn events :func:`save_drawn_events` stored: session key ->
-    table, each with its ``attrs``, in the stored order."""
-    table = read_table(path)
-    out = {}
-    for name, frame in table.groupby(level=SESSION_LEVEL, sort=False):
-        events = frame.droplevel(SESSION_LEVEL)
-        events.attrs = dict(table.attrs[name])
-        out[tuple(str(name).split("/"))] = events
-    return out
-
-
 def write_cohorts(
     plan: rs.Plan,
     piece: sp.Piece,
@@ -311,6 +302,15 @@ CURVE_TABLES = {
         series_readings.count_effect_table(count): (
             (key,),
             lambda fit, seed, count=count: vst.count_effect_curves(
+                fit, count, seed=seed
+            ),
+        )
+        for key, count in rate_models.COUNT_TERMS.items()
+    },
+    **{
+        series_readings.count_shape_table(count): (
+            (key,),
+            lambda fit, seed, count=count: vst.count_shape_curves(
                 fit, count, seed=seed
             ),
         )
@@ -479,7 +479,6 @@ FAMILIES["rate"] = Family(
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
     load_checked_fit=rate_io.load_checked_fit,
-    checked_fit_memo=True,
     read_cohort=rate_io.read_cohort,
     scripts=stage_scripts("rate"),
     compared_models=lambda: rsc.RATE.compared_models(),

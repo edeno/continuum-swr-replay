@@ -148,7 +148,6 @@ __all__ = [
     "UnitFitRefused",
     "build_design",
     "copy_name",
-    "pooled_constraints",
     "smooth_basis",
     "standardization",
 ]
@@ -606,28 +605,6 @@ def smooth_basis(term: Smooth, x: np.ndarray) -> np.ndarray:
     np.ndarray, shape (n_rows, term.n_basis - 1)
     """
     return PSplineBasis(term.lo, term.hi, term.n_basis).constrained(x).design
-
-
-def pooled_constraints(
-    terms: Sequence[Term], pooled_rows: pd.DataFrame
-) -> dict[str, np.ndarray]:
-    """Each smooth's sum-to-zero constraint computed on the pooled rows, as
-    :func:`build_design` computes it without a stored basis: smooth name
-    (one per level of a ``by``) -> ``Z``, shape ``(n_basis, n_basis - 1)``.
-    A smooth sum's point constraint depends on no row and is not listed.
-
-    A complete QR gives any orthonormal basis of the constraint's space, so
-    another machine may give another ``Z`` of the same span: this is for
-    comparing spans with a stored one (``stored_design.constraint_spans``),
-    never for reading a stored fit.
-    """
-    levels = _Levels(pooled_rows)
-    return {
-        term_name(term, level): _pooled_constraint(term, level, pooled_rows, levels)
-        for term in terms
-        if isinstance(term, Smooth)
-        for level in (term.levels if term.by is not None else (None,))
-    }
 
 
 def _check_stored_basis(

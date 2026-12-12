@@ -14,7 +14,9 @@ run's manifest, a series plan, cohort and fit header), and checked by
   ``visit_rules.visit_end_rule_constants``, copied from the entries an output
   read), the pinned run of analysis-only intervals
   (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the rules that run was
-  made with (``intervals_rules``, copied from its manifest) and how far each
+  made with (``intervals_rules``, copied from its manifest), a digest of its
+  epochs' interval files (``intervals_files``: the run made again under its id
+  gives another) and how far each
   reason's intervals are widened when they are read (``exclusion_reach_s``,
   ``analysis_exclusions.REACH_S``; the run stores them unwidened, so its own
   record does not hold it);
@@ -35,6 +37,7 @@ rule is also a field of the series' settings. No writer or reader changes.
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 from collections.abc import Iterable, Mapping
 from pathlib import Path
@@ -104,6 +107,7 @@ RULE_SOURCES: dict[str, str] = {
         for name in visit_rules.VISIT_END_RULE_CONSTANTS
     },
     "intervals_run": "pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN",
+    "intervals_files": "pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN",
     **{
         f"intervals_rules.visit_rules.{name.lower()}": f"visit_rules.{name}"
         for name in _VISIT_RULE_CONSTANTS
@@ -170,21 +174,39 @@ def intervals_run_settings() -> dict[str, Any]:
     return settings
 
 
-def _pinned_intervals_rules(run: str | None) -> Any:
-    """The ``intervals_rules`` of the run ``run``'s manifest (its record's),
-    None for no run; a run that cannot be read or records none gives the text
-    that says so (it then differs from any record)."""
+def _pinned_intervals(run: str | None) -> dict[str, Any]:
+    """What the record keeps of the run ``run``, from its manifest:
+    ``intervals_rules`` (its record's) and ``intervals_files``, one digest of
+    each epoch's status and interval file (its recorded sha256, which
+    ``analysis_exclusions.read_epoch_intervals`` checks the file against).
+    Both None for no run; a run that cannot be read or records no rules gives
+    the text that says so (it then differs from any record)."""
     if run is None:
-        return None
+        return {"intervals_rules": None, "intervals_files": None}
     run_dir = analysis_only_intervals_root() / run
     try:
         manifest = runs_io.read_manifest(run_dir, names_folder=True)
     except ValueError as error:
-        return f"the run {run} cannot be read ({error})"
+        unread = f"the run {run} cannot be read ({error})"
+        return {"intervals_rules": unread, "intervals_files": unread}
     record = manifest.get(RULES)
-    if not isinstance(record, Mapping):
-        return f"the run {run} records no rules"
-    return record.get("intervals_rules")
+    files = {
+        epoch_id: [
+            entry.get("status"),
+            (entry.get("outputs") or {})
+            .get(analysis_exclusions.OUTPUT_KEY, {})
+            .get("sha256"),
+        ]
+        for epoch_id, entry in manifest["epochs"].items()
+    }
+    return {
+        "intervals_rules": record.get("intervals_rules")
+        if isinstance(record, Mapping)
+        else f"the run {run} records no rules",
+        "intervals_files": hashlib.sha256(
+            json.dumps(files, sort_keys=True).encode()
+        ).hexdigest(),
+    }
 
 
 def _visit_end_rules(visits_of: Iterable[str] | None, cache_dir: Path | None) -> Any:
@@ -226,7 +248,8 @@ def analysis_rules(
         nothing (a table, the intervals run).
     intervals_run : str or None, optional
         The analysis-only intervals run; default the pinned one. Its
-        ``intervals_rules`` are copied from its manifest.
+        ``intervals_rules`` are copied from its manifest, and
+        ``intervals_files`` is a digest of the files the manifest records.
     visit_end : str, optional
         The end the output's visits used; default ``session_cache.VISIT_END``.
     visits_of : iterable of str, optional
@@ -239,8 +262,8 @@ def analysis_rules(
     -------
     dict
         ``format``, ``visit_end``, ``visit_end_rules``, ``intervals_run``,
-        ``intervals_rules``, ``exclusion_reach_s`` and, with ``selects``,
-        ``selection``
+        ``intervals_rules``, ``intervals_files``, ``exclusion_reach_s`` and,
+        with ``selects``, ``selection``
         (``visit_contexts``, ``active_reasons``, ``kept_in_history``,
         ``visit_time_cap_s``, ``arrival_range_s``).
 
@@ -261,7 +284,7 @@ def analysis_rules(
         "visit_end": session_cache.check_visit_end(visit_end),
         "visit_end_rules": _visit_end_rules(visits_of, cache_dir),
         "intervals_run": run,
-        "intervals_rules": _pinned_intervals_rules(run),
+        **_pinned_intervals(run),
         "exclusion_reach_s": dict(analysis_exclusions.REACH_S),
     }
     if selects:
@@ -290,13 +313,14 @@ def intervals_run_rules(
     :func:`analysis_rules` without a selection, naming ``run`` and holding the
     code's rule constants now (:func:`intervals_run_settings`), not a pinned
     run's copy. Its intervals are stored unwidened, so it records no
-    ``exclusion_reach_s``."""
+    ``exclusion_reach_s``, and its manifest records its files itself, so it
+    records no ``intervals_files``."""
     record = analysis_rules(
         selects=False, intervals_run=None, visits_of=visits_of, cache_dir=cache_dir
     )
     record["intervals_run"] = run
     record["intervals_rules"] = intervals_run_settings()
-    del record["exclusion_reach_s"]
+    del record["exclusion_reach_s"], record["intervals_files"]
     return record
 
 

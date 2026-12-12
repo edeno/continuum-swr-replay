@@ -23,10 +23,12 @@ from continuum_swr_replay.analysis.regression.design import (
     build_design,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import (
+    Bernoulli,
     Gaussian,
     GroupedSoftmax,
     Poisson,
 )
+from continuum_swr_replay.analysis.regression.newton import STEP_LIMIT
 from continuum_swr_replay.analysis.regression.penalty_search import (
     fit_at_penalties,
     select_penalties,
@@ -3275,3 +3277,87 @@ def test_a_failed_penalty_search_is_refused_naming_its_unit(monkeypatch) -> None
 def test_every_fitter_refusal_of_a_unit_is_one_class() -> None:
     for refusal in (NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall):
         assert issubclass(refusal, UnitFitRefused)
+
+
+def _a_day_at_the_step_limit() -> tuple[dict, object]:
+    """Two days of 60 binary rows, and a design with a curve of ``clock`` that
+    is hardly penalized: on the second day the response is 0 before 2.5 s and 1
+    after, so its maximum is finite but out of the Newton steps' reach."""
+    sessions = {}
+    for seed, day in enumerate(("20260101", "20260102")):
+        rng = np.random.default_rng(seed)
+        clock = np.sort(rng.uniform(0.0, 5.0, 60))
+        drawn = rng.uniform(size=60) < 0.5
+        sessions["sim", day, "02_r1"] = pd.DataFrame(
+            {
+                "clock": clock,
+                "y": ((clock > 2.5) if seed else drawn).astype(float),
+                "unit": np.arange(60),
+            }
+        )
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [Smooth("clock", 0.0, 5.0, 10, -10.0)], pooled, intercept=True
+    )
+    return sessions, design
+
+
+def test_a_first_fit_at_the_step_limit_stops_the_fit_unless_asked_to_record_it():
+    """Unasked, the unit stops the fit. Asked, it has a record without a kept
+    fit that says why, and the other unit's record is that of its fit alone."""
+    sessions, design = _a_day_at_the_step_limit()
+    options = {"response": "y", "unit": "unit"}
+    with pytest.raises(NumericalFitFailure, match="step limit reached") as error:
+        _fit(design, sessions, Bernoulli(), **options)
+    stopped = ("sim", "20260102", "02_r1")
+    assert error.value.unit == stopped
+
+    good, failed = _fit(
+        design, sessions, Bernoulli(), record_step_limit=True, **options
+    )
+    assert failed.unit_key == stopped
+    assert (failed.status, failed.no_fit) == (STEP_LIMIT, NoFit.OTHER_STATUS)
+    assert not failed.kept
+    assert np.isnan(np.asarray(failed.coef, dtype=float)).all()
+    assert failed.n_rows == 60
+    first = next(iter(sessions))
+    (alone,) = _fit(design, {first: sessions[first]}, Bernoulli(), **options)
+    assert good.kept
+    assert good.coef == alone.coef
+
+
+def test_another_failure_of_a_first_fit_stops_the_fit_when_asked_to_record_the_step_limit(
+    monkeypatch,
+):
+    """Only the step limit is recorded: another numerical failure raises."""
+    sessions, design = _a_day_at_the_step_limit()
+    monkeypatch.setattr(sessions_module, "STEP_LIMIT", "another status")
+    with pytest.raises(NumericalFitFailure, match="step limit reached"):
+        _fit(
+            design, sessions, Bernoulli(),
+            response="y", unit="unit", record_step_limit=True,
+        )  # fmt: skip
+
+
+def test_an_animals_fit_at_the_step_limit_always_stops():
+    """An animal's fit gives its days their penalties: it is never recorded
+    without a value."""
+    sessions, _ = _a_day_at_the_step_limit()
+    stopped = {key: rows for key, rows in sessions.items() if key[1] == "20260102"}
+    pooled = pd.concat(stopped.values(), ignore_index=True)
+    design = build_design(
+        [Smooth("clock", 0.0, 5.0, 10, -10.0)],
+        pooled,
+        intercept=True,
+        baseline=("(Intercept)",),
+    )
+    with pytest.raises(NumericalFitFailure, match="step limit reached"):
+        _fit(
+            design, stopped, Bernoulli(), response="y", unit="unit",
+            fit_by="animal", record_step_limit=True,
+        )  # fmt: skip
+    (day,) = _fit(
+        design, stopped, Bernoulli(), response="y", unit="unit",
+        fit_by="day", record_step_limit=True,
+    )  # fmt: skip
+    assert day.status == STEP_LIMIT
