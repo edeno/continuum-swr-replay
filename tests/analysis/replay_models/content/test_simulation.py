@@ -288,7 +288,9 @@ def test_a_role_level_is_the_unweighted_mean_of_its_day_values(cohort, scenario)
     unadjusted variant's are not known (the module's truth rule)."""
     sessions = cohort.kind_rows("SWR")
     context = sim.animal_context(sessions, seed=0)
-    truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
+    truth = sim.truth_table(
+        sessions, scenario, seed=0, settings=SETTINGS, fit_bys=("animal", "day")
+    )
     animal = truth[truth["fit_by"] == "animal"]
     for variant in sim.VARIANTS:
         days = animal[
@@ -347,6 +349,10 @@ def test_the_truth_has_every_unit_of_each_fit_by(cohort):
     assert units["animal"] == {("a1", "", "")}
     assert units["day"] == {("a1", d, "") for d in ("20200101", "20200102")}
     assert set(truth["kind"]) == {"SWR"}
+    # by default the truth is of the animal unit only, as the runner's
+    # default plan (the lead's decision of 2026-12-11)
+    default = sim.truth_table(sessions, "nothing", seed=0, settings=SETTINGS)
+    assert set(default["fit_by"]) == {"animal"}
 
 
 def test_the_value_slope_is_planted_within_the_event(cohort):
@@ -392,7 +398,9 @@ def test_a_days_role_level_holds_its_deviation_and_its_curves_remainders(cohort)
     sessions = cohort.kind_rows("No SWR")
     scenario = sim.SCENARIOS["every_effect"]
     context = sim.animal_context(sessions, seed=0)
-    truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
+    truth = sim.truth_table(
+        sessions, scenario, seed=0, settings=SETTINGS, fit_bys=("animal", "day")
+    )
     day = "20200101"
     rows = [r for k, r in sessions.items() if k[1] == day]
     parts = [sim.term_values(r, scenario, context) for r in rows]

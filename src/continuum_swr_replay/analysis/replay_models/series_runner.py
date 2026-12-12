@@ -211,6 +211,12 @@ RATE_KINDS: tuple[str, ...] = ("swr", "no_swr")
 FIT_BYS: tuple[str, ...] = ("animal", "day")
 
 
+#: The units a run fits by default: the animal only (the lead's decision of
+#: 2026-12-11). A fit by day is run with ``--fit-by animal day``; days are to be
+#: shrunk toward the animal once the models are settled.
+DEFAULT_FIT_BYS: tuple[str, ...] = ("animal",)
+
+
 def models_of(kind: str, family: str = "rate") -> Mapping[str, BaseSeriesModel]:
     """The table of models of a kind of a family (:attr:`Family.kind_models`)."""
     return FAMILIES[family].kind_models(kind)
@@ -1176,7 +1182,11 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
         help=f"Models of the family's table (default: all, {list(spec.plan_models())}).",
     )
     parser.add_argument(
-        "--fit-by", nargs="+", choices=list(FIT_BYS), default=list(FIT_BYS)
+        "--fit-by",
+        nargs="+",
+        choices=list(FIT_BYS),
+        default=list(DEFAULT_FIT_BYS),
+        help=f"Units of the fit (default: {list(DEFAULT_FIT_BYS)}; add day for day fits).",
     )
     defaults = VisitRateSettings()
     for name in spec.settings:

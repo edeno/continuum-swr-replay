@@ -1088,7 +1088,7 @@ def truth_table(
     *,
     seed: int,
     settings: sf.VisitRateSettings,
-    fit_bys: Sequence[str] = ("animal", "day"),
+    fit_bys: Sequence[str] = ("animal",),
     context: AnimalContext | None = None,
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set of one kind, for every
@@ -1184,6 +1184,7 @@ def truth_table(
     settings : VisitRateSettings
         The grids of the readings.
     fit_bys : sequence of {"animal", "day", "session"}
+        The units of the fit (default: the animal only, the runner's default).
     context : AnimalContext, optional
         The draw's context, when the truth is of a subset of the rows drawn
         on (the cohort draws on every event and fits those the rate design

@@ -213,7 +213,7 @@ def _plan(tmp_path, *extra, response="simulated:nothing:3", models=("C1",)):
 
 
 def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_path):
-    run_dir = _plan(tmp_path, models=("C1", "C1:len"))
+    run_dir = _plan(tmp_path, "--fit-by", "animal", "day", models=("C1", "C1:len"))
     plan = rs.read_plan(run_dir)
     assert plan.family == "content"
     assert run_dir.name == "t__response-simulated-nothing-3"
@@ -263,7 +263,13 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     # no length term planted, so that the unadjusted C1's role level has a
     # known truth (content.simulation's truth rule)
     run_dir = _plan(
-        tmp_path, "--kinds", "no_swr", response="simulated:nothing_no_length:3"
+        tmp_path,
+        "--kinds",
+        "no_swr",
+        "--fit-by",
+        "animal",
+        "day",
+        response="simulated:nothing_no_length:3",
     )
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, read_script, "read", "rates", "summarize")
@@ -456,13 +462,15 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
         "analysis_exclusions": None,
     }
     assert plan.rules == analysis_rules(plan.settings)
+    # fitted by animal unless a fit by day is asked for (2026-12-11)
+    assert plan.fit_bys == ["animal"]
     help_text = rs.plan_parser("content").format_help()
     assert "content.simulation" in help_text
     assert "forward on the real visits" not in help_text
 
 
 def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_path):
-    run_dir = _plan(tmp_path, models=("C1", "C6", "joint"))
+    run_dir = _plan(tmp_path, "--fit-by", "animal", "day", models=("C1", "C6", "joint"))
     plan = rs.read_plan(run_dir)
     checks = {(p.model, p.fit_by) for p in rs.pieces(plan, "checks")}
     assert checks == {(m, f) for m in ("C6", "joint") for f in ("animal", "day")}
@@ -471,7 +479,9 @@ def test_the_checks_are_planned_for_the_base_and_the_joint_model(simulated, tmp_
 
 
 def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C6",))
+    run_dir = _plan(
+        tmp_path, "--kinds", "no_swr", "--fit-by", "animal", "day", models=("C6",)
+    )
     _run(run_dir, fit_script, "cohort", "fit")
     cohort = content_family.read_content_cohort(
         sp.cohort_path(run_dir, "chimi", "no_swr")
@@ -526,7 +536,9 @@ def test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary(simulated, tmp_pa
     """Plan, cohort, fit, heldout and heldout_summary of two models: the
     stored fits are the full-data fits; the shared stages write the scores
     and the gains under the run folder, by settings."""
-    run_dir = _plan(tmp_path, "--kinds", "no_swr", models=("C0", "C1"))
+    run_dir = _plan(
+        tmp_path, "--kinds", "no_swr", "--fit-by", "animal", "day", models=("C0", "C1")
+    )
     _run(run_dir, fit_script, "cohort", "fit")
     # the default penalties ("reml")
     common = ["--run-dir", str(run_dir), "--models", "C0", "C1", "--block-visits", "2"]
@@ -792,6 +804,9 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         "no_swr",
         "--animals",
         "chimi",
+        "--fit-by",
+        "animal",
+        "day",
         response="simulated:every_effect:5",
         models=VARIANT_RUN_MODELS,
     )

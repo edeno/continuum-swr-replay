@@ -10,8 +10,10 @@ thirty-second round (in the git history before `38f03a702`).
 ## The form
 
 Every model is a Poisson model of the event starts of one kind (SWR or No SWR) in the in-visit at-risk
-bins, with the offset `log(exposure)`, fitted once for each unit of the fit (a recording day or an
-animal), each session with its own intercept (`session`). In mgcv notation:
+bins, with the offset `log(exposure)`, fitted once for each animal, each session with its own intercept
+(`session`). A fit by recording day is available (`--fit-by animal day`) but not run by default: the series is
+fitted per animal (the lead's decision, 2026-12-11), and days are to be shrunk toward their animal once the
+models are settled. In mgcv notation:
 
 ```r
 gam(n_start ~ <terms> + offset(log(exposure)), family = poisson)
@@ -367,7 +369,8 @@ variability."), and no unit is left out for few data: a unit with few data stays
   the others are counted (`n_units_without_value`). With fewer than two animals the bands are NaN. This
   rule (the mean of the five animal curves at each point with the interval over animals) is the author's
   choice, not the lead's words.
-- (d) The spread over days inside each animal (`spread_over_days`, day fits only): each day's curve is the
+- (d) The spread over days inside each animal (`spread_over_days`, day fits only, so only from a run with
+  `--fit-by animal day`): each day's curve is the
   day fit's own row, and at each point, per animal, the days with a value, their mean, SD, smallest and
   largest. The days of an animal are fitted at the stiffness its animal fit chose.
 
@@ -386,9 +389,10 @@ have a visit at 15 s, 24 at 20 s, 21 at 30 s and 10 at 60 s, so a reading past a
 curve there is the model's extension, not data, and a critical value over the whole 0 to 60 s grid widens the
 band inside the drawn range for points no figure shows. Each point of a clock curve over the animals also
 carries the units with data at or past it (`n_days_reaching`, `n_animals_reaching`: a unit has data there
-when a count of the point's cell or a later one is positive; at the animal the days are read from the day
-fits' summary of the same curve, `series_readings.with_days_reaching`, since an animal fit's counts are
-summed over its days), so that a thin point can be shown. The curves on other axes (the lag after a past
+when a count of the point's cell or a later one is positive). At the animal the days are read from the day
+fits' summary of the same curve (`series_readings.with_days_reaching`, since an animal fit's counts are
+summed over its days), so `n_days_reaching` comes only from a run with day fits; in a run by animal alone
+(the default) it is NaN. The curves on other axes (the lag after a past
 event, the visit number, the visits since a patch switch, the trials since a rule change, the reward history's
 visits back) keep their grids.
 
@@ -1193,8 +1197,9 @@ real event starts, made before the planned rebuild of the tables, so every value
 `make release-check` fails if the manuscript cites one. (The examples under "How to run" below are simulated runs, which
 show the stages on a small cohort; the commands here are those of the real run.)
 
-The run's plan (`run.json`) records these settings, and every one is the `plan` command's default: all animals, kinds
-`swr`, `no_swr` and `kind`, all 20 models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0,
+The run's plan (`run.json`) records these settings, and every one but the units of the fit is the `plan` command's
+default: all animals, kinds `swr`, `no_swr` and `kind`, all 20 models of the table, fits by `animal` and `day`
+(`--fit-by animal day`; the default until 2026-12-11, now `animal` alone), `--weak-prior-sd` 2.0,
 `--axis-constant-s` 0.1, `--history-axis-constant-s` 0.015, `--seed` 0 and `--n-draws` 2000. The plan command itself is
 not stored, so it is written here from those settings and `fit_rate_series.py plan --help`. A plan of the real response
 needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand (`fit_rate_series.py --help` lists only
@@ -1202,7 +1207,8 @@ needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand
 
 ```bash
 S=scripts/replay_models/rate
-python $S/fit_rate_series.py plan --run-id real-draft6 --response real --allow-real-response
+python $S/fit_rate_series.py plan --run-id real-draft6 --response real --allow-real-response \
+    --fit-by animal day
 R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real
 python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
     --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
@@ -1282,12 +1288,12 @@ The stages, in order (each piece is one process step; many workers can run one s
 | --- | --- | --- | --- |
 | `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
 | `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.cohort.json` and its parts (`.rows.parquet`, the kind model's `.design_rows.parquet`, `.rooms.parquet`, `.arrays.nc`; no pickle, `rate.io.save_cohort`): each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `event_kind_model.kind_cohort_from`), each bin's room to its limit and the events' durations |
-| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.fit.json` and its parts (`.units.parquet`, `.records.jsonl`, `.arrays.nc`; no pickle, `series_io.save_fit` with the family's header; a day fit's header names its animal fit's file; each unit's design is built again from the cohort and its terms checked when the fit is read, `rate.io.load_fit`; the full check, which builds the matrix of the rows, in the `checks` and `heldout` stages and in `scripts/replay_models/verify_series_fits.py`, which records per fit that it passed in `verified_fits.json`); the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
+| `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.fit.json` and its parts (`.units.parquet`, `.records.jsonl`, `.arrays.nc`; no pickle, `series_io.save_fit` with the family's header; a day fit's header names its animal fit's file; each unit's design is built again from the cohort and its terms checked when the fit is read, `rate.io.load_fit`; the full check, which builds the matrix of the rows, in the `checks` and `heldout` stages and in `scripts/replay_models/verify_series_fits.py`, which records per fit that it passed in `verified_fits.json`); the animal first, then (with `--fit-by animal day`) each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
-| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and the day) |
-| `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and its spread over days, the values over the animals (each model, both kinds and their difference) and their spread over days, the plain rates over the animals; `errors.json` |
+| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and, with day fits, the day) |
+| `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and (with day fits) its spread over days, the values over the animals (each model, both kinds and their difference) and (with day fits) their spread over days, the plain rates over the animals; `errors.json` |
 | `heldout` | `assess_rate_series.py` | an animal, rate kind, unit and fold; under `--penalties held` only, also the full-data animal fit of each compared model that the plan does not hold (an animal, rate kind and model), made once, for which the fold pieces wait (`Family.depends_on`) | `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; under `held`, `heldout/<settings>/full_fits/<animal>__<kind>__<model>.fit.json`; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
-| `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
+| `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and (with day fits) their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test, the residual tables and the visit-influence table |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
 
@@ -1429,7 +1435,8 @@ What the summaries are for the kind model (the rows of `kind` "SWR given an even
 unit curves, each on the log-odds scale of SWR against No SWR (for example the clock curves, each
 summing to zero over its unit's bins, and the reward effect, `rew` plus its curve), the mean of the
 animals' curves with the interval over the animals; `<curve table>__spread_over_days` and
-`values__spread_over_days` are `spread_over_days` of the kind model's day fits. These are the readings
+`values__spread_over_days` are `spread_over_days` of the kind model's day fits (a run with
+`--fit-by animal day` only). These are the readings
 (c) and (d) of the series, which the kind model has as the rate models do. The kind model's simple
 coefficients have no value over the animals: `summarize_estimands` is defined for the two rate kinds and
 their difference, and the runner writes none for one kind. What the lead would have to decide for it:
