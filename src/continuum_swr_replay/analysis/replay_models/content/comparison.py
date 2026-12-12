@@ -682,7 +682,9 @@ HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
     ("Until leaving", "C5 against C4"),
     ("Reward on this visit", "C4 against C2"),
     NOT_VISITED_RECENTLY_ENTRY,
-    ("Value", "joint against joint without Q-value"),
+    # Q-value's adjusted reading: the surprise reads the value, so both models
+    # of the gain are without it
+    ("Value", "joint without Q-surprise against joint without Q-value"),
     ("Reward history", "joint against joint without Q-history"),
     ("Slow changes", "joint against joint without the slow curves"),
     ("Previous event", "joint:prev against joint"),

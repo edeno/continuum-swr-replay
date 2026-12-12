@@ -521,13 +521,13 @@ QUESTIONS: tuple[Question, ...] = (
         "3.23",
         "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
         figures=("5d", "5f", "S5n", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The joint model's odds on the arm of the previous well and its recency curve by the trials since a well's last visit (4g, the arms visited recently); the observed share by those trials is S5n.",
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's recency curve by the trials since a well's last visit (4g, the arms visited recently; the models by place of 2026-12-11 have no level of the previous well's arm, so its value is not read); the observed share by those trials is S5n.",
     ),
     Question(
         "3.24",
         "Does reward on this visit change what the events of each kind represent?",
         figures=("5e", "5f", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times; 4h).",
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times:current; 4h).",
     ),
     Question(
         "3.25",

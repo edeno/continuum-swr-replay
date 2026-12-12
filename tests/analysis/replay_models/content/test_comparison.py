@@ -586,6 +586,8 @@ def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_mod
         t for t in joint if t not in csc.NOT_VISITED_RECENTLY_TERMS
     )
     assert csc.NOT_VISITED_RECENTLY_ENTRY in csc.HELDOUT_ENTRIES
+    # every entry reads a comparison of the series
+    assert {c for _, c in csc.HELDOUT_ENTRIES} <= set(by_name)
 
     restricted = content_models.UNCERTAINTY_VISITED["joint"]
     beyond = by_name[f"{restricted.name} against joint"]
