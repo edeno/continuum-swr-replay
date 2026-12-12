@@ -196,6 +196,27 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
             "lag",
             kind,
         )
+        # d: each curve of its place, not the table's other place (the
+        # models by place, the lead, 2026-12-11)
+        for cell, name, point, place in (
+            ("drift", "drift_curves", "point", "current"),
+            (
+                "patch_switch",
+                "count_effect_curves_visits_since_patch_entry",
+                "visits_since_patch_entry",
+                "left_patch",
+            ),
+            (
+                "rule_change",
+                "count_effect_curves_trials_since_block_change",
+                "trials_since_block_change",
+                "current",
+            ),
+        ):
+            assert_curve(
+                _cell(second_page, cell), summary_tables, name, point, kind,
+                place=place,
+            )  # fmt: skip
     # b: the six classes stacked, the top the kind's whole rewarded rate
     ax = _cell(second_page, "rates_swr")
     assert len(ax.collections) == 6
@@ -222,14 +243,21 @@ def test_the_moved_clock_curves_are_drawn_over_the_stored_range(
             "point",
             kind,
             axis=content_cohort.LEAVING,
+            place="current",
         )
 
 
 def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
-    """Recency, uncertainty and patch switch each apart, open alone and
-    filled with every other term (decision C12)."""
+    """Familiarity, value, uncertainty and the arms not visited recently
+    (the recency and patch-switch curves, one question since 2026-12-11),
+    each open alone and filled with every other term (decision C12)."""
     ax = _cell(second_page, "heldout_split")
-    for label in ("Recency", panels.UNCERTAINTY, "Patch switch"):
+    for label in (
+        "Familiarity",
+        "Value",
+        panels.UNCERTAINTY,
+        "Arms not visited recently",
+    ):
         entry = dict(panels.SPLIT_TERMS)[label]
         assert [hollow for _, hollow in entry] == [True, False]
         for comparison, _ in entry:
@@ -239,12 +267,15 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
 
 #: The variants of the joint model and the entries of panel h that draw
 #: them: the uncertainty (with its alone reading), on the visited arms, the
-#: value as a smooth and the evidence count (the lead, 2026-12-03).
+#: value as a smooth and the evidence count (the lead, 2026-12-03), the first
+#: visit as a step and the curve before a switch (2026-12-11).
 VARIANT_ENTRIES = {
     "joint:unc against joint": panels.UNCERTAINTY,
     "joint:unc-visited against joint": panels.UNCERTAINTY_VISITED,
     "joint:value-smooth against joint": "Value as a smooth",
     "joint:evidence against joint": "Evidence count",
+    "joint:first-visit against joint": "First visit, as a step",
+    "joint:before-switch against joint": "Before a switch",
 }
 
 
@@ -280,7 +311,7 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
     gains = summary_tables["heldout_gains"]
     summary = summary_tables["heldout_gain_summary"]
     old = summary[~summary["comparison"].isin(VARIANT_ENTRIES)].copy()
-    group = old["comparison"] == "joint against joint without arms not visited recently"
+    group = old["comparison"] == panels.NOT_VISITED_RECENTLY[1]
     old.loc[group, "question"] = (
         "the recency curve, the uncertainty slope and the patch switch"
     )
@@ -303,6 +334,10 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
                 assert {g.split("|")[2] for g in drawn} == {
                     "Q-uncertainty against Q-drift"
                 }
+            elif label == "Arms not visited recently":
+                assert {g.split("|")[2] for g in drawn} == {
+                    "Q-recency-and-switch against C6"
+                }
             else:
                 assert drawn == [], label
     finally:
@@ -310,7 +345,7 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
 
 
 def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
-    """Eighteen entries: each label on one line, slanted, none running into
+    """Seventeen entries: each label on one line, slanted, none running into
     the next."""
     ax = _cell(second_page, "heldout_split")
     renderer = second_page.canvas.get_renderer()
@@ -468,16 +503,18 @@ def test_o_and_p_are_the_moved_panels(third_page, summary_tables):
 _CURVES = (
     # cell, its difference, table, point, where, clock, x limits, y limits
     (
-        "current_curve", "current_difference", "current_arm_clock_curves", "point",
-        {"axis": "time_since_visit_start_s"}, (0, 8), (0.25, 4),
+        "current_curve", "current_difference", "place_clock_curves", "point",
+        {"axis": "time_since_visit_start_s", "place": "current"}, (0, 8),
+        (0.25, 4),
     ),
     (
-        "leaving_curve", "leaving_difference", "current_arm_clock_curves", "point",
-        {"axis": "time_until_visit_end_s"}, (3, 0), (0.25, 16),
+        "leaving_curve", "leaving_difference", "place_clock_curves", "point",
+        {"axis": "time_until_visit_end_s", "place": "current"}, (3, 0),
+        (0.25, 16),
     ),
     (
         "reward_curve", "reward_difference", "reward_effect_curves",
-        "time_since_arrival_s", {}, (0, 8), (0.25, 4),
+        "time_since_arrival_s", {"place": "current"}, (0, 8), (0.25, 4),
     ),
 )  # fmt: skip
 
@@ -519,13 +556,13 @@ def test_each_curve_is_drawn_beside_its_swr_over_no_swr(
     assert [t.axes for t in cues] == [_curve_cell(third_page, "leaving_difference")]
 
 
-def test_a_run_without_the_current_arm_curve_or_the_difference_draws_notes(
+def test_a_run_without_the_place_curves_or_the_difference_draws_notes(
     summary_tables,
 ):
-    """A run made before the current arm's curve was stored: its cells keep
+    """A run made before the places' curves were stored: its cells keep
     their axes and titles with a note; a run summarized before the
     difference existed: the difference cells too."""
-    name = "current_arm_clock_curves"
+    name = "place_clock_curves"
     old = {k: v for k, v in summary_tables.items() if not k.startswith(name)}
     over = old["reward_effect_curves__over_animals__animal"]
     old["reward_effect_curves__over_animals__animal"] = over[
@@ -543,12 +580,10 @@ def test_a_run_without_the_current_arm_curve_or_the_difference_draws_notes(
         plt.close(fig)
 
 
-def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
-    summary_tables, tmp_path
-):
+def test_the_place_curves_are_read_only_when_the_run_has_them(summary_tables, tmp_path):
     from tests.support._rate_series_summaries import write_run
 
-    name = "current_arm_clock_curves"
+    name = "place_clock_curves"
     run = {
         k: v
         for k, v in summary_tables.items()

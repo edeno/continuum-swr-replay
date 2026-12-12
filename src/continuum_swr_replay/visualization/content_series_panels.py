@@ -64,6 +64,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
     KINDS,
     MEAN_LW,
+    VALUE_YLABELS,
     VISIT_AXES,
     animal_fits,
     check_finite,
@@ -89,8 +90,10 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 __all__ = [
-    "CURRENT_ARM_CURVES",
+    "PLACE_CURVES",
     "CLOCK",
+    "CURRENT_PLACE",
+    "PLACE",
     "CURVE_ODDS",
     "LEAVING_ODDS",
     "MODEL_CLOCKS",
@@ -814,14 +817,20 @@ def pair_title(
 # --- The model's curves of the current arm (Figure 5 b and d's before the
 # lead's move to the supplement, 2026-12-03) ----------------------------------
 
-#: The current arm's curve over the visit (the role's level plus the clock's
-#: curve, ``content.summaries.current_arm_clock_curves``) and its
-#: clock column; the reward effect's curve.
-CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "axis"
+#: A place's curve over the visit (the place's level plus the clock's curve,
+#: ``content.summaries.place_clock_curves``) and its clock column; the reward
+#: effect's curve. Each is a curve by place (its column :data:`PLACE`); the
+#: panels draw the current arm's (:data:`CURRENT_PLACE`).
+PLACE_CURVES, CLOCK = "place_clock_curves", "axis"
 REWARD_CURVES = "reward_effect_curves"
-#: The curves' odds axis (limits and ticks) and its labels.
+#: The places' column of a curve table, and the current arm's place
+#: (``content_cohort.PLACES``).
+PLACE, CURRENT_PLACE = "place", "current"
+#: The curves' odds axis (limits and ticks) and its labels. A place's odds
+#: are against a well arm of another patch (the reference place,
+#: ``content_cohort.REFERENCE_PLACE``).
 CURVE_ODDS = (0.25, 4, [0.25, 0.5, 1, 2, 4])
-ODDS_LABEL = "Odds ratio vs\nanother well arm"
+ODDS_LABEL = "Odds ratio vs a well\narm, other patch"
 REWARD_ODDS_LABEL = "Odds ratio\n(rewarded vs not)"
 #: The odds axis of the current arm's curve by the time until leaving:
 #: wider than :data:`CURVE_ODDS`, since the odds reach about 11 (No SWR)
@@ -838,19 +847,20 @@ def draw_current_curve(
     odds: tuple = CURVE_ODDS,
 ) -> None:
     """The model's odds that content is on the arm of the current well
-    against another well arm by a visit clock (``clock``, of
-    :data:`MODEL_CLOCKS`; :data:`CURRENT_ARM_CURVES`, the model with every
-    term, animal fits), both kinds overlaid, a thin line per animal, the
-    mean and its simultaneous band (``draw_both_kinds``), on a log axis
-    (``odds``: limits and ticks) with the line at 1, a mean that leaves it
-    marked at its edge; without the table (a run made before it was stored),
-    the axes and the title with a note. By the time until leaving the other
-    clock's curve is at its mean over the unit's current-arm rows
-    (``content.summaries.current_arm_clock_curves``)."""
-    if CURRENT_ARM_CURVES in tables:
+    against a well arm of another patch by a visit clock (``clock``, of
+    :data:`MODEL_CLOCKS`; :data:`PLACE_CURVES` on :data:`CURRENT_PLACE`, the
+    model with every term, animal fits), both kinds overlaid, a thin line per
+    animal, the mean and its simultaneous band (``draw_both_kinds``), on a
+    log axis (``odds``: limits and ticks) with the line at 1, a mean that
+    leaves it marked at its edge; without the table (a run made before it was
+    stored), the axes and the title with a note. By the time until leaving
+    the other clock's curve is at its mean over the unit's current-arm rows
+    (``content.summaries.place_clock_curves``)."""
+    if PLACE_CURVES in tables:
         draw_both_kinds(
-            ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
-        )
+            ax, tables, PLACE_CURVES, "point",
+            **{CLOCK: MODEL_CLOCKS[clock], PLACE: CURRENT_PLACE},
+        )  # fmt: skip
     else:
         not_in_run(ax)
     visit_time_axis(ax, clock)
@@ -860,9 +870,12 @@ def draw_current_curve(
 
 def draw_reward_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The model's reward effect on the arm of the current well by the time
-    since arrival (:data:`REWARD_CURVES`), the two kinds overlaid as
-    :func:`draw_current_curve` draws them, on the same odds axis."""
-    draw_both_kinds(ax, tables, REWARD_CURVES, "time_since_arrival_s")
+    since arrival (:data:`REWARD_CURVES` on :data:`CURRENT_PLACE`), the two
+    kinds overlaid as :func:`draw_current_curve` draws them, on the same odds
+    axis."""
+    draw_both_kinds(
+        ax, tables, REWARD_CURVES, "time_since_arrival_s", **{PLACE: CURRENT_PLACE}
+    )
     visit_time_axis(ax, "arrival")
     ratio_axis(ax, *CURVE_ODDS, REWARD_ODDS_LABEL)
     set_title(ax, "Reward, model:\ncurrent arm")
@@ -955,8 +968,10 @@ REWARD_SHARE_CELLS = tuple(
 #: Figure 5c's cells, the current well's arm (one y axis), and 5d's, the
 #: arms visited recently (the previous well's arm, then the recency curve;
 #: the lead, 2026-12-04: the previous arm's suppression is part of the same
-#: effect).
-SUMMARY_CELLS = ("role_current", "leaving_curve")
+#: effect). The models by place (the lead, 2026-12-11) have no level of the
+#: previous well's arm: 5d's first cell is drawn with a note
+#: (:func:`draw_roles`).
+SUMMARY_CELLS = ("place_current", "leaving_curve")
 RECENT_CELLS = ("role_previous", "recency")
 #: Figure 5e's one cell, the reward effect on the current well's arm (the
 #: lead, 2026-12-04: reward its own letter).
@@ -1306,34 +1321,51 @@ def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
     """Figure 5e, a panel of its own: the model's reward effect on the arm of
-    the current well at the events' times (``rew_at_event_times``:
-    ``rew:cur`` and its curve, the odds of content on the current arm against
-    another well arm, after the reward against no reward yet), a dot per
-    animal, a value cell (``series_figure_standards.draw_value_cell``) on its own
-    odds axis (:data:`CURVE_ODDS`), the contrast in its title
-    (:data:`SUMMARY_TITLES`; the curve by the time since arrival is the
-    supplement's, S5m)."""
+    the current well at the events' times (``rew_at_event_times:current``:
+    ``rew:current`` and its curve, the odds of content on the current arm
+    against a well arm of another patch, after the reward against no reward
+    yet), a dot per animal, a value cell
+    (``series_figure_standards.draw_value_cell``) on its own odds axis
+    (:data:`CURVE_ODDS`), the contrast in its title (:data:`SUMMARY_TITLES`;
+    the curve by the time since arrival is the supplement's, S5m)."""
     draw_value_cell(
-        axes["reward_level"], tables, REWARD_AT_EVENT_TIMES, JOINT, CURVE_ODDS,
-        "content", SUMMARY_TITLES["reward_level"],
+        axes["reward_level"], tables, f"{REWARD_AT_EVENT_TIMES}:{CURRENT_PLACE}",
+        JOINT, CURVE_ODDS, "content", SUMMARY_TITLES["reward_level"],
     )  # fmt: skip
+
+
+#: The estimand each of :func:`draw_roles`' cells reads: the current place's
+#: level (``content.summaries.PLACE_LEVELS``), and the previous well's arm's
+#: level, which the models by place do not have (the lead's decision 2 of
+#: 2026-12-11: ``previous`` is not a term).
+ROLE_ESTIMANDS = {"place_current": "place_current", "role_previous": "role_previous"}
 
 
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Figure 5c's first cell and 5d's first, value cells
-    (``series_figure_standards.draw_value_cell``): the current well's arm's level
-    against another well arm and the previous well's arm's, each on an odds
-    axis of its own with the same limits (:data:`SUMMARY_ODDS`), No SWR, SWR
-    and their ratio; the previous arm's cell has no y label (the same
-    quantity against the same reference arms, labeled once, at c; the curve
-    of the current arm by the time since arrival is the supplement's, S5k)."""
-    for name in ("role_current", "role_previous"):
-        draw_value_cell(
-            axes[name], tables, name, JOINT, SUMMARY_ODDS, "content",
-            SUMMARY_TITLES[name],
-        )  # fmt: skip
-    # the previous well's arm on the current's axis, against the same
-    # reference arms: the quantity is labeled once, at c
+    (``series_figure_standards.draw_value_cell``): the current well's arm's
+    level against a well arm of another patch and the previous well's arm's,
+    each on an odds axis of its own with the same limits
+    (:data:`SUMMARY_ODDS`), No SWR, SWR and their ratio; the previous arm's
+    cell has no y label (the same quantity, labeled once, at c; the curve of
+    the current arm by the time since arrival is the supplement's, S5k). A
+    cell whose estimand the run's values do not hold (the previous well's
+    arm, in the models by place) has its axes and title with a note."""
+    values = tables["values"]
+    for name, estimand in ROLE_ESTIMANDS.items():
+        ax = axes[name]
+        if (values["estimand_id"] == estimand).any():
+            draw_value_cell(
+                ax, tables, estimand, JOINT, SUMMARY_ODDS, "content",
+                SUMMARY_TITLES[name],
+            )  # fmt: skip
+        else:
+            not_in_run(ax, "no such term")
+            ax.set_xticks([])
+            ratio_axis(ax, *SUMMARY_ODDS, VALUE_YLABELS["content"])
+            set_title(ax, SUMMARY_TITLES[name])
+    # the previous well's arm on the current's axis: the quantity is labeled
+    # once, at c
     axes["role_previous"].set_ylabel("")
 
 
@@ -1348,7 +1380,7 @@ def draw_recency(
 ) -> None:
     """S5n's first cell (Figure 4g until the lead made 4g the model's curve,
     2026-12-04): the observed share on a visited other well arm, per arm, by
-    the trials since its last visit, both kinds overlaid, on a linear axis
+    the trials since its last visit (the ``rates`` stage's other leaf arms), both kinds overlaid, on a linear axis
     (``axis``: its end and tick step), and the model's fitted share in the
     same cells, thin in a darker shade of each kind (the lead, 2026-12-03),
     when the run has it."""
@@ -1364,13 +1396,14 @@ def draw_recency(
 
 
 #: The model's recency curve (``content.summaries.recency_curves``:
-#: the term ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``, on
-#: the other leaf arms visited before, decision C11), summing to zero over
-#: the unit's visited other-leaf rows: its odds are against their mean.
+#: the recency term of ``joint``, on the visited well arms of the other
+#: patches, the previous well's arm among them, decision C11 and the lead's
+#: decision 5 of 2026-12-11), summing to zero over the unit's visited
+#: far-well rows: its odds are against their mean.
 RECENCY_CURVES = "recency_curves"
 #: Its y label and title in Figure 5d.
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
-RECENCY_MODEL_TITLE = "Another well's arm,\nby trials since visit"
+RECENCY_MODEL_TITLE = "Well arm, other patch,\nby trials since visit"
 #: Figure 5d's axes (the lead, 2026-12-04: "only show it out to 20 trials,
 #: it's hard to see the effect"): the trials' end and tick step, and the odds
 #: axis' limits and ticks. The mean curves rise from about 0.5 to about 1.2
@@ -1386,8 +1419,9 @@ def supported_curve(
     to the points at which every animal fit of ``model`` has rows the curve
     acts on (the units' ``rows``): a model's curve is not drawn where it has
     no row, since its value there is an extrapolation. The recency grid's
-    first point, 2 trials, holds no row in any unit (a visited other-leaf arm
-    is at least 3 trials since its last visit: ``content.design.RECENCY_GRID``).
+    first point, 2 trials, holds only the previous well's arm on the first
+    visit after a patch switch (``content.design.RECENCY_GRID``), so an
+    animal can have no row there.
 
     Raises
     ------
@@ -1410,14 +1444,15 @@ def draw_recency_model(
 ) -> None:
     """Figure 5d (S5n's first cell until 2026-12-04): the model's recency
     curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the trials
-    since the arm's last visit, on the other well arms visited before, both
-    kinds overlaid, each animal thin, the mean and its simultaneous band
-    (``draw_both_kinds``), on a linear axis (``axis``, 0 to 20 trials) and a
-    log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean curves lie within
-    0.5 to 1.3 in draft 5); the odds are against the curve's mean over the
-    unit's visited other-leaf rows, where it sums to zero. The curve is drawn
-    from 3 trials, the first point with rows (:func:`supported_curve`; the
-    stored grid runs from 2 to 200 trials, and 2 holds no row)."""
+    since the arm's last visit, on the visited well arms of the other
+    patches, both kinds overlaid, each animal thin, the mean and its
+    simultaneous band (``draw_both_kinds``), on a linear axis (``axis``, 0 to
+    20 trials) and a log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean
+    curves lay within 0.5 to 1.3 in draft 5); the odds are against the
+    curve's mean over the unit's visited far-well rows, where it sums to
+    zero. The curve is drawn from the first point with rows in every animal
+    fit (:func:`supported_curve`; the stored grid runs from 2 to 200
+    trials)."""
     # the x axis first: the lines drawn after keep it, and a mean that
     # leaves the odds axis is marked within it
     linear_axis(ax, *axis, "Trials since the\narm's last visit")
@@ -1432,15 +1467,15 @@ def draw_recency_model(
 #: 2026-12-04; two lines each, so that the row's titles clear e's labels
 #: within the page's height; the times and "at the events' times" are the
 #: caption's): the
-#: current and the previous well's arm against the reference arms (the other
-#: wells' arms, ``content_cohort.REFERENCE_ROLE``); the current arm
-#: against another well's arm over the time until leaving (the model's
+#: current and the previous well's arm against the reference arms (the well
+#: arms of the other patches, ``content_cohort.REFERENCE_PLACE``); the
+#: current arm against them over the time until leaving (the model's
 #: curve, :func:`draw_leaving_curve`); the current arm
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
 #: no reward yet (an omission, or a rewarded visit before its pump onset).
 SUMMARY_TITLES = {
-    "role_current": "Current well's arm\nvs another well's arm",
-    "role_previous": "Previous well's arm\nvs another well's arm",
+    "place_current": "Current well's arm vs\nwell arm, other patch",
+    "role_previous": "Previous well's arm vs\nwell arm, other patch",
     "leaving_curve": "Current well's arm,\nby time until leaving",
     "reward_level": "Current well's arm:\nreward vs no reward",
 }
@@ -1452,16 +1487,17 @@ SUMMARY_ODDS = LEAVING_ODDS
 
 def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Figure 5c's third cell: the model's odds of content on the arm of the
-    current well against another well arm by the time until leaving, 3 s to
-    0 (:func:`draw_current_curve` on the leaving clock, as S5l draws it: the
-    current role's level plus the current arm's leaving curve,
-    ``content.summaries.current_arm_clock_curves``, with no reward
+    current well against a well arm of another patch by the time until
+    leaving, 3 s to 0 (:func:`draw_current_curve` on the leaving clock, as
+    S5l draws it: the current place's level plus its leaving curve,
+    ``content.summaries.place_clock_curves``, at the unit's typical event
     and the other curves at their means over the unit's current-arm rows),
     both kinds overlaid, each animal thin, the mean and its simultaneous
     band, on the row's one odds axis (:data:`SUMMARY_ODDS`, the same odds
     ratio as the first cell's level), its x label as the "Until leaving"
-    cells of Figure 5a and b. The reported ``leaving_quarter_s_vs_2_s`` is
-    this curve at 0.25 s over its value at 2 s."""
+    cells of Figure 5a and b. The reported
+    ``leaving_quarter_s_vs_2_s:current`` is this curve at 0.25 s over its
+    value at 2 s."""
     draw_current_curve(ax, tables, "leaving", SUMMARY_ODDS)
     share_left_y_axis(ax)  # the row's one y axis, labeled at cell 1
     ax.set_xlabel(CLOCK_LABELS["leaving"])

@@ -45,16 +45,21 @@ def rate_cohort() -> dict:
 
 def _at_the_bound(full_fit, family: sc.HeldoutFamily, spec) -> tuple[object, str]:
     """``full_fit`` with its animal record's first REML curve moved to the
-    upper bound (log penalty 20.0), and that curve."""
+    upper bound (log penalty 20.0), or to 0.0 when REML chose that bound (the
+    content C2 fit's curves on the test's small cohort), and that curve."""
     (record,) = full_fit.records
     curve = next(
         c
         for c in family.curves(spec, full_fit.settings)
         if record.log_penalty.get(c, {}).get("set") == PenaltySet.REML
     )
-    assert record.log_penalty[curve]["log_penalty"] < 19.0
+    at_bound = record.log_penalty[curve]["log_penalty"] >= 19.0
     moved = dict(record.log_penalty)
-    moved[curve] = {**moved[curve], "log_penalty": 20.0, "at_boundary": True}
+    moved[curve] = {
+        **moved[curve],
+        "log_penalty": 0.0 if at_bound else 20.0,
+        "at_boundary": not at_bound,
+    }
     return full_fit._replace(
         records=[dataclasses.replace(record, log_penalty=moved)]
     ), curve

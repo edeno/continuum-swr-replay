@@ -45,9 +45,11 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_LABELS,
     CLOCK,
-    CURRENT_ARM_CURVES,
+    CURRENT_PLACE,
     LEAVING_ODDS,
     NOT_VISITED_RECENTLY,
+    PLACE,
+    PLACE_CURVES,
     RECENCY_CURVES,
     REWARD_CURVES,
     draw_content_rates,
@@ -96,6 +98,13 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 PATCH_SWITCH = count_effect_table(SINCE_PATCH_SWITCH)
+
+#: The current arm's place and the leaf arms of the patch just left, as a
+#: curve table's ``place`` names them (``content_cohort.PLACES``,
+#: ``content_cohort.LEFT_PATCH``): S5d and g draw the curves of the current
+#: arm, and the patch switch's on the patch just left.
+ON_CURRENT = {PLACE: CURRENT_PLACE}
+ON_LEFT_PATCH = {PLACE: cc.LEFT_PATCH}
 
 RULE_CHANGE = count_effect_table(SINCE_RULE_CHANGE)
 
@@ -204,7 +213,7 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     for name, table, title, low, high, ticks, label in (
         ("reward_history", "lag_curves", "Reward on earlier visits",
          0.8, 1.3, [0.8, 0.9, 1, 1.1, 1.2], "Odds ratio\n(rewarded vs not)"),
-        ("familiarity", "familiarity_curves", "Earlier visit exists\n(other well arms)",
+        ("familiarity", "familiarity_curves", "Earlier visit exists\n(well arms, other patches)",
          0.4, 1.6, [0.5, 0.75, 1, 1.5], "Odds ratio\n(visited vs not)"),
     ):  # fmt: skip
         ax = axes[name]
@@ -216,19 +225,22 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
 
 
 def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel d: the drift, the stay after a patch switch, and after a rule
-    change."""
+    """Panel d: the drift on the current arm, the stay after a patch switch on
+    the leaf arms of the patch just left, and the current arm after a rule
+    change (each a curve by place, :data:`ON_CURRENT`, :data:`ON_LEFT_PATCH`)."""
     draw_drift(
         axes["drift"], tables, "Visit number", (0.5, 2.5, [0.5, 1, 2]), "Odds ratio",
-        "Current arm,\nover the session",
+        "Current arm,\nover the session", **ON_CURRENT,
     )  # fmt: skip
     ax = axes["patch_switch"]
-    draw_both_kinds(ax, tables, PATCH_SWITCH, "visits_since_patch_entry")
+    draw_both_kinds(
+        ax, tables, PATCH_SWITCH, "visits_since_patch_entry", **ON_LEFT_PATCH
+    )
     ax.set_xlabel("Visits since a patch switch")
     ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
     set_title(ax, "Arms of the\npatch just left")
     ax = axes["rule_change"]
-    draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change")
+    draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change", **ON_CURRENT)
     ax.set_xlabel("Trials since a rule change")
     ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
     set_title(ax, "Current arm,\nafter a rule change")
@@ -278,7 +290,7 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         ("clock_leaving", cc.LEAVING, "leaving"),
     ):
         ax = axes[name]
-        draw_both_kinds(ax, tables, "clock_curves", "point", axis=clock)
+        draw_both_kinds(ax, tables, "clock_curves", "point", axis=clock, **ON_CURRENT)
         visit_time_axis(ax, axis)
         ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
         set_title(ax, "Current arm, model")
@@ -363,22 +375,26 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 #: summary's ``reading`` "step", "group" for the reward level and curve, C4
 #: against C2, or "alone"); filled, the term with every other term of the
 #: model (``reading`` "adjusted", or "group" against ``joint``; a variant of
-#: the joint model against it). The recency curve and the patch switch are
-#: each here apart, their group after them (decision C12: Figure 5i shows
-#: the group). The uncertainty is not in the joint model (the lead,
-#: 2026-12-03): its filled readings are the variants ``joint:unc`` and
-#: ``joint:unc-visited`` against ``joint``; the two other variants
-#: (``joint:value-smooth``, ``joint:evidence``) are at the end. A comparison
-#: the summary does not hold is left out (:func:`split_terms`).
+#: the joint model against it). The models by place (the lead, 2026-12-11)
+#: make familiarity a question of its own (Q-familiarity, the parent of
+#: Q-history) and the recency curve and the patch-switch curves one question
+#: (Q-recency-and-switch, whose adjusted reading is the group of the arms not
+#: visited recently, decision C12); the value's adjusted reading is without
+#: the surprise, which reads the value. The uncertainty is not in the joint
+#: model (the lead, 2026-12-03): its filled readings are the variants
+#: ``joint:unc`` and ``joint:unc-visited`` against ``joint``; the other
+#: variants (``joint:value-smooth``, ``joint:evidence``, and since 2026-12-11
+#: ``joint:first-visit``, a rival of ``joint``, not nested, and
+#: ``joint:before-switch``) are at the end. A comparison the summary does not
+#: hold is left out (:func:`split_terms`).
 #: The uncertainty's entries' labels.
 UNCERTAINTY = "Uncertainty"
 UNCERTAINTY_VISITED = "Uncertainty, visited arms"
 SPLIT_TERMS = (
-    ("Arm role", (("C1 against C0", True),)),
+    ("Place", (("C1 against C0", True),)),
     ("Since arrival", (("C2 against C1", True),)),
     ("Reward on this visit", (("C4 against C2", True),)),
     ("Until leaving", (("C5 against C4", True),)),
-    ("Familiarity", (("C6 against C5", True),)),
     *(
         (
             label,
@@ -388,35 +404,45 @@ SPLIT_TERMS = (
             ),
         )
         for label, q, parent in (
-            ("Reward history", "Q-history", "C6"),
-            ("Value", "Q-value", "C6"),
-            ("Recency", "Q-recency", "C6"),
-            ("Drift", "Q-drift", "C6"),
+            ("Familiarity", "Q-familiarity", "C6"),
+            ("Reward history", "Q-history", "Q-familiarity"),
         )
+    ),
+    (
+        "Value",
+        (
+            ("Q-value against C6", True),
+            ("joint without Q-surprise against joint without Q-value", False),
+        ),
+    ),
+    (
+        "Drift",
+        (("Q-drift against C6", True), ("joint against joint without Q-drift", False)),
     ),
     (
         UNCERTAINTY,
         (("Q-uncertainty against Q-drift", True), ("joint:unc against joint", False)),
     ),
     (UNCERTAINTY_VISITED, (("joint:unc-visited against joint", False),)),
-    *(
+    (
+        "Rule change",
         (
-            label,
-            (
-                (f"{q} against {parent}", True),
-                (f"joint against joint without {q}", False),
-            ),
-        )
-        for label, q, parent in (
-            ("Patch switch", "Q-patch-switch", "C6"),
-            ("Rule change", "Q-rule-change", "C6"),
-        )
+            ("Q-rule-change against C6", True),
+            ("joint against joint without Q-rule-change", False),
+        ),
     ),
-    ("Arms not visited recently", ((NOT_VISITED_RECENTLY[1], False),)),
+    (
+        NOT_VISITED_RECENTLY[0],
+        (
+            ("Q-recency-and-switch against C6", True),
+            (NOT_VISITED_RECENTLY[1], False),
+        ),
+    ),
     ("Previous event", (("joint:prev against joint", False),)),
-    ("Event length", (("joint:len against joint", False),)),
     ("Value as a smooth", (("joint:value-smooth against joint", False),)),
     ("Evidence count", (("joint:evidence against joint", False),)),
+    ("First visit, as a step", (("joint:first-visit against joint", False),)),
+    ("Before a switch", (("joint:before-switch against joint", False),)),
 )
 
 
@@ -440,7 +466,7 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     draw_term_gains(
         ax, gains, summary, split_terms(summary), planned_animals(gains),
     )  # fmt: skip
-    # eighteen entries: each label on one line, slanted, so that none runs
+    # seventeen entries: each label on one line, slanted, so that none runs
     # into the next
     ax.set_xticklabels(
         [label for label, _ in SPLIT_TERMS], rotation=SPLIT_LABEL_ROTATION,
@@ -518,18 +544,19 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     time named under the curve and the "leaves" cue under the difference."""
     draw_current_curve(axes["current_curve"], tables)
     draw_model_difference(
-        axes["current_difference"], tables, CURRENT_ARM_CURVES, "point",
-        **{CLOCK: cc.ARRIVAL},
+        axes["current_difference"], tables, PLACE_CURVES, "point",
+        **{CLOCK: cc.ARRIVAL}, **ON_CURRENT,
     )  # fmt: skip
     draw_current_curve(axes["leaving_curve"], tables, "leaving", LEAVING_ODDS)
     draw_model_difference(
-        axes["leaving_difference"], tables, CURRENT_ARM_CURVES, "point",
-        "leaving", LEAVING_ODDS, **{CLOCK: cc.LEAVING},
+        axes["leaving_difference"], tables, PLACE_CURVES, "point",
+        "leaving", LEAVING_ODDS, **{CLOCK: cc.LEAVING}, **ON_CURRENT,
     )  # fmt: skip
     draw_reward_curve(axes["reward_curve"], tables)
     draw_model_difference(
-        axes["reward_difference"], tables, REWARD_CURVES, "time_since_arrival_s"
-    )
+        axes["reward_difference"], tables, REWARD_CURVES, "time_since_arrival_s",
+        **ON_CURRENT,
+    )  # fmt: skip
     draw_recency_panel(axes, tables)
     for curve, difference in (CURRENT_CELLS, REWARD_CELLS):
         name_time_once(axes[curve], axes[difference])
@@ -549,9 +576,9 @@ def draw_recency_panel(
     a linear axis to 50 trials; then the model's recency curve of SWR over No
     SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
     axis (the curve's odds are against its mean over the unit's visited
-    other-leaf rows, where it sums to zero), drawn from 3 trials, the first
-    point with rows (``content_series_panels.supported_curve``), the model's
-    curve itself being Figure 5d."""
+    far-well rows, where it sums to zero), drawn from the first point with
+    rows (``content_series_panels.supported_curve``), the model's curve
+    itself being Figure 5d."""
     data, difference = (axes[name] for name in RECENCY_CELLS)
     draw_recency(data, tables, RECENCY_AXIS)
     linear_axis(difference, *RECENCY_AXIS, "Trials since the\narm's last visit")

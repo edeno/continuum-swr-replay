@@ -74,47 +74,58 @@ def test_the_comparisons_mirror_the_rate_series_readings():
         by_reading.setdefault(c.reading, []).append(c.name)
     assert by_reading["step"] == [f"C{i} against C{i - 1}" for i in range(1, 7)]
     assert by_reading["alone"] == [
-        "Q-history against C6",
+        "Q-familiarity against C6",
+        "Q-history against Q-familiarity",
         "Q-value against C6",
-        "Q-recency against C6",
+        "Q-surprise against Q-value",
+        "Q-recency-and-switch against C6",
+        "Q-first-visit against C6",
         "Q-drift against C6",
         "Q-uncertainty against Q-drift",
-        "Q-patch-switch against C6",
         "Q-rule-change against C6",
     ]
+    # Q-value's adjusted reading: the joint model without the surprise terms
+    # (which read the value) against it without the value too
     assert by_reading["adjusted"] == [
-        f"joint against joint without {q}"
-        for q in (
-            "Q-history",
-            "Q-value",
-            "Q-recency",
-            "Q-drift",
-            "Q-patch-switch",
-            "Q-rule-change",
-        )
-    ] + [
+        "joint against joint without Q-familiarity",
+        "joint against joint without Q-history",
+        "joint without Q-surprise against joint without Q-value",
+        "joint against joint without Q-surprise",
+        "joint against joint without Q-recency-and-switch",
+        "joint against joint without Q-drift",
+        "joint against joint without Q-rule-change",
         "joint:prev against joint:prev without prev_other_arm",
         "joint:prev against joint:prev without prev_self_arm",
-        *(f"{name} against joint" for name in content_models.VARIANTS),
+        *(
+            f"{name} against joint"
+            for name in content_models.VARIANTS
+            if name not in content_models.NOT_NESTED
+        ),
+        f"{content_models.FIRST_VISIT_MODEL} against "
+        "joint without the patch-switch curves",
     ]
-    assert by_reading["rival"] == ["Q-value against Q-history"]
+    assert by_reading["rival"] == [
+        "Q-value against Q-history",
+        f"{content_models.FIRST_VISIT_MODEL} against joint",
+    ]
     assert by_reading["group"] == [
         "C6 with the slow curves against C6",
         "joint against joint without the slow curves",
         "C4 against C2",
         "joint:prev against joint",
-        "joint:len against joint",
-        "joint against joint without arms not visited recently",
+        *(f"joint against {name}" for name in content_models.REDUCED_FORMS),
     ]
-    # each drop-one model is the joint model less its question's own term
+    # each drop-one model is the joint model less its question's own terms
+    # and the terms that need them (the surprise needs the value)
+    joint = set(content_models.MODELS["joint"].terms)
+    surprise = set(content_models.SURPRISE_KEYS.values())
     for question, left in csc.LEFT_OUT.items():
-        assert left == content_models.MODELS[question].added(content_models.MODELS)[-1:]
-        assert set(csc.DROP_ONE[question].terms) == set(
-            content_models.MODELS["joint"].terms
-        ) - {*left}
+        own = set(content_models.MODELS[question].added(content_models.MODELS))
+        assert set(left) == (own | surprise if question == "Q-value" else own)
+        assert set(csc.DROP_ONE[question].terms) == joint - set(left)
     assert csc.REWARD_ON_VISIT == (
-        content_models.REW_X_CUR_KEY,
-        content_models.REWARD_EFFECT_KEY,
+        *content_models.REW_KEYS.values(),
+        *content_models.REWARD_EFFECT_KEYS.values(),
     )
     assert set(csc.GROUP["alone"].terms) == {
         *content_models.MODELS["C6"].terms,
@@ -147,18 +158,26 @@ def test_every_row_of_an_event_and_every_event_of_a_visit_is_in_one_fold(drawn):
 
 def test_an_events_score_is_its_shares_log_likelihood_under_the_fitted_shares(drawn):
     """By hand: p = softmax of the fit's linear predictor over the event's
-    nine rows, l = sum y log p."""
+    nine rows, l = sum y log p; the held-out rows' reward levels by place
+    centered on the training unit's mean of rew (decision 13), not on their
+    own."""
     key = KEYS[0]
     folds = sc.session_folds(drawn, sc.HeldoutSettings(), csc.CONTENT)
     train = {k: r.loc[folds[k] != 0].reset_index(drop=True) for k, r in drawn.items()}
     held = drawn[key].loc[folds[key] == 0].reset_index(drop=True)
     fit = content_fit.fit_content_series(
-        train, model="C2", kind="No SWR", settings=ANIMAL, collinearity=False
+        train, model="C3", kind="No SWR", settings=ANIMAL, collinearity=False
     )
     (record,) = fit.records
     scores, reasons, reason = csc.score_events(fit, record, held, key)
     assert reason == "" and (reasons == "").all()
-    prepared = content_design.event_columns(held, fit.spec, fit.settings)
+    centers = content_design.unit_centers(record.model_settings["covariate_scale"])
+    trained = centers[content_design.LEVEL_CENTERS["rew"]]
+    own = held.loc[held[cc.CUR] == 1, cc.REW_X_PLACE["current"]].mean()
+    assert abs(own - trained) > 1e-3
+    prepared = content_design.event_columns(
+        held, fit.spec, fit.settings, centers=centers
+    )
     eta = fit.design_of(record).linear_predictor(record, prepared, key).eta
     for event, rows in held.groupby(cc.UNIT):
         at = rows.index.to_numpy()
@@ -285,7 +304,7 @@ def test_two_models_that_scored_different_events_have_no_gain():
             "fold": [0, 0, 1, 1],
             "model": ["big", "small", "big", "small"],
             "model_terms": [
-                json.dumps(["arm:session", "role"]),
+                json.dumps(["arm:session", "place"]),
                 json.dumps(["arm:session"]),
             ]
             * 2,
@@ -337,7 +356,7 @@ def test_the_held_out_event_counts_are_over_every_session_fold():
             "fold": np.tile(np.arange(5), 2),
             "model": np.repeat(["C1", "C0"], 5),
             "model_terms": np.repeat(
-                [json.dumps(["arm", "role"]), json.dumps(["arm"])], 5
+                [json.dumps(["arm", "place"]), json.dumps(["arm"])], 5
             ),
             "terms_left_out": "{}",
             "scored": np.tile(~failed, 2),
@@ -413,11 +432,46 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
 
 # --- The gains on planted data -------------------------------------------------------
 
+
+def _small(name: str, *keys: str) -> content_models.ContentModel:
+    """The smallest model that shows a gain: the session's arm effects, the
+    places and ``keys``."""
+    return content_models.ContentModel(
+        name,
+        "question",
+        f"a test's smallest model with {list(keys)}",
+        (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY, *keys),
+        None,
+    )
+
+
+def _comparison(model, against, reading="alone") -> sc.Comparison:
+    return sc.Comparison(
+        f"{model.name} against {against.name}",
+        reading,
+        model.name,
+        model.question,
+        model.name,
+        against.name,
+    )
+
+
 #: The planted size: three times the simulator's moderate size (a value slope
 #: of -0.9 per SD of the leaf rows; a history curve of -0.9 at lag 1), so that
 #: one data set of about 500 one-draw events shows it.
 SCALE = 3.0
-_GAINS = ("Q-value against C6", "Q-history against C6", "Q-value against Q-history")
+#: The smallest models of the value's and the history's gains and of their
+#: rival: the places alone, with the value, with the familiarity, and with
+#: the familiarity and the history (the base's clock curves planted flat).
+PLACES = _small("places")
+VALUE = _small("value", content_models.VALUE_KEY)
+FAMILIARITY = _small("familiarity", content_models.FAMILIARITY_KEY)
+HISTORY = _small("history", content_models.FAMILIARITY_KEY, content_models.HISTORY_KEY)
+_GAINS = (
+    _comparison(VALUE, PLACES),
+    _comparison(HISTORY, FAMILIARITY),
+    _comparison(VALUE, HISTORY, "rival"),
+)
 #: The seeds each planted gain is read on (every one must hold).
 GAIN_SEEDS = (1, 2, 3)
 
@@ -425,9 +479,13 @@ GAIN_SEEDS = (1, 2, 3)
 def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Series:
     """The gains per held-out event of the value, of the history and of the
     rival, at the animal, penalties held, on two sessions of 80 visits (about
-    500 No SWR events) with ``planted`` scaled by :data:`SCALE` and no visit
-    deviation."""
+    500 No SWR events) with ``planted`` scaled by :data:`SCALE`, no visit
+    deviation and the base's clock curves flat, by name (``"value against
+    places"``, ``"history against familiarity"``, ``"value against
+    history"``)."""
     monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
+    for name in ("arrival_curve", "leaving_curve"):
+        monkeypatch.setattr(sim, name, lambda t: np.zeros(np.shape(t)))
     for key in planted:
         effect = sim.EFFECTS[key]
         scaled = (
@@ -444,45 +502,45 @@ def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Serie
     )
     scores = csc.heldout_scores(
         drawn,
-        models=["C6", "Q-value", "Q-history"],
+        models=[PLACES, FAMILIARITY, VALUE, HISTORY],
         kind="No SWR",
         settings=ANIMAL,
         heldout=HELD,
     )
-    gains = csc.heldout_gains(scores, [c for c in csc.COMPARISONS if c.name in _GAINS])
+    gains = csc.heldout_gains(scores, _GAINS)
     assert (gains["why_no_gain"] == "").all()
     return gains.set_index("comparison")["gain_per_event"]
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("seed", GAIN_SEEDS)
 def test_a_planted_value_slope_gains_and_the_rival_favors_the_value(monkeypatch, seed):
-    """Seeds 1 to 3 (simulation, 2026-12-02): the value's gain 0.055, 0.071,
-    0.039 nats per event; the rival +0.021, +0.008, +0.015."""
+    """Seeds 1 to 3 (the smallest models, 2026-12-12): the value's gain
+    0.088, 0.082, 0.040 nats per event; the rival +0.082, +0.083, +0.042
+    (the history model holds nothing of a value slope)."""
     gains = _planted_gains(monkeypatch, (content_models.VALUE_KEY,), seed=seed)
-    assert 0.02 < gains["Q-value against C6"] < 0.12
-    assert 0.0 < gains["Q-value against Q-history"] < 0.05
+    assert 0.02 < gains["value against places"] < 0.12
+    assert 0.02 < gains["value against history"] < 0.12
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("seed", GAIN_SEEDS)
 def test_a_planted_reward_history_makes_the_rival_favor_the_history(monkeypatch, seed):
-    """Seeds 1 to 3: the rival -0.027, -0.028, -0.028 nats per event (the
-    history's gain 0.051, 0.066, 0.074)."""
+    """Seeds 1 to 3 (the smallest models, 2026-12-12): the rival -0.045,
+    -0.042, -0.062 nats per event (the history's gain 0.047, 0.042,
+    0.069)."""
     gains = _planted_gains(monkeypatch, (content_models.HISTORY_KEY,), seed=seed)
-    assert 0.02 < gains["Q-history against C6"] < 0.12
-    assert -0.06 < gains["Q-value against Q-history"] < -0.01
+    assert 0.02 < gains["history against familiarity"] < 0.12
+    assert -0.12 < gains["value against history"] < -0.02
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("seed", GAIN_SEEDS)
 def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch, seed):
-    """Seeds 1 to 4: the value's gain -0.003, +0.000, -0.003, -0.006, the
-    history's +0.006, -0.005, -0.000, -0.000 nats per event, against 0.04 to
-    0.07 when planted; the test allows within 0.01 of zero."""
+    """Seeds 1 to 3 (the smallest models, 2026-12-12): the value's gain
+    -0.000, -0.001, +0.000, the history's -0.002, +0.007, -0.005 nats per
+    event, against 0.04 to 0.09 when planted; the test allows within 0.01 of
+    zero."""
     gains = _planted_gains(monkeypatch, (), seed=seed)
-    assert abs(gains["Q-value against C6"]) < 0.01
-    assert abs(gains["Q-history against C6"]) < 0.01
+    assert abs(gains["value against places"]) < 0.01
+    assert abs(gains["history against familiarity"]) < 0.01
 
 
 def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
@@ -493,9 +551,9 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
     seen = []
     real = content_design.event_columns
 
-    def spy(rows, spec, settings):
+    def spy(rows, spec, settings, **kwargs):
         seen.append(settings.axis_constant_s)
-        return real(rows, spec, settings)
+        return real(rows, spec, settings, **kwargs)
 
     monkeypatch.setattr(content_design, "event_columns", spy)
     settings = rate_models.VisitRateSettings(fit_by="animal", axis_constant_s=0.7)
@@ -504,32 +562,32 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
     assert seen == [0.7]
 
 
-# --- Uncertainty against recency -----------------------------------------------------
+# --- The arms not visited recently, and the uncertainty -----------------------------
 
 
 def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_model():
-    """Decision C12's group, now the recency curve and the patch-switch curve
-    (the uncertainty slope left the joint model, the lead's decision of
-    2026-12-03), and the uncertainty's readings as variants of the joint
-    model: its old rival against the recency and its old adjusted form are
-    gone (the direct test is ``joint:unc-visited`` against ``joint``)."""
+    """Decision C12's group, now Q-recency-and-switch's own terms (the recency
+    curve and the patch-switch curves by place, the lead's decision of
+    2026-12-11): its adjusted reading is the group's comparison. The
+    uncertainty's readings are variants of the joint model (the direct test
+    is ``joint:unc-visited`` against ``joint``)."""
     by_name = {c.name: c for c in csc.COMPARISONS}
     joint = content_models.MODELS["joint"].terms
 
     group = by_name[csc.NOT_VISITED_RECENTLY]
-    assert group.reading == "group" and group.model == "joint"
+    assert group.reading == "adjusted" and group.model == "joint"
     assert csc.NOT_VISITED_RECENTLY_TERMS == (
         content_models.RECENCY_KEY,
-        content_models.PATCH_SWITCH_KEY,
+        *content_models.PATCH_SWITCH_KEYS.values(),
     )
     smaller = csc.NOT_VISITED_RECENTLY_MODEL
     assert group.against == smaller.name
     assert smaller.terms == tuple(
         t for t in joint if t not in csc.NOT_VISITED_RECENTLY_TERMS
     )
-    # the two separate adjusted readings stay
-    for question in ("Q-recency", "Q-patch-switch"):
-        assert f"joint against joint without {question}" in by_name
+    assert csc.NOT_VISITED_RECENTLY_ENTRY in csc.HELDOUT_ENTRIES
+    # every entry reads a comparison of the series
+    assert {c for _, c in csc.HELDOUT_ENTRIES} <= set(by_name)
 
     restricted = content_models.UNCERTAINTY_VISITED["joint"]
     beyond = by_name[f"{restricted.name} against joint"]
@@ -542,9 +600,10 @@ def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_mod
     )
 
     names = [m.name for m in csc.compared_models()]
-    # 30 before: less the uncertainty's drop-one model, and joint:unc,
-    # joint:value-smooth and joint:evidence more
-    assert len(names) == len(set(names)) == 32
+    # the 17 models of the table, 7 drop-one, 2 slow-curve groups, joint:prev
+    # and its 2 drops, the joint model without the switch curves, the 2
+    # reduced forms and the 6 variants
+    assert len(names) == len(set(names)) == 38
     assert {smaller.name, *content_models.VARIANTS} <= set(names)
 
 
@@ -615,24 +674,28 @@ def _same_kind_dependence(beta: float, seed: int = 5) -> dict:
     return content_design.with_previous_events(by_kind)["No SWR"]
 
 
-@pytest.mark.slow
 def test_a_same_kind_dependence_gains_held_out_and_the_other_kind_does_not():
     """Only a same-kind dependence is planted: the same-kind term's adjusted
     gain is positive in the animal and larger than the other-kind term's,
-    which is below 0.01 nats per held-out event (about zero, or negative)."""
+    which is below 0.01 nats per held-out event (about zero, or negative);
+    the smallest models of the two terms (the places, with both terms and
+    with one)."""
     sessions = _same_kind_dependence(beta=2.0)
-    larger = csc.PREVIOUS_EVENT
-    drops = csc.PREVIOUS_EVENT_DROP
+    self_key = content_models.PREV_TERM_KEYS[content_models.PREV_SELF]
+    other_key = content_models.PREV_TERM_KEYS[content_models.PREV_OTHER]
+    larger = _small("prev", self_key, other_key)
+    drops = {
+        content_models.PREV_SELF: _small("prev without self", other_key),
+        content_models.PREV_OTHER: _small("prev without other", self_key),
+    }
     scores = csc.heldout_scores(
         sessions,
-        models=[larger.name, *(m.name for m in drops.values())],
+        models=[larger, *drops.values()],
         kind="No SWR",
         settings=ANIMAL,
         heldout=HELD,
     )
-    comparisons = [
-        c for c in csc.COMPARISONS if c.against in {m.name for m in drops.values()}
-    ]
+    comparisons = [_comparison(larger, m, "adjusted") for m in drops.values()]
     gains = csc.heldout_gains(scores, comparisons).set_index("against")
     same = gains.loc[drops[content_models.PREV_SELF].name]
     other = gains.loc[drops[content_models.PREV_OTHER].name]

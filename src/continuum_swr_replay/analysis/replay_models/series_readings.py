@@ -169,9 +169,10 @@ DRAWN_END = "drawn_end_s"
 
 #: The columns that describe a curve where a table has them (the clock
 #: column or the visit index of the axis; the past event's kind of a history
-#: curve; the end of a clock curve's drawn range). Each is a function of the
-#: curve's term: one value per curve.
-CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END)
+#: curve; the end of a clock curve's drawn range; the content series' place,
+#: the rows a curve acts on). Each is a function of the curve's term: one
+#: value per curve.
+CURVE_LABEL_COLUMNS: tuple[str, ...] = ("axis", "past_kind", DRAWN_END, "place")
 
 #: The point column of each curve table: a curve table has exactly one.
 POINT_COLUMNS: tuple[str, ...] = (
@@ -372,6 +373,7 @@ def event_time_estimands(
     probe: Callable[[Design, int], pd.DataFrame],
     factor: Callable[[Design, FitRecord], float],
     extra: Mapping[str, Any] | None = None,
+    level_weight: Callable[[Design], float] | None = None,
 ) -> pd.DataFrame:
     """A family's reading of :data:`REWARD_AT_EVENT_TIMES` in each unit: the
     level plus the reward-effect curve averaged over the unit's events
@@ -400,6 +402,10 @@ def event_time_estimands(
         ``scale``.
     extra : mapping, optional
         Columns added to every row, last.
+    level_weight : callable, optional
+        ``design -> float``: the weight of the level's coefficient in the
+        contrast (1 without; the reciprocal of the column's SD for a level
+        read per raw unit of a standardized column).
 
     Returns
     -------
@@ -419,7 +425,8 @@ def event_time_estimands(
             estimate, variance, why = event_averaged_value(
                 record,
                 design,
-                coefficient_contrast(design.coef_names, (level,)),
+                (1.0 if level_weight is None else level_weight(design))
+                * coefficient_contrast(design.coef_names, (level,)),
                 curve_rows(design, term, probe)(x),
                 n,
             )
@@ -545,12 +552,16 @@ def level_plus_curve_rows(
     term: str,
     probe: Callable[[Design, int], pd.DataFrame],
     x: np.ndarray,
+    *,
+    level_weight: float = 1.0,
 ) -> np.ndarray:
     """The rows of the coefficient vector that give a level plus a curve at
     each point of ``x`` (the curve's own axis): the coefficient ``level``
-    (``Design.contrast_on`` reads its copies) plus :func:`curve_rows` of
-    ``term`` there, shape ``(n_points, n_coef)``."""
-    level_row = coefficient_contrast(design.coef_names, (level,))
+    (``Design.contrast_on`` reads its copies) times ``level_weight`` (1; the
+    reciprocal of the column's SD for a level read per raw unit of a
+    standardized column) plus :func:`curve_rows` of ``term`` there, shape
+    ``(n_points, n_coef)``."""
+    level_row = level_weight * coefficient_contrast(design.coef_names, (level,))
     return level_row[None, :] + curve_rows(design, term, probe)(x)
 
 

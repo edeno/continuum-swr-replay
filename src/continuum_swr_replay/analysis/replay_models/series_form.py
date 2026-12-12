@@ -775,18 +775,19 @@ def joint_terms(
 
 def series_models(
     model: type[BaseSeriesModel],
-    base_steps: Sequence[tuple[str, str, str]],
+    base_steps: Sequence[tuple[str, str | tuple[str, ...], str]],
     base: str,
     questions: Sequence[tuple[str, tuple[str, ...], str, str]],
     joint_question: str,
     supplemental: Collection[str] = (),
 ) -> dict[str, Any]:
     """A family's table of models: the base's steps (each ``(name, term,
-    question)``, each adding its term to the step before), the questions'
-    models (each ``(name, added terms, question, parent)``, the base's terms
-    and its own), the joint model (the base's terms and every question's but
-    those only ``supplemental`` questions add, :func:`joint_terms`; its
-    parent the base).
+    question)``, each adding its term to the step before; ``term`` a key, or
+    a tuple of keys a step adds together, as the content series' terms by
+    place), the questions' models (each ``(name, added terms, question,
+    parent)``, the base's terms and its own), the joint model (the base's
+    terms and every question's but those only ``supplemental`` questions add,
+    :func:`joint_terms`; its parent the base).
 
     Parameters
     ----------
@@ -811,7 +812,7 @@ def series_models(
     terms: tuple[str, ...] = ()
     parent = None
     for name, term, question in base_steps:
-        terms = (*terms, term)
+        terms = (*terms, *((term,) if isinstance(term, str) else term))
         out[name] = model(name, "base", question, terms, parent)
         parent = name
     base_terms = out[base].terms

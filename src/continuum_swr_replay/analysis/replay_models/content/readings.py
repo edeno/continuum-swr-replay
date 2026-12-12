@@ -34,37 +34,45 @@ RATES_FIT_BY = "animal"
 
 
 #: The curve tables: name -> (the term keys of which the model needs one, the
-#: function of the fit that makes it).
+#: function of the fit that makes it). Each curve is labeled by its place.
 CURVE_TABLES = {
     "clock_curves": (
-        (content_models.ARRIVAL_KEY, content_models.LEAVING_KEY),
+        tuple(key for key, _, _ in content_models.CLOCK_CURVES),
         css.clock_curves,
     ),
-    # the current arm's level plus each clock's curve (every model with a
-    # clock curve has the role level)
-    css.CURRENT_ARM_CLOCK_CURVES: (
-        (content_models.ARRIVAL_KEY, content_models.LEAVING_KEY),
-        css.current_arm_clock_curves,
+    # a coded place's level plus each clock's curve on its rows (every model
+    # with a clock curve has the place levels)
+    css.PLACE_CLOCK_CURVES: (
+        tuple(
+            key
+            for key, _, place in content_models.CLOCK_CURVES
+            if place in css.PLACE_LEVELS
+        ),
+        css.place_clock_curves,
     ),
     "reward_effect_curves": (
-        (content_models.REWARD_EFFECT_KEY,),
+        tuple(content_models.REWARD_EFFECT_KEYS.values()),
         css.reward_effect_curves,
     ),
-    "drift_curves": ((content_models.DRIFT_KEY,), css.drift_curves),
+    "drift_curves": (
+        tuple(key for key, _ in content_models.DRIFT_CURVES),
+        css.drift_curves,
+    ),
     "lag_curves": ((content_models.HISTORY_KEY,), css.lag_curves),
     "familiarity_curves": ((content_models.FAMILIARITY_KEY,), css.familiarity_curves),
     "recency_curves": ((content_models.RECENCY_KEY,), css.recency_curves),
     "value_curves": ((content_models.VALUE_SMOOTH_KEY,), css.value_curves),
     **{
         series_readings.count_effect_table(count): (
-            (key,),
+            tuple(key for key, c, _, _ in content_models.COUNT_CURVES if c == count),
             lambda fit, seed, count=count: css.count_effect_curves(
                 fit, count, seed=seed
             ),
         )
-        for key, count in (
-            (content_models.RULE_CHANGE_KEY, visit_covariates.SINCE_RULE_CHANGE),
-            (content_models.PATCH_SWITCH_KEY, visit_covariates.SINCE_PATCH_SWITCH),
+        for count in (
+            visit_covariates.SINCE_RULE_CHANGE,
+            visit_covariates.SINCE_PATCH_SWITCH,
+            visit_covariates.UNTIL_PATCH_SWITCH,
         )
     },
 }
@@ -85,8 +93,8 @@ def reading_tables(
     ]
     if values:
         out["values"] = pd.concat(values, ignore_index=True)
-    if content_models.ROLE_KEY in terms:
-        days = [css.day_levels(fit, e) for e in ("role_current", "role_previous")]
+    if content_models.PLACE_KEY in terms:
+        days = [css.day_levels(fit, e) for e in css.PLACE_LEVELS.values()]
         if any(len(d) for d in days):
             out["day_levels"] = pd.concat(days, ignore_index=True)
     for name, (keys, make) in CURVE_TABLES.items():

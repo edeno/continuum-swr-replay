@@ -220,12 +220,12 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
     # each entry's own row, in the order of HELDOUT_ENTRIES
-    assert got["content_series_heldout_arm_role_swr"] == pytest.approx(0.001)
-    assert got["content_series_heldout_arm_role_no_swr"] == pytest.approx(0.0011)
-    assert got["content_series_heldout_arm_role_swr_low"] == pytest.approx(0.0005)
-    assert got["content_series_heldout_arm_role_swr_high"] == pytest.approx(0.0017)
-    assert got["content_series_heldout_arm_role_no_swr_animals_positive"] == 2
-    assert got["content_series_heldout_event_length_swr"] == pytest.approx(0.010)
+    assert got["content_series_heldout_place_swr"] == pytest.approx(0.001)
+    assert got["content_series_heldout_place_no_swr"] == pytest.approx(0.0011)
+    assert got["content_series_heldout_place_swr_low"] == pytest.approx(0.0005)
+    assert got["content_series_heldout_place_swr_high"] == pytest.approx(0.0017)
+    assert got["content_series_heldout_place_no_swr_animals_positive"] == 2
+    assert got["content_series_heldout_previous_event_swr"] == pytest.approx(0.009)
     assert got["content_series_heldout_not_visited_recently_swr"] == pytest.approx(
         0.005
     )
@@ -254,7 +254,7 @@ def test_an_entry_stored_with_another_question_is_counted_and_named(tmp_path):
     missing = values["content_series_heldout_entries_not_stored"]
     assert missing.value == 1 and "Arms not visited recently" in missing.description
     assert "content_series_heldout_not_visited_recently_swr" not in values
-    assert "content_series_heldout_arm_role_swr" in values
+    assert "content_series_heldout_place_swr" in values
 
 
 def test_a_stage_without_its_day_units_is_read_pending(tmp_path):

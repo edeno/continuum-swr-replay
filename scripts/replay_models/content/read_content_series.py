@@ -8,15 +8,16 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   the unit tables of ``content.summaries``
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit, as the
   rate series' ``units`` table), ``values`` (``unit_estimands`` of every
-  simple coefficient the model has, on every scale of ``SCALES``; a role level
-  of an animal's fit is the mean of its day copies, with ``copies_left_out``;
-  the reward effect at the times the unit's events start,
-  ``REWARD_AT_EVENT_TIMES``, read from the cohort rows),
-  ``day_levels`` (each day's copy of the role levels, for a model with them),
-  and each curve table the model has: ``clock_curves``,
-  ``current_arm_clock_curves`` (the current role's level plus each clock's
-  curve, ``content.summaries.current_arm_clock_curves``),
-  ``reward_effect_curves`` (``rew:cur`` plus the reward-effect curve, from
+  simple coefficient the model has, on every scale of ``SCALES``; a place
+  level of an animal's fit is the mean of its day copies, with
+  ``copies_left_out``; the reward effect at the times the unit's events
+  start, ``rew_at_event_times:<place>``, and the fitted shares of the places,
+  ``share_<place>``, read from the cohort rows),
+  ``day_levels`` (each day's copy of the place levels, for a model with them),
+  and each curve table the model has, each by place: ``clock_curves``,
+  ``place_clock_curves`` (a coded place's level plus each clock's curve,
+  ``content.summaries.place_clock_curves``),
+  ``reward_effect_curves`` (``rew:<place>`` plus the reward-effect curve, from
   C4 on), ``drift_curves``,
   ``lag_curves``, ``familiarity_curves``, ``recency_curves``, ``value_curves``,
   ``count_effect_curves_<count>``. Every
