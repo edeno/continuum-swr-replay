@@ -1660,7 +1660,8 @@ def response_truth(
         ``summaries.responding_cells`` (kernels and kernel
         differences).
     peaks : pd.DataFrame or None
-        ``summaries.peak_times`` (kernels only).
+        ``summaries.peak_times`` (kernels and place curves, no kernel
+        difference).
     cells : pd.DataFrame
         ``simulation.truth_table(...).cells``.
 

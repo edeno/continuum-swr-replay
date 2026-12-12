@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.support import MIN_UNITS
@@ -19,6 +20,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import summaries as mss
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
@@ -354,6 +356,150 @@ def test_the_readings_give_each_arms_difference_and_response(day):
     recorded = mio.design_table(fit)["place_share_left_out"]
     assert recorded.nunique() == 1
     assert json.loads(recorded.iloc[0])["E_swr"]["arms_left_out"] == ["arm_8"]
+
+
+# --- The peaks of the place curves ------------------------------------------------------
+
+
+def _fit_held(name: str, prepared: mpfc_design.PreparedDay) -> mpfc_fit.DayFit:
+    design = mpfc_design.build_day_design(name, prepared)
+    held = {
+        n: 5.0 for n, h in zip(design.block_names, design.held, strict=True) if not h
+    }
+    return mpfc_fit.fit_day(name, prepared, log_penalties=held)
+
+
+@pytest.fixture(scope="module")
+def place_fits(day) -> dict[str, mpfc_fit.DayFit]:
+    """Q-place on B0 and Q-kinds on B0 on the day with arm 8 of the SWR
+    events failing the support rule."""
+    prepared = mpfc_design.prepare_day(_moved_to_arm_0(day, ("arm_8",), 2))
+    return {
+        name: _fit_held(name, prepared)
+        for name in (mpfc_models.PLACE + " on B0", "Q-kinds on B0")
+    }
+
+
+_PEAK_SEED, _PEAK_DRAWS = 3, 200
+
+
+def test_the_peaks_cover_the_place_curves_of_kernel_curves(place_fits):
+    """``peak_times`` has a row per unit for every curve of ``kernel_curves``,
+    with the same identity and the same reason for no value; arm 8's
+    difference of the SWR events (out of the term) has NaN and the reason,
+    and its response has a peak."""
+    fit = place_fits[mpfc_models.PLACE + " on B0"]
+    peaks = mss.peak_times(fit, n_draws=_PEAK_DRAWS, seed=_PEAK_SEED)
+    curves = mpfc_readings.kernel_curves(fit)
+    identity = [mr.CELL, "term", "event_set", "weight", "place"]
+    first = curves.drop_duplicates([mr.CELL, "term"])[[*identity, "why_no_value"]]
+    pd.testing.assert_frame_equal(
+        peaks[[*identity, "why_no_value"]]
+        .sort_values([mr.CELL, "term"])
+        .reset_index(drop=True),
+        first.sort_values([mr.CELL, "term"]).reset_index(drop=True),
+    )
+    place = peaks[peaks["place"] != ""]
+    assert len(place) == fit.cell_ids.size * 2 * 2 * len(SHARES)
+    for kind in KINDS:
+        for w in SHARES:
+            for term in (f"d({kind}:{w})", f"k({kind}:{w})"):
+                rows = place[place["term"] == term]
+                assert len(rows) == fit.cell_ids.size
+                assert (rows["weight"] == w).all()
+                assert (rows["event_set"] == kind).all()
+                assert (rows["place"] == mpfc_models.SHARE_LABELS[w]).all()
+    by = peaks.set_index(["term", mr.CELL])
+    out = by.loc["d(E_swr:arm_8)"]
+    assert out["peak_lag_s"].isna().all()
+    assert out["why_no_value"].str.contains("not in the term", regex=False).all()
+    response = by.loc["k(E_swr:arm_8)"]
+    assert np.isfinite(response["peak_lag_s"]).all()
+    assert (response["why_no_value"] == "").all()
+    # an arm in the term has both peaks
+    assert np.isfinite(by.loc["d(E_noswr:arm_8)", "peak_lag_s"]).all()
+
+
+def test_a_place_curves_peak_is_peak_of_curve_on_its_rows(place_fits):
+    """A place curve's peak is ``peak_of_curve`` of the curve's full-width
+    rows (``readings._place_rows``) with the fit's whole coefficients and
+    covariance, seeded after every kernel of the model."""
+    fit = place_fits[mpfc_models.PLACE + " on B0"]
+    peaks = mss.peak_times(fit, n_draws=_PEAK_DRAWS, seed=_PEAK_SEED)
+    grid = mpfc_models.KERNEL_GRID_S
+    n_kernels = (peaks["place"] == "").sum() // fit.cell_ids.size
+    places = mpfc_readings._places_of(fit)
+    columns = ["peak_lag_s", "peak_sign", "peak_value", "peak_lag_low", "peak_lag_high"]
+    for p, (_, piece) in enumerate(places):
+        for w in ("arm_0", "arm_5"):
+            i = SHARES.index(w)
+            d, response = mpfc_readings._place_rows(fit.design, piece, w, grid)
+            for j, (term, C) in enumerate(
+                ((piece.arm_name(w), d), (piece.response_name(w), response))
+            ):
+                k = n_kernels + 2 * (p * len(SHARES) + i) + j
+                for b, cell in enumerate(fit.cell_ids.tolist()):
+                    expected = mss.peak_of_curve(
+                        C,
+                        fit.beta[b],
+                        fit.covariance[b],
+                        grid,
+                        n_draws=_PEAK_DRAWS,
+                        seed=mss._cell_seed(_PEAK_SEED, int(cell), k),
+                    )
+                    row = peaks[(peaks["term"] == term) & (peaks[mr.CELL] == cell)]
+                    assert row[columns].iloc[0].to_dict() == expected
+
+
+def test_the_peaks_by_day_join_the_place_curves_responding_units(place_fits):
+    fit = place_fits[mpfc_models.PLACE + " on B0"]
+    peaks = mss.peak_times(fit, n_draws=_PEAK_DRAWS, seed=_PEAK_SEED)
+    responding = mss.responding_cells(mpfc_readings.kernel_curves(fit))
+    by_day = mss.peak_times_by_day(peaks, responding)
+    assert set(by_day["term"]) == set(peaks["term"])
+    assert {"k(E_swr:arm_3)", "d(E_noswr:arm_6)"} <= set(by_day["term"])
+
+
+@pytest.mark.parametrize("name", [mpfc_models.PLACE + " on B0", "Q-kinds on B0"])
+def test_the_kernels_peaks_are_unchanged_by_the_place_curves(place_fits, name):
+    """Each kernel's peaks are those of the rule before the place curves were
+    added: ``peak_of_curve`` on the kernel's own columns, seeded with ``k``
+    the kernel's place in the model; the place curves come after."""
+    fit = place_fits[name]
+    peaks = mss.peak_times(fit, n_draws=_PEAK_DRAWS, seed=_PEAK_SEED)
+    basis, Z, _ = mpfc_models.kernel_basis(fit.design.kernel_constraint)
+    grid = mpfc_models.KERNEL_GRID_S
+    kernels = [
+        (key, piece)
+        for key in fit.model.terms
+        for piece in mpfc_models.TERMS[key].build(fit.settings)
+        if isinstance(piece, mpfc_models.KernelTerm)
+    ]
+    expected = []
+    for k, (key, piece) in enumerate(kernels):
+        columns = fit.design.term_columns[key]
+        for b, cell in enumerate(fit.cell_ids.tolist()):
+            expected.append(
+                {
+                    mr.CELL: int(cell),
+                    "term": piece.name,
+                    **mss.peak_of_curve(
+                        basis.design(grid) @ Z,
+                        fit.beta[b, columns],
+                        fit.covariance[b][np.ix_(columns, columns)],
+                        grid,
+                        n_draws=_PEAK_DRAWS,
+                        seed=mss._cell_seed(_PEAK_SEED, int(cell), k),
+                    ),
+                }
+            )
+    expected = pd.DataFrame(expected)
+    kernel_rows = peaks.iloc[: len(expected)].reset_index(drop=True)
+    assert (kernel_rows["place"] == "").all()
+    assert (peaks.iloc[len(expected) :]["place"] != "").all()
+    pd.testing.assert_frame_equal(
+        kernel_rows[expected.columns], expected, check_exact=True
+    )
 
 
 # --- The held-out comparisons -----------------------------------------------------------

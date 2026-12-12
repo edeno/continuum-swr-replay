@@ -245,6 +245,27 @@ def _places_of(fit: DayFit) -> list[tuple[str, PlaceTerm]]:
     ]
 
 
+def _place_reasons(design: DayDesign, term: PlaceTerm, weight: str) -> tuple[str, str]:
+    """Why arm ``weight``'s difference ``d_a`` and its response ``g + d_a``
+    of a place-difference term may have no value (``""`` when nothing is
+    left out): an arm not in the term has no difference; the response is
+    left out with the kind's kernel or the term."""
+    arms = place_arms(design, term)
+    if arms and weight not in arms:
+        why_d = (
+            f"{weight} is not in the term: it failed the support rule and "
+            "takes the kind's kernel"
+        )
+    else:
+        why_d = design.left_out.get(term.name, "")
+    why_response = "; ".join(
+        f"{n}: {design.left_out[n]}"
+        for n in (KernelTerm(term.event_set).name, term.name)
+        if n in design.left_out
+    )
+    return why_d, why_response
+
+
 def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
     """Each kernel of the fit, per cell, on :data:`KERNEL_GRID_S` (``lag_s``,
     from the event's start) with its pointwise and simultaneous bands.
@@ -294,13 +315,7 @@ def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                 "weight": w,
                 "place": SHARE_LABELS[w],
             }
-            if arms and w not in arms:
-                why_d = (
-                    f"{w} is not in the term: it failed the support rule and "
-                    "takes the kind's kernel"
-                )
-            else:
-                why_d = design.left_out.get(piece.name, "")
+            why_d, why_response = _place_reasons(design, piece, w)
             tables.append(
                 _curve_table(
                     fit,
@@ -314,11 +329,6 @@ def kernel_curves(fit: DayFit, *, seed: int = 0) -> pd.DataFrame:
                     block_name=piece.name,
                     left_out=why_d,
                 )
-            )
-            why_response = "; ".join(
-                f"{n}: {design.left_out[n]}"
-                for n in (KernelTerm(piece.event_set).name, piece.name)
-                if n in design.left_out
             )
             tables.append(
                 _curve_table(

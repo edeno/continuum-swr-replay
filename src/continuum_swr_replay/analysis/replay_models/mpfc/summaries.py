@@ -92,6 +92,7 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.columns import require_columns
 
+from . import design as mpfc_design
 from . import fit as mpfc_fit
 from . import models as mpfc_models
 from . import readings as mpfc_readings
@@ -610,27 +611,38 @@ def peak_of_curve(
 def peak_times(
     fit: mpfc_fit.DayFit, *, n_draws: int = PEAK_DRAWS, seed: int = 0
 ) -> pd.DataFrame:
-    """Each cell's peak time and sign for each kernel of a day fit, on
-    ``models.KERNEL_GRID_S`` (:func:`peak_of_curve`). Every cell with a
-    kept fit has its peak, whether its band holds zero or not.
+    """Each unit's peak time and sign for each kernel of a day fit, and for
+    each curve of a place-difference term, on ``models.KERNEL_GRID_S``
+    (:func:`peak_of_curve`). Every unit with a kept fit has its peak, whether
+    its band holds zero or not.
+
+    The curves are those of ``readings.kernel_curves``: each kernel, and for a
+    place-difference term (``models.PlaceTerm``) two curves per arm, the
+    arm's difference ``d_a`` (term ``d(<set>:arm_<a>)``) and the response to
+    an event wholly on the arm, ``g + d_a`` (term ``k(<set>:arm_<a>)``, with
+    ``g`` the kind's kernel). An arm left out of the term by the support rule
+    has no difference (NaN, with the reason) and its response is ``g``. A
+    unit's reason for no value is the one of its curve in ``kernel_curves``.
 
     Parameters
     ----------
     fit : DayFit
     n_draws : int
     seed : int
-        The draws of cell ``cell_id`` and the model's ``k``-th kernel are
-        seeded from ``numpy.random.SeedSequence((seed, cell_id, k))``:
-        reproducible, and the same whatever other cells the day has.
+        The draws of unit ``cell_id`` and the ``k``-th curve are seeded from
+        ``numpy.random.SeedSequence((seed, cell_id, k))``: reproducible, and
+        the same whatever other units the day has. The kernels come first
+        (``k`` the kernel's place in the model), then the place curves.
 
     Returns
     -------
     pd.DataFrame
-        One row per kernel and cell: ``kernel_curves``' identity columns
-        (the day's key, ``cell_id``, ``kind``, ``model``, ``settings``,
-        ``term``, ``event_set``, ``weight``), :func:`peak_of_curve`'s values
-        (NaN for a cell without a value), ``n_draws``, ``seed`` and
-        ``why_no_value``.
+        One row per curve and unit: ``kernel_curves``' identity columns (the
+        day's key, ``cell_id``, ``kind``, ``model``, ``settings``, ``term``,
+        ``event_set``, ``weight``, ``place``: an arm's plain name,
+        ``models.SHARE_LABELS``, for a place curve and ``""`` for a kernel),
+        :func:`peak_of_curve`'s values (NaN for a unit without a value),
+        ``n_draws``, ``seed`` and ``why_no_value``.
     """
     # the coefficients are in the basis of the design's kernel constraint
     basis, Z, _ = mpfc_models.kernel_basis(fit.design.kernel_constraint)
@@ -649,28 +661,19 @@ def peak_times(
         np.nan,
     )
     rows = []
-    for k, (key, piece) in enumerate(kernels):
-        columns = design.term_columns.get(key)
+
+    def add_curve(k, identity, available, reason, keys, peak):
+        """One row per unit of the ``k``-th curve: its peak (``peak(b, seed)``),
+        or NaN and why (``reason`` when the curve is not ``available``)."""
         for b, cell in enumerate(fit.cell_ids.tolist()):
-            if columns is None:
-                found = nan
-                why = sf.no_value(
-                    sf.TERM_LEFT_OUT, f"{key}: {design.left_out.get(piece.name, '')}"
-                )
+            if not available:
+                found, why = nan, sf.no_value(sf.TERM_LEFT_OUT, reason)
             elif fit.status[b] != newton.CONVERGED:
                 found, why = nan, fit.why_no_value(b)
-            elif fit.why_term_no_value(b, (key,)):
-                found, why = nan, fit.why_term_no_value(b, (key,))
+            elif fit.why_term_no_value(b, keys):
+                found, why = nan, fit.why_term_no_value(b, keys)
             else:
-                found = peak_of_curve(
-                    rows_of_grid,
-                    fit.beta[b, columns],
-                    fit.covariance[b][np.ix_(columns, columns)],
-                    grid,
-                    n_draws=n_draws,
-                    seed=_cell_seed(seed, int(cell), k),
-                )
-                why = ""
+                found, why = peak(b, _cell_seed(seed, int(cell), k)), ""
             rows.append(
                 {
                     "animal": fit.day[0],
@@ -681,16 +684,74 @@ def peak_times(
                     "kind": mpfc_models.KIND,
                     "model": fit.model.name,
                     "settings": settings,
-                    "term": piece.name,
-                    "event_set": piece.event_set,
-                    "weight": piece.weight or "",
-                    "place": "",
+                    **identity,
                     **found,
                     "n_draws": n_draws,
                     "seed": seed,
                     "why_no_value": why,
                 }
             )
+
+    for k, (key, piece) in enumerate(kernels):
+        columns = design.term_columns.get(key)
+        add_curve(
+            k,
+            {
+                "term": piece.name,
+                "event_set": piece.event_set,
+                "weight": piece.weight or "",
+                "place": "",
+            },
+            columns is not None,
+            f"{key}: {design.left_out.get(piece.name, '')}",
+            (key,),
+            lambda b, s, columns=columns: peak_of_curve(
+                rows_of_grid,
+                fit.beta[b, columns],
+                fit.covariance[b][np.ix_(columns, columns)],
+                grid,
+                n_draws=n_draws,
+                seed=s,
+            ),
+        )
+    # the place curves after every kernel, so that the kernels keep their seeds
+    k = len(kernels)
+    for key, piece in mpfc_readings._places_of(fit):
+        g_key = mpfc_models.kernel_key(piece.event_set)
+        arms = mpfc_design.place_arms(design, piece)
+        for w in mpfc_models.SHARE_WEIGHTS:
+            d, response = mpfc_readings._place_rows(design, piece, w, grid)
+            why_d, why_response = mpfc_readings._place_reasons(design, piece, w)
+            for term, C, reason, keys in (
+                (piece.arm_name(w), d, f"{key}: {why_d}", (key,)),
+                (
+                    piece.response_name(w),
+                    response,
+                    f"{g_key} + {key}: {why_response}",
+                    (g_key, key) if w in arms else (g_key,),
+                ),
+            ):
+                add_curve(
+                    k,
+                    {
+                        "term": term,
+                        "event_set": piece.event_set,
+                        "weight": w,
+                        "place": mpfc_models.SHARE_LABELS[w],
+                    },
+                    C is not None,
+                    reason,
+                    keys,
+                    lambda b, s, C=C: peak_of_curve(
+                        C,
+                        fit.beta[b],
+                        fit.covariance[b],
+                        grid,
+                        n_draws=n_draws,
+                        seed=s,
+                    ),
+                )
+                k += 1
     return pd.DataFrame(rows)
 
 
@@ -718,14 +779,16 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
     peaks : pd.DataFrame
         :func:`peak_times`.
     responding : pd.DataFrame
-        :func:`responding_cells` of the same fits' kernel curves (its
-        ``call`` is joined on the day, cell, model, settings and term).
+        :func:`responding_cells` of the same fits' ``readings.kernel_curves``
+        (the kernels and the place curves; its ``call`` is joined on the
+        day, cell, model, settings and term).
 
     Returns
     -------
     pd.DataFrame
-        One row per kernel, day, ``cells`` (``"all"``: every cell with a
-        peak; ``"responding"``: those whose band excludes zero somewhere) and
+        One row per curve (a kernel or a place curve), day, ``cells``
+        (``"all"``: every cell with a peak; ``"responding"``: those whose band
+        excludes zero somewhere) and
         summary (``estimand_id``: ``peak_lag_median``, ``peak_lag_q25``,
         ``peak_lag_q75`` in s, ``peak_positive_share``): ``estimate`` (NaN
         with no such cell), the cell counts (with ``n_cells_not_responding``
