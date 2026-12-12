@@ -389,6 +389,12 @@ def event_folds(
     return out
 
 
+#: Every centering constant at 0 (:func:`_common`).
+_ZERO = dict.fromkeys(
+    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
+)
+
+
 def _common(
     rows: pd.DataFrame,
     specs: Sequence[ContentModel],
@@ -398,12 +404,13 @@ def _common(
     models' designs reads (after ``design.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
     event's lag is read only through whether it exists) and a share. The
-    surprise's centering is the training unit's; it changes no value's being
-    missing, so the columns are made here at the center 0."""
+    centering of the surprise and of the levels by place is the training
+    unit's; it changes no value's being missing, so the columns are made here
+    at the center 0."""
     plain = settings.plain()
     ok = rows[content_cohort.RESPONSE].notna().to_numpy()
     for spec in specs:
-        prepared = content_design.event_columns(rows, spec, plain, value_center=0.0)
+        prepared = content_design.event_columns(rows, spec, plain, centers=_ZERO)
         reads = list(term_reads(content_models.model_terms(spec, plain)))
         absent = [c for c in reads if c not in prepared.columns]
         if absent:
@@ -465,7 +472,8 @@ def score_events(
     rows : pd.DataFrame
         Held-out rows of one session of the fit, nine per event, as the
         cohort holds them (``event_columns`` is applied here, the surprise
-        centered on the training unit's center, ``design.SURPRISE_CENTER``).
+        and the levels by place centered on the training unit's centers,
+        ``design.unit_centers``).
     session : (animal, session_date, epoch)
 
     Returns
@@ -501,7 +509,7 @@ def score_events(
         rows,
         fit.spec,
         fit.settings,
-        value_center=scale.get(content_design.SURPRISE_CENTER, {}).get("center"),
+        centers=content_design.unit_centers(scale),
     )
     eta, _, _, built = design.linear_predictor(record, prepared, session)
     full = design.for_sessions(record.session_keys)

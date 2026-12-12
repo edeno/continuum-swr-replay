@@ -68,7 +68,12 @@ THE TRUTH (:func:`truth_table`): one row for every reading of
 ``summaries`` (each estimand on each scale; each curve at
 each point of its grid), per unit of the fit, in the reading's units. It is
 the truth of the model with every planted term (in a model without one of
-them, another term may take a part of its effect).
+them, another term may take a part of its effect). The model's levels of the
+0/1 variables by place (``rew``, after a patch switch, after a rule change,
+the first visit after a switch) are on columns centered on the unit's mean
+over its events (the lead's decision 13 of 2026-12-11), so a place level's
+truth is the planted level plus each such level times its unit mean: the
+place's log odds against a far well for the unit's typical event.
 
 Where each value comes from:
 
@@ -917,6 +922,43 @@ def _expected_place_shares(
     return {name: total / n if n else np.nan for name, total in totals.items()}
 
 
+def _level_centers(rows: pd.DataFrame) -> dict[str, float]:
+    """Each family of ``models.CENTERED_LEVELS`` -> the mean of its 0/1
+    variable over the rows' events (their current-arm rows), as
+    ``design.unit_rows`` centers it; 0 with none."""
+    current = rows[cc.CUR].to_numpy() == 1
+    return {
+        family: float(rows.loc[current, places["current"][0]].mean())
+        if current.any()
+        else 0.0
+        for family, places in content_models.CENTERED_LEVELS.items()
+    }
+
+
+#: The estimand of each family of ``models.CENTERED_LEVELS`` at a place.
+_CENTERED_ESTIMANDS = {
+    "rew": "rew:{}",
+    "after_patch_switch": "after_patch_switch:{}",
+    "after_rule_change": "after_rule_change:{}",
+    "first_visit": "first_visit:{}",
+}
+
+
+def _mix(
+    values: Mapping[str, Mapping[str, float]], centers: Mapping[str, float], place: str
+) -> float:
+    """What a place level holds of the 0/1 variables' levels by place at the
+    unit's mix: each family's truth on the place (per raw unit) times its
+    unit mean (``X L = L (X - m) + m L`` on the place's rows); a level with
+    no truth (NaN: no row where it applies) holds nothing."""
+    total = 0.0
+    for family, template in _CENTERED_ESTIMANDS.items():
+        level = values[template.format(place)]["per_raw_unit"]
+        if np.isfinite(level):
+            total += centers[family] * level
+    return total
+
+
 def _unit_truth(
     rows: pd.DataFrame,
     days: Sequence[str],
@@ -955,33 +997,6 @@ def _unit_truth(
     def same(estimand: str, value: float) -> None:
         values[estimand] = dict.fromkeys(css.SCALES, value)
 
-    # the coded place levels, each the mean over the days whose copy the fit
-    # keeps (the support rule: MIN_UNITS events with a row of the place; every
-    # event has one, so the days with MIN_UNITS events; all days when none is)
-    day_of = rows["session_date"].astype(str).to_numpy()
-    unit_of = rows[cc.UNIT].to_numpy()
-    kept = [
-        d for d in days if np.unique(unit_of[day_of == d]).size >= MIN_UNITS
-    ] or list(days)
-    place_truth = {}
-    for place, estimand in css.PLACE_LEVELS.items():
-        on_place = sum(
-            remainder(n)
-            for n in (
-                f"arrival:{place}",
-                f"leaving:{place}",
-                content_models.DRIFT_KEYS[place],
-            )
-        )
-        by_day = {
-            d: PLACE_LEVELS[place] + context.day_deviation[d][place] + on_place
-            for d in days
-        }
-        place_truth[place] = float(np.mean([by_day[d] for d in kept]))
-        same(estimand, place_truth[place])
-        if len(days) > 1:
-            for d, level in by_day.items():
-                add("day_levels", estimand, level, day=d)
     # each place's fitted share over the unit's events: the planted expected
     # shares without the visit deviation (exact only for a kind drawn without
     # one: the deviation's average shift of the softmax has no closed form)
@@ -1069,6 +1084,38 @@ def _unit_truth(
     for place in cc.SWITCH_PLACES:
         key = content_models.FIRST_VISIT_KEYS[place]
         same(f"first_visit:{place}", float(EFFECTS[key]) if key in planted else 0.0)
+    centers = _level_centers(rows)
+    # the coded place levels, each the mean over the days whose copy the fit
+    # keeps (the support rule: MIN_UNITS events with a row of the place; every
+    # event has one, so the days with MIN_UNITS events; all days when none is),
+    # each at the unit's mean mix of the 0/1 variables by place (their columns
+    # centered on the unit's means, the lead's decision 13 of 2026-12-11:
+    # :func:`_mix`)
+    day_of = rows["session_date"].astype(str).to_numpy()
+    unit_of = rows[cc.UNIT].to_numpy()
+    kept = [
+        d for d in days if np.unique(unit_of[day_of == d]).size >= MIN_UNITS
+    ] or list(days)
+    place_truth = {}
+    for place, estimand in css.PLACE_LEVELS.items():
+        on_place = sum(
+            remainder(n)
+            for n in (
+                f"arrival:{place}",
+                f"leaving:{place}",
+                content_models.DRIFT_KEYS[place],
+            )
+        )
+        on_place += _mix(values, centers, place)
+        by_day = {
+            d: PLACE_LEVELS[place] + context.day_deviation[d][place] + on_place
+            for d in days
+        }
+        place_truth[place] = float(np.mean([by_day[d] for d in kept]))
+        same(estimand, place_truth[place])
+        if len(days) > 1:
+            for d, level in by_day.items():
+                add("day_levels", estimand, level, day=d)
     for well in WELL_ARMS:
         level = (
             CURRENT_WELL_LEVELS[well]
@@ -1187,7 +1234,7 @@ TRUTH_OF = (
     "the planted linear predictor of the model with every planted term, read "
     "at the unit; a place level is the unweighted mean of the planted level "
     "plus the day's deviation over the unit's days whose copy of the level has "
-    "the fit's support; a fitted share the planted expected share averaged over "
+    "the fit's support, at the unit's mean mix of the 0/1 variables by place; a fitted share the planted expected share averaged over "
     "the unit's events (NaN for a kind drawn with a visit deviation)"
 )
 

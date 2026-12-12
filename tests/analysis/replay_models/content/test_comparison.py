@@ -158,18 +158,26 @@ def test_every_row_of_an_event_and_every_event_of_a_visit_is_in_one_fold(drawn):
 
 def test_an_events_score_is_its_shares_log_likelihood_under_the_fitted_shares(drawn):
     """By hand: p = softmax of the fit's linear predictor over the event's
-    nine rows, l = sum y log p."""
+    nine rows, l = sum y log p; the held-out rows' reward levels by place
+    centered on the training unit's mean of rew (decision 13), not on their
+    own."""
     key = KEYS[0]
     folds = sc.session_folds(drawn, sc.HeldoutSettings(), csc.CONTENT)
     train = {k: r.loc[folds[k] != 0].reset_index(drop=True) for k, r in drawn.items()}
     held = drawn[key].loc[folds[key] == 0].reset_index(drop=True)
     fit = content_fit.fit_content_series(
-        train, model="C2", kind="No SWR", settings=ANIMAL, collinearity=False
+        train, model="C3", kind="No SWR", settings=ANIMAL, collinearity=False
     )
     (record,) = fit.records
     scores, reasons, reason = csc.score_events(fit, record, held, key)
     assert reason == "" and (reasons == "").all()
-    prepared = content_design.event_columns(held, fit.spec, fit.settings)
+    centers = content_design.unit_centers(record.model_settings["covariate_scale"])
+    trained = centers[content_design.LEVEL_CENTERS["rew"]]
+    own = held.loc[held[cc.CUR] == 1, cc.REW_X_PLACE["current"]].mean()
+    assert abs(own - trained) > 1e-3
+    prepared = content_design.event_columns(
+        held, fit.spec, fit.settings, centers=centers
+    )
     eta = fit.design_of(record).linear_predictor(record, prepared, key).eta
     for event, rows in held.groupby(cc.UNIT):
         at = rows.index.to_numpy()

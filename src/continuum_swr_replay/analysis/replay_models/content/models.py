@@ -30,7 +30,12 @@ switch). The place is one penalized category (:data:`PLACE_KEY`, the weak
 penalty): ``far_trunk`` is uncoded (its level is the arm effect itself, in
 ``arm:session``), so the coded levels are those of ``current``, ``near_well``
 and ``near_trunk``, each the log odds of the place's share against a far
-well's. Every event-level term acts BY PLACE: one curve (or level) for each of
+well's for the unit's typical event: the levels by place of the event-level
+0/1 variables (reward on this visit, after a patch switch, after a rule
+change, the first visit after a switch) are on columns centered on the unit's
+mean over its events (:data:`CENTERED_LEVELS`; the lead's decision 13 of
+2026-12-11), not at the rare corner where every one of them is 0. Every
+event-level term acts BY PLACE: one curve (or level) for each of
 the four places of ``content_cohort.EFFECT_PLACES``, against the far wells
 (each term's key names its place; :func:`by_place`).
 
@@ -159,7 +164,9 @@ The arm-level covariates:
 
 The reward on this visit (``C3``, ``C4``; the lead's decision C7,
 2026-12-02, the rate series' steps B2 and B3, by place since 2026-12-11):
-``rew:<place>`` is one coefficient on ``rew`` on the place's rows, and
+``rew:<place>`` is one coefficient on ``rew`` on the place's rows (the column
+centered on the unit's mean of ``rew`` over its events, :data:`CENTERED`; the
+coefficient is still ``rew`` 1 against 0), and
 ``s(t_arr, by = rew:<place>)`` a curve over the time since arrival on the same
 rows, on the arrival clock's log axis, basis and range
 (``series_form.CLOCK_BASES``), its penalty chosen by REML at the animal (held
@@ -252,6 +259,8 @@ __all__ = [
     "BEFORE_SWITCH_KEY",
     "BEFORE_SWITCH_MODEL",
     "BELIEF_SLOPES",
+    "CENTERED",
+    "CENTERED_LEVELS",
     "CLOCK_CURVES",
     "COUNT_CURVES",
     "CURRENT_WELL_KEY",
@@ -324,6 +333,31 @@ VALUE_WITHIN_EVENT = "value_arm_within_event"
 #: ``EFFECT_PLACES``, ``rew`` times the current well's value less the unit's
 #: mean of it over its events; 0 on every other row.
 SURPRISE: dict[str, str] = {p: f"rew_x_value_cur_x_{p}" for p in EFFECT_PLACES}
+#: The event-level 0/1 variables that have a level by place, each centered on
+#: the unit's mean of it over its events (the lead's decision 13 of
+#: 2026-12-11; :func:`design.event_columns`, the constant recorded by
+#: :func:`design.unit_rows`): the family -> each place of ``EFFECT_PLACES`` ->
+#: (the 0/1 column, the centered column the level's slope reads). On the rows
+#: of place ``p`` the centered column is ``X - mean(X)``, 0 on every other row,
+#: so that a place level is the log odds against a far well for the unit's
+#: typical event, and the slope keeps its meaning (``X`` 1 against 0). The
+#: curves' ``by`` stay the 0/1 columns, and the terms on the leaf arms of the
+#: patch just left (``left_patch``) are not centered.
+CENTERED_LEVELS: dict[str, dict[str, tuple[str, str]]] = {
+    family: {p: (columns[p], f"{columns[p]}_centered") for p in EFFECT_PLACES}
+    for family, columns in (
+        ("rew", REW_X_PLACE),
+        ("after_patch_switch", PATCH_SWITCH_APPLIES),
+        ("after_rule_change", RULE_CHANGE_APPLIES),
+        ("first_visit", FIRST_VISIT),
+    )
+}
+#: Each 0/1 column of :data:`CENTERED_LEVELS` -> its centered column.
+CENTERED: dict[str, str] = {
+    raw: centered
+    for places in CENTERED_LEVELS.values()
+    for raw, centered in places.values()
+}
 #: On each of an event's rows, the share that the visit's most recent earlier
 #: event of the same kind (of the other kind) put on the row's arm, 0 with
 #: none (:func:`design.previous_event_shares`).
@@ -462,6 +496,17 @@ def _leaf_slope(column: str, settings: sf.VisitRateSettings) -> Slope:
     return Slope(column, settings.weak_log_penalty, by=_indicator(LEAF), levels=(1,))
 
 
+def _count_terms(
+    count: str, applies: str, settings: sf.VisitRateSettings
+) -> list[Term]:
+    """A count curve's level and curve (``series_form.count_smooth``), its
+    level's slope on the centered column of ``applies`` when it has one
+    (:data:`CENTERED`: a place of ``EFFECT_PLACES``; the curve's ``by`` stays
+    ``applies``)."""
+    level, curve = sf.count_smooth(count, applies, settings)
+    return [Slope(CENTERED.get(applies, applies), level.penalty), curve]
+
+
 def _place_terms() -> list[sf.TermDefinition]:
     """The terms by place: each event-level term once for each place of
     ``EFFECT_PLACES`` (and the patch-switch and first-visit terms also on the
@@ -479,10 +524,10 @@ def _place_terms() -> list[sf.TermDefinition]:
             ),
             sf.TermDefinition(
                 REW_KEYS[p],
-                f"this visit's outcome from the pump onset on, on the {p} rows "
-                "(the weak penalty)",
+                f"this visit's outcome from the pump onset on, on the {p} rows, "
+                "less its mean over the unit's events (the weak penalty)",
                 reads=(rew,),
-                build=lambda s, rew=rew: [Slope(rew, s.weak_log_penalty)],
+                build=lambda s, rew=rew: [Slope(CENTERED[rew], s.weak_log_penalty)],
             ),
             sf.TermDefinition(
                 REWARD_EFFECT_KEYS[p],
@@ -522,7 +567,7 @@ def _place_terms() -> list[sf.TermDefinition]:
                 "a level and a curve over the trials since the reward rule "
                 f"changed, on the {p} rows",
                 reads=(SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES[p]),
-                build=lambda s, p=p: sf.count_smooth(
+                build=lambda s, p=p: _count_terms(
                     SINCE_RULE_CHANGE, RULE_CHANGE_APPLIES[p], s
                 ),
             ),
@@ -535,7 +580,7 @@ def _place_terms() -> list[sf.TermDefinition]:
                 "a level and a curve over the visits since the patch switch, "
                 f"on {rows}{'' if p == LEFT_PATCH else ' rows'}",
                 reads=(SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES[p]),
-                build=lambda s, p=p: sf.count_smooth(
+                build=lambda s, p=p: _count_terms(
                     SINCE_PATCH_SWITCH, PATCH_SWITCH_APPLIES[p], s
                 ),
             ),
@@ -545,7 +590,11 @@ def _place_terms() -> list[sf.TermDefinition]:
                 f"visit, on {rows}{'' if p == LEFT_PATCH else ' rows'} (the weak "
                 "penalty; Q-first-visit, joint:first-visit)",
                 reads=(SINCE_PATCH_SWITCH, FIRST_VISIT[p]),
-                build=lambda s, p=p: [Slope(FIRST_VISIT[p], s.weak_log_penalty)],
+                build=lambda s, p=p: [
+                    Slope(
+                        CENTERED.get(FIRST_VISIT[p], FIRST_VISIT[p]), s.weak_log_penalty
+                    )
+                ],
             ),
         ]
     return out
@@ -699,15 +748,15 @@ TERMS: dict[str, sf.TermDefinition] = {
 #: The simple coefficients that are read, each with the weak penalty: the
 #: columns of the slopes (a place level is read from the place category).
 READ_SLOPES: tuple[str, ...] = (
-    *REW_X_PLACE.values(),
+    *CENTERED.values(),
     *CURRENT_WELL_COLUMNS.values(),
     VALUE_ARM,
     *SURPRISE.values(),
     UNCERT_ARM,
     UNCERT_VISITED,
     EVIDENCE_VISITED,
-    *(applies for _, _, applies, _ in COUNT_CURVES),
-    *FIRST_VISIT.values(),
+    *(applies for _, _, applies, _ in COUNT_CURVES if applies not in CENTERED),
+    *(c for c in FIRST_VISIT.values() if c not in CENTERED),
     PREV_SELF,
     PREV_OTHER,
 )
@@ -729,6 +778,7 @@ OWN_COLUMNS: frozenset[str] = frozenset(
         FAR_VISITED,
         VALUE_CURRENT,
         *SURPRISE.values(),
+        *CENTERED.values(),
         *(applies for _, _, applies, _ in COUNT_CURVES),
         *FIRST_VISIT.values(),
         *ARM_REWARD_LAGS,

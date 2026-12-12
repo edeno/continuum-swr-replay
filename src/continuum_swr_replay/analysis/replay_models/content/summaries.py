@@ -135,8 +135,19 @@ PLACE_LEVELS: dict[str, str] = {
 #: the unit's events, :func:`_share_estimands`), by place.
 SHARES: dict[str, str] = {p: f"share_{p}" for p in content_cohort.PLACES}
 
+
+def _centered(column: str) -> str:
+    """The design column of a 0/1 column's level: its centered column for a
+    level by place (``models.CENTERED``), else itself (the leaf arms of the
+    patch just left)."""
+    return content_models.CENTERED.get(column, column)
+
+
 #: Each simple coefficient that is read: its estimand id -> its coefficient's
-#: name, the column it is per SD of, and the key of its term.
+#: name, the column it is per SD of, and the key of its term. A level by place
+#: of a 0/1 variable (``models.CENTERED``, the column centered on the unit's
+#: mean over its events) is read per raw unit on both scales: its value is
+#: the difference of the variable 1 against 0, as before the centering.
 ESTIMANDS: dict[str, tuple[str, str, str]] = {
     **{
         estimand: (_place_level(p), "", content_models.PLACE_KEY)
@@ -147,18 +158,18 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     **dict.fromkeys(SHARES.values(), ("", "", content_models.PLACE_KEY)),
     **{
         f"rew:{p}": (
-            content_cohort.REW_X_PLACE[p],
-            content_cohort.REW_X_PLACE[p],
+            _centered(content_cohort.REW_X_PLACE[p]),
+            _centered(content_cohort.REW_X_PLACE[p]),
             content_models.REW_KEYS[p],
         )
         for p in _PLACES
     },
-    # read on rew:<place>'s scales (a 0/1 column: both the coefficient), from
-    # the coefficient and the reward-effect curve (:func:`_event_time_estimands`)
+    # read as rew:<place> is (per raw unit on both scales), from the
+    # coefficient and the reward-effect curve (:func:`_event_time_estimands`)
     **{
         f"{REWARD_AT_EVENT_TIMES}:{p}": (
-            content_cohort.REW_X_PLACE[p],
-            content_cohort.REW_X_PLACE[p],
+            _centered(content_cohort.REW_X_PLACE[p]),
+            _centered(content_cohort.REW_X_PLACE[p]),
             content_models.REWARD_EFFECT_KEYS[p],
         )
         for p in _PLACES
@@ -207,16 +218,16 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     ),
     **{
         f"after_patch_switch:{p}": (
-            content_cohort.PATCH_SWITCH_APPLIES[p],
-            content_cohort.PATCH_SWITCH_APPLIES[p],
+            _centered(content_cohort.PATCH_SWITCH_APPLIES[p]),
+            _centered(content_cohort.PATCH_SWITCH_APPLIES[p]),
             content_models.PATCH_SWITCH_KEYS[p],
         )
         for p in content_cohort.SWITCH_PLACES
     },
     **{
         f"after_rule_change:{p}": (
-            content_cohort.RULE_CHANGE_APPLIES[p],
-            content_cohort.RULE_CHANGE_APPLIES[p],
+            _centered(content_cohort.RULE_CHANGE_APPLIES[p]),
+            _centered(content_cohort.RULE_CHANGE_APPLIES[p]),
             content_models.RULE_CHANGE_KEYS[p],
         )
         for p in _PLACES
@@ -224,8 +235,8 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     # Q-first-visit and joint:first-visit only
     **{
         f"first_visit:{p}": (
-            content_cohort.FIRST_VISIT[p],
-            content_cohort.FIRST_VISIT[p],
+            _centered(content_cohort.FIRST_VISIT[p]),
+            _centered(content_cohort.FIRST_VISIT[p]),
             content_models.FIRST_VISIT_KEYS[p],
         )
         for p in content_cohort.SWITCH_PLACES
@@ -266,10 +277,15 @@ _CURRENT_WELL: dict[str, dict[str, float]] = {
     for w in WELL_ARMS
 }
 
+#: The centered columns of the levels by place, read per raw unit on both
+#: scales.
+_CENTERED_COLUMNS = frozenset(content_models.CENTERED.values())
+
 #: The scales a coefficient is read on: per SD of its column over the unit's
 #: rows where it is read (the fitted coefficient; a 0/1 column and a place
-#: level are not scaled, so there it is the coefficient), and per raw unit of
-#: the column.
+#: level are not scaled, so there it is the coefficient; a current well's
+#: level and a centered level by place are read per raw unit on both), and
+#: per raw unit of the column.
 SCALES: tuple[str, ...] = ("per_row_sd", "per_raw_unit")
 
 
@@ -337,6 +353,7 @@ def unit_estimands(
     if estimand in SHARES.values():
         return _share_estimands(fit, estimand, scale, cohort)
     weights = _CURRENT_WELL.get(estimand, {name: 1.0})
+    raw_on_both = estimand in _CURRENT_WELL or name in _CENTERED_COLUMNS
     rows = []
     for record in fit.records:
         design = fit.design_of(record)
@@ -355,8 +372,9 @@ def unit_estimands(
         else:
             contrast = np.zeros(len(design.coef_names))
             for n, w in weights.items():
-                # a current well's column is read per raw unit (module docstring)
-                per = 1.0 / design.column_sd(n) if estimand in _CURRENT_WELL else 1.0
+                # a current well's column and a centered level are read per raw
+                # unit (module docstring)
+                per = 1.0 / design.column_sd(n) if raw_on_both else 1.0
                 contrast += w * per * coefficient_contrast(design.coef_names, (n,))
             value = evaluate_contrast(
                 design.contrast_on(contrast, record.coef_names, record.left_out),
@@ -365,7 +383,7 @@ def unit_estimands(
             )
             factor = (
                 1.0
-                if scale == "per_row_sd" or not column
+                if scale == "per_row_sd" or not column or raw_on_both
                 else 1.0 / design.column_sd(column)
             )
             estimate = value.estimate * factor
@@ -684,15 +702,17 @@ def place_clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.Da
     The reading at a time ``t`` of a clock is ``place_<place> + f(t)``: the
     log odds ratio of the place's share against a far well's at ``t``, with
     every other term of the place's row at the value it has in the design's
-    probe (``_probe``: every column 0, the place the reference): ``rew`` 0
-    (no reward: before the pump or a visit without one; the reward's addition
-    is :func:`reward_effect_curves`), so the reward-effect curve 0 too; the
-    other clock's curve, the drift and every other curve centered on the
-    unit's rows at 0, which is their mean over the unit's rows of the place
-    (each curve sums to zero there); the levels and the curves after a change
-    0 (the rows where they do not apply); the current well's own level 0 (the
-    mean over the six wells); the previous event's shares of ``joint:prev``
-    0. So the reading is the level plus the curve as each is read alone
+    probe (``_probe``: every column 0, the place the reference): the centered
+    levels of the 0/1 variables by place (``rew``, after a patch switch, after
+    a rule change, the first visit after a switch; ``models.CENTERED``) at
+    their unit's mean, the unit's typical event (the lead's decision 13 of
+    2026-12-11); the reward-effect curve and the curves after a change 0 (the
+    rows where they do not apply; each sums to zero over the rows where it
+    does, so at the unit's mix they add nothing on average); the other
+    clock's curve, the drift and every other curve centered on the unit's
+    rows at 0, which is their mean over the unit's rows of the place (each
+    curve sums to zero there); the current well's own level 0 (the mean over
+    the six wells); the previous event's shares of ``joint:prev`` 0. So the reading is the level plus the curve as each is read alone
     (:func:`unit_estimands`' place level, :func:`clock_curves`), and its mean
     over the unit's rows of the place is the level.
 
@@ -752,12 +772,14 @@ def reward_effect_rows(
     coefficient plus the place's reward-effect curve there, the log odds ratio
     of the place's share against a far well's with ``rew`` 1 against ``rew`` 0
     at that time (the other terms equal), shape ``(n_points, n_coef)``."""
+    level = _centered(content_cohort.REW_X_PLACE[place])
     return sr.level_plus_curve_rows(
         design,
-        content_cohort.REW_X_PLACE[place],
+        level,
         sr.curve_name(content_models.TERMS, content_models.REWARD_EFFECT_KEYS[place]),
         _probe,
         settings.axis(np.asarray(grid_s, dtype=float)),
+        level_weight=1.0 / design.column_sd(level),
     )
 
 
@@ -888,9 +910,9 @@ def _event_time_estimands(
     ``rew:<place>`` plus the place's reward-effect curve averaged over the
     times since arrival of the unit's events (:func:`_unit_event_times`), each
     event once, with its variance from the fit's covariance, the times held
-    fixed (``series_readings.event_averaged_value``). The scales are
-    ``rew:<place>``'s (a 0/1 column: on both the coefficient). A unit with no
-    event has no value (``VALUE_NOT_FINITE``, with that detail).
+    fixed (``series_readings.event_averaged_value``). The level is read per
+    raw unit of its centered column (``rew`` 1 against 0), on both scales. A
+    unit with no event has no value (``VALUE_NOT_FINITE``, with that detail).
 
     Raises
     ------
@@ -909,6 +931,7 @@ def _event_time_estimands(
         events=lambda record: _event_times_on_axis(fit, record, cohort),
         probe=_probe,
         factor=lambda design, record: 1.0,
+        level_weight=lambda design: 1.0 / design.column_sd(level),
         extra={"copies_left_out": 0},
     ).assign(estimand_id=estimand)
 
@@ -934,7 +957,8 @@ def _unit_shares(
     in the fit's coefficients, and the events read.
 
     The rows of each session as the fit reads them (``design.event_columns``
-    with the unit step's surprise centering, ``Design.linear_predictor``): a
+    with the unit step's centering of the surprise and of the levels by
+    place, ``Design.linear_predictor``): a
     row whose level the fit left out (an arm level or a place's day copy
     without support) is dropped, as the fitter drops it, and an event with a
     missing value is not read. The fitted share of row ``k`` of event ``e``
@@ -943,14 +967,14 @@ def _unit_shares(
     gradient ``sum_k p_k (x_k - sum_j p_j x_j)`` over them.
     """
     scale = record.model_settings.get("covariate_scale", {})
-    center = scale.get(content_design.SURPRISE_CENTER, {}).get("center")
+    centers = content_design.unit_centers(scale)
     full = design.for_sessions(record.session_keys)
     totals = dict.fromkeys(content_cohort.PLACES, 0.0)
     gradients = {p: np.zeros(len(full.coef_names)) for p in content_cohort.PLACES}
     n_events = 0
     for key, rows in _unit_rows(fit, record, cohort):
         prepared = content_design.event_columns(
-            rows, fit.spec, fit.settings, value_center=center
+            rows, fit.spec, fit.settings, centers=centers
         )
         eta, _, _, built = design.linear_predictor(record, prepared, key)
         own = np.array(

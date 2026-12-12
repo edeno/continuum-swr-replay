@@ -94,7 +94,20 @@ The previous well is no longer a place of its own: it is the near well when the 
 a far well on the first visit after a patch switch (the patch just left, `left_patch`, has its own terms
 there). The place is one penalized category (`place`, the weak penalty, `uncoded=("far_trunk",)`), so the
 coded levels are those of `current`, `near_well` and `near_trunk`, each the log odds of the place's share
-against a far well's.
+against a far well's for the unit's typical event.
+
+The levels by place of the event-level 0/1 variables are centered (the lead's decision 13 of 2026-12-11,
+`content.models.CENTERED_LEVELS`): reward on this visit (`rew:<place>`), the level after a patch switch and
+the level after a rule change (the level of each count curve by place), and the first visit after a switch
+(`Q-first-visit`, `joint:first-visit`). On the rows of place `p` the column is `X` less the unit's mean of `X`
+over its events, 0 on every other row, as the surprise's value is centered. So a place level is read at the
+unit's mix of these variables, not at the rare corner where all are 0 (no reward, before the first switch,
+before the first rule change). The coefficients keep their meaning (`X` 1 against 0) and are read per raw unit
+on both scales. The unit step records each constant (`design.LEVEL_CENTERS` in the fit's `covariate_scale`),
+and a held-out event reads the training fit's (`design.unit_centers`). The curves' `by` stay the 0/1 columns
+(a curve acts only where `X` is 1 and sums to zero there), and the terms on the patch just left are not
+centered (they act on far wells, not on a place level). The design standardizes a centered column as it does
+any column that is not 0/1, so its weak penalty is per SD of the centered column.
 
 Every event-level term acts BY PLACE: one curve (or level) for each of the four places of
 `content_cohort.EFFECT_PLACES` (`current`, `near_well`, `near_trunk`, `far_trunk`), against the far wells; each
@@ -102,9 +115,9 @@ term's key names its place (`content.models.by_place`). The terms about a well's
 history, recency, evidence) act on the far wells only, where the near well's and the current well's own levels
 do not already carry them; the value and the uncertainty are slopes within the event's leaf arms.
 
-- Reward on this visit enters as `rew:<place>` and as a curve over the time since arrival on the same rows
-  (`s(t_arr, by = rew:<place>)`, the rate series' step B3; decision C7), centered on those rows, so that
-  `rew:<place>` is the mean reward effect. As in the rate series, the number for the text is the effect
+- Reward on this visit enters as `rew:<place>` (its column centered, above) and as a curve over the time
+  since arrival on the rewarded rows of the place (`s(t_arr, by = rew:<place>)`, the rate series' step B3;
+  decision C7), centered on those rows, so that `rew:<place>` is the mean reward effect. As in the rate series, the number for the text is the effect
   averaged over the times at which the unit's events start (`rew_at_event_times:<place>`), the curve is shown,
   and no claim rests on the level alone.
 - The current well's own level (`current:well`): on the current arm's row, one level per well, effect coded
@@ -217,9 +230,9 @@ day's copy of the place levels.
 Each coded place against a far well over the visit (`place_clock_curves`, in the `read` stage for every model
 with a clock curve; the leaving curve's contrast at two times is `leaving_quarter_s_vs_2_s:<p>` in `values`):
 the place's level plus its curve over each clock (column `axis`), one contrast with its covariance and the bands
-of every curve; for a time with no reward (`rew:<p>` 0: the reward's addition is `reward_effect_curves`), the
-other clock's curve, the drift and the other centered curves at their mean over the unit's rows of the place,
-the rule change where it does not apply; in an animal's fit the level is the mean of its kept day copies, as
+of every curve; with the centered levels at the unit's mix (the typical event; the reward's addition at a time
+is `reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over
+the unit's rows of the place; in an animal's fit the level is the mean of its kept day copies, as
 `place_<p>`. Its mean over the unit's rows of the place is `place_<p>`: the place level is the place's level
 averaged over the visit, not its value at a reference time.
 
@@ -378,7 +391,9 @@ curves by place, the current well's levels), and one member of each overlapping 
 (`familiarity_only`, `recency_only`, `patch_switch_only`, `first_visit_only`, `history_only`, `value_only`,
 `surprise_only`, `drift_only`, `rule_change_only`, `reward_curve_only`, `before_switch_only`,
 `uncertainty_only`: the slope on the visited far wells, no recency curve). `content.simulation.truth_table`
-gives a truth for every estimand of `ESTIMANDS` and every curve, by place; a fitted share's truth is NaN for a
+gives a truth for every estimand of `ESTIMANDS` and every curve, by place (a place level's truth is at the unit's
+mean mix of the centered 0/1 variables: the planted level plus each such level times its unit mean); a fitted
+share's truth is NaN for a
 kind drawn with a visit deviation (its average shift of the softmax has no closed form). The tests recover
 each term by place from its planted value with the real fitter
 (`tests/analysis/replay_models/content/test_simulation.py`, `test_each_term_by_place_is_recovered` and the

@@ -40,6 +40,11 @@ from tests.support._content_series_tables import (
 )
 
 KEY = ("a1", "20200101", "02_r1")
+#: Every centering constant of the unit step at 0 (the columns a test reads do
+#: not depend on them).
+ZERO = dict.fromkeys(
+    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
+)
 
 
 # --- The covariates, by hand ------------------------------------------------------
@@ -803,6 +808,58 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     for place, column in content_cohort.PATCH_SWITCH_APPLIES.items():
         applies = rows[rows[column] == 1]
         assert switch.loc[switch["place"] == place, "rows"].sum() == len(applies)
+
+
+# --- The levels by place of the 0/1 variables, centered (decision 13) -------------------
+
+
+def _three_events(rewarded):
+    """The first three events of a synthetic session, ``rew`` set by hand on
+    each (one value per event; the place columns are the session's)."""
+    (rows,) = _unit(n_visits=40).values()
+    events = pd.unique(rows[content_cohort.UNIT])[:3]
+    rows = rows[rows[content_cohort.UNIT].isin(events)].reset_index(drop=True)
+    rew = rows[content_cohort.UNIT].map(dict(zip(events, rewarded, strict=True)))
+    out = rows.assign(**{content_cohort.REWARD: rew.astype(float)})
+    for place, column in content_cohort.REW_X_PLACE.items():
+        out[column] = (
+            out[content_cohort.REWARD] * out[content_cohort.PLACE_COLUMNS[place]]
+        )
+    return out
+
+
+def test_a_level_by_place_is_centered_on_the_units_events_and_held_out_rows_read_its_center():
+    """Three events, one rewarded: the unit's mean of rew is 1/3, so on each
+    place's rows the centered column is 2/3 on the rewarded event and -1/3
+    on the others (mean 0 over the events), 0 off the place's rows; rows the
+    unit did not see read the unit's 1/3, not their own mean."""
+    settings = rate_models.VisitRateSettings(fit_by="animal")
+    rows = _three_events([1, 0, 0])
+    prepared, record = content_design.unit_rows({KEY: rows}, "C3", settings)
+    center = record["covariate_scale"][content_design.LEVEL_CENTERS["rew"]]
+    assert center == {"center": pytest.approx(1 / 3), "n_events": 3}
+    out = prepared[KEY]
+    for place in content_cohort.EFFECT_PLACES:
+        raw, centered = content_models.CENTERED_LEVELS["rew"][place]
+        on = out[content_cohort.PLACE_COLUMNS[place]].to_numpy() == 1
+        by_event = (
+            out.loc[on].groupby(content_cohort.UNIT, sort=False)[centered].first()
+        )
+        np.testing.assert_allclose(by_event.to_numpy(), [2 / 3, -1 / 3, -1 / 3])
+        np.testing.assert_allclose(by_event.mean(), 0.0, atol=1e-12)
+        np.testing.assert_array_equal(out.loc[~on, centered].to_numpy(), 0.0)
+    # held-out rows, all rewarded: their own mean would make the column 0;
+    # the training unit's center makes it 2/3 on every place's rows
+    held = _three_events([1, 1, 1])
+    centers = content_design.unit_centers(record["covariate_scale"])
+    columns = content_design.event_columns(held, "C3", settings, centers=centers)
+    current = content_models.CENTERED_LEVELS["rew"]["current"][1]
+    on = held[content_cohort.CUR].to_numpy() == 1
+    np.testing.assert_allclose(columns.loc[on, current].to_numpy(), 2 / 3)
+    with pytest.raises(ValueError, match="rew_level_center"):
+        content_design.event_columns(held, "C3", settings)
+    # the curves' by stays the 0/1 column, and C2 reads no centered level
+    assert content_design.centered_families(content_models.model_spec("C2")) == ()
 
 
 # --- The reward-effect curve (C4, decision C7) ---------------------------------------
@@ -1645,7 +1702,7 @@ def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_far_wells(
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
     prepared = content_design.event_columns(
-        rows, "joint:unc-visited", rate_models.VisitRateSettings()
+        rows, "joint:unc-visited", rate_models.VisitRateSettings(), centers=ZERO
     )
     visited = rows[content_cohort.FAR_VISITED].to_numpy() == 1
     raw = rows[content_cohort.UNCERT_ARM].to_numpy(dtype=float)
@@ -1666,7 +1723,7 @@ def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_far_wells(
     # joint model has no uncertainty slope since the lead's decision of
     # 2026-12-03)
     own = content_design.event_columns(
-        rows, "joint:unc", rate_models.VisitRateSettings()
+        rows, "joint:unc", rate_models.VisitRateSettings(), centers=ZERO
     )
     assert content_models.UNCERT_VISITED not in own
     np.testing.assert_allclose(
@@ -1687,12 +1744,12 @@ def test_a_constant_added_to_an_events_visited_far_uncertainty_changes_nothing()
             + np.where(visited, shift, 0.0)
         }
     )
-    a = content_design.event_columns(rows, "joint:unc-visited", settings)[
+    a = content_design.event_columns(rows, "joint:unc-visited", settings, centers=ZERO)[
         content_models.UNCERT_VISITED
     ]
-    b = content_design.event_columns(moved, "joint:unc-visited", settings)[
-        content_models.UNCERT_VISITED
-    ]
+    b = content_design.event_columns(
+        moved, "joint:unc-visited", settings, centers=ZERO
+    )[content_models.UNCERT_VISITED]
     np.testing.assert_allclose(a, b, atol=1e-12)
 
 

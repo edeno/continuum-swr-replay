@@ -36,6 +36,7 @@ from continuum_swr_replay.analysis.regression.sessions import (
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
+    Slope,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
@@ -74,6 +75,7 @@ from ..content_cohort import (
 )
 from .models import (
     BASELINE,
+    CENTERED_LEVELS,
     CLOCK_CURVES,
     COUNT_CURVES,
     DRIFT_CURVES,
@@ -108,7 +110,10 @@ __all__ = [
     "axis_counts",
     "REWARD_AXIS",
     "SURPRISE_CENTER",
+    "LEVEL_CENTERS",
     "VALUE_AXIS",
+    "centered_families",
+    "unit_centers",
     "axis_name",
     "FittedCohort",
     "fitted_cohort",
@@ -417,9 +422,41 @@ def value_within_event(rows: pd.DataFrame) -> np.ndarray:
 SURPRISE_CENTER = "surprise_value_center"
 
 
+#: The keys of the unit step's record (``covariate_scale``) that hold the
+#: centering of each family of :data:`models.CENTERED_LEVELS` (the lead's
+#: decision 13 of 2026-12-11): the unit's mean of the 0/1 variable over its
+#: events (``center``) and its events (``n_events``).
+LEVEL_CENTERS: dict[str, str] = {
+    family: f"{family}_level_center" for family in CENTERED_LEVELS
+}
+
+
 def has_surprise(spec: ContentModel) -> bool:
     """Whether a model has a surprise term (:data:`models.SURPRISE_KEYS`)."""
     return any(key in spec.terms for key in SURPRISE_KEYS.values())
+
+
+def centered_families(spec: ContentModel) -> tuple[str, ...]:
+    """The families of :data:`models.CENTERED_LEVELS` whose centered column a
+    slope of the model reads."""
+    built = {
+        term.column
+        for term in model_terms(spec, sf.VisitRateSettings())
+        if isinstance(term, Slope)
+    }
+    return tuple(
+        family
+        for family, places in CENTERED_LEVELS.items()
+        if any(centered in built for _, centered in places.values())
+    )
+
+
+def unit_centers(scale: Mapping[str, Mapping]) -> dict[str, float]:
+    """The centering constants a unit step recorded (its ``covariate_scale``):
+    :data:`SURPRISE_CENTER` and :data:`LEVEL_CENTERS` -> ``center``, for
+    :func:`event_columns` on rows the unit did not see (held-out rows)."""
+    keys = (SURPRISE_CENTER, *LEVEL_CENTERS.values())
+    return {k: float(scale[k]["center"]) for k in keys if k in scale}
 
 
 def event_columns(
@@ -427,7 +464,7 @@ def event_columns(
     model: str | ContentModel,
     settings: sf.VisitRateSettings,
     *,
-    value_center: float | None = None,
+    centers: Mapping[str, float] | None = None,
 ) -> pd.DataFrame:
     """One session's rows with the columns of the unit step, for a model (a
     copy): the clocks on the series' log axis; for a previous event's term,
@@ -440,17 +477,21 @@ def event_columns(
     log evidence count's; :data:`WITHIN_EVENT_SLOPES`); for
     ``joint:value-smooth`` :data:`VALUE_WITHIN_EVENT` (:func:`value_within_event`);
     for a model with the surprise, its columns (:data:`models.SURPRISE`, on
-    each place's rows ``rew`` times the current well's value less
-    ``value_center``; a missing value at the center, the neutral value). The
-    columns but the surprise's use no constant of the unit, so held-out rows
-    get them as the training rows do (the design's own constants, its
-    centering and scales, come from the training rows); the surprise's
-    centering is the training unit's (``value_center``, :func:`unit_rows`).
+    each place's rows ``rew`` times the current well's value less the center
+    ``centers[SURPRISE_CENTER]``; a missing value at the center, the neutral
+    value); for each family of :func:`centered_families`, its centered columns
+    (:data:`models.CENTERED_LEVELS`: on the rows of place ``p`` the 0/1
+    variable less ``centers[LEVEL_CENTERS[family]]``, 0 on every other row).
+    The other columns use no constant of the unit, so held-out rows get them
+    as the training rows do (the design's own constants, its centering and
+    scales, come from the training rows); the centers are the training
+    unit's (:func:`unit_rows`, :func:`unit_centers`).
 
     Raises
     ------
     ValueError
-        For a model with the surprise without ``value_center``.
+        For a model with the surprise or a centered level without its center
+        in ``centers``.
     """
     spec = model_spec(model)
     out = rows.copy()
@@ -464,11 +505,21 @@ def event_columns(
             out[column] = within_event_deviation(rows, source, where)
     if VALUE_SMOOTH_KEY in spec.terms:
         out[VALUE_WITHIN_EVENT] = value_within_event(rows)
+    centers = dict(centers or {})
+    for family in centered_families(spec):
+        key = LEVEL_CENTERS[family]
+        if key not in centers:
+            raise ValueError(f"{spec.name} reads {family} centered: {key} is needed")
+        for p, (raw, centered) in CENTERED_LEVELS[family].items():
+            out[centered] = out[raw].to_numpy(dtype=float) - centers[key] * out[
+                PLACE_COLUMNS[p]
+            ].to_numpy(dtype=float)
     if has_surprise(spec):
-        if value_center is None:
+        if SURPRISE_CENTER not in centers:
             raise ValueError(
                 f"{spec.name} has the surprise: its value's centering is needed"
             )
+        value_center = centers[SURPRISE_CENTER]
         value = out[VALUE_CURRENT].fillna(value_center).to_numpy(dtype=float)
         for p, column in SURPRISE.items():
             out[column] = out[REW_X_PLACE[p]].to_numpy(dtype=float) * (
@@ -496,7 +547,10 @@ def unit_rows(
     value on every other row (:func:`value_within_event`; its leaf rows
     without a value counted); for a model with the surprise, its columns,
     centered on the unit's mean of the current well's value over its events
-    (recorded as :data:`SURPRISE_CENTER`; a missing value at it, counted).
+    (recorded as :data:`SURPRISE_CENTER`; a missing value at it, counted);
+    for each family of :func:`centered_families`, its centered columns, the
+    0/1 variable less its mean over the unit's events (each event once: the
+    mean of its current-arm rows; recorded as :data:`LEVEL_CENTERS`).
 
     Returns
     -------
@@ -528,9 +582,15 @@ def unit_rows(
                 )
     scale, filled = {}, {}
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    center = None
+    current = pooled[pooled[CUR].to_numpy() == 1]
+    for family in centered_families(spec):
+        # the 0/1 variable of an event is its current-arm row's column
+        raw = CENTERED_LEVELS[family]["current"][0]
+        scale[LEVEL_CENTERS[family]] = {
+            "center": float(current[raw].mean()) if len(current) else 0.0,
+            "n_events": len(current),
+        }
     if has_surprise(spec):
-        current = pooled[pooled[CUR].to_numpy() == 1]
         known = current[VALUE_CURRENT].dropna()
         if known.empty:
             raise UnitNotFitted(
@@ -543,7 +603,7 @@ def unit_rows(
             "events": int(current[VALUE_CURRENT].isna().sum()),
         }
     out = {
-        key: event_columns(rows, spec, settings, value_center=center)
+        key: event_columns(rows, spec, settings, centers=unit_centers(scale))
         for key, rows in sessions.items()
     }
     reads = set(spec.terms)

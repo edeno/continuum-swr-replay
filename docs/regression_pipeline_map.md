@@ -1446,7 +1446,7 @@ Content-weighted rates: the observed event rate split by what the events represe
 
 The content series' rows and design: what turns the cohort rows into one unit's rows and columns and its design (the models are ``models``, the fit ``fit``).
 
-`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `has_surprise`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `recency_grid_cells`, `axis_name`, `axis_counts`
+`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `has_surprise`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `recency_grid_cells`, `axis_name`, `axis_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/family.py`
 
