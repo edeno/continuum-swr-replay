@@ -1446,7 +1446,7 @@ Content-weighted rates: the observed event rate split by what the events represe
 
 The content series' rows and design: what turns the cohort rows into one unit's rows and columns and its design (the models are ``models``, the fit ``fit``).
 
-`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `recency_grid_cells`, `axis_counts`
+`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `has_surprise`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `recency_grid_cells`, `axis_name`, `axis_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/family.py`
 
@@ -1464,7 +1464,7 @@ The content series' fit: one model of one kind in every unit of the fit (:func:`
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`length_product`, `ContentModel`, `model_spec`, `length_adjusted`, `previous_event_columns`, `model_term_pairs`, `model_terms`
+`by_place`, `ContentModel`, `model_spec`, `previous_event_columns`, `model_term_pairs`, `model_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/noise.py`
 
@@ -1494,13 +1494,13 @@ A simulated response for the content series: each event's nine shares drawn on t
 
 The content series' values and curves, per unit of the fit and over units.
 
-`unit_estimands`, `day_levels`, `clock_curves`, `current_arm_clock_rows`, `current_arm_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
+`unit_estimands`, `day_levels`, `clock_curves`, `place_clock_rows`, `place_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content_cohort.py`
 
 The content series' cohort step: the rows of the non-local events, one per event and track arm, with the arms' roles and covariates, from the event-arm table, the port experiences and the rate series' visit table.
 
-`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`
+`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `assign_places`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `next_patch_of`, `first_visit`, `content_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 
