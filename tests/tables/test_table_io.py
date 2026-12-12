@@ -365,3 +365,36 @@ def test_no_module_reads_a_canonical_table_with_read_pickle():
         "canonical tables must be read via tables.io.read_table, not pd.read_pickle: "
         + ", ".join(offenders)
     )
+
+
+@pytest.mark.parametrize("labeled", [True, False])
+def test_read_swr_table_with_columns_keeps_the_analysis_exclusion_labels(
+    tmp_path, monkeypatch, labeled
+):
+    """A reader that names its columns still gets the analysis-exclusion labels
+    when the table holds them, so the selection of analyzed rows can run while
+    a run is pinned (the held-out events' run failed on every epoch without
+    them); a table without labels gives the named columns only."""
+    from continuum_swr_replay import pinned_runs
+    from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+        LABEL_COLUMN,
+        require_labels_when_pinned,
+    )
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_swr_table,
+    )
+
+    frame = _valid_stop_frame()
+    if labeled:
+        frame[LABEL_COLUMN] = ["", "noise_n2"]
+    path = publish_swr_table(frame, tmp_path, table="stop", basename="stop_table")
+
+    read = read_swr_table(path, columns=["stop_id"])
+
+    if labeled:
+        assert list(read.columns) == ["stop_id", LABEL_COLUMN]
+        assert read[LABEL_COLUMN].tolist() == ["", "noise_n2"]
+        monkeypatch.setattr(pinned_runs, "ANALYSIS_ONLY_INTERVALS_RUN", "a_run")
+        require_labels_when_pinned(read, "the stop table")
+    else:
+        assert list(read.columns) == ["stop_id"]

@@ -67,12 +67,16 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
 from numpy.typing import NDArray
 
 # Called through the module, not bound by name, so a patch on
 # ``swr_source.artifact_intervals`` / ``swr_source_files`` /
 # ``swr_source_name`` / ``epoch_source`` reaches every caller here too.
 from continuum_swr_replay.analysis.event_definition import swr_source
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    LABEL_COLUMN,
+)
 from continuum_swr_replay.analysis.event_definition.eligibility import (
     EXCLUDED_TIME_REASONS,
     DropReason,
@@ -112,6 +116,7 @@ from continuum_swr_replay.tables.io import (
     SWR_SOURCE_ATTR,
     publish_canonical,
     read_table,
+    resolved_table_path,
 )
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
@@ -268,7 +273,9 @@ def read_swr_table(
     path : str or Path
         The table's path (``paths.table_path``).
     columns : list of str, optional
-        Read only these columns.
+        Read only these columns, and the analysis-exclusion labels
+        (``analysis_exclusions.LABEL_COLUMN``) when the table holds them: every
+        selection of analyzed rows reads them.
     filters : list of (column, operator, value), optional
         Read only the rows that pass.
 
@@ -281,6 +288,9 @@ def read_swr_table(
     SwrSourceError
         If the table's stamp is missing or names another source.
     """
+    if columns is not None and LABEL_COLUMN not in columns:
+        if LABEL_COLUMN in pq.read_schema(resolved_table_path(path)).names:
+            columns = [*columns, LABEL_COLUMN]
     frame = read_table(path, columns=columns, filters=filters)
     require_swr_source(frame, what=str(path))
     return frame
