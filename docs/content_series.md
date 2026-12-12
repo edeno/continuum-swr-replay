@@ -106,7 +106,10 @@ before the first rule change). The coefficients keep their meaning (`X` 1 agains
 on both scales. The unit step records each constant (`design.LEVEL_CENTERS` in the fit's `covariate_scale`),
 and a held-out event reads the training fit's (`design.unit_centers`). The curves' `by` stay the 0/1 columns
 (a curve acts only where `X` is 1 and sums to zero there), and the terms on the patch just left are not
-centered (they act on far wells, not on a place level). The design standardizes a centered column as it does
+centered (they act on far wells, not on a place level). The far trunks have no level, so their part of the
+mix (the unit's mean times their level, on the far trunks' rows) goes to the trunk arms' effects and, with
+the opposite sign, to the near trunk's level (a far trunk is a trunk that is not the near trunk): the near
+trunk's level holds its own mix less the far trunks'. The design standardizes a centered column as it does
 any column that is not 0/1, so its weak penalty is per SD of the centered column.
 
 Every event-level term acts BY PLACE: one curve (or level) for each of the four places of

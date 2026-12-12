@@ -821,7 +821,7 @@ def reward_effect_curves(
             grid,
             "time_since_arrival_s",
             seed,
-            (content_cohort.REW_X_PLACE[place], term),
+            (_centered(content_cohort.REW_X_PLACE[place]), term),
             key,
             clock=content_cohort.ARRIVAL,
         )
@@ -1178,8 +1178,9 @@ def count_effect_curves(
     model has the count's curve on: the level where it applies plus the
     curve, at each count of ``series_form.COUNT_GRID`` but the last (the log
     odds ratio of a row where the curve applies against the same row where it
-    does not), the point column named ``count``, ``place`` the curve's place,
-    as ``rate.summaries.count_effect_curves``.
+    does not; a level by place is its centered column's coefficient per raw
+    unit), the point column named ``count``, ``place`` the curve's place, as
+    ``rate.summaries.count_effect_curves``.
 
     Parameters
     ----------
@@ -1211,13 +1212,20 @@ def count_effect_curves(
         if not _has(fit, key):
             continue
         term = sr.curve_name(content_models.TERMS, key)
+        level = _centered(applies)
 
-        def rows(design: Design, applies=applies, term=term) -> np.ndarray:
+        def rows(design: Design, level=level, term=term) -> np.ndarray:
+            # the level per raw unit: a centered level's column is standardized
             return sr.level_plus_curve_rows(
-                design, applies, term, _probe, np.log1p(grid)
+                design,
+                level,
+                term,
+                _probe,
+                np.log1p(grid),
+                level_weight=1.0 / design.column_sd(level),
             )
 
-        table = sr.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
+        table = sr.unit_curve_rows(fit, rows, grid, count, seed, (level, term), key)
         counts = content_design.axis_name(count, place)
         tables.append(_with_counts(table, fit, counts, count).assign(place=place))
     if not tables:

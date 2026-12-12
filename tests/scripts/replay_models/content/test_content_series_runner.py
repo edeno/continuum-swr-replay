@@ -213,7 +213,7 @@ def _plan(tmp_path, *extra, response="simulated:nothing:3", models=("C1",)):
 
 
 def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_path):
-    run_dir = _plan(tmp_path, "--fit-by", "animal", "day", models=("C1", "C1:len"))
+    run_dir = _plan(tmp_path, "--fit-by", "animal", "day", models=("C1", "joint:unc"))
     plan = rs.read_plan(run_dir)
     assert plan.family == "content"
     assert run_dir.name == "t__response-simulated-nothing-3"
@@ -223,7 +223,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
         f"{a}__{k}__{m}"
         for a in ("chimi", "j16")
         for k in ("swr", "no_swr")
-        for m in ("C1", "C1_len")
+        for m in ("C1", "joint_unc")
     ]
     reads = rs.pieces(plan, "read")
     assert len(reads) == len(fits) * 2  # the animal and the day
@@ -237,7 +237,7 @@ def test_the_planner_lists_the_content_pieces_of_a_tiny_cohort(simulated, tmp_pa
     # full-data fit piece per animal, kind and compared model the plan does
     # not hold
     assert len(rs.pieces(plan, "heldout")) == 2 * 2 * 2 * 5
-    planned = {"C1", "C1:len"}
+    planned = {"C1", "joint:unc"}
     n_full = sum(m.name not in planned for m in cs_comparison.compared_models())
     held = rs.heldout_tag(5, 5, "held", None, "content")
     assert len(rs.pieces(plan, "heldout", held)) == 2 * 2 * n_full + 2 * 2 * 2 * 5
@@ -595,7 +595,9 @@ def test_a_tiny_every_effect_run_reads_the_reward_effect_end_to_end(
     _run(run_dir, assess_script, "checks", "checks_summary")
     readings = run_dir / "readings" / "chimi__no_swr__C4__animal"
     curves = pd.read_parquet(readings / "reward_effect_curves.parquet")
-    assert curves["time_since_arrival_s"].is_monotonic_increasing
+    assert set(curves["place"]) == set(cc.EFFECT_PLACES)
+    for _, place_curve in curves.groupby("place"):
+        assert place_curve["time_since_arrival_s"].is_monotonic_increasing
     assert "events_rewarded_after_pump" in curves and "events_omission" in curves
     assert (curves["why_no_value"] == "").all()
     values = pd.read_parquet(readings / "values.parquet")
@@ -648,6 +650,7 @@ def test_a_content_plan_without_its_models_terms_is_refused(simulated, tmp_path)
     assert not (run_dir / "pieces").exists()
 
 
+@pytest.mark.slow  # fits of joint and joint:prev, both kinds
 def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path):
     """The alternative full model (C8): its covariates made at the cohort
     stage from both kinds' drawn shares, its values read, and every reading

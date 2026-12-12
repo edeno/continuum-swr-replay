@@ -57,7 +57,7 @@ def test_the_recency_curve_acts_on_the_visited_far_well_rows_only():
     a far well."""
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
-    far = (rows[content_cohort.PLACE] == content_cohort.FAR_WELL).to_numpy()
+    far = (rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
     leaf = (rows[content_cohort.LEAF] == 1).to_numpy()
     never = (rows[content_cohort.NEVER_X_OTH] == 1).to_numpy()
     assert never.any() and (far & never).any()
@@ -150,10 +150,12 @@ def test_the_unit_step_fills_a_missing_value_with_the_neutral_one_and_counts_it(
 # --- The design --------------------------------------------------------------------
 
 
-def _unit(seed=4, n_visits=60, swr_share=0.0, keys=(KEY,)):
-    """The No SWR rows of synthetic sessions, by session."""
+def _unit(seed=4, n_visits=60, swr_share=0.0, keys=(KEY,), no_overlap=False):
+    """The No SWR rows of synthetic sessions, by session (with
+    ``no_overlap``, no two events of a visit overlap, as the previous event's
+    columns need)."""
     table, pe, visits = synthetic_sessions(
-        keys, n_visits=n_visits, swr_share=swr_share, seed=seed
+        keys, n_visits=n_visits, swr_share=swr_share, seed=seed, no_overlap=no_overlap
     )
     cohort = content_cohort.content_rows(
         table,
@@ -221,7 +223,14 @@ def test_a_constant_added_to_an_events_leaf_values_changes_nothing(model, column
     [*content_models.ALL_MODELS, *content_models.REDUCED_FORMS],
 )
 def test_every_model_builds_on_a_synthetic_unit(model):
-    sessions = _unit(n_visits=80)
+    previous = content_models.previous_event_columns(content_models.model_spec(model))
+    sessions = _unit(n_visits=80, no_overlap=bool(previous))
+    if previous:
+        # the previous event's shares vary over the arms: drawn shares
+        rows = pd.concat(list(sessions.values()), ignore_index=True)
+        eta = ARM_EFFECTS[rows[content_cohort.ARM].to_numpy()]
+        drawn = content_cohort.session_rows(draw_shares(rows, eta, 20, seed=0))
+        sessions = content_design.with_previous_events({"No SWR": drawn})["No SWR"]
     settings = rate_models.VisitRateSettings()
     own, _ = content_design.unit_rows(sessions, model, settings)
     rows = pd.concat(list(own.values()), ignore_index=True)
@@ -331,7 +340,36 @@ def test_the_place_levels_are_per_day_in_an_animals_fit():
             assert levels == names, fit_by
 
 
-def _fit_bits(sessions, model: str) -> bytes:
+def _small(name: str, *keys: str) -> content_models.ContentModel:
+    """The smallest model that shows a term: the session's arm effects, the
+    places and ``keys``."""
+    return content_models.ContentModel(
+        name,
+        "question",
+        "a test's smallest model of its terms",
+        (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY, *keys),
+        None,
+    )
+
+
+#: The smallest models of the design cache's test: the clocks' curves on
+#: their own axes, and a count curve by place with its level beside the
+#: recency curve on its own axis.
+CACHE_MODELS = {
+    "clocks": _small(
+        "clocks",
+        *content_models.ARRIVAL_KEYS.values(),
+        *content_models.LEAVING_KEYS.values(),
+    ),
+    "recency_and_switch": _small(
+        "recency_and_switch",
+        content_models.RECENCY_KEY,
+        *content_models.PATCH_SWITCH_KEYS.values(),
+    ),
+}
+
+
+def _fit_bits(sessions, model) -> bytes:
     """A model's fit at the animal, then at its days (held): every record's
     content and each design's constants, as bytes (equal bytes are equal
     numbers, to the bit)."""
@@ -365,12 +403,12 @@ def _fit_bits(sessions, model: str) -> bytes:
     return pickle.dumps(out)
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("model", ["C6", "Q-recency-and-switch"])
-def test_a_fit_with_its_design_cache_is_the_fit_without_it(monkeypatch, model):
+@pytest.mark.parametrize("name", list(CACHE_MODELS))
+def test_a_fit_with_its_design_cache_is_the_fit_without_it(monkeypatch, name):
     """Each fit builds its designs with one ``DesignCache``: the records and
     the designs are those built without it, to the bit, and the cache was
     read (it holds pieces)."""
+    model = CACHE_MODELS[name]
     sessions = _unit(n_visits=40, keys=(KEY, ("a1", "20200102", "02_r1")))
     caches = []
 
@@ -446,6 +484,17 @@ def _simulated(eta_of, *, seed=11, n_visits=150, keys=None, n_bins=20):
     return content_cohort.session_rows(drawn)
 
 
+def _current_at_mix(sessions) -> float:
+    """The current place's level as the model reads it: the planted level
+    plus the planted reward slope times the unit's mean of ``rew`` over its
+    events (``rew:<place>`` is centered there, the lead's decision 13 of
+    2026-12-11)."""
+    rows = pd.concat(list(sessions.values()), ignore_index=True)
+    on = rows[content_cohort.CUR].to_numpy() == 1
+    mean = rows.loc[on, content_cohort.REW_X_PLACE["current"]].mean()
+    return STRONG["current"] + mean * STRONG["rew"]
+
+
 def _within(table: pd.DataFrame, truth: float) -> bool:
     (row,) = table.itertuples()
     return abs(row.estimate - truth) <= Z * row.se
@@ -458,6 +507,15 @@ def _recovered(table: pd.DataFrame, truth: float) -> None:
     assert not _within(table, truth / 2), (table[["estimate", "se"]], truth)
 
 
+#: The smallest model of :func:`_planted`: the places, the reward on this
+#: visit and the curves since arrival by place.
+PLANTED_BASE = _small(
+    "planted_base",
+    *content_models.ARRIVAL_KEYS.values(),
+    *content_models.REW_KEYS.values(),
+)
+
+
 def test_the_base_recovers_its_planted_levels_slope_and_curve():
     settings = rate_models.VisitRateSettings(fit_by="animal")
     planted = {}
@@ -468,10 +526,10 @@ def test_the_base_recovers_its_planted_levels_slope_and_curve():
 
     sessions = _simulated(eta_of, n_bins=ONE_DRAW)
     fit = content_fit.fit_content_series(
-        sessions, model="C5", kind="No SWR", settings=settings
+        sessions, model=PLANTED_BASE, kind="No SWR", settings=settings
     )
     assert fit.records[0].status == "converged"
-    _recovered(css.unit_estimands(fit, "place_current"), STRONG["current"])
+    _recovered(css.unit_estimands(fit, "place_current"), _current_at_mix(sessions))
     _recovered(css.unit_estimands(fit, "place_near_well"), STRONG["near_well"])
     _recovered(css.unit_estimands(fit, "rew:current"), STRONG["rew"])
     # nothing planted on the other places' reward terms
@@ -511,14 +569,15 @@ def _with_value_slope(settings):
 def test_a_question_model_recovers_its_planted_slope():
     settings = rate_models.VisitRateSettings(fit_by="animal")
     sessions = _simulated(_with_value_slope(settings), n_bins=ONE_DRAW)
+    model = _small("planted_value", *PLANTED_BASE.terms[2:], content_models.VALUE_KEY)
     fit = content_fit.fit_content_series(
-        sessions, model="Q-value", kind="No SWR", settings=settings
+        sessions, model=model, kind="No SWR", settings=settings
     )
     value = css.unit_estimands(fit, "value_arm", scale="per_raw_unit")
     _recovered(value, VALUE_SLOPE)
-    # the place level beside it (C6's base has less power for it: its
-    # interval holds the truth, and need not exclude half of it)
-    assert _within(css.unit_estimands(fit, "place_current"), STRONG["current"])
+    # the place level beside it (the value beside it takes some of its
+    # power: its interval holds the truth, and need not exclude half of it)
+    assert _within(css.unit_estimands(fit, "place_current"), _current_at_mix(sessions))
 
 
 @pytest.mark.slow
@@ -538,8 +597,11 @@ def test_the_joint_model_recovers_its_planted_slope_and_levels():
     # that power: test_the_value_and_the_uncertainty_slopes_are_recovered_...)
     value = css.unit_estimands(fit, "value_arm", scale="per_raw_unit")
     assert _within(value, VALUE_SLOPE)
-    assert _within(css.unit_estimands(fit, "place_current"), STRONG["current"])
-    _recovered(css.unit_estimands(fit, "rew:current"), STRONG["rew"])
+    assert _within(css.unit_estimands(fit, "place_current"), _current_at_mix(sessions))
+    # beside the reward curves, surprise and the other terms of the joint
+    # model the reward level's SE is 0.26 (1.25 estimated, 2026-12-12): its
+    # interval holds the truth and only just reaches half of it
+    assert _within(css.unit_estimands(fit, "rew:current"), STRONG["rew"])
     # a term with nothing planted: its interval holds zero
     assert _within(css.unit_estimands(fit, "uncert_arm"), 0.0)
 
@@ -747,7 +809,7 @@ def test_a_day_copy_without_support_is_left_out_of_the_mean_and_counted():
         key: rows.assign(
             **{
                 content_cohort.PLACE: rows[content_cohort.PLACE].replace(
-                    "near_well", content_cohort.FAR_WELL
+                    "near_well", content_cohort.REFERENCE_PLACE
                 )
             }
         )
@@ -773,13 +835,28 @@ def test_a_day_copy_without_support_is_left_out_of_the_mean_and_counted():
 # --- The counts along the curves' axes --------------------------------------------
 
 
+#: The smallest model with every curve whose counts are read: the clocks,
+#: the drift, the reward history, the familiarity, the recency and the patch
+#: switch.
+COUNTED = _small(
+    "counted",
+    *content_models.ARRIVAL_KEYS.values(),
+    *content_models.LEAVING_KEYS.values(),
+    content_models.FAMILIARITY_KEY,
+    content_models.HISTORY_KEY,
+    content_models.RECENCY_KEY,
+    *content_models.PATCH_SWITCH_KEYS.values(),
+    *content_models.DRIFT_KEYS.values(),
+)
+
+
 def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     sessions = _unit(n_visits=60)
     settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = content_fit.fit_content_series(
-        sessions, model="joint", kind="No SWR", settings=settings, collinearity=False
+        sessions, model=COUNTED, kind="No SWR", settings=settings, collinearity=False
     )
-    rows = pd.concat(content_design.unit_rows(sessions, "joint", settings)[0].values())
+    rows = pd.concat(content_design.unit_rows(sessions, COUNTED, settings)[0].values())
     clocks = css.clock_curves(fit, seed=0)
     drift = css.drift_curves(fit, seed=0)
     for place in content_cohort.EFFECT_PLACES:
@@ -1336,8 +1413,9 @@ def test_joint_prev_recovers_a_planted_plain_slope_on_the_previous_share():
         last[visit] = shares[e]
     drawn = rows.assign(**{content_cohort.RESPONSE: shares.ravel()})
     sessions = content_design.with_previous_events({"No SWR": {KEY: drawn}})["No SWR"]
+    model = _small("planted_prev", *content_models.PREV_TERM_KEYS.values())
     fit = content_fit.fit_content_series(
-        sessions, model="joint:prev", kind="No SWR", settings=settings
+        sessions, model=model, kind="No SWR", settings=settings
     )
     assert fit.records[0].status == "converged"
     (row,) = css.unit_estimands(

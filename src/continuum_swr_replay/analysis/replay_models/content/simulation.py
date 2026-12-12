@@ -73,7 +73,9 @@ them, another term may take a part of its effect). The model's levels of the
 the first visit after a switch) are on columns centered on the unit's mean
 over its events (the lead's decision 13 of 2026-12-11), so a place level's
 truth is the planted level plus each such level times its unit mean: the
-place's log odds against a far well for the unit's typical event.
+place's log odds against a far well for the unit's typical event (for the
+near trunk, less the far trunks' levels times their means: the far trunks
+have no level, :func:`_mix`).
 
 Where each value comes from:
 
@@ -453,18 +455,18 @@ def _clip(values: np.ndarray, lo: float, hi: float) -> np.ndarray:
 
 
 def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
-    """A planted curve on its raw axis, flat beyond the basis range."""
-    curve = EFFECTS[key]
+    """A planted curve on its raw axis, flat beyond the basis range (the
+    module's ``EFFECTS[key]`` read when called)."""
     if key in content_models.DRIFT_KEYS.values():
-        return lambda x: curve(_clip(x, *sf.DRIFT_BASIS[:2]))
+        return lambda x: EFFECTS[key](_clip(x, *sf.DRIFT_BASIS[:2]))
     if key in content_models.REWARD_EFFECT_KEYS.values():
         # clamped at the run's arrival range by :func:`_on_curve`
-        return lambda x: curve(np.asarray(x, dtype=float))
+        return lambda x: EFFECTS[key](np.asarray(x, dtype=float))
     if key == content_models.RECENCY_KEY:
-        return lambda x: curve(_clip(x, *cc.RECENCY_TRIALS))
+        return lambda x: EFFECTS[key](_clip(x, *cc.RECENCY_TRIALS))
     if key in _COUNTS:
         count = _COUNTS[key][0]
-        return lambda x: curve(_clip(x, *sf.COUNT_BASES[count][:2]))
+        return lambda x: EFFECTS[key](_clip(x, *sf.COUNT_BASES[count][:2]))
     raise ValueError(f"{key} is not a curve over one covariate")
 
 
@@ -950,12 +952,20 @@ def _mix(
     """What a place level holds of the 0/1 variables' levels by place at the
     unit's mix: each family's truth on the place (per raw unit) times its
     unit mean (``X L = L (X - m) + m L`` on the place's rows); a level with
-    no truth (NaN: no row where it applies) holds nothing."""
+    no truth (NaN: no row where it applies) holds nothing. The far trunks
+    have no level: their ``m L`` is on the trunk arms' effects
+    (``arm:session``) less the near trunk's level (far trunk = trunk - near
+    trunk), so the near trunk's level holds its own mix less the far
+    trunks'."""
     total = 0.0
+    signs = {place: 1.0}
+    if place == "near_trunk":
+        signs["far_trunk"] = -1.0
     for family, template in _CENTERED_ESTIMANDS.items():
-        level = values[template.format(place)]["per_raw_unit"]
-        if np.isfinite(level):
-            total += centers[family] * level
+        for at, sign in signs.items():
+            level = values[template.format(at)]["per_raw_unit"]
+            if np.isfinite(level):
+                total += sign * centers[family] * level
     return total
 
 
@@ -1086,18 +1096,21 @@ def _unit_truth(
         same(f"first_visit:{place}", float(EFFECTS[key]) if key in planted else 0.0)
     centers = _level_centers(rows)
     # the coded place levels, each the mean over the days whose copy the fit
-    # keeps (the support rule: MIN_UNITS events with a row of the place; every
-    # event has one, so the days with MIN_UNITS events; all days when none is),
+    # keeps (the support rule: MIN_UNITS events with a row of the place; all
+    # days when none is),
     # each at the unit's mean mix of the 0/1 variables by place (their columns
     # centered on the unit's means, the lead's decision 13 of 2026-12-11:
     # :func:`_mix`)
     day_of = rows["session_date"].astype(str).to_numpy()
     unit_of = rows[cc.UNIT].to_numpy()
-    kept = [
-        d for d in days if np.unique(unit_of[day_of == d]).size >= MIN_UNITS
-    ] or list(days)
+    place_of = rows[cc.PLACE].to_numpy()
     place_truth = {}
     for place, estimand in css.PLACE_LEVELS.items():
+        kept = [
+            d
+            for d in days
+            if np.unique(unit_of[(place_of == place) & (day_of == d)]).size >= MIN_UNITS
+        ] or list(days)
         on_place = sum(
             remainder(n)
             for n in (

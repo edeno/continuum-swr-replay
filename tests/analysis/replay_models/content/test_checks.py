@@ -267,9 +267,31 @@ def _avoiding(rows: pd.DataFrame, p: np.ndarray, rng) -> np.ndarray:
     return y
 
 
-def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
+def _small(name: str, *keys: str) -> content_models.ContentModel:
+    """The smallest model of a check: the session's arm effects, the places
+    and ``keys``."""
+    return content_models.ContentModel(
+        name,
+        "question",
+        "a test's smallest model of its terms",
+        (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY, *keys),
+        None,
+    )
+
+
+#: The model of :func:`_eta`'s form: the places and the reward on this visit
+#: by place.
+PLANTED = _small("planted", *content_models.REW_KEYS.values())
+#: :data:`PLANTED` with the value slope.
+PLANTED_VALUE = _small(
+    "planted_value", *content_models.REW_KEYS.values(), content_models.VALUE_KEY
+)
+
+
+def _checks(rows, how="one", *, seed=1, model=PLANTED, value_slope=0.0):
     """Draw the shares of ``rows`` (one draw per event, or a planted
-    violation), fit ``model`` and return its checks."""
+    violation), fit ``model`` (default :data:`PLANTED`, the form of
+    :func:`_eta`) and return its checks."""
     rng = np.random.default_rng(seed)
     eta = _eta(rows) + value_slope * content_design.within_event_deviation(
         rows, content_cohort.VALUE_ARM
@@ -353,7 +375,7 @@ def test_an_arm_without_share_in_an_epoch_has_the_fitted_share_zero(unit_rows):
     rows = unit_rows.assign(**{content_cohort.RESPONSE: _one_hot(p, rng).ravel()})
     sessions = content_cohort.session_rows(rows)
     fit = content_fit.fit_content_series(
-        sessions, model="joint", kind="No SWR", settings=SETTINGS, collinearity=False
+        sessions, model=PLANTED, kind="No SWR", settings=SETTINGS, collinearity=False
     )
     (record,) = fit.records
     assert record.left_out == {
@@ -371,7 +393,11 @@ def test_an_arm_without_share_in_an_epoch_has_the_fitted_share_zero(unit_rows):
     same = of_fit.merge(shown[[*by, cc.PREDICTED]], on=by, suffixes=("", "_shown"))
     np.testing.assert_array_equal(same[cc.PREDICTED], same[f"{cc.PREDICTED}_shown"])
 
-    tables = readings.reading_tables(fit, 0, sessions)
+    # the fitted share tables the read stage makes of the joint model's fit
+    # (``readings.reading_tables``), made here of this fit's
+    tables = readings.fitted_share_tables(
+        cc.fitted_rows(fit, sessions, zero_share_rows=True)
+    )
     observed = readings.share_tables(sessions, content_cohort.RESPONSE)
     for name, table in observed.items():
         fitted = tables[f"fitted_{name}"]
@@ -492,14 +518,14 @@ def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
         cells = checks.cells
         return cells[(cells["axis"] == axis) & (cells["n_rows"] > 0)]
 
-    without = value_cells("C6")
+    without = value_cells(PLANTED)
     assert not without["in_model"].any()
     assert without["standardized"].abs().max() > DETECTED
     # high value, represented less: the lowest decile above its prediction,
     # the upper half below
     assert without["standardized"].iloc[0] > DETECTED
     assert (without["difference"].iloc[5:10] < 0).all()
-    with_term = value_cells("Q-value")
+    with_term = value_cells(PLANTED_VALUE)
     assert with_term["in_model"].all()
     assert with_term["standardized"].abs().max() < cc.sf.RESIDUAL_BAND + 1.0
 
@@ -520,7 +546,7 @@ def test_the_recency_axis_is_on_the_visited_far_well_rows(unit_rows):
     assert "never" not in [label for label, *_ in recency.labels]
     earlier = axes["earlier_visits"]
     never = unit_rows[content_cohort.NEVER_X_OTH].to_numpy() == 1
-    far = (unit_rows[content_cohort.PLACE] == content_cohort.FAR_WELL).to_numpy()
+    far = (unit_rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
     assert (never & far).any() and (earlier.codes[never & far] == 0).all()
     assert (earlier.applies == far).all()
 

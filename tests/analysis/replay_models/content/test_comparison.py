@@ -432,14 +432,45 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
 
 # --- The gains on planted data -------------------------------------------------------
 
+
+def _small(name: str, *keys: str) -> content_models.ContentModel:
+    """The smallest model that shows a gain: the session's arm effects, the
+    places and ``keys``."""
+    return content_models.ContentModel(
+        name,
+        "question",
+        f"a test's smallest model with {list(keys)}",
+        (content_models.ARM_SESSION_KEY, content_models.PLACE_KEY, *keys),
+        None,
+    )
+
+
+def _comparison(model, against, reading="alone") -> sc.Comparison:
+    return sc.Comparison(
+        f"{model.name} against {against.name}",
+        reading,
+        model.name,
+        model.question,
+        model.name,
+        against.name,
+    )
+
+
 #: The planted size: three times the simulator's moderate size (a value slope
 #: of -0.9 per SD of the leaf rows; a history curve of -0.9 at lag 1), so that
 #: one data set of about 500 one-draw events shows it.
 SCALE = 3.0
+#: The smallest models of the value's and the history's gains and of their
+#: rival: the places alone, with the value, with the familiarity, and with
+#: the familiarity and the history (the base's clock curves planted flat).
+PLACES = _small("places")
+VALUE = _small("value", content_models.VALUE_KEY)
+FAMILIARITY = _small("familiarity", content_models.FAMILIARITY_KEY)
+HISTORY = _small("history", content_models.FAMILIARITY_KEY, content_models.HISTORY_KEY)
 _GAINS = (
-    "Q-value against C6",
-    "Q-history against Q-familiarity",
-    "Q-value against Q-history",
+    _comparison(VALUE, PLACES),
+    _comparison(HISTORY, FAMILIARITY),
+    _comparison(VALUE, HISTORY, "rival"),
 )
 #: The seeds each planted gain is read on (every one must hold).
 GAIN_SEEDS = (1, 2, 3)
@@ -448,9 +479,13 @@ GAIN_SEEDS = (1, 2, 3)
 def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Series:
     """The gains per held-out event of the value, of the history and of the
     rival, at the animal, penalties held, on two sessions of 80 visits (about
-    500 No SWR events) with ``planted`` scaled by :data:`SCALE` and no visit
-    deviation."""
+    500 No SWR events) with ``planted`` scaled by :data:`SCALE`, no visit
+    deviation and the base's clock curves flat, by name (``"value against
+    places"``, ``"history against familiarity"``, ``"value against
+    history"``)."""
     monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
+    for name in ("arrival_curve", "leaving_curve"):
+        monkeypatch.setattr(sim, name, lambda t: np.zeros(np.shape(t)))
     for key in planted:
         effect = sim.EFFECTS[key]
         scaled = (
@@ -467,45 +502,45 @@ def _planted_gains(monkeypatch, planted: tuple[str, ...], seed: int) -> pd.Serie
     )
     scores = csc.heldout_scores(
         drawn,
-        models=["C6", "Q-familiarity", "Q-value", "Q-history"],
+        models=[PLACES, FAMILIARITY, VALUE, HISTORY],
         kind="No SWR",
         settings=ANIMAL,
         heldout=HELD,
     )
-    gains = csc.heldout_gains(scores, [c for c in csc.COMPARISONS if c.name in _GAINS])
+    gains = csc.heldout_gains(scores, _GAINS)
     assert (gains["why_no_gain"] == "").all()
     return gains.set_index("comparison")["gain_per_event"]
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("seed", GAIN_SEEDS)
 def test_a_planted_value_slope_gains_and_the_rival_favors_the_value(monkeypatch, seed):
-    """Seeds 1 to 3 (simulation, 2026-12-02): the value's gain 0.055, 0.071,
-    0.039 nats per event; the rival +0.021, +0.008, +0.015."""
+    """Seeds 1 to 3 (the smallest models, 2026-12-12): the value's gain
+    0.088, 0.082, 0.040 nats per event; the rival +0.082, +0.083, +0.042
+    (the history model holds nothing of a value slope)."""
     gains = _planted_gains(monkeypatch, (content_models.VALUE_KEY,), seed=seed)
-    assert 0.02 < gains["Q-value against C6"] < 0.12
-    assert 0.0 < gains["Q-value against Q-history"] < 0.05
+    assert 0.02 < gains["value against places"] < 0.12
+    assert 0.02 < gains["value against history"] < 0.12
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("seed", GAIN_SEEDS)
 def test_a_planted_reward_history_makes_the_rival_favor_the_history(monkeypatch, seed):
-    """Seeds 1 to 3: the rival -0.027, -0.028, -0.028 nats per event (the
-    history's gain 0.051, 0.066, 0.074)."""
+    """Seeds 1 to 3 (the smallest models, 2026-12-12): the rival -0.045,
+    -0.042, -0.062 nats per event (the history's gain 0.047, 0.042,
+    0.069)."""
     gains = _planted_gains(monkeypatch, (content_models.HISTORY_KEY,), seed=seed)
-    assert 0.02 < gains["Q-history against Q-familiarity"] < 0.12
-    assert -0.06 < gains["Q-value against Q-history"] < -0.01
+    assert 0.02 < gains["history against familiarity"] < 0.12
+    assert -0.12 < gains["value against history"] < -0.02
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize("seed", GAIN_SEEDS)
 def test_with_nothing_planted_the_question_gains_are_about_zero(monkeypatch, seed):
-    """Seeds 1 to 4: the value's gain -0.003, +0.000, -0.003, -0.006, the
-    history's +0.006, -0.005, -0.000, -0.000 nats per event, against 0.04 to
-    0.07 when planted; the test allows within 0.01 of zero."""
+    """Seeds 1 to 3 (the smallest models, 2026-12-12): the value's gain
+    -0.000, -0.001, +0.000, the history's -0.002, +0.007, -0.005 nats per
+    event, against 0.04 to 0.09 when planted; the test allows within 0.01 of
+    zero."""
     gains = _planted_gains(monkeypatch, (), seed=seed)
-    assert abs(gains["Q-value against C6"]) < 0.01
-    assert abs(gains["Q-history against Q-familiarity"]) < 0.01
+    assert abs(gains["value against places"]) < 0.01
+    assert abs(gains["history against familiarity"]) < 0.01
 
 
 def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
@@ -637,24 +672,28 @@ def _same_kind_dependence(beta: float, seed: int = 5) -> dict:
     return content_design.with_previous_events(by_kind)["No SWR"]
 
 
-@pytest.mark.slow
 def test_a_same_kind_dependence_gains_held_out_and_the_other_kind_does_not():
     """Only a same-kind dependence is planted: the same-kind term's adjusted
     gain is positive in the animal and larger than the other-kind term's,
-    which is below 0.01 nats per held-out event (about zero, or negative)."""
+    which is below 0.01 nats per held-out event (about zero, or negative);
+    the smallest models of the two terms (the places, with both terms and
+    with one)."""
     sessions = _same_kind_dependence(beta=2.0)
-    larger = csc.PREVIOUS_EVENT
-    drops = csc.PREVIOUS_EVENT_DROP
+    self_key = content_models.PREV_TERM_KEYS[content_models.PREV_SELF]
+    other_key = content_models.PREV_TERM_KEYS[content_models.PREV_OTHER]
+    larger = _small("prev", self_key, other_key)
+    drops = {
+        content_models.PREV_SELF: _small("prev without self", other_key),
+        content_models.PREV_OTHER: _small("prev without other", self_key),
+    }
     scores = csc.heldout_scores(
         sessions,
-        models=[larger.name, *(m.name for m in drops.values())],
+        models=[larger, *drops.values()],
         kind="No SWR",
         settings=ANIMAL,
         heldout=HELD,
     )
-    comparisons = [
-        c for c in csc.COMPARISONS if c.against in {m.name for m in drops.values()}
-    ]
+    comparisons = [_comparison(larger, m, "adjusted") for m in drops.values()]
     gains = csc.heldout_gains(scores, comparisons).set_index("against")
     same = gains.loc[drops[content_models.PREV_SELF].name]
     other = gains.loc[drops[content_models.PREV_OTHER].name]
