@@ -56,6 +56,23 @@ def cohort() -> cc.ContentCohort:
     )
 
 
+@pytest.fixture(scope="module")
+def staying_cohort() -> cc.ContentCohort:
+    """A cohort whose walks stay in their patch at 3 visits in 4, as the
+    animals do: 57 of its 301 events come before the session's first patch
+    switch, and 73 are first visits after one. (The walk of :func:`cohort`
+    leaves the patch at 4 visits in 5: 6 of its 481 events come before the
+    first switch, so in each fold of the joint model, whose missing values
+    leave out the session's first events, the level after a patch switch
+    has no event on its other side and is left out by the support rule.)"""
+    table, pe, visits = synthetic_sessions(
+        KEYS, n_visits=50, swr_share=0.0, seed=11, stay=0.75
+    )
+    return cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    )
+
+
 def _drawn(cohort, eta_of=None, seed=11) -> dict:
     rows = pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
     eta = ARM_EFFECTS[rows[cc.ARM].to_numpy()]
@@ -214,14 +231,16 @@ def test_the_comparisons_name_each_variant_against_the_joint_model():
 
 
 @pytest.mark.slow
-def test_each_variant_comparison_gives_a_gain_on_a_small_cohort(cohort):
-    sessions = _drawn(cohort)
+def test_each_variant_comparison_gives_a_gain_on_a_small_cohort(staying_cohort):
+    """On :func:`staying_cohort`, the folds with the penalties held at the
+    full fits' (a REML search per model, not per fold)."""
+    sessions = _drawn(staying_cohort)
     scores = csc.heldout_scores(
         sessions,
         models=["joint", *content_models.VARIANTS],
         kind="No SWR",
         settings=ANIMAL,
-        heldout=sc.HeldoutSettings(n_folds=2, penalties="reml"),
+        heldout=sc.HeldoutSettings(n_folds=2, penalties="held"),
     )
     comparisons = [
         c

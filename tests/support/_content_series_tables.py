@@ -84,11 +84,28 @@ def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.Data
     )
 
 
-def walk(n_visits: int, rng: np.random.Generator) -> list[int]:
-    """A walk over the six wells, never the same well twice in a row."""
+def walk(
+    n_visits: int, rng: np.random.Generator, stay: float | None = None
+) -> list[int]:
+    """A walk over the six wells, never the same well twice in a row: each
+    next well drawn among the five others, or, with ``stay``, the other well
+    of the patch with probability ``stay`` and a well of another patch
+    otherwise (most visits then stay in their patch, as the animals' do: the
+    first visits after a patch switch are a minority, and a session has
+    events before its first switch)."""
     wells = [int(rng.integers(6))]
     for _ in range(n_visits - 1):
-        wells.append(int(rng.choice([w for w in range(6) if w != wells[-1]])))
+        last = wells[-1]
+        if stay is None:
+            wells.append(int(rng.choice([w for w in range(6) if w != last])))
+            continue
+        same = rng.random() < stay
+        choices = [
+            w
+            for w in range(6)
+            if w != last and (WELL_PATCH_MAPPING[w] == WELL_PATCH_MAPPING[last]) == same
+        ]
+        wells.append(int(rng.choice(choices)))
     return wells
 
 
@@ -164,18 +181,20 @@ def synthetic_sessions(
     swr_share: float = 0.5,
     seed: int = 0,
     no_overlap: bool = False,
+    stay: float | None = None,
 ) -> tuple[pd.DataFrame, dict, pd.DataFrame]:
     """The event-arm table, the port experiences and the visit table of
     synthetic sessions (module docstring). The events start at random inside
     their visit (some cross its final poke-out). With ``no_overlap`` an
     event's duration is cut to the next event's start in its visit (its last
     sample one sample interval before that start), as real non-local events
-    do not overlap (the same draws otherwise)."""
+    do not overlap (the same draws otherwise). ``stay`` is :func:`walk`'s
+    (None: the next well among the five others, as before)."""
     rng = np.random.default_rng(seed)
     tables, experiences, visits = [], {}, []
     first = 1
     for key in keys:
-        wells = walk(n_visits, rng)
+        wells = walk(n_visits, rng, stay)
         p_reward = rng.uniform(0.2, 0.9, 6)
         rewarded = rng.random(n_visits) < p_reward[wells]
         dwell = rng.uniform(3.0, 8.0, n_visits)
