@@ -217,22 +217,28 @@ def real_data_reads_the_live_root(request, monkeypatch):
 
 @pytest.fixture(scope="session", autouse=True)
 def no_configured_artifact_run():
-    """Every test starts with no artifact run configured.
+    """Every test starts with no artifact run and no analysis-only intervals
+    run configured.
 
-    ``pinned_runs.ARTIFACT_INTERVALS_RUN`` names a real run under
-    Processed-Data. A unit test must not read it, so every test and every
+    ``pinned_runs.ARTIFACT_INTERVALS_RUN`` and
+    ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` name real runs under
+    Processed-Data. A unit test must not read them, so every test and every
     module-scoped fixture sees None unless a test sets a run of its own (most
     use a ``tmp_path`` run; ``monkeypatch`` restores None after it). Session
     scope, so the module-scoped fixtures that run a pipeline end to end see it
-    too. The committed value is pinned by
-    ``test_swr_source.TestTheConfiguredInventory``. Yields that committed value,
-    which ``real_data`` tests get back.
+    too. The committed artifact run is pinned by
+    ``test_swr_source.TestTheConfiguredInventory``. Yields the committed values
+    by name, which ``real_data`` tests get back.
     """
     from continuum_swr_replay import pinned_runs
 
-    configured = pinned_runs.ARTIFACT_INTERVALS_RUN
+    configured = {
+        name: getattr(pinned_runs, name)
+        for name in ("ARTIFACT_INTERVALS_RUN", "ANALYSIS_ONLY_INTERVALS_RUN")
+    }
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", None)
+        for name in configured:
+            patch.setattr(pinned_runs, name, None)
         yield configured
 
 
@@ -240,11 +246,13 @@ def no_configured_artifact_run():
 def real_data_sees_the_configured_artifact_run(
     request, no_configured_artifact_run, monkeypatch
 ):
-    """A ``real_data`` test reads the committed artifact run, as production does.
+    """A ``real_data`` test reads the committed artifact run and analysis-only
+    intervals run, as production does.
 
-    The canonical tables record the SWR source they were built from, and the
-    readers refuse a table whose source differs from the configured one. With
-    the run forced to None, every canonical table would be refused.
+    The canonical tables record the SWR source and the rules they were built
+    from, and the readers refuse a table whose source or rules differ from the
+    configured ones. With the runs forced to None, every canonical table would
+    be refused.
 
     This fixture is function-scoped, so it reaches the test function only. A
     module- or session-scoped fixture in a ``real_data`` module still sees
@@ -255,9 +263,8 @@ def real_data_sees_the_configured_artifact_run(
         return
     from continuum_swr_replay import pinned_runs
 
-    monkeypatch.setattr(
-        pinned_runs, "ARTIFACT_INTERVALS_RUN", no_configured_artifact_run
-    )
+    for name, run in no_configured_artifact_run.items():
+        monkeypatch.setattr(pinned_runs, name, run)
 
 
 # ============================================================================
