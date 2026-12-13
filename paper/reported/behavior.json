@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "0e07b1420023",
+ "commit": "2dd912357fd0",
  "code": {
-  "head": "0e07b1420023bbcfe6c74c79f809bc0d00b0b789",
+  "head": "2dd912357fd00418073173d2ae9cabf838a3ecc5",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -255,12 +255,12 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/comparison.py": {
-    "sha256": "f112d3a04d0f957931338f274eaa4fa99e8148219eed5e3ddc9bd0ce5ccab1da",
-    "code_sha256": "5c777b1f57d0ee2936f0694ef1ef5e64821bf55fb7385fc6a2bab3ff9f7431fb"
+    "sha256": "0e69412c0ef627d6ca7bb3a2281f1848d91b102940923d27c75af1ea3631dcd7",
+    "code_sha256": "43ef658f8518440dcc3f25ca190a7c1bac33bc4b4a9e026c102fd85c1837b9cf"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/design.py": {
-    "sha256": "8494fefd13efc45c4983f97f83d3a3ffd8a73a09db9add318ff9716fdd743a75",
-    "code_sha256": "2af18b914e51cda256eb1238f2a36ce0f1bb56e156f2047374b20a12df55467f"
+    "sha256": "7d7582f9e6c3ad822f4b1f2356275b12b7af21d970a35135eacc578950aae7d9",
+    "code_sha256": "5967aedab8cecd3f6db173827e339bc1f1a6226b943a80a1e3c5f2b34e5daccb"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/fit.py": {
     "sha256": "904378241ea3102ecba6b2949c44b9cbccdd53d0b17455ab3790502abcf323e1",
@@ -271,8 +271,8 @@
     "code_sha256": "34668250a70692a2fba345ae5bdf3490735dca6b5c584e1e4b19915dc637164d"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py": {
-    "sha256": "2331560244d8d52700cd2dd9918b5d4b190ea967928326cc283afe0bc995a34d",
-    "code_sha256": "6a4eb53d5bd8e90f85b723d9bbec8574fa5fefa0c033614e7d4058281a70c7c5"
+    "sha256": "36f5c59bb7a3db30793c26524eb4fa1826f64fbec81e527bf8f38cf8cd4f5b62",
+    "code_sha256": "a0a959de75dac09b23e0bc5e703f041c36deb26a3cd83b129c02338d9d8a4177"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/summaries.py": {
     "sha256": "7f7ee84305149471dc2c215e6208d1ab992feb10fdc1a8c9ec0efb34d49f7f46",
@@ -319,20 +319,20 @@
     "code_sha256": "415542489d1422f16223279c6e811a2d93a8afd6a582d310be070eaeea4f04c0"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/models.py": {
-    "sha256": "1e8a6602ccb4a821ac52509e4ad7c539cbf9ce35a4aa6a253c424b98da542c55",
-    "code_sha256": "dccc2e8d76ae07ff649c32216543b329a788b4eb93724db13a42180dd7d0b7c6"
+    "sha256": "36dfaed5a94a79e735ba01aa3d981985c0759afcce7c239841f1d67b2a56b1b8",
+    "code_sha256": "f37f35b6a987d213249f069122148490152237d8b3f4235a1dd72c00565f50c3"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
-    "sha256": "90e2d7dc9d83c6d42a6d4e9e78cd71b8231f1d0efacef2286871d5ddf512900c",
-    "code_sha256": "dc469db94b2813472d504d1f594a1c777caec326f8a34933bdef44ca932482ea"
+    "sha256": "199bd8ea623e4732e7b9e83b5af3d42ea6c9d83de1d5a4269341c1951e76e689",
+    "code_sha256": "742bcdfc03efe5229303bd060671f3d8cd8dd28bb43b3b3287d9a9a8fd916d04"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_comparison.py": {
-    "sha256": "5a74df0228a4d7901d866d18fccd2cea9706319e31a44a74095faa1b017607b2",
-    "code_sha256": "b9223d4dedbf564566268c6739bc5b098f07a5c3e60a6c3f7c4538aca1ebd272"
+    "sha256": "18e0ce85cce2a496020bd14edce745a11b8e3cf1fd3c978581a47fa782882bd6",
+    "code_sha256": "cd8bb5db46f1a5b6273ac4b3fa5159558645fb3c6b4ca4fd8d653ac749348df8"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_form.py": {
-    "sha256": "7ffe2379e6964f90912d7925d051a834c3fe0b98dec714053779e03dc01adb3f",
-    "code_sha256": "4dd498fb9cc4eae46580a546ba67ee557a905ac65a3d622de9bb8cfcc76144a3"
+    "sha256": "057698b058c1a461ad7951c4d24e6fd2715fa5786fc6e241cbf30d465d14a7d7",
+    "code_sha256": "c43b05cd0000c5463aa8c85f130c929759608aa6147172b277db543f49d0e5cf"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_io.py": {
     "sha256": "4589205d8b3209b4c02552bb608599cdc505a5e016937d555cc3211e81a1fcf7",
@@ -431,7 +431,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "c4c05a79d8d9ad389a94133161acd2a6117bad6742e98954eb1735f15a4c4320",
+    "sha256": "941f72dc9586d59842eb0a6c065fe9b988080e4810b40414640106075c315fb8",
     "code_sha256": "07eb8e1d60e3485ccecdf7b3b8a9bb329697653998cd608619abb09515776785"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -443,12 +443,12 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "0f337e85058456dc3a1d2148918bd8c87ff6e11145d65c18b95ad8da53369276",
-    "code_sha256": "fc3ffa811173ef281763b7fac591335550d226a09db216a2a0126f410e58c1fc"
+    "sha256": "c355b5417a3db3dfa29da99de9756290aeb66b393b5d5b414e0d3d8f2ccc3820",
+    "code_sha256": "2bdb23f3143bc24cbf552318bb620ad0c2a57c86da3200d998c8dc2223a2f79d"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "05ccd6cb4a1375f05374123b78d6c4edbca02eef6cebbe5c7055949750c922ae",
-    "code_sha256": "646f8a82d18f976427bb54878813e7cb4a37b69c67363763ac516217ca0bbc4f"
+    "sha256": "ca52cfde1e513d8e170c5ed7fd6501a0b0aa8526070afe5bbf03fd077c299dca",
+    "code_sha256": "635fd2fffd865e70a498f85c999b3b95160e39f0510e4579e383b58aa09dae05"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
@@ -676,6 +676,10 @@
   {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__Q-value.parquet",
    "sha256": "d8530f694da3f8d3d97802bf9a9444b814cf13e87b31bd959c6264a02700e5f8"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint:first-visit.parquet",
+   "sha256": "5cc497aa9a87a8871371b54fdf61633353fb4835f05da46127b5cebf25751988"
   },
   {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/recency_curves__over_animals__animal.parquet",
@@ -931,12 +935,1212 @@
    "function": "model_values",
    "pending": null
   },
+  "content_series_first_visit_current_difference": {
+   "value": 1.196123272659685,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_difference_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_difference_high": {
+   "value": 1.7518884287749206,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_difference_low": {
+   "value": 0.8166678082339971,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_no_swr": {
+   "value": 1.679982054298156,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_no_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_no_swr_high": {
+   "value": 2.460659488151126,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_no_swr_low": {
+   "value": 1.1469850730482354,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_swr": {
+   "value": 2.009465632796651,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_swr_high": {
+   "value": 2.585019046068989,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_current_swr_low": {
+   "value": 1.5620589471212276,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the current well, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:current); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_difference": {
+   "value": 0.7036027261503284,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_difference_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_difference_high": {
+   "value": 0.9245151818977735,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_difference_low": {
+   "value": 0.5354771949011802,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_no_swr": {
+   "value": 1.1157736068410085,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_no_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_no_swr_high": {
+   "value": 1.36338347322294,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_no_swr_low": {
+   "value": 0.913133220531139,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_swr": {
+   "value": 0.7850613515399182,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_swr_high": {
+   "value": 0.9205696678009594,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_far_trunk_swr_low": {
+   "value": 0.6694999273155943,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arms of the other two patches, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:far_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_difference": {
+   "value": 0.9281289274968959,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_difference_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_difference_high": {
+   "value": 1.0364802652217913,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_difference_low": {
+   "value": 0.8311043972189923,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_no_swr": {
+   "value": 1.0924611004081521,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_no_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_no_swr_high": {
+   "value": 1.157220110576422,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_no_swr_low": {
+   "value": 1.0313260588865085,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_swr": {
+   "value": 1.0139447494538971,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_swr_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_swr_high": {
+   "value": 1.1470053586270852,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_swr_low": {
+   "value": 0.8963200975588268,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_difference": {
+   "value": 0.962557605672297,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_difference_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_difference_high": {
+   "value": 1.1854039394171187,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_difference_low": {
+   "value": 0.7816045766586265,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_no_swr": {
+   "value": 1.1322084530573182,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_no_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_no_swr_high": {
+   "value": 1.5252220351070325,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_no_swr_low": {
+   "value": 0.840465159608377,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_swr": {
+   "value": 1.0898158576967876,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_swr_high": {
+   "value": 1.275508872273273,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_trunk_swr_low": {
+   "value": 0.9311566775467515,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the trunk arm of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_trunk); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_difference": {
+   "value": 1.2961258665471644,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_difference_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_difference_high": {
+   "value": 1.6937735208196762,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_difference_low": {
+   "value": 0.9918340564915995,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_no_swr": {
+   "value": 3.7828001518440373,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_no_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_no_swr_high": {
+   "value": 5.632737488582671,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_no_swr_low": {
+   "value": 2.540430300150894,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_swr": {
+   "value": 4.902985124783598,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_swr_high": {
+   "value": 7.031244669378775,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_near_well_swr_low": {
+   "value": 3.4189200154761714,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the arm of the other well of the current (new) patch, in the model with every term with the first-visit steps in place of the curves over the visits since the switch (joint:first-visit; first_visit:near_well); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [
+    "5f"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
   "content_series_heldout_differences_not_stored": {
    "value": 0,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "entries of the held-out panel (S5p) whose gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before the difference existed): none",
+   "description": "entries of the held-out panel (S5p), and the first-visit step, whose gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before the difference existed): none",
    "questions": [
     "3.26"
    ],
@@ -952,7 +2156,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "entries of the held-out panel (S5p) whose gain the stored held-out summary does not hold with the series' question: none",
+   "description": "entries of the held-out panel (S5p), and the first-visit step, whose gain the stored held-out summary does not hold with the series' question: none",
    "questions": [
     "3.26"
    ],
@@ -963,18 +2167,244 @@
    "function": "content_heldout_values",
    "pending": null
   },
+  "content_series_heldout_first_visit_difference": {
+   "value": 0.001663375415722785,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_difference_animals_positive": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_difference_high": {
+   "value": 0.006088946308034132,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_difference_low": {
+   "value": -0.0027621954765885614,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_no_swr": {
+   "value": 0.0064642880846633565,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_no_swr_high": {
+   "value": 0.01223516568136461,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_no_swr_low": {
+   "value": 0.0006934104879621032,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_swr": {
+   "value": 0.008127663500386142,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_swr_high": {
+   "value": 0.012506724054579997,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_first_visit_swr_low": {
+   "value": 0.003748602946192287,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of first visit in a new patch (joint:first-visit against joint without the patch-switch curves, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
   "content_series_heldout_not_visited_recently_difference": {
    "value": 0.0067489768073692846,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -986,13 +2416,14 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1004,13 +2435,14 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1022,13 +2454,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1040,13 +2473,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1058,13 +2492,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1076,13 +2511,14 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1094,13 +2530,14 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1112,13 +2549,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1130,13 +2568,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1148,13 +2587,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1166,13 +2606,14 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1184,13 +2625,14 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1202,13 +2644,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1220,13 +2663,14 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of arms not visited recently (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of recent visits and patch switch (joint against joint without Q-recency-and-switch, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23",
-    "3.26"
+    "3.26",
+    "3.27"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1245,7 +2689,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1264,7 +2708,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1283,7 +2727,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1302,7 +2746,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1321,7 +2765,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1340,7 +2784,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1359,7 +2803,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1378,7 +2822,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1397,7 +2841,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1416,7 +2860,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1435,7 +2879,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1454,7 +2898,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1473,7 +2917,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1492,7 +2936,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1511,7 +2955,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1799,7 +3243,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1817,7 +3261,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1835,7 +3279,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1853,7 +3297,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -1871,7 +3315,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2129,7 +3573,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2147,7 +3591,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2165,7 +3609,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2183,7 +3627,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2201,7 +3645,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2219,7 +3663,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2237,7 +3681,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2255,7 +3699,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2273,7 +3717,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2291,7 +3735,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2309,7 +3753,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2327,7 +3771,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2345,7 +3789,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2363,7 +3807,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2381,7 +3825,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2399,7 +3843,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2417,7 +3861,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2435,7 +3879,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2453,7 +3897,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2471,7 +3915,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2489,7 +3933,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2507,7 +3951,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2525,7 +3969,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2543,7 +3987,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2561,7 +4005,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2819,7 +4263,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2837,7 +4281,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2855,7 +4299,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2873,7 +4317,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2891,7 +4335,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2909,7 +4353,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2927,7 +4371,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2945,7 +4389,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2963,7 +4407,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2981,7 +4425,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -2999,7 +4443,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3017,7 +4461,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3035,7 +4479,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3053,7 +4497,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3071,7 +4515,7 @@
     "3.26"
    ],
    "figures": [
-    "5f",
+    "5h",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -4523,7 +5967,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 2 to 16 trials (the range Figure 5d draws, to 20 trials): the points at which the band excludes 1 (no change)",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points at which the band excludes 1 (no change)",
    "questions": [
     "3.23"
    ],
@@ -4539,7 +5983,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 2 to 16 trials (the range Figure 5d draws, to 20 trials): the points at which the band excludes 1 (no change)",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points at which the band excludes 1 (no change)",
    "questions": [
     "3.23"
    ],
@@ -4555,7 +5999,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 2 to 16 trials (the range Figure 5d draws, to 20 trials): the points read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points read",
    "questions": [
     "3.23"
    ],
@@ -4571,7 +6015,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 2 to 16 trials (the range Figure 5d draws, to 20 trials): the points read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points read",
    "questions": [
     "3.23"
    ],
@@ -4587,7 +6031,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
    "questions": [
     "3.23"
    ],
@@ -4603,7 +6047,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
    "questions": [
     "3.23"
    ],
@@ -4619,7 +6063,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -4635,7 +6079,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -4646,12 +6090,12 @@
    "function": "recency_values",
    "pending": null
   },
-  "content_series_recency_first_point_difference_trials": {
-   "value": 2.0,
+  "content_series_recency_first_point_difference_visits": {
+   "value": 1.0,
    "kind": "quantity",
    "style": "int",
-   "unit": "trials",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
+   "unit": "visits",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
    "questions": [
     "3.23"
    ],
@@ -4667,7 +6111,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
    "questions": [
     "3.23"
    ],
@@ -4683,7 +6127,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
    "questions": [
     "3.23"
    ],
@@ -4699,7 +6143,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -4715,7 +6159,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -4726,12 +6170,12 @@
    "function": "recency_values",
    "pending": null
   },
-  "content_series_recency_first_point_no_swr_trials": {
-   "value": 2.0,
+  "content_series_recency_first_point_no_swr_visits": {
+   "value": 1.0,
    "kind": "quantity",
    "style": "int",
-   "unit": "trials",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
+   "unit": "visits",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
    "questions": [
     "3.23"
    ],
@@ -4747,7 +6191,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
    "questions": [
     "3.23"
    ],
@@ -4763,7 +6207,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
    "questions": [
     "3.23"
    ],
@@ -4779,7 +6223,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -4795,7 +6239,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -4806,12 +6250,12 @@
    "function": "recency_values",
    "pending": null
   },
-  "content_series_recency_first_point_swr_trials": {
-   "value": 2.0,
+  "content_series_recency_first_point_swr_visits": {
+   "value": 1.0,
    "kind": "quantity",
    "style": "int",
-   "unit": "trials",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the trials since its last visit, against the curve's mean over the unit's visited far-well rows; at 2 trials, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
+   "unit": "visits",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
    "questions": [
     "3.23"
    ],
@@ -4832,7 +6276,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4848,7 +6292,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4864,7 +6308,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4880,7 +6324,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4896,7 +6340,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4912,7 +6356,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4928,7 +6372,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4944,7 +6388,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4960,7 +6404,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4976,7 +6420,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4992,7 +6436,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -5008,7 +6452,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -5024,7 +6468,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -5040,7 +6484,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -5056,7 +6500,7 @@
     "3.24"
    ],
    "figures": [
-    "5e"
+    "5g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
