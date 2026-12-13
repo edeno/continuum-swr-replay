@@ -112,11 +112,13 @@ decode sha256 and the ``state_space`` rows' ripple power and spike counts. Made
 by ``scripts/detector_comparison/run_event_features.py``; since the rebuild of
 2026-12-12 it is the same run as :data:`EVENT_FEATURES_RUN`."""
 
-STATE_EVIDENCE_RUN = "_refresh_20261016"
+STATE_EVIDENCE_RUN = "_refresh_20261212"
 """The held-out tetrode run, under the processed-data root, that the detection
-and events summaries read (242 epochs, all ``ok``). Its folder
+and events summaries read (238 epochs, all ``ok``), made in the rebuild of
+2026-12-12 at commit 6637f4dcb641 (clean). Its folder
 :data:`STATE_EVIDENCE_DIR` holds what
-``scripts/event_evidence/run_state_evidence.py`` wrote;
+``scripts/event_evidence/run_state_evidence.py`` wrote and the split of its
+Non-Local bouts by SWR (``split_state_evidence_by_swr.py``);
 ``scripts/event_evidence/summarize_state_calibration_in_visits.py`` reads it
 too."""
 

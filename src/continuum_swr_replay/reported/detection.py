@@ -11,7 +11,7 @@ summaries, of the labeled recording and of the pilot's events are computed in
 (its epochs, its animals) is counted. The inputs (:class:`DetectionInputs`):
 
 - the held-out tetrode test per decoder state
-  (``Processed-Data/_refresh_20261016/state_evidence``, from
+  (``Processed-Data/<pinned_runs.STATE_EVIDENCE_RUN>/state_evidence``, from
   ``scripts/event_evidence/run_state_evidence.py``): its pooled ``bout_stats.csv``
   and the per-epoch status in ``manifest.json``;
 - the three simulation sweeps of the two replay detectors
