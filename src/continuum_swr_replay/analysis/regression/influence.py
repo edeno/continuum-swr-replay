@@ -52,9 +52,16 @@ groups of 50 rows 21 s (peak 15 GB), of 200 rows 115 s (58 GB); 1,500
 coefficients, 50 rows 51 s (37 GB), 200 rows 207 s (142 GB); the memory is
 a few copies of the ``(n_rows, p)`` design (``X``, ``R``, ``Z``). No batching
 across groups is needed. The score is the family's JAX kernel, the weighted
-design the family's public method. It knows nothing of the task. :func:`fit_penalty` gives ``S``
-of a stored fit from its design and record, and :func:`term_shifts` the
-change of each term in standard-error units.
+design the family's public method. It knows nothing of the task. :func:`fit_penalty` gives the
+penalty of a stored fit (its blocks and log penalties) from its design and
+record, and :func:`term_shifts` the change of each term in standard-error units.
+
+The step is the leave-one-out change only at the fit's solution, so ``b`` is
+checked first: its Newton decrement must be below the fitter's
+``NEWTON_DECREMENT_TOL``. The fitter stops on the decrement in each penalty
+block's eigenbasis (``reml``), and the check takes it there too
+(:func:`_newton_decrement`): in the design's own coordinates its rounding
+alone exceeds the tolerance at a fit with a penalty near ``exp(20)``.
 """
 
 from __future__ import annotations
@@ -73,12 +80,13 @@ from .design import (
 from .likelihoods import Gaussian, GroupedSoftmax, Likelihood
 from .padding import pad_values
 from .record import FitRecord, PenaltySet
-from .reml import assemble_penalty
+from .reml import PenaltyBlock, assemble_penalty, positions, rotate_by_eigenvectors
 from .runtime import float64_kernel, in_float64
 
 __all__ = [
     "NOT_IDENTIFIED_TOL",
     "NOT_IDENTIFIED_WITHOUT_GROUP",
+    "FitPenalty",
     "GroupInfluence",
     "fit_penalty",
     "group_influence",
@@ -130,6 +138,84 @@ class GroupInfluence(NamedTuple):
     distance: np.ndarray
     smallest_eigenvalue: np.ndarray
     reason: np.ndarray
+
+
+class FitPenalty(NamedTuple):
+    """A fit's penalty as the fitter takes it (:func:`fit_penalty`): its
+    blocks and their log penalties, summed to ``S = sum_j exp(rho_j) S_j``.
+
+    Attributes
+    ----------
+    blocks : sequence of PenaltyBlock
+        The blocks over the fit's coefficients (all of them, inactive
+        columns included); a block whose coefficients are all NaN is not in
+        the fit and is left out.
+    log_penalties : np.ndarray, shape (m,)
+        ``rho_j`` of each block, on the scale of the log-likelihood (for the
+        Gaussian, the residual-sum-of-squares penalty's less the log scale).
+    """
+
+    blocks: tuple[PenaltyBlock, ...]
+    log_penalties: np.ndarray
+
+
+def _active_blocks(
+    blocks: tuple[PenaltyBlock, ...], rho: np.ndarray, active: np.ndarray
+) -> tuple[list[PenaltyBlock], np.ndarray]:
+    """The blocks on the active columns and their log penalties, shape
+    ``(m_active,)``, as the fitter restricts them
+    (``reml._PreparedSession``). A block whose columns are all inactive is
+    left out (a copy for a session without fitted rows: not in the fit); a
+    block with some of its columns inactive is refused, since the fitter
+    never makes part of a block inactive."""
+    position = positions(active)
+    kept, kept_rho = [], []
+    for block, r in zip(blocks, rho, strict=True):
+        on = active[block.columns]
+        if not on.any():
+            continue
+        if not on.all():
+            raise ValueError(
+                f"penalty block on columns {block.columns.tolist()} has NaN "
+                "coefficients on part of its columns: the fitter never makes "
+                "part of a block inactive"
+            )
+        kept.append(block.at_columns(position[block.columns]))
+        kept_rho.append(r)
+    return kept, np.array(kept_rho, dtype=float)
+
+
+def _newton_decrement(
+    blocks: list[PenaltyBlock],
+    rho: np.ndarray,
+    R: np.ndarray,
+    score: np.ndarray,
+    b: np.ndarray,
+) -> float:
+    """The Newton decrement ``g' A^-1 g / 2`` at ``b``, taken where the fitter
+    takes it: in each block's eigenbasis (``Q``, ``reml.rotate_by_eigenvectors``),
+    with the penalty ``diag(eigenvalues)``, exactly zero on its null space
+    (``PenaltyBlock.in_eigenbasis``). There ``g = Q' X' u - S_Q Q' b`` and
+    ``A = Q' R' R Q + S_Q``. The decrement does not depend on the coordinates,
+    but its rounding does: in the design's own coordinates ``S b`` sums terms
+    of up to ``exp(rho) |S_j| |b|`` (``exp(20)`` at the upper bound) that
+    cancel on the blocks' null spaces, and the rounding of that sum, through
+    a weakly identified direction of ``A``, made decrements of 3e-10 to
+    1.1e-8 on a tiny content run's fits whose decrement is about 1e-17 in the
+    eigenbasis (2026-12-13; it changes with the number of threads). ``score`` is
+    ``X' u``, shape ``(p,)``; ``R`` the weighted design, shape ``(n, p)``."""
+    p = b.size
+    S = assemble_penalty([block.in_eigenbasis for block in blocks], rho, p)
+    rotated = rotate_by_eigenvectors(blocks, R.T, inverse=True)  # Q' R'
+    gradient = rotate_by_eigenvectors(blocks, score, inverse=True) - S @ (
+        rotate_by_eigenvectors(blocks, b, inverse=True)
+    )
+    try:
+        L = scipy.linalg.cholesky(rotated @ rotated.T + S, lower=True)
+    except np.linalg.LinAlgError as error:
+        raise ValueError("A = I + S is not positive definite at the fit") from error
+    half = scipy.linalg.solve_triangular(L, gradient, lower=True)
+    return float(half @ half) / 2.0
 
 
 @float64_kernel(static_argnames=("lik",))
@@ -189,7 +275,7 @@ def group_influence(
     y: np.ndarray,
     aux: object,
     beta: np.ndarray,
-    S: np.ndarray,
+    penalty: FitPenalty,
     groups: np.ndarray,
 ) -> GroupInfluence:
     """The one-step leave-one-group-out influence of every group of a fit's rows.
@@ -206,10 +292,10 @@ def group_influence(
     beta : np.ndarray, shape (p,)
         The fit's coefficients; NaN on a column inactive in the fit, which
         is left out (its change NaN).
-    S : np.ndarray, shape (p, p)
-        The summed penalty at the fit (:func:`fit_penalty`), on the scale of
-        the log-likelihood (for the Gaussian, the residual-sum-of-squares
-        penalty of ``reml`` divided by the scale).
+    penalty : FitPenalty
+        The fit's penalty blocks and log penalties (:func:`fit_penalty`), on
+        the scale of the log-likelihood (for the Gaussian, the
+        residual-sum-of-squares penalty of ``reml`` divided by the scale).
     groups : np.ndarray of int, shape (n_rows,)
         Each row's group: any partition of the rows (a visit; or a set of
         visits left out as one deletion).
@@ -222,14 +308,16 @@ def group_influence(
     ------
     ValueError
         If the shapes do not match, a grouped-softmax group splits an event,
-        ``A`` is not positive definite, or ``beta`` is not the fit's solution
-        at ``S`` (its Newton decrement ``g' A^-1 g / 2`` above the fitter's
-        ``NEWTON_DECREMENT_TOL``: the wrong penalty, rows or coefficients).
+        part of a penalty block's coefficients is NaN, ``A`` is not positive
+        definite, or ``beta`` is not the fit's solution at the penalty (its
+        Newton decrement ``g' A^-1 g / 2``, taken in the blocks' eigenbasis
+        as the fitter takes it, :func:`_newton_decrement`, above the
+        fitter's ``NEWTON_DECREMENT_TOL``: the wrong penalty, rows or
+        coefficients).
     """
     X = np.asarray(X, dtype=float)
     y = np.asarray(y, dtype=float)
     beta = np.asarray(beta, dtype=float)
-    S = np.asarray(S, dtype=float)
     groups = np.asarray(groups)
     n, p = X.shape
     if y.shape != (n,) or groups.shape != (n,) or beta.shape != (p,):
@@ -237,12 +325,13 @@ def group_influence(
             f"y {y.shape}, groups {groups.shape} and beta {beta.shape} for a "
             f"design of shape {X.shape}"
         )
-    if S.shape != (p, p):
-        raise ValueError(f"penalty of shape {S.shape} for {p} coefficients")
+    rho = np.asarray(penalty.log_penalties, dtype=float)
+    S = assemble_penalty(penalty.blocks, rho, p)
     labels, code = np.unique(groups, return_inverse=True)
     if isinstance(lik, GroupedSoftmax):
         _check_events_whole(code, np.asarray(aux))
     active = np.isfinite(beta)
+    blocks, active_rho = _active_blocks(tuple(penalty.blocks), rho, active)
     Xa, b, Sa = X[:, active], beta[active], S[np.ix_(active, active)]
     eta = Xa @ b
     u = _score(lik, y, aux, eta)
@@ -254,9 +343,7 @@ def group_influence(
         L = scipy.linalg.cholesky(A, lower=True)
     except np.linalg.LinAlgError as error:
         raise ValueError("A = I + S is not positive definite at the fit") from error
-    gradient = Xa.T @ u - Sa @ b
-    half = scipy.linalg.solve_triangular(L, gradient, lower=True)
-    decrement = float(half @ half) / 2.0
+    decrement = _newton_decrement(blocks, active_rho, R, Xa.T @ u, b)
     if decrement > NEWTON_DECREMENT_TOL:
         raise ValueError(
             f"beta is not the fit's solution at this penalty: Newton decrement "
@@ -296,11 +383,11 @@ def group_influence(
     )
 
 
-def fit_penalty(design: Design, record: FitRecord) -> np.ndarray:
-    """The summed penalty of a stored fit, shape ``(p, p)`` over the record's
-    coefficients: the blocks of the unit's design copied for the fit's
-    sessions (``Design.for_sessions``), each at the log penalty the fit used
-    (the design's, with the values the fit chose by REML from the record's
+def fit_penalty(design: Design, record: FitRecord) -> FitPenalty:
+    """The penalty of a stored fit over the record's coefficients: the blocks
+    of the unit's design copied for the fit's sessions
+    (``Design.for_sessions``), each at the log penalty the fit used (the
+    design's, with the values the fit chose by REML from the record's
     ``log_penalty``).
 
     Parameters
@@ -324,7 +411,7 @@ def fit_penalty(design: Design, record: FitRecord) -> np.ndarray:
     full = design.with_log_penalties(chosen).for_sessions(record.session_keys)
     if tuple(full.coef_names) != tuple(record.coef_names):
         raise ValueError("the design's coefficients are not the record's")
-    return assemble_penalty(full.blocks, full.log_penalties, len(full.coef_names))
+    return FitPenalty(tuple(full.blocks), np.asarray(full.log_penalties, dtype=float))
 
 
 def term_shifts(

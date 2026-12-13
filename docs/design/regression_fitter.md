@@ -675,7 +675,14 @@ change of any linear reading of the term, in that reading's standard errors.
 What is refused or not computed:
 
 - coefficients that are not the solution at the given penalty (the Newton decrement above
-  `NEWTON_DECREMENT_TOL`), and, under the grouped softmax, a partition that splits an event;
+  `NEWTON_DECREMENT_TOL`), and, under the grouped softmax, a partition that splits an event. The
+  decrement is taken where the fitter takes it, in each penalty block's eigenbasis, where the penalty
+  is diagonal and zero on its null space (`fit_penalty` gives the blocks and their log penalties). In
+  the design's own coordinates `S b` sums terms of up to `exp(20)` that cancel on the blocks' null
+  spaces, and the rounding of that sum alone, which changes with the number of BLAS and JAX threads,
+  gave decrements of 3e-10 to 1.1e-8 on a tiny content run's fits whose decrement is about 1e-17 in
+  the eigenbasis (2026-12-13), and 1e-7 in
+  `test_influence.py::test_the_fitters_solution_at_a_stiff_penalty_is_accepted`;
 - a group whose removal leaves a direction of the coefficients free (a session's own level with one visit):
   NaN change and distance, its leverage, and the reason `NOT_IDENTIFIED_WITHOUT_GROUP`.
 

@@ -686,7 +686,7 @@ Folds of whole trials, balanced by destination well, long stays cut into pieces.
 
 How much each group of a fit's rows moves the fit: leave-one-group-out influence and leverage from one Newton step at the stored fit, with no refit.
 
-`GroupInfluence`, `group_influence`, `fit_penalty`, `term_shifts`
+`GroupInfluence`, `FitPenalty`, `group_influence`, `fit_penalty`, `term_shifts`
 
 ### `src/continuum_swr_replay/analysis/regression/interleaved.py`
 
