@@ -13,13 +13,15 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 (``as_ratio``). This module selects rows and names the values.
 
 - :func:`observed_share_values`: Figure 5a's shares of content by class of
-  arm at the cells the text reads, every event, the first cells merged as the
-  figure merges them; the even share of the arms of wells in the other
-  patches (Figure 5b);
+  arm (the model's places, ``plain_shares.ARM_CLASSES``) at the cells the
+  text reads, every event, the first cells merged as the figure merges them;
+  the even share of the four well arms of the other patches (Figure 5b);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
-  unit (the scale Figures 5c and 6d draw), for SWR, No SWR and SWR over No
-  SWR; the models by place (the lead, 2026-12-11): the current arm's odds
-  against a well arm of another patch (the reference place);
+  unit (the scale Figures 5c, 5d and 6d draw), for SWR, No SWR and SWR over
+  No SWR; the models by place (the lead, 2026-12-11): the odds of the
+  current arm (5c), and of the other well's arm and the trunk arm of the
+  current patch (5d), against a well arm of another patch (the reference
+  place);
 - :func:`content_heldout_values`: the held-out gain of each entry of
   ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
@@ -103,10 +105,13 @@ EARLY_CELL: tuple[float, float] = (1.5, 2.0)
 """The cell early in a visit the text reads (s since arrival)."""
 LATER_CELL: tuple[float, float] = (5.5, 6.0)
 """The cell later in a visit the text reads (s since arrival)."""
-OTHER_PATCHES, CURRENT = "leaf_other_patches", "current"
+OTHER_PATCHES, CURRENT = "far_well", "current"
 
 _CLASS_TEXT = {
-    OTHER_PATCHES: "the arms of wells in the other patches",
+    OTHER_PATCHES: (
+        "the four well arms of the other patches (the place far_well, the "
+        "previous well's arm among them on the first visit after a patch switch)"
+    ),
     CURRENT: "the arm of the current well",
 }
 
@@ -165,6 +170,24 @@ ESTIMANDS: tuple[Estimand, ...] = (
         TAGS["content_series_current"],
         "the odds that content is on the arm of the current well against a well "
         "arm of another patch, for the unit's typical event (place_current)",
+    ),
+    Estimand(
+        "near_well",
+        JOINT,
+        "place_near_well",
+        TAGS["content_series_near"],
+        "the odds that content is on the arm of the other well of the current "
+        "patch against a well arm of another patch, for the unit's typical event "
+        "(place_near_well)",
+    ),
+    Estimand(
+        "near_trunk",
+        JOINT,
+        "place_near_trunk",
+        TAGS["content_series_near"],
+        "the odds that content is on the trunk arm of the current patch against "
+        "a well arm of another patch, for the unit's typical event "
+        "(place_near_trunk)",
     ),
     Estimand(
         "leaving",
@@ -379,7 +402,7 @@ def observed_share_values(run: ContentRun) -> list[Value]:
     the arm of the current well in the cell :data:`EARLY_CELL`, and on the arm
     of the current well in :data:`LATER_CELL`, each read in the cell that
     holds it once the first cells are merged as the figure merges them (the
-    cell read is a value too); and the even share of the arms of wells in the
+    cell read is a value too); and the even share of the four well arms of the
     other patches (Figure 5b's dashed line)."""
     make = value_factory(
         observed_share_values, run.source, TAGS["content_series_where"]
@@ -442,9 +465,10 @@ def observed_share_values(run: ContentRun) -> list[Value]:
             ps.even_class_share(rows, OTHER_PATCHES),
             "fraction",
             "pct",
-            "the share of content on the arms of wells in the other patches if "
+            "the share of content on the four well arms of the other patches if "
             "content were spread evenly over the nine arms: their mean number over "
-            "the events (every event of both kinds, on the arrival clock) over nine",
+            "the events (every event of both kinds, on the arrival clock; four for "
+            "every event) over nine",
             tags=TAGS["content_series_even"],
         )
     )

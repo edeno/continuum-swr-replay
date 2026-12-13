@@ -518,7 +518,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.23",
         "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
         figures=("5d", "5f", "S5n", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The joint model's recency curve by the trials since a well's last visit (4g, the arms visited recently; the models by place of 2026-12-11 have no level of the previous well's arm, so its value is not read); the observed share by those trials is S5n.",
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's levels of the other well's arm and the trunk arm of the current patch against a well arm of another patch (5d, content_series_near_well_*, content_series_near_trunk_*; the models by place of 2026-12-11 have no level of the previous well's arm, which is the other well's arm when the animal stays in its patch), and its recency curve by the trials since a well's last visit (5d); the observed share by those trials is S5n.",
     ),
     Question(
         "3.24",

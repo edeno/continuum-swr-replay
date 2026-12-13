@@ -159,14 +159,7 @@ LENGTH_AXIS = (LENGTH_CELLS[0], 0.1)
 CLOCK_RATIO = (0.4, 4, [0.5, 1, 2, 4])
 
 #: Panel b's classes, in the order stacked from the bottom.
-STACKED_CLASSES = (
-    "current",
-    "trunk_current_patch",
-    "previous",
-    "other_leaf_current_patch",
-    "leaf_other_patches",
-    "trunk_other_patches",
-)
+STACKED_CLASSES = ("current", "near_trunk", "near_well", "far_well", "far_trunk")
 
 #: The table of panel g.
 CALIBRATION = "calibration"

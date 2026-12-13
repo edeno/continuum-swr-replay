@@ -60,10 +60,11 @@ def _value_tables() -> dict[str, pd.DataFrame]:
 def _observed_shares() -> pd.DataFrame:
     """Two animals' shares in cells of 0.5 s to 8 s after arrival. SWR events
     are few in the first four cells (merged into 0 to 2 s), No SWR events
-    are many everywhere. Each event has a current arm (1 arm) and the
-    other patches' arms (4 arms, 3 for a2)."""
+    are many everywhere. Each event has its share on the current arm (1 arm)
+    and on the other patches' four well arms (the place far_well), none on
+    the other places."""
     rows = []
-    for animal, other_arms in (("a1", 4.0), ("a2", 3.0)):
+    for animal in ("a1", "a2"):
         for kind in ("SWR", "No SWR"):
             for j in range(16):
                 events = 4 if (kind == "SWR" and j < 4) else 20
@@ -75,8 +76,8 @@ def _observed_shares() -> pd.DataFrame:
                     "events": events, "visits": events, "why_no_value": "",
                 }  # fmt: skip
                 for klass in ps.ARM_CLASSES:
-                    share = {"current": current, "leaf_other_patches": 1 - current}
-                    arms = {"current": 1.0, "leaf_other_patches": other_arms}
+                    share = {"current": current, "far_well": 1 - current}
+                    arms = {"current": 1.0, "far_well": 4.0}
                     has = klass in share
                     row[f"share_{klass}"] = share.get(klass, np.nan)
                     row[f"share_per_arm_{klass}"] = (
@@ -170,6 +171,13 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
     assert values["content_series_previous_event_same_kind_swr"].figures == ("6d",)
+    # the levels of the current patch's other places: Figure 5d, the recency
+    # question
+    for word in ("near_well", "near_trunk"):
+        for kind in ("no_swr", "swr", "difference"):
+            near = values[f"content_series_{word}_{kind}"]
+            assert near.figures == ("5d",) and near.questions == ("3.23",)
+            assert f"content_series_{word}_{kind}_animals_same_sign" in values
 
 
 def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_path):
@@ -189,8 +197,8 @@ def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_pat
     # 5.5 to 6 s is cell 11: a1 0.6, a2 0.2
     assert got["content_series_share_current_arm_later_swr"] == pytest.approx(0.4)
     assert got["content_series_share_current_arm_later_no_swr_animals"] == 2
-    # the even share: every event of both kinds, (4 + 3) / 2 arms over nine
-    assert got["content_series_share_other_patches_even"] == pytest.approx(3.5 / 9)
+    # the even share: every event of both kinds, the four far wells over nine
+    assert got["content_series_share_other_patches_even"] == pytest.approx(4 / 9)
 
 
 def test_a_content_series_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):

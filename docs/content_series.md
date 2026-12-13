@@ -264,7 +264,7 @@ coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 | The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/noise.py` |
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/checks.py` |
-| Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
+| Observed shares by class of arm (the places) over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
@@ -302,16 +302,21 @@ and each cohort piece lists, per kind, the sessions with no event of that kind (
 session without events is not an error.
 
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
-Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
-the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
-0.43 for the other patches' three or four well arms), and, in panel d, the six classes stacked to one
+The classes are the model's five places ("The places", above; `plain_shares.ARM_CLASSES` and `arm_classes` call
+`content_cohort.assign_places`, the one rule of a place; the lead, 2026-12-13: the data and the model in one
+vocabulary), so the observed and the fitted shares are read on the arms the model's levels compare. The previous
+well is no class of its own here either; its arm is read apart, against another well arm, by
+`plain_shares.previous_arm_ratio` (from the rows' roles).
+Figure 5 draws the share on the class (`share_<class>`; the four well arms of the other patches together) against
+the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, 2/9
+for the far trunks, 4/9 for the far wells), and, in panel a, the five classes stacked to one
 (`stacked_class_shares`: an event without a class counts 0 for it there). In the figure the cells nearest the
 clock's zero are merged into one until that cell holds 5 % of the kind's events in the drawn range, summed over
 the animals (`first_cell_ends`, `merge_first_cells`, `FIRST_CELL_SHARE`): few events start in the first second
 after arrival. Nothing is left out: an animal's value in the merged cell is the mean over its events there, and
-the cell is drawn flat over its span. The stored tables keep the cells below. An event has no `previous` class when it
-has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
-other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
+the cell is drawn flat over its span. The stored tables keep the cells below. With its nine rows an event has
+every class; a class with no row of the event (the rows of a fit that left out an arm) has a missing share, not
+zero, and the event does not enter that class's mean. Each cell carries the
 events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
 `MIN_EVENTS` events that have the class (1: no threshold; a setting of the summary), and the summary over
 animals is the mean over the animals that have a value, with their number (`n_animals_with_value`). The cells

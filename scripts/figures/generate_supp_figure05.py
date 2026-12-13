@@ -47,12 +47,15 @@ model's reading as an odds ratio on a log axis with the simultaneous 95 %
 band over the animals (a curve) or the 95 % interval over the animals (a
 coefficient), a thin line or a dot per animal.
 
-    b — the content-weighted rates of the six classes of arm
-        (``plain_shares.ARM_CLASSES``), stacked, on rewarded visits from the
+    b — the content-weighted rates of the five classes of arm, the content
+        model's places (``plain_shares.ARM_CLASSES``: the arm of the current
+        well, the trunk arm and the other well's arm of its patch, the well
+        arms and the trunk arms of the other patches), stacked, on rewarded
+        visits from the
         pump onset, by the time since arrival, No SWR and SWR: the means over
         the animals (``content_weighted_rates__over_animals__animal``, the
         ``rates`` stage), which add up to Figure 4b's rewarded rate; no
-        animal's line is drawn (six classes). The bands are parted by white
+        animal's line is drawn (five classes). The bands are parted by white
         lines and named right of the SWR cell in the stack's order, the
         lowest name for the lowest band (the names are moved apart, so they
         need not sit at their bands' heights).

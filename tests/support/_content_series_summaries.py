@@ -69,10 +69,10 @@ GAP = ("a1", "unrewarded", 2)
 
 
 #: Each class's arms in the made-up shares (the per-arm share is the share
-#: over them): the arms of wells in the other patches 4, so that a panel
+#: over them): the four well arms of the other patches, so that a panel
 #: that reads the summed share in place of the per-arm one shows.
-ARMS = {c: 4.0 if c == "leaf_other_patches" else 1.0 for c in ps.ARM_CLASSES}
-ARMS["trunk_other_patches"] = 2.0
+ARMS = {c: 4.0 if c == "far_well" else 1.0 for c in ps.ARM_CLASSES}
+ARMS["far_trunk"] = 2.0
 
 
 def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
@@ -336,6 +336,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             [
                 ("place_current", "per_raw_unit", "joint"),
                 ("place_near_well", "per_raw_unit", "joint"),
+                ("place_near_trunk", "per_raw_unit", "joint"),
                 ("rew_at_event_times:current", "per_raw_unit", "joint"),
                 (content_models.PREV_SELF, "per_raw_unit", "joint:prev"),
                 (content_models.PREV_OTHER, "per_raw_unit", "joint:prev"),

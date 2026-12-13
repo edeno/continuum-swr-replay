@@ -17,7 +17,10 @@ the track segments; the wells are their end points.
     ``docs/content_series.md``)
         a — where the content is: for each kind a pair of cells, the time
             since arrival (0 to 8 s) and the time until leaving (3 s to 0, no
-            y axis of its own), the six classes stacked to one: the mean over
+            y axis of its own), the five classes of arm, the model's places
+            (``plain_shares.ARM_CLASSES``: the arm of the current well, the
+            other well's arm and the trunk arm of this patch, the trunk arms
+            and the well arms of the other patches), stacked to one: the mean over
             the animals of each animal's mean share of content on the class
             over the cell's events, an event without the class counting 0
             (``plain_shares.stacked_class_shares``; every event, rewarded or
@@ -25,10 +28,10 @@ the track segments; the wells are their end points.
             named in one legend at the right, the top band first.
         b — each class with every animal and the even share, the data alone
             (no model line: the lead, 2026-12-04): three groups (the arm of
-            the current well, the arm of the previous well, the arms of wells
-            in the other patches), each a pair of cells as a's; the share of
-            content on the class (``share_<class>``: the mean over the cell's
-            events that have the class; the other patches' arms together), a
+            the current well, the other well's arm of this patch, the four
+            well arms of the other patches), each a pair of cells as a's; the
+            share of content on the class (``share_<class>``: the mean over
+            the cell's events; the other patches' well arms together), a
             thin line per animal and the mean over the animals thick, both
             kinds overlaid; the even share of the class dashed, its mean number of
             arms over nine (``plain_shares.mean_class_arms``), named "even" at
@@ -55,15 +58,15 @@ the track segments; the wells are their end points.
             same width, label pattern and reference line; the ratio's tick
             label "Ratio, SWR to No SWR"). The times and "at the events' times" are
             left to the caption.
-        d — the arms visited recently, the model (the lead, 2026-12-04: the
-            previous arm's suppression is part of the recency effect; the
-            previous well's arm is the most recently visited other arm, 2
-            trials in the model's count, every other visited arm 3 or more):
-            first the previous well's arm's level against the reference arms
-            (``role_previous``; on an odds axis of its own with c's limits,
-            0.25 to 16, and no y label, labeled once, at c): the models by
-            place (the lead, 2026-12-11) have no such term, so the cell holds
-            its axes, its title and a note;
+        d — the places visited recently, the model (the lead, 2026-12-04:
+            the suppression of the arms visited recently is one effect):
+            first two value cells on one y axis, the levels of the two other
+            places of the current patch against the reference arms, the
+            other well's arm of this patch (``place_near_well``: the previous
+            well's arm when the animal stays in its patch) and its trunk arm
+            (``place_near_trunk``), on c's odds axis (0.25 to 16) with no y
+            label (labeled once, at c; the lead, 2026-12-13, in place of the
+            previous well's arm, which the models by place have no level of);
             then the model's recency curve, the effect of the trials since an
             arm's well was last visited on the odds of content on that well
             arm of another patch (the visited ones only, decision C11;
@@ -74,9 +77,9 @@ the track segments; the wells are their end points.
             where the curve rose in draft 5 (the stored grid runs from 2 to
             200; a point with no row in an animal fit is not drawn), on its
             own log axis from 0.4 to 2.5
-            (``content_series_panels.draw_recency_model``). The two cells keep
-            their own axes: the level is against the reference arms, the
-            curve against its own mean over the visited ones. The observed
+            (``content_series_panels.draw_recency_model``). The levels and the
+            curve keep their own axes: the levels are against the reference
+            arms, the curve against its own mean over the visited ones. The observed
             share by the same count, with the model's fitted share, and the
             curve of SWR over No SWR are S5n.
         e — reward, the model (the lead, 2026-12-04: reward its own letter):
@@ -98,8 +101,9 @@ In a and b the cells nearest a clock's zero are merged, for each kind, until
 they hold ``plain_shares.FIRST_CELL_SHARE`` (5 %) of the line's events in the
 drawn range (``content_series_panels.merged_share_tables``; nothing is
 excluded) and drawn flat over their span. The classes of arm
-(``plain_shares.ARM_CLASSES``) hold the nine arms, one arm in one class, each
-in its color (``palettes.ARM_CLASS_COLORS``). In the observed panels the y
+(``plain_shares.ARM_CLASSES``, the content model's places,
+``content_cohort.assign_places``) hold the nine arms, one arm in one class,
+each in its color (``palettes.ARM_CLASS_COLORS``). In the observed panels the y
 axis spans the mean lines (``series_figure_standards.observed_axis``); an animal's
 line that leaves it is marked at the axis' edge. Every x axis of a to d is
 linear. Nothing is fitted here.
@@ -143,6 +147,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
 from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
+    NEAR_CELLS,
     OBSERVED_SHARES,
     PLACE_CURVES,
     RECENCY_CURVES,
@@ -153,9 +158,9 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_classes,
     draw_heldout_entries,
     draw_leaving_curve,
+    draw_places,
     draw_recency_model,
     draw_reward_model,
-    draw_roles,
     draw_where,
     events_in_fits,
     merged_share_tables,
@@ -216,13 +221,15 @@ LAYOUT = (
 )
 """The rows, each its cells left to right: a, a pair of clocks per kind (the
 empty cell at the row's end holds the classes' legend); b, a pair of clocks
-per class; c, the current well's arm (two cells), then d, the arms visited
-recently (two cells); e, reward (one cell), then f, the held-out gains of
-the terms the text tests, filling the row (as Figure 4's model row)."""
+per class; c, the current well's arm (two cells), then d, the places
+visited recently (three cells); e, reward (one cell), then f, the held-out
+gains of the terms the text tests, filling the row (as Figure 4's model
+row)."""
 
-CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS)
+CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS, NEAR_CELLS)
 """The cells that sit close on one y axis (``series_figure_standards.JOINED_GAP``):
-c's two; d's two have their own y axes (:data:`D_INNER_GAP`)."""
+c's two and d's two value cells; d's recency curve has its own y axis
+(:data:`D_INNER_GAP`)."""
 
 #: The axes height (in) of every row, as Figures 4 and 6 have them, and the
 #: gaps after the rows (after a, its two-line clock labels and b's class
@@ -240,13 +247,20 @@ TOP_ROOM = 0.62
 _CLOCK_WIDTHS = (1.45, 1.0)
 #: The gaps between groups of cells (shares of a cell's width in rows a and
 #: b; inches in rows c to f): a's two kinds; b's classes; between c and d (d's
-#: first cell has tick labels and no y label); d's two cells (room for the
-#: recency curve's own y label); c's two cells (one y axis: room between
-#: their titles); between e and f (room for f's y label).
+#: first cell has tick labels and no y label); d's value cells and its
+#: recency curve (room for the curve's own y label); c's two cells and d's
+#: two value cells (one y axis each: room between their titles); between e
+#: and f (room for f's y label).
 A_GAP, B_GAP = 0.45, 0.4
-C_D_GAP, D_INNER_GAP, C_INNER_GAP, E_F_GAP = 0.6, 0.62, 0.2, 0.75
-#: c's leaving curve's width (in).
-LEAVING_WIDTH_IN = 1.0
+C_D_GAP, D_INNER_GAP, C_INNER_GAP, NEAR_INNER_GAP, E_F_GAP = (
+    0.42,
+    0.56,
+    0.14,
+    0.14,
+    0.75,
+)
+#: c's leaving curve's width (in); d's recency curve takes the row's rest.
+LEAVING_WIDTH_IN = 0.8
 ROW_WIDTHS = {
     0: _CLOCK_WIDTHS * 2 + (1.75,),
     1: _CLOCK_WIDTHS * 3,
@@ -254,11 +268,13 @@ ROW_WIDTHS = {
         VALUE_CELL_WIDTH_IN,
         LEAVING_WIDTH_IN,
         VALUE_CELL_WIDTH_IN,
+        VALUE_CELL_WIDTH_IN,
         ROW_WIDTH_IN
-        - 2 * VALUE_CELL_WIDTH_IN
+        - 3 * VALUE_CELL_WIDTH_IN
         - LEAVING_WIDTH_IN
         - C_INNER_GAP
         - C_D_GAP
+        - NEAR_INNER_GAP
         - D_INNER_GAP,
     ),
     3: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - E_F_GAP),
@@ -290,7 +306,8 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         pair_gaps={
             (STACK_CELLS[-1], None): A_GAP,
             (SUMMARY_CELLS[-1], RECENT_CELLS[0]): C_D_GAP,
-            RECENT_CELLS: D_INNER_GAP,
+            NEAR_CELLS: NEAR_INNER_GAP,
+            RECENT_CELLS[1:]: D_INNER_GAP,
             SUMMARY_CELLS: C_INNER_GAP,
             (REWARD_MODEL_CELL, "heldout"): E_F_GAP,
             **dict.fromkeys((*pairs(STACK_CELLS), *pairs(CLASS_CELLS)), PAIR_INNER_GAP),
@@ -301,7 +318,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     )
     draw_where(axes, tables)
     draw_classes(axes, tables)
-    draw_roles(axes, tables)
+    draw_places(axes, tables)
     draw_leaving_curve(axes["leaving_curve"], tables)
     draw_reward_model(axes, tables)
     draw_recency_model(axes["recency"], tables)

@@ -139,30 +139,41 @@ def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     assert ax.get_title() == "Prediction of held-out events"
 
 
-def test_c_is_the_current_arm_d_the_arms_visited_recently_e_reward(figure, drawn):
+def test_c_is_the_current_arm_d_the_places_visited_recently_e_reward(figure, drawn):
     """c: the current well's arm, two close cells on one y axis; d: the
-    previous well's arm's level (on c's limits, no y label: the same
-    quantity; the models by place have no such term, so the cell holds a
-    note), then the recency curve on
-    its own labeled axis; e: the reward cell on its own labeled odds axis,
-    0.25 to 4; the value cells all ``VALUE_CELL_WIDTH_IN`` wide."""
+    levels of the other well's arm and the trunk arm of the current patch
+    against a well arm of another patch, two close value cells on one y axis
+    with c's limits and no y label (the same quantity; the lead, 2026-12-13),
+    then the recency curve on its own labeled axis; e: the reward cell on its
+    own labeled odds axis, 0.25 to 4; the value cells all
+    ``VALUE_CELL_WIDTH_IN`` wide; no panel or text runs into another."""
     from continuum_swr_replay.visualization.series_figure_standards import (
         VALUE_CELL_WIDTH_IN,
         VALUE_YLABELS,
     )
 
+    assert figure.RECENT_CELLS == (*figure.NEAR_CELLS, "recency")
+    assert figure.NEAR_CELLS in figure.CLOSE
     c = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
     d = [figure.panel_axes(drawn, n) for n in figure.RECENT_CELLS]
     e = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL)
     inner_c = c[1].get_position().x0 - c[0].get_position().x1
+    inner_d = d[1].get_position().x0 - d[0].get_position().x1
     assert d[0].get_position().x0 - c[-1].get_position().x1 > 2 * inner_c
+    assert d[2].get_position().x0 - d[1].get_position().x1 > 2 * inner_d
     assert c[0].get_ylabel() == e.get_ylabel() == VALUE_YLABELS["content"]
-    assert not c[1].get_ylabel() and not d[0].get_ylabel() and d[1].get_ylabel()
-    assert d[0].get_ylim() == c[0].get_ylim()
+    assert not c[1].get_ylabel() and not d[0].get_ylabel() and not d[1].get_ylabel()
+    assert d[2].get_ylabel()
+    assert d[0].get_ylim() == d[1].get_ylim() == c[0].get_ylim()
     assert d[0].yaxis.get_tick_params()["labelleft"]
+    assert not d[1].yaxis.get_tick_params()["labelleft"]
+    assert [ax.get_title() for ax in d[:2]] == [
+        "Other well's arm vs\nwell arm, other patch",
+        "Trunk arm, this patch vs\nwell arm, other patch",
+    ]
     assert e.get_ylim() == (0.25, 4)
     assert e.get_title() == "Current well's arm:\nreward vs no reward"
-    for ax in (c[0], d[0], e):
+    for ax in (c[0], d[0], d[1], e):
         width = ax.get_position().width * drawn.get_figwidth()
         # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent)
         assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)

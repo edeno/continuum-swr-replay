@@ -217,9 +217,10 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
                 _cell(second_page, cell), summary_tables, name, point, kind,
                 place=place,
             )  # fmt: skip
-    # b: the six classes stacked, the top the kind's whole rewarded rate
+    # b: the five classes (the places) stacked, the top the kind's whole
+    # rewarded rate
     ax = _cell(second_page, "rates_swr")
-    assert len(ax.collections) == 6
+    assert len(ax.collections) == 5
     # f: one line per animal of the joint model, the cells with a value only
     ax = _cell(second_page, "calibration_no_swr")
     animal_lines = [line for line in ax.lines if line.get_gid()]

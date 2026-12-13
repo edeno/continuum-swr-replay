@@ -50,18 +50,25 @@ GALLERY = (
     (*P.STACK_CELLS, None),
     P.CLASS_CELLS,
     P.REWARD_SHARE_CELLS,
-    (*P.SUMMARY_CELLS, P.RECENT_CELLS[0], P.REWARD_MODEL_CELL),
+    (*P.SUMMARY_CELLS, *P.NEAR_CELLS, P.REWARD_MODEL_CELL),
     ("recency",),
     ("heldout",),
 )
 """Every moved content panel, one row each, in Figure 5's old order."""
 
-JOINED = (P.STACK_CELLS, P.CLASS_CELLS, P.REWARD_SHARE_CELLS, P.SUMMARY_CELLS)
+JOINED = (
+    P.STACK_CELLS,
+    P.CLASS_CELLS,
+    P.REWARD_SHARE_CELLS,
+    P.SUMMARY_CELLS,
+    P.NEAR_CELLS,
+)
 CLOSE = (
     *P.pairs(P.STACK_CELLS),
     *P.pairs(P.CLASS_CELLS),
     *P.pairs(P.REWARD_SHARE_CELLS),
     P.SUMMARY_CELLS,
+    P.NEAR_CELLS,
 )
 
 
@@ -87,7 +94,7 @@ def generate_gallery(tables):
     P.draw_where(axes, tables)
     P.draw_classes(axes, tables)
     P.draw_reward_shares(axes, tables)
-    P.draw_roles(axes, tables)
+    P.draw_places(axes, tables)
     P.draw_leaving_curve(axes["leaving_curve"], tables)
     P.draw_reward_model(axes, tables)
     P.draw_recency(axes["recency"], tables)
@@ -134,35 +141,36 @@ def drawn(tables):
 def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     """Figure 5c: the current well's arm, its level against a well arm of
     another patch and its curve by the time until leaving on one odds axis
-    (0.25 to 16, the leaving curve's) labeled once; 5d's first cell, the
-    previous well's arm's level, on c's limits without a y label, which the
-    models by place do not have: its axes, title and a note; 5e, the reward
-    effect on the current arm at the events' times, on its own labeled odds
-    axis (0.25 to 4); each title the contrast in plain words; the value
-    cells' third group "Ratio, SWR to No SWR". The current place's rows are
-    drawn, not another place's."""
+    (0.25 to 16, the leaving curve's) labeled once; 5d's first two cells, the
+    levels of the other well's arm and of the trunk arm of the current patch
+    against a well arm of another patch (the lead, 2026-12-13), on c's limits
+    and one y axis without a label; 5e, the reward effect on the current arm
+    at the events' times, on its own labeled odds axis (0.25 to 4); each
+    title the contrast in plain words; the value cells' third group "Ratio,
+    SWR to No SWR". Each place's own rows are drawn."""
     from tests.support._rate_series_summaries import assert_curve
 
     assert figure.SUMMARY_CELLS == ("place_current", "leaving_curve")
-    assert figure.RECENT_CELLS == ("role_previous", "recency")
+    assert figure.NEAR_CELLS == ("place_near_well", "place_near_trunk")
+    assert figure.RECENT_CELLS == ("place_near_well", "place_near_trunk", "recency")
     assert figure.REWARD_MODEL_CELL == "reward_level"
     assert figure.SUMMARY_CELLS in figure.CLOSE
+    assert figure.NEAR_CELLS in figure.CLOSE
     cells = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
-    previous = figure.panel_axes(drawn, "role_previous")
+    near = [figure.panel_axes(drawn, n) for n in figure.NEAR_CELLS]
     reward = figure.panel_axes(drawn, "reward_level")
-    for ax in (*cells, previous):
+    for ax in (*cells, *near):
         assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
     assert reward.get_ylim() == (0.25, 4)
     assert cells[0].get_ylabel() == reward.get_ylabel() == "Odds ratio\nof content"
-    assert not previous.get_ylabel()
-    for ax in (previous, reward):
+    assert not near[0].get_ylabel() and not near[1].get_ylabel()
+    for ax in (near[0], reward):
         assert ax.yaxis.get_tick_params()["labelleft"]
-    (note,) = [t for t in previous.texts if t.get_gid() == "not in this run"]
-    assert "no such term" in note.get_text()
-    assert not previous.collections  # no dot; the line at 1 only
-    assert [list(line.get_ydata()) for line in previous.lines] == [[1, 1]]
+    assert not near[1].yaxis.get_tick_params()["labelleft"]
     for name, estimand in (
         ("place_current", "place_current"),
+        ("place_near_well", "place_near_well"),
+        ("place_near_trunk", "place_near_trunk"),
         ("reward_level", "rew_at_event_times:current"),
     ):
         ax = figure.panel_axes(drawn, name)
@@ -182,16 +190,19 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     assert cells[0].get_ylabel() == SFS.VALUE_YLABELS["content"]
     assert cells[1].get_ylabel() == ""
     assert not cells[1].yaxis.get_tick_params()["labelleft"]
-    assert [ax.get_title() for ax in (*cells, previous, reward)] == [
+    assert [ax.get_title() for ax in (*cells, *near, reward)] == [
         "Current well's arm vs\nwell arm, other patch",
         "Current well's arm,\nby time until leaving",
-        "Previous well's arm vs\nwell arm, other patch",
+        "Other well's arm vs\nwell arm, other patch",
+        "Trunk arm, this patch vs\nwell arm, other patch",
         "Current well's arm:\nreward vs no reward",
     ]
     assert not hasattr(figure, "draw_leaving_level")
+    assert not hasattr(figure, "draw_roles")
     names = {c for row in figure.LAYOUT for c in row}
     for moved in ("current_curve", "current_difference", "reward_curve"):
         assert moved not in names
+    assert "role_previous" not in names
 
 
 def test_the_class_titles_are_the_same_in_b_c_and_d(drawn):
@@ -249,12 +260,12 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     assert (length.loc[length["axis"] == "length", "cells_merged"] == 1).all()
 
 
-def test_panel_a_stacks_the_six_classes_per_kind_and_clock(drawn, tables):
-    """a: for each kind and clock the six classes stacked
+def test_panel_a_stacks_the_five_places_per_kind_and_clock(drawn, tables):
+    """a: for each kind and clock the five classes, the places, stacked
     (``plain_shares.stacked_class_shares`` of the merged shares, every
     event), in their colors, the first cell flat from the clock's zero; the y
-    axis 0 to 1, labeled at the first cell; the legend names the six classes,
-    top band first."""
+    axis 0 to 1, labeled at the first cell; the legend names the five
+    classes, top band first."""
     from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 
     merged = _merged(tables)
@@ -294,7 +305,8 @@ def test_panel_a_stacks_the_six_classes_per_kind_and_clock(drawn, tables):
 
 
 @pytest.mark.parametrize(
-    "klass,stem", [("current", "current"), ("leaf_other_patches", "other")]
+    "klass,stem",
+    [("current", "current"), ("near_well", "near_well"), ("far_well", "far_well")],
 )
 def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, stem):
     """b: the share of content on the class (``share_<class>``: the arms of
@@ -336,7 +348,7 @@ def test_b_and_c_draw_each_classs_even_share(drawn):
     number of arms over nine (four arms for the other patches' wells in the
     made-up tables: 4/9) in every cell; "even" named once, right of the
     first group's leaving cell; one y axis for b from 0 to at least 0.75, labeled once."""
-    level = {"current": 1 / 9, "previous": 1 / 9, "other": 4 / 9}
+    level = {"current": 1 / 9, "near_well": 1 / 9, "far_well": 4 / 9}
     named = []
     for _, stem, _ in figure.B_GROUPS:
         cells = [f"class_{stem}_{clock}" for clock in ("arrival", "leaving")]
@@ -587,7 +599,7 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables
 def test_c_names_the_reward_states_once_off_the_data(drawn):
     """c's key: once, under its last cell's axis (no line passes there), at
     c's right end."""
-    last = figure.panel_axes(drawn, "share_swr_other")
+    last = figure.panel_axes(drawn, "share_swr_far_well")
     legend = last.get_legend()
     assert legend.axes is last
     assert [t.get_text() for t in legend.get_texts()] == [

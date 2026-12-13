@@ -9,29 +9,28 @@ content on each class of arm (:data:`ARM_CLASSES`), over the events of a kind
 that start in the cell, for every visit and in each reward state. Nothing is
 modeled or adjusted.
 
-The classes of arm (:func:`arm_classes`) hold the nine arms, one arm in one
-class, so an event's shares on the classes sum to one. They are set by the
-event's current well and previous well (the well of the trial before; none
-for a session's first visit) and the track:
+The classes of arm (:data:`ARM_CLASSES`, :func:`arm_classes`) are the
+content series model's places (``content_cohort.assign_places``, the one rule
+of a place, called here; the lead, 2026-12-13: data and model in one
+vocabulary). They hold the nine arms, one arm in one class, so an event's
+shares on the classes sum to one, and they are set by the event's current
+well and the track alone:
 
 - ``current``: the current well's arm;
-- ``previous``: the previous well's arm, when there is one and it is not the
-  current well's (current first, then previous). It may be the other leaf arm
-  of the current patch: then it is here, and ``other_leaf_current_patch`` is
-  empty for that event;
-- ``other_leaf_current_patch``: the other leaf arm of the current patch, when
-  it is not the previous well's;
-- ``trunk_current_patch``: the trunk arm of the current patch (between its
-  junction and the center);
-- ``leaf_other_patches``: the leaf arms of the two other patches but the
-  previous well's (their shares summed);
-- ``trunk_other_patches``: the trunk arms of the two other patches (summed).
+- ``near_well``: the other well's arm of the current patch;
+- ``near_trunk``: the trunk arm of the current patch (between its junction
+  and the center);
+- ``far_trunk``: the trunk arms of the two other patches (summed);
+- ``far_well``: the four well arms of the two other patches (summed; the
+  model's reference place).
 
-An event has no ``previous`` class when it has no previous well or the
-previous well is the current one, and no ``other_leaf_current_patch`` class
-when the previous well is the current patch's other well. Its share in a class
-it does not have is NaN, not zero: "no such arm" is not "no content", and the
-event does not enter that class's mean.
+The previous well is not a class: it is the near well when the animal stays
+in its patch and a far well on the first visit after a patch switch
+(:func:`previous_arm_ratio` reads its arm apart, by the rows' roles). Every
+event has every class when its nine rows are read; a class with no row for an
+event (the rows of a fit that left out an arm) has a NaN share, not zero:
+"no such arm" is not "no content", and the event does not enter that class's
+mean.
 
 The reward states (:data:`STATES`) are those of the rate series' counts
 (``series_form.STATES``) at the event's start: ``rewarded`` a rewarded visit
@@ -81,13 +80,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.data_loaders.constants import (
-    ALL_ARMS,
-    LEAF_ARMS,
-    TRACK_SEGMENT_TO_PATCH,
-    TRUNK_ARMS,
-    WELL_PATCH_MAPPING,
-)
+from continuum_swr_replay.data_loaders.constants import ALL_ARMS, LEAF_ARMS
 
 from .. import content_cohort as cc
 from .. import observed_cells
@@ -128,15 +121,10 @@ __all__ = [
     "summarize_previous_arm_ratio",
 ]
 
-#: The classes of arm, in order (module docstring); they hold the nine arms.
-ARM_CLASSES: tuple[str, ...] = (
-    "current",
-    "previous",
-    "other_leaf_current_patch",
-    "trunk_current_patch",
-    "leaf_other_patches",
-    "trunk_other_patches",
-)
+#: The classes of arm, in order (module docstring): the content series'
+#: places (``content_cohort.PLACES``), from the current well's arm out to the
+#: reference place, the far wells. They hold the nine arms.
+ARM_CLASSES: tuple[str, ...] = (*cc.EFFECT_PLACES, cc.REFERENCE_PLACE)
 
 #: The axes: name -> the clock column (``series_form.CLOCK_BASES``).
 AXES: dict[str, str] = {"arrival": cc.ARRIVAL, "leaving": cc.LEAVING}
@@ -187,17 +175,16 @@ def _too_few(min_events: int) -> str:
     return f"fewer than {min_events} events"
 
 
-def arm_classes(current_well: int, previous_well: int | None) -> dict[int, str]:
+def arm_classes(current_well: int) -> dict[int, str]:
     """The class of each of the nine arms (:data:`ARM_CLASSES`) for an event
-    at ``current_well`` whose previous well is ``previous_well`` (None or NaN
-    for none).
+    at ``current_well``: its place relative to the animal
+    (``content_cohort.assign_places``).
 
     Parameters
     ----------
     current_well : int
         A well (``data_loaders.constants.LEAF_ARMS``: well ``i``'s arm is
         arm ``i``).
-    previous_well : int or None
 
     Returns
     -------
@@ -207,27 +194,13 @@ def arm_classes(current_well: int, previous_well: int | None) -> dict[int, str]:
     Raises
     ------
     ValueError
-        If a well is not one of the wells.
+        If ``current_well`` is not one of the wells.
     """
     if current_well not in LEAF_ARMS:
         raise ValueError(f"the current well must be one of {LEAF_ARMS}")
-    has_previous = previous_well is not None and np.isfinite(float(previous_well))
-    previous = int(previous_well) if has_previous else None
-    if previous is not None and previous not in LEAF_ARMS:
-        raise ValueError(f"the previous well must be one of {LEAF_ARMS} or none")
-    patch = WELL_PATCH_MAPPING[current_well]
-    out = {}
-    for arm in ALL_ARMS:
-        here = TRACK_SEGMENT_TO_PATCH[arm] == patch
-        if arm == current_well:
-            out[arm] = "current"
-        elif arm == previous:
-            out[arm] = "previous"
-        elif arm in TRUNK_ARMS:
-            out[arm] = "trunk_current_patch" if here else "trunk_other_patches"
-        else:
-            out[arm] = "other_leaf_current_patch" if here else "leaf_other_patches"
-    return out
+    arms = np.asarray(ALL_ARMS)
+    places = cc.assign_places(arms, np.full(arms.shape, current_well))
+    return dict(zip(arms.tolist(), places.tolist(), strict=True))
 
 
 def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataFrame:
@@ -237,7 +210,7 @@ def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataF
     ----------
     rows : pd.DataFrame
         One session's rows of the content series, of one kind or both
-        (``ContentCohort.kind_rows``: nine per event, with ``role``, ``cur``,
+        (``ContentCohort.kind_rows``: nine per event, with ``cur``,
         ``kind``, the clocks, ``rew`` and ``visit_rewarded``).
     share : str, optional
         The rows' column of the share read: the observed share
@@ -252,10 +225,11 @@ def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataF
         event's own), the two clocks, :data:`EVENT_DURATION`, ``state`` (the place in
         ``series_form.STATES``) and one column per class
         (:data:`ARM_CLASSES`), the event's summed share on its arms, NaN for
-        a class with no arm for the event (the shares of its classes sum to
+        a class with no row of the event (the shares of its classes sum to
         one), and ``arms_<class>``, the number of the event's arms in the
-        class (0 for a class with no arm: the current and the previous arm
-        1, the arms of wells in the other patches 3 or 4).
+        class (with its nine rows: the current, the near well and the near
+        trunk 1, the far trunks 2, the far wells 4; 0 for a class with no
+        row).
 
     Raises
     ------
@@ -268,7 +242,6 @@ def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataF
             cc.UNIT,
             cc.VISIT,
             cc.ARM,
-            cc.ROLE,
             cc.CUR,
             cc.KIND,
             share,
@@ -284,13 +257,10 @@ def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataF
     ):
         raise ValueError("every event needs exactly one current-arm row")
     current = current.set_index(cc.UNIT)
-    previous = rows[rows[cc.ROLE] == "previous"].set_index(cc.UNIT)[cc.ARM]
     events = current.index.to_numpy()
-    lookup = {
-        e: arm_classes(int(current.at[e, cc.ARM]), previous.get(e)) for e in events
-    }
-    klass = np.array(
-        [lookup[e][int(a)] for e, a in zip(rows[cc.UNIT], rows[cc.ARM], strict=True)]
+    klass = cc.assign_places(
+        rows[cc.ARM].to_numpy(),
+        rows[cc.UNIT].map(current[cc.ARM]).to_numpy(),
     )
     by_class = pd.DataFrame({cc.UNIT: rows[cc.UNIT].to_numpy(), "class": klass})
     shares = (
@@ -782,8 +752,8 @@ def mean_class_arms(shares: pd.DataFrame, klass: str) -> float:
 def even_class_share(shares: pd.DataFrame, klass: str) -> float:
     """A class's share if content were spread evenly over the nine arms: its
     mean number of arms over the events that have it (:func:`mean_class_arms`)
-    over nine. 1/9 for a class of one arm; about 0.43 for the arms of wells in
-    the other patches (3 or 4 arms).
+    over nine. 1/9 for a class of one arm (the current well, the near well,
+    the near trunk); 2/9 for the far trunks; 4/9 for the far wells.
 
     Parameters
     ----------
@@ -1075,7 +1045,8 @@ def previous_arm_ratio(
     cell, the mean share on the previous well's arm divided by the mean,
     over the same events, of the event's mean share per arm on the other
     leaf arms (the rows with ``oth`` 1: the leaf arms but the current and the
-    previous well's, as the classes define them). Below 1: the previous arm
+    previous well's, as the rows' roles define them,
+    ``content_cohort.assign_roles``; not a class of :data:`ARM_CLASSES`). Below 1: the previous arm
     holds less content than another well arm (it is avoided); 1: parity. No
     threshold: a cell with an event has a ratio (NaN where the other arms'
     mean is 0); the counts are kept.
