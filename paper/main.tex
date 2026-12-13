@@ -322,15 +322,16 @@ sooner before the animal leaves.
 Because reward was probabilistic, some visits were rewarded and others were not,
 so we could ask whether reward changes the rate of events. Reward increases the rate
 of SWRs \cite{singerRewardedOutcomesEnhance2009}; if no-SWR events reflect the same
-process, reward should increase their rate as well. It did not
-(Fig.~\ref{fig:figure04}b). After reward was delivered, SWR events were
+process, reward should increase their rate as well. We did not detect such an
+increase (Fig.~\ref{fig:figure04}b). After reward was delivered, SWR events were
 \BehaviorRateRatioRewardAtEventsJointSwr{} times as frequent as without reward (the
 effect averaged over the times at which events occurred; 95\% confidence interval,
 \BehaviorRateRatioRewardAtEventsJointSwrLow--\BehaviorRateRatioRewardAtEventsJointSwrHigh),
 whereas the rate of no-SWR events did not change detectably
 (\BehaviorRateRatioRewardAtEventsJointNoSwr;
 \BehaviorRateRatioRewardAtEventsJointNoSwrLow--\BehaviorRateRatioRewardAtEventsJointNoSwrHigh).
-The effect of reward was larger for SWR events (ratio of the two rate ratios,
+The effect of reward was larger for SWR events, although the lower end of the interval
+lay just above 1 (ratio of the two rate ratios,
 \BehaviorRateRatioRewardAtEventsJointDifference;
 \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh;
 Fig.~\ref{fig:figure04}d).
@@ -356,24 +357,27 @@ observed rates, no-SWR events were more frequent on the first visit after the an
 moved to a well in another patch than on the visits before and after it, whereas SWR
 events were not (Fig.~\ref{fig:figure04}c). In a model of
 the rate that also included the time course of the visit, reward, the outcomes of
-earlier visits and other features of the task (Methods), no-SWR events were
-\BehaviorRateRatioFirstVisitJointNoSwr{} times as frequent on the first visit after the
-animal moved to another patch as on other visits (95\% confidence interval,
+earlier visits and other features of the task (Methods), with a single step on the
+first visit after a move in place of the model's curve over the number of visits since
+the move, no-SWR events were
+\BehaviorRateRatioFirstVisitJointNoSwr{} times as frequent on that visit as on other
+visits (95\% confidence interval,
 \BehaviorRateRatioFirstVisitJointNoSwrLow--\BehaviorRateRatioFirstVisitJointNoSwrHigh).
 SWR events were less frequent on that visit in
 \BehaviorRateRatioFirstVisitJointSwrAnimalsSameSign{} of \EventsAnimals{} animals, but
-the change was not detectable over the animals, its interval reaching 1
+the change was not detectable over the animals, its interval including 1
 (\BehaviorRateRatioFirstVisitJointSwr;
 \BehaviorRateRatioFirstVisitJointSwrLow--\BehaviorRateRatioFirstVisitJointSwrHigh). The
-change in SWR events was smaller than that in no-SWR events (ratio of the two rate
-ratios, \BehaviorRateRatioFirstVisitJointDifference;
+two kinds changed in opposite directions: the rate ratio of SWR events was
+\BehaviorRateRatioFirstVisitJointDifference{} times that of no-SWR events (95\%
+confidence interval,
 \BehaviorRateRatioFirstVisitJointDifferenceLow--\BehaviorRateRatioFirstVisitJointDifferenceHigh;
 Fig.~\ref{fig:figure04}e). The change was not confined to the first visit: on held-out
-visits, a rate that varied smoothly with the number of visits since the animal entered
-the patch predicted no-SWR events better than the single step on the first visit
-(gain of the step over the curve, \BehaviorRateHeldoutFirstVisitAgainstCurveNoSwr{}
-nats per held-out event; \BehaviorRateHeldoutFirstVisitAgainstCurveNoSwrLow{} to
-\BehaviorRateHeldoutFirstVisitAgainstCurveNoSwrHigh; positive in
+visits, the curve over the number of visits since the move predicted no-SWR events
+better than the single step (the change in prediction when the step replaced the curve,
+\BehaviorRateHeldoutFirstVisitAgainstCurveNoSwr{} nats per held-out event;
+\BehaviorRateHeldoutFirstVisitAgainstCurveNoSwrLow{} to
+\BehaviorRateHeldoutFirstVisitAgainstCurveNoSwrHigh; the step predicted better in
 \BehaviorRateHeldoutFirstVisitAgainstCurveNoSwrAnimalsPositive{} of \EventsAnimals{}
 animals). Added last, to the model with
 every other term, this curve improved the prediction of held-out visits for no-SWR
@@ -770,13 +774,13 @@ The code for every analysis and figure is at
   \paperfigure{figures/figure04/figure04.pdf}{scripts/figures/generate_figure04.py}
   % Draft legend. The panels are drawn from the rebuild's run of the rate series
   % (pinned_runs.RATE_SERIES_RUN).
-  \caption{\textbf{Both kinds of event become frequent in the first seconds of a visit to a well, but only the rate of SWR events increases with reward, and only no-SWR events become more frequent after a move to a new patch.}
+  \caption{\textbf{Both kinds of event become frequent in the first seconds of a visit to a well, but an increase with reward is detected only for SWR events, and only no-SWR events become more frequent after a move to a new patch.}
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which no event of either kind is in progress.
   \textbf{(b)} Rate of no-SWR events (left) and SWR events (right) as a function of the time since arrival, on rewarded visits from the delivery of reward (solid) and on unrewarded visits (dashed). Few unrewarded visits last longer than 2 s, and the dashed lines beyond that time rest on those visits.
-  \textbf{(c)} Rate of events of each kind over the whole visit as a function of the number of visits until the animal moved to a well in another patch (left; 0, the last visit before the move) and since it moved (right; 0, the first visit after the move), rewarded and unrewarded visits together, drawn to 20 visits.
+  \textbf{(c)} Rate of events of each kind over the whole visit as a function of the number of visits until the animal moved to a well in another patch (left; 0, the last visit before the move) and since it moved (right; 0, the first visit after the move), rewarded and unrewarded visits together, drawn to 20 visits. A visit between two moves appears in both halves, fewer visits contribute at larger counts, and the rate is not adjusted for the time within a visit (a).
   \textbf{(d)} Effect of reward on the rate of each kind in a model of the rate: the rate after reward was delivered divided by the rate without reward, averaged over the times at which events occurred. Right, the ratio of the effect on SWR events to that on no-SWR events.
-  \textbf{(e)} Effect of a move to a new patch in a model of the rate in which a single step on the first visit after the animal moved to a well in another patch replaces the curve over the visits since the move (f): the rate on that first visit divided by the rate on other visits. Right, the ratio of the effect on SWR events to that on no-SWR events.
+  \textbf{(e)} Effect of a move to a new patch in a model of the rate in which a single step on the first visit after the animal moved to a well in another patch replaces the model's curve over the number of visits since the move (the term whose held-out gain f shows as patch switch): the rate on that first visit divided by the rate on other visits. Right, the ratio of the effect on SWR events to that on no-SWR events.
   \textbf{(f)} Improvement in the prediction of held-out visits (five folds) from each term of the model of the rate: the time since arrival (the time course of a visit), the time until leaving and reward on the visit, each added in turn, and, added last to the model with every other term, the number of visits since the animal moved to the current patch (patch switch). The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
   In a to c, thick lines are the mean across animals and thin lines individual animals; a triangle at the edge of an axis marks an animal's line that leaves it. In d to f, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
   \label{fig:figure04}
