@@ -82,7 +82,10 @@ def formatted(value: Value, style: str | None = None, *, latex: bool = False) ->
         count, or a count style for a value that is not whole.
     """
     style = style or value.style
-    if style in ("pct", "pct1", "pctnum") and value.kind != "fraction":
+    if style in ("pct", "pct1", "pctnum") and value.kind not in (
+        "fraction",
+        "fraction_difference",
+    ):
         raise ValueError(f"{value.key}: {style} prints fractions, not {value.kind}s")
     return format_number(value.value, style, latex=latex, name=value.key)
 
@@ -106,10 +109,10 @@ def format_number(
         text = f"{int(x):,}"
         return text.replace(",", "{,}") if latex else text
     if style in ("pct", "pctnum"):
-        number = format(_round(Decimal(repr(float(x))) * 100, 0), "f")
+        number = _signed(format(_round(Decimal(repr(float(x))) * 100, 0), "f"), latex)
         return number if (latex or style == "pctnum") else f"{number} %"
     if style == "pct1":
-        number = format(_round(Decimal(repr(float(x))) * 100, 1), "f")
+        number = _signed(format(_round(Decimal(repr(float(x))) * 100, 1), "f"), latex)
         return number if latex else f"{number} %"
     if style == "int":
         return _signed(format(_round(x, 0), "f"), latex)
