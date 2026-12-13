@@ -74,15 +74,18 @@ the track segments; the wells are their end points.
             label (labeled once, at c; the lead, 2026-12-13, in place of the
             previous well's arm, which the models by place have no level of);
             then the model's recency curve, the effect of the visits since an
-            arm's well was last visited (one per well visit, as e's counts)
-            on the odds of content on that well
+            arm's well was last visited (one per well visit, as e's counts;
+            the model's count less 1, so 1 is the well visited just before
+            the current one, ``content.design.visits_since_last_visit``) on
+            the odds of content on that well
             arm of another patch (the visited ones only, decision C11;
             ``recency_curves``, the recency term of ``joint``, animal fits),
             as odds against the curve's mean over the unit's visited far-well
             rows (the curve sums to zero there), both kinds overlaid, each
             animal thin, the mean and its simultaneous band, 0 to 20 visits,
-            where the curve rose in draft 5 (the stored grid runs from 2 to
-            200; a point with no row in an animal fit is not drawn), on its
+            where the curve rose in draft 5 (the stored grid runs from 1 to
+            199 visits since; a point with no row in an animal fit is not
+            drawn), on its
             own log axis from 0.4 to 2.5
             (``content_series_panels.draw_recency_model``). The levels and the
             curve keep their own axes: the levels are against the reference

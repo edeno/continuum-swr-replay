@@ -43,7 +43,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_RULE_CHANGE,
 )
 from continuum_swr_replay.visualization.content_series_panels import (
-    CLASS_LABELS,
+    CLASS_NAMES,
     CLOCK,
     CURRENT_PLACE,
     LEAVING_ODDS,
@@ -61,12 +61,12 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_recency,
     draw_reward_curve,
     draw_stacked_rates,
+    drawn_recency_curve,
     label_points,
     leaves_cue,
     name_time_once,
     pair_title,
     stored_terms,
-    supported_curve,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.publication_style import (
@@ -192,8 +192,7 @@ def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     label_points(
         cells[1],
         [
-            (means.index[-1], middles[c], CLASS_LABELS[c].replace("\n", " "),
-             plt.rcParams["text.color"])
+            (means.index[-1], middles[c], CLASS_NAMES[c], plt.rcParams["text.color"])
             for c in STACKED_CLASSES
         ],
     )  # fmt: skip
@@ -565,23 +564,20 @@ def draw_recency_panel(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
     """Panel n: the observed share on a visited other well arm by the visits
-    since its well's last visit, with the model's fitted share
+    since its well's last visit (the model's count less 1,
+    ``content.design.visits_since_last_visit``), with the model's fitted share
     (``content_series_panels.draw_recency``, Figure 4g until 2026-12-04), on
     a linear axis to 50 visits; then the model's recency curve of SWR over No
     SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
     axis (the curve's odds are against its mean over the unit's visited
     far-well rows, where it sums to zero), drawn from the first point with
-    rows (``content_series_panels.supported_curve``), the model's curve
+    rows (``content_series_panels.drawn_recency_curve``), the model's curve
     itself being Figure 5d."""
     data, difference = (axes[name] for name in RECENCY_CELLS)
     draw_recency(data, tables, RECENCY_AXIS)
     linear_axis(difference, *RECENCY_AXIS, RECENCY_LABEL)
     draw_model_difference(
-        difference,
-        supported_curve(tables, RECENCY_CURVES, "point"),
-        RECENCY_CURVES,
-        "point",
-        None,
+        difference, drawn_recency_curve(tables), RECENCY_CURVES, "point", None
     )
     difference.tick_params(labelleft=True)
     difference.set_ylabel("Odds ratio")

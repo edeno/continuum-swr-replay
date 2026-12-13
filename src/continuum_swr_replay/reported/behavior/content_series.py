@@ -27,7 +27,9 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   switch on each place (Figure 5f), from the model with the steps in place of
   the patch-switch curves (``joint:first-visit``);
 - :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
-  fits: its odds ratio at the grid's first point with the pointwise interval
+  fits, by the visits since the arm's last visit (the model's count less 1,
+  ``content.design.visits_since_last_visit``, as the figure draws it): its
+  odds ratio at the grid's first point with the pointwise interval
   (``series_readings.curve_at``), for SWR, No SWR and SWR over No SWR, and
   for each kind the points of the drawn range (``content.design.
   RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
@@ -67,6 +69,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.content.design import (
     RECENCY_DRAWN_END,
+    visits_since_last_visit,
 )
 from continuum_swr_replay.analysis.replay_models.content.models import (
     FIRST_VISIT_KEYS,
@@ -592,8 +595,10 @@ def model_values(run: ContentRun) -> list[Value]:
 _RECENCY_TEXT = (
     "the joint model's recency curve on the visited well arms of the other "
     "patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): "
-    "the odds that content is on such an arm by the trials since its last "
-    "visit, against the curve's mean over the unit's visited far-well rows"
+    "the odds that content is on such an arm by the visits since its last "
+    "visit (the model's count of port experiences less 1: 1 on the arm of the "
+    "well visited just before the current one), against the curve's mean over "
+    "the unit's visited far-well rows"
 )
 
 
@@ -601,12 +606,14 @@ def recency_values(run: ContentRun) -> list[Value]:
     """The joint model's recency curve (:data:`RECENCY_TABLE`, the place
     far_well), animal fits: at the grid's first point, the odds ratio
     (``series_readings.curve_at``, ``as_ratio``) with its pointwise 95 %
-    interval, the animals on its side of 1 and the point (trials), for SWR, No
-    SWR and SWR over No SWR; and for each kind the grid points within the drawn
-    range (``content.design.RECENCY_DRAWN_END``, Figure 5d's axis) and those
-    at which the simultaneous band excludes 1
-    (``series_readings.points_band_excludes``). A point read with units of
-    the fit without a value makes pending values."""
+    interval, the animals on its side of 1 and the point (visits since the
+    arm's last visit), for SWR, No SWR and SWR over No SWR; and for each kind
+    the grid points within the drawn range (``content.design.RECENCY_DRAWN_END``,
+    Figure 5d's axis) and those at which the simultaneous band excludes 1
+    (``series_readings.points_band_excludes``). The curve's points are read
+    as the visits since the arm's last visit
+    (``content.design.visits_since_last_visit``), as Figure 5d draws them. A
+    point read with units of the fit without a value makes pending values."""
     make = value_factory(recency_values, run.source, TAGS["content_series_recency"])
     table = run.tables[RECENCY_TABLE]
     interval = (
@@ -621,6 +628,7 @@ def recency_values(run: ContentRun) -> list[Value]:
                 f"The summary table {RECENCY_TABLE!r} has no recency curve of "
                 f"{JOINT} ({tested}, {OTHER_PATCHES})."
             )
+        line = line.assign(point=visits_since_last_visit(line["point"]))
         first = float(line["point"].min())
         at = curve_at(line, "point", first)
         which = (
@@ -629,7 +637,7 @@ def recency_values(run: ContentRun) -> list[Value]:
             else TESTED_TEXT[kind_word]
         )
         what = (
-            f"{_RECENCY_TEXT}; at {first:g} trials, the grid's first point; "
+            f"{_RECENCY_TEXT}; at {first:g} visits since, the grid's first point; "
             f"{which}; the mean over the animals of the animal fits' curves, "
             "exponentiated: an odds ratio"
         )
@@ -654,12 +662,12 @@ def recency_values(run: ContentRun) -> list[Value]:
                     f"{what}: animals whose own curve is on the estimate's side of 1",
                 ),
                 make(
-                    f"{key}_trials",
+                    f"{key}_visits",
                     at["point"],
                     "quantity",
                     "int",
                     f"{what}: the point read",
-                    "trials",
+                    "visits",
                 ),
             ],
             note,
@@ -672,8 +680,8 @@ def recency_values(run: ContentRun) -> list[Value]:
             f"{_RECENCY_TEXT}; {TESTED_TEXT[kind_word]}; the mean over the animals "
             "of the animal fits' curves with its simultaneous 95 % band, at the "
             f"grid's points from {drawn['point'].min():g} to "
-            f"{drawn['point'].max():g} trials (the range Figure 5d draws, to "
-            f"{RECENCY_DRAWN_END:g} trials)"
+            f"{drawn['point'].max():g} visits since (the range Figure 5d draws, "
+            f"to {RECENCY_DRAWN_END:g} visits)"
         )
         worst = drawn.loc[drawn["n_units_without_value"].idxmax()]
         values += pend(

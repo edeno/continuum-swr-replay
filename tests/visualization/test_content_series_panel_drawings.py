@@ -455,7 +455,8 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
         "per_raw_unit",
         "joint",
     )
-    # e: each kind's observed recency share, the mean where every animal has one
+    # e: each kind's observed recency share, the mean where every animal has
+    # one, by the visits since the arm's last visit (the stored count less 1)
     over = tables["observed_recency_shares__over_animals__animal"]
     for kind in ("No SWR", "SWR"):
         # the open last cell (no point) is not drawn
@@ -465,7 +466,9 @@ def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
             & np.isfinite(over["point"])
         ]
         line = artist(figure.panel_axes(drawn, "recency"), f"{kind}|mean")
-        np.testing.assert_allclose(line.get_xdata(), rows.sort_values("point")["point"])
+        np.testing.assert_allclose(
+            line.get_xdata(), rows.sort_values("point")["point"] - 1
+        )
         np.testing.assert_allclose(line.get_ydata(), rows.sort_values("point")["share"])
 
 
@@ -700,6 +703,7 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
             (over["kind"] == kind) & over["share"].notna() & over["point"].notna()
         ].sort_values("point")
         line = artist(ax, f"{kind}|model")
+        np.testing.assert_allclose(line.get_xdata(), rows["point"] - 1)
         np.testing.assert_allclose(line.get_ydata(), rows["share"])
         assert line.get_color() == figure.model_shade(figure.KINDS[kind])
         assert line.get_linewidth() < artist(ax, f"{kind}|mean").get_linewidth() / 1.5

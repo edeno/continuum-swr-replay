@@ -39,6 +39,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 )
 from continuum_swr_replay.analysis.replay_models.content.design import (
     RECENCY_DRAWN_END,
+    visits_since_last_visit,
 )
 from continuum_swr_replay.analysis.replay_models.content.models import (
     FIRST_VISIT_KEYS,
@@ -117,7 +118,7 @@ __all__ = [
     "name_time_once",
     "leaves_cue",
     "center_label",
-    "CLASS_LABELS",
+    "CLASS_NAMES",
     "CLASS_TINTS",
     "CONTENT_RATES",
     "OBSERVED_SHARES",
@@ -135,6 +136,8 @@ __all__ = [
     "draw_kinds_over_cells",
     "stored_terms",
     "draw_recency_shares",
+    "drawn_recency_curve",
+    "in_visits_since",
     "draw_reward_pair",
     "flat_first",
     "pair_title",
@@ -149,18 +152,6 @@ __all__ = [
 #: :func:`over_animals`).
 OBSERVED_SHARES, CONTENT_RATES = "observed_shares", "content_weighted_rates"
 RECENCY_SHARES = "observed_recency_shares"
-
-#: Each class of arm's name in a panel (``plain_shares.ARM_CLASSES``, the
-#: places), and the two-way split's (``content_weighted_rates.CURRENT``,
-#: ``REMOTE``).
-CLASS_LABELS = {
-    "current": "Current arm",
-    "near_well": "Other well arm,\nthis patch",
-    "near_trunk": "Trunk, this patch",
-    "far_well": "Well arms,\nother patches",
-    "far_trunk": "Trunks,\nother patches",
-    "remote": "Remote arms",
-}
 
 #: How much of the kind's color each class keeps (the rest white): the
 #: current arm the full color.
@@ -585,15 +576,16 @@ def draw_recency_shares(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str
 ) -> tuple[float, float]:
     """One kind's observed share on a visited other well arm, per arm, by the
-    trials since its last visit (``plain_shares.observed_recency_shares``):
-    each animal's mean thin and the mean over the animals thick, in the
-    kind's color, each animal over its cells with a value and the mean over
-    the cells where at least one animal has one.
+    visits since its last visit (``plain_shares.observed_recency_shares``,
+    its cells drawn at :func:`in_visits_since`): each animal's mean thin and
+    the mean over the animals thick, in the kind's color, each animal over
+    its cells with a value and the mean over the cells where at least one
+    animal has one.
 
     Returns
     -------
     low, high : float
-        The drawn cells' span (trials): the first one's start, the last
+        The drawn cells' span (visits since): the first one's start, the last
         one's end (its point, for the last, open cell).
 
     Raises
@@ -605,8 +597,8 @@ def draw_recency_shares(
     -----
     The lines carry ``gid`` ``"<kind>|<animal>"`` and ``"<kind>|mean"``.
     """
-    animals = tables[RECENCY_SHARES]
-    summary = tables[over_animals(RECENCY_SHARES)]
+    animals = in_visits_since(tables[RECENCY_SHARES])
+    summary = in_visits_since(tables[over_animals(RECENCY_SHARES)])
     over = summary[
         (summary["kind"] == kind)
         & np.isfinite(summary["share"])
@@ -645,13 +637,14 @@ def draw_fitted_recency_shares(
     """One kind's fitted share on a visited other well arm, per arm, over the
     animals (:data:`FITTED_RECENCY`, the model's predicted share made in the
     observed recency cells), at the cells with a point and a mean, a thin
-    line in ``color`` on top of the data (as :func:`draw_fitted_shares`).
+    line in ``color`` on top of the data (as :func:`draw_fitted_shares`),
+    by the visits since the arm's last visit (:func:`in_visits_since`).
 
     Notes
     -----
     The line carries ``gid`` ``"<kind>|model"``.
     """
-    summary = tables[over_animals(FITTED_RECENCY)]
+    summary = in_visits_since(tables[over_animals(FITTED_RECENCY)])
     over = summary[
         (summary["kind"] == kind)
         & np.isfinite(summary["share"].to_numpy(dtype=float))
@@ -1009,9 +1002,9 @@ the current well; the arm of the other well of the current patch; the four
 arms that lead to the wells of the other two patches. Content is on arms, the
 track segments to the wells."""
 
-#: Each class's name in Figure 5a's legend (``plain_shares.ARM_CLASSES``):
-#: the three of :data:`SHARE_CLASSES` in its words, the two trunk places
-#: named here.
+#: Each class's name in Figure 5a's legend and S5b's labels
+#: (``plain_shares.ARM_CLASSES``): the three of :data:`SHARE_CLASSES` in its
+#: words, the two trunk places named here.
 CLASS_NAMES = {
     "current": "Arm of the current well",
     "near_well": "Other well's arm, this patch",
@@ -1523,13 +1516,33 @@ def draw_places(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
 #: (port experiences, ``visit_recency.visit_recency_and_never_visited_all_events``),
 #: as the visits around a patch switch of Figure 5e
 #: (``visit_covariates.visits_since_patch_entry``), so both say "visits"
-#: (the lead, 2026-12-13); the count is 1 on the current well's arm and 2 on
-#: the previous well's.
+#: (the lead, 2026-12-13). It is drawn as the visits since the arm's last
+#: visit, the model's count less 1 (``content.design.visits_since_last_visit``,
+#: :func:`in_visits_since`; the lead, 2026-12-13): 1 on the arm of the well
+#: visited just before the current one.
 RECENCY_LABEL = "Visits since the\narm's last visit"
-#: S5n's x axis: its end (visits) and tick step. The cells run to 100
-#: visits (``plain_shares.RECENCY_CELLS``); past 50 an animal has fewer rows
-#: per cell and the lines are flat.
+#: S5n's x axis: its end (visits since) and tick step. The cells run to 100
+#: of the model's count (``plain_shares.RECENCY_CELLS``); past 50 an animal
+#: has fewer rows per cell and the lines are flat.
 RECENCY_AXIS = (50.0, 10.0)
+#: A recency table's columns of the model's count: a curve's grid point, and
+#: an observed cell's point and edges.
+RECENCY_COUNT_COLUMNS = ("point", "cell_start", "cell_end")
+
+
+def in_visits_since(table: pd.DataFrame) -> pd.DataFrame:
+    """A recency table (a curve's or the observed cells', each animal's or
+    over the animals) with its columns of the model's count
+    (:data:`RECENCY_COUNT_COLUMNS` it has) as the visits since the arm's last
+    visit (``content.design.visits_since_last_visit``), as Figure 5d and S5n
+    draw them."""
+    return table.assign(
+        **{
+            column: visits_since_last_visit(table[column])
+            for column in RECENCY_COUNT_COLUMNS
+            if column in table
+        }
+    )
 
 
 def draw_recency(
@@ -1537,7 +1550,8 @@ def draw_recency(
 ) -> None:
     """S5n's first cell (Figure 4g until the lead made 4g the model's curve,
     2026-12-04): the observed share on a visited other well arm, per arm, by
-    the trials since its last visit (the ``rates`` stage's other leaf arms), both kinds overlaid, on a linear axis
+    the visits since its last visit (:func:`in_visits_since`; the ``rates``
+    stage's other leaf arms), both kinds overlaid, on a linear axis
     (``axis``: its end and tick step), and the model's fitted share in the
     same cells, thin in a darker shade of each kind (the lead, 2026-12-03),
     when the run has it."""
@@ -1562,11 +1576,11 @@ RECENCY_CURVES = "recency_curves"
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
 RECENCY_MODEL_TITLE = "Well arm, other patch,\nby visits since its last"
 #: Figure 5d's axes (the lead, 2026-12-04: "only show it out to 20 trials,
-#: it's hard to see the effect"): the trials' end
-#: (``content.design.RECENCY_DRAWN_END``, which the text's readings share)
-#: and tick step, and the odds axis' limits and ticks. The mean curves rise
-#: from about 0.5 to about 1.2 within the first 20 trials (draft 5) and are
-#: flat after.
+#: it's hard to see the effect"): the end in visits since the arm's last
+#: visit (``content.design.RECENCY_DRAWN_END``, which the text's readings
+#: share) and tick step, and the odds axis' limits and ticks. The mean curves
+#: rise from about 0.5 to about 1.2 within the first 20 visits (draft 5) and
+#: are flat after.
 RECENCY_MODEL_AXIS = (RECENCY_DRAWN_END, 5.0)
 RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
 
@@ -1578,9 +1592,10 @@ def supported_curve(
     to the points at which every animal fit of ``model`` has rows the curve
     acts on (the units' ``rows``): a model's curve is not drawn where it has
     no row, since its value there is an extrapolation. The recency grid's
-    first point, 2 trials, holds only the previous well's arm on the first
-    visit after a patch switch (``content.design.RECENCY_GRID``), so an
-    animal can have no row there.
+    first point, the model's count 2 (1 visit since the arm's last visit),
+    holds only the previous well's arm on the first visit after a patch
+    switch (``content.design.RECENCY_GRID``), so an animal can have no row
+    there.
 
     Raises
     ------
@@ -1598,26 +1613,40 @@ def supported_curve(
     }
 
 
+def drawn_recency_curve(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    """``tables`` with the recency curve (:data:`RECENCY_CURVES`, each animal's
+    and over the animals) cut to its supported points (:func:`supported_curve`)
+    and on the visits since the arm's last visit (:func:`in_visits_since`), as
+    Figure 5d and S5n's difference draw it."""
+    cut = supported_curve(tables, RECENCY_CURVES, "point")
+    return {
+        **cut,
+        **{
+            name: in_visits_since(cut[name])
+            for name in (RECENCY_CURVES, over_animals(RECENCY_CURVES))
+        },
+    }
+
+
 def draw_recency_model(
     ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_MODEL_AXIS
 ) -> None:
     """Figure 5d (S5n's first cell until 2026-12-04): the model's recency
-    curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the trials
-    since the arm's last visit, on the visited well arms of the other
+    curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the visits
+    since the arm's last visit (the model's count less 1,
+    :func:`drawn_recency_curve`), on the visited well arms of the other
     patches, both kinds overlaid, each animal thin, the mean and its
     simultaneous band (``draw_both_kinds``), on a linear axis (``axis``, 0 to
-    20 trials) and a log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean
+    20 visits) and a log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean
     curves lay within 0.5 to 1.3 in draft 5); the odds are against the
     curve's mean over the unit's visited far-well rows, where it sums to
     zero. The curve is drawn from the first point with rows in every animal
-    fit (:func:`supported_curve`; the stored grid runs from 2 to 200
-    trials)."""
+    fit (:func:`supported_curve`; the stored grid runs from 2 to 200 of the
+    model's count, 1 to 199 visits since)."""
     # the x axis first: the lines drawn after keep it, and a mean that
     # leaves the odds axis is marked within it
     linear_axis(ax, *axis, RECENCY_LABEL)
-    draw_both_kinds(
-        ax, supported_curve(tables, RECENCY_CURVES, "point"), RECENCY_CURVES, "point"
-    )
+    draw_both_kinds(ax, drawn_recency_curve(tables), RECENCY_CURVES, "point")
     ratio_axis(ax, *RECENCY_MODEL_ODDS, RECENCY_MODEL_LABEL)
     set_title(ax, RECENCY_MODEL_TITLE)
 

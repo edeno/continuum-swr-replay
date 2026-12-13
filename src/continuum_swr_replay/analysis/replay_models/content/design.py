@@ -23,6 +23,7 @@ from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 
 from continuum_swr_replay.analysis.regression.design import (
     Design,
@@ -107,6 +108,8 @@ __all__ = [
     "AXIS_COUNTS",
     "RECENCY_DRAWN_END",
     "RECENCY_GRID",
+    "VISITS_SINCE_OFFSET",
+    "visits_since_last_visit",
     "recency_grid_cells",
     "axis_counts",
     "REWARD_AXIS",
@@ -791,17 +794,50 @@ def build_content_design(
 
 # --- The counts along the curves' axes ---------------------------------------------
 
-#: The points of the recency curve (trials since the arm's last visit): a
-#: visited far well is at least 2 trials since its last visit (the current
-#: arm is 1; the previous arm, 2, is a far well on the first visit after a
-#: patch switch), so the cell of 2 holds the previous arm's rows the curve
-#: acts on (decision C11).
+#: The points of the recency curve (the model's count, the port experiences
+#: since the arm's last one; :func:`visits_since_last_visit` is what the
+#: figures draw): a visited far well is at least 2 since its last visit (the
+#: current arm is 1; the previous arm, 2, is a far well on the first visit
+#: after a patch switch), so the cell of 2 holds the previous arm's rows the
+#: curve acts on (decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
-#: The end (trials) of the recency curve's drawn range: Figure 5d's x axis
-#: (``content_series_panels.RECENCY_MODEL_AXIS``; the lead, 2026-12-04:
-#: "only show it out to 20 trials, it's hard to see the effect"), and the
-#: range over which the behavior summary reads the curve's band
-#: (``reported.behavior.content_series.recency_values``).
+#: What the model's recency count less this is: the visits since the arm's
+#: last visit, as the figures draw it and the behavior summary reports it
+#: (the lead, 2026-12-13; the model is unchanged). The model's count
+#: (``visit_recency.visit_recency_and_never_visited_all_events``, the port
+#: experiences since the arm's last one) is 1 on the arm of the well the
+#: animal is at and 2 on the well visited just before, which is 1 visit
+#: since its last visit.
+VISITS_SINCE_OFFSET = 1
+
+
+def visits_since_last_visit(count: ArrayLike) -> np.ndarray:
+    """The visits since an arm's last visit: the model's recency count (the
+    stored ``point`` of a recency table, :data:`RECENCY_GRID`'s units) less
+    :data:`VISITS_SINCE_OFFSET`, the one definition every drawer and reader
+    of the recency count uses.
+
+    Parameters
+    ----------
+    count : array_like
+        The model's recency counts.
+
+    Returns
+    -------
+    np.ndarray
+        The visits since the arm's last visit, the same shape.
+    """
+    return np.asarray(count, dtype=float) - VISITS_SINCE_OFFSET
+
+
+#: The end (visits since the arm's last visit, :func:`visits_since_last_visit`)
+#: of the recency curve's drawn range: Figure 5d's x axis
+#: (``content_series_panels.RECENCY_MODEL_AXIS``, ticks every 5; the lead,
+#: 2026-12-04: "only show it out to 20 trials, it's hard to see the effect"),
+#: and the range over which the behavior summary reads the curve's band
+#: (``reported.behavior.content_series.recency_values``). It is the model's
+#: count 21, so the grid points drawn are those drawn before the shift (2 to
+#: 16, 1 to 15 visits since).
 RECENCY_DRAWN_END = 20.0
 
 

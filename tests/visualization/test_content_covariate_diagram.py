@@ -394,6 +394,18 @@ def test_the_visit_history_reads_the_strips_columns(made_up):
         assert visit.familiarity == tuple(sorted(used["value"].astype(int)))
 
 
+def test_the_recency_strip_holds_the_visits_since_the_last_visit(made_up):
+    """The recency strip's cells are the model's count less 1, the visits
+    since the arm's last visit (``content.design.visits_since_last_visit``;
+    the lead, 2026-12-13): an arm whose stored count is 2 reads 1."""
+    _, rows, _, _ = made_up
+    cells = ccd.strip_cells(rows, "since_visit")
+    stored = ccd.visit_arm_values(rows).set_index([cc.VISIT, cc.ARM])[cc.SINCE_VISIT]
+    assert len(cells) > 0
+    for visit, arm, value in cells[[cc.VISIT, cc.ARM, "value"]].itertuples(index=False):
+        assert value == pytest.approx(np.exp(stored.loc[(visit, arm)]) - 1)
+
+
 def test_the_event_summary_marks_spread_content(made_up):
     _, rows, _, _ = made_up
     events = ccd.event_summary(rows)

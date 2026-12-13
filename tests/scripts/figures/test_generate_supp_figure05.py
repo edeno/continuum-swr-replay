@@ -617,7 +617,8 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
     """n: the observed recency share with the model's fitted share (Figure
     5d, then 4g, until the lead made it the model's curve, 2026-12-04), then
     the model curve's SWR over No SWR on its own odds axis, labeled; the
-    model's curve itself is Figure 5d's."""
+    model's curve itself is Figure 5d's. Both are drawn by the visits since
+    the arm's last visit, the stored count less 1 (the lead, 2026-12-13)."""
     import numpy as np
 
     from tests.support._rate_series_summaries import artist
@@ -630,9 +631,9 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
             & np.isfinite(over["share"])
             & np.isfinite(over["point"])
         ].sort_values("point")
-        np.testing.assert_allclose(
-            artist(data, f"{kind}|mean").get_ydata(), rows["share"]
-        )
+        mean = artist(data, f"{kind}|mean")
+        np.testing.assert_allclose(mean.get_ydata(), rows["share"])
+        np.testing.assert_allclose(mean.get_xdata(), rows["point"] - 1)
     assert data.get_xlim() == ratio.get_xlim() == (0, 50)
     assert ratio.get_ylim() == (0.25, 4) and ratio.get_ylabel() == "Odds ratio"
     assert ratio.get_title() == "Model ratio,\nSWR to No SWR"
@@ -640,13 +641,12 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
     curves = curves[
         (curves["kind"] == "SWR minus No SWR")
         & (curves["model"] == "joint")
-        # the grid's first point, 2 trials, holds no row: not drawn
+        # the grid's first point, the count 2, holds no row: not drawn
         & (curves["point"] > 2)
-    ]
-    np.testing.assert_allclose(
-        artist(ratio, "SWR minus No SWR|over animals").get_ydata(),
-        np.exp(curves.sort_values("point")["estimate"]),
-    )
+    ].sort_values("point")
+    line = artist(ratio, "SWR minus No SWR|over animals")
+    np.testing.assert_allclose(line.get_ydata(), np.exp(curves["estimate"]))
+    np.testing.assert_allclose(line.get_xdata(), curves["point"] - 1)
 
 
 def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(

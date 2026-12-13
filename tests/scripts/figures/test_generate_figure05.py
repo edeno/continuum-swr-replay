@@ -226,7 +226,8 @@ def test_c_is_the_current_arm_d_the_places_visited_recently_g_reward(figure, dra
 def test_d_draws_the_models_recency_curve(figure, drawn):
     """d: the model's recency curve (``recency_curves``, ``joint``), each
     kind's animals, mean and band, odds against the visited arms' mean, 0 to
-    20 visits since the arm's last visit (one per well visit, as e's counts:
+    20 visits since the arm's last visit (the model's count less 1; one per
+    well visit, as e's counts:
     "visits" in both labels, the lead, 2026-12-13), on its own log axis 0.4 to
     2.5 (the lead, 2026-12-04: to 20); the data are S5n."""
     from tests.support._content_series_summaries import summary_tables as made_up
@@ -234,16 +235,22 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
 
     ax = figure.panel_axes(drawn, "recency")
     # the curve is drawn only where the model has rows: the grid's first
-    # point, 2 visits, holds none in the made-up table (an animal may have no
-    # row there), and the model's value there is an extrapolation
+    # point, the model's count 2, holds none in the made-up table (an animal
+    # may have no row there), and the model's value there is an
+    # extrapolation; the counts are drawn less 1, as the visits since the
+    # arm's last visit (the lead, 2026-12-13)
     tables = made_up()
     units = tables["recency_curves"]
     assert (units.loc[units["point"] == 2, "rows"] == 0).all()
     over = tables["recency_curves__over_animals__animal"]
     supported = {
         **tables,
-        "recency_curves": units[units["point"] > 2],
-        "recency_curves__over_animals__animal": over[over["point"] > 2],
+        "recency_curves": units[units["point"] > 2].assign(
+            point=lambda t: t["point"] - 1
+        ),
+        "recency_curves__over_animals__animal": over[over["point"] > 2].assign(
+            point=lambda t: t["point"] - 1
+        ),
     }
     for kind in ("No SWR", "SWR"):
         assert_curve(ax, supported, "recency_curves", "point", kind)

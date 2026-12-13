@@ -61,7 +61,7 @@ TAGS = {
     "content_series_heldout_place": Tags(("3.22", "3.23", "3.26"), ("5h", "S5p")),
     "content_series_heldout_visit_time": Tags(("3.22", "3.26"), ("5h", "S5p")),
     "content_series_heldout_reward": Tags(("3.24", "3.26"), ("5h", "S5p")),
-    "content_series_heldout_recency": Tags(("3.23", "3.26"), ("5h", "S5p")),
+    "content_series_heldout_recency": Tags(("3.23", "3.26", "3.27"), ("5h", "S5p")),
     "content_series_heldout_previous_event": Tags(("3.25", "3.26"), ("6e", "S5p")),
     "content_series_heldout_first_visit": Tags(("3.26", "3.27")),
 }

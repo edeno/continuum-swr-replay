@@ -90,10 +90,11 @@ def _observed_shares() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(**WHOLE)
 
 
-#: The recency curve's grid read (trials) and each kind's simultaneous band
-#: there: SWR's excludes 0 at 2 and 16 trials and at 32 (past the drawn
-#: range), No SWR's nowhere.
-RECENCY_POINTS = (2.0, 3.0, 16.0, 32.0)
+#: The recency curve's grid read (the model's count; 1, 2, 20 and 31 visits
+#: since the arm's last visit) and each kind's simultaneous band there: SWR's
+#: excludes 0 at the counts 2 and 21 and at 32 (past the drawn range), No
+#: SWR's nowhere. The count 21, 20 visits since, is the drawn range's last.
+RECENCY_POINTS = (2.0, 3.0, 21.0, 32.0)
 RECENCY_BANDS = {
     "SWR": [(0.1, 0.9), (-0.1, 0.5), (0.05, 0.3), (0.2, 0.4)],
     "No SWR": [(-0.5, 0.5)] * 4,
@@ -103,7 +104,7 @@ RECENCY_BANDS = {
 
 def _recency_curves() -> pd.DataFrame:
     """The recency curves over the animals: the joint model's on the place
-    far_well for each kind and the difference, its estimate at 2 trials
+    far_well for each kind and the difference, its estimate at the count 2
     0.4 (SWR), -0.2 (No SWR), 0.6 (the difference), its pointwise interval
     +/- 0.1 there; and another model's line, which is not read."""
     first = {"SWR": 0.4, "No SWR": -0.2, "SWR minus No SWR": 0.6}
@@ -350,18 +351,21 @@ def test_the_recency_curve_is_read_at_its_first_point_and_over_the_drawn_range(
 ):
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
-    # the joint model's line at 2 trials, its pointwise interval, as odds
+    # the joint model's line at the count 2, its pointwise interval, as odds,
+    # read at 1 visit since the arm's last visit
     for word, at in (("swr", 0.4), ("no_swr", -0.2), ("difference", 0.6)):
         key = f"content_series_recency_first_point_{word}"
         assert got[key] == pytest.approx(np.exp(at))
         assert got[f"{key}_low"] == pytest.approx(np.exp(at - 0.1))
         assert got[f"{key}_high"] == pytest.approx(np.exp(at + 0.1))
-        assert got[f"{key}_trials"] == 2
+        assert got[f"{key}_visits"] == 1
+        assert f"{key}_trials" not in got
         assert values[key].figures == ("5d",) and values[key].questions == ("3.23",)
     assert got["content_series_recency_first_point_no_swr_animals_same_sign"] == 1
     assert got["content_series_recency_first_point_swr_animals_same_sign"] == 2
-    # within the drawn range (to 20 trials): 2, 3 and 16 trials; SWR's band
-    # excludes 1 at 2 and 16 (not at 32, past the range), No SWR's nowhere
+    # within the drawn range (to 20 visits since): 1, 2 and 20 visits (the
+    # counts 2, 3 and 21); SWR's band excludes 1 at 1 and 20 (not at 31, past
+    # the range), No SWR's nowhere
     assert got["content_series_recency_band_points_swr"] == 3
     assert got["content_series_recency_band_excludes_one_swr"] == 2
     assert got["content_series_recency_band_excludes_one_no_swr"] == 0
