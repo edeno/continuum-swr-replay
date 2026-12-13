@@ -6,7 +6,9 @@ The lead split the content figure in two (2026-12-04: a figure is at most
 6.5 x 8 in, and no row was to be removed): where the content lies on the
 track is in Figure 3 (``generate_figure03.py``, its panels e to g); this figure holds the content
 series' panels (Figure 4d to i before, lettered a to f), each row given the
-height it lacked; g and h (after a patch switch) were added on 2026-12-13. The two kinds are drawn apart in their colors
+height it lacked; g and h (after a patch switch) were added on 2026-12-13,
+and every row was made lower so that the eight panels fit the journal's
+height (:data:`AXES_HEIGHT`). The two kinds are drawn apart in their colors
 (``palettes.COLORS``), named once in the strip above the panels with their
 numbers of events in the fits of the model with every term (``joint``, animal
 fits; the content run's ``units`` table, ``events_in_fits``); a thin
@@ -287,14 +289,18 @@ CLOSE = (
 c's two and d's two value cells, g's pairs and h's five value cells; d's
 recency curve has its own y axis (:data:`D_INNER_GAP`)."""
 
-#: The axes height (in) of every row, as Figures 4 and 6 have them, and the
-#: gaps after the rows (after a, its two-line clock labels and b's class
-#: titles; after b, its labels and c's and d's two-line titles; after c and
-#: d, their two-line x labels and e's two-line title; after e and f, f's
-#: two-line entry labels and g's class titles; after g, its two-line count
-#: labels and h's title above its cells' two-line titles).
-AXES_HEIGHT = 0.95
-ROW_GAPS = {0: 0.72, 1: 0.86, 2: 0.82, 3: 0.82, 4: 1.0}
+#: The axes height (in) of every row, and the gaps after the rows (after a,
+#: its two-line clock labels and b's class titles; after b, its labels and
+#: c's and d's two-line titles; after c and d, their two-line x labels and
+#: e's two-line title; after e and f, f's two-line entry labels and g's class
+#: titles; after g, its two-line count labels and h's title above its cells'
+#: two-line titles). Each gap is the text it holds and about 0.15 in between
+#: the rows' texts (room for the next row's letter); the axes take the rest
+#: of the journal's 20 cm height (the lead, 2026-12-13: all eight panels in
+#: one figure; the rows were 0.95 in, as Figures 4 and 6 have them, before g
+#: and h were added).
+AXES_HEIGHT = 0.515
+ROW_GAPS = {0: 0.70, 1: 0.77, 2: 0.77, 3: 0.62, 4: 0.95}
 #: The room (in) above the first row: its titles and letters, and the kinds'
 #: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.62

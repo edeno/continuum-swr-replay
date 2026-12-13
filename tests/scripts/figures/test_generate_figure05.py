@@ -21,7 +21,9 @@ import pytest
 from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
+    MAX_FIGURE_SIZE_CM,
     check_full_width,
+    saved_size_cm,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
     LEFT,
@@ -101,7 +103,9 @@ def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
     tests (the lead's split of 2026-12-04); g, the shares around a patch
     switch; h, the first-visit step (the lead, 2026-12-13): a row's letters at
     one height, the rows' first letters in one column; the model rows fill
-    the width; every row's axes 0.95 in tall; within the journal's height."""
+    the width; every row's axes ``AXES_HEIGHT`` tall (0.515 in since the
+    lead kept all eight panels, 2026-12-13); within the journal's width and
+    its 20 cm height (``check_full_width``)."""
     letters = _letters(drawn)
     assert sorted(letters) == list("abcdefgh") == list(FIGURES["5"].panels)
     assert letters["c"][1] == letters["d"][1] and letters["e"][1] == letters["f"][1]
@@ -122,6 +126,7 @@ def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
         height = figure.panel_axes(drawn, name).get_position().height
         assert height * drawn.get_figheight() == pytest.approx(figure.AXES_HEIGHT)
     check_full_width(drawn)
+    assert saved_size_cm(drawn)[1] <= MAX_FIGURE_SIZE_CM[1]
 
 
 def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
