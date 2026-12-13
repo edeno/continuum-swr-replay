@@ -101,8 +101,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - The weak prior (plan row M27; the project lead's option 1 of 2026-12-03 03:41: "a weak prior on every
   direction that no smoothness penalty touches, plus reward and wells, with one SD"): a Normal prior of mean
   0 and one SD `sigma` (`settings.weak_prior_sd`; the series' default `models.MPFC_WEAK_PRIOR_SD` = 3,
-  the lead's working value, pending the comparison of SD 2, 3 and 4 on the simulated day with the real
-  cells' rates) on each coefficient below, held at `log(1 / sigma^2)` (`settings.weak_log_penalty`), not
+  kept by the lead on 2026-12-11; the comparison of SD 2, 3 and 4 was not run) on each coefficient below, held at `log(1 / sigma^2)` (`settings.weak_log_penalty`), not
   chosen by REML. The rate and content series keep SD 2 (`series_form.WEAK_PRIOR_SD`) on their simple
   coefficients and have no prior on their curves. Why: a cell that never fires within 150 ms of its own spike
   had no finite maximum in a model with the own history (the likelihood rises without bound along the own

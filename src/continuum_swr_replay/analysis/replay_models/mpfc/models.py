@@ -662,8 +662,8 @@ WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 #: touches (the straight line of the own history and of each clock curve). The
 #: project lead's decision (plan row M27, option 1 of 2026-12-03 03:41: "a weak
 #: prior on every direction that no smoothness penalty touches, plus reward and
-#: wells, with one SD"); 3 is the working value, pending the comparison of 2, 3
-#: and 4 on the simulated day with the real cells' rates. The rate and content
+#: wells, with one SD"); 3, kept by the lead on 2026-12-11 (the comparison of
+#: 2, 3 and 4 was not run). The rate and content
 #: series keep ``series_form.WEAK_PRIOR_SD`` (2) for their simple coefficients
 #: and have no prior on their curves' null spaces.
 MPFC_WEAK_PRIOR_SD = 3.0
