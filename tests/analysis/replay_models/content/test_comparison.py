@@ -135,6 +135,22 @@ def test_the_comparisons_mirror_the_rate_series_readings():
     assert {n for c in csc.COMPARISONS for n in (c.model, c.against)} <= names
 
 
+def test_every_comparison_but_a_rival_is_nested_as_it_reads_its_models():
+    """The check the held-out summary makes, on the table, before any run:
+    the reduced form with one drift curve on the far wells is the joint model
+    with its four drift curves by place equal, so it reads that curve as
+    replaced."""
+    terms = {m.name: m.terms for m in csc.compared_models()}
+    errors = [
+        sc.nesting_error(c, terms[c.model], terms[c.against]) for c in csc.COMPARISONS
+    ]
+    assert [e for e in errors if e] == []
+    (drift,) = [
+        c for c in csc.COMPARISONS if c.against == "joint with drift on far wells only"
+    ]
+    assert drift.replaced == (content_models.DRIFT_FAR_KEY,)
+
+
 # --- The folds -----------------------------------------------------------------------
 
 
