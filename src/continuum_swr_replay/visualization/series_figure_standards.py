@@ -87,6 +87,7 @@ from continuum_swr_replay.visualization.publication_style import (
 
 __all__ = [
     "HELDOUT_AXIS",
+    "HELDOUT_LABELED_TICKS",
     "DIFFERENCE_COLOR",
     "DIFFERENCE_KEY",
     "HELDOUT_TITLES",
@@ -1220,6 +1221,11 @@ TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 #: -0.1, was -0.04); the ticks at the linear range's edges and the decades.
 HELDOUT_AXIS = (0.001, (-0.1, 0.5), (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1))
 
+#: The ticks of :data:`HELDOUT_AXIS` that carry a label: the linear range's
+#: edges keep their tick marks without a label, so that the labels do not touch
+#: on a short panel (the lead, 2026-12-13, when Figure 5's rows were lowered).
+HELDOUT_LABELED_TICKS = (-0.1, -0.01, 0, 0.01, 0.1)
+
 
 #: The key of the difference column of :func:`draw_term_gains`
 #: (``difference``): its dots' color and its label. The gains are in nats, so
@@ -1343,6 +1349,11 @@ def draw_term_gains(
     ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
     ax.set_ylim(*limits)
     fixed_ticks(ax.yaxis, ticks)
+    ax.yaxis.set_major_formatter(
+        mticker.FixedFormatter(
+            [f"{t:g}" if t in HELDOUT_LABELED_TICKS else "" for t in ticks]
+        )
+    )
     ax.set_xticks(centers, [_two_lines(label) for label, _ in terms])
     ax.tick_params(axis="x", length=0)
     ax.set_xlim(-0.6, end + 0.6)

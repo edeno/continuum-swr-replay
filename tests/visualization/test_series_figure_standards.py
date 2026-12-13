@@ -318,3 +318,24 @@ def test_a_difference_outside_the_held_out_axis_is_refused(ax):
             ax, gains, summary, [("Term", "B1 against B0")], ["a1", "a2", "a3"],
             difference=True,
         )  # fmt: skip
+
+
+def test_the_held_out_axis_labels_its_decades_and_zero_only(ax):
+    gains, summary = _held_out_gains()
+    sfs.draw_term_gains(
+        ax, gains, summary, [("Term", "B1 against B0")], ["a1", "a2", "a3"]
+    )
+    ax.figure.canvas.draw()
+    labels = {
+        t: label.get_text()
+        for t, label in zip(ax.get_yticks(), ax.get_yticklabels(), strict=True)
+    }
+    assert list(labels) == list(sfs.HELDOUT_AXIS[2])
+    assert labels[-0.001] == labels[0.001] == ""
+    assert [labels[t] for t in sfs.HELDOUT_LABELED_TICKS] == [
+        "-0.1",
+        "-0.01",
+        "0",
+        "0.01",
+        "0.1",
+    ]

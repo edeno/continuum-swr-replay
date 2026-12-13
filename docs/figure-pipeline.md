@@ -211,7 +211,7 @@ A figure takes both from `series_run_reader.series_run`.
 - The held-out panels: one y label (`HELDOUT_YLABEL`, "Held-out gain (nats per
   event)"), one axis (`HELDOUT_AXIS`: linear within 0.001 nats per event of
   zero, log beyond, one set of limits and ticks: -0.1 to 0.5, the ticks at
-  -0.1, -0.01, -0.001, 0, 0.001, 0.01 and 0.1; the lower limit was -0.04 until
+  -0.1, -0.01, -0.001, 0, 0.001, 0.01 and 0.1, those at ±0.001 without a label since 2026-12-13 (`HELDOUT_LABELED_TICKS`), so that the labels do not touch on Figure 5's lowered rows; the lower limit was -0.04 until
   2026-12-13, when Figure 5f's difference of SWR less No SWR reached it), and one title per family
   (`HELDOUT_TITLES`: "Prediction of held-out visits" for the rate models,
   "Prediction of held-out events" for the content models). A panel that holds
