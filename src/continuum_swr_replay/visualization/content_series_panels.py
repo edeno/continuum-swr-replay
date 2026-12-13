@@ -37,6 +37,9 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     plain_shares as ps,
 )
+from continuum_swr_replay.analysis.replay_models.content.design import (
+    RECENCY_DRAWN_END,
+)
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     ARM_CLASSES,
 )
@@ -1386,10 +1389,12 @@ RECENCY_CURVES = "recency_curves"
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
 RECENCY_MODEL_TITLE = "Well arm, other patch,\nby trials since visit"
 #: Figure 5d's axes (the lead, 2026-12-04: "only show it out to 20 trials,
-#: it's hard to see the effect"): the trials' end and tick step, and the odds
-#: axis' limits and ticks. The mean curves rise from about 0.5 to about 1.2
-#: within the first 20 trials (draft 5) and are flat after.
-RECENCY_MODEL_AXIS = (20.0, 5.0)
+#: it's hard to see the effect"): the trials' end
+#: (``content.design.RECENCY_DRAWN_END``, which the text's readings share)
+#: and tick step, and the odds axis' limits and ticks. The mean curves rise
+#: from about 0.5 to about 1.2 within the first 20 trials (draft 5) and are
+#: flat after.
+RECENCY_MODEL_AXIS = (RECENCY_DRAWN_END, 5.0)
 RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
 
 

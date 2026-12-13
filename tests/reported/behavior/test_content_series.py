@@ -90,20 +90,67 @@ def _observed_shares() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(**WHOLE)
 
 
+#: The recency curve's grid read (trials) and each kind's simultaneous band
+#: there: SWR's excludes 0 at 2 and 16 trials and at 32 (past the drawn
+#: range), No SWR's nowhere.
+RECENCY_POINTS = (2.0, 3.0, 16.0, 32.0)
+RECENCY_BANDS = {
+    "SWR": [(0.1, 0.9), (-0.1, 0.5), (0.05, 0.3), (0.2, 0.4)],
+    "No SWR": [(-0.5, 0.5)] * 4,
+    "SWR minus No SWR": [(-0.3, 0.7)] * 4,
+}
+
+
+def _recency_curves() -> pd.DataFrame:
+    """The recency curves over the animals: the joint model's on the place
+    far_well for each kind and the difference, its estimate at 2 trials
+    0.4 (SWR), -0.2 (No SWR), 0.6 (the difference), its pointwise interval
+    +/- 0.1 there; and another model's line, which is not read."""
+    first = {"SWR": 0.4, "No SWR": -0.2, "SWR minus No SWR": 0.6}
+    rows = []
+    for model in ("joint", "joint:prev"):
+        for kind, bands in RECENCY_BANDS.items():
+            for j, (point, (low, high)) in enumerate(
+                zip(RECENCY_POINTS, bands, strict=True)
+            ):
+                estimate = first[kind] if j == 0 else (low + high) / 2
+                rows.append(
+                    {
+                        "model": model,
+                        "kind": kind,
+                        "place": "far_well",
+                        "point": point,
+                        "estimate": estimate + (model != "joint"),
+                        "pointwise_low": estimate - 0.1,
+                        "pointwise_high": estimate + 0.1,
+                        "low": low,
+                        "high": high,
+                        "n_animals": 2,
+                        "n_animals_same_sign": 1 if kind == "No SWR" else 2,
+                        "n_units_without_value": 0,
+                    }
+                )
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
 
 
-def _gains(partial: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+def _gains(
+    partial: bool = False, difference: bool = True
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The held-out stage's gains and summary: every entry of
     ``HELDOUT_ENTRIES`` and one comparison the panel does not draw, the
-    animal fits' rows, each with its own number; with ``partial``, as a
-    stage whose day units were not scored."""
+    animal fits' rows, each with its own number, and in the summary SWR less
+    No SWR (without ``difference``, as a summary made before it existed);
+    with ``partial``, as a stage whose day units were not scored."""
     stage = {**WHOLE, "partial": partial, "animals_read": "" if partial else ANIMALS}
     comparisons = [comparison for _, comparison in csc.HELDOUT_ENTRIES]
     comparisons.append("joint:unc against joint")
     gains, summary = [], []
+    kinds = ("SWR", "No SWR", "SWR minus No SWR")[: 3 if difference else 2]
     for i, comparison in enumerate(comparisons):
-        for k, kind in enumerate(("SWR", "No SWR")):
+        for k, kind in enumerate(kinds):
             estimate = 0.001 * (i + 1) + 0.0001 * k
             shared = {
                 "fit_by": "animal",
@@ -130,6 +177,7 @@ def _gains(partial: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
             gains += [
                 {**shared, "animal": animal, "gain_per_event": estimate}
                 for animal in ANIMALS.split(",")
+                if k < 2
             ]
     return pd.DataFrame(gains), pd.DataFrame(summary)
 
@@ -149,7 +197,11 @@ def write_run(root, found, heldout=None):
 
 
 def tables():
-    return {c.OBSERVED_SHARES: _observed_shares(), **_value_tables()}
+    return {
+        c.OBSERVED_SHARES: _observed_shares(),
+        c.RECENCY_TABLE: _recency_curves(),
+        **_value_tables(),
+    }
 
 
 def build(tmp_path, found=None, heldout=None):
@@ -239,10 +291,23 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
         0.005
     )
     assert got["content_series_heldout_entries_not_stored"] == 0
+    # SWR less No SWR: the summary's own row
+    assert got["content_series_heldout_place_difference"] == pytest.approx(0.0012)
+    assert got["content_series_heldout_place_difference_low"] == pytest.approx(0.0007)
+    assert got["content_series_heldout_place_difference_high"] == pytest.approx(0.0019)
+    assert got["content_series_heldout_place_difference_animals_positive"] == 3
+    assert got["content_series_heldout_differences_not_stored"] == 0
+    assert "each animal's difference in held-out gain" in (
+        values["content_series_heldout_place_difference"].description
+    )
+    assert values["content_series_heldout_place_difference"].figures == (
+        "5f",
+        "S5p",
+    )
     # one word per entry, and no value of a comparison the panel does not draw
     assert set(c.HELDOUT_WORDS) == {comp for _, comp in csc.HELDOUT_ENTRIES}
     words = [k for k in got if k.startswith("content_series_heldout_")]
-    assert len(words) == 1 + len(csc.HELDOUT_ENTRIES) * 2 * 5
+    assert len(words) == 2 + len(csc.HELDOUT_ENTRIES) * 3 * 5
     assert values["content_series_heldout_previous_event_swr"].figures == (
         "6e",
         "S5p",
@@ -263,6 +328,42 @@ def test_an_entry_stored_with_another_question_is_counted_and_named(tmp_path):
     assert missing.value == 1 and "Arms not visited recently" in missing.description
     assert "content_series_heldout_not_visited_recently_swr" not in values
     assert "content_series_heldout_place_swr" in values
+
+
+def test_a_summary_without_the_difference_is_read_with_it_counted(tmp_path):
+    """A summary made before the difference existed: the kinds' values are
+    read, the differences are counted and named, as an entry not stored."""
+    values = build(tmp_path, heldout=_gains(difference=False))
+    missing = values["content_series_heldout_differences_not_stored"]
+    assert missing.value == len(csc.HELDOUT_ENTRIES)
+    assert "(C1 against C0)" in missing.description
+    assert "content_series_heldout_place_swr" in values
+    assert not [
+        k for k in values if k.startswith("content_series_heldout_place_difference")
+    ]
+
+
+def test_the_recency_curve_is_read_at_its_first_point_and_over_the_drawn_range(
+    tmp_path,
+):
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    # the joint model's line at 2 trials, its pointwise interval, as odds
+    for word, at in (("swr", 0.4), ("no_swr", -0.2), ("difference", 0.6)):
+        key = f"content_series_recency_first_point_{word}"
+        assert got[key] == pytest.approx(np.exp(at))
+        assert got[f"{key}_low"] == pytest.approx(np.exp(at - 0.1))
+        assert got[f"{key}_high"] == pytest.approx(np.exp(at + 0.1))
+        assert got[f"{key}_trials"] == 2
+        assert values[key].figures == ("5d",) and values[key].questions == ("3.23",)
+    assert got["content_series_recency_first_point_no_swr_animals_same_sign"] == 1
+    assert got["content_series_recency_first_point_swr_animals_same_sign"] == 2
+    # within the drawn range (to 20 trials): 2, 3 and 16 trials; SWR's band
+    # excludes 1 at 2 and 16 (not at 32, past the range), No SWR's nowhere
+    assert got["content_series_recency_band_points_swr"] == 3
+    assert got["content_series_recency_band_excludes_one_swr"] == 2
+    assert got["content_series_recency_band_excludes_one_no_swr"] == 0
+    assert "content_series_recency_band_excludes_one_difference" not in got
 
 
 def test_a_stage_without_its_day_units_is_read_pending(tmp_path):

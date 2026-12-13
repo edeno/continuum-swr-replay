@@ -118,6 +118,7 @@ from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identi
 from continuum_swr_replay.reported.behavior.common import (
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
+    HELDOUT_TESTED_TEXT,
     JOINT,
     KIND_WORDS,
     TAGS,
@@ -1609,7 +1610,12 @@ def heldout_values(run: RateRun) -> list[Value]:
     is counted and named in ``rate_heldout_terms_not_stored``, a variant in
     ``rate_heldout_variants_not_stored``, a comparison about the patch
     switch (``PATCH_SWITCH_HELDOUT_TERMS``) in
-    ``rate_heldout_patch_switch_not_stored``."""
+    ``rate_heldout_patch_switch_not_stored``. Each term's gain of SWR less No
+    SWR (``kind`` ``SWR minus No SWR``: each animal's difference, then
+    summarized) is read as a kind's; a term whose difference the stored
+    summary does not hold (a summary made before the difference existed) is
+    counted and named in ``rate_heldout_differences_not_stored``, as a term
+    the summary does not hold is."""
     make = value_factory(heldout_values, run.heldout_source, TAGS["rate_heldout"])
     gains = run.gains[run.gains["fit_by"] == BY_ANIMAL]
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
@@ -1659,8 +1665,19 @@ def heldout_values(run: RateRun) -> list[Value]:
             TAGS["rate_heldout_rival"],
         )
     )
+    differences = set(gains.loc[gains["kind"] == TESTED["difference"], "comparison"])
+    values.append(
+        not_stored_value(
+            make,
+            "rate_heldout_differences_not_stored",
+            "terms whose gain of SWR less No SWR the stored held-out summary does "
+            "not hold (none in a summary made before the difference existed)",
+            [f"{label} ({c})" for _, label, c, _ in terms if c not in differences],
+        )
+    )
     for word, label, comparison, tags in terms:
-        for kind_word in _RATE_LINES:
+        read = (*_RATE_LINES, *(("difference",) if comparison in differences else ()))
+        for kind_word in read:
             row = one_row(
                 gains, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
@@ -1678,7 +1695,7 @@ def heldout_values(run: RateRun) -> list[Value]:
                 f"rate_heldout_{word}_{kind_word}",
                 row,
                 f"held-out gain of {label.lower()} ({comparison}; {reading}); "
-                f"{TESTED_TEXT[kind_word]}; the mean over the animals of the "
+                f"{HELDOUT_TESTED_TEXT[kind_word]}; the mean over the animals of the "
                 f"animal fits' gains, {row['n_folds']} folds of blocks of "
                 f"{row['block_visits']} visits in a row, every held-out visit scored",
                 interval,

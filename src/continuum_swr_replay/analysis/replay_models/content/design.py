@@ -105,6 +105,7 @@ from .models import (
 
 __all__ = [
     "AXIS_COUNTS",
+    "RECENCY_DRAWN_END",
     "RECENCY_GRID",
     "recency_grid_cells",
     "axis_counts",
@@ -796,6 +797,12 @@ def build_content_design(
 #: patch switch), so the cell of 2 holds the previous arm's rows the curve
 #: acts on (decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
+#: The end (trials) of the recency curve's drawn range: Figure 5d's x axis
+#: (``content_series_panels.RECENCY_MODEL_AXIS``; the lead, 2026-12-04:
+#: "only show it out to 20 trials, it's hard to see the effect"), and the
+#: range over which the behavior summary reads the curve's band
+#: (``reported.behavior.content_series.recency_values``).
+RECENCY_DRAWN_END = 20.0
 
 
 def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:

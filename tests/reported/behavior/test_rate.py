@@ -138,7 +138,11 @@ def _set(table: pd.DataFrame, values: dict, **where) -> None:
         table.loc[mask, column] = value
 
 
-def _gains() -> pd.DataFrame:
+def _gains(difference: bool = True) -> pd.DataFrame:
+    """The held-out summary of every term, each kind and (without
+    ``difference``, as a summary made before it existed, not) SWR less No
+    SWR."""
+    kinds = ("SWR", "No SWR", "SWR minus No SWR")[: 3 if difference else 2]
     comparisons = [
         c
         for _, c in (
@@ -160,7 +164,7 @@ def _gains() -> pd.DataFrame:
             }
             for fit_by in ("animal", "day")
             for comparison in comparisons
-            for kind in ("SWR", "No SWR")
+            for kind in kinds
         ]
     )
 
@@ -423,6 +427,36 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_pa
     }
     assert {"uncertainty", "value_smooth", "evidence"} <= words
     assert all(f"rate_heldout_{w}_swr" in got for w in words)
+
+
+def test_the_heldout_difference_is_read_from_its_own_row(tmp_path):
+    gains = _gains()
+    _set(
+        gains,
+        {"estimate": -0.003, "n_animals_positive": 1},
+        fit_by="animal",
+        comparison="Q-value against B7",
+        kind="SWR minus No SWR",
+    )
+    values = build(tmp_path, gains=gains)
+    value = values["rate_heldout_value_difference"]
+    assert value.value == -0.003
+    assert values["rate_heldout_value_difference_animals_positive"].value == 1
+    assert "each animal's difference in held-out gain" in value.description
+    assert value.questions == values["rate_heldout_value_swr"].questions
+    assert "rate_heldout_value_against_history_difference" in values
+    assert values["rate_heldout_differences_not_stored"].value == 0
+
+
+def test_a_summary_without_the_difference_counts_and_names_it(tmp_path):
+    values = build(tmp_path, gains=_gains(difference=False))
+    missing = values["rate_heldout_differences_not_stored"]
+    assert "Value against reward history" in missing.description
+    assert missing.value == len(
+        [k for k in values if k.startswith("rate_heldout_") and k.endswith("_no_swr")]
+    )
+    assert "rate_heldout_value_swr" in values
+    assert not [k for k in values if k.startswith("rate_heldout_value_difference")]
 
 
 def test_the_variants_gains_and_slope_are_read_from_their_own_rows(tmp_path):

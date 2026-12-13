@@ -773,6 +773,16 @@ bins, visits), where a value can exist.
   with a positive gain; the counts are summed over the units with a finite value, and the units
   without one are counted. `day_spread` gives the spread over the days inside each animal. Every score
   and gain carries the settings that made it (`n_folds`, `block_visits`, `penalties`).
+- SWR against No SWR (the lead, 2026-12-13): each comparison that both kinds have also gets a row of
+  `kind` "SWR minus No SWR" (`declared_tests.DIFFERENCE`), as the readings take a coefficient's
+  difference (`series_readings.summarize_estimands`): each unit's SWR gain less its No SWR gain, the
+  units paired by their key, summarized by the same rule (the mean over the animals with the project's
+  interval), with `n_animals_positive` the animals whose difference is above zero. A unit without a
+  finite difference is counted with its reason: "no row of a kind" (`n_without_value_no_row_of_a_kind`,
+  0 in the kinds' rows) when one kind lacks it, else the reason of the first kind without a value. No
+  count is summed for the difference (its count columns are empty). The gains of the mPFC series are of
+  one kind and get no such row. A `gain_summary` made before 2026-12-13 has no difference row; the
+  `heldout_summary` stage makes it again from the stored scores (no fold is refitted).
 
 The settings (`HeldoutSettings`; R18 and R19 of the plan): 5 folds and the score in nats per held-out event
 are the author's choices; the penalties of the curves in a training fit are the lead's (2026-12-02, decision
@@ -1480,3 +1490,10 @@ switch (`plain_rates.observed_count_rates`, the `rates` stage; the lead, 2026-12
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
 written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
 stored one predates that comparison; `rate_heldout_terms_not_stored` names it).
+
+Each held-out term is read for each kind (`rate_heldout_<word>_swr`, `_no_swr`) and for SWR less No SWR
+(`rate_heldout_<word>_difference`, with `_low`, `_high`, `_animals_positive` and `_animals`: each animal's
+difference in held-out gain, then summarized, the summary's "SWR minus No SWR" row). A stored
+`gain_summary` without that row (made before 2026-12-13) gives the kinds' values; the terms whose
+difference it lacks are counted and named in `rate_heldout_differences_not_stored`, as a term the summary
+lacks is.

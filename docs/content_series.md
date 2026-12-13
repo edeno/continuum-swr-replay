@@ -254,6 +254,18 @@ over the animals carries the animals with an event row at or past it (`n_animals
 with day fits, the days (`n_days_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and
 coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 
+The recency curve (`recency_curves`, Figure 5d: `joint`, the visited far wells, against the curve's mean over
+the unit's visited far-well rows) is drawn from 0 to 20 trials since the arm's last visit
+(`content.design.RECENCY_DRAWN_END`, which Figure 5d's axis and the behavior summary share). Its stored band
+is over the whole grid (2 to 200 trials). The behavior summary reads it with
+`series_readings.curve_at` and `points_band_excludes` (`reported/behavior/content_series.py`,
+`recency_values`; question 3.23, Figure 5d): at the grid's first point, 2 trials, the odds ratio with its
+pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No SWR and SWR over No SWR
+(`content_series_recency_first_point_{swr,no_swr,difference}` with `_low`, `_high`, `_animals_same_sign`,
+`_trials`); and for each kind the grid points within the drawn range
+(`content_series_recency_band_points_{swr,no_swr}`) and those at which the simultaneous band excludes 1
+(`content_series_recency_band_excludes_one_{swr,no_swr}`).
+
 ## The code
 
 | Part | Where |
@@ -459,13 +471,23 @@ reference; in short:
 - As the rate series' check on simulated data showed, a question tested alone can show a small gain when it
   resembles a term that is really there; claims rest on the readings with every other term in the model and
   on the rival reading.
+- SWR against No SWR (the lead, 2026-12-13): `gain_summary` gives each comparison that both kinds have a
+  third row, `kind` "SWR minus No SWR": each unit's SWR gain less its No SWR gain, summarized by the same
+  rule, with `n_animals_positive` the animals whose difference is above zero, the units one kind lacks
+  counted as "no row of a kind" (the shared rule, [rate_series.md](rate_series.md), "The held-out
+  comparison"). A `gain_summary` made before 2026-12-13 has none; the `heldout_summary` stage makes it
+  again from the stored scores, without refitting a fold.
 
 The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
 every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
-`reported/behavior/content_series.py`); a stage of a run by animal alone (the default) is complete without
-day units. A stage of a run with day fits whose day units were not scored (the pinned draft) is read only when
+`reported/behavior/content_series.py`), for each kind (`content_series_heldout_<word>_swr`, `_no_swr`) and
+for SWR less No SWR (`content_series_heldout_<word>_difference`, with `_low`, `_high`, `_animals_positive`
+and `_animals`: each animal's difference in held-out gain, then summarized); a stored summary without the
+difference row gives the kinds' values, and the entries whose difference it lacks are counted and named in
+`content_series_heldout_differences_not_stored`, as an entry it does not hold is. A stage of a run by animal
+alone (the default) is complete without day units. A stage of a run with day fits whose day units were not scored (the pinned draft) is read only when
 every planned animal has a gain for every entry and kind, and its values are then pending with that reason.
 
 ## Goodness of fit
