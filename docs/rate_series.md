@@ -1187,44 +1187,45 @@ and the session's port experiences.
 
 ## The run the figures read
 
-`pinned_runs.RATE_SERIES_RUN` names it: `real-draft6__response-real`, the folder
-`<data root>/replay_content/models_rate_series/real-draft6__response-real/` (`paths.rate_series_run_dir()`), and its
-held-out stage is `heldout/folds5_block5_reml_models103c7e0c/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
+`pinned_runs.RATE_SERIES_RUN` names it: `rebuild-20261212__response-real`, the folder
+`<data root>/replay_content/models_rate_series/rebuild-20261212__response-real/` (`paths.rate_series_run_dir()`), and its
+held-out stage is `heldout/folds5_block5_reml_models4c48258a/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
 `paths.series_heldout_dir("rate")`). These read it: Figures 4 and 6 (`generate_figure04.py`,
 `generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
-and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the
-real event starts, made before the planned rebuild of the tables, so every value read from it is marked pending and
-`make release-check` fails if the manuscript cites one. (The examples under "How to run" below are simulated runs, which
-show the stages on a small cohort; the commands here are those of the real run.)
+and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is the run of
+the rebuild of 2026-12-12, on the rebuilt tables; every value read from it is still marked pending
+(`reported.behavior.rate.DRAFT_NOTE`), and `make release-check` fails if the manuscript cites one. (The examples under
+"How to run" below are simulated runs, which show the stages on a small cohort; the commands here are those of the real
+run.)
 
-The run's plan (`run.json`) records these settings, and every one but the units of the fit is the `plan` command's
-default: all animals, kinds `swr`, `no_swr` and `kind`, all 20 models of the table, fits by `animal` and `day`
-(`--fit-by animal day`; the default until 2026-12-11, now `animal` alone), `--weak-prior-sd` 2.0,
-`--axis-constant-s` 0.1, `--history-axis-constant-s` 0.015, `--seed` 0 and `--n-draws` 2000. The plan command itself is
-not stored, so it is written here from those settings and `fit_rate_series.py plan --help`. A plan of the real response
-needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand (`fit_rate_series.py --help` lists only
-`cohort` and `fit`).
+The run's plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr`,
+`no_swr` and `kind`, all 23 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1,
+`--history-axis-constant-s` 0.015, `--seed` 0 and `--n-draws` 2000; it was planned at commit 8467ec2e with a clean tree.
+The plan command itself is not stored, so it is written here from those settings and `fit_rate_series.py plan --help`.
+A plan of the real response needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand
+(`fit_rate_series.py --help` lists only `cohort` and `fit`).
 
 ```bash
 S=scripts/replay_models/rate
-python $S/fit_rate_series.py plan --run-id real-draft6 --response real --allow-real-response \
-    --fit-by animal day
-R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real
+python $S/fit_rate_series.py plan --run-id rebuild-20261212 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real
 python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
-    --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
+    --stages cohort fit read rates summarize checks checks_summary \
     --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
+python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
+    --stages heldout heldout_summary \
+    --gpus <free cards> --workers-per-gpu 2 --cores-per-worker 2 --mem-fraction 0.45 --go
+python scripts/replay_models/verify_series_fits.py --run-dir $R
 ```
 
-The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: the stages in this order (the
-record shows one launch up to `heldout_summary`, and later launches of single stages), `--allow-real-response`, four workers
-on each card with two cores each and half of each card's memory, and `--collinearity measure` for the fit (the default).
-The cards and the first core are the host's: the recorded launch used one card, and a later one added two more for
-`heldout`. The stages' scripts are `fit_rate_series.py` (`cohort`, `fit`), `read_rate_series.py` (`read`, `rates`,
-`summarize`) and `assess_rate_series.py` (`heldout`, `heldout_summary`, `checks`, `checks_summary`); the launcher runs
-them. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold, every model a gain
-reads); that is what the settings folder's name `folds5_block5_reml_models103c7e0c` records. The stored summaries were
-later rewritten by running `read_rate_series.py summarize` (at the recorded run, with `--overwrite`) and
-`assess_rate_series.py heldout_summary --penalties reml --device cpu` alone.
+The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: two launches, the first up to
+`checks_summary` on one card with four workers of two cores and half of the card's memory, the second the held-out stages
+on eight cards with two workers each, and `--collinearity measure` for the fit (the default). The cards and the first
+core are the host's. The stages' scripts are `fit_rate_series.py` (`cohort`, `fit`), `read_rate_series.py` (`read`,
+`rates`, `summarize`) and `assess_rate_series.py` (`heldout`, `heldout_summary`, `checks`, `checks_summary`); the
+launcher runs them. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold,
+every model a gain reads); that is what the settings folder's name `folds5_block5_reml_models4c48258a` records.
+`verify_series_fits.py` checked all 315 stored fits in full and recorded it in the run's `verified_fits.json`.
 
 ## How to run
 

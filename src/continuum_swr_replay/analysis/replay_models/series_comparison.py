@@ -125,6 +125,7 @@ __all__ = [
     "group_models",
     "heldout_fold_scores",
     "heldout_gains",
+    "nesting_error",
     "heldout_scores",
     "left_out",
     "own_terms",
@@ -294,11 +295,14 @@ class Comparison(NamedTuple):
         The terms of ``against`` that ``model`` has in another form whose
         limit they are (a smooth in place of its straight line: the smooth is
         centered with the second-order penalty, whose null space is the line,
-        so ``against`` is ``model`` with the smooth's penalty at infinity).
-        The gain is then read as nested: ``model`` holds ``against`` as a
-        limit, as a larger model holds a smaller one; each such term must be
-        in ``against``'s fit, as an own term must be in ``model``'s. Empty
-        for every other comparison.
+        so ``against`` is ``model`` with the smooth's penalty at infinity), or
+        that ``model`` holds as a special case of its terms by place (a curve
+        on the reference place's rows, which in a fit within each event is
+        the same curve with its sign changed on every other place's rows:
+        ``model``'s curves by place, all equal). The gain is then read as
+        nested: ``model`` holds ``against``, as a larger model holds a
+        smaller one; each such term must be in ``against``'s fit, as an own
+        term must be in ``model``'s. Empty for every other comparison.
     """
 
     name: str
@@ -1579,6 +1583,30 @@ def _why_no_gain(
     return "", ""
 
 
+def nesting_error(
+    comparison: Comparison, model_terms: Sequence[str], against_terms: Sequence[str]
+) -> str:
+    """Why a comparison's two models are not nested as it reads them (empty
+    when they are): except for a rival, each ``replaced`` term is a term of
+    ``against`` only, and every other term of ``against`` is a term of
+    ``model``. :func:`heldout_gains` refuses a comparison with an error, and
+    the series' tests check their tables with it before any run."""
+    if comparison.reading == "rival":
+        return ""
+    replaced = set(comparison.replaced)
+    if not replaced <= set(against_terms) - set(model_terms):
+        return (
+            f"{comparison.name}: a replaced term is not a term of "
+            f"{comparison.against} only: {sorted(replaced)}"
+        )
+    if not set(against_terms) - replaced <= set(model_terms):
+        return (
+            f"{comparison.name}: the terms of {comparison.against} are not "
+            f"all terms of {comparison.model}"
+        )
+    return ""
+
+
 def heldout_gains(
     scores: pd.DataFrame,
     comparisons: Sequence[Comparison],
@@ -1652,25 +1680,18 @@ def heldout_gains(
             part = part.assign(refused=_refused(part))
             part = part.assign(training_without=_training_without(part))
             parts[side], terms[side] = part, _model_terms(part, side)
+        error = nesting_error(
+            comparison, terms[comparison.model], terms[comparison.against]
+        )
+        if error:
+            raise ValueError(error)
         if comparison.reading == "rival":
             shared = [
                 t for t in terms[comparison.against] if t in terms[comparison.model]
             ]
         else:
             replaced = set(comparison.replaced)
-            if not replaced <= set(terms[comparison.against]) - set(
-                terms[comparison.model]
-            ):
-                raise ValueError(
-                    f"{comparison.name}: a replaced term is not a term of "
-                    f"{comparison.against} only: {sorted(replaced)}"
-                )
             shared = [t for t in terms[comparison.against] if t not in replaced]
-            if not set(shared) <= set(terms[comparison.model]):
-                raise ValueError(
-                    f"{comparison.name}: the terms of {comparison.against} are not "
-                    f"all terms of {comparison.model}"
-                )
         own = [t for t in terms[comparison.model] if t not in shared]
         own_against = [t for t in terms[comparison.against] if t not in shared]
         joined = parts[comparison.model].merge(

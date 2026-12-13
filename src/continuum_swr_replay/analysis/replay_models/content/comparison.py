@@ -306,7 +306,17 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
             for column, smaller in PREVIOUS_EVENT_DROP.items()
         ),
         *(
-            sc.group_comparison("joint", reduced.name, "joint", reduced.question)
+            sc.Comparison(
+                f"joint against {reduced.name}",
+                "group",
+                "joint",
+                reduced.question,
+                "joint",
+                reduced.name,
+                # a reduced form's own term (the one drift curve on the far
+                # wells) is the joint model's curves by place, all equal
+                tuple(t for t in reduced.terms if t not in MODELS["joint"].terms),
+            )
             for reduced in REDUCED_FORMS
         ),
         *sc.variant_comparisons(

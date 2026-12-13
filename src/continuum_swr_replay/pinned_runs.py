@@ -92,101 +92,105 @@ With a run pinned the canonical tables must carry the labels: they are rebuilt
 with it, as one atomic set.
 """
 
-EVENT_FEATURES_RUN = "e2331f976fd1"
+EVENT_FEATURES_RUN = "d59cf35964c1"
 """The event features run the events summary reads, under
-:func:`event_features_root` (242 epochs, all ``ok``).
+:func:`event_features_root` (238 epochs, all ``ok``).
 
 Made by ``scripts/detector_comparison/run_event_features.py`` on the inventory
-comparison run ``e2331f976fd1`` and the memoryless run
-``e2331f976fd1-seed20260922`` (the 5 ms step, its own running-only encoding
-model). The events summary's inputs (``paths.EventsInputs``) and
-``scripts/figures/generate_figure02.py`` read it."""
+comparison run ``d59cf35964c1`` and the memoryless run
+``6637f4dcb641-seed20260922`` (the 5 ms step, its own running-only encoding
+model), in the rebuild of 2026-12-12. The events summary's inputs
+(``paths.EventsInputs``) and ``scripts/figures/generate_figure02.py`` read it."""
 
-STATE_SPACE_FEATURES_RUN = "30cf1cc432e9"
+STATE_SPACE_FEATURES_RUN = "d59cf35964c1"
 """The event features run, under :func:`event_features_root`, that the scripts
 measuring the events summary's derived inputs read
 (``scripts/event_properties/measure_event_start_and_rest_theta.py``,
 ``scripts/event_properties/measure_ripple_class_structure.py``,
 ``scripts/event_properties/measure_content_along_arms.py``): each epoch's
-decode sha256 and the ``state_space`` rows' ripple power and spike counts, none
-of which depend on the memoryless run. Made by
-``scripts/detector_comparison/run_event_features.py``, it is the run before
-:data:`EVENT_FEATURES_RUN`; in all 242 epochs the two record the same decode
-sha256 and the same ``state_space`` rows of those columns (checked 2026-11-14),
-so the derived measures were not remeasured after the memoryless rerun."""
+decode sha256 and the ``state_space`` rows' ripple power and spike counts. Made
+by ``scripts/detector_comparison/run_event_features.py``; since the rebuild of
+2026-12-12 it is the same run as :data:`EVENT_FEATURES_RUN`."""
 
-STATE_EVIDENCE_RUN = "_refresh_20261016"
+STATE_EVIDENCE_RUN = "_refresh_20261212"
 """The held-out tetrode run, under the processed-data root, that the detection
-and events summaries read (242 epochs, all ``ok``). Its folder
+and events summaries read (238 epochs, all ``ok``), made in the rebuild of
+2026-12-12 at commit 6637f4dcb641 (clean). Its folder
 :data:`STATE_EVIDENCE_DIR` holds what
-``scripts/event_evidence/run_state_evidence.py`` wrote;
+``scripts/event_evidence/run_state_evidence.py`` wrote and the split of its
+Non-Local bouts by SWR (``split_state_evidence_by_swr.py``);
 ``scripts/event_evidence/summarize_state_calibration_in_visits.py`` reads it
 too."""
 
-MEMORYLESS_PILOT_RUN = "e2331f976fd1-seed20260922"
+MEMORYLESS_PILOT_RUN = "6637f4dcb641-seed20260922"
 """The memoryless run, under :func:`memoryless_root`, whose pilot epoch
 (chimi20200225_02_r1, the epoch of the detector's first real-data pilot) the
 caption's stray-window note reads: the main cohort run of
 ``scripts/detection/run_memoryless_detection.py``, at the 5 ms step on its own
-running-only encoding model. The detection summary (``reported/detection.py``)
-reads it. The note first read the October pilot,
-``0c2548cacf2d-seed20260922``."""
+running-only encoding model, made in the rebuild of 2026-12-12 (238 epochs,
+all ``ok``). The detection summary (``reported/detection.py``) reads it."""
 
-RATE_SERIES_RUN = "real-draft6__response-real"
+RATE_SERIES_RUN = "rebuild-20261212__response-real"
 """The rate series run, under :func:`rate_series_root`, that Figures 4 and 6,
 the supplements S4 and S5 (S5 reads only its stretch of a session) and the
 behavior summary's rate values read
 (``scripts/figures/generate_figure04.py``, ``generate_figure06.py``,
 ``generate_supp_figure04.py``, ``generate_supp_figure05.py``,
 ``reported/behavior/rate.py``): the folder of
-the run ``real-draft6`` of ``scripts/replay_models/rate/fit_rate_series.py``
-on the real event starts (``<run id>__response-<response>``), made at commit
-e6cc3f52 (clean): 238 sessions of the five animals planned, 4 left out
-(first exposure), 20 models (the joint model's variants ``joint:unc``,
-``joint:value-smooth`` and ``joint:evidence`` among them), every stage done
-(its ``manifest.json``). The figures and the builder read its ``summaries/``
-tables (``read_rate_series.py summarize``; the ``rates`` stage's observed
-rates among them). A draft run: its values are reported pending."""
+the run ``rebuild-20261212`` of ``scripts/replay_models/rate/fit_rate_series.py``
+on the real event starts (``<run id>__response-<response>``), made in the
+rebuild of 2026-12-12 at commit 8467ec2e (clean): 238 sessions of the five
+animals planned, none left out, 23 models (the joint model's variants
+``joint:unc``, ``joint:value-smooth``, ``joint:evidence``,
+``joint:before-switch`` and ``joint:first-visit`` among them), fits by animal
+only, every stage done (its ``manifest.json``), and all 315 fits fully checked
+(``verify_series_fits.py``, its ``verified_fits.json``). The figures and the
+builder read its ``summaries/`` tables (``read_rate_series.py summarize``; the
+``rates`` stage's observed rates among them). Its values are reported pending
+(``reported.behavior.rate.DRAFT_NOTE``)."""
 
-CONTENT_SERIES_RUN = "real-draft5__response-real"
+CONTENT_SERIES_RUN = "rebuild-20261212__response-real"
 """The content series run, under :func:`content_series_root`, that Figures 5
 and 6, the supplement S5 and the behavior summary's content series values read
 (``scripts/figures/generate_figure05.py``, ``generate_figure06.py``,
 ``generate_supp_figure05.py``, ``reported/behavior/content_series.py``): the
-folder of the run ``real-draft5`` of
+folder of the run ``rebuild-20261212`` of
 ``scripts/replay_models/content/fit_content_series.py`` on the real shares,
-made at commit e6cc3f52 (clean): 238 sessions of the five animals planned, 4
-left out (first exposure), 34 models (``joint:prev``, the previous event's
-arm, among them). Its ``rates`` stage made the tables the figures read beside
-the fits (the observed shares, the shares by the second, the previous arm's
-ratio, the successive overlap), so no folder of side tables is needed. Its
-one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is pinned
-(:data:`CONTENT_SERIES_HELDOUT`); it holds the animal fits' folds only (50 of
-100 pieces, the day fits not run), and its summary is written. A draft run:
-its values are reported pending."""
+made in the rebuild of 2026-12-12 at commit 8467ec2e (clean): 238 sessions of
+the five animals planned, none left out, 24 models (the table by place of
+2026-12-11, ``joint:prev`` and the joint model's variants among them), fits by
+animal only, every stage done (its ``manifest.json``), and all 240 fits fully
+checked (``verify_series_fits.py``, its ``verified_fits.json``). Its ``rates``
+stage made the tables the figures read beside the fits (the observed shares,
+the shares by the second, the previous arm's ratio, the successive overlap).
+Its values are reported pending
+(``reported.behavior.content_series.DRAFT_NOTE``)."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
-    "real-draft6__response-real",
-    "folds5_block5_reml_models103c7e0c",
+    "rebuild-20261212__response-real",
+    "folds5_block5_reml_models4c48258a",
 )
 """The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws, whose
 gains Figures 4 and 6 draw, and which the behavior summary reads: the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
 of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
 ``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
-heldout``), every piece of it done, the animal fits' and the day fits'. A
-draft: not validated on simulated data."""
+heldout``), every piece of it done (50, the animal fits' folds; the run has no
+day fits) and its summary written. Not validated on simulated data."""
 
 CONTENT_SERIES_HELDOUT: tuple[str, str] = (
-    "real-draft5__response-real",
-    "folds5_block5_reml_models41d0fcb1",
+    "rebuild-20261212__response-real",
+    "folds5_block5_reml_models5ff84635",
 )
 """The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5f
 and 6e and the supplement S5p draw and the behavior summary reads: the run
 folder, under :func:`content_series_root`, and its settings folder under
-``heldout/`` (the run's one stage, which ``series_run_reader.only_heldout_dir``
-found before it was pinned; ``scripts/replay_models/content/assess_content_series.py
-heldout``). A draft: its day fits were not scored."""
+``heldout/`` (5 folds of blocks of 5 visits, the curves' penalties chosen by
+REML in each fold, every model a gain reads;
+``scripts/replay_models/content/assess_content_series.py heldout``), every
+piece of it done (50, the animal fits' folds; the run has no day fits) and its
+summary written, at commit 32072f30 (the stage reads only stored scores; the
+pieces at 8467ec2e)."""
 
 MPFC_SERIES_RUN = "draft1__response-real"
 """The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the

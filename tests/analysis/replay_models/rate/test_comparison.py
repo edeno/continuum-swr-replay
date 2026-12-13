@@ -387,6 +387,15 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     }
 
 
+def test_every_comparison_but_a_rival_is_nested_as_it_reads_its_models():
+    """The check the held-out summary makes, on the table, before any run."""
+    terms = {m.name: m.terms for m in rc.compared_models()}
+    errors = [
+        sc.nesting_error(c, terms[c.model], terms[c.against]) for c in rc.COMPARISONS
+    ]
+    assert [e for e in errors if e] == []
+
+
 #: The comparisons of the step, alone and adjusted readings as they were before
 #: the rival and group readings (2026-12-01), with the well step B7 as the
 #: base (D46), less the uncertainty's adjusted reading (it left the joint
