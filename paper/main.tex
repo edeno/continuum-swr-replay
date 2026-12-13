@@ -182,9 +182,8 @@ Together, these results indicate that non-local representations in the hippocamp
 % part is about the events themselves and may move to the part above when
 % that part is written. The rate and
 % content series' numbers are macros from paper/reported/behavior.json, read
-% from draft runs (rate series draft 6, content series draft 5;
-% paths.RATE_SERIES_RUN, paths.CONTENT_SERIES_RUN): pending until the planned
-% rebuild. Intervals are 95\% intervals over the five animals; for a value read
+% from the runs of the rebuild of 2026-12-12 (pinned_runs.RATE_SERIES_RUN,
+% pinned_runs.CONTENT_SERIES_RUN). Intervals are 95\% intervals over the five animals; for a value read
 % from a curve (the rate after an event, the kind of the next event) they are
 % the curve's simultaneous 95\% band at that lag. The cells' times (1 s, 2 s,
 % 8 s, 1.5 to 2 s, 5.5 to 6 s) are fixed settings and typed.
@@ -309,10 +308,11 @@ since arrival gave the largest gain for both kinds
 Adding the time until leaving improved the prediction of SWR events
 (\BehaviorRateHeldoutLeavingSwr; \BehaviorRateHeldoutLeavingSwrLow{} to
 \BehaviorRateHeldoutLeavingSwrHigh; \BehaviorRateHeldoutLeavingSwrAnimalsPositive{} of
-\EventsAnimals{} animals) and, by a smaller amount, that of no-SWR events
-(\BehaviorRateHeldoutLeavingNoSwr; \BehaviorRateHeldoutLeavingNoSwrLow{} to
-\BehaviorRateHeldoutLeavingNoSwrHigh; \BehaviorRateHeldoutLeavingNoSwrAnimalsPositive{}
-of \EventsAnimals{} animals; Fig.~\ref{fig:figure04}d). In summary, both kinds
+\EventsAnimals{} animals). For no-SWR events the gain was smaller, and although it was
+positive in \BehaviorRateHeldoutLeavingNoSwrAnimalsPositive{} of \EventsAnimals{}
+animals, its interval included zero (\BehaviorRateHeldoutLeavingNoSwr;
+\BehaviorRateHeldoutLeavingNoSwrLow{} to \BehaviorRateHeldoutLeavingNoSwrHigh;
+Fig.~\ref{fig:figure04}d). In summary, both kinds
 become frequent at the same time in a visit, but SWR events begin later and stop
 sooner before the animal leaves.
 
@@ -334,17 +334,12 @@ The effect of reward was larger for SWR events (ratio of the two rate ratios,
 \BehaviorRateRatioRewardAtEventsJointDifference;
 \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh;
 Fig.~\ref{fig:figure04}c).
-% Held out, the one animal with a negative gain is chimi: two rewarded visits of
-% 18 and 21 minutes hold nearly all of the loss (diagnostic of 2026-12-04 on
-% rate draft 6; without their two session-folds the gain is positive in every
-% animal). No visit is set aside here: the masking rule for long visits is in
-% work (branch visit-and-tracking-rules) and this sentence changes with it.
-However, the reward term improved the prediction of held-out visits only slightly,
-and not in every animal (\BehaviorRateHeldoutRewardSwr{} for SWR events;
-\BehaviorRateHeldoutRewardSwrLow{} to \BehaviorRateHeldoutRewardSwrHigh;
-\BehaviorRateHeldoutRewardSwrAnimalsPositive{} of \EventsAnimals{} animals;
-\BehaviorRateHeldoutRewardNoSwr{} for no-SWR events; \BehaviorRateHeldoutRewardNoSwrLow{}
-to \BehaviorRateHeldoutRewardNoSwrHigh;
+Reward also improved the prediction of held-out visits for SWR events
+(\BehaviorRateHeldoutRewardSwr{} nats per held-out event;
+\BehaviorRateHeldoutRewardSwrLow{} to \BehaviorRateHeldoutRewardSwrHigh; positive in
+\BehaviorRateHeldoutRewardSwrAnimalsPositive{} of \EventsAnimals{} animals), but not
+detectably for no-SWR events (\BehaviorRateHeldoutRewardNoSwr;
+\BehaviorRateHeldoutRewardNoSwrLow{} to \BehaviorRateHeldoutRewardNoSwrHigh; positive in
 \BehaviorRateHeldoutRewardNoSwrAnimalsPositive{} of \EventsAnimals{} animals;
 Fig.~\ref{fig:figure04}d).
 
@@ -371,10 +366,11 @@ absence of reward was not detectable for either kind
 \BehaviorRateRatioValueUnrewardedTimeJointSwrLow--\BehaviorRateRatioValueUnrewardedTimeJointSwrHigh;
 \BehaviorRateRatioValueUnrewardedTimeJointNoSwr{} for no-SWR events;
 \BehaviorRateRatioValueUnrewardedTimeJointNoSwrLow--\BehaviorRateRatioValueUnrewardedTimeJointNoSwrHigh).
-Value improved the prediction of held-out visits by a small amount for SWR events
-(\BehaviorRateHeldoutValueSwr; \BehaviorRateHeldoutValueSwrLow{} to
-\BehaviorRateHeldoutValueSwrHigh; \BehaviorRateHeldoutValueSwrAnimalsPositive{} of
-\EventsAnimals{} animals) and not for no-SWR events (\BehaviorRateHeldoutValueNoSwr;
+Held out, value added little to the prediction of visits: for SWR events the gain
+was positive in \BehaviorRateHeldoutValueSwrAnimalsPositive{} of \EventsAnimals{}
+animals, but its interval included zero (\BehaviorRateHeldoutValueSwr;
+\BehaviorRateHeldoutValueSwrLow{} to \BehaviorRateHeldoutValueSwrHigh), and for no-SWR
+events it was not detectable (\BehaviorRateHeldoutValueNoSwr;
 \BehaviorRateHeldoutValueNoSwrLow{} to \BehaviorRateHeldoutValueNoSwrHigh;
 \BehaviorRateHeldoutValueNoSwrAnimalsPositive{} of \EventsAnimals{} animals).
 
