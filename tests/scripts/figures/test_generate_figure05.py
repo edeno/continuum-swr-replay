@@ -168,8 +168,8 @@ def test_c_is_the_current_arm_d_the_places_visited_recently_e_reward(figure, dra
     assert d[0].yaxis.get_tick_params()["labelleft"]
     assert not d[1].yaxis.get_tick_params()["labelleft"]
     assert [ax.get_title() for ax in d[:2]] == [
-        "Other well's arm vs\nwell arm, other patch",
-        "Trunk arm, this patch vs\nwell arm, other patch",
+        "Other well's arm vs\nsame arm, other patch",
+        "Trunk arm, this patch vs\nsame arm, other patch",
     ]
     assert e.get_ylim() == (0.25, 4)
     assert e.get_title() == "Current well's arm:\nreward vs no reward"

@@ -20,8 +20,10 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   unit (the scale Figures 5c, 5d and 6d draw), for SWR, No SWR and SWR over
   No SWR; the models by place (the lead, 2026-12-11): the odds of the
   current arm (5c), and of the other well's arm and the trunk arm of the
-  current patch (5d), against a well arm of another patch (the reference
-  place);
+  current patch (5d), each against the same arm when it lies in another
+  patch (the model gives each arm its own level, ``arm:session``, so a
+  place's level compares an arm in that place with the arm as a well, or a
+  trunk, of another patch);
 - :func:`content_heldout_values`: the held-out gain of each entry of
   ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
@@ -168,8 +170,9 @@ ESTIMANDS: tuple[Estimand, ...] = (
         JOINT,
         "place_current",
         TAGS["content_series_current"],
-        "the odds that content is on the arm of the current well against a well "
-        "arm of another patch, for the unit's typical event (place_current)",
+        "the odds that content is on the arm of the current well against the same "
+        "arm when its well lies in another patch, for the unit's typical event "
+        "(place_current)",
     ),
     Estimand(
         "near_well",
@@ -177,8 +180,8 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "place_near_well",
         TAGS["content_series_near"],
         "the odds that content is on the arm of the other well of the current "
-        "patch against a well arm of another patch, for the unit's typical event "
-        "(place_near_well)",
+        "patch against the same arm when its well lies in another patch, for the "
+        "unit's typical event (place_near_well)",
     ),
     Estimand(
         "near_trunk",
@@ -186,16 +189,16 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "place_near_trunk",
         TAGS["content_series_near"],
         "the odds that content is on the trunk arm of the current patch against "
-        "a well arm of another patch, for the unit's typical event "
-        "(place_near_trunk)",
+        "the same arm when it is the trunk of another patch, for the unit's "
+        "typical event (place_near_trunk)",
     ),
     Estimand(
         "leaving",
         JOINT,
         "leaving_quarter_s_vs_2_s:current",
         TAGS["content_series_current"],
-        "the odds on the arm of the current well against a well arm of another "
-        "patch in the last 0.25 s before leaving over the same odds 2 s before "
+        "the odds on the arm of the current well against the same arm when its "
+        "well lies in another patch, in the last 0.25 s before leaving over the same odds 2 s before "
         "leaving (leaving_quarter_s_vs_2_s:current)",
     ),
     Estimand(
@@ -204,7 +207,8 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "rew_at_event_times:current",
         TAGS["content_series_reward"],
         "the reward on this visit's effect on the odds of the arm of the current "
-        "well against a well arm of another patch, at the events' times "
+        "well against the same arm when its well lies in another patch, at the "
+        "events' times "
         "(rew_at_event_times:current: rewarded over unrewarded)",
     ),
     Estimand(

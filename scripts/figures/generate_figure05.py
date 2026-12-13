@@ -44,8 +44,9 @@ the track segments; the wells are their end points.
             cells on one odds axis labeled once ("Odds ratio of content";
             0.25 to 16, the leaving curve's range), each title the contrast in
             plain words (``content_series_panels.SUMMARY_TITLES``): its level
-            against the reference arms, the well arms of the other patches
-            (``place_current``); the current well's arm against them by the
+            against the same arm when its well lies in another patch (the
+            model gives each arm its own level, ``arm:session``;
+            ``place_current``); the current well's arm against them by the
             time until leaving, 3 s to 0, the model's curve (the current
             place's level plus its leaving curve, at the unit's typical event
             and the other curves at their means: ``place_clock_curves`` on
@@ -61,7 +62,8 @@ the track segments; the wells are their end points.
         d — the places visited recently, the model (the lead, 2026-12-04:
             the suppression of the arms visited recently is one effect):
             first two value cells on one y axis, the levels of the two other
-            places of the current patch against the reference arms, the
+            places of the current patch, each against the same arm in
+            another patch: the
             other well's arm of this patch (``place_near_well``: the previous
             well's arm when the animal stays in its patch) and its trunk arm
             (``place_near_trunk``), on c's odds axis (0.25 to 16) with no y

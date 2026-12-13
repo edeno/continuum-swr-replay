@@ -94,7 +94,10 @@ The previous well is no longer a place of its own: it is the near well when the 
 a far well on the first visit after a patch switch (the patch just left, `left_patch`, has its own terms
 there). The place is one penalized category (`place`, the weak penalty, `uncoded=("far_trunk",)`), so the
 coded levels are those of `current`, `near_well` and `near_trunk`, each the log odds of the place's share
-against a far well's for the unit's typical event.
+against a far well's for the unit's typical event. Because `arm:session` gives each arm its own level, a
+place's level compares an arm in that place with the same arm as a far well (a well arm) or a far trunk (a
+trunk arm): `place_near_trunk` is the current patch's trunk against the same trunk when it belongs to another
+patch, not against a well arm.
 
 The levels by place of the event-level 0/1 variables are centered (the lead's decision 13 of 2026-12-11,
 `content.models.CENTERED_LEVELS`): reward on this visit (`rew:<place>`), the level after a patch switch and

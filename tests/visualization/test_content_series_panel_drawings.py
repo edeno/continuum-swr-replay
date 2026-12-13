@@ -191,10 +191,10 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     assert cells[1].get_ylabel() == ""
     assert not cells[1].yaxis.get_tick_params()["labelleft"]
     assert [ax.get_title() for ax in (*cells, *near, reward)] == [
-        "Current well's arm vs\nwell arm, other patch",
+        "Current well's arm vs\nsame arm, other patch",
         "Current well's arm,\nby time until leaving",
-        "Other well's arm vs\nwell arm, other patch",
-        "Trunk arm, this patch vs\nwell arm, other patch",
+        "Other well's arm vs\nsame arm, other patch",
+        "Trunk arm, this patch vs\nsame arm, other patch",
         "Current well's arm:\nreward vs no reward",
     ]
     assert not hasattr(figure, "draw_leaving_level")

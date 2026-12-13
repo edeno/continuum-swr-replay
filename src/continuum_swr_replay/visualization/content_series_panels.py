@@ -825,10 +825,12 @@ REWARD_CURVES = "reward_effect_curves"
 #: (``content_cohort.PLACES``).
 PLACE, CURRENT_PLACE = "place", "current"
 #: The curves' odds axis (limits and ticks) and its labels. A place's odds
-#: are against a well arm of another patch (the reference place,
-#: ``content_cohort.REFERENCE_PLACE``).
+#: are against the same arm when it lies in another patch: the model gives
+#: each arm its own level (``arm:session``), so a place's level compares the
+#: arm in that place with the arm as a well (or trunk) of another patch (the
+#: reference place, ``content_cohort.REFERENCE_PLACE``).
 CURVE_ODDS = (0.25, 4, [0.25, 0.5, 1, 2, 4])
-ODDS_LABEL = "Odds ratio vs a well\narm, other patch"
+ODDS_LABEL = "Odds ratio vs the same\narm, other patch"
 REWARD_ODDS_LABEL = "Odds ratio\n(rewarded vs not)"
 #: The odds axis of the current arm's curve by the time until leaving:
 #: wider than :data:`CURVE_ODDS`, since the odds reach about 11 (No SWR)
@@ -1454,9 +1456,9 @@ def draw_recency_model(
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
 #: no reward yet (an omission, or a rewarded visit before its pump onset).
 SUMMARY_TITLES = {
-    "place_current": "Current well's arm vs\nwell arm, other patch",
-    "place_near_well": "Other well's arm vs\nwell arm, other patch",
-    "place_near_trunk": "Trunk arm, this patch vs\nwell arm, other patch",
+    "place_current": "Current well's arm vs\nsame arm, other patch",
+    "place_near_well": "Other well's arm vs\nsame arm, other patch",
+    "place_near_trunk": "Trunk arm, this patch vs\nsame arm, other patch",
     "leaving_curve": "Current well's arm,\nby time until leaving",
     "reward_level": "Current well's arm:\nreward vs no reward",
 }
