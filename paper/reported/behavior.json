@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "ca1cdec39259",
+ "commit": "76309ecefdb0",
  "code": {
-  "head": "ca1cdec39259f5b53db971bd3937fc265548be2b",
+  "head": "76309ecefdb03a8695509d9bb13d1810ea283b73",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -303,8 +303,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/comparison.py": {
-    "sha256": "875c77f55abe4d7322d9dbc4b74a27a19f28a95ad866fc4db78a7c01a0372ee8",
-    "code_sha256": "0ced7cbb17fa53756bdad81379c4b0432747f5579c42b50edd2cc3eea1050690"
+    "sha256": "44556c43c4827adbf79bcce4e6f4efa319456a73454d1c9cc41072e83703d269",
+    "code_sha256": "6cf46206208f870a59ecac6d03db39eb1e472697443edfbaf2a638ca4dd880e9"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/event_history.py": {
     "sha256": "9a20cf7648efcd37fcf8360b227a99627eb20dda24b7c711d50e2ab07cf679cd",
@@ -8443,7 +8443,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
    "questions": [
     "3.14",
     "3.21"
@@ -8461,7 +8461,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
    "questions": [
     "3.14",
     "3.21"
@@ -8479,7 +8479,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
    "questions": [
     "3.14",
     "3.21"
@@ -8497,7 +8497,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -8515,7 +8515,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -8533,7 +8533,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
    "questions": [
     "3.14",
     "3.21"
@@ -8551,7 +8551,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
    "questions": [
     "3.14",
     "3.21"
@@ -8569,7 +8569,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
    "questions": [
     "3.14",
     "3.21"
@@ -8587,7 +8587,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -8605,7 +8605,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of before leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time until leaving (B4 against B3; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -10210,7 +10210,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
    "questions": [
     "3.14",
     "3.21"
@@ -10228,7 +10228,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
    "questions": [
     "3.14",
     "3.21"
@@ -10246,7 +10246,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
    "questions": [
     "3.14",
     "3.21"
@@ -10264,7 +10264,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -10282,7 +10282,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -10300,7 +10300,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
    "questions": [
     "3.14",
     "3.21"
@@ -10318,7 +10318,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
    "questions": [
     "3.14",
     "3.21"
@@ -10336,7 +10336,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
    "questions": [
     "3.14",
     "3.21"
@@ -10354,7 +10354,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
@@ -10372,7 +10372,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of time course of a visit (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of time since arrival (B1 against B0; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.14",
     "3.21"
