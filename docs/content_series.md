@@ -325,57 +325,49 @@ folder of the other family.
 
 ## The run the figures read
 
-`pinned_runs.CONTENT_SERIES_RUN` names it: `real-draft5__response-real`, the folder
-`<data root>/replay_content/models_content_series/real-draft5__response-real/` (`paths.content_series_run_dir()`), and its
-one held-out stage is `heldout/folds5_block5_reml_models41d0fcb1/` in that folder (`pinned_runs.CONTENT_SERIES_HELDOUT`,
+`pinned_runs.CONTENT_SERIES_RUN` names it: `rebuild-20261212__response-real`, the folder
+`<data root>/replay_content/models_content_series/rebuild-20261212__response-real/` (`paths.content_series_run_dir()`), and its
+held-out stage is `heldout/folds5_block5_reml_models5ff84635/` in that folder (`pinned_runs.CONTENT_SERIES_HELDOUT`,
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
-(`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the real shares, made before the
-planned rebuild of the tables; every value read from it is marked pending. It was made with the table of
-models by role (the current, previous, other-leaf and trunk arms, and the `:len` variants), before the table by
-place of 2026-12-11: its fits and readings are of those models (`role_current`, `rew:cur`,
-`current_arm_clock_curves`), and the code of this table does not read them.
+(`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is the run of the rebuild of 2026-12-12, on the
+rebuilt tables and the table of models by place; every value read from it is still marked pending
+(`reported.behavior.content_series.DRAFT_NOTE`), and `make release-check` fails if the manuscript cites one.
 
-The plan (`run.json`) records these settings, each but the units of the fit the `plan` command's default: all animals, kinds
-`swr` and `no_swr`, all 34 models of the table, fits by `animal` and `day` (`--fit-by animal day`; the default until
-2026-12-11, now `animal` alone), `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
-`--n-draws` 2000. The plan command is not stored, so it is written from these settings and
-`fit_content_series.py plan --help` (`plan` is its own subcommand; `--help` without it lists only `cohort` and `fit`). The
-launcher is the one of every series (`launch_series.py` launches the family its plan names). The stages, devices, resume rules and the
-examples with a simulated response are in [rate_series.md](rate_series.md), "How to run"; the examples there are simulated
-runs, the commands below are those of the real run.
+The plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr` and
+`no_swr`, all 24 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
+`--n-draws` 2000; it was planned at commit 8467ec2e with a clean tree, and no session is left out. The plan command is not
+stored, so it is written from these settings and `fit_content_series.py plan --help` (`plan` is its own subcommand;
+`--help` without it lists only `cohort` and `fit`). The launcher is the one of every series (`launch_series.py` launches
+the family its plan names). The stages, devices, resume rules and the examples with a simulated response are in
+[rate_series.md](rate_series.md), "How to run"; the examples there are simulated runs, the commands below are those of the
+real run.
 
 ```bash
 S=scripts/replay_models
-python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response \
-    --fit-by animal day
-R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real
+python $S/content/fit_content_series.py plan --run-id rebuild-20261212 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/rebuild-20261212__response-real
 python $S/launch_series.py --run-dir $R --allow-real-response \
     --stages cohort fit read rates summarize checks checks_summary \
-    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
+    --gpus <free cards> --workers-per-gpu 1 --cores-per-worker 4 --mem-fraction 0.9 --go
+python $S/launch_series.py --run-dir $R --allow-real-response \
+    --stages read rates summarize checks checks_summary heldout heldout_summary \
+    --gpus <free cards> --workers-per-gpu 1 --cores-per-worker 4 --mem-fraction 0.9 --go
+python $S/content/assess_content_series.py heldout_summary --run-dir $R --allow-real-response --device cpu
+python $S/content/fit_content_series.py manifest --run-dir $R
+python $S/verify_series_fits.py --run-dir $R
 ```
 
-The launcher flags are those of the stored launch script (`<run>/launch/*.sh`): the stages in this order, `--allow-real-response`,
-four workers on each card with two cores each, half of each card's memory; the recorded launch used six cards. The run's
-`rates` stage stores the tables Figures 5 and 6 and S5 draw beside the fits. The held-out stage of the stored run scored the
-animal fits only (50 of the 100 planned pieces; the day fits were not scored), with REML in each fold and 18 models (the
-list is in the stage's `models.json`); the stored command was run from the stage script, not the launcher:
-
-```bash
-PIECES=$(for a in chimi j16 peanut senor wilbur; do for k in swr no_swr; do for f in 0 1 2 3 4; do
-    echo ${a}__${k}__animal__fold${f}; done; done; done)
-python $S/content/assess_content_series.py heldout --run-dir $R --allow-real-response --penalties reml \
-    --models C0 C1 C2 C4 C5 joint 'joint without arms not visited recently' 'joint without Q-value' \
-    'joint without Q-history' 'joint without the slow curves' joint:prev joint:len \
-    'joint:prev without prev_other_arm' 'joint:prev without prev_self_arm' joint:unc joint:unc-visited \
-    joint:value-smooth joint:evidence --piece $PIECES --device gpu --gpu <card> --mem-fraction 0.5
-python $S/content/assess_content_series.py heldout_summary --run-dir $R --allow-real-response --allow-partial \
-    --penalties reml --models <the same 18 models> --device cpu
-```
-
-The `PIECES` loop only spells the fold pieces' names (`<animal>__<kind>__animal__fold<k>`, as under `heldout/<settings>/`); the
-stored record shows them on the command line of the worker script. `--allow-partial` is what the stored summary's provenance
-records, because the day fits were not scored.
+The launcher flags are those of the stored launch scripts (`<run>/launch/*.sh`): one worker on each card, with four cores
+and nine tenths of the card's memory, because an animal's fit needs the card (two and four workers per card ran out of
+memory). The first launch ran on two cards; more fit-only workers (`fit_content_series.py fit --run-dir $R
+--allow-real-response`, one per free card) joined it, and the second launch ran the later stages and the held-out stage
+on eight cards. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold, every
+model a gain reads), which the settings folder's name records. Its summary first stopped on the comparison of the
+reduced form with one drift curve on the far wells, which the check of nested models did not read as nested; after the
+fix (`Comparison.replaced`, `series_comparison.nesting_error`) it was run alone at commit 32072f30, as a stage that
+reads only stored scores may be (`series_pieces.STAGES_OF_STORED_OUTPUTS`), and the manifest written again. The check
+of every stored fit passed for all 240 fits (`verified_fits.json`).
 
 ## The validation
 
@@ -432,7 +424,8 @@ reference; in short:
   value, and its reading is the joint model without the surprise against that); value against reward history
   (the rival reading); and groups: the reward on this visit (C4 against C2), the slow curves (the drift and
   the rule-change curves by place), the alternative model `joint:prev` against `joint`, and `joint` against
-  each reduced form. "Arms not visited recently" (decision C12) is `Q-recency-and-switch`'s adjusted
+  each reduced form (the one drift curve on the far wells read as nested: it is the joint model's four
+  drift curves by place, all equal, `Comparison.replaced`). "Arms not visited recently" (decision C12) is `Q-recency-and-switch`'s adjusted
   reading: `joint` against `joint` without the recency curve and the patch-switch curves
   (`NOT_VISITED_RECENTLY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
   not nested), and `joint:first-visit` also against `joint` without the patch-switch curves
