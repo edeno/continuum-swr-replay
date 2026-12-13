@@ -30,7 +30,7 @@ import dataclasses
 import hashlib
 import json
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import Any, NamedTuple, Protocol
+from typing import Any, Literal, NamedTuple, Protocol
 
 import numpy as np
 import pandas as pd
@@ -111,6 +111,7 @@ __all__ = [
     "curve_contrast_units",
     "drawn_range",
     "curve_name",
+    "curve_at",
     "curve_peak",
     "nearest_points",
     "curve_over_animals",
@@ -122,6 +123,7 @@ __all__ = [
     "lag_curve_rows",
     "level_plus_curve_rows",
     "point_column",
+    "points_band_excludes",
     "probe_frame",
     "reasons",
     "settings_id",
@@ -1512,6 +1514,114 @@ def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
         "estimate": float(top["estimate"]),
         "low": float(top["low"]),
         "high": float(top["high"]),
+    }
+
+
+def _one_line(curve: pd.DataFrame, point: str) -> pd.DataFrame:
+    """``curve``'s rows in grid order; refuse a repeated grid point."""
+    if curve[point].duplicated().any():
+        raise ValueError(f"The curve repeats a point of {point!r}: one line only.")
+    return curve.sort_values(point)
+
+
+def curve_at(
+    curve: pd.DataFrame,
+    point: str,
+    at: float,
+    band: Literal["pointwise", "simultaneous"] = "pointwise",
+) -> dict[str, float]:
+    """A mean curve's value at one point of its grid, with a band there.
+
+    Parameters
+    ----------
+    curve : pd.DataFrame
+        One line of a curve over the animals (:func:`curve_over_animals`),
+        one row per point, with ``point``, ``estimate``, ``pointwise_low``,
+        ``pointwise_high``, ``low``, ``high``, ``n_animals`` and
+        ``n_animals_same_sign``. The caller selects the line.
+    point : str
+        The column of the curve's grid.
+    at : float
+        The grid point read.
+    band : {"pointwise", "simultaneous"}
+        The band whose bounds are returned: the pointwise interval at the
+        point (``pointwise_low``, ``pointwise_high``) or the simultaneous
+        band (``low``, ``high``).
+
+    Returns
+    -------
+    dict
+        ``point``, ``estimate``, ``low`` and ``high`` (the chosen band's
+        bounds; on the curve's scale, so :func:`as_ratio` reads a log curve
+        as a ratio), ``n_animals`` and ``n_animals_same_sign``.
+
+    Raises
+    ------
+    ValueError
+        If ``at`` is not a point of the grid, a grid point repeats, or
+        ``band`` is neither.
+    """
+    if band not in ("pointwise", "simultaneous"):
+        raise ValueError(f"band is 'pointwise' or 'simultaneous', not {band!r}")
+    rows = _one_line(curve, point)
+    rows = rows[rows[point] == at]
+    if rows.empty:
+        raise ValueError(f"The curve has no point {point} = {at:g}.")
+    row = rows.iloc[0]
+    low, high = (
+        ("pointwise_low", "pointwise_high") if band == "pointwise" else ("low", "high")
+    )
+    return {
+        "point": float(row[point]),
+        "estimate": float(row["estimate"]),
+        "low": float(row[low]),
+        "high": float(row[high]),
+        "n_animals": float(row["n_animals"]),
+        "n_animals_same_sign": float(row["n_animals_same_sign"]),
+    }
+
+
+def points_band_excludes(
+    curve: pd.DataFrame, point: str, null: float, upto: float
+) -> dict[str, int]:
+    """How many grid points up to ``upto`` a mean curve's simultaneous band
+    excludes ``null`` at.
+
+    Parameters
+    ----------
+    curve : pd.DataFrame
+        One line of a curve over the animals (:func:`curve_over_animals`),
+        one row per point, with ``point``, ``low`` and ``high`` (the
+        simultaneous band).
+    point : str
+        The column of the curve's grid.
+    null : float
+        The value of no effect on the curve's scale (0 for a log ratio).
+    upto : float
+        The end of the range read (a figure's drawn range): the points
+        ``<= upto``.
+
+    Returns
+    -------
+    dict
+        ``n_points``: the grid points read; ``n_excluding``: those at which
+        the band lies wholly above or wholly below ``null`` (``low > null``
+        or ``high < null``). A point without a finite band excludes nothing.
+
+    Raises
+    ------
+    ValueError
+        If no grid point lies within ``upto``, or a grid point repeats.
+    """
+    rows = _one_line(curve, point)
+    rows = rows[rows[point] <= upto]
+    if rows.empty:
+        raise ValueError(f"The curve has no point of {point!r} up to {upto:g}.")
+    low = rows["low"].to_numpy(dtype=float)
+    high = rows["high"].to_numpy(dtype=float)
+    return {
+        "n_points": len(rows),
+        "n_excluding": int(((low > null) | (high < null)).sum()),
     }
 
 

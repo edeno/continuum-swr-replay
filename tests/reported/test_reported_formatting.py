@@ -51,6 +51,12 @@ def _value(x: float, kind: str = "quantity", style: str = "sig2") -> Value:
         (0.78, "fraction", "pct1", "78.0 %"),
         # pctnum: the same number without the sign
         (0.47, "fraction", "pctnum", "47"),
+        # a difference of two fractions, in percentage points: signed, no sign
+        # on one that rounds to zero
+        (0.23, "fraction_difference", "pct", "23 %"),
+        (-0.051, "fraction_difference", "pct", MINUS + "5 %"),
+        (-0.0012, "fraction_difference", "pctnum", "0"),
+        (-0.0125, "fraction_difference", "pct1", MINUS + "1.3 %"),
         # int: a whole number; a half rounds away from zero
         (37.5, "quantity", "int", "38"),
         (36.5, "quantity", "int", "37"),
@@ -95,6 +101,7 @@ def test_each_style_prints_by_its_rule(x, kind, style, text):
         (75675, "count", "count", "75{,}675"),
         (0.57, "fraction", "pct", "57"),
         (0.004, "fraction", "pct1", "0.4"),
+        (-0.051, "fraction_difference", "pct", "\\ensuremath{-}5"),
         (-0.071, "quantity", "sig2s", "\\ensuremath{-}0.071"),
         (-0.071, "quantity", "dec2", "\\ensuremath{-}0.07"),
         (1.1e-11, "quantity", "pval", "\\ensuremath{1.1\\times10^{-11}}"),

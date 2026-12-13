@@ -58,7 +58,7 @@ coefficient). Nothing is fitted here.
         within 0.001 nats per event of zero, log beyond), labeled once.
         The supplements draw every term (S4p, S5p).
 
-Both runs are drafts and none of their values is reported. The rate run is
+The rate run is
 :data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``), the content run
 :data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; its ``rates`` stage's
 tables from ``--rates-dir``, by default the content run's). The figure refuses

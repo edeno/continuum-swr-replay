@@ -94,7 +94,10 @@ The previous well is no longer a place of its own: it is the near well when the 
 a far well on the first visit after a patch switch (the patch just left, `left_patch`, has its own terms
 there). The place is one penalized category (`place`, the weak penalty, `uncoded=("far_trunk",)`), so the
 coded levels are those of `current`, `near_well` and `near_trunk`, each the log odds of the place's share
-against a far well's for the unit's typical event.
+against a far well's for the unit's typical event. Because `arm:session` gives each arm its own level, a
+place's level compares an arm in that place with the same arm as a far well (a well arm) or a far trunk (a
+trunk arm): `place_near_trunk` is the current patch's trunk against the same trunk when it belongs to another
+patch, not against a well arm.
 
 The levels by place of the event-level 0/1 variables are centered (the lead's decision 13 of 2026-12-11,
 `content.models.CENTERED_LEVELS`): reward on this visit (`rew:<place>`), the level after a patch switch and
@@ -251,6 +254,23 @@ over the animals carries the animals with an event row at or past it (`n_animals
 with day fits, the days (`n_days_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and
 coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 
+The recency curve (`recency_curves`, Figure 5d: `joint`, the visited far wells, against the curve's mean over
+the unit's visited far-well rows) is drawn from 0 to 20 visits since the arm's last visit (one count per well
+visit, as the visits around a patch switch of Figure 5e: the figures label both in visits, the lead, 2026-12-13)
+(`content.design.RECENCY_DRAWN_END`, which Figure 5d's axis and the behavior summary share). The model's
+count is 1 on the arm of the current well and 2 on the well visited just before, so the figures (5d, S5n and
+the strip of S5a) and the behavior summary draw and report it less 1, as the visits since the arm's last
+visit (`content.design.visits_since_last_visit`; the lead, 2026-12-13; the model is unchanged): 1 is the well
+visited just before the current one. Its stored band is over the whole grid (the model's count 2 to 200, 1 to
+199 visits since). The behavior summary reads it with
+`series_readings.curve_at` and `points_band_excludes` (`reported/behavior/content_series.py`,
+`recency_values`; question 3.23, Figure 5d): at the grid's first point, 1 visit since, the odds ratio with its
+pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No SWR and SWR over No SWR
+(`content_series_recency_first_point_{swr,no_swr,difference}` with `_low`, `_high`, `_animals_same_sign`,
+`_visits`); and for each kind the grid points within the drawn range
+(`content_series_recency_band_points_{swr,no_swr}`) and those at which the simultaneous band excludes 1
+(`content_series_recency_band_excludes_one_{swr,no_swr}`).
+
 ## The code
 
 | Part | Where |
@@ -264,7 +284,7 @@ coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 | The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/noise.py` |
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/checks.py` |
-| Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
+| Observed shares by class of arm (the places) over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
@@ -281,10 +301,14 @@ fitted: the observed shares by class of arm over the two clocks and over the eve
 for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
 since its last visit (`plain_shares.observed_recency_shares`), the share on the previous arm against the share
 per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of an event's content with the
-previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), and the
+previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), the shares by
+class of arm by the visits until the next patch switch and since the last one
+(`plain_shares.observed_count_shares`, `observed_count_shares`: an event is counted at its visit's count only
+where the count applies, `series_form.curve_applies`, the rate series' rule, and the events where it does not are
+counted in `events_count_not_applied`; Figure 5e, as Figure 4c for the rate; the lead, 2026-12-13), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
-summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
+summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read ("The run the figures read", below). Its `rates` stage
 stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
 names another folder whose `summaries/` hold these tables, and by default it is the run's own.
 
@@ -302,16 +326,21 @@ and each cohort piece lists, per kind, the sessions with no event of that kind (
 session without events is not an error.
 
 The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`).
-Figure 5 draws the share on the class (`share_<class>`; the arms of wells in the other patches together) against
-the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, about
-0.43 for the other patches' three or four well arms), and, in panel d, the six classes stacked to one
+The classes are the model's five places ("The places", above; `plain_shares.ARM_CLASSES` and `arm_classes` call
+`content_cohort.assign_places`, the one rule of a place; the lead, 2026-12-13: the data and the model in one
+vocabulary), so the observed and the fitted shares are read on the arms the model's levels compare. The previous
+well is no class of its own here either; its arm is read apart, against another well arm, by
+`plain_shares.previous_arm_ratio` (from the rows' roles).
+Figure 5 draws the share on the class (`share_<class>`; the four well arms of the other patches together) against
+the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, 2/9
+for the far trunks, 4/9 for the far wells), and, in panel a, the five classes stacked to one
 (`stacked_class_shares`: an event without a class counts 0 for it there). In the figure the cells nearest the
 clock's zero are merged into one until that cell holds 5 % of the kind's events in the drawn range, summed over
 the animals (`first_cell_ends`, `merge_first_cells`, `FIRST_CELL_SHARE`): few events start in the first second
 after arrival. Nothing is left out: an animal's value in the merged cell is the mean over its events there, and
-the cell is drawn flat over its span. The stored tables keep the cells below. An event has no `previous` class when it
-has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
-other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
+the cell is drawn flat over its span. The stored tables keep the cells below. With its nine rows an event has
+every class; a class with no row of the event (the rows of a fit that left out an arm) has a missing share, not
+zero, and the event does not enter that class's mean. Each cell carries the
 events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
 `MIN_EVENTS` events that have the class (1: no threshold; a setting of the summary), and the summary over
 animals is the mean over the animals that have a value, with their number (`n_animals_with_value`). The cells
@@ -331,8 +360,9 @@ held-out stage is `heldout/folds5_block5_reml_models5ff84635/` in that folder (`
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
 (`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is the run of the rebuild of 2026-12-12, on the
-rebuilt tables and the table of models by place; every value read from it is still marked pending
-(`reported.behavior.content_series.DRAFT_NOTE`), and `make release-check` fails if the manuscript cites one.
+rebuilt tables and the table of models by place; its values are reported (the lead, 2026-12-13), each
+pending only for its own reason (a stale table, a unit of the fit without a value), and `make release-check` fails if
+the manuscript cites a pending one.
 
 The plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr` and
 `no_swr`, all 24 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
@@ -425,9 +455,10 @@ reference; in short:
   (the rival reading); and groups: the reward on this visit (C4 against C2), the slow curves (the drift and
   the rule-change curves by place), the alternative model `joint:prev` against `joint`, and `joint` against
   each reduced form (the one drift curve on the far wells read as nested: it is the joint model's four
-  drift curves by place, all equal, `Comparison.replaced`). "Arms not visited recently" (decision C12) is `Q-recency-and-switch`'s adjusted
-  reading: `joint` against `joint` without the recency curve and the patch-switch curves
-  (`NOT_VISITED_RECENTLY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
+  drift curves by place, all equal, `Comparison.replaced`). "Recent visits and patch switch" (decision C12;
+  "Arms not visited recently" until 2026-12-13, when the lead had the label name the patch-switch curves too) is
+  `Q-recency-and-switch`'s adjusted reading: `joint` against `joint` without the recency curve and the
+  patch-switch curves (`NOT_VISITED_RECENTLY`, its entry `NOT_VISITED_RECENTLY_ENTRY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
   not nested), and `joint:first-visit` also against `joint` without the patch-switch curves
   (`FIRST_VISIT_STEP`: whether the step itself helps); `joint:unc-visited against joint` is the uncertainty
   beyond recency. The models a gain reads are `content.comparison.compared_models()` (38); the drop-one and
@@ -450,13 +481,29 @@ reference; in short:
 - As the rate series' check on simulated data showed, a question tested alone can show a small gain when it
   resembles a term that is really there; claims rest on the readings with every other term in the model and
   on the rival reading.
+- SWR against No SWR (the lead, 2026-12-13): `gain_summary` gives each comparison that both kinds have a
+  third row, `kind` "SWR minus No SWR": each unit's SWR gain less its No SWR gain, summarized by the same
+  rule, with `n_animals_positive` the animals whose difference is above zero, the units one kind lacks
+  counted as "no row of a kind" (the shared rule, [rate_series.md](rate_series.md), "The held-out
+  comparison"). A `gain_summary` made before 2026-12-13 has none; the `heldout_summary` stage makes it
+  again from the stored scores, without refitting a fold.
 
 The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
-every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
+every entry, Figure 5h and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
+The first-visit step is read on its own as well (`content.comparison.FIRST_VISIT_STEP`: `joint:first-visit`
+against `joint` without the patch-switch curves, as the rate series' first-visit step): it is drawn in no
+held-out panel and reported as `content_series_heldout_first_visit_*` (question 3.27). The steps themselves,
+on each place, are drawn in Figure 5f and reported as `content_series_first_visit_<place>_swr`, `_no_swr` and
+`_difference` (with `_low`, `_high`, `_animals_same_sign` and `_animals`; the place's `first_visit:<s>` of
+`joint:first-visit`, read as the place values of `joint` are).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
-`reported/behavior/content_series.py`); a stage of a run by animal alone (the default) is complete without
-day units. A stage of a run with day fits whose day units were not scored (the pinned draft) is read only when
+`reported/behavior/content_series.py`), for each kind (`content_series_heldout_<word>_swr`, `_no_swr`) and
+for SWR less No SWR (`content_series_heldout_<word>_difference`, with `_low`, `_high`, `_animals_positive`
+and `_animals`: each animal's difference in held-out gain, then summarized); a stored summary without the
+difference row gives the kinds' values, and the entries whose difference it lacks are counted and named in
+`content_series_heldout_differences_not_stored`, as an entry it does not hold is. A stage of a run by animal
+alone (the default) is complete without day units. A stage of a run with day fits whose day units were not scored (the pinned draft) is read only when
 every planned animal has a gain for every entry and kind, and its values are then pending with that reason.
 
 ## Goodness of fit

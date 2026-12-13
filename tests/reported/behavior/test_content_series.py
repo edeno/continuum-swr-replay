@@ -60,10 +60,11 @@ def _value_tables() -> dict[str, pd.DataFrame]:
 def _observed_shares() -> pd.DataFrame:
     """Two animals' shares in cells of 0.5 s to 8 s after arrival. SWR events
     are few in the first four cells (merged into 0 to 2 s), No SWR events
-    are many everywhere. Each event has a current arm (1 arm) and the
-    other patches' arms (4 arms, 3 for a2)."""
+    are many everywhere. Each event has its share on the current arm (1 arm)
+    and on the other patches' four well arms (the place far_well), none on
+    the other places."""
     rows = []
-    for animal, other_arms in (("a1", 4.0), ("a2", 3.0)):
+    for animal in ("a1", "a2"):
         for kind in ("SWR", "No SWR"):
             for j in range(16):
                 events = 4 if (kind == "SWR" and j < 4) else 20
@@ -75,8 +76,8 @@ def _observed_shares() -> pd.DataFrame:
                     "events": events, "visits": events, "why_no_value": "",
                 }  # fmt: skip
                 for klass in ps.ARM_CLASSES:
-                    share = {"current": current, "leaf_other_patches": 1 - current}
-                    arms = {"current": 1.0, "leaf_other_patches": other_arms}
+                    share = {"current": current, "far_well": 1 - current}
+                    arms = {"current": 1.0, "far_well": 4.0}
                     has = klass in share
                     row[f"share_{klass}"] = share.get(klass, np.nan)
                     row[f"share_per_arm_{klass}"] = (
@@ -89,20 +90,69 @@ def _observed_shares() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(**WHOLE)
 
 
+#: The recency curve's grid read (the model's count; 1, 2, 20 and 31 visits
+#: since the arm's last visit) and each kind's simultaneous band there: SWR's
+#: excludes 0 at the counts 2 and 21 and at 32 (past the drawn range), No
+#: SWR's nowhere. The count 21, 20 visits since, is the drawn range's last.
+RECENCY_POINTS = (2.0, 3.0, 21.0, 32.0)
+RECENCY_BANDS = {
+    "SWR": [(0.1, 0.9), (-0.1, 0.5), (0.05, 0.3), (0.2, 0.4)],
+    "No SWR": [(-0.5, 0.5)] * 4,
+    "SWR minus No SWR": [(-0.3, 0.7)] * 4,
+}
+
+
+def _recency_curves() -> pd.DataFrame:
+    """The recency curves over the animals: the joint model's on the place
+    far_well for each kind and the difference, its estimate at the count 2
+    0.4 (SWR), -0.2 (No SWR), 0.6 (the difference), its pointwise interval
+    +/- 0.1 there; and another model's line, which is not read."""
+    first = {"SWR": 0.4, "No SWR": -0.2, "SWR minus No SWR": 0.6}
+    rows = []
+    for model in ("joint", "joint:prev"):
+        for kind, bands in RECENCY_BANDS.items():
+            for j, (point, (low, high)) in enumerate(
+                zip(RECENCY_POINTS, bands, strict=True)
+            ):
+                estimate = first[kind] if j == 0 else (low + high) / 2
+                rows.append(
+                    {
+                        "model": model,
+                        "kind": kind,
+                        "place": "far_well",
+                        "point": point,
+                        "estimate": estimate + (model != "joint"),
+                        "pointwise_low": estimate - 0.1,
+                        "pointwise_high": estimate + 0.1,
+                        "low": low,
+                        "high": high,
+                        "n_animals": 2,
+                        "n_animals_same_sign": 1 if kind == "No SWR" else 2,
+                        "n_units_without_value": 0,
+                    }
+                )
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
 
 
-def _gains(partial: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The held-out stage's gains and summary: every entry of
-    ``HELDOUT_ENTRIES`` and one comparison the panel does not draw, the
-    animal fits' rows, each with its own number; with ``partial``, as a
-    stage whose day units were not scored."""
+def _gains(
+    partial: bool = False, difference: bool = True
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The held-out stage's gains and summary: every entry read
+    (``READ_ENTRIES``: those of ``HELDOUT_ENTRIES`` and the first-visit step)
+    and one comparison the builder does not read, the
+    animal fits' rows, each with its own number, and in the summary SWR less
+    No SWR (without ``difference``, as a summary made before it existed);
+    with ``partial``, as a stage whose day units were not scored."""
     stage = {**WHOLE, "partial": partial, "animals_read": "" if partial else ANIMALS}
-    comparisons = [comparison for _, comparison in csc.HELDOUT_ENTRIES]
+    comparisons = [comparison for _, comparison in c.READ_ENTRIES]
     comparisons.append("joint:unc against joint")
     gains, summary = [], []
+    kinds = ("SWR", "No SWR", "SWR minus No SWR")[: 3 if difference else 2]
     for i, comparison in enumerate(comparisons):
-        for k, kind in enumerate(("SWR", "No SWR")):
+        for k, kind in enumerate(kinds):
             estimate = 0.001 * (i + 1) + 0.0001 * k
             shared = {
                 "fit_by": "animal",
@@ -129,6 +179,7 @@ def _gains(partial: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
             gains += [
                 {**shared, "animal": animal, "gain_per_event": estimate}
                 for animal in ANIMALS.split(",")
+                if k < 2
             ]
     return pd.DataFrame(gains), pd.DataFrame(summary)
 
@@ -148,7 +199,11 @@ def write_run(root, found, heldout=None):
 
 
 def tables():
-    return {c.OBSERVED_SHARES: _observed_shares(), **_value_tables()}
+    return {
+        c.OBSERVED_SHARES: _observed_shares(),
+        c.RECENCY_TABLE: _recency_curves(),
+        **_value_tables(),
+    }
 
 
 def build(tmp_path, found=None, heldout=None):
@@ -170,6 +225,13 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
     assert values["content_series_previous_event_same_kind_swr"].figures == ("6d",)
+    # the levels of the current patch's other places: Figure 5d, the recency
+    # question
+    for word in ("near_well", "near_trunk"):
+        for kind in ("no_swr", "swr", "difference"):
+            near = values[f"content_series_{word}_{kind}"]
+            assert near.figures == ("5d",) and near.questions == ("3.23",)
+            assert f"content_series_{word}_{kind}_animals_same_sign" in values
 
 
 def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_path):
@@ -189,13 +251,14 @@ def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_pat
     # 5.5 to 6 s is cell 11: a1 0.6, a2 0.2
     assert got["content_series_share_current_arm_later_swr"] == pytest.approx(0.4)
     assert got["content_series_share_current_arm_later_no_swr_animals"] == 2
-    # the even share: every event of both kinds, (4 + 3) / 2 arms over nine
-    assert got["content_series_share_other_patches_even"] == pytest.approx(3.5 / 9)
+    # the even share: every event of both kinds, the four far wells over nine
+    assert got["content_series_share_other_patches_even"] == pytest.approx(4 / 9)
 
 
-def test_every_content_series_value_carries_the_draft_note(tmp_path):
+def test_a_content_series_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):
     values = build(tmp_path)
-    assert all(c.DRAFT_NOTE in v.pending for v in values.values())
+    assert not hasattr(c, "DRAFT_NOTE")
+    assert not any("draft" in (v.pending or "") for v in values.values())
     assert "has no provenance record" in values["content_series_reward_swr"].pending
 
 
@@ -230,17 +293,29 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
         0.005
     )
     assert got["content_series_heldout_entries_not_stored"] == 0
-    # one word per entry, and no value of a comparison the panel does not draw
-    assert set(c.HELDOUT_WORDS) == {comp for _, comp in csc.HELDOUT_ENTRIES}
+    # SWR less No SWR: the summary's own row
+    assert got["content_series_heldout_place_difference"] == pytest.approx(0.0012)
+    assert got["content_series_heldout_place_difference_low"] == pytest.approx(0.0007)
+    assert got["content_series_heldout_place_difference_high"] == pytest.approx(0.0019)
+    assert got["content_series_heldout_place_difference_animals_positive"] == 3
+    assert got["content_series_heldout_differences_not_stored"] == 0
+    assert "each animal's difference in held-out gain" in (
+        values["content_series_heldout_place_difference"].description
+    )
+    assert values["content_series_heldout_place_difference"].figures == (
+        "5h",
+        "S5p",
+    )
+    # one word per entry, and no value of a comparison the builder does not read
+    assert set(c.HELDOUT_WORDS) == {comp for _, comp in c.READ_ENTRIES}
     words = [k for k in got if k.startswith("content_series_heldout_")]
-    assert len(words) == 1 + len(csc.HELDOUT_ENTRIES) * 2 * 5
+    assert len(words) == 2 + len(c.READ_ENTRIES) * 3 * 5
     assert values["content_series_heldout_previous_event_swr"].figures == (
         "6e",
         "S5p",
     )
     assert values["content_series_heldout_value_swr"].questions == ("3.26",)
     assert "animal fits" in values["content_series_heldout_value_swr"].description
-    assert c.DRAFT_NOTE in values["content_series_heldout_value_swr"].pending
     assert (
         c.PARTIAL_STAGE_NOTE not in values["content_series_heldout_value_swr"].pending
     )
@@ -252,9 +327,49 @@ def test_an_entry_stored_with_another_question_is_counted_and_named(tmp_path):
     summary.loc[old, "question"] = "an older group of three terms"
     values = build(tmp_path, heldout=(gains, summary))
     missing = values["content_series_heldout_entries_not_stored"]
-    assert missing.value == 1 and "Arms not visited recently" in missing.description
+    assert missing.value == 1
+    assert "Recent visits and patch switch" in missing.description
     assert "content_series_heldout_not_visited_recently_swr" not in values
     assert "content_series_heldout_place_swr" in values
+
+
+def test_a_summary_without_the_difference_is_read_with_it_counted(tmp_path):
+    """A summary made before the difference existed: the kinds' values are
+    read, the differences are counted and named, as an entry not stored."""
+    values = build(tmp_path, heldout=_gains(difference=False))
+    missing = values["content_series_heldout_differences_not_stored"]
+    assert missing.value == len(c.READ_ENTRIES)
+    assert "(C1 against C0)" in missing.description
+    assert "content_series_heldout_place_swr" in values
+    assert not [
+        k for k in values if k.startswith("content_series_heldout_place_difference")
+    ]
+
+
+def test_the_recency_curve_is_read_at_its_first_point_and_over_the_drawn_range(
+    tmp_path,
+):
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    # the joint model's line at the count 2, its pointwise interval, as odds,
+    # read at 1 visit since the arm's last visit
+    for word, at in (("swr", 0.4), ("no_swr", -0.2), ("difference", 0.6)):
+        key = f"content_series_recency_first_point_{word}"
+        assert got[key] == pytest.approx(np.exp(at))
+        assert got[f"{key}_low"] == pytest.approx(np.exp(at - 0.1))
+        assert got[f"{key}_high"] == pytest.approx(np.exp(at + 0.1))
+        assert got[f"{key}_visits"] == 1
+        assert f"{key}_trials" not in got
+        assert values[key].figures == ("5d",) and values[key].questions == ("3.23",)
+    assert got["content_series_recency_first_point_no_swr_animals_same_sign"] == 1
+    assert got["content_series_recency_first_point_swr_animals_same_sign"] == 2
+    # within the drawn range (to 20 visits since): 1, 2 and 20 visits (the
+    # counts 2, 3 and 21); SWR's band excludes 1 at 1 and 20 (not at 31, past
+    # the range), No SWR's nowhere
+    assert got["content_series_recency_band_points_swr"] == 3
+    assert got["content_series_recency_band_excludes_one_swr"] == 2
+    assert got["content_series_recency_band_excludes_one_no_swr"] == 0
+    assert "content_series_recency_band_excludes_one_difference" not in got
 
 
 def test_a_stage_without_its_day_units_is_read_pending(tmp_path):
@@ -294,3 +409,43 @@ def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
     )
     assert "per SD of its column over the unit's rows" in joint_sd.description
     assert alone.figures == ("S5q",) and alone.questions == ("3.26",)
+
+
+def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
+    """Figure 5f: the step on the first visit after a patch switch on each
+    place, from joint:first-visit, as an odds ratio with its interval and its
+    animals, for SWR, No SWR and SWR over No SWR (the lead, 2026-12-13)."""
+    values = build(tmp_path)
+    places = ("current", "near_well", "near_trunk", "far_trunk", "left_patch")
+    for place in places:
+        for kind in ("swr", "no_swr", "difference"):
+            key = f"content_series_first_visit_{place}_{kind}"
+            assert values[key].value == pytest.approx(np.exp(0.1))
+            assert values[f"{key}_low"].value == pytest.approx(np.exp(0.0))
+            assert values[f"{key}_high"].value == pytest.approx(np.exp(0.3))
+            assert values[f"{key}_animals_same_sign"].value == 2
+            assert values[f"{key}_animals"].value == 2
+            assert values[key].figures == ("5f",)
+            assert values[key].questions == ("3.27",)
+            assert f"first_visit:{place}" in values[key].description
+            assert "joint:first-visit" in values[key].description
+    assert c.VALUE_TABLES["joint:first-visit"] == (
+        "values__over_animals__animal__joint:first-visit"
+    )
+
+
+def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_path):
+    """The held-out gain of the first-visit steps (joint:first-visit against
+    the joint model without the patch-switch curves), its own row, with SWR
+    less No SWR; tagged with the content after a patch switch, no figure."""
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    i = [comp for _, comp in c.READ_ENTRIES].index(csc.FIRST_VISIT_STEP.name)
+    for k, word in enumerate(("swr", "no_swr", "difference")):
+        key = f"content_series_heldout_first_visit_{word}"
+        assert got[key] == pytest.approx(0.001 * (i + 1) + 0.0001 * k)
+        assert values[key].questions == ("3.26", "3.27")
+        assert values[key].figures == ()
+    assert "joint:first-visit against joint without the patch-switch curves" in (
+        values["content_series_heldout_first_visit_swr"].description
+    )

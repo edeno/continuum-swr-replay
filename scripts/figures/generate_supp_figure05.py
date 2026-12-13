@@ -8,9 +8,7 @@ because panel a leaves no room for them within the page height; the
 model's curves by the visit clocks, k to m, moved from Figure 5 by the
 lead (2026-12-03, "lets move the time course plots to supplemental"), are
 a third page (``supp_figure05_page3``) with the recency curve, n, because
-the second is full. A draft: the
-run is a draft run and none of its values is reported. Nothing is fitted
-here.
+the second is full. Nothing is fitted here.
 
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated
@@ -36,8 +34,8 @@ here.
         stand side by side spread sideways in time order by the least shift;
         and the arm covariates the content models read, one arm-by-visit
         strip each: the arm's role, the reward on its last visit, how many of
-        its last ten earlier visits exist, the trials since its last visit,
-        its well's value and uncertainty, and whether it is an arm of the
+        its last ten earlier visits exist, the visits since its last visit
+        (the model's count less 1, as Figure 5d), its well's value and uncertainty, and whether it is an arm of the
         patch just left. Every cell is a value of the content series' own
         rows for this session (``content_cohort.content_rows``, called on
         the inputs the runner's cohort stage reads, read-only).
@@ -49,12 +47,15 @@ model's reading as an odds ratio on a log axis with the simultaneous 95 %
 band over the animals (a curve) or the 95 % interval over the animals (a
 coefficient), a thin line or a dot per animal.
 
-    b — the content-weighted rates of the six classes of arm
-        (``plain_shares.ARM_CLASSES``), stacked, on rewarded visits from the
+    b — the content-weighted rates of the five classes of arm, the content
+        model's places (``plain_shares.ARM_CLASSES``: the arm of the current
+        well, the trunk arm and the other well's arm of its patch, the well
+        arms and the trunk arms of the other patches), stacked, on rewarded
+        visits from the
         pump onset, by the time since arrival, No SWR and SWR: the means over
         the animals (``content_weighted_rates__over_animals__animal``, the
         ``rates`` stage), which add up to Figure 4b's rewarded rate; no
-        animal's line is drawn (six classes). The bands are parted by white
+        animal's line is drawn (five classes). The bands are parted by white
         lines and named right of the SWR cell in the stack's order, the
         lowest name for the lowest band (the names are moved apart, so they
         need not sit at their bands' heights).
@@ -152,8 +153,10 @@ coefficient), a thin line or a dot per animal.
     n — under k: the data of Figure 5d's model curve (Figure 4g until the
         lead made 4g the model's recency curve, 2026-12-04): the observed
         share of an event's content on one other leaf arm whose well was
-        visited before (decision C11), by the trials since that well's last
-        visit, in cells of 5 trials (``plain_shares.observed_recency_shares``),
+        visited before (decision C11), by the visits since that well's last
+        visit (the model's count less 1, as Figure 5d,
+        ``content.design.visits_since_last_visit``), in cells of 5
+        (``plain_shares.observed_recency_shares``),
         both kinds overlaid, a thin line per animal and the mean thick, with
         the model's fitted share thin in a darker shade of each kind
         (``fitted_recency_shares``) when the run has it; then the model's
@@ -162,8 +165,8 @@ coefficient), a thin line or a dot per animal.
         animal fits; the stored difference, each animal's line, the mean and
         its simultaneous band), on its own odds axis: the curve sums to zero
         over the unit's visited far-well rows, so its odds are against their
-        mean. Both on a linear axis to 50 trials (the reading's grid: 2 to
-        200 trials).
+        mean. Both on a linear axis to 50 visits (the reading's grid: 1 to
+        199 visits since).
     q — value (the lead, 2026-12-04: value is of interest even where
         nothing is found): the odds that content is on an arm whose well has
         value 1 against one whose well has value 0 (``value_arm``, per raw

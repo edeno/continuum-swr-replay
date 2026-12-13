@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
@@ -12,53 +13,48 @@ from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
 
-def test_the_classes_when_the_previous_well_is_in_the_current_patch():
-    # current well 0 (patch 1), previous well 1 (patch 1)
-    classes = ps.arm_classes(0, 1)
-    assert classes == {
-        0: "current",
-        1: "previous",
-        2: "leaf_other_patches",
-        3: "leaf_other_patches",
-        4: "leaf_other_patches",
-        5: "leaf_other_patches",
-        6: "trunk_current_patch",
-        7: "trunk_other_patches",
-        8: "trunk_other_patches",
-    }
-    # no arm is the other leaf of the current patch: it is the previous one
-    assert "other_leaf_current_patch" not in classes.values()
+@pytest.mark.parametrize(
+    ("current", "expected"),
+    [
+        # patch 1: wells 0 and 1, trunk 6
+        (0, {0: "current", 1: "near_well", 6: "near_trunk", 7: "far_trunk",
+             8: "far_trunk", 2: "far_well", 3: "far_well", 4: "far_well",
+             5: "far_well"}),
+        # patch 2: wells 2 and 3, trunk 7
+        (3, {3: "current", 2: "near_well", 7: "near_trunk", 6: "far_trunk",
+             8: "far_trunk", 0: "far_well", 1: "far_well", 4: "far_well",
+             5: "far_well"}),
+        # patch 3: wells 4 and 5, trunk 8
+        (5, {5: "current", 4: "near_well", 8: "near_trunk", 6: "far_trunk",
+             7: "far_trunk", 0: "far_well", 1: "far_well", 2: "far_well",
+             3: "far_well"}),
+    ],
+)  # fmt: skip
+def test_the_classes_are_the_models_places_by_hand(current, expected):
+    """The classes are the content model's places (the lead, 2026-12-13): by
+    hand for a well of each patch, and the same as the model's own rule
+    (``content_cohort.assign_places``) for every arm."""
+    assert ps.arm_classes(current) == expected
+    arms = np.asarray(ALL_ARMS)
+    places = cc.assign_places(arms, np.full(arms.shape, current))
+    assert ps.arm_classes(current) == dict(
+        zip(arms.tolist(), places.tolist(), strict=True)
+    )
 
 
-def test_the_classes_when_the_previous_well_is_in_another_patch():
-    # current well 3 (patch 2), previous well 4 (patch 3)
-    classes = ps.arm_classes(3, 4)
-    assert classes == {
-        0: "leaf_other_patches",
-        1: "leaf_other_patches",
-        2: "other_leaf_current_patch",
-        3: "current",
-        4: "previous",
-        5: "leaf_other_patches",
-        6: "trunk_other_patches",
-        7: "trunk_current_patch",
-        8: "trunk_other_patches",
-    }
-
-
-@pytest.mark.parametrize("previous", [None, np.nan, 0, 1, 2, 3, 4, 5])
-def test_the_classes_partition_the_nine_arms(previous):
+def test_the_classes_are_the_places_and_partition_the_nine_arms():
+    assert set(ps.ARM_CLASSES) == set(cc.PLACES)
+    assert ps.ARM_CLASSES[0] == "current" and ps.ARM_CLASSES[-1] == cc.REFERENCE_PLACE
     for current in range(6):
-        if previous == current:
-            continue
-        classes = ps.arm_classes(current, previous)
+        classes = ps.arm_classes(current)
         assert sorted(classes) == list(ALL_ARMS)
-        assert set(classes.values()) <= set(ps.ARM_CLASSES)
-        assert list(classes.values()).count("current") == 1
-        assert list(classes.values()).count("trunk_current_patch") == 1
-        assert list(classes.values()).count("previous") == (
-            0 if previous is None or previous != previous else 1
-        )
+        counts = {c: list(classes.values()).count(c) for c in ps.ARM_CLASSES}
+        assert counts == {
+            "current": 1, "near_well": 1, "near_trunk": 1, "far_trunk": 2,
+            "far_well": 4,
+        }  # fmt: skip
+    with pytest.raises(ValueError, match="current well"):
+        ps.arm_classes(6)
 
 
 def _event(
@@ -104,7 +100,8 @@ def _hand_session():
             # visit 0 at well 0 (no previous well), unrewarded: all on arm 0
             _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0),
             # visit 1 at well 1, previous well 0 (same patch), rewarded after
-            # the pump: half on the previous arm, half on the trunk of patch 1
+            # the pump: half on the other well's arm of patch 1 (the previous
+            # well's), half on the trunk of patch 1
             _event(1, 1, 1, 0, 0.5 * one[0] + 0.5 * one[6], 0.5, 2.0, 1, 1),
             _event(2, 1, 1, 0, 0.25 * one[2] + 0.75 * one[8], 0.5, 0.1, 1, 1),
             # far beyond the arrival clock's range
@@ -119,9 +116,9 @@ def test_each_events_shares_on_the_classes_sum_to_one():
     np.testing.assert_allclose(events[list(ps.ARM_CLASSES)].sum(axis=1), 1.0)
     first, second, third, fourth = events.to_dict("records")
     assert first["current"] == 1.0
-    assert second["previous"] == 0.5 and second["trunk_current_patch"] == 0.5
-    assert third["leaf_other_patches"] == 0.25
-    assert third["trunk_other_patches"] == 0.75
+    assert second["near_well"] == 0.5 and second["near_trunk"] == 0.5
+    assert third["far_well"] == 0.25
+    assert third["far_trunk"] == 0.75
     assert fourth["current"] == 1.0
     assert events["state"].tolist() == [0, 2, 2, 2]
 
@@ -136,10 +133,10 @@ def test_the_observed_shares_by_cell_with_their_counts_and_the_minimum():
     full = rewarded[rewarded["events"] == 2]
     (row,) = full.itertuples()
     assert row.visits == 1 and row.why_no_value == ""
-    np.testing.assert_allclose(row.share_previous, 0.25)
-    np.testing.assert_allclose(row.share_trunk_current_patch, 0.25)
-    np.testing.assert_allclose(row.share_leaf_other_patches, 0.125)
-    np.testing.assert_allclose(row.share_trunk_other_patches, 0.375)
+    np.testing.assert_allclose(row.share_near_well, 0.25)
+    np.testing.assert_allclose(row.share_near_trunk, 0.25)
+    np.testing.assert_allclose(row.share_far_well, 0.125)
+    np.testing.assert_allclose(row.share_far_trunk, 0.375)
     # the open cell holds the event 30 s after arrival, kept with its counts
     open_cell = rewarded[rewarded["cell"] == ps.OPEN_CELL].iloc[0]
     assert open_cell["events"] == 1 and np.isnan(open_cell["point"])
@@ -206,11 +203,11 @@ def test_the_summary_over_animals_is_the_mean_of_the_animals_with_a_value():
     assert summary.loc["1", "events_without_clock"] == 3
     # a class one animal lacks: the mean of the other two, counted per class
     shares.loc[
-        (shares["cell"] == "1") & (shares["animal"] == "a"), "share_previous"
+        (shares["cell"] == "1") & (shares["animal"] == "a"), "share_near_well"
     ] = np.nan
     summary = ps.summarize_observed_shares(shares).set_index("cell")
-    np.testing.assert_allclose(summary.loc["1", "share_previous"], (0.4 + 0.9) / 2)
-    assert summary.loc["1", "n_animals_with_value_previous"] == 2
+    np.testing.assert_allclose(summary.loc["1", "share_near_well"], (0.4 + 0.9) / 2)
+    assert summary.loc["1", "n_animals_with_value_near_well"] == 2
     np.testing.assert_allclose(summary.loc["1", "share_current"], 0.5)
     # one animal alone gives a mean and no interval
     alone = shares[shares["animal"] == "a"]
@@ -252,37 +249,44 @@ def test_each_event_keeps_its_own_kind_in_a_frame_of_both_kinds():
     assert by_kind.loc["No SWR", "events"] == 1
     assert by_kind.loc["SWR", "events"] == 1
     assert by_kind.loc["No SWR", "share_current"] == 1.0
-    assert by_kind.loc["SWR", "share_leaf_other_patches"] == 1.0
+    assert by_kind.loc["SWR", "share_far_well"] == 1.0
 
 
-def test_a_class_with_no_arm_for_an_event_is_not_a_zero_share():
+def _without_near_well_row(rows: pd.DataFrame) -> pd.DataFrame:
+    """The hand session without event 0's row of arm 1 (its near well), as a
+    fit's rows may leave an arm out."""
+    drop = (rows[cc.UNIT] == 0) & (rows[cc.ARM] == 1)
+    return rows[~drop].reset_index(drop=True)
+
+
+def test_a_class_with_no_row_for_an_event_is_not_a_zero_share():
+    """With its nine rows an event has every class; a class with no row of
+    the event has no share (NaN), not zero."""
     events = ps.event_class_shares(_hand_session())
-    first, second = events.to_dict("records")[:2]
-    # event 0 has no previous well; event 1's previous well is the other leaf
-    # of its patch: neither has an arm in that class
-    assert np.isnan(first["previous"])
-    assert np.isnan(second["other_leaf_current_patch"])
-    assert first["other_leaf_current_patch"] == 0.0
+    assert events[list(ps.ARM_CLASSES)].notna().all().all()
+    first = ps.event_class_shares(_without_near_well_row(_hand_session())).iloc[0]
+    assert np.isnan(first["near_well"]) and first["arms_near_well"] == 0
+    assert first["far_well"] == 0.0 and first["current"] == 1.0
 
 
 def test_the_class_mean_reads_only_the_events_that_have_the_class():
     key = ("a1", "20200101", "02_r1")
-    rows = _hand_session()
+    rows = _without_near_well_row(_hand_session())
     # event 1 to the arrival cell of event 0 (0.5 s): one cell, two events,
-    # one with a previous arm (share 0.5) and one without
+    # one with a near-well row (share 0.5) and one without
     rows.loc[rows[cc.UNIT] == 1, cc.REWARD] = 0.0
     rows.loc[rows[cc.UNIT] == 1, cc.VISIT_REWARDED] = 0.0
     table = ps.observed_shares({key: rows}, "arrival", min_events=1)
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
-    np.testing.assert_allclose(row["share_previous"], 0.5)
-    assert row["events_with_previous"] == 1
-    assert row["events_without_previous"] == 1
+    np.testing.assert_allclose(row["share_near_well"], 0.5)
+    assert row["events_with_near_well"] == 1
+    assert row["events_without_near_well"] == 1
     assert row["events_with_current"] == 2
     assert row["events_without_current"] == 0
-    # with a minimum of 2, the previous class has too few events for a mean
+    # with a minimum of 2, the near well has too few events for a mean
     table = ps.observed_shares({key: rows}, "arrival", min_events=2)
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
-    assert np.isnan(row["share_previous"])
+    assert np.isnan(row["share_near_well"])
     np.testing.assert_allclose(row["share_current"], 0.5)
 
 
@@ -448,6 +452,131 @@ def test_a_width_gives_wider_cells_over_the_same_range():
     np.testing.assert_allclose(of_all["share_current"], [1.0, 0.0])
 
 
+#: The visits of the hand session around a patch switch (``_switch_session``):
+#: well 0 then well 1 in patch 1, a switch, then well 2 and well 3 in patch 2,
+#: the session's last patch. Each visit's counts (since the switch into its
+#: patch, after the session's first switch; until the switch out of it, in a
+#: stay that a switch ends).
+_SWITCH_VISITS = {
+    0: {"since": 0, "after": 0, "until": 1, "before": 1},
+    1: {"since": 1, "after": 0, "until": 0, "before": 1},
+    2: {"since": 0, "after": 1, "until": 1, "before": 0},
+    3: {"since": 1, "after": 1, "until": 0, "before": 0},
+}
+
+
+def _switch_session() -> pd.DataFrame:
+    """Five events in the four visits of :data:`_SWITCH_VISITS`, with each
+    visit's counts on every row of its events."""
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            # visit 0 at well 0: all on its own arm
+            _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0),
+            # visit 1 at well 1: half on well 0's arm (the near well), half on
+            # trunk 6 (the near trunk); then a quarter on arm 2 (a far well)
+            # and three quarters on trunk 8 (a far trunk)
+            _event(1, 1, 1, 0, 0.5 * one[0] + 0.5 * one[6], 0.5, 2.0, 1, 1),
+            _event(2, 1, 1, 0, 0.25 * one[2] + 0.75 * one[8], 0.5, 0.1, 1, 1),
+            # visit 2 at well 2, the first after the switch: half on its own
+            # arm, half on well 0's arm (the patch just left: a far well)
+            _event(3, 2, 2, 1, 0.5 * one[2] + 0.5 * one[0], 0.5, 2.0, 0, 0),
+            # visit 3 at well 3: all on well 2's arm (the near well)
+            _event(4, 3, 3, 2, one[2], 0.5, 2.0, 0, 0),
+        ],
+        ignore_index=True,
+    )
+    visit = rows[cc.VISIT].astype(int)
+    columns = {
+        "since": cc.SINCE_PATCH_SWITCH,
+        "after": cc.AFTER_PATCH_SWITCH,
+        "until": cc.UNTIL_PATCH_SWITCH,
+        "before": cc.BEFORE_PATCH_SWITCH,
+    }
+    for name, column in columns.items():
+        rows[column] = visit.map({v: c[name] for v, c in _SWITCH_VISITS.items()})
+    return rows.astype(dict.fromkeys(columns.values(), float))
+
+
+def test_the_shares_by_the_visits_since_a_switch_by_hand():
+    """Only the visits after the session's first switch: the first (0) holds
+    event 3, the second (1) event 4; the three events before the switch are
+    counted, at no value."""
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_count_shares({key: _switch_session()}, cc.SINCE_PATCH_SWITCH)
+    assert table["n"].tolist() == [0.0, 1.0]
+    first, second = table.to_dict("records")
+    assert first["count"] == cc.SINCE_PATCH_SWITCH and first["kind"] == "No SWR"
+    assert first["events"] == 1 and first["visits"] == 1
+    assert first["share_current"] == 0.5 and first["share_far_well"] == 0.5
+    assert first["share_near_well"] == 0.0
+    assert second["share_near_well"] == 1.0 and second["share_current"] == 0.0
+    assert (table["events_count_not_applied"] == 3).all()
+    assert (table["why_no_value"] == "").all()
+    np.testing.assert_allclose(
+        table[[f"share_{c}" for c in ps.ARM_CLASSES]].sum(axis=1), 1.0
+    )
+
+
+def test_the_shares_by_the_visits_until_a_switch_with_the_minimum():
+    """Only the stay a switch ends: the last visit before it (0) holds events
+    1 and 2, the one before (1) event 0; the last patch's two events are
+    counted, at no value. With two events at least, the value 1 has none."""
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_count_shares(
+        {key: _switch_session()}, cc.UNTIL_PATCH_SWITCH, min_events=2
+    ).set_index("n")
+    last = table.loc[0.0]
+    assert last["events"] == 2 and last["visits"] == 1
+    np.testing.assert_allclose(last["share_near_well"], (0.5 + 0.0) / 2)
+    np.testing.assert_allclose(last["share_near_trunk"], (0.5 + 0.0) / 2)
+    np.testing.assert_allclose(last["share_far_well"], (0.0 + 0.25) / 2)
+    np.testing.assert_allclose(last["share_far_trunk"], (0.0 + 0.75) / 2)
+    before = table.loc[1.0]
+    assert before["events"] == 1 and before["why_no_value"] == "fewer than 2 events"
+    assert np.isnan(before["share_current"])
+    assert before["events_with_current"] == 1
+    assert (table["events_count_not_applied"] == 2).all()
+
+
+def test_an_event_whose_count_is_missing_is_counted_at_no_value():
+    rows = _switch_session()
+    rows.loc[rows[cc.UNIT] == 4, cc.SINCE_PATCH_SWITCH] = np.nan
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_count_shares({key: rows}, cc.SINCE_PATCH_SWITCH)
+    assert table["n"].tolist() == [0.0]
+    assert table["events_count_not_applied"].tolist() == [4]
+    with pytest.raises(ValueError, match="count must be one of"):
+        ps.observed_count_shares({key: rows}, cc.SINCE_RULE_CHANGE)
+
+
+def test_the_count_shares_over_animals_by_hand():
+    """Two animals: the mean of their means at each value, with the t
+    interval; an animal without the value is counted and named."""
+    session = _switch_session()
+    other = session.copy()
+    # the second animal's event 3 all on its own arm
+    other.loc[other[cc.UNIT] == 3, cc.RESPONSE] = np.eye(9)[2]
+    other = other[other[cc.UNIT] != 4]
+    cohort = {
+        ("a1", "20200101", "02_r1"): session,
+        ("a2", "20200101", "02_r1"): other,
+    }
+    shares = ps.observed_count_shares(cohort, cc.SINCE_PATCH_SWITCH)
+    summary = ps.summarize_observed_count_shares(shares).set_index("n")
+    np.testing.assert_allclose(summary.loc[0.0, "share_current"], (0.5 + 1.0) / 2)
+    # the t interval over the two animals: t(0.975, 1) times their SD over
+    # sqrt(2)
+    half = stats.t.ppf(0.975, 1) * np.std([0.5, 1.0], ddof=1) / np.sqrt(2)
+    np.testing.assert_allclose(summary.loc[0.0, "share_current_high"], 0.75 + half)
+    assert summary.loc[0.0, "n_animals_with_value"] == 2
+    assert summary.loc[0.0, "events"] == 2
+    one = summary.loc[1.0]
+    assert one["n_animals_with_value"] == 1 and one["animals_without_value"] == "a2"
+    assert one["share_near_well"] == 1.0 and np.isnan(one["share_near_well_low"])
+    assert one["count"] == cc.SINCE_PATCH_SWITCH and one["kind"] == "No SWR"
+
+
 def _with_oth(rows: pd.DataFrame) -> pd.DataFrame:
     """The ``oth`` column of the hand rows: the other leaf arms."""
     return rows.assign(**{cc.OTH: (rows[cc.ROLE] == "other_leaf").astype(float)})
@@ -509,23 +638,20 @@ def test_the_previous_arm_ratio_by_hand():
 
 
 def test_each_event_counts_the_arms_of_each_class():
-    """The current and the previous arm 1; the arms of wells in the other
-    patches 4 when the previous well is in the current patch (or there is
-    none) and 3 when it lies there; a class the event lacks 0."""
+    """The current well, the near well and the near trunk 1 arm; the far
+    trunks 2; the far wells 4, for every event (ARM_CLASSES' order)."""
     one = np.eye(9)
     events = ps.event_class_shares(_hand_session())
     arms = events.set_index(cc.UNIT)[[f"arms_{c}" for c in ps.ARM_CLASSES]]
-    assert arms.loc[0].tolist() == [1, 0, 1, 1, 4, 2]
-    assert arms.loc[1].tolist() == [1, 1, 0, 1, 4, 2]
+    assert ps.ARM_CLASSES == (
+        "current", "near_well", "near_trunk", "far_trunk", "far_well"
+    )  # fmt: skip
+    for event in arms.index:
+        assert arms.loc[event].tolist() == [1, 1, 1, 2, 4]
     other = ps.event_class_shares(_event(4, 2, 3, 4, one[0], 0.5, 2.0, 0, 0))
     assert other[[f"arms_{c}" for c in ps.ARM_CLASSES]].iloc[0].tolist() == [
-        1,
-        1,
-        1,
-        1,
-        3,
-        2,
-    ]
+        1, 1, 1, 2, 4,
+    ]  # fmt: skip
 
 
 def test_the_per_arm_share_is_each_events_class_share_over_its_arms():
@@ -537,17 +663,16 @@ def test_the_per_arm_share_is_each_events_class_share_over_its_arms():
     rewarded = table[(table["state"] == "rewarded") & (table["events"] == 2)]
     (row,) = rewarded.itertuples()
     # events 1 and 2: 0 and 0.25 on the four arms of the other patches' wells
-    np.testing.assert_allclose(row.share_per_arm_leaf_other_patches, 0.25 / 4 / 2)
-    np.testing.assert_allclose(row.share_leaf_other_patches, 0.125)
-    np.testing.assert_allclose(row.share_per_arm_trunk_other_patches, 0.75 / 2 / 2)
-    np.testing.assert_allclose(row.share_per_arm_previous, 0.25)
-    assert row.arms_leaf_other_patches == 4.0 and row.arms_previous == 1.0
-    # a class no event of the cell has: no per-arm share, no arms' count
-    assert np.isnan(row.share_per_arm_other_leaf_current_patch)
+    np.testing.assert_allclose(row.share_per_arm_far_well, 0.25 / 4 / 2)
+    np.testing.assert_allclose(row.share_far_well, 0.125)
+    np.testing.assert_allclose(row.share_per_arm_far_trunk, 0.75 / 2 / 2)
+    np.testing.assert_allclose(row.share_per_arm_near_well, 0.25)
+    np.testing.assert_allclose(row.share_per_arm_near_trunk, 0.25)
+    assert row.arms_far_well == 4.0 and row.arms_near_well == 1.0
     summary = ps.summarize_observed_shares(table)
     over = summary[(summary["state"] == "rewarded") & (summary["events"] == 2)]
-    np.testing.assert_allclose(over["share_per_arm_leaf_other_patches"], 0.25 / 4 / 2)
-    np.testing.assert_allclose(over["arms_leaf_other_patches"], 4.0)
+    np.testing.assert_allclose(over["share_per_arm_far_well"], 0.25 / 4 / 2)
+    np.testing.assert_allclose(over["arms_far_well"], 4.0)
 
 
 def test_the_shares_of_another_column_are_made_as_the_observed_ones():
@@ -578,7 +703,8 @@ def test_the_shares_of_another_column_are_made_as_the_observed_ones():
 
 def _random_session(seed: int, n_events: int = 60) -> pd.DataFrame:
     """Events of both kinds at random times after arrival (0 to 9 s), random
-    wells and shares, some without a previous well."""
+    wells and shares, some without a previous well (its role only: the
+    classes do not read it)."""
     rng = np.random.default_rng(seed)
     parts = []
     for e in range(n_events):
@@ -719,18 +845,20 @@ def test_the_mean_class_arms_is_over_the_events_that_have_the_class():
     for c in ps.ARM_CLASSES:
         has = events[events[c].notna()]
         assert ps.mean_class_arms(rows, c) == pytest.approx(has[f"arms_{c}"].mean())
-    # the arms of wells in the other patches are 3 or 4
-    assert 3 <= ps.mean_class_arms(rows, "leaf_other_patches") <= 4
+    # the four well arms and the two trunk arms of the other patches
+    assert ps.mean_class_arms(rows, "far_well") == 4.0
+    assert ps.mean_class_arms(rows, "far_trunk") == 2.0
 
 
 def test_the_even_share_is_the_mean_arms_over_nine():
     rows = ps.observed_shares(_cohort(), "arrival")
     rows = rows[rows["state"] == "all"]
-    for c in ("current", "leaf_other_patches"):
+    for c in ("current", "far_well"):
         assert ps.even_class_share(rows, c) == pytest.approx(
             ps.mean_class_arms(rows, c) / 9
         )
     assert ps.even_class_share(rows, "current") == pytest.approx(1 / 9)
+    assert ps.even_class_share(rows, "far_well") == pytest.approx(4 / 9)
 
 
 def test_the_drawn_merge_is_the_figures_merge_on_each_clock():

@@ -9,7 +9,7 @@ from continuum_swr_replay.reported.values import Tags
 
 TAGS = {
     "rate_cohort": Tags(("3.12",), ("4", "6")),
-    "rate_reward": Tags(("3.13",), ("4c",)),
+    "rate_reward": Tags(("3.13",), ("4d",)),
     "rate_reward_curve": Tags(("3.13",), ("S4b",)),
     "rate_visit_time": Tags(("3.14",), ("S4c",)),
     "rate_leaving": Tags(("3.14",), ("S4m",)),
@@ -24,13 +24,14 @@ TAGS = {
     "rate_patch_stay_shape": Tags(("3.17",)),
     "rate_patch_before_shape": Tags(("3.17",)),
     "rate_patch_first_visit": Tags(("3.17",)),
+    "rate_patch_first_visit_joint": Tags(("3.17",), ("4e",)),
     "rate_value_only": Tags(("3.18",), ("S4d",)),
     "rate_value_joint": Tags(("3.18",)),
     "rate_uncertainty": Tags(("3.19",), ("S4e",)),
     "rate_wells": Tags(("3.20",), ("S4h",)),
     "rate_heldout": Tags(("3.21",), ("S4p",)),
-    "rate_heldout_visit_time": Tags(("3.14", "3.21"), ("4d", "S4p")),
-    "rate_heldout_reward": Tags(("3.13", "3.21"), ("4d", "S4p")),
+    "rate_heldout_visit_time": Tags(("3.14", "3.21"), ("4f", "S4p")),
+    "rate_heldout_reward": Tags(("3.13", "3.21"), ("4f", "S4p")),
     "rate_heldout_clustering": Tags(("3.15", "3.21"), ("6e", "S4p")),
     "rate_heldout_wells": Tags(("3.20", "3.21"), ("S4p",)),
     "rate_heldout_slow": Tags(("3.17", "3.21"), ("S4p",)),
@@ -40,6 +41,7 @@ TAGS = {
     "rate_heldout_value_smooth": Tags(("3.18", "3.21"), ("S4i",)),
     "rate_heldout_evidence": Tags(("3.19", "3.21"), ("S4i",)),
     "rate_heldout_patch_switch": Tags(("3.17", "3.21")),
+    "rate_heldout_patch_switch_curve": Tags(("3.17", "3.21"), ("4f",)),
     "rate_heldout_variants": Tags(("3.21",), ("S4i",)),
     "rate_heldout_rival": Tags(("3.3", "3.18", "3.21")),
     "rate_observed": Tags(("3.14",), ("4a",)),
@@ -49,15 +51,19 @@ TAGS = {
     "content_series_where": Tags(("3.22",), ("5a",)),
     "content_series_even": Tags(("3.22",), ("5b",)),
     "content_series_current": Tags(("3.22",), ("5c",)),
-    "content_series_reward": Tags(("3.24",), ("5e",)),
+    "content_series_near": Tags(("3.23",), ("5d",)),
+    "content_series_recency": Tags(("3.23",), ("5d",)),
+    "content_series_reward": Tags(("3.24",), ("5g",)),
+    "content_series_first_visit": Tags(("3.27",), ("5f",)),
     "content_series_successive": Tags(("3.25",), ("6d",)),
     "content_series_value": Tags(("3.26",), ("S5q",)),
     "content_series_heldout": Tags(("3.26",), ("S5p",)),
-    "content_series_heldout_place": Tags(("3.22", "3.23", "3.26"), ("5f", "S5p")),
-    "content_series_heldout_visit_time": Tags(("3.22", "3.26"), ("5f", "S5p")),
-    "content_series_heldout_reward": Tags(("3.24", "3.26"), ("5f", "S5p")),
-    "content_series_heldout_recency": Tags(("3.23", "3.26"), ("5f", "S5p")),
+    "content_series_heldout_place": Tags(("3.22", "3.23", "3.26"), ("5h", "S5p")),
+    "content_series_heldout_visit_time": Tags(("3.22", "3.26"), ("5h", "S5p")),
+    "content_series_heldout_reward": Tags(("3.24", "3.26"), ("5h", "S5p")),
+    "content_series_heldout_recency": Tags(("3.23", "3.26", "3.27"), ("5h", "S5p")),
     "content_series_heldout_previous_event": Tags(("3.25", "3.26"), ("6e", "S5p")),
+    "content_series_heldout_first_visit": Tags(("3.26", "3.27")),
 }
 """Each group of values: the questions it answers and the figures that show it."""
 
@@ -74,6 +80,14 @@ TESTED_TEXT = {
     "swr": "SWR events",
     "no_swr": "No SWR events",
     "difference": "SWR less No SWR (each animal's difference, then summarized)",
+}
+#: :data:`TESTED_TEXT` for a held-out gain: the difference is of each
+#: animal's gains.
+HELDOUT_TESTED_TEXT = {
+    **TESTED_TEXT,
+    "difference": (
+        "SWR less No SWR (each animal's difference in held-out gain, then summarized)"
+    ),
 }
 KIND_WORDS = ("swr", "no_swr")
 """The key words of the two kinds of event (:data:`TESTED`'s, less the

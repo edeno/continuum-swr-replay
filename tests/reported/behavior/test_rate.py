@@ -138,7 +138,11 @@ def _set(table: pd.DataFrame, values: dict, **where) -> None:
         table.loc[mask, column] = value
 
 
-def _gains() -> pd.DataFrame:
+def _gains(difference: bool = True) -> pd.DataFrame:
+    """The held-out summary of every term, each kind and (without
+    ``difference``, as a summary made before it existed, not) SWR less No
+    SWR."""
+    kinds = ("SWR", "No SWR", "SWR minus No SWR")[: 3 if difference else 2]
     comparisons = [
         c
         for _, c in (
@@ -160,7 +164,7 @@ def _gains() -> pd.DataFrame:
             }
             for fit_by in ("animal", "day")
             for comparison in comparisons
-            for kind in ("SWR", "No SWR")
+            for kind in kinds
         ]
     )
 
@@ -425,6 +429,36 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_pa
     assert all(f"rate_heldout_{w}_swr" in got for w in words)
 
 
+def test_the_heldout_difference_is_read_from_its_own_row(tmp_path):
+    gains = _gains()
+    _set(
+        gains,
+        {"estimate": -0.003, "n_animals_positive": 1},
+        fit_by="animal",
+        comparison="Q-value against B7",
+        kind="SWR minus No SWR",
+    )
+    values = build(tmp_path, gains=gains)
+    value = values["rate_heldout_value_difference"]
+    assert value.value == -0.003
+    assert values["rate_heldout_value_difference_animals_positive"].value == 1
+    assert "each animal's difference in held-out gain" in value.description
+    assert value.questions == values["rate_heldout_value_swr"].questions
+    assert "rate_heldout_value_against_history_difference" in values
+    assert values["rate_heldout_differences_not_stored"].value == 0
+
+
+def test_a_summary_without_the_difference_counts_and_names_it(tmp_path):
+    values = build(tmp_path, gains=_gains(difference=False))
+    missing = values["rate_heldout_differences_not_stored"]
+    assert "Value against reward history" in missing.description
+    assert missing.value == len(
+        [k for k in values if k.startswith("rate_heldout_") and k.endswith("_no_swr")]
+    )
+    assert "rate_heldout_value_swr" in values
+    assert not [k for k in values if k.startswith("rate_heldout_value_difference")]
+
+
 def test_the_variants_gains_and_slope_are_read_from_their_own_rows(tmp_path):
     gains = _gains()
     _set(
@@ -462,12 +496,15 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     missing = values["rate_coefficients_not_stored"]
     assert missing.value == 2 and "uncertainty (joint:unc)" in missing.description
     assert "patch_first_visit (joint:first-visit)" in missing.description
-    assert values["rate_heldout_patch_switch_not_stored"].value == 4
+    assert values["rate_heldout_patch_switch_not_stored"].value == len(
+        rsc.PATCH_SWITCH_HELDOUT_TERMS
+    )
     variants = values["rate_heldout_variants_not_stored"]
     assert variants.value == 3
     assert "Uncertainty (joint:unc against joint)" in variants.description
     assert values["rate_heldout_terms_not_stored"].value == 0
     assert not [k for k in values if k.startswith("rate_uncertainty_")]
+    assert not [k for k in values if k.startswith("rate_ratio_first_visit_")]
     assert not [
         k
         for k in values
@@ -488,11 +525,12 @@ def test_a_term_the_heldout_summary_lacks_is_counted_and_named(tmp_path):
     assert "rate_heldout_reward_history_swr" in values
 
 
-def test_every_rate_value_carries_the_draft_note(tmp_path):
+def test_a_rate_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):
     values = build(tmp_path)
     assert len(values) > 600
-    assert all(rate.DRAFT_NOTE in v.pending for v in values.values())
-    # the made-up tables have no provenance record: stale too, named
+    assert not hasattr(rate, "DRAFT_NOTE")
+    assert not any("draft" in (v.pending or "") for v in values.values())
+    # the made-up tables have no provenance record: stale, named
     assert "has no provenance record" in values["rate_animals"].pending
 
 

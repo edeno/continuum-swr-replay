@@ -43,10 +43,10 @@ run does not hold (a run made before 2026-12-03 has no variant) is not read:
 it is counted and named (``rate_coefficients_not_stored``,
 ``rate_heldout_variants_not_stored``).
 
-Every value is pending (:data:`DRAFT_NOTE`): the run is a draft. A value read
-from a table made on other tables than the current ones is pending as well
-(:func:`~.inputs.fit_staleness`), and so is one whose summary row has a unit of
-the fit without a value.
+A value read from a table made on other tables than the current ones is
+pending (:func:`~.inputs.fit_staleness`), and so is one whose summary row has a
+unit of the fit without a value. The run itself is no longer marked as a draft:
+it is the run of the rebuilt tables (the lead, 2026-12-13).
 """
 
 from __future__ import annotations
@@ -118,6 +118,7 @@ from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identi
 from continuum_swr_replay.reported.behavior.common import (
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
+    HELDOUT_TESTED_TEXT,
     JOINT,
     KIND_WORDS,
     TAGS,
@@ -136,14 +137,6 @@ from continuum_swr_replay.reported.series_values import (
 )
 from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
 from continuum_swr_replay.runs.io import rel
-
-DRAFT_NOTE = (
-    "a draft: the rate series run predates the planned rebuild of the tables "
-    "(pinned_runs.RATE_SERIES_RUN, a draft run), and its held-out comparison "
-    "(pinned_runs.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-)
-"""The pending note every rate value carries until the rebuilt tables are
-fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
 KIND_MODEL = "SWR given an event"
@@ -289,7 +282,7 @@ COEFFICIENTS: tuple[Coefficient, ...] = (
         FIRST_VISIT_MODEL,
         FIRST_VISIT,
         "per_raw_unit",
-        TAGS["rate_patch_first_visit"],
+        TAGS["rate_patch_first_visit_joint"],
         "the first visit after a patch switch against every other visit, in the "
         "joint model with this one indicator in place of the curve over the "
         "visits since the switch (joint:first-visit)",
@@ -650,8 +643,9 @@ CURVES: tuple[Curve, ...] = (
 """The curves read, each from the model with every term (joint) or the variant
 it names (``Curve.model``), fit per animal, at its declared reading points."""
 
-#: The key word and tags of each term of Figure S4p and of each variant of
-#: Figure S4i, by its comparison.
+#: The key word and tags of each term of Figure S4p, of each variant of
+#: Figure S4i and of each comparison about the patch switch (the first drawn in
+#: Figure 4f), by its comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "B1 against B0": ("visit_time", TAGS["rate_heldout_visit_time"]),
     "B3 against B1": ("reward", TAGS["rate_heldout_reward"]),
@@ -668,6 +662,10 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         TAGS["rate_heldout_value_smooth"],
     ),
     "joint:evidence against joint": ("evidence", TAGS["rate_heldout_evidence"]),
+    "joint against joint without Q-patch-switch": (
+        "patch_switch",
+        TAGS["rate_heldout_patch_switch_curve"],
+    ),
     "joint:before-switch against joint": (
         "before_switch",
         TAGS["rate_heldout_patch_switch"],
@@ -1469,10 +1467,22 @@ RATIO_COEFFICIENTS: tuple[RatioCoefficient, ...] = (
         "the value slope in rewarded time (value plus reward x value) in the "
         f"model with every term (joint), {_PER_VISIT_SD}",
     ),
+    RatioCoefficient(
+        "first_visit_joint",
+        FIRST_VISIT_MODEL,
+        FIRST_VISIT,
+        "per_raw_unit",
+        TAGS["rate_patch_first_visit_joint"],
+        "the first visit after a patch switch against every other visit, in the "
+        "joint model with this one indicator in place of the curve over the "
+        "visits since the switch (joint:first-visit)",
+        "as a rate ratio (the first visit over every other visit)",
+    ),
 )
 """The coefficients read as rate ratios, of the animal fits. The model with
 every term has no single value coefficient: value enters it with a reward x
-value term, so its value is read in unrewarded and in rewarded time."""
+value term, so its value is read in unrewarded and in rewarded time. The step on
+the first visit after a patch switch is Figure 4e's (the lead, 2026-12-13)."""
 
 _HISTORY_PEAKS = ("after_swr", "after_no_swr")
 """The curves (:data:`CURVES`) whose highest point the text reads."""
@@ -1496,15 +1506,20 @@ def _curve_line(run: RateRun, curve: Curve, where: Mapping[str, str]) -> pd.Data
 def ratio_values(run: RateRun) -> list[Value]:
     """The text's numbers of the joint model, animal fits, as ratios
     (``series_readings.as_ratio``: ``exp`` of the stored log values and of
-    their bounds): the reward on this visit (:data:`RATIO_COEFFICIENTS`) for
+    their bounds): the coefficients of :data:`RATIO_COEFFICIENTS` for
     SWR, No SWR and SWR over No SWR; the highest point of each line of the
     rate after a past event (``series_readings.curve_peak``), its lag and its
-    band; the kind model's odds ratio at the first lag of its curves."""
+    band; the kind model's odds ratio at the first lag of its curves. A
+    coefficient of a variant of the joint model whose values the run does not
+    hold is left out, as it is counted and named in
+    ``rate_coefficients_not_stored`` (:func:`coefficient_values`)."""
     make = value_factory(ratio_values, run.source, TAGS["rate_reward"])
     values = []
     interval = f"the 95 % interval ({FIT_BY_TEXT[BY_ANIMAL]})"
     for c in RATIO_COEFFICIENTS:
         name = f"values__over_animals__{BY_ANIMAL}__{c.model}"
+        if c.model != JOINT and name not in run.tables:
+            continue
         table = run.tables[name]
         for kind_word, tested in TESTED.items():
             row = one_row(
@@ -1595,7 +1610,12 @@ def heldout_values(run: RateRun) -> list[Value]:
     is counted and named in ``rate_heldout_terms_not_stored``, a variant in
     ``rate_heldout_variants_not_stored``, a comparison about the patch
     switch (``PATCH_SWITCH_HELDOUT_TERMS``) in
-    ``rate_heldout_patch_switch_not_stored``."""
+    ``rate_heldout_patch_switch_not_stored``. Each term's gain of SWR less No
+    SWR (``kind`` ``SWR minus No SWR``: each animal's difference, then
+    summarized) is read as a kind's; a term whose difference the stored
+    summary does not hold (a summary made before the difference existed) is
+    counted and named in ``rate_heldout_differences_not_stored``, as a term
+    the summary does not hold is."""
     make = value_factory(heldout_values, run.heldout_source, TAGS["rate_heldout"])
     gains = run.gains[run.gains["fit_by"] == BY_ANIMAL]
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
@@ -1645,8 +1665,19 @@ def heldout_values(run: RateRun) -> list[Value]:
             TAGS["rate_heldout_rival"],
         )
     )
+    differences = set(gains.loc[gains["kind"] == TESTED["difference"], "comparison"])
+    values.append(
+        not_stored_value(
+            make,
+            "rate_heldout_differences_not_stored",
+            "terms whose gain of SWR less No SWR the stored held-out summary does "
+            "not hold (none in a summary made before the difference existed)",
+            [f"{label} ({c})" for _, label, c, _ in terms if c not in differences],
+        )
+    )
     for word, label, comparison, tags in terms:
-        for kind_word in _RATE_LINES:
+        read = (*_RATE_LINES, *(("difference",) if comparison in differences else ()))
+        for kind_word in read:
             row = one_row(
                 gains, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
@@ -1664,7 +1695,7 @@ def heldout_values(run: RateRun) -> list[Value]:
                 f"rate_heldout_{word}_{kind_word}",
                 row,
                 f"held-out gain of {label.lower()} ({comparison}; {reading}); "
-                f"{TESTED_TEXT[kind_word]}; the mean over the animals of the "
+                f"{HELDOUT_TESTED_TEXT[kind_word]}; the mean over the animals of the "
                 f"animal fits' gains, {row['n_folds']} folds of blocks of "
                 f"{row['block_visits']} visits in a row, every held-out visit scored",
                 interval,
@@ -1676,8 +1707,8 @@ def heldout_values(run: RateRun) -> list[Value]:
 
 
 def rate_values(run: RateRun) -> list[Value]:
-    """Every rate value of ``run``, each pending (:data:`DRAFT_NOTE`, and the
-    staleness of the tables read)."""
+    """Every rate value of ``run``, pending for the staleness of the tables
+    read."""
     values = [
         *cohort_values(run),
         *coefficient_values(run),
@@ -1688,4 +1719,4 @@ def rate_values(run: RateRun) -> list[Value]:
         *heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale, run.run_note)
+    return pend(values, stale, run.run_note)

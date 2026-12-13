@@ -24,7 +24,10 @@ The observed rates by reward state (:func:`observed_rates`,
 :func:`summarize_observed_rates`) are read from the same rows: in each cell of
 a visit clock (``series_form.observed_cells``: equal cells on a linear axis),
 each animal's events of a kind over the at-risk seconds of a reward state.
-Nothing is modeled or adjusted.
+The observed rates by the visits since and until a patch switch
+(:func:`observed_count_rates`, :func:`summarize_observed_count_rates`) are
+each animal's events of a kind over its at-risk seconds in the visits at each
+count, over the whole visit. Nothing is modeled or adjusted.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.regression.units import summarize_units
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     FIT_BY_COLUMNS,
     SESSION_COLUMNS,
@@ -53,18 +57,28 @@ from ..observed_cells import (
     cell_totals,
     cells_over_animals,
     interval_columns,
+    no_rate_reasons,
     with_rates,
 )
+from ..series_form import COUNT_FLAG, PATCH_COUNTS, curve_applies
 from ..visit_design import EVENT_KINDS
-from .models import EXPOSURE, RESPONSE, UNIT, CohortRows
+from .models import (
+    EXPOSURE,
+    RESPONSE,
+    UNIT,
+    CohortRows,
+)
 
 __all__ = [
     "ALL_VISITS",
     "COUNT_COLUMNS",
+    "PATCH_COUNTS",
     "NO_AT_RISK_TIME",
     "cell_rate_ratios",
+    "observed_count_rates",
     "observed_rates",
     "plain_rates",
+    "summarize_observed_count_rates",
     "summarize_observed_rates",
     "summarize_plain_rates",
     "summarize_rate_ratio",
@@ -342,6 +356,126 @@ def observed_rates(
             "why_no_rate",
         ]
     ]
+
+
+def observed_count_rates(
+    cohort: Mapping[SessionKey, CohortRows],
+    count: str,
+    *,
+    min_at_risk_s: float = MIN_AT_RISK_S,
+) -> pd.DataFrame:
+    """Each animal's observed event rate of one kind at each value of a
+    visit count (``series_form.PATCH_COUNTS``): its events over its at-risk seconds
+    in the visits with that count, every bin of the visit and every reward
+    state together, over the visits the count's model curve is about
+    (``series_form.curve_applies``). Nothing is modeled; every count is kept, with
+    its counts (no count is cut).
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to CohortRows
+        Each session's rows of one event kind (``visit_cohort.cohort_rows``).
+    count : str
+        The count's column of the cohort rows.
+    min_at_risk_s : float
+        :data:`MIN_AT_RISK_S` by default.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per animal and value of the count with at-risk time:
+        ``animal``, ``kind``, ``count`` (the column's name), ``n`` (its
+        value), ``at_risk_s``, ``visits`` (each session's visits apart),
+        ``events``, ``rate`` (events per at-risk second) and ``why_no_rate``
+        (``""`` with a rate).
+
+    Raises
+    ------
+    ValueError
+        If the sessions are not of one event kind, or a column is missing.
+    """
+    kinds = sorted({rows.kind for rows in cohort.values()})
+    if len(kinds) != 1 or kinds[0] not in EVENT_KINDS:
+        raise ValueError(f"the sessions of one event kind, not {kinds}")
+    parts = []
+    for (animal, *_), rows in cohort.items():
+        bins = rows.rows
+        require_columns(
+            bins,
+            [EXPOSURE, RESPONSE, UNIT, count, COUNT_FLAG[count]],
+            "the cohort rows",
+        )
+        kept = bins.loc[curve_applies(bins, count)]
+        parts.append(
+            pd.DataFrame(
+                {
+                    "animal": animal,
+                    "session": len(parts),
+                    "n": kept[count].to_numpy(dtype=float),
+                    "visit": kept[UNIT].to_numpy(),
+                    "at_risk_s": kept[EXPOSURE].to_numpy(dtype=float),
+                    "events": kept[RESPONSE].to_numpy(dtype=float),
+                }
+            )
+        )
+    bins = pd.concat(parts, ignore_index=True)
+    by = bins.groupby(["animal", "n"])
+    out = by[["at_risk_s", "events"]].sum()
+    out["visits"] = (
+        bins.groupby(["animal", "n", "session"])["visit"]
+        .nunique()
+        .groupby(level=[0, 1])
+        .sum()
+    )
+    out = out.reset_index()
+    at_risk = out["at_risk_s"].to_numpy(dtype=float)
+    out["why_no_rate"] = no_rate_reasons(
+        at_risk, np.zeros(len(out), bool), min_at_risk_s
+    )
+    out["rate"] = np.divide(
+        out["events"].to_numpy(dtype=float),
+        at_risk,
+        out=np.full(len(out), np.nan),
+        where=out["why_no_rate"].to_numpy() == "",
+    )
+    out["kind"] = kinds[0]
+    out["count"] = count
+    return out[
+        [
+            "animal",
+            "kind",
+            "count",
+            "n",
+            "at_risk_s",
+            "visits",
+            "events",
+            "rate",
+            "why_no_rate",
+        ]
+    ]
+
+
+def summarize_observed_count_rates(rates: pd.DataFrame) -> pd.DataFrame:
+    """The observed rate over the animals at each kind, count and value
+    (:func:`observed_count_rates`), as :func:`summarize_observed_rates` sums
+    its cells: the mean of the rates of the animals that have one, with the t
+    interval over them, the animals without a rate counted and named, and
+    ``events``, ``at_risk_s`` and ``visits`` summed over the animals."""
+    out = []
+    for entry, rows in cells_over_animals(rates, ["kind", "count", "n"]):
+        rate = rows["rate"]
+        has = rate.index[np.isfinite(rate.to_numpy(dtype=float))]
+        out.append(
+            {
+                **entry,
+                **interval_columns(animal_mean_interval(rate)),
+                **animals_without(rate.index, has, "rate"),
+                "events": rows["events"].sum(),
+                "at_risk_s": rows["at_risk_s"].sum(),
+                "visits": rows["visits"].sum(),
+            }
+        )
+    return pd.DataFrame(out)
 
 
 def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:

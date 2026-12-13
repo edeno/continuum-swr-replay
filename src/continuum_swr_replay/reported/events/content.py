@@ -118,7 +118,7 @@ def content_occupancy_values(bins: pd.DataFrame, source: str) -> list[Value]:
             made(
                 f"content_{place}_fraction_difference",
                 row["estimate"],
-                "fraction",
+                "fraction_difference",
                 "pct",
                 text,
             )
@@ -128,7 +128,7 @@ def content_occupancy_values(bins: pd.DataFrame, source: str) -> list[Value]:
                 made(
                     f"content_{place}_fraction_difference_ci_{bound}",
                     row[f"ci_{bound}"],
-                    "fraction",
+                    "fraction_difference",
                     "pct",
                     f"{'lower' if bound == 'low' else 'upper'} bound of the 95 % "
                     f"interval of that difference {where} ({how})",

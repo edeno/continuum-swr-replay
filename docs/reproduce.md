@@ -33,10 +33,11 @@ summaries is planned (see `TODO.md`).
   drafts, and `make figures` passes `--draft` to Figures 2 and 3 (`make figures-all`
   to Supplementary Figures S2 and S3 too).
 - Figures 4, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
-  draft runs of the model series on the real data (the constants
+  runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
-  stages in `src/continuum_swr_replay/pinned_runs.py`). Every value of the behavior and
-  mPFC summaries is marked pending.
+  stages in `src/continuum_swr_replay/pinned_runs.py`). The rate and content runs are
+  those of the rebuild of 2026-12-12; the mPFC run is still a draft, and every value
+  of the mPFC summary is marked pending.
 - The events summary (`paper/reported/events.json`) cannot be rebuilt until the
   table rebuild. The survey and detection summaries can be rebuilt now. The
   `make summaries` loop stops at the first summary that fails, so it stops at

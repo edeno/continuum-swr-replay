@@ -42,6 +42,9 @@ from matplotlib.patches import Rectangle
 from matplotlib.transforms import ScaledTranslation
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+from continuum_swr_replay.analysis.replay_models.content.design import (
+    visits_since_last_visit,
+)
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
@@ -85,7 +88,7 @@ TRACKS: tuple[tuple[str, str | None, float], ...] = (
     ("role", "Role of the arm", STRIP_IN),
     ("reward", "Reward on the arm's\nlast visit", STRIP_IN),
     ("familiarity", "Earlier visits to the\narm (of the last 10)", STRIP_IN),
-    ("since_visit", "Trials since the\narm's last visit", STRIP_IN),
+    ("since_visit", "Visits since the\narm's last visit", STRIP_IN),
     ("value", "Value of the\narm's well", STRIP_IN),
     ("uncertainty", "Uncertainty of\nthe arm's well", STRIP_IN),
     ("left_patch", "Arms of the\npatch just left", STRIP_IN),
@@ -643,8 +646,9 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
     pd.DataFrame
         ``well_visit_id``, ``candidate_arm``, ``value`` (the column's value:
         the role's name; the reward's +1/2, -1/2 or 0; the number of earlier
-        visits that exist; the trials since the last visit, ``exp`` of the
-        stored log; the value; the uncertainty; the left-patch flag) and
+        visits that exist; the visits since the last visit, ``exp`` of the
+        stored log less 1, ``content.design.visits_since_last_visit``; the
+        value; the uncertainty; the left-patch flag) and
         ``used`` (False where the model does not read the cell: the current
         and the previous arm in :data:`OTHER_ARMS_ONLY`).
     """
@@ -658,7 +662,7 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
         value = values[list(cc.ARM_VISIT_LAGS)].sum(axis=1)
         keep, used = leaf, values[cc.OTH].to_numpy() == 1
     elif strip == "since_visit":
-        value = np.exp(values[cc.SINCE_VISIT])
+        value = visits_since_last_visit(np.exp(values[cc.SINCE_VISIT]))
         keep, used = leaf, values[cc.OTH].to_numpy() == 1
     elif strip in STRIP_COLUMNS:
         value = values[STRIP_COLUMNS[strip]]

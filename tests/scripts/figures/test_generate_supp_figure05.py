@@ -217,9 +217,10 @@ def test_the_second_page_draws_the_stored_rows(second_page, summary_tables):
                 _cell(second_page, cell), summary_tables, name, point, kind,
                 place=place,
             )  # fmt: skip
-    # b: the six classes stacked, the top the kind's whole rewarded rate
+    # b: the five classes (the places) stacked, the top the kind's whole
+    # rewarded rate
     ax = _cell(second_page, "rates_swr")
-    assert len(ax.collections) == 6
+    assert len(ax.collections) == 5
     # f: one line per animal of the joint model, the cells with a value only
     ax = _cell(second_page, "calibration_no_swr")
     animal_lines = [line for line in ax.lines if line.get_gid()]
@@ -248,7 +249,7 @@ def test_the_moved_clock_curves_are_drawn_over_the_stored_range(
 
 
 def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
-    """Familiarity, value, uncertainty and the arms not visited recently
+    """Familiarity, value, uncertainty and the recent visits and patch switch
     (the recency and patch-switch curves, one question since 2026-12-11),
     each open alone and filled with every other term (decision C12)."""
     ax = _cell(second_page, "heldout_split")
@@ -256,7 +257,7 @@ def test_panel_i_splits_each_question_alone_and_adjusted(second_page):
         "Familiarity",
         "Value",
         panels.UNCERTAINTY,
-        "Arms not visited recently",
+        panels.NOT_VISITED_RECENTLY[0],
     ):
         entry = dict(panels.SPLIT_TERMS)[label]
         assert [hollow for _, hollow in entry] == [True, False]
@@ -298,7 +299,7 @@ def test_panel_h_draws_each_variant_of_the_joint_model_filled(second_page):
             assert f"{label}|{kind}|{comparison}|animals" in gids
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
     at = labels.index("Rule change")
-    assert labels[at + 1] == "Arms not visited recently"
+    assert labels[at + 1] == panels.NOT_VISITED_RECENTLY[0]
     assert "joint against joint without Q-uncertainty" not in {
         c for _, entry in panels.SPLIT_TERMS for c, _ in entry
     }
@@ -328,13 +329,13 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
         labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
         assert labels == [label.replace("\n", " ") for label, _ in panels.SPLIT_TERMS]
         gids = [c.get_gid() or "" for c in ax.collections]
-        for label in [*VARIANT_ENTRIES.values(), "Arms not visited recently"]:
+        for label in [*VARIANT_ENTRIES.values(), panels.NOT_VISITED_RECENTLY[0]]:
             drawn = [g for g in gids if g.startswith(f"{label}|")]
             if label == panels.UNCERTAINTY:
                 assert {g.split("|")[2] for g in drawn} == {
                     "Q-uncertainty against Q-drift"
                 }
-            elif label == "Arms not visited recently":
+            elif label == panels.NOT_VISITED_RECENTLY[0]:
                 assert {g.split("|")[2] for g in drawn} == {
                     "Q-recency-and-switch against C6"
                 }
@@ -616,7 +617,8 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
     """n: the observed recency share with the model's fitted share (Figure
     5d, then 4g, until the lead made it the model's curve, 2026-12-04), then
     the model curve's SWR over No SWR on its own odds axis, labeled; the
-    model's curve itself is Figure 5d's."""
+    model's curve itself is Figure 5d's. Both are drawn by the visits since
+    the arm's last visit, the stored count less 1 (the lead, 2026-12-13)."""
     import numpy as np
 
     from tests.support._rate_series_summaries import artist
@@ -629,9 +631,9 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
             & np.isfinite(over["share"])
             & np.isfinite(over["point"])
         ].sort_values("point")
-        np.testing.assert_allclose(
-            artist(data, f"{kind}|mean").get_ydata(), rows["share"]
-        )
+        mean = artist(data, f"{kind}|mean")
+        np.testing.assert_allclose(mean.get_ydata(), rows["share"])
+        np.testing.assert_allclose(mean.get_xdata(), rows["point"] - 1)
     assert data.get_xlim() == ratio.get_xlim() == (0, 50)
     assert ratio.get_ylim() == (0.25, 4) and ratio.get_ylabel() == "Odds ratio"
     assert ratio.get_title() == "Model ratio,\nSWR to No SWR"
@@ -639,13 +641,12 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
     curves = curves[
         (curves["kind"] == "SWR minus No SWR")
         & (curves["model"] == "joint")
-        # the grid's first point, 2 trials, holds no row: not drawn
+        # the grid's first point, the count 2, holds no row: not drawn
         & (curves["point"] > 2)
-    ]
-    np.testing.assert_allclose(
-        artist(ratio, "SWR minus No SWR|over animals").get_ydata(),
-        np.exp(curves.sort_values("point")["estimate"]),
-    )
+    ].sort_values("point")
+    line = artist(ratio, "SWR minus No SWR|over animals")
+    np.testing.assert_allclose(line.get_ydata(), np.exp(curves["estimate"]))
+    np.testing.assert_allclose(line.get_xdata(), curves["point"] - 1)
 
 
 def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(

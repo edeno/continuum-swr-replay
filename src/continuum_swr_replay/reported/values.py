@@ -34,8 +34,10 @@ SUMMARIES = {
 is named for what it holds, not for a part of the paper: a value's part is its
 question's (:mod:`~continuum_swr_replay.reported.questions`)."""
 
-KINDS = ("count", "fraction", "quantity")
-"""A count is exact; a fraction is a share in [0, 1]; a quantity has a unit."""
+KINDS = ("count", "fraction", "fraction_difference", "quantity")
+"""A count is exact; a fraction is a share in [0, 1]; a fraction difference is
+one share less another, in [-1, 1] (printed in percentage points); a quantity
+has a unit."""
 
 STYLES = ("count", "pct", "pct1", "pctnum", "sig2", "sig2s", "int", "dec2", "pval")
 """How a value is printed (:mod:`continuum_swr_replay.reported.formatting`)."""
@@ -140,6 +142,11 @@ class Value:
         if self.kind == "fraction" and not 0.0 <= float(self.value) <= 1.0:
             raise ValueError(
                 f"{self.key}: a fraction must be in [0, 1], got {self.value}"
+            )
+        if self.kind == "fraction_difference" and not -1.0 <= float(self.value) <= 1.0:
+            raise ValueError(
+                f"{self.key}: a fraction difference must be in [-1, 1], got "
+                f"{self.value}"
             )
         if not self.questions:
             raise ValueError(f"{self.key}: name the questions it answers")

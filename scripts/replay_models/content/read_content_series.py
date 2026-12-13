@@ -41,7 +41,10 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5c); the previous
   well's arm against another well arm by the time since arrival
   (``previous_arm_ratio``) and the overlap of successive events of a kind
-  by the time between them (``successive_overlap``). Every table carries
+  by the time between them (``successive_overlap``); and
+  ``observed_count_shares``, the shares by the visits since and until a
+  patch switch, over the visits each count applies to
+  (``plain_shares.observed_count_shares``, Figure 5e). Every table carries
   ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``series_readings.summaries``): every unit table of every piece in one
@@ -56,7 +59,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``content_weighted_rates__over_animals__animal``,
   ``summarize_content_weighted_rates``;
   ``observed_recency_shares__over_animals__animal``,
-  ``summarize_observed_recency_shares``). It reads every planned ``read`` and
+  ``summarize_observed_recency_shares``;
+  ``observed_count_shares__over_animals__animal``,
+  ``summarize_observed_count_shares``). It reads every planned ``read`` and
   ``rates`` piece and refuses when one is not ok, unless ``--allow-partial``.
 
 The checks are ``assess_content_series.py``; the held-out comparison is not

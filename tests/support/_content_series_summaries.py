@@ -69,10 +69,10 @@ GAP = ("a1", "unrewarded", 2)
 
 
 #: Each class's arms in the made-up shares (the per-arm share is the share
-#: over them): the arms of wells in the other patches 4, so that a panel
+#: over them): the four well arms of the other patches, so that a panel
 #: that reads the summed share in place of the per-arm one shows.
-ARMS = {c: 4.0 if c == "leaf_other_patches" else 1.0 for c in ps.ARM_CLASSES}
-ARMS["trunk_other_patches"] = 2.0
+ARMS = {c: 4.0 if c == "far_well" else 1.0 for c in ps.ARM_CLASSES}
+ARMS["far_trunk"] = 2.0
 
 
 def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
@@ -235,6 +235,32 @@ def _recency() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
+def _count_shares() -> pd.DataFrame:
+    """Each animal's observed shares by the visits around a patch switch
+    (``plain_shares.observed_count_shares``): animal ``i``'s share on class
+    ``c`` at count ``n`` is ``0.02 (c + 1) + 0.01 i + 0.005 n``, with 30
+    events at every value from 0 to 30 of each count."""
+    rows = []
+    for count in ps.PATCH_COUNTS:
+        for kind in KINDS:
+            for i, animal in enumerate(ANIMALS):
+                for n in range(31):
+                    rows.append(
+                        {
+                            "animal": animal, "kind": kind, "count": count,
+                            "n": float(n), "events": 30, "visits": 10,
+                            **{
+                                f"share_{c}": 0.02 * (k + 1) + 0.01 * i + 0.005 * n
+                                for k, c in enumerate(ps.ARM_CLASSES)
+                            },
+                            **{f"events_with_{c}": 30 for c in ps.ARM_CLASSES},
+                            **{f"events_without_{c}": 0 for c in ps.ARM_CLASSES},
+                            "why_no_value": "", "events_count_not_applied": 4,
+                        }
+                    )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
 #: The made-up model's fitted share: the observed share times this factor.
 FITTED_FACTOR = 0.8
 
@@ -310,6 +336,15 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     arrival = np.geomspace(0.1, 20, 8)
     leaving = np.geomspace(0.01, 3, 8)
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
+    counts = _count_shares()
+    # the first-visit steps of Figure 5f, by place, from their own model (made
+    # apart from the other values, so that they stay on 5f's odds axis)
+    first_visit = _values(
+        [
+            (estimand, "per_raw_unit", content_models.FIRST_VISIT_MODEL)
+            for estimand in content_models.FIRST_VISIT_KEYS.values()
+        ]
+    )
     by_second = _observed_shares(("arrival",), ps.WIDE_ARRIVAL_CELL_S)
     ratio, overlap = _previous_ratio(), _successive()
     far_well = content_cohort.REFERENCE_PLACE
@@ -336,6 +371,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             [
                 ("place_current", "per_raw_unit", "joint"),
                 ("place_near_well", "per_raw_unit", "joint"),
+                ("place_near_trunk", "per_raw_unit", "joint"),
                 ("rew_at_event_times:current", "per_raw_unit", "joint"),
                 (content_models.PREV_SELF, "per_raw_unit", "joint:prev"),
                 (content_models.PREV_OTHER, "per_raw_unit", "joint:prev"),
@@ -345,6 +381,10 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             ]
         ),
         "observed_shares": shares,
+        "observed_count_shares": counts,
+        "observed_count_shares__over_animals__animal": (
+            ps.summarize_observed_count_shares(counts)
+        ),
         **_fitted("fitted_shares", shares),
         **_fitted("fitted_shares_by_second", by_second),
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
@@ -379,6 +419,10 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             cwr.summarize_content_weighted_rates(rates)
         ),
     }
+    tables["values"] = pd.concat(
+        [tables["values"], first_visit.pop("values")], ignore_index=True
+    )
+    tables.update(first_visit)
     # the recency curve's rows per point: none at 2 trials (only the previous
     # well's arm on the first visit after a patch switch is 2 trials since its
     # last visit, ``content.design.RECENCY_GRID``: an animal may have no row)
@@ -415,32 +459,47 @@ def summary_tables() -> dict[str, pd.DataFrame]:
 def heldout_tables(terms) -> dict[str, pd.DataFrame]:
     """The held-out gains of each comparison of ``terms`` (label and its
     comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
-    per event, and their summary over the animals with the question the
-    series declares for it (``content.comparison.COMPARISONS``); the
-    stage marked partial."""
+    per event, with the comparison's fields as stored (those
+    ``series_comparison.kind_difference_gains`` pairs the kinds by), and
+    their summary over the animals with the question the series declares for
+    it (``content.comparison.COMPARISONS``), each comparison's row of SWR
+    minus No SWR too (``declared_tests.DIFFERENCE``: 0, the kinds' gains
+    being the same); the stage marked partial."""
     from continuum_swr_replay.analysis.replay_models.content import (
         comparison as csc,
     )
+    from continuum_swr_replay.analysis.replay_models.declared_tests import (
+        DIFFERENCE,
+    )
 
-    questions = {c.name: c.question for c in csc.COMPARISONS}
+    declared = {c.name: c for c in csc.COMPARISONS}
     gains, summary = [], []
     for comparison in [c for _, entry in terms for c, _ in entry]:
+        of = declared[comparison]
+        fields = {
+            "comparison": comparison, "reading": of.reading,
+            "question_model": of.question_model, "question": of.question,
+            "model": of.model, "against": of.against, "fit_by": "animal",
+            "n_folds": 5, "block_visits": 5, "penalties": "reml",
+        }  # fmt: skip
+        values = 0.002 * (np.arange(len(ANIMALS)) + 1)
         for kind in KINDS:
-            values = 0.002 * (np.arange(len(ANIMALS)) + 1)
             for animal, value in zip(ANIMALS, values, strict=True):
                 gains.append(
                     {
-                        "comparison": comparison, "kind": kind, "fit_by": "animal",
-                        "animal": animal, "gain_per_event": value,
+                        **fields, "kind": kind, "animal": animal,
+                        "session_date": "", "epoch": "", "gain_per_event": value,
+                        "why_no_gain": "", "n_events": 10,
                     }
                 )  # fmt: skip
+        estimates = {**dict.fromkeys(KINDS, values.mean()), DIFFERENCE: 0.0}
+        for kind, estimate in estimates.items():
             summary.append(
                 {
                     "comparison": comparison, "kind": kind, "fit_by": "animal",
-                    "question": questions[comparison],
-                    "estimate": values.mean(), "low": values.mean() - 0.001,
-                    "high": values.mean() + 0.001, "n_animals": len(ANIMALS),
-                    "n_units_without_value": 0,
+                    "question": of.question, "estimate": estimate,
+                    "low": estimate - 0.001, "high": estimate + 0.001,
+                    "n_animals": len(ANIMALS), "n_units_without_value": 0,
                 }
             )  # fmt: skip
     marks = {"partial": True, "animals_planned": ",".join(ANIMALS)}

@@ -47,6 +47,7 @@ def test_over_adds_the_subset_to_each_description():
         ({"value": float("inf")}, "not finite"),
         ({"value": 1.2}, r"must be in \[0, 1\]"),
         ({"value": -0.1}, r"must be in \[0, 1\]"),
+        ({"kind": "fraction_difference", "value": -1.2}, r"must be in \[-1, 1\]"),
         ({"kind": "count", "style": "count", "value": 2.5}, "must be whole"),
         ({"questions": ()}, "name the questions"),
         ({"function": "event cohort"}, "not a function's name"),

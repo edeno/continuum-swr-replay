@@ -182,7 +182,7 @@ CONTENT_SERIES_HELDOUT: tuple[str, str] = (
     "rebuild-20261212__response-real",
     "folds5_block5_reml_models5ff84635",
 )
-"""The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5f
+"""The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5h
 and 6e and the supplement S5p draw and the behavior summary reads: the run
 folder, under :func:`content_series_root`, and its settings folder under
 ``heldout/`` (5 folds of blocks of 5 visits, the curves' penalties chosen by

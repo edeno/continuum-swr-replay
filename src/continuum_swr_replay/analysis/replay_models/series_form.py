@@ -59,6 +59,9 @@ from continuum_swr_replay.tables.session_keys import (
 
 from .fit_by import BEHAVIOR_FIT_BY
 from .visit_covariates import (
+    AFTER_PATCH_SWITCH,
+    AFTER_RULE_CHANGE,
+    BEFORE_PATCH_SWITCH,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNTIL_PATCH_SWITCH,
@@ -75,6 +78,7 @@ __all__ = [
     "BaseSeriesModel",
     "category_cells",
     "cell_index",
+    "curve_applies",
     "CLOCK_BASES",
     "clock_basis",
     "clock_cells",
@@ -95,6 +99,7 @@ __all__ = [
     "COEFFICIENT_LEFT_OUT",
     "coefficient_left_out",
     "COUNT_BASES",
+    "COUNT_FLAG",
     "COUNT_GRID",
     "curve_terms",
     "DRIFT_BASIS",
@@ -116,6 +121,7 @@ __all__ = [
     "LOG_ARRIVAL",
     "LOG_CLOCK",
     "LOG_COUNT",
+    "PATCH_COUNTS",
     "LOG_LEAVING",
     "model_settings",
     "no_value",
@@ -282,6 +288,36 @@ LOG_COUNT: dict[str, str] = {
     SINCE_PATCH_SWITCH: "log1p_visits_since_patch_entry",
     UNTIL_PATCH_SWITCH: "log1p_visits_until_patch_switch",
 }
+#: Each count's 0/1 column of the visits its curve is about: 1 after the
+#: session's first real change or switch; for the visits until a switch, 1 in
+#: a stay that a switch ends. The one rule of where a count applies, in the
+#: rate series' curves and observed rates and in the content series' observed
+#: shares (:func:`curve_applies`).
+COUNT_FLAG: dict[str, str] = {
+    SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
+    UNTIL_PATCH_SWITCH: BEFORE_PATCH_SWITCH,
+}
+
+
+#: The counts of the visits beside a patch switch whose observed values are
+#: stored (the rate series' observed rates, Figure 4c, and the content series'
+#: observed shares, Figure 5e; the lead, 2026-12-13): the visits since the
+#: switch into the present patch (0 the first visit after it) and until the
+#: switch out of it (0 the last visit before it), each over the visits its
+#: model curve is about (:func:`curve_applies`: after the session's first
+#: switch; in a stay that a switch ends).
+PATCH_COUNTS: tuple[str, ...] = (SINCE_PATCH_SWITCH, UNTIL_PATCH_SWITCH)
+
+
+def curve_applies(rows: pd.DataFrame, count: str) -> np.ndarray:
+    """Where the count curve of ``count`` applies, shape ``(n_rows,)``: the
+    count is known and the visit is one its curve is about
+    (:data:`COUNT_FLAG` is 1)."""
+    return rows[count].notna().to_numpy() & (
+        rows[COUNT_FLAG[count]].to_numpy(dtype=float) == 1
+    )
+
 
 #: The value as a smooth (``joint:value-smooth``, the lead's decision of
 #: 2026-12-03): the range of a belief mean (a probability) and the number of

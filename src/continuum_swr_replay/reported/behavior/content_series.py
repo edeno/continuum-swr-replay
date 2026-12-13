@@ -13,17 +13,32 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 (``as_ratio``). This module selects rows and names the values.
 
 - :func:`observed_share_values`: Figure 5a's shares of content by class of
-  arm at the cells the text reads, every event, the first cells merged as the
-  figure merges them; the even share of the arms of wells in the other
-  patches (Figure 5b);
+  arm (the model's places, ``plain_shares.ARM_CLASSES``) at the cells the
+  text reads, every event, the first cells merged as the figure merges them;
+  the even share of the four well arms of the other patches (Figure 5b);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
-  unit (the scale Figures 5c and 6d draw), for SWR, No SWR and SWR over No
-  SWR; the models by place (the lead, 2026-12-11): the current arm's odds
-  against a well arm of another patch (the reference place);
+  unit (the scale Figures 5c, 5d and 6d draw), for SWR, No SWR and SWR over
+  No SWR; the models by place (the lead, 2026-12-11): the odds of the
+  current arm (5c), and of the other well's arm and the trunk arm of the
+  current patch (5d), each against the same arm when it lies in another
+  patch (the model gives each arm its own level, ``arm:session``, so a
+  place's level compares an arm in that place with the arm as a well, or a
+  trunk, of another patch); and the step on the first visit after a patch
+  switch on each place (Figure 5f), from the model with the steps in place of
+  the patch-switch curves (``joint:first-visit``);
+- :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
+  fits, by the visits since the arm's last visit (the model's count less 1,
+  ``content.design.visits_since_last_visit``, as the figure draws it): its
+  odds ratio at the grid's first point with the pointwise interval
+  (``series_readings.curve_at``), for SWR, No SWR and SWR over No SWR, and
+  for each kind the points of the drawn range (``content.design.
+  RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
+  (``series_readings.points_band_excludes``);
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
-  animal fits, read from the run's one held-out stage
-  (``series_run_reader.only_heldout_dir``).
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5h and 6e) and of the
+  first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
+  (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
+  SWR.
 
 The held-out stage may be partial in one way only: its day units not scored
 (the content series draft 5 scored the animal folds, 50 of 100 pieces). The
@@ -32,10 +47,10 @@ every entry read and kind, and every summary row is over every planned
 animal with no unit without a value; they are then pending, with the
 reason (:data:`PARTIAL_STAGE_NOTE`). Anything less is refused.
 
-Every value is pending (:data:`DRAFT_NOTE`): the run is a draft. A value read
-from a table made on other tables than the current ones is pending as well
-(:func:`~.inputs.fit_staleness`), and so is one whose summary row has a unit
-of the fit without a value.
+A value read from a table made on other tables than the current ones is
+pending (:func:`~.inputs.fit_staleness`), and so is one whose summary row has a
+unit of the fit without a value. The run itself is no longer marked as a draft:
+it is the run of the rebuilt tables (the lead, 2026-12-13).
 """
 
 from __future__ import annotations
@@ -52,10 +67,22 @@ from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.content.design import (
+    RECENCY_DRAWN_END,
+    visits_since_last_visit,
+)
+from continuum_swr_replay.analysis.replay_models.content.models import (
+    FIRST_VISIT_KEYS,
+    FIRST_VISIT_MODEL,
+)
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
-from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
+from continuum_swr_replay.analysis.replay_models.series_readings import (
+    as_ratio,
+    curve_at,
+    points_band_excludes,
+)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
     COMPLETENESS,
@@ -70,6 +97,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
 from continuum_swr_replay.reported.behavior.common import (
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
+    HELDOUT_TESTED_TEXT,
     JOINT,
     KIND_WORDS,
     TAGS,
@@ -82,25 +110,21 @@ from continuum_swr_replay.reported.series_values import (
     bounded,
     not_stored_value,
     one_row,
+    rows_where,
     summary_values,
     without_value_note,
 )
 from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
 from continuum_swr_replay.runs.io import rel
 
-DRAFT_NOTE = (
-    "a draft: the content series run predates the planned rebuild of the tables "
-    "(pinned_runs.CONTENT_SERIES_RUN, a draft run)"
-)
-"""The pending note every content series value carries until the rebuilt
-tables are fitted."""
-
 OBSERVED_SHARES = "observed_shares"
 PREVIOUS_EVENT = "joint:prev"
 VALUE_TABLES = {
     model: f"values__over_animals__{BY_ANIMAL}__{model}"
-    for model in (JOINT, PREVIOUS_EVENT, VALUE_ONLY)
+    for model in (JOINT, PREVIOUS_EVENT, VALUE_ONLY, FIRST_VISIT_MODEL)
 }
+RECENCY_TABLE = f"recency_curves__over_animals__{BY_ANIMAL}"
+"""The recency curves over the animals, animal fits (Figure 5d)."""
 SCALE = "per_raw_unit"
 """The scale Figures 5c and 6d draw (``draw_values(..., "per_raw_unit")``)."""
 
@@ -110,10 +134,13 @@ EARLY_CELL: tuple[float, float] = (1.5, 2.0)
 """The cell early in a visit the text reads (s since arrival)."""
 LATER_CELL: tuple[float, float] = (5.5, 6.0)
 """The cell later in a visit the text reads (s since arrival)."""
-OTHER_PATCHES, CURRENT = "leaf_other_patches", "current"
+OTHER_PATCHES, CURRENT = "far_well", "current"
 
 _CLASS_TEXT = {
-    OTHER_PATCHES: "the arms of wells in the other patches",
+    OTHER_PATCHES: (
+        "the four well arms of the other patches (the place far_well, the "
+        "previous well's arm among them on the first visit after a patch switch)"
+    ),
     CURRENT: "the arm of the current well",
 }
 
@@ -164,22 +191,71 @@ _VALUE_SCALE_TEXT = {
 }
 
 
+#: Each place of the first-visit step (``content.models.FIRST_VISIT_KEYS``)
+#: in words, for the descriptions.
+_FIRST_VISIT_PLACE_TEXT = {
+    "current": "the arm of the current well",
+    "near_well": "the arm of the other well of the current (new) patch",
+    "near_trunk": "the trunk arm of the current (new) patch",
+    "far_trunk": "the trunk arms of the other two patches",
+    "left_patch": "the two well arms of the patch just left",
+}
+
+
+def _first_visit_estimands() -> tuple[Estimand, ...]:
+    """The first-visit step on each place (Figure 5f): the model with the
+    steps in place of the patch-switch curves (``joint:first-visit``)."""
+    return tuple(
+        Estimand(
+            f"first_visit_{place}",
+            FIRST_VISIT_MODEL,
+            estimand,
+            TAGS["content_series_first_visit"],
+            "the step on the first visit after a patch switch against every other "
+            "visit in the odds that content is on "
+            f"{_FIRST_VISIT_PLACE_TEXT[place]}, in the model with every term with "
+            "the first-visit steps in place of the curves over the visits since the "
+            f"switch ({FIRST_VISIT_MODEL}; {estimand})",
+        )
+        for place, estimand in FIRST_VISIT_KEYS.items()
+    )
+
+
 ESTIMANDS: tuple[Estimand, ...] = (
     Estimand(
         "current_arm",
         JOINT,
         "place_current",
         TAGS["content_series_current"],
-        "the odds that content is on the arm of the current well against a well "
-        "arm of another patch, for the unit's typical event (place_current)",
+        "the odds that content is on the arm of the current well against the same "
+        "arm when its well lies in another patch, for the unit's typical event "
+        "(place_current)",
+    ),
+    Estimand(
+        "near_well",
+        JOINT,
+        "place_near_well",
+        TAGS["content_series_near"],
+        "the odds that content is on the arm of the other well of the current "
+        "patch against the same arm when its well lies in another patch, for the "
+        "unit's typical event (place_near_well)",
+    ),
+    Estimand(
+        "near_trunk",
+        JOINT,
+        "place_near_trunk",
+        TAGS["content_series_near"],
+        "the odds that content is on the trunk arm of the current patch against "
+        "the same arm when it is the trunk of another patch, for the unit's "
+        "typical event (place_near_trunk)",
     ),
     Estimand(
         "leaving",
         JOINT,
         "leaving_quarter_s_vs_2_s:current",
         TAGS["content_series_current"],
-        "the odds on the arm of the current well against a well arm of another "
-        "patch in the last 0.25 s before leaving over the same odds 2 s before "
+        "the odds on the arm of the current well against the same arm when its "
+        "well lies in another patch, in the last 0.25 s before leaving over the same odds 2 s before "
         "leaving (leaving_quarter_s_vs_2_s:current)",
     ),
     Estimand(
@@ -188,7 +264,8 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "rew_at_event_times:current",
         TAGS["content_series_reward"],
         "the reward on this visit's effect on the odds of the arm of the current "
-        "well against a well arm of another patch, at the events' times "
+        "well against the same arm when its well lies in another patch, at the "
+        "events' times "
         "(rew_at_event_times:current: rewarded over unrewarded)",
     ),
     Estimand(
@@ -241,8 +318,9 @@ ESTIMANDS: tuple[Estimand, ...] = (
         f"{_VALUE_TEXT} in the model with every term (joint), {_VALUE_SCALE_TEXT['per_row_sd']}",
         "per_row_sd",
     ),
+    *_first_visit_estimands(),
 )
-"""The estimands read, each per raw unit, of the animal fits."""
+"""The estimands read, of the animal fits, each at its scale."""
 
 
 @dataclass(frozen=True)
@@ -286,7 +364,7 @@ class ContentRun:
 
 def content_table_names() -> list[str]:
     """Every summary table the builder reads."""
-    return [OBSERVED_SHARES, *VALUE_TABLES.values()]
+    return [OBSERVED_SHARES, *VALUE_TABLES.values(), RECENCY_TABLE]
 
 
 PARTIAL_STAGE_NOTE = (
@@ -299,7 +377,7 @@ pending (the animal fits' gains are whole)."""
 
 def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
     """Refuse held-out gains whose animal units are not whole: each stored
-    entry of ``HELDOUT_ENTRIES`` and kind has a finite gain for every planned
+    entry of :data:`READ_ENTRIES` and kind has a finite gain for every planned
     animal, and its summary row is over every planned animal with no unit
     without a value."""
     for name, table in (("gains", gains), ("gain_summary", summary)):
@@ -309,7 +387,7 @@ def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
     planned = sorted(
         {a for p in gains["animals_planned"].unique() for a in p.split(",")}
     )
-    for _, comparison in csc.HELDOUT_ENTRIES:
+    for _, comparison in READ_ENTRIES:
         if not (summary["comparison"] == comparison).any():
             continue
         for kind in (TESTED[word] for word in KIND_WORDS):
@@ -386,7 +464,7 @@ def observed_share_values(run: ContentRun) -> list[Value]:
     the arm of the current well in the cell :data:`EARLY_CELL`, and on the arm
     of the current well in :data:`LATER_CELL`, each read in the cell that
     holds it once the first cells are merged as the figure merges them (the
-    cell read is a value too); and the even share of the arms of wells in the
+    cell read is a value too); and the even share of the four well arms of the
     other patches (Figure 5b's dashed line)."""
     make = value_factory(
         observed_share_values, run.source, TAGS["content_series_where"]
@@ -449,9 +527,10 @@ def observed_share_values(run: ContentRun) -> list[Value]:
             ps.even_class_share(rows, OTHER_PATCHES),
             "fraction",
             "pct",
-            "the share of content on the arms of wells in the other patches if "
+            "the share of content on the four well arms of the other patches if "
             "content were spread evenly over the nine arms: their mean number over "
-            "the events (every event of both kinds, on the arrival clock) over nine",
+            "the events (every event of both kinds, on the arrival clock; four for "
+            "every event) over nine",
             tags=TAGS["content_series_even"],
         )
     )
@@ -513,7 +592,128 @@ def model_values(run: ContentRun) -> list[Value]:
     return values
 
 
-#: The key word and tags of each entry of ``HELDOUT_ENTRIES``, by its
+_RECENCY_TEXT = (
+    "the joint model's recency curve on the visited well arms of the other "
+    "patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): "
+    "the odds that content is on such an arm by the visits since its last "
+    "visit (the model's count of port experiences less 1: 1 on the arm of the "
+    "well visited just before the current one), against the curve's mean over "
+    "the unit's visited far-well rows"
+)
+
+
+def recency_values(run: ContentRun) -> list[Value]:
+    """The joint model's recency curve (:data:`RECENCY_TABLE`, the place
+    far_well), animal fits: at the grid's first point, the odds ratio
+    (``series_readings.curve_at``, ``as_ratio``) with its pointwise 95 %
+    interval, the animals on its side of 1 and the point (visits since the
+    arm's last visit), for SWR, No SWR and SWR over No SWR; and for each kind
+    the grid points within the drawn range (``content.design.RECENCY_DRAWN_END``,
+    Figure 5d's axis) and those at which the simultaneous band excludes 1
+    (``series_readings.points_band_excludes``). The curve's points are read
+    as the visits since the arm's last visit
+    (``content.design.visits_since_last_visit``), as Figure 5d draws them. A
+    point read with units of the fit without a value makes pending values."""
+    make = value_factory(recency_values, run.source, TAGS["content_series_recency"])
+    table = run.tables[RECENCY_TABLE]
+    interval = (
+        "the pointwise 95 % interval over the animals at the point "
+        f"({FIT_BY_TEXT[BY_ANIMAL]})"
+    )
+    values = []
+    for kind_word, tested in TESTED.items():
+        line = rows_where(table, model=JOINT, kind=tested, place=OTHER_PATCHES)
+        if line.empty:
+            raise ValueError(
+                f"The summary table {RECENCY_TABLE!r} has no recency curve of "
+                f"{JOINT} ({tested}, {OTHER_PATCHES})."
+            )
+        line = line.assign(point=visits_since_last_visit(line["point"]))
+        first = float(line["point"].min())
+        at = curve_at(line, "point", first)
+        which = (
+            "SWR over No SWR (each animal's log difference, then summarized)"
+            if kind_word == "difference"
+            else TESTED_TEXT[kind_word]
+        )
+        what = (
+            f"{_RECENCY_TEXT}; at {first:g} visits since, the grid's first point; "
+            f"{which}; the mean over the animals of the animal fits' curves, "
+            "exponentiated: an odds ratio"
+        )
+        key = f"content_series_recency_first_point_{kind_word}"
+        note = without_value_note(line[line["point"] == first].iloc[0], what)
+        values += pend(
+            [
+                *bounded(
+                    make,
+                    key,
+                    as_ratio(at),
+                    what,
+                    interval,
+                    "odds ratio",
+                    TAGS["content_series_recency"],
+                ),  # fmt: skip
+                make(
+                    f"{key}_animals_same_sign",
+                    at["n_animals_same_sign"],
+                    "count",
+                    "count",
+                    f"{what}: animals whose own curve is on the estimate's side of 1",
+                ),
+                make(
+                    f"{key}_visits",
+                    at["point"],
+                    "quantity",
+                    "int",
+                    f"{what}: the point read",
+                    "visits",
+                ),
+            ],
+            note,
+        )
+        if kind_word == "difference":
+            continue
+        drawn = line[line["point"] <= RECENCY_DRAWN_END]
+        counts = points_band_excludes(line, "point", 0.0, RECENCY_DRAWN_END)
+        what = (
+            f"{_RECENCY_TEXT}; {TESTED_TEXT[kind_word]}; the mean over the animals "
+            "of the animal fits' curves with its simultaneous 95 % band, at the "
+            f"grid's points from {drawn['point'].min():g} to "
+            f"{drawn['point'].max():g} visits since (the range Figure 5d draws, "
+            f"to {RECENCY_DRAWN_END:g} visits)"
+        )
+        worst = drawn.loc[drawn["n_units_without_value"].idxmax()]
+        values += pend(
+            [
+                make(
+                    f"content_series_recency_band_excludes_one_{kind_word}",
+                    counts["n_excluding"],
+                    "count",
+                    "count",
+                    f"{what}: the points at which the band excludes 1 (no change)",
+                ),
+                make(
+                    f"content_series_recency_band_points_{kind_word}",
+                    counts["n_points"],
+                    "count",
+                    "count",
+                    f"{what}: the points read",
+                ),
+            ],
+            without_value_note(worst, what),
+        )
+    return values
+
+
+#: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p) and the
+#: first-visit step, the joint model with the steps against the joint model
+#: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
+#: as the rate series'; no figure draws its gain, Figure 5f draws the step).
+FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
+READ_ENTRIES: tuple[tuple[str, str], ...] = (*csc.HELDOUT_ENTRIES, FIRST_VISIT_ENTRY)
+
+#: The key word and tags of each entry of :data:`READ_ENTRIES`, by its
 #: comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "C1 against C0": ("place", TAGS["content_series_heldout_place"]),
@@ -540,13 +740,15 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         "previous_event",
         TAGS["content_series_heldout_previous_event"],
     ),
+    FIRST_VISIT_ENTRY[1]: ("first_visit", TAGS["content_series_heldout_first_visit"]),
 }
 
 _QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
 
 
 def content_heldout_values(run: ContentRun) -> list[Value]:
-    """The held-out gain of each entry of ``HELDOUT_ENTRIES``, for each kind:
+    """The held-out gain of each entry of :data:`READ_ENTRIES` (those of
+    ``HELDOUT_ENTRIES`` and the first-visit step), for each kind:
     the mean over the animals of the animal fits' gains, its interval, the
     animals with a positive gain and the animals. Each comparison's row is
     read where the stored summary holds it with the question the series
@@ -554,40 +756,57 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     of ``content_series_panels.stored_terms``, which the figure draws); one
     row per comparison and kind (its ``reading``: ``step``, ``adjusted`` or
     ``group``). An entry the summary does not hold is counted and named in
-    ``content_series_heldout_entries_not_stored``."""
+    ``content_series_heldout_entries_not_stored``. Each entry's gain of SWR
+    less No SWR (``kind`` ``SWR minus No SWR``: each animal's difference,
+    then summarized) is read as a kind's; an entry whose difference the
+    stored summary does not hold (a summary made before the difference
+    existed) is counted and named in
+    ``content_series_heldout_differences_not_stored``, as an entry the
+    summary does not hold is."""
     make = value_factory(
         content_heldout_values, run.heldout_source, TAGS["content_series_heldout"]
     )
     summary = run.gain_summary
     stored = set(zip(summary["comparison"], summary["question"], strict=True))
-    entries = [
-        (label, c) for label, c in csc.HELDOUT_ENTRIES if (c, _QUESTIONS[c]) in stored
-    ]
+    entries = [(label, c) for label, c in READ_ENTRIES if (c, _QUESTIONS[c]) in stored]
+    differences = set(
+        summary.loc[summary["kind"] == TESTED["difference"], "comparison"]
+    )
     values = [
         not_stored_value(
             make,
             "content_series_heldout_entries_not_stored",
-            "entries of the held-out panel (S5p) whose gain the stored held-out "
-            "summary does not hold with the series' question",
+            "entries of the held-out panel (S5p), and the first-visit step, whose "
+            "gain the stored held-out summary does not hold with the series' "
+            "question",
             [
                 f"{label} ({c})"
-                for label, c in csc.HELDOUT_ENTRIES
+                for label, c in READ_ENTRIES
                 if (label, c) not in entries
             ],
-        )
+        ),
+        not_stored_value(
+            make,
+            "content_series_heldout_differences_not_stored",
+            "entries of the held-out panel (S5p), and the first-visit step, whose "
+            "gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before "
+            "the difference existed)",
+            [f"{label} ({c})" for label, c in entries if c not in differences],
+        ),
     ]
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
     for label, comparison in entries:
         word, tags = HELDOUT_WORDS[comparison]
-        for kind_word in KIND_WORDS:
+        read = (*KIND_WORDS, *(("difference",) if comparison in differences else ()))
+        for kind_word in read:
             row = one_row(
                 summary, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
             what = (
                 f"held-out gain of {label.lower()} ({comparison}, reading "
                 f"{row['reading']}: the larger model's held-out log likelihood less "
-                f"the smaller's); {TESTED_TEXT[kind_word]}; the mean over the "
-                "animals of the animal fits' gains (the day fits not scored), "
+                f"the smaller's); {HELDOUT_TESTED_TEXT[kind_word]}; the mean over "
+                "the animals of the animal fits' gains (the day fits not scored), "
                 f"{row['n_folds']} folds of blocks of {row['block_visits']} visits "
                 f"in a row, penalties {row['penalties']}"
             )
@@ -605,12 +824,13 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
 
 
 def content_series_values(run: ContentRun) -> list[Value]:
-    """Every content series value of ``run``, each pending (:data:`DRAFT_NOTE`,
-    and the staleness of the tables read)."""
+    """Every content series value of ``run``, pending for the staleness of the
+    tables read."""
     values = [
         *observed_share_values(run),
         *model_values(run),
+        *recency_values(run),
         *content_heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale, run.run_note)
+    return pend(values, stale, run.run_note)

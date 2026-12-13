@@ -47,7 +47,8 @@ What is shared:
   each term of the smaller model is in both fits or in neither (else no
   gain, with the reason, :data:`NO_GAIN_KINDS`); a unit's gain is summed
   over its session-folds with a gain; the summary over animals
-  (:func:`gain_summary`) and the spread over the days of each animal
+  (:func:`gain_summary`, each kind's and, unit by unit, SWR's less No
+  SWR's) and the spread over the days of each animal
   (:func:`day_spread`).
 
 What a family supplies (:class:`HeldoutFamily`): its models and
@@ -82,7 +83,10 @@ from continuum_swr_replay.analysis.regression.terms import (
     Term,
     design_names,
 )
-from continuum_swr_replay.analysis.regression.units import summarize_units
+from continuum_swr_replay.analysis.regression.units import (
+    summarize_units,
+    without_value_column,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
@@ -92,6 +96,8 @@ from continuum_swr_replay.tables.session_keys import (
 )
 
 from . import series_form as sf
+from .declared_tests import DIFFERENCE, KINDS
+from .series_readings import NO_ROW_OF_A_KIND
 
 __all__ = [
     "select_terms",
@@ -125,6 +131,8 @@ __all__ = [
     "group_models",
     "heldout_fold_scores",
     "heldout_gains",
+    "kind_difference_gains",
+    "WHY_NO_DIFFERENCE",
     "nesting_error",
     "heldout_scores",
     "left_out",
@@ -1820,7 +1828,15 @@ def gain_summary(
         the units: the counts ``columns.counted``, ``n_session_folds``,
         ``n_session_folds_with_gain``, ``n_session_folds_without_gain`` and
         the not-common counts. Every
-        unit with a finite value enters; no threshold is applied.
+        unit with a finite value enters; no threshold is applied. Where both
+        kinds (``declared_tests.KINDS``) have gains of a comparison, a third
+        row, ``kind`` ``declared_tests.DIFFERENCE``
+        (:func:`_kind_difference_rows`): each unit's SWR gain less its No SWR
+        gain, summarized by the same rule, with ``n_animals_positive``; its
+        counts are NaN (none is summed), and the units that one kind lacks
+        are counted in ``n_without_value_no_row_of_a_kind`` (0 in the kinds'
+        rows). A table of other kinds (the mPFC series') has no such row and
+        no such column.
     """
     out = []
     for group_key, group in gains.groupby(_GROUP, sort=False):
@@ -1828,11 +1844,7 @@ def gain_summary(
         fit_by = fields["fit_by"]
         is_finite = np.isfinite(group[value].to_numpy(dtype=float))
         finite = group[is_finite]
-        reasons = [
-            row.why_no_gain.split("; ")[0]
-            or (NO_HELD_OUT_EVENT if row.n_events == 0 else GAIN_NOT_FINITE)
-            for row in group[~is_finite].itertuples()
-        ]
+        reasons = _no_value_reasons(group[~is_finite])
         entry = {
             **fields,
             **{c: kind(finite[c].sum()) for c, kind in columns.summary},
@@ -1859,10 +1871,163 @@ def gain_summary(
             reasons=reasons,
             reason_set=columns.no_gain_reasons,
         )
-        per_animal = finite.groupby("animal")[value].mean()
-        entry["n_animals_positive"] = int((per_animal > 0).sum())
+        entry["n_animals_positive"] = _n_animals_positive(finite, value)
         out.append(entry)
-    return pd.DataFrame(out)
+    out += _kind_difference_rows(gains, columns, value, n_draws, seed)
+    table = pd.DataFrame(out)
+    no_row = without_value_column(NO_ROW_OF_A_KIND)
+    if no_row in table:
+        table[no_row] = table[no_row].fillna(0).astype(int)
+    return table
+
+
+def _n_animals_positive(finite: pd.DataFrame, value: str) -> int:
+    """The animals whose value is above zero, of units with a finite
+    ``value`` (at a day, the mean of the animal's days' values)."""
+    per_animal = finite.groupby("animal")[value].mean()
+    return int((per_animal > 0).sum())
+
+
+def _no_value_reasons(rows: pd.DataFrame) -> list[str]:
+    """The reason of each unit of ``rows`` (units without a finite value), in
+    order: the first kind of its ``why_no_gain``, else
+    :data:`NO_HELD_OUT_EVENT` without a held-out event, else
+    :data:`GAIN_NOT_FINITE`."""
+    return [
+        row.why_no_gain.split("; ")[0]
+        or (NO_HELD_OUT_EVENT if row.n_events == 0 else GAIN_NOT_FINITE)
+        for row in rows.itertuples()
+    ]
+
+
+#: A unit's identity across the two kinds' fits (``""`` for the parts the
+#: unit does not have, :func:`heldout_gains`).
+_UNIT_KEY = list(SESSION_COLUMNS)
+
+
+#: The column of :func:`kind_difference_gains` that holds why a unit has no
+#: finite difference (``""`` where it has one).
+WHY_NO_DIFFERENCE = "why_no_difference"
+
+
+def kind_difference_gains(
+    gains: pd.DataFrame, *, value: str = "gain_per_event"
+) -> pd.DataFrame:
+    """Each unit's SWR ``value`` less its No SWR ``value``, the units paired
+    by their key (:data:`_UNIT_KEY`), for each (fit_by, comparison,
+    settings) that both kinds (``declared_tests.KINDS``) have: the values
+    the row ``kind`` :data:`DIFFERENCE` of :func:`gain_summary` summarizes.
+
+    Parameters
+    ----------
+    gains : pd.DataFrame
+        :func:`heldout_gains`; rows of other kinds are ignored.
+    value : str
+        The column differenced (nats per held-out event by default).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit that either kind has, of each (fit_by, comparison,
+        settings) that both kinds have, in the order of the first row of
+        each in ``gains``, each one's units sorted by their key: the
+        comparison's fields (``gain_summary``'s, but ``kind``), ``kind``
+        :data:`DIFFERENCE`, the unit's key, ``value`` (the SWR value less the
+        No SWR value; NaN where either is not finite or missing) and
+        :data:`WHY_NO_DIFFERENCE`: ``""`` for a finite difference, else
+        ``series_readings.NO_ROW_OF_A_KIND`` for a unit that one kind lacks,
+        else the reason of the first kind of ``KINDS`` without a value
+        (:func:`_no_value_reasons`), else :data:`GAIN_NOT_FINITE`. A table
+        of other kinds gives no row.
+
+    Raises
+    ------
+    ValueError
+        If a unit has more than one value of a kind in a comparison.
+    """
+    pair = [c for c in _GROUP if c != "kind"]
+    of_kinds = gains[gains["kind"].isin(KINDS)]
+    out = []
+    for group_key, group in of_kinds.groupby(pair, sort=False):
+        if set(group["kind"]) != set(KINDS):
+            continue
+        fields = dict(zip(pair, group_key, strict=True))
+        if group.duplicated([*_UNIT_KEY, "kind"]).any():
+            raise ValueError(
+                f"{fields['comparison']} ({fields['fit_by']}): a unit has more "
+                "than one gain of a kind"
+            )
+        is_finite = np.isfinite(group[value].to_numpy(dtype=float))
+        reason = pd.Series("", index=group.index, dtype=object)
+        reason[~is_finite] = _no_value_reasons(group[~is_finite])
+        estimate = group.pivot(index=_UNIT_KEY, columns="kind", values=value)
+        why = group.assign(_reason=reason).pivot(
+            index=_UNIT_KEY, columns="kind", values="_reason"
+        )
+        difference = estimate[KINDS[0]].astype(float) - estimate[KINDS[1]].astype(float)
+        units = estimate.index.to_frame(index=False).assign(
+            **{value: difference.to_numpy(dtype=float)}
+        )
+        reasons = [""] * len(units)
+        for at in np.flatnonzero(~np.isfinite(units[value].to_numpy(dtype=float))):
+            of_unit = [why[k].iloc[at] for k in KINDS]
+            if any(pd.isna(r) for r in of_unit):
+                reasons[at] = NO_ROW_OF_A_KIND
+                continue
+            given = [r for r in of_unit if r]
+            reasons[at] = given[0] if given else GAIN_NOT_FINITE
+        out.append(
+            pd.DataFrame(
+                {
+                    **fields,
+                    "kind": DIFFERENCE,
+                    **units,
+                    WHY_NO_DIFFERENCE: reasons,
+                },
+                index=units.index,
+            )
+        )
+    if not out:
+        return pd.DataFrame(
+            columns=[*pair, "kind", *_UNIT_KEY, value, WHY_NO_DIFFERENCE]
+        )
+    return pd.concat(out, ignore_index=True)
+
+
+def _kind_difference_rows(
+    gains: pd.DataFrame,
+    columns: GainColumns,
+    value: str,
+    n_draws: int,
+    seed: int,
+) -> list[dict]:
+    """The rows ``kind`` :data:`DIFFERENCE` of :func:`gain_summary`, as
+    ``series_readings.summarize_estimands`` takes a scalar's difference: for
+    each (fit_by, comparison, settings) that both kinds have, the units' SWR
+    ``value`` less their No SWR ``value`` (:func:`kind_difference_gains`),
+    summarized over the units by ``summarize_units`` with
+    ``n_animals_positive`` (the animals whose difference is above zero). A
+    unit without a finite difference is counted with its reason
+    (:data:`WHY_NO_DIFFERENCE`). No count column is summed."""
+    pair = [c for c in _GROUP if c != "kind"]
+    out = []
+    differences = kind_difference_gains(gains, value=value)
+    for group_key, units in differences.groupby(pair, sort=False):
+        fields = dict(zip(pair, group_key, strict=True))
+        is_finite = np.isfinite(units[value].to_numpy(dtype=float))
+        entry = {**fields, "kind": DIFFERENCE}
+        entry |= summarize_units(
+            units,
+            fields["fit_by"],
+            value,
+            n_draws=n_draws,
+            seed=seed,
+            reasons=list(units.loc[~is_finite, WHY_NO_DIFFERENCE]),
+            reason_set=(*columns.no_gain_reasons, NO_ROW_OF_A_KIND),
+        )
+        entry["n_animals_positive"] = _n_animals_positive(units[is_finite], value)
+        out.append(entry)
+    return out
 
 
 def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.DataFrame:

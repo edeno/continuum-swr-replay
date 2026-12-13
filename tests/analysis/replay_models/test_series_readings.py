@@ -113,6 +113,54 @@ def test_the_peak_of_a_curve_is_its_highest_mean_point_with_its_band():
         curve_peak(pd.concat([curve, curve]), "lag_s")
 
 
+#: One line of a log curve over the animals: the simultaneous band excludes
+#: 0 at the points 2 (above) and 32 (below), the pointwise one at 2 and 4.
+_LINE = pd.DataFrame(
+    {
+        "point": [4.0, 2.0, 16.0, 32.0],
+        "estimate": [0.3, 0.6, 0.0, -0.4],
+        "pointwise_low": [0.1, 0.4, -0.1, -0.6],
+        "pointwise_high": [0.5, 0.8, 0.1, -0.2],
+        "low": [-0.1, 0.2, -0.2, -0.8],
+        "high": [0.7, 1.0, 0.2, -0.05],
+        "n_animals": [5, 5, 5, 5],
+        "n_animals_same_sign": [4, 5, 2, 5],
+    }
+)
+
+
+def test_a_curve_at_a_point_is_its_row_there_with_the_band_asked_for():
+    assert sr.curve_at(_LINE, "point", 2.0) == {
+        "point": 2.0,
+        "estimate": 0.6,
+        "low": 0.4,
+        "high": 0.8,
+        "n_animals": 5.0,
+        "n_animals_same_sign": 5.0,
+    }
+    got = sr.curve_at(_LINE, "point", 4.0, band="simultaneous")
+    assert (got["low"], got["high"]) == (-0.1, 0.7)
+    with pytest.raises(ValueError, match="no point"):
+        sr.curve_at(_LINE, "point", 3.0)
+    with pytest.raises(ValueError, match="repeats"):
+        sr.curve_at(pd.concat([_LINE, _LINE]), "point", 2.0)
+
+
+def test_the_points_a_band_excludes_the_null_at_are_counted_within_the_range():
+    # up to 20: the points 2, 4 and 16; the band excludes 0 at 2 only
+    assert sr.points_band_excludes(_LINE, "point", 0.0, 20.0) == {
+        "n_points": 3,
+        "n_excluding": 1,
+    }
+    # 32 lies below 0 as well
+    assert sr.points_band_excludes(_LINE, "point", 0.0, 50.0) == {
+        "n_points": 4,
+        "n_excluding": 2,
+    }
+    with pytest.raises(ValueError, match="no point"):
+        sr.points_band_excludes(_LINE, "point", 0.0, 1.0)
+
+
 def test_the_nearest_points_refuse_two_times_on_one_point():
     from continuum_swr_replay.analysis.replay_models.series_readings import (
         nearest_points,

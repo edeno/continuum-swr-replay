@@ -20,7 +20,7 @@ from continuum_swr_replay.analysis.replay_models.content.content_weighted_rates 
 )
 from continuum_swr_replay.analysis.replay_models.observed_cells import OPEN_ENDED_CELL
 
-CLASSES = ["current", "previous", "leaf_other_patches"]
+CLASSES = ["current", "near_well", "far_well"]
 KEY = ("rat0", "20200101", "02_r1")
 
 
@@ -57,7 +57,8 @@ def _shares(starts, shares, ids=None) -> pd.DataFrame:
 def _hand():
     """Two bins, at 1 s and at 5 s after arrival, in a rewarded visit: the
     first counts two starts (one all on the current arm, one half current and
-    half previous), the second one (all on other patches' leaves)."""
+    half on the other well's arm of its patch), the second one (all on the
+    other patches' well arms)."""
     bins = _bins([100.0, 104.0], [100.015, 104.015], [2, 1], [2.0, 4.0], [1.0, 5.0])
     shares = _shares(
         [100.005, 100.01, 104.012],
@@ -98,8 +99,8 @@ def test_events_add_their_shares_and_the_classes_add_to_the_event_rate() -> None
     table = _weighted(*_hand())
     first, second = _cell_of(1.0), _cell_of(5.0)
     assert _at(table, first, "classes", "current")["content_events"] == 1.5
-    assert _at(table, first, "classes", "previous")["content_events"] == 0.5
-    assert _at(table, first, "classes", "leaf_other_patches")["content_events"] == 0
+    assert _at(table, first, "classes", "near_well")["content_events"] == 0.5
+    assert _at(table, first, "classes", "far_well")["content_events"] == 0
     assert _at(table, first, "two_way", "current")["rate"] == pytest.approx(1.5 / 2)
     assert _at(table, first, "two_way", REMOTE)["rate"] == pytest.approx(0.5 / 2)
     assert _at(table, second, "two_way", "current")["rate"] == 0.0
