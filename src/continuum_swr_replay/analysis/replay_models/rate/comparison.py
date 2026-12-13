@@ -323,9 +323,9 @@ COMPARISONS: tuple[Comparison, ...] = _comparisons()
 
 
 HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
-    ("Time course of a visit", "B1 against B0"),
+    ("Time since arrival", "B1 against B0"),
     ("Reward on this visit", "B3 against B1"),
-    ("Before leaving", "B4 against B3"),
+    ("Time until leaving", "B4 against B3"),
     ("Clustering, same kind", "B5 against B4"),
     ("Other kind's events", "B6 against B5"),
     ("Reward history", "Q-history against B7"),
@@ -386,7 +386,7 @@ switch."""
 FIGURE4_HELDOUT_TERMS = (
     *select_terms(
         HELDOUT_TERMS,
-        ("Time course of a visit", "Before leaving", "Reward on this visit"),
+        ("Time since arrival", "Time until leaving", "Reward on this visit"),
     ),
     *select_terms(PATCH_SWITCH_HELDOUT_TERMS, ("Patch switch",)),
 )

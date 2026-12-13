@@ -525,8 +525,10 @@ def draw_patch_count_rates(
     and since a patch switch (``plain_rates.observed_count_rates``: every bin
     of a visit and every reward state together), the two kinds overlaid, a
     thin line per animal and the mean thick, in two joined cells
-    (:data:`PATCH_COUNT_CELLS`) on linear count axes and one y axis from 0
-    to just above the means, labeled once, as Figure 4a's two clocks.
+    (:data:`PATCH_COUNT_CELLS`) on linear count axes and one y axis, labeled
+    once, as Figure 4a's two clocks. The y axis spans every animal's line, not
+    only the means (the lead, 2026-12-13: two animals' No SWR lines lie above
+    the means' range at almost every count, so they are drawn whole).
 
     Raises
     ------
@@ -540,6 +542,8 @@ def draw_patch_count_rates(
     """
     rates = tables["observed_count_rates"]
     summary = tables[over_animals("observed_count_rates")]
+    shown = rates["n"].to_numpy(dtype=float) <= PATCH_COUNT_END
+    highest = np.nanmax(rates.loc[shown, "rate"].to_numpy(dtype=float))
     for ax, (count, label) in zip(axes, PATCH_COUNT_CELLS.items(), strict=True):
         for kind, color in KINDS.items():
             over = summary[(summary["kind"] == kind) & (summary["count"] == count)]
@@ -567,7 +571,7 @@ def draw_patch_count_rates(
             ax, PATCH_COUNT_END, PATCH_COUNT_STEP, label,
             invert=count == UNTIL_PATCH_SWITCH,
         )  # fmt: skip
-    observed_axis(axes, RATE_HEADROOM)
+    observed_axis(axes, RATE_HEADROOM, at_least=RATE_HEADROOM * highest)
     axes[0].set_ylabel("Events per second")
     share_left_y_axis(axes[1], hide_spine=True)
 
@@ -628,7 +632,7 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     (``series_figure_standards.draw_values``, as Figure 5c's level panels)."""
     draw_value_cell(
         ax, tables, REWARD_AT_EVENT_TIMES, JOINT, REWARD_RATE_RATIO, "rate",
-        "Rewarded vs not,\nat the events' times",
+        "Rewarded vs\nunrewarded visits",
     )  # fmt: skip
 
 

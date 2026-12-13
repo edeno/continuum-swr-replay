@@ -216,8 +216,8 @@ def test_f_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     ax = figure.panel_axes(drawn, "heldout")
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
     assert labels == [
-        "Time course of a visit",
-        "Before leaving",
+        "Time since arrival",
+        "Time until leaving",
         "Reward on this visit",
         "Patch switch",
     ]

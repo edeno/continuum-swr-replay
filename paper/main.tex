@@ -350,12 +350,22 @@ Fig.~\ref{fig:figure04}f).
 % (joint:first-visit); the held-out gains are those of the curve, the model with
 % every term against it without the curve (joint against joint without
 % Q-patch-switch), and of the step against the curve (joint:first-visit against
-% joint). The step alone on the base model (Q-first-visit) and the visits before a
-% switch (joint:before-switch) are in behavior.json, not cited.
+% joint). The visits before a switch are the curve over the visits until a
+% switch added to the model with every term (joint:before-switch against
+% joint). The step alone on the base model (Q-first-visit) is in behavior.json,
+% not cited. The alternation of the SWR rate is the animal's alternation
+% between the two wells of a patch (the lead, 2026-12-13).
 Moving to a new patch also changed the balance between the two kinds. In the
 observed rates, no-SWR events were more frequent on the first visit after the animal
 moved to a well in another patch than on the visits before and after it, whereas SWR
-events were not (Fig.~\ref{fig:figure04}c). In a model of
+events were not (Fig.~\ref{fig:figure04}c). SWR events also became less frequent over
+the last few visits before a move, but a curve over the number of visits until a move
+did not improve the prediction of held-out SWR events
+(\BehaviorRateHeldoutBeforeSwitchSwr{} nats per held-out event;
+\BehaviorRateHeldoutBeforeSwitchSwrLow{} to \BehaviorRateHeldoutBeforeSwitchSwrHigh;
+positive in \BehaviorRateHeldoutBeforeSwitchSwrAnimalsPositive{} of \EventsAnimals{}
+animals). The rate of SWR events alternated from one visit to the next because the
+animal alternated between the two wells of a patch. In a model of
 the rate that also included the time course of the visit, reward, the outcomes of
 earlier visits and other features of the task (Methods), with a single step on the
 first visit after a move in place of the model's curve over the number of visits since
@@ -778,7 +788,7 @@ The code for every analysis and figure is at
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which no event of either kind is in progress.
   \textbf{(b)} Rate of no-SWR events (left) and SWR events (right) as a function of the time since arrival, on rewarded visits from the delivery of reward (solid) and on unrewarded visits (dashed). Few unrewarded visits last longer than 2 s, and the dashed lines beyond that time rest on those visits.
-  \textbf{(c)} Rate of events of each kind over the whole visit as a function of the number of visits until the animal moved to a well in another patch (left; 0, the last visit before the move) and since it moved (right; 0, the first visit after the move), rewarded and unrewarded visits together, drawn to 20 visits. A visit between two moves appears in both halves, fewer visits contribute at larger counts, and the rate is not adjusted for the time within a visit (a).
+  \textbf{(c)} Rate of events of each kind over the whole visit as a function of the number of visits until the animal moved to a well in another patch (left; 0, the last visit before the move) and since it moved (right; 0, the first visit after the move), rewarded and unrewarded visits together, drawn to 20 visits. A visit between two moves appears in both halves, fewer visits contribute at larger counts, and the rate is not adjusted for the time within a visit (a). The rate of SWR events alternates between successive visits as the animal alternates between the two wells of a patch.
   \textbf{(d)} Effect of reward on the rate of each kind in a model of the rate: the rate after reward was delivered divided by the rate without reward, averaged over the times at which events occurred. Right, the ratio of the effect on SWR events to that on no-SWR events.
   \textbf{(e)} Effect of a move to a new patch in a model of the rate in which a single step on the first visit after the animal moved to a well in another patch replaces the model's curve over the number of visits since the move (the term whose held-out gain f shows as patch switch): the rate on that first visit divided by the rate on other visits. Right, the ratio of the effect on SWR events to that on no-SWR events.
   \textbf{(f)} Improvement in the prediction of held-out visits (five folds) from each term of the model of the rate: the time since arrival (the time course of a visit), the time until leaving and reward on the visit, each added in turn, and, added last to the model with every other term, the number of visits since the animal moved to the current patch (patch switch). The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.

@@ -40,7 +40,8 @@ content lies, is Figure 3 (``generate_figure03.py``).
             bin of a visit and every reward state together
             (``plain_rates.observed_count_rates``), the two kinds overlaid,
             a thin line per animal and the mean thick, in two joined cells
-            on linear count axes to 20 visits and one y axis, drawn as a
+            on linear count axes to 20 visits and one y axis spanning every
+            animal's line (the lead, 2026-12-13), drawn as a
             (``rate_series_panels.draw_patch_count_rates``; the lead,
             2026-12-13).
     The model, each model below its data (the lead, 2026-12-13)
@@ -59,7 +60,7 @@ content lies, is Figure 3 (``generate_figure03.py``).
             drawn as d (``rate_series_panels.draw_first_visit``).
         f — prediction of held-out visits: the gain of the terms a to e test
             (the lead, 2026-12-04), in the order the text makes its claims, the
-            time course of a visit, before leaving, the reward on this visit,
+            time since arrival, the time until leaving, the reward on this visit,
             then the curve over the visits since a patch switch, added last to
             the model with every other term (the lead, 2026-12-13;
             ``rate.comparison.FIGURE4_HELDOUT_TERMS``), drawn as the

@@ -423,9 +423,9 @@ def test_the_heldout_terms_are_declared_once_in_order():
     # one mapping, shared with the behavior summary (reported/behavior/rate.py)
     assert figure.HELDOUT_TERMS is rsc.HELDOUT_TERMS
     assert figure.HELDOUT_TERMS == (
-        ("Time course of a visit", "B1 against B0"),
+        ("Time since arrival", "B1 against B0"),
         ("Reward on this visit", "B3 against B1"),
-        ("Before leaving", "B4 against B3"),
+        ("Time until leaving", "B4 against B3"),
         ("Clustering, same kind", "B5 against B4"),
         ("Other kind's events", "B6 against B5"),
         ("Reward history", "Q-history against B7"),
@@ -600,8 +600,8 @@ def test_each_figures_subset_of_terms_is_in_the_full_list():
         (
             rsc.FIGURE4_HELDOUT_TERMS,
             [
-                "Time course of a visit",
-                "Before leaving",
+                "Time since arrival",
+                "Time until leaving",
                 "Reward on this visit",
                 "Patch switch",
             ],
