@@ -416,32 +416,47 @@ def summary_tables() -> dict[str, pd.DataFrame]:
 def heldout_tables(terms) -> dict[str, pd.DataFrame]:
     """The held-out gains of each comparison of ``terms`` (label and its
     comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
-    per event, and their summary over the animals with the question the
-    series declares for it (``content.comparison.COMPARISONS``); the
-    stage marked partial."""
+    per event, with the comparison's fields as stored (those
+    ``series_comparison.kind_difference_gains`` pairs the kinds by), and
+    their summary over the animals with the question the series declares for
+    it (``content.comparison.COMPARISONS``), each comparison's row of SWR
+    minus No SWR too (``declared_tests.DIFFERENCE``: 0, the kinds' gains
+    being the same); the stage marked partial."""
     from continuum_swr_replay.analysis.replay_models.content import (
         comparison as csc,
     )
+    from continuum_swr_replay.analysis.replay_models.declared_tests import (
+        DIFFERENCE,
+    )
 
-    questions = {c.name: c.question for c in csc.COMPARISONS}
+    declared = {c.name: c for c in csc.COMPARISONS}
     gains, summary = [], []
     for comparison in [c for _, entry in terms for c, _ in entry]:
+        of = declared[comparison]
+        fields = {
+            "comparison": comparison, "reading": of.reading,
+            "question_model": of.question_model, "question": of.question,
+            "model": of.model, "against": of.against, "fit_by": "animal",
+            "n_folds": 5, "block_visits": 5, "penalties": "reml",
+        }  # fmt: skip
+        values = 0.002 * (np.arange(len(ANIMALS)) + 1)
         for kind in KINDS:
-            values = 0.002 * (np.arange(len(ANIMALS)) + 1)
             for animal, value in zip(ANIMALS, values, strict=True):
                 gains.append(
                     {
-                        "comparison": comparison, "kind": kind, "fit_by": "animal",
-                        "animal": animal, "gain_per_event": value,
+                        **fields, "kind": kind, "animal": animal,
+                        "session_date": "", "epoch": "", "gain_per_event": value,
+                        "why_no_gain": "", "n_events": 10,
                     }
                 )  # fmt: skip
+        estimates = {**dict.fromkeys(KINDS, values.mean()), DIFFERENCE: 0.0}
+        for kind, estimate in estimates.items():
             summary.append(
                 {
                     "comparison": comparison, "kind": kind, "fit_by": "animal",
-                    "question": questions[comparison],
-                    "estimate": values.mean(), "low": values.mean() - 0.001,
-                    "high": values.mean() + 0.001, "n_animals": len(ANIMALS),
-                    "n_units_without_value": 0,
+                    "question": of.question, "estimate": estimate,
+                    "low": estimate - 0.001, "high": estimate + 0.001,
+                    "n_animals": len(ANIMALS), "n_units_without_value": 0,
                 }
             )  # fmt: skip
     marks = {"partial": True, "animals_planned": ",".join(ANIMALS)}

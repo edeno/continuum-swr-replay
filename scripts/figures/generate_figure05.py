@@ -97,7 +97,14 @@ the track segments; the wells are their end points.
             on this visit (``content.comparison.FIGURE5_HELDOUT_ENTRIES``),
             drawn as the supplement's full panel S5p draws every entry
             (``content_series_panels.draw_heldout_entries``, on its axis),
-            from the run's held-out stage.
+            from the run's held-out stage, with a third column after SWR
+            (the lead, 2026-12-13): SWR minus No SWR, each animal's SWR gain
+            less its No SWR gain (``series_comparison.kind_difference_gains``),
+            a dark gray dot per animal and the summary's row of
+            ``declared_tests.DIFFERENCE`` with its interval in black, as a
+            value cell draws its ratio column; a difference, not a ratio,
+            the gains being in nats; named in f's key ("SWR minus No SWR",
+            ``draw_term_gains``' ``difference``).
 
 In a and b the cells nearest a clock's zero are merged, for each kind, until
 they hold ``plain_shares.FIRST_CELL_SHARE`` (5 %) of the line's events in the
@@ -325,7 +332,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_reward_model(axes, tables)
     draw_recency_model(axes["recency"], tables)
     draw_heldout_entries(
-        axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=()
+        axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=(), difference=True
     )
     fit_full_width(fig)
     letter_panels(

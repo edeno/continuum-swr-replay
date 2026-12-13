@@ -139,6 +139,34 @@ def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     assert ax.get_title() == "Prediction of held-out events"
 
 
+def test_f_draws_swr_minus_no_swr_after_swr(figure, drawn):
+    """f's third column (the lead, 2026-12-13): each entry's SWR gain less its
+    No SWR gain, a dark gray dot per animal right of SWR and the summary's
+    row of SWR minus No SWR, named in f's key; on the shared held-out axis."""
+    from matplotlib.colors import to_rgba
+
+    from continuum_swr_replay.visualization.series_figure_standards import (
+        DIFFERENCE_COLOR,
+        DIFFERENCE_KEY,
+        HELDOUT_AXIS,
+    )
+
+    ax = figure.panel_axes(drawn, "heldout")
+    for label, comparison in figure.FIGURE5_HELDOUT_ENTRIES:
+        gid = f"{label}|SWR minus No SWR|{comparison}"
+        (dots,) = [c for c in ax.collections if c.get_gid() == f"{gid}|animals"]
+        assert len(dots.get_offsets()) == 3
+        assert tuple(dots.get_facecolors()[0]) == to_rgba(DIFFERENCE_COLOR)
+        (swr,) = [
+            c for c in ax.collections
+            if c.get_gid() == f"{label}|SWR|{comparison}|animals"
+        ]  # fmt: skip
+        assert dots.get_offsets()[:, 0].min() > swr.get_offsets()[:, 0].max()
+        assert [line for line in ax.lines if line.get_gid() == f"{gid}|over animals"]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [DIFFERENCE_KEY]
+    assert ax.get_ylim() == HELDOUT_AXIS[1]
+
+
 def test_c_is_the_current_arm_d_the_places_visited_recently_e_reward(figure, drawn):
     """c: the current well's arm, two close cells on one y axis; d: the
     levels of the other well's arm and the trunk arm of the current patch

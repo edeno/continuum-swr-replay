@@ -229,3 +229,92 @@ def test_a_log_floor_is_kept_and_a_zero_or_a_dip_below_it_is_not_marked(ax):
     assert (low, high) == (0.005, pytest.approx(0.6))
     (mark,) = _marks(ax)
     assert mark.get_xdata()[0] == 3.0
+
+
+# --- The held-out gains' difference column (Figure 5f) ------------------------
+
+
+def _held_out_gains():
+    """Three animals' gains of one comparison, SWR 0.03, 0.04 and 0.05 and
+    No SWR 0.02 each (differences 0.01, 0.02 and 0.03), and their summary
+    (``series_comparison.gain_summary``)."""
+    import pandas as pd
+
+    from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+
+    rows = []
+    for kind, values in (("SWR", (0.03, 0.04, 0.05)), ("No SWR", (0.02,) * 3)):
+        for animal, value in zip(("a1", "a2", "a3"), values, strict=True):
+            rows.append(
+                {
+                    "fit_by": "animal", "kind": kind, "n_folds": 5,
+                    "block_visits": 5, "penalties": "reml",
+                    "comparison": "B1 against B0", "reading": "step",
+                    "question_model": "B1", "question": "q", "model": "B1",
+                    "against": "B0", "animal": animal, "session_date": "",
+                    "epoch": "", "gain_per_event": value, "why_no_gain": "",
+                    "n_events": 10.0, "n_session_folds": 5,
+                    "n_session_folds_with_gain": 5,
+                    "n_session_folds_without_gain": 0, "n_not_common": 0,
+                    "n_train_not_common": 0,
+                }
+            )  # fmt: skip
+    gains = pd.DataFrame(rows)
+    columns = sc.GainColumns(
+        same=("n_events",),
+        gain=(("n_events", float),),
+        summary=(("n_events", float),),
+        not_common=("n_not_common", "n_train_not_common"),
+        no_gain_kinds=sc.NO_GAIN_KINDS,
+    )
+    return gains, sc.gain_summary(gains, columns, n_draws=0, seed=0)
+
+
+def _dots(ax, gid):
+    (dots,) = [c for c in ax.collections if c.get_gid() == f"{gid}|animals"]
+    return dots
+
+
+def test_the_difference_column_draws_each_animals_difference_after_swr(ax):
+    """With ``difference``: each animal's SWR gain less its No SWR gain, by
+    hand 0.01, 0.02 and 0.03, in dark gray right of SWR, the summary's row of
+    SWR minus No SWR in black beside them, named in the panel's key."""
+    from matplotlib.colors import to_rgba
+
+    gains, summary = _held_out_gains()
+    sfs.draw_term_gains(
+        ax, gains, summary, [("Term", "B1 against B0")], ["a1", "a2", "a3"],
+        difference=True,
+    )  # fmt: skip
+    dots = _dots(ax, "Term|SWR minus No SWR")
+    np.testing.assert_allclose(sorted(dots.get_offsets()[:, 1]), [0.01, 0.02, 0.03])
+    assert tuple(dots.get_facecolors()[0]) == to_rgba(sfs.DIFFERENCE_COLOR)
+    x = {k: _dots(ax, f"Term|{k}").get_offsets()[:, 0].mean() for k in sfs.KINDS}
+    assert x["No SWR"] < x["SWR"] < dots.get_offsets()[:, 0].mean()
+    (mean,) = [
+        line for line in ax.lines
+        if line.get_gid() == "Term|SWR minus No SWR|over animals"
+    ]  # fmt: skip
+    (row,) = summary[summary["kind"] == "SWR minus No SWR"].itertuples()
+    assert list(mean.get_ydata()) == pytest.approx([row.estimate]) == [0.02]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [sfs.DIFFERENCE_KEY]
+
+
+def test_without_the_option_there_is_no_difference_column(ax):
+    gains, summary = _held_out_gains()
+    sfs.draw_term_gains(
+        ax, gains, summary, [("Term", "B1 against B0")], ["a1", "a2", "a3"]
+    )
+    assert not [c for c in ax.collections if "SWR minus No SWR" in (c.get_gid() or "")]
+    assert ax.get_legend() is None
+
+
+def test_a_difference_outside_the_held_out_axis_is_refused(ax):
+    gains, summary = _held_out_gains()
+    row = summary.index[summary["kind"] == "SWR minus No SWR"]
+    summary.loc[row, "low"] = 2 * sfs.HELDOUT_AXIS[1][0]
+    with pytest.raises(ValueError, match="outside the axis"):
+        sfs.draw_term_gains(
+            ax, gains, summary, [("Term", "B1 against B0")], ["a1", "a2", "a3"],
+            difference=True,
+        )  # fmt: skip

@@ -55,6 +55,9 @@ from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    kind_difference_gains,
+)
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
@@ -80,6 +83,8 @@ from continuum_swr_replay.visualization.publication_style import (
 
 __all__ = [
     "HELDOUT_AXIS",
+    "DIFFERENCE_COLOR",
+    "DIFFERENCE_KEY",
     "HELDOUT_TITLES",
     "HELDOUT_YLABEL",
     "JOINT",
@@ -1175,9 +1180,16 @@ TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 #: held-out event: linear within 0.001 of zero (the content gains near zero
 #: are not flattened onto the zero line), log beyond; the limits hold every
 #: gain and interval of both series (the rate series' lowest is about -0.016,
-#: its highest about 0.4); the ticks at the linear range's edges and the
-#: decades.
-HELDOUT_AXIS = (0.001, (-0.04, 0.5), (-0.01, -0.001, 0, 0.001, 0.01, 0.1))
+#: its highest about 0.4) and Figure 5f's differences of SWR less No SWR
+#: (the place's interval reaches about -0.04, 2026-12-13: the lower limit
+#: -0.1, was -0.04); the ticks at the linear range's edges and the decades.
+HELDOUT_AXIS = (0.001, (-0.1, 0.5), (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1))
+
+
+#: The key of the difference column of :func:`draw_term_gains`
+#: (``difference``): its dots' color and its label. The gains are in nats, so
+#: the column is SWR less No SWR, a difference, not a ratio.
+DIFFERENCE_COLOR, DIFFERENCE_KEY = NEUTRAL_DOTS, "SWR minus No SWR"
 
 
 #: Every held-out panel's y label.
@@ -1216,13 +1228,15 @@ def draw_term_gains(
     animals: Sequence[str],
     *,
     group_ends: Sequence[int] = (),
+    difference: bool = False,
 ) -> None:
     """The held-out gain of each term, No SWR then SWR: a dot per animal at
     its gain per held-out event in the kind's color and the mean over the
     animals with its interval in black
     (``heldout_gain_panels.draw_animal_gain``), on the held-out axis every
     figure shares (:data:`HELDOUT_AXIS`), labeled :data:`HELDOUT_YLABEL`, the
-    terms named under the axis.
+    terms named under the axis; with ``difference``, a third column after
+    SWR, SWR minus No SWR.
 
     Parameters
     ----------
@@ -1240,10 +1254,18 @@ def draw_term_gains(
         The run's animals, each of which must have a gain.
     group_ends : sequence of int, optional
         The terms after which a group ends: :data:`GROUP_GAP` more room.
+    difference : bool, optional
+        Add, after SWR, each term's SWR gain less its No SWR gain: a dark
+        gray dot per animal (:data:`DIFFERENCE_COLOR`; each animal's
+        difference, ``series_comparison.kind_difference_gains``) and the
+        summary's row of ``kind`` ``declared_tests.DIFFERENCE`` with its
+        interval in black, as a value cell draws its ratio column; named in a
+        key at the panel's upper right (:data:`DIFFERENCE_KEY`).
 
     The dots carry ``gid`` ``"<label>|<kind>|animals"`` and the mean's error
-    bar ``"<label>|<kind>|over animals"``; a term of several comparisons puts
-    the comparison after the kind (``"<label>|<kind>|<comparison>|animals"``).
+    bar ``"<label>|<kind>|over animals"`` (the difference's kind
+    ``"SWR minus No SWR"``); a term of several comparisons puts the
+    comparison after the kind (``"<label>|<kind>|<comparison>|animals"``).
 
     Raises
     ------
@@ -1256,25 +1278,28 @@ def draw_term_gains(
     gains, summary = animal_fits(gains), animal_fits(summary)
     animals = sorted(animals)
     linear, limits, ticks = HELDOUT_AXIS
+    colors = {**KINDS, DIFFERENCE: DIFFERENCE_COLOR} if difference else KINDS
+    if difference:
+        gains = pd.concat([gains, animal_fits(kind_difference_gains(gains))])
     centers, start, end = [], 0.0, 0.0
     for label, entry in terms:
         readings = [(entry, False)] if isinstance(entry, str) else list(entry)
         if not readings:  # the place and the label of a reading not stored
-            end = start + KIND_STEP + MEAN_OFFSET
+            end = start + (len(colors) - 1) * KIND_STEP + MEAN_OFFSET
             centers.append((start + end) / 2)
             start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
             start += GROUP_GAP * (len(centers) - 1 in group_ends)
             continue
         kind_step = KIND_STEP + READING_STEP * (len(readings) - 1)
-        for k, kind in enumerate(KINDS):
+        for k, kind in enumerate(colors):
             for r, (comparison, hollow) in enumerate(readings):
                 tag = kind if isinstance(entry, str) else f"{kind}|{comparison}"
                 x = start + k * kind_step + r * READING_STEP
                 _draw_term_gain(
                     ax, gains, summary, comparison, kind, animals, x, hollow,
-                    f"{label}|{tag}", limits,
+                    f"{label}|{tag}", limits, colors[kind],
                 )  # fmt: skip
-        end = start + (len(KINDS) - 1) * kind_step
+        end = start + (len(colors) - 1) * kind_step
         end += (len(readings) - 1) * READING_STEP + MEAN_OFFSET
         centers.append((start + end) / 2)
         start = end + TERM_STEP - KIND_STEP - MEAN_OFFSET
@@ -1287,6 +1312,12 @@ def draw_term_gains(
     ax.tick_params(axis="x", length=0)
     ax.set_xlim(-0.6, end + 0.6)
     ax.set_ylabel(HELDOUT_YLABEL)
+    if difference:
+        ax.legend(
+            [Line2D([], [], ls="", marker="o", ms=2.5, mew=0, color=DIFFERENCE_COLOR)],
+            [DIFFERENCE_KEY], loc="upper right", frameon=False, fontsize=SMALL_SIZE,
+            handletextpad=0.1, borderaxespad=0.2, borderpad=0.1,
+        )  # fmt: skip
 
 
 def _draw_term_gain(
@@ -1300,8 +1331,10 @@ def _draw_term_gain(
     hollow: bool,
     gid: str,
     limits: tuple[float, float],
+    color: str,
 ) -> None:
-    """One comparison's gains of one kind at ``x`` (:func:`draw_term_gains`)."""
+    """One comparison's gains of one kind at ``x``, its dots in ``color``
+    (:func:`draw_term_gains`)."""
     if not (gains["comparison"] == comparison).any():
         raise ValueError(f"The held-out gains have no comparison {comparison!r}.")
     rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
@@ -1327,7 +1360,7 @@ def _draw_term_gain(
     rows = rows.sort_values("animal")
     _draw_mark(
         ax, x, rows["gain_per_event"].to_numpy(dtype=float), list(rows["animal"]),
-        float(row["estimate"]), float(row["low"]), float(row["high"]), KINDS[kind],
+        float(row["estimate"]), float(row["low"]), float(row["high"]), color,
         gid, hollow,
     )  # fmt: skip
 

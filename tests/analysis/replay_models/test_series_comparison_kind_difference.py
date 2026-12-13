@@ -11,6 +11,7 @@ from scipy import stats
 
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+from continuum_swr_replay.analysis.replay_models.series_readings import NO_ROW_OF_A_KIND
 
 COLUMNS = sc.GainColumns(
     same=("n_events",),
@@ -113,3 +114,43 @@ def test_a_table_of_another_kind_has_no_difference():
     summary = _summary([_gain("a1", "mPFC cell", 0.3), _gain("a2", "mPFC cell", 0.1)])
     assert list(summary["kind"]) == ["mPFC cell"]
     assert NO_ROW not in summary
+
+
+def test_kind_difference_gains_pairs_each_unit_by_hand():
+    """Each animal's SWR gain less its No SWR gain, one row per unit that a
+    kind has, with the reason of a unit without a difference."""
+    differences = sc.kind_difference_gains(
+        pd.DataFrame(
+            [
+                _gain("a2", "SWR", 0.05),
+                _gain("a2", "No SWR", 0.15),
+                _gain("a1", "SWR", 0.30),
+                _gain("a1", "No SWR", 0.10),
+                _gain("a3", "SWR", 0.40),  # no row of No SWR
+                _gain("a4", "SWR", np.nan, why=sc.NOT_SCORED),
+                _gain("a4", "No SWR", 0.20),
+            ]
+        )
+    )
+    assert list(differences["animal"]) == ["a1", "a2", "a3", "a4"]
+    assert set(differences["kind"]) == {DIFFERENCE}
+    assert set(differences["comparison"]) == {"B1 against B0"}
+    assert set(differences["fit_by"]) == {"animal"}
+    assert set(differences["penalties"]) == {"reml"}
+    np.testing.assert_allclose(
+        differences["gain_per_event"], [0.20, -0.10, np.nan, np.nan]
+    )
+    assert list(differences[sc.WHY_NO_DIFFERENCE]) == [
+        "",
+        "",
+        NO_ROW_OF_A_KIND,
+        sc.NOT_SCORED,
+    ]
+
+
+def test_kind_difference_gains_of_another_kind_is_empty():
+    differences = sc.kind_difference_gains(
+        pd.DataFrame([_gain("a1", "mPFC cell", 0.3)])
+    )
+    assert differences.empty
+    assert "gain_per_event" in differences

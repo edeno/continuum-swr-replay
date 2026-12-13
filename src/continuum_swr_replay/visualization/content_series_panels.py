@@ -1515,19 +1515,22 @@ def draw_heldout_entries(
     tables: Mapping[str, pd.DataFrame],
     entries: Sequence[tuple[str, str]] = HELDOUT_ENTRIES,
     group_ends: Sequence[int] = HELDOUT_GROUP_ENDS,
+    difference: bool = False,
 ) -> None:
     """S5p (and Figures 5f and 6e, a subset: ``entries``, with no groups):
     each entry's held-out gain, No SWR then SWR, a dot per animal and the
     mean over the animals with its interval
     (``series_figure_standards.draw_term_gains``, which refuses an animal unit
     without its value), in its groups, on the held-out axis every figure
-    shares, under the content family's title (``HELDOUT_TITLES``)."""
+    shares, under the content family's title (``HELDOUT_TITLES``); with
+    ``difference`` (Figure 5f), a third column, SWR minus No SWR
+    (``draw_term_gains``' ``difference``)."""
     gains, summary = (
         animal_fits(tables[HELDOUT_GAINS]),
         animal_fits(tables[HELDOUT_SUMMARY]),
     )
     draw_term_gains(
         ax, gains, summary, heldout_terms(summary, entries), planned_animals(gains),
-        group_ends=group_ends,
+        group_ends=group_ends, difference=difference,
     )  # fmt: skip
     set_title(ax, HELDOUT_TITLES["content"])
