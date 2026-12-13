@@ -388,7 +388,26 @@ def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pat
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
     stored = rs.read_cohort(plan, run_dir, piece.animal, piece.kind)
     folder = Path(run_dir) / "readings" / piece.name
+    # the observed rates by the visits around a patch switch (Figure 4c) need
+    # the visit covariates, which the cohort carries when a planned model
+    # reads one (visit_cohort.cohort_rows' counts["visit_covariates"]); a run
+    # without them stores no such table, and the figure refuses it by name
+    with_visits = all("visit_covariates" in c.counts for c in stored["cohort"].values())
+    counted = (
+        {
+            "observed_count_rates": pd.concat(
+                [
+                    pr.observed_count_rates(stored["cohort"], count)
+                    for count in pr.PATCH_COUNTS
+                ],
+                ignore_index=True,
+            ).assign(fit_by="animal")
+        }
+        if with_visits
+        else {}
+    )
     tables = {
+        **counted,
         "plain_rates": pr.plain_rates(stored["cohort"]),
         "observed_rates": pd.concat(
             [
@@ -436,6 +455,12 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
             return {
                 f"observed_rates__over_animals__{fit_by}": lambda: (
                     pr.summarize_observed_rates(part)
+                )
+            }
+        if name == "observed_count_rates":
+            return {
+                f"observed_count_rates__over_animals__{fit_by}": lambda: (
+                    pr.summarize_observed_count_rates(part)
                 )
             }
         if name != "plain_rates":

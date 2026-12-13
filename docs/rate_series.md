@@ -471,6 +471,11 @@ kind with no unit has a row with every entry and no value.
 rate, which share their at-risk seconds, summarized over the animals on the log scale
 (`rate_ratio_plain_no_swr_over_swr` of the behavior summary; the lead, 2026-12-11).
 
+The observed rates by the visits until and since a patch switch (`plain_rates.observed_count_rates`, stored
+by the `rates` stage beside the rates over a visit; Figure 4c, the lead, 2026-12-13): each animal's events of
+a kind over its at-risk seconds in the visits at each count, the whole visit and every reward state
+together, over the visits each count's model curve is about (`models.curve_applies`); every count is kept.
+
 The observed rates over a visit (`plain_rates.observed_rates`, stored by the `rates` stage): each animal's
 events of a kind over its at-risk seconds in each cell of a visit clock, nothing adjusted, for rewarded visits
 (from the pump onset), unrewarded visits and every visit together (`ALL_VISITS`). The cells are of equal width
@@ -1292,7 +1297,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.cohort.json` and its parts (`.rows.parquet`, the kind model's `.design_rows.parquet`, `.rooms.parquet`, `.arrays.nc`; no pickle, `rate.io.save_cohort`): each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `event_kind_model.kind_cohort_from`), each bin's room to its limit and the events' durations |
 | `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.fit.json` and its parts (`.units.parquet`, `.records.jsonl`, `.arrays.nc`; no pickle, `series_io.save_fit` with the family's header; a day fit's header names its animal fit's file; each unit's design is built again from the cohort and its terms checked when the fit is read, `rate.io.load_fit`; the full check, which builds the matrix of the rows, in the `checks` and `heldout` stages and in `scripts/replay_models/verify_series_fits.py`, which records per fit that it passed in `verified_fits.json`); the animal first, then (with `--fit-by animal day`) each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
-| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and, with day fits, the day) |
+| `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `observed_count_rates` (the visits until and since a patch switch), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and, with day fits, the day) |
 | `summarize` | `read_rate_series.py` | the run | `summaries/`: each unit table of every piece in one table, each curve over the animals and (with day fits) its spread over days, the values over the animals (each model, both kinds and their difference) and (with day fits) their spread over days, the plain rates over the animals; `errors.json` |
 | `heldout` | `assess_rate_series.py` | an animal, rate kind, unit and fold; under `--penalties held` only, also the full-data animal fit of each compared model that the plan does not hold (an animal, rate kind and model), made once, for which the fold pieces wait (`Family.depends_on`) | `heldout/<settings>/<piece>__fold<k>.parquet`: the fold's held-out scores; under `held`, `heldout/<settings>/full_fits/<animal>__<kind>__<model>.fit.json`; `heldout/<settings>/models.json` (`--n-folds`, default 5; `--block-visits`, default 5; `--penalties`, default `reml`; `--models`, default every model a gain reads; the launcher passes one of these to the workers only when it is given, so the workers' own defaults name the settings folder) |
 | `heldout_summary` | `assess_rate_series.py` | the run | `heldout/<settings>/summary/`: the scores of every fold, the gains, their summary over animals and (with day fits) their spread over days. An animal, kind and unit enters with every one of its folds or not at all; a model with no training fit in any fold of one (`series_comparison.refuse_models_never_fitted`) refuses the summary |
@@ -1466,8 +1471,12 @@ inside the clock's drawn range (above, "The readings of every curve and coeffici
 last point are those of the drawn range, and a time is read at the nearest grid point inside it; a run
 summarized before 2026-12-10 (no `drawn_end_s`) is refused as an older design. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate.comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
-`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4d and Figure 6e
-(Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE4_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`). Two numbers the text will need are
+`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4f and Figure 6e
+(Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE4_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`);
+Figure 4f also draws the curve over the visits since a patch switch in the joint model (`joint` against
+`joint without Q-patch-switch`, the first of `PATCH_SWITCH_HELDOUT_TERMS`), with Figure 4e's step on the first
+visit after a switch (`joint:first-visit`) and Figure 4c's observed rates by the visits until and since a
+switch (`plain_rates.observed_count_rates`, the `rates` stage; the lead, 2026-12-13). Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be
 written at the `summarize` stage) and the held-out gain of B3 against B1 in a stored `gain_summary` (the
 stored one predates that comparison; `rate_heldout_terms_not_stored` names it).

@@ -281,7 +281,7 @@ COEFFICIENTS: tuple[Coefficient, ...] = (
         FIRST_VISIT_MODEL,
         FIRST_VISIT,
         "per_raw_unit",
-        TAGS["rate_patch_first_visit"],
+        TAGS["rate_patch_first_visit_joint"],
         "the first visit after a patch switch against every other visit, in the "
         "joint model with this one indicator in place of the curve over the "
         "visits since the switch (joint:first-visit)",
@@ -642,8 +642,9 @@ CURVES: tuple[Curve, ...] = (
 """The curves read, each from the model with every term (joint) or the variant
 it names (``Curve.model``), fit per animal, at its declared reading points."""
 
-#: The key word and tags of each term of Figure S4p and of each variant of
-#: Figure S4i, by its comparison.
+#: The key word and tags of each term of Figure S4p, of each variant of
+#: Figure S4i and of each comparison about the patch switch (the first drawn in
+#: Figure 4f), by its comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "B1 against B0": ("visit_time", TAGS["rate_heldout_visit_time"]),
     "B3 against B1": ("reward", TAGS["rate_heldout_reward"]),
@@ -660,6 +661,10 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         TAGS["rate_heldout_value_smooth"],
     ),
     "joint:evidence against joint": ("evidence", TAGS["rate_heldout_evidence"]),
+    "joint against joint without Q-patch-switch": (
+        "patch_switch",
+        TAGS["rate_heldout_patch_switch_curve"],
+    ),
     "joint:before-switch against joint": (
         "before_switch",
         TAGS["rate_heldout_patch_switch"],
@@ -1461,10 +1466,22 @@ RATIO_COEFFICIENTS: tuple[RatioCoefficient, ...] = (
         "the value slope in rewarded time (value plus reward x value) in the "
         f"model with every term (joint), {_PER_VISIT_SD}",
     ),
+    RatioCoefficient(
+        "first_visit_joint",
+        FIRST_VISIT_MODEL,
+        FIRST_VISIT,
+        "per_raw_unit",
+        TAGS["rate_patch_first_visit_joint"],
+        "the first visit after a patch switch against every other visit, in the "
+        "joint model with this one indicator in place of the curve over the "
+        "visits since the switch (joint:first-visit)",
+        "as a rate ratio (the first visit over every other visit)",
+    ),
 )
 """The coefficients read as rate ratios, of the animal fits. The model with
 every term has no single value coefficient: value enters it with a reward x
-value term, so its value is read in unrewarded and in rewarded time."""
+value term, so its value is read in unrewarded and in rewarded time. The step on
+the first visit after a patch switch is Figure 4e's (the lead, 2026-12-13)."""
 
 _HISTORY_PEAKS = ("after_swr", "after_no_swr")
 """The curves (:data:`CURVES`) whose highest point the text reads."""
@@ -1488,15 +1505,20 @@ def _curve_line(run: RateRun, curve: Curve, where: Mapping[str, str]) -> pd.Data
 def ratio_values(run: RateRun) -> list[Value]:
     """The text's numbers of the joint model, animal fits, as ratios
     (``series_readings.as_ratio``: ``exp`` of the stored log values and of
-    their bounds): the reward on this visit (:data:`RATIO_COEFFICIENTS`) for
+    their bounds): the coefficients of :data:`RATIO_COEFFICIENTS` for
     SWR, No SWR and SWR over No SWR; the highest point of each line of the
     rate after a past event (``series_readings.curve_peak``), its lag and its
-    band; the kind model's odds ratio at the first lag of its curves."""
+    band; the kind model's odds ratio at the first lag of its curves. A
+    coefficient of a variant of the joint model whose values the run does not
+    hold is left out, as it is counted and named in
+    ``rate_coefficients_not_stored`` (:func:`coefficient_values`)."""
     make = value_factory(ratio_values, run.source, TAGS["rate_reward"])
     values = []
     interval = f"the 95 % interval ({FIT_BY_TEXT[BY_ANIMAL]})"
     for c in RATIO_COEFFICIENTS:
         name = f"values__over_animals__{BY_ANIMAL}__{c.model}"
+        if c.model != JOINT and name not in run.tables:
+            continue
         table = run.tables[name]
         for kind_word, tested in TESTED.items():
             row = one_row(

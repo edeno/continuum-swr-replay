@@ -109,7 +109,7 @@ FIGURES: dict[str, Figure] = {
     "4": Figure(
         "When SWR and no-SWR events occur in a visit",
         "scripts/figures/generate_figure04.py",
-        "abcd",
+        "abcdef",
     ),
     "5": Figure(
         "How the content of SWR and no-SWR events changes over a visit and with "
@@ -453,15 +453,15 @@ QUESTIONS: tuple[Question, ...] = (
         "Is the rate of each kind different after a reward on this visit, and does that change with the time since arrival?",
         status="partly computed",
         reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
-        figures=("4b", "4c", "4d", "S4b", "S4p"),
-        note=f"{_RATE_SERIES_NOTE} The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 4c draws the model with every term's animal fits. Figure 4b draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
+        figures=("4b", "4d", "4f", "S4b", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 4d draws the model with every term's animal fits. Figure 4b draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
     ),
     Question(
         "3.14",
         "Does the rate change over the visit, and before leaving beyond what the event rule gives?",
         status="partly computed",
         reason="the status predates the event rule's drop over the animals (drawn beside the model's leaving curve, S4m), now read from the run's event_rule_drop table (rate_rule_drop_leaving_against_earlier_*); whether it is computed is the lead's call",
-        figures=("4a", "4d", "S4m", "S4c", "S4p"),
+        figures=("4a", "4f", "S4m", "S4c", "S4p"),
         note=_RATE_SERIES_NOTE,
     ),
     Question(
@@ -479,8 +479,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.17",
         "Does the rate change slowly over the session, after the reward rule changes, or after the animal moves to a new patch?",
-        figures=("S4o", "S4f", "S4g", "S4p"),
-        note=f"{_RATE_SERIES_NOTE} The three slow curves are also read as a group on held-out visits (D41 of the plan); no claim of which curve carries an effect.",
+        figures=("4c", "4e", "4f", "S4o", "S4f", "S4g", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The three slow curves are also read as a group on held-out visits (D41 of the plan); no claim of which curve carries an effect. The move to a new patch is also read on its own (the lead, 2026-12-13): the observed rates by the visits until and since the switch (Figure 4c, no value), the step on the first visit after the switch in the joint model with that step in place of the curve (Figure 4e), and the held-out gain of the curve over the visits since the switch in the joint model (Figure 4f).",
     ),
     Question(
         "3.18",
@@ -505,8 +505,8 @@ QUESTIONS: tuple[Question, ...] = (
         "Which terms improve the prediction of held-out visits?",
         status="partly computed",
         reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
-        figures=("4d", "6e", "S4p", "S4i"),
-        note=f"{_RATE_SERIES_NOTE} The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
+        figures=("4f", "6e", "S4p", "S4i"),
+        note=f"{_RATE_SERIES_NOTE} The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored.",
     ),
     Question(
         "3.22",

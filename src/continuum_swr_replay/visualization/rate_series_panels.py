@@ -60,6 +60,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    UNTIL_PATCH_SWITCH,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.visualization.palettes import (
@@ -83,6 +84,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     draw_term_gains,
     draw_value_cell,
     draw_values,
+    linear_axis,
     not_in_run,
     observed_axis,
     over_animals,
@@ -346,7 +348,12 @@ def draw_wells(
 
 #: The observed rates' tables, of a run's ``rates`` stage (or of the folder a
 #: figure's ``--rates-dir`` names).
-OBSERVED_TABLES = ("observed_rates", over_animals("observed_rates"))
+OBSERVED_TABLES = (
+    "observed_rates",
+    over_animals("observed_rates"),
+    "observed_count_rates",
+    over_animals("observed_count_rates"),
+)
 
 
 #: The room above the highest mean rate drawn, as a share of it.
@@ -496,6 +503,75 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
     share_left_y_axis(axes[1], hide_spine=True)
 
 
+#: The patch switch panel's two joined cells, in reading order: the visits
+#: until the switch out of a patch (counting down to 0, the last visit
+#: before it, at the right), then the visits since the switch into the next
+#: (0 its first visit); each count -> its axis' label (the lead, 2026-12-13).
+PATCH_COUNT_CELLS: dict[str, str] = {
+    UNTIL_PATCH_SWITCH: "Visits until\na patch switch",
+    SINCE_PATCH_SWITCH: "Visits since\na patch switch",
+}
+
+#: The end and the tick step of the patch switch panel's linear count axes:
+#: every animal has a rate at each count to 20 (the author's choice of how far
+#: to draw; the counts run on, thinly, past 100 visits).
+PATCH_COUNT_END, PATCH_COUNT_STEP = 20, 5
+
+
+def draw_patch_count_rates(
+    axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Figure 4c: each kind's observed events per second by the visits until
+    and since a patch switch (``plain_rates.observed_count_rates``: every bin
+    of a visit and every reward state together), the two kinds overlaid, a
+    thin line per animal and the mean thick, in two joined cells
+    (:data:`PATCH_COUNT_CELLS`) on linear count axes and one y axis from 0
+    to just above the means, labeled once, as Figure 4a's two clocks.
+
+    Raises
+    ------
+    ValueError
+        If a count has no value with a mean, or a drawn rate is not finite.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<count>|<animal>"`` and
+    ``"<kind>|<count>|mean"``.
+    """
+    rates = tables["observed_count_rates"]
+    summary = tables[over_animals("observed_count_rates")]
+    for ax, (count, label) in zip(axes, PATCH_COUNT_CELLS.items(), strict=True):
+        for kind, color in KINDS.items():
+            over = summary[(summary["kind"] == kind) & (summary["count"] == count)]
+            over = over[np.isfinite(over["estimate"].to_numpy(dtype=float))]
+            if over.empty:
+                raise ValueError(f"No visit count has a mean {kind} rate by {count}.")
+            drawn = rates[
+                (rates["kind"] == kind)
+                & (rates["count"] == count)
+                & np.isfinite(rates["rate"].to_numpy(dtype=float))
+            ]
+            check_finite(drawn, ["rate"], "observed rates")
+            for animal, rows in drawn.groupby("animal"):
+                rows = rows.sort_values("n")
+                ax.plot(
+                    rows["n"], rows["rate"], color=color, lw=ANIMAL_LW,
+                    alpha=ANIMAL_ALPHA, gid=f"{kind}|{count}|{animal}",
+                )  # fmt: skip
+            over = over.sort_values("n")
+            ax.plot(
+                over["n"], over["estimate"], color=color, lw=MEAN_LW,
+                gid=f"{kind}|{count}|mean",
+            )  # fmt: skip
+        linear_axis(
+            ax, PATCH_COUNT_END, PATCH_COUNT_STEP, label,
+            invert=count == UNTIL_PATCH_SWITCH,
+        )  # fmt: skip
+    observed_axis(axes, RATE_HEADROOM)
+    axes[0].set_ylabel("Events per second")
+    share_left_y_axis(axes[1], hide_spine=True)
+
+
 #: The reward panel's cells and the kind each draws.
 RATE_PANELS = {"no_swr_rates": "No SWR", "swr_rates": "SWR"}
 
@@ -553,6 +629,26 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_value_cell(
         ax, tables, REWARD_AT_EVENT_TIMES, JOINT, REWARD_RATE_RATIO, "rate",
         "Rewarded vs not,\nat the events' times",
+    )  # fmt: skip
+
+
+#: The axis of Figure 4e: limits and ticks of the rate ratio (the animals'
+#: values of the rebuild's run lie from 0.6 to 1.4).
+FIRST_VISIT_RATE_RATIO = (0.5, 2, [0.5, 1, 2])
+
+
+def draw_first_visit(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The model's step on the first visit after a patch switch, against every
+    other visit (``models.FIRST_VISIT``, in the joint model with that step in
+    place of the curve over the visits since the switch,
+    ``models.FIRST_VISIT_MODEL``, animal fits: the rows the reported
+    ``rate_patch_first_visit_animal_*`` values are read from): a dot per
+    animal, the mean and its 95 % interval, for No SWR, SWR and SWR over No
+    SWR, as a rate ratio on a log axis, drawn as Figure 4d's value cell
+    (``series_figure_standards.draw_value_cell``; the lead, 2026-12-13)."""
+    draw_value_cell(
+        ax, tables, rate_models.FIRST_VISIT, rate_models.FIRST_VISIT_MODEL,
+        FIRST_VISIT_RATE_RATIO, "rate", "First visit in a new\npatch vs other visits",
     )  # fmt: skip
 
 

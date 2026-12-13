@@ -31,7 +31,8 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   design counts of the rows with the run's response; and each animal's
   observed rates by reward state on both visit clocks
   (``plain_rates.observed_rates``: equal cells on a linear axis,
-  ``fit_by`` ``"animal"``); and each visit and each counted start for the
+  ``fit_by`` ``"animal"``) and by the visits until and since a patch switch
+  (``plain_rates.observed_count_rates``); and each visit and each counted start for the
   event rasters (``event_rasters.visit_events``: ``raster_visits``,
   ``raster_events``).
 - ``summarize``: the whole run (``summaries/``): every unit table of every

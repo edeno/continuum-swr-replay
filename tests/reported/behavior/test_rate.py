@@ -462,12 +462,15 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     missing = values["rate_coefficients_not_stored"]
     assert missing.value == 2 and "uncertainty (joint:unc)" in missing.description
     assert "patch_first_visit (joint:first-visit)" in missing.description
-    assert values["rate_heldout_patch_switch_not_stored"].value == 4
+    assert values["rate_heldout_patch_switch_not_stored"].value == len(
+        rsc.PATCH_SWITCH_HELDOUT_TERMS
+    )
     variants = values["rate_heldout_variants_not_stored"]
     assert variants.value == 3
     assert "Uncertainty (joint:unc against joint)" in variants.description
     assert values["rate_heldout_terms_not_stored"].value == 0
     assert not [k for k in values if k.startswith("rate_uncertainty_")]
+    assert not [k for k in values if k.startswith("rate_ratio_first_visit_")]
     assert not [
         k
         for k in values

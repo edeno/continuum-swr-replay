@@ -293,6 +293,29 @@ def _observed_rates() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
+def _observed_count_rates() -> pd.DataFrame:
+    """The ``rates`` stage's observed rates by the visits since and until a
+    patch switch (``plain_rates.observed_count_rates``, ``fit_by`` animal),
+    made up: counts 0 to 30, animal ``i`` with counts to ``30 - 5 i``; the
+    rate falls with the count since the switch, SWR above No SWR."""
+    from continuum_swr_replay.analysis.replay_models.rate import plain_rates as pr
+
+    rows = []
+    for count in pr.PATCH_COUNTS:
+        for i, animal in enumerate(ANIMALS):
+            for kind, scale in (("No SWR", 1.0), ("SWR", 2.0)):
+                for n in range(0, 31 - 5 * i):
+                    rate = scale * (0.3 - 0.005 * n) * (1 + 0.1 * i)
+                    rows.append(
+                        {
+                            "animal": animal, "kind": kind, "count": count,
+                            "n": float(n), "at_risk_s": 40.0, "visits": 8,
+                            "events": rate * 40.0, "rate": rate, "why_no_rate": "",
+                        }
+                    )  # fmt: skip
+    return pd.DataFrame(rows).assign(fit_by="animal")
+
+
 def _raster_tables() -> dict[str, pd.DataFrame]:
     """The event rasters' tables (``event_rasters.visit_events`` of made-up
     rows, two sessions of each animal; and ``pool_density`` on both
@@ -348,6 +371,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     from continuum_swr_replay.analysis.replay_models import series_form as sf
     from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        summarize_observed_count_rates,
         summarize_observed_rates,
     )
 
@@ -406,14 +430,25 @@ def summary_tables() -> dict[str, pd.DataFrame]:
                 *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
                 # the joint model with the uncertainty slope (rate.models.VARIANTS)
                 (rate_models.UNCERTAINTY, "per_visit_sd", "joint:unc"),
+                # the joint model with the step on the first visit after a
+                # patch switch (Figure 4e)
+                (
+                    rate_models.FIRST_VISIT,
+                    "per_raw_unit",
+                    rate_models.FIRST_VISIT_MODEL,
+                ),
             ]
         ),
         "event_rule_drop": _drops(leaving),
         "plain_rates": _plain_rates(),
         "observed_rates": _observed_rates(),
+        "observed_count_rates": _observed_count_rates(),
     }
     tables["observed_rates__over_animals__animal"] = summarize_observed_rates(
         tables["observed_rates"]
+    )
+    tables["observed_count_rates__over_animals__animal"] = (
+        summarize_observed_count_rates(tables["observed_count_rates"])
     )
     tables |= _raster_tables()
     _reward_event_counts(tables["reward_effect_curves"], "time_since_arrival_s")

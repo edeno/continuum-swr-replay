@@ -588,3 +588,72 @@ def test_the_visits_at_risk_are_a_cell_s_visits_over_the_first_cell_s():
     assert got["share"].tolist() == pytest.approx([16 / 40, 2 / 40])
     with pytest.raises(ValueError, match="start of one cell"):
         visits_at_risk_shares(rows, "arrival", "all", (0.75,))
+
+
+def _count_cohort(kind: str = "SWR") -> dict:
+    """a1, one session: visit 0 before the session's first patch switch (its
+    count's curve does not apply), visit 1 the first after it (0 visits since
+    the switch; 2 starts in 10 s over two bins), visit 2 the next (1 since;
+    1 start in 5 s). a2: visit 0 the first after a switch (3 starts in 6 s),
+    and visit 1 with no known count (missing)."""
+    from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+        AFTER_PATCH_SWITCH,
+        SINCE_PATCH_SWITCH,
+    )
+
+    def bins(rows):
+        return pd.DataFrame(
+            rows,
+            columns=[
+                rate_models.UNIT, rate_models.EXPOSURE, rate_models.RESPONSE,
+                SINCE_PATCH_SWITCH, AFTER_PATCH_SWITCH,
+            ],
+        )  # fmt: skip
+
+    rows = {
+        ("a1", "20200101", "02_r1"): bins(
+            [
+                (0, 7.0, 4, 3.0, 0.0),
+                (1, 4.0, 1, 0.0, 1.0),
+                (1, 6.0, 1, 0.0, 1.0),
+                (2, 5.0, 1, 1.0, 1.0),
+            ]
+        ),
+        ("a2", "20200101", "02_r1"): bins(
+            [(0, 6.0, 3, 0.0, 1.0), (1, 2.0, 1, np.nan, 1.0)]
+        ),
+    }
+    return {key: rate_models.CohortRows(kind, r, {}) for key, r in rows.items()}
+
+
+def test_observed_count_rates_by_hand() -> None:
+    """A count's rate is the starts over the at-risk seconds of the visits at
+    that count, every bin of the visit together, over the visits its curve is
+    about: the visit before the session's first switch and the visit with no
+    known count are left out; over the animals, the mean of the animals with
+    a rate and the summed counts."""
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        observed_count_rates,
+        summarize_observed_count_rates,
+    )
+    from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+        SINCE_PATCH_SWITCH,
+    )
+
+    rates = observed_count_rates(_count_cohort(), SINCE_PATCH_SWITCH)
+    got = rates.set_index(["animal", "n"])
+    assert sorted(got.index) == [("a1", 0.0), ("a1", 1.0), ("a2", 0.0)]
+    assert got.loc[("a1", 0.0), ["events", "at_risk_s", "visits"]].tolist() == [
+        2,
+        10,
+        1,
+    ]
+    assert got.loc[("a1", 0.0), "rate"] == pytest.approx(0.2)
+    assert got.loc[("a1", 1.0), "rate"] == pytest.approx(0.2)
+    assert got.loc[("a2", 0.0), "rate"] == pytest.approx(0.5)
+    assert set(rates["count"]) == {SINCE_PATCH_SWITCH} and set(rates["kind"]) == {"SWR"}
+    summary = summarize_observed_count_rates(rates).set_index("n")
+    assert summary.loc[0.0, "estimate"] == pytest.approx(0.35)
+    assert summary.loc[0.0, "n_animals_with_value"] == 2
+    assert summary.loc[0.0, ["events", "at_risk_s"]].tolist() == [5, 16]
+    assert summary.loc[1.0, "estimate"] == pytest.approx(0.2)

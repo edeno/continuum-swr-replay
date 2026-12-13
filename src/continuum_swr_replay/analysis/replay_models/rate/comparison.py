@@ -345,14 +345,6 @@ form. The uncertainty is not among them (the lead's decision of 2026-12-03):
 it is in :data:`SUPPLEMENT_HELDOUT_TERMS`."""
 
 
-FIGURE4_HELDOUT_TERMS = select_terms(
-    HELDOUT_TERMS, ("Time course of a visit", "Before leaving", "Reward on this visit")
-)
-"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 4d draws,
-those its paragraphs test, in the order the text makes its claims (the
-timing over the visit, then reward; the lead, 2026-12-04). The supplement
-(S4p) draws the full list."""
-
 FIGURE6_HELDOUT_TERMS = select_terms(
     HELDOUT_TERMS, ("Clustering, same kind", "Other kind's events")
 )
@@ -372,6 +364,7 @@ the joint model, its label and the name of its comparison of
 read."""
 
 PATCH_SWITCH_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
+    ("Patch switch", "joint against joint without Q-patch-switch"),
     ("Visits before a patch switch", "joint:before-switch against joint"),
     ("First visit after a patch switch", "Q-first-visit against B7"),
     (
@@ -384,9 +377,27 @@ PATCH_SWITCH_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ),
 )
 """The held-out gains about the visits beside a patch switch (the lead,
-2026-12-11), for the behavior summary to read; no figure draws them. The last
-is a rival: the step on the first visit against the curve over the visits
-since the switch."""
+2026-12-11), for the behavior summary to read: first the curve over the visits
+since the switch in the joint model, against the joint model without it
+(Figure 4f, the lead, 2026-12-13); the others no figure draws. The last is a
+rival: the step on the first visit against the curve over the visits since the
+switch."""
+
+FIGURE4_HELDOUT_TERMS = (
+    *select_terms(
+        HELDOUT_TERMS,
+        ("Time course of a visit", "Before leaving", "Reward on this visit"),
+    ),
+    *select_terms(PATCH_SWITCH_HELDOUT_TERMS, ("Patch switch",)),
+)
+"""The terms whose held-out gains Figure 4f draws, those its paragraphs test,
+in the order the text makes its claims (the timing over the visit, then reward;
+the lead, 2026-12-04), then the patch switch (the lead, 2026-12-13): the
+terms of :data:`HELDOUT_TERMS` and the curve over the visits since a patch
+switch of :data:`PATCH_SWITCH_HELDOUT_TERMS`, whose gain, unlike those of the
+three before it, is over the model with every other term (the caption says so;
+the lead, 2026-12-13: no "added last" in its label). The supplement (S4p)
+draws the full list of :data:`HELDOUT_TERMS`."""
 
 
 def compared_models() -> tuple[SeriesModel, ...]:

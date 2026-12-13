@@ -591,14 +591,20 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path):
 
 
 def test_each_figures_subset_of_terms_is_in_the_full_list():
-    """Figure 4d's and 6e's terms are terms of ``HELDOUT_TERMS`` (S4p's), with
-    their comparisons, in the text's order; a label the full list does not
-    have is refused."""
-    full = dict(rsc.HELDOUT_TERMS)
+    """Figure 4f's and 6e's terms are terms of ``HELDOUT_TERMS`` (S4p's) or,
+    Figure 4f's last, of ``PATCH_SWITCH_HELDOUT_TERMS``, with their
+    comparisons, in the text's order; a label the full list does not have is
+    refused."""
+    full = dict(rsc.HELDOUT_TERMS) | dict(rsc.PATCH_SWITCH_HELDOUT_TERMS)
     for subset, labels in (
         (
             rsc.FIGURE4_HELDOUT_TERMS,
-            ["Time course of a visit", "Before leaving", "Reward on this visit"],
+            [
+                "Time course of a visit",
+                "Before leaving",
+                "Reward on this visit",
+                "Patch switch",
+            ],
         ),
         (rsc.FIGURE6_HELDOUT_TERMS, ["Clustering, same kind", "Other kind's events"]),
     ):

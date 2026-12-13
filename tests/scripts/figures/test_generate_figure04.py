@@ -76,7 +76,7 @@ def drawn(figure):
 
 
 def _rates(figure):
-    """The made-up rate tables with d's held-out gains."""
+    """The made-up rate tables with f's held-out gains."""
     from continuum_swr_replay.analysis.replay_models.rate.comparison import (
         heldout_tables,
     )
@@ -94,15 +94,15 @@ def _letters(fig):
     }
 
 
-def test_four_letters_in_two_rows_inside_the_limits(figure, drawn):
-    """a and b, the data, sharing the first row; c and d, the model's
-    summaries, the second (the lead, 2026-12-04; a figure of their own since
-    2026-12-06): a row's letters at one height, a and c in one column; the
-    rows fill the width."""
+def test_six_letters_in_two_rows_inside_the_limits(figure, drawn):
+    """a to c, the data, sharing the first row; d to f, the models, the
+    second, each model below its data (the lead, 2026-12-13): a row's letters
+    at one height, a and d in one column; the rows fill the width."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcd") == list(FIGURES["4"].panels)
-    assert letters["a"][1] == letters["b"][1] > letters["c"][1] == letters["d"][1]
-    assert letters["a"][0] == letters["c"][0]
+    assert sorted(letters) == list("abcdef") == list(FIGURES["4"].panels)
+    assert letters["a"][1] == letters["b"][1] == letters["c"][1] > letters["d"][1]
+    assert letters["d"][1] == letters["e"][1] == letters["f"][1]
+    assert letters["a"][0] == letters["d"][0]
     for row in (figure.DATA_ROW, figure.MODEL_ROW):
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
@@ -111,16 +111,17 @@ def test_four_letters_in_two_rows_inside_the_limits(figure, drawn):
     check_full_width(drawn)
 
 
-def test_a_and_b_are_two_joined_cells_each_closer_than_the_panels(figure, drawn):
-    """a's two clocks and b's two kinds: each pair close on one y axis,
-    labeled once; the gap between the panels wider; c narrower than d and a
-    clear gap between them."""
+def test_the_data_panels_are_joined_cells_each_closer_than_the_panels(figure, drawn):
+    """a's two clocks, b's two kinds and c's two counts: each pair close on
+    one y axis, labeled once; the gaps between the panels wider; d and e the
+    value cells' width, f wider, each clearly apart."""
     cells = {n: figure.panel_axes(drawn, n).get_position() for n in figure.DATA_ROW}
-    a0, a1, b0, b1 = (cells[n] for n in figure.DATA_ROW)
-    inner = max(a1.x0 - a0.x1, b1.x0 - b0.x1)
-    assert inner < (b0.x0 - a1.x1) / 2
-    c, d = (figure.panel_axes(drawn, n).get_position() for n in figure.MODEL_ROW)
-    assert c.width < d.width / 2 and d.x0 - c.x1 > inner
+    a0, a1, b0, b1, c0, c1 = (cells[n] for n in figure.DATA_ROW)
+    inner = max(a1.x0 - a0.x1, b1.x0 - b0.x1, c1.x0 - c0.x1)
+    assert inner < (b0.x0 - a1.x1) / 2 and inner < (c0.x0 - b1.x1) / 2
+    d, e, f = (figure.panel_axes(drawn, n).get_position() for n in figure.MODEL_ROW)
+    assert e.width == pytest.approx(d.width) and d.width < f.width / 2
+    assert e.x0 - d.x1 > inner and f.x0 - e.x1 > inner
     for left, right in figure.JOINED:
         first, second = (figure.panel_axes(drawn, n) for n in (left, right))
         assert first.get_ylim() == second.get_ylim()
@@ -135,6 +136,34 @@ def test_a_names_its_clocks_and_b_its_time_once(figure, drawn):
     assert not arrival.get_title() and not leaving.get_title()
     no_swr, swr = (figure.panel_axes(drawn, n) for n in figure.JOINED[1])
     assert no_swr.get_xlabel() == "Since\narrival (s)" and swr.get_xlabel() == ""
+
+
+def test_c_draws_each_kind_by_the_visits_until_and_since_a_patch_switch(figure, drawn):
+    """c (the lead, 2026-12-13): the visits until a switch counting down to 0
+    at the right, then the visits since one from 0, linear axes to 20 visits;
+    in each cell both kinds, a thin line per animal and the mean."""
+    from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+        SINCE_PATCH_SWITCH,
+        UNTIL_PATCH_SWITCH,
+    )
+    from continuum_swr_replay.visualization.series_figure_standards import ANIMAL_LW
+
+    until, since = (figure.panel_axes(drawn, n) for n in figure.JOINED[2])
+    assert until.get_xlim() == (20, 0) and since.get_xlim() == (0, 20)
+    assert until.get_xscale() == since.get_xscale() == "linear"
+    assert "until" in until.get_xlabel() and "since" in since.get_xlabel()
+    for ax, count in ((until, UNTIL_PATCH_SWITCH), (since, SINCE_PATCH_SWITCH)):
+        gids = {line.get_gid(): line for line in ax.lines if line.get_gid()}
+        for kind in ("No SWR", "SWR"):
+            assert f"{kind}|{count}|mean" in gids
+            animals = [
+                line for gid, line in gids.items()
+                if gid.startswith(f"{kind}|{count}|")
+                and gid.split("|")[2] not in ("mean", "off axis")
+                and not gid.endswith("off axis")
+            ]  # fmt: skip
+            assert len(animals) >= 2
+            assert all(line.get_linewidth() == ANIMAL_LW for line in animals)
 
 
 def test_the_off_axis_marks_are_keyed_once(figure, drawn):
@@ -175,9 +204,10 @@ def test_b_draws_each_animals_line_of_both_states(figure, drawn):
             assert f"{kind}|{state}|mean" in lines
 
 
-def test_d_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
-    """d: the subset of the rate series' terms, in the text's order (timing,
-    then reward), drawn as S4p draws its terms (a dot per animal and kind)."""
+def test_f_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
+    """f: the subset of the rate series' terms, in the text's order (timing,
+    then reward, then the patch switch), drawn as S4p draws its terms (a dot
+    per animal and kind)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
         comparison as rsc,
     )
@@ -189,6 +219,7 @@ def test_d_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
         "Time course of a visit",
         "Before leaving",
         "Reward on this visit",
+        "Patch switch",
     ]
     for label in labels:
         for kind in ("No SWR", "SWR"):
@@ -197,6 +228,23 @@ def test_d_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
             ]
             assert len(dots.get_offsets()) == 3
     assert ax.get_title() == "Prediction of held-out visits"
+
+
+def test_e_draws_the_first_visit_step_as_d_draws_reward(figure, drawn):
+    """e: the step on the first visit after a patch switch, in the joint model
+    with that step (the lead, 2026-12-13), drawn as d's value cell: a dot per
+    animal and the mean for No SWR, SWR and their ratio, on a log ratio
+    axis."""
+    from continuum_swr_replay.visualization.series_figure_standards import (
+        VALUE_GROUPS,
+    )
+
+    d, e = (figure.panel_axes(drawn, n) for n in ("reward_events", "first_visit"))
+    assert e.get_yscale() == "log" and e.get_ylabel() == d.get_ylabel()
+    assert "patch" in e.get_title()
+    for tested, *_ in VALUE_GROUPS:
+        (dots,) = [c for c in e.collections if c.get_gid() == f"{tested}|animals"]
+        assert len(dots.get_offsets()) >= 2
 
 
 def test_the_kinds_are_named_with_the_series_numbers_of_events(drawn):
