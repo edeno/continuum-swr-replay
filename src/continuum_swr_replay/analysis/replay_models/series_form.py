@@ -302,7 +302,7 @@ COUNT_FLAG: dict[str, str] = {
 
 #: The counts of the visits beside a patch switch whose observed values are
 #: stored (the rate series' observed rates, Figure 4c, and the content series'
-#: observed shares, Figure 5g; the lead, 2026-12-13): the visits since the
+#: observed shares, Figure 5e; the lead, 2026-12-13): the visits since the
 #: switch into the present patch (0 the first visit after it) and until the
 #: switch out of it (0 the last visit before it), each over the visits its
 #: model curve is about (:func:`curve_applies`: after the session's first

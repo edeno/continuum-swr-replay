@@ -6,9 +6,11 @@ The lead split the content figure in two (2026-12-04: a figure is at most
 6.5 x 8 in, and no row was to be removed): where the content lies on the
 track is in Figure 3 (``generate_figure03.py``, its panels e to g); this figure holds the content
 series' panels (Figure 4d to i before, lettered a to f), each row given the
-height it lacked; g and h (after a patch switch) were added on 2026-12-13,
-and every row was made lower so that the eight panels fit the journal's
-height (:data:`AXES_HEIGHT`). The two kinds are drawn apart in their colors
+height it lacked; the panels after a patch switch were added on 2026-12-13,
+every row made lower so that the eight panels fit the journal's height
+(:data:`AXES_HEIGHT`), and placed after d (the lead, 2026-12-13: the panels
+lettered a to h in the order a, b, c, d, the two after a switch, reward,
+the held-out gains). The two kinds are drawn apart in their colors
 (``palettes.COLORS``), named once in the strip above the panels with their
 numbers of events in the fits of the model with every term (``joint``, animal
 fits; the content run's ``units`` table, ``events_in_fits``); a thin
@@ -55,7 +57,7 @@ the track segments; the wells are their end points.
             the current place, as S5l draws it), each animal thin, the mean
             and its simultaneous band (the reported
             ``leaving_quarter_s_vs_2_s:current`` is this curve at 0.25 s over
-            2 s before leaving). The value cells of c, d and e are for No
+            2 s before leaving). The value cells of c, d, f and g are for No
             SWR, SWR and their ratio, SWR over No SWR, drawn as every value
             cell of the figures (``series_figure_standards.draw_value_cell``: the
             same width, label pattern and reference line; the ratio's tick
@@ -71,13 +73,14 @@ the track segments; the wells are their end points.
             (``place_near_trunk``), on c's odds axis (0.25 to 16) with no y
             label (labeled once, at c; the lead, 2026-12-13, in place of the
             previous well's arm, which the models by place have no level of);
-            then the model's recency curve, the effect of the trials since an
-            arm's well was last visited on the odds of content on that well
+            then the model's recency curve, the effect of the visits since an
+            arm's well was last visited (one per well visit, as e's counts)
+            on the odds of content on that well
             arm of another patch (the visited ones only, decision C11;
             ``recency_curves``, the recency term of ``joint``, animal fits),
             as odds against the curve's mean over the unit's visited far-well
             rows (the curve sums to zero there), both kinds overlaid, each
-            animal thin, the mean and its simultaneous band, 0 to 20 trials,
+            animal thin, the mean and its simultaneous band, 0 to 20 visits,
             where the curve rose in draft 5 (the stored grid runs from 2 to
             200; a point with no row in an animal fit is not drawn), on its
             own log axis from 0.4 to 2.5
@@ -86,31 +89,9 @@ the track segments; the wells are their end points.
             arms, the curve against its own mean over the visited ones. The observed
             share by the same count, with the model's fitted share, and the
             curve of SWR over No SWR are S5n.
-        e — reward, the model (the lead, 2026-12-04: reward its own letter):
-            the current well's arm after the reward against no reward yet, at
-            the events' times (``rew_at_event_times:current``,
-            ``rew:current`` and its curve, per raw unit: ``rew`` is 1 from a rewarded visit's pump
-            onset on, 0 on an unrewarded visit and before the pump onset), on
-            its own odds axis, 0.25 to 4.
-        f — prediction of held-out events, across the figure's width: the
-            gain of the terms a to e test (the lead, 2026-12-04), in the order
-            the text makes its claims, the place, the time since arrival,
-            the time until leaving, the arms not visited recently, the reward
-            on this visit (``content.comparison.FIGURE5_HELDOUT_ENTRIES``),
-            drawn as the supplement's full panel S5p draws every entry
-            (``content_series_panels.draw_heldout_entries``, on its axis),
-            from the run's held-out stage, with a third column after SWR
-            (the lead, 2026-12-13): SWR minus No SWR, each animal's SWR gain
-            less its No SWR gain (``series_comparison.kind_difference_gains``),
-            a dark gray dot per animal and the summary's row of
-            ``declared_tests.DIFFERENCE`` with its interval in black, as a
-            value cell draws its ratio column; a difference, not a ratio,
-            the gains being in nats; named in f's key ("SWR minus No SWR",
-            ``draw_term_gains``' ``difference``).
-
     After a patch switch (the lead, 2026-12-13, as Figure 4c and 4e for the
     rate)
-        g — the data: for b's three classes a pair of cells, the visits until
+        e — the data: for b's three classes a pair of cells, the visits until
             the next patch switch (20 to 0, reversed) and the visits since the
             last one (0 to 20; ``series_figure_standards.patch_count_axis``,
             Figure 4c's axis), the share of content on the class at each
@@ -118,9 +99,13 @@ the track segments; the wells are their end points.
             where its count applies, ``series_form.curve_applies``, the rate
             series' rule; the ``rates`` stage's ``observed_count_shares`` and
             its summary), a thin line per animal and the mean thick, both
-            kinds overlaid, the class's even share dashed, b's titles in the
-            classes' colors, one y axis labeled once.
-        h — the model: the step on the first visit in a new patch against
+            kinds overlaid, the first visit after a switch (0 visits since)
+            a point on each kind's mean, the class's even share dashed, b's
+            titles in the classes' colors; one y axis of its own (not b's),
+            labeled once, from 0 to just above the mean lines
+            (``series_figure_standards.observed_axis``, about 0.55; an
+            animal's line above it marked at its edge).
+        f — the model: the step on the first visit in a new patch against
             the other visits, on each of its five places (``first_visit:<s>``
             of ``joint:first-visit``, the joint model with the steps in place
             of the patch-switch curves, animal fits): the arm of the current
@@ -130,6 +115,29 @@ the track segments; the wells are their end points.
             10, holding every animal's value), titled in plain words under
             the panel's title.
 
+    Reward and the prediction of held-out events
+        g — reward, the model (the lead, 2026-12-04: reward its own letter):
+            the current well's arm after the reward against no reward yet, at
+            the events' times (``rew_at_event_times:current``,
+            ``rew:current`` and its curve, per raw unit: ``rew`` is 1 from a rewarded visit's pump
+            onset on, 0 on an unrewarded visit and before the pump onset), on
+            its own odds axis, 0.25 to 4.
+        h — prediction of held-out events, across the figure's width: the
+            gain of the terms the other panels test (the lead, 2026-12-04), in the order
+            the text makes its claims, the place, the time since arrival,
+            the time until leaving, the recent visits and the patch switch, the reward
+            on this visit (``content.comparison.FIGURE5_HELDOUT_ENTRIES``),
+            drawn as the supplement's full panel S5p draws every entry
+            (``content_series_panels.draw_heldout_entries``, on its axis),
+            from the run's held-out stage, with a third column after SWR
+            (the lead, 2026-12-13): SWR minus No SWR, each animal's SWR gain
+            less its No SWR gain (``series_comparison.kind_difference_gains``),
+            a dark gray dot per animal and the summary's row of
+            ``declared_tests.DIFFERENCE`` with its interval in black, as a
+            value cell draws its ratio column; a difference, not a ratio,
+            the gains being in nats; named in h's key ("SWR minus No SWR",
+            ``draw_term_gains``' ``difference``).
+
 In a and b the cells nearest a clock's zero are merged, for each kind, until
 they hold ``plain_shares.FIRST_CELL_SHARE`` (5 %) of the line's events in the
 drawn range (``content_series_panels.merged_share_tables``; nothing is
@@ -138,8 +146,8 @@ excluded) and drawn flat over their span. The classes of arm
 ``content_cohort.assign_places``) hold the nine arms, one arm in one class,
 each in its color (``palettes.ARM_CLASS_COLORS``). In the observed panels the y
 axis spans the mean lines (``series_figure_standards.observed_axis``); an animal's
-line that leaves it is marked at the axis' edge. Every x axis of a to d and
-of g is linear. Nothing is fitted in a, b and g.
+line that leaves it is marked at the axis' edge. Every x axis of a to e is
+linear. Nothing is fitted in a, b and e.
 
 The reward data by class of arm and every held-out entry are the
 supplement's (S5o, S5p); the overlap of successive events and the previous
@@ -236,7 +244,7 @@ TABLES = (
 """The summary tables of the content run (``units`` for each kind's number of
 events in the fits; the places' curves for c's second cell; the
 recency curve for d; the values of the model with the first-visit steps for
-h)."""
+f)."""
 
 RATE_TABLES = (
     OBSERVED_SHARES,
@@ -265,17 +273,19 @@ LAYOUT = (
     (*STACK_CELLS, None),
     CLASS_CELLS,
     (*SUMMARY_CELLS, *RECENT_CELLS),
-    (REWARD_MODEL_CELL, "heldout"),
     SWITCH_CELLS,
     FIRST_VISIT_CELLS,
+    (REWARD_MODEL_CELL, "heldout"),
 )
-"""The rows, each its cells left to right: a, a pair of clocks per kind (the
-empty cell at the row's end holds the classes' legend); b, a pair of clocks
-per class; c, the current well's arm (two cells), then d, the places
-visited recently (three cells); e, reward (one cell), then f, the held-out
-gains of the terms the text tests, filling the row (as Figure 4's model
-row); g, a pair of visit counts around a patch switch per class, as b; h,
-the first-visit step on each of its five places, filling the row."""
+"""The rows, each its cells left to right (the lead, 2026-12-13: the panels
+after a patch switch before reward and the held-out gains): a, a pair of
+clocks per kind (the empty cell at the row's end holds the classes' legend);
+b, a pair of clocks per class; c, the current well's arm (two cells), then
+d, the places visited recently (three cells); e, a pair of visit counts
+around a patch switch per class, as b; f, the first-visit step on each of
+its five places, filling the row; g, reward (one cell), then h, the
+held-out gains of the terms the text tests, filling the row (as Figure 4's
+model row)."""
 
 CLOSE = (
     *pairs(STACK_CELLS),
@@ -286,21 +296,21 @@ CLOSE = (
     FIRST_VISIT_CELLS,
 )
 """The cells that sit close on one y axis (``series_figure_standards.JOINED_GAP``):
-c's two and d's two value cells, g's pairs and h's five value cells; d's
+c's two and d's two value cells, e's pairs and f's five value cells; d's
 recency curve has its own y axis (:data:`D_INNER_GAP`)."""
 
 #: The axes height (in) of every row, and the gaps after the rows (after a,
 #: its two-line clock labels and b's class titles; after b, its labels and
 #: c's and d's two-line titles; after c and d, their two-line x labels and
-#: e's two-line title; after e and f, f's two-line entry labels and g's class
-#: titles; after g, its two-line count labels and h's title above its cells'
-#: two-line titles). Each gap is the text it holds and about 0.15 in between
-#: the rows' texts (room for the next row's letter); the axes take the rest
-#: of the journal's 20 cm height (the lead, 2026-12-13: all eight panels in
-#: one figure; the rows were 0.95 in, as Figures 4 and 6 have them, before g
-#: and h were added).
+#: e's class titles; after e, its two-line count labels and f's title above
+#: its cells' two-line titles; after f, its value cells' three-line labels
+#: and g's two-line title). Each gap is the text it holds and about 0.15 in
+#: between the rows' texts (room for the next row's letter); the axes take
+#: the rest of the journal's 20 cm height (the lead, 2026-12-13: all eight
+#: panels in one figure; the rows were 0.95 in, as Figures 4 and 6 have them,
+#: before e and f were added).
 AXES_HEIGHT = 0.515
-ROW_GAPS = {0: 0.70, 1: 0.77, 2: 0.77, 3: 0.62, 4: 0.95}
+ROW_GAPS = {0: 0.70, 1: 0.77, 2: 0.70, 3: 0.95, 4: 0.70}
 #: The room (in) above the first row: its titles and letters, and the kinds'
 #: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.62
@@ -309,14 +319,14 @@ TOP_ROOM = 0.62
 #: rows' widths and gaps are in inches (each row is 5.8175 in wide), so that
 #: the value cells are ``series_figure_standards.VALUE_CELL_WIDTH_IN`` wide.
 _CLOCK_WIDTHS = (1.45, 1.0)
-#: The gaps between groups of cells (shares of a cell's width in rows a and
-#: b; inches in rows c to f): a's two kinds; b's classes; between c and d (d's
-#: first cell has tick labels and no y label); d's value cells and its
-#: recency curve (room for the curve's own y label); c's two cells and d's
-#: two value cells (one y axis each: room between their titles); between e
-#: and f (room for f's y label).
+#: The gaps between groups of cells (shares of a cell's width in rows a, b
+#: and e; inches in the model rows): a's two kinds; b's and e's classes;
+#: between c and d (d's first cell has tick labels and no y label); d's value
+#: cells and its recency curve (room for the curve's own y label); c's two
+#: cells and d's two value cells (one y axis each: room between their
+#: titles); between g and h (room for h's y label).
 A_GAP, B_GAP = 0.45, 0.4
-C_D_GAP, D_INNER_GAP, C_INNER_GAP, NEAR_INNER_GAP, E_F_GAP = (
+C_D_GAP, D_INNER_GAP, C_INNER_GAP, NEAR_INNER_GAP, G_H_GAP = (
     0.42,
     0.56,
     0.14,
@@ -341,12 +351,12 @@ ROW_WIDTHS = {
         - NEAR_INNER_GAP
         - D_INNER_GAP,
     ),
-    3: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - E_F_GAP),
-    4: (1.0,) * len(SWITCH_CELLS),
-    5: (VALUE_CELL_WIDTH_IN,) * len(FIRST_VISIT_CELLS),
+    3: (1.0,) * len(SWITCH_CELLS),
+    4: (VALUE_CELL_WIDTH_IN,) * len(FIRST_VISIT_CELLS),
+    5: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - G_H_GAP),
 }
-#: The gap (in) between h's value cells: its five cells fill the row.
-H_INNER_GAP = (ROW_WIDTH_IN - len(FIRST_VISIT_CELLS) * VALUE_CELL_WIDTH_IN) / (
+#: The gap (in) between f's value cells: its five cells fill the row.
+F_INNER_GAP = (ROW_WIDTH_IN - len(FIRST_VISIT_CELLS) * VALUE_CELL_WIDTH_IN) / (
     len(FIRST_VISIT_CELLS) - 1
 )
 #: The gap between the two cells of a's and b's pairs of clocks (a share of
@@ -371,7 +381,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     fig, axes = grid_figure(
         LAYOUT,
         axes_height=AXES_HEIGHT,
-        column_gaps={0: A_GAP, 1: B_GAP, 4: B_GAP},
+        column_gaps={0: A_GAP, 1: B_GAP, 3: B_GAP},
         row_gaps=ROW_GAPS,
         pair_gaps={
             (STACK_CELLS[-1], None): A_GAP,
@@ -379,14 +389,14 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
             NEAR_CELLS: NEAR_INNER_GAP,
             RECENT_CELLS[1:]: D_INNER_GAP,
             SUMMARY_CELLS: C_INNER_GAP,
-            (REWARD_MODEL_CELL, "heldout"): E_F_GAP,
+            (REWARD_MODEL_CELL, "heldout"): G_H_GAP,
             **dict.fromkeys(
                 (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), *pairs(SWITCH_CELLS)),
                 PAIR_INNER_GAP,
             ),
             **dict.fromkeys(
                 zip(FIRST_VISIT_CELLS[:-1], FIRST_VISIT_CELLS[1:], strict=True),
-                H_INNER_GAP,
+                F_INNER_GAP,
             ),
         },
         cell_widths=ROW_WIDTHS,

@@ -44,7 +44,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   by the time between them (``successive_overlap``); and
   ``observed_count_shares``, the shares by the visits since and until a
   patch switch, over the visits each count applies to
-  (``plain_shares.observed_count_shares``, Figure 5g). Every table carries
+  (``plain_shares.observed_count_shares``, Figure 5e). Every table carries
   ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``series_readings.summaries``): every unit table of every piece in one

@@ -24,7 +24,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   patch (the model gives each arm its own level, ``arm:session``, so a
   place's level compares an arm in that place with the arm as a well, or a
   trunk, of another patch); and the step on the first visit after a patch
-  switch on each place (Figure 5h), from the model with the steps in place of
+  switch on each place (Figure 5f), from the model with the steps in place of
   the patch-switch curves (``joint:first-visit``);
 - :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
   fits: its odds ratio at the grid's first point with the pointwise interval
@@ -33,7 +33,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
   (``series_readings.points_band_excludes``);
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e) and of the
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5h and 6e) and of the
   first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
   (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
   SWR.
@@ -200,7 +200,7 @@ _FIRST_VISIT_PLACE_TEXT = {
 
 
 def _first_visit_estimands() -> tuple[Estimand, ...]:
-    """The first-visit step on each place (Figure 5h): the model with the
+    """The first-visit step on each place (Figure 5f): the model with the
     steps in place of the patch-switch curves (``joint:first-visit``)."""
     return tuple(
         Estimand(
@@ -701,7 +701,7 @@ def recency_values(run: ContentRun) -> list[Value]:
 #: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p) and the
 #: first-visit step, the joint model with the steps against the joint model
 #: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
-#: as the rate series'; no figure draws its gain, Figure 5h draws the step).
+#: as the rate series'; no figure draws its gain, Figure 5f draws the step).
 FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
 READ_ENTRIES: tuple[tuple[str, str], ...] = (*csc.HELDOUT_ENTRIES, FIRST_VISIT_ENTRY)
 

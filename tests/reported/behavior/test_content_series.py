@@ -302,7 +302,7 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
         values["content_series_heldout_place_difference"].description
     )
     assert values["content_series_heldout_place_difference"].figures == (
-        "5f",
+        "5h",
         "S5p",
     )
     # one word per entry, and no value of a comparison the builder does not read
@@ -326,7 +326,8 @@ def test_an_entry_stored_with_another_question_is_counted_and_named(tmp_path):
     summary.loc[old, "question"] = "an older group of three terms"
     values = build(tmp_path, heldout=(gains, summary))
     missing = values["content_series_heldout_entries_not_stored"]
-    assert missing.value == 1 and "Arms not visited recently" in missing.description
+    assert missing.value == 1
+    assert "Recent visits and patch switch" in missing.description
     assert "content_series_heldout_not_visited_recently_swr" not in values
     assert "content_series_heldout_place_swr" in values
 
@@ -407,7 +408,7 @@ def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
 
 
 def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
-    """Figure 5h: the step on the first visit after a patch switch on each
+    """Figure 5f: the step on the first visit after a patch switch on each
     place, from joint:first-visit, as an odds ratio with its interval and its
     animals, for SWR, No SWR and SWR over No SWR (the lead, 2026-12-13)."""
     values = build(tmp_path)
@@ -420,7 +421,7 @@ def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
             assert values[f"{key}_high"].value == pytest.approx(np.exp(0.3))
             assert values[f"{key}_animals_same_sign"].value == 2
             assert values[f"{key}_animals"].value == 2
-            assert values[key].figures == ("5h",)
+            assert values[key].figures == ("5f",)
             assert values[key].questions == ("3.27",)
             assert f"first_visit:{place}" in values[key].description
             assert "joint:first-visit" in values[key].description

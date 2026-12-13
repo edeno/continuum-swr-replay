@@ -511,19 +511,19 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.22",
         "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
-        figures=("5a", "5b", "5c", "5f", "S5p"),
+        figures=("5a", "5b", "5c", "5h", "S5p"),
         note=f"{_CONTENT_SERIES_NOTE}. The observed shares by class of arm over the visit clocks (4d, 4e) and the joint model's odds on the arm of the current well, over the visit and before leaving (4f).",
     ),
     Question(
         "3.23",
         "Does the content of each kind avoid places the animal visited recently: the arm of the other well of the current patch (the previous well's when the animal stays in its patch), and the arms of wells visited fewer trials ago?",
-        figures=("5d", "5f", "S5n", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The joint model's levels of the other well's arm and the trunk arm of the current patch, each against the same arm in another patch (5d, content_series_near_well_*, content_series_near_trunk_*; the models by place of 2026-12-11 have no level of the previous well's arm, which is the other well's arm when the animal stays in its patch), and its recency curve by the trials since a well's last visit (5d); the observed share by those trials is S5n.",
+        figures=("5d", "5h", "S5n", "S5p"),
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's levels of the other well's arm and the trunk arm of the current patch, each against the same arm in another patch (5d, content_series_near_well_*, content_series_near_trunk_*; the models by place of 2026-12-11 have no level of the previous well's arm, which is the other well's arm when the animal stays in its patch), and its recency curve by the visits since a well's last visit (5d); the observed share by those visits is S5n.",
     ),
     Question(
         "3.24",
         "Does reward on this visit change what the events of each kind represent?",
-        figures=("5e", "5f", "S5p"),
+        figures=("5g", "5h", "S5p"),
         note=f"{_CONTENT_SERIES_NOTE}. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times:current; 4h).",
     ),
     Question(
@@ -535,14 +535,14 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.26",
         "Which terms of the content series improve the prediction of held-out events?",
-        figures=("5f", "6e", "S5p", "S5q"),
-        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
+        figures=("5h", "6e", "S5p", "S5q"),
+        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 5h and the previous event in Figure 6e.",
     ),
     Question(
         "3.27",
         "Does the content of each kind change when the animal moves to a new patch, and on which places?",
-        figures=("5g", "5h"),
-        note=f"{_CONTENT_SERIES_NOTE}. Asked by the lead on 2026-12-13, as the rate series' patch switch (question 3.17, Figures 4c and 4e). The observed share of content on three classes of arm by the visits until and since a patch switch (5g, plain_shares.observed_count_shares; no value); the step on the first visit after the switch against the other visits on each place, in the joint model with the steps in place of the patch-switch curves (joint:first-visit; 5h, content_series_first_visit_*); and the held-out gain of the steps, joint:first-visit against the joint model without the patch-switch curves (content_series_heldout_first_visit_*; no figure).",
+        figures=("5e", "5f"),
+        note=f"{_CONTENT_SERIES_NOTE}. Asked by the lead on 2026-12-13, as the rate series' patch switch (question 3.17, Figures 4c and 4e). The observed share of content on three classes of arm by the visits until and since a patch switch (5e, plain_shares.observed_count_shares; no value); the step on the first visit after the switch against the other visits on each place, in the joint model with the steps in place of the patch-switch curves (joint:first-visit; 5f, content_series_first_visit_*); and the held-out gain of the steps, joint:first-visit against the joint model without the patch-switch curves (content_series_heldout_first_visit_*; no figure).",
     ),
     Question(
         "4.1",

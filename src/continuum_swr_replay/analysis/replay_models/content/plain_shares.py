@@ -60,7 +60,7 @@ changes with its length, beside the length terms of the content series'
 ``:len`` variants, with nothing modeled.
 
 The same shares are read by the visits around a patch switch
-(:func:`observed_count_shares`, the lead, 2026-12-13; Figure 5g): each
+(:func:`observed_count_shares`, the lead, 2026-12-13; Figure 5e): each
 animal's mean share on each class over its events of a kind in the visits at
 each value of a count of ``series_form.PATCH_COUNTS`` (the visits since the
 switch into the present patch, and until the switch out of it), every event

@@ -228,7 +228,7 @@ def test_f_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
             ]
             assert len(dots.get_offsets()) == 3
     assert ax.get_title() == "Prediction of held-out visits"
-    # no column of SWR minus No SWR (Figure 5f's alone) and no key for it
+    # no column of SWR minus No SWR (Figure 5h's alone) and no key for it
     assert not [c for c in ax.collections if "SWR minus No SWR" in (c.get_gid() or "")]
     assert ax.get_legend() is None
 

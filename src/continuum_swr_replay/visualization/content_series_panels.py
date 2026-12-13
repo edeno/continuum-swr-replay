@@ -56,6 +56,9 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
 )
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+)
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.visualization.palettes import (
     ARM_CLASS_COLORS,
@@ -981,7 +984,7 @@ REWARD_SHARE_CELLS = tuple(
 SUMMARY_CELLS = ("place_current", "leaving_curve")
 NEAR_CELLS = ("place_near_well", "place_near_trunk")
 RECENT_CELLS = (*NEAR_CELLS, "recency")
-#: Figure 5e's one cell, the reward effect on the current well's arm (the
+#: Figure 5g's one cell, the reward effect on the current well's arm (the
 #: lead, 2026-12-04: reward its own letter).
 REWARD_MODEL_CELL = "reward_level"
 
@@ -1238,7 +1241,7 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
 #: (``plain_shares.observed_count_shares``; each animal's, and over the
 #: animals: :func:`over_animals`).
 COUNT_SHARES = "observed_count_shares"
-#: Figure 5g's cells: for each class of :data:`B_GROUPS`, a pair, the visits
+#: Figure 5e's cells: for each class of :data:`B_GROUPS`, a pair, the visits
 #: until a patch switch then the visits since (``PATCH_COUNT_CELLS``' order).
 SWITCH_CELLS = tuple(
     f"switch_{stem}_{count}" for _, stem, _ in B_GROUPS for count in PATCH_COUNT_CELLS
@@ -1251,7 +1254,9 @@ def draw_count_shares(
     """One kind's observed share of content on ``klass`` by a visit count
     (:data:`COUNT_SHARES`): each animal's mean thin over its values with a
     share and the mean over the animals that have one thick, in the kind's
-    color.
+    color; on the visits since a switch, the first visit in the new patch
+    (0 visits since) a point on the mean (:data:`FIRST_VISIT_POINT_SIZE`), so
+    that the step from the last visit before the switch stands out.
 
     Raises
     ------
@@ -1261,7 +1266,8 @@ def draw_count_shares(
     Notes
     -----
     The lines carry ``gid`` ``"<kind>|<class>|<count>|<animal>"`` and
-    ``"<kind>|<class>|<count>|mean"``.
+    ``"<kind>|<class>|<count>|mean"``, the point
+    ``"<kind>|<class>|<count>|first visit"``.
     """
     column = f"{SHARE}_{klass}"
     where = {"kind": kind, "count": count}
@@ -1283,12 +1289,25 @@ def draw_count_shares(
         over["n"], over[column], color=color, lw=MEAN_LW,
         gid=f"{kind}|{klass}|{count}|mean",
     )  # fmt: skip
+    if count == SINCE_PATCH_SWITCH:
+        first = over[over["n"] == 0]
+        # unclipped: whole, though it sits on the y axis at 0 visits
+        ax.plot(
+            first["n"], first[column], ls="none", marker="o",
+            ms=FIRST_VISIT_POINT_SIZE, mew=0, color=color, zorder=3,
+            clip_on=False, gid=f"{kind}|{klass}|{count}|first visit",
+        )  # fmt: skip
+
+
+#: The size (pt) of Figure 5e's point on each kind's mean at the first visit
+#: in a new patch (the lead, 2026-12-13).
+FIRST_VISIT_POINT_SIZE = 3.5
 
 
 def draw_switch_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Figure 5g (the lead, 2026-12-13), the content series' companion of
+    """Figure 5e (the lead, 2026-12-13), the content series' companion of
     Figure 4c: for each class of :data:`B_GROUPS`, a pair of cells (the
     visits until a patch switch, counting down to its last visit, then the
     visits since, from the first visit in the new patch;
@@ -1296,11 +1315,14 @@ def draw_switch_shares(
     of content on the class (``share_<class>``: each animal's mean over its
     events at the count; every event of a visit and every reward state
     together; ``plain_shares.observed_count_shares``), a thin line per animal
-    and the mean over the animals thick, both kinds overlaid in their colors;
-    the even share of the class dashed (:func:`even_class_share`), named
-    "even" once, right of the first group's second cell; the group's title in
-    the class's color, as Figure 5b's; one y axis from 0 to at least
-    :data:`B_TOP`, labeled once."""
+    and the mean over the animals thick, both kinds overlaid in their colors,
+    the first visit in the new patch a point on each kind's mean
+    (:func:`draw_count_shares`); the even share of the class dashed
+    (:func:`even_class_share`), named "even" once, right of the first group's
+    second cell; the group's title in the class's color, as Figure 5b's; one
+    y axis of its own (the lead, 2026-12-13: not b's), labeled once, from 0
+    to just above the mean lines (``series_figure_standards.observed_axis``),
+    an animal's line above it marked at its edge."""
     every = []
     for g, (klass, stem, title) in enumerate(B_GROUPS):
         cells = [axes[f"switch_{stem}_{count}"] for count in PATCH_COUNT_CELLS]
@@ -1319,11 +1341,11 @@ def draw_switch_shares(
         if g:
             cells[0].tick_params(labelleft=False)
         every += cells
-    observed_axis(every, HEADROOM, at_least=B_TOP)
+    observed_axis(every, HEADROOM)
     every[0].set_ylabel(SHARE_LABEL)
 
 
-#: Figure 5h's cells, one per place the first-visit step acts on
+#: Figure 5f's cells, one per place the first-visit step acts on
 #: (``content.models.FIRST_VISIT_KEYS``: the four places of the effects and
 #: the well arms of the patch just left), on one y axis.
 FIRST_VISIT_CELLS = tuple(f"first_visit_{place}" for place in FIRST_VISIT_KEYS)
@@ -1336,12 +1358,12 @@ FIRST_VISIT_TITLES = {
     "far_trunk": "Trunk arms,\nother patches",
     "left_patch": "Well arms,\npatch just left",
 }
-#: Figure 5h's title, over its cells: what the step is.
+#: Figure 5f's title, over its cells: what the step is.
 FIRST_VISIT_TITLE = "First visit in a new patch vs other visits"
-#: Figure 5h's odds axis (limits and ticks): it holds every value drawn, the
+#: Figure 5f's odds axis (limits and ticks): it holds every value drawn, the
 #: animals' and the intervals' (the rebuild's run: 0.54 to 7.03).
 FIRST_VISIT_ODDS = (0.4, 10, [0.5, 1, 2, 4, 8])
-#: How far (pt) above its cells' tops Figure 5h's title sits: above the
+#: How far (pt) above its cells' tops Figure 5f's title sits: above the
 #: cells' two-line titles.
 FIRST_VISIT_TITLE_PT = 21
 
@@ -1349,7 +1371,7 @@ FIRST_VISIT_TITLE_PT = 21
 def draw_first_visit_places(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Figure 5h (the lead, 2026-12-13), the content series' companion of
+    """Figure 5f (the lead, 2026-12-13), the content series' companion of
     Figure 4e: the step on the first visit after a patch switch against the
     other visits, on each place (``first_visit:<place>`` of the joint model
     with the steps in place of the patch-switch curves,
@@ -1464,7 +1486,7 @@ KEY_BELOW_PT = 12
 def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Figure 5e, a panel of its own: the model's reward effect on the arm of
+    """Figure 5g, a panel of its own: the model's reward effect on the arm of
     the current well at the events' times (``rew_at_event_times:current``:
     ``rew:current`` and its curve, the odds of content on the current arm
     against a well arm of another patch, after the reward against no reward
@@ -1497,8 +1519,15 @@ def draw_places(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     share_left_y_axis(axes[NEAR_CELLS[1]])
 
 
-#: Figure 5d's x axis: its end (trials) and tick step. The cells run to 100
-#: trials (``plain_shares.RECENCY_CELLS``); past 50 an animal has fewer rows
+#: The recency's axis label (Figure 5d, S5n): the count is of well visits
+#: (port experiences, ``visit_recency.visit_recency_and_never_visited_all_events``),
+#: as the visits around a patch switch of Figure 5e
+#: (``visit_covariates.visits_since_patch_entry``), so both say "visits"
+#: (the lead, 2026-12-13); the count is 1 on the current well's arm and 2 on
+#: the previous well's.
+RECENCY_LABEL = "Visits since the\narm's last visit"
+#: S5n's x axis: its end (visits) and tick step. The cells run to 100
+#: visits (``plain_shares.RECENCY_CELLS``); past 50 an animal has fewer rows
 #: per cell and the lines are flat.
 RECENCY_AXIS = (50.0, 10.0)
 
@@ -1517,7 +1546,7 @@ def draw_recency(
         draw_recency_shares(ax, tables, kind)
         if fitted:
             draw_fitted_recency_shares(ax, tables, kind, model_shade(KINDS[kind]))
-    linear_axis(ax, *axis, "Trials since the\narm's last visit")
+    linear_axis(ax, *axis, RECENCY_LABEL)
     observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
     set_title(ax, "Another well arm,\nthe data")
@@ -1531,7 +1560,7 @@ def draw_recency(
 RECENCY_CURVES = "recency_curves"
 #: Its y label and title in Figure 5d.
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
-RECENCY_MODEL_TITLE = "Well arm, other patch,\nby trials since visit"
+RECENCY_MODEL_TITLE = "Well arm, other patch,\nby visits since its last"
 #: Figure 5d's axes (the lead, 2026-12-04: "only show it out to 20 trials,
 #: it's hard to see the effect"): the trials' end
 #: (``content.design.RECENCY_DRAWN_END``, which the text's readings share)
@@ -1585,7 +1614,7 @@ def draw_recency_model(
     trials)."""
     # the x axis first: the lines drawn after keep it, and a mean that
     # leaves the odds axis is marked within it
-    linear_axis(ax, *axis, "Trials since the\narm's last visit")
+    linear_axis(ax, *axis, RECENCY_LABEL)
     draw_both_kinds(
         ax, supported_curve(tables, RECENCY_CURVES, "point"), RECENCY_CURVES, "point"
     )
@@ -1593,10 +1622,12 @@ def draw_recency_model(
     set_title(ax, RECENCY_MODEL_TITLE)
 
 
-#: The model cells' titles of Figure 5c to e, each the contrast in plain
-#: words (the lead, 2026-12-04; two lines each, so that the row's titles
-#: clear e's labels within the page's height; the times and "at the events'
-#: times" are the caption's): the
+#: The model cells' titles of Figure 5c, d and g, each the contrast in plain
+#: words (the lead, 2026-12-04; two lines each, so that the titles clear the
+#: labels of the row above within the page's height; the times and "at the
+#: events' times" are the caption's), each place named as in every panel
+#: (the lead, 2026-12-13: "Arm of the current well", "Other well's arm, this
+#: patch"): the
 #: current well's arm, the other well's arm of its patch and its trunk arm
 #: against the reference arms (the well arms of the other patches,
 #: ``content_cohort.REFERENCE_PLACE``); the
@@ -1605,11 +1636,11 @@ def draw_recency_model(
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
 #: no reward yet (an omission, or a rewarded visit before its pump onset).
 SUMMARY_TITLES = {
-    "place_current": "Current well's arm vs\nsame arm, other patch",
-    "place_near_well": "Other well's arm vs\nsame arm, other patch",
+    "place_current": "Arm of the current well\nvs same arm, other patch",
+    "place_near_well": "Other well's arm, this patch\nvs same arm, other patch",
     "place_near_trunk": "Trunk arm, this patch vs\nsame arm, other patch",
-    "leaving_curve": "Current well's arm,\nby time until leaving",
-    "reward_level": "Current well's arm:\nreward vs no reward",
+    "leaving_curve": "Arm of the current well,\nby time until leaving",
+    "reward_level": "Arm of the current well:\nreward vs no reward",
 }
 #: Figure 5c's one odds axis (limits and ticks): the leaving curve's
 #: (:data:`LEAVING_ODDS`: the odds reach about 11 and 15 at the poke-out),
@@ -1661,13 +1692,13 @@ def draw_heldout_entries(
     group_ends: Sequence[int] = HELDOUT_GROUP_ENDS,
     difference: bool = False,
 ) -> None:
-    """S5p (and Figures 5f and 6e, a subset: ``entries``, with no groups):
+    """S5p (and Figures 5h and 6e, a subset: ``entries``, with no groups):
     each entry's held-out gain, No SWR then SWR, a dot per animal and the
     mean over the animals with its interval
     (``series_figure_standards.draw_term_gains``, which refuses an animal unit
     without its value), in its groups, on the held-out axis every figure
     shares, under the content family's title (``HELDOUT_TITLES``); with
-    ``difference`` (Figure 5f), a third column, SWR minus No SWR
+    ``difference`` (Figure 5h), a third column, SWR minus No SWR
     (``draw_term_gains``' ``difference``)."""
     gains, summary = (
         animal_fits(tables[HELDOUT_GAINS]),

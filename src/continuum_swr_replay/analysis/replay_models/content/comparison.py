@@ -250,7 +250,11 @@ NOT_VISITED_RECENTLY_MODEL: ContentModel = DROP_ONE["Q-recency-and-switch"]
 NOT_VISITED_RECENTLY = f"joint against {NOT_VISITED_RECENTLY_MODEL.name}"
 
 #: The group's entry among :data:`HELDOUT_ENTRIES`: its label and comparison.
-NOT_VISITED_RECENTLY_ENTRY = ("Arms not visited recently", NOT_VISITED_RECENTLY)
+#: The label names both parts of the group, the recency curve and the
+#: patch-switch curves (the lead, 2026-12-13; "Arms not visited recently"
+#: before, which named the recency curve alone); the names of the
+#: comparison and of the reported values keep "not visited recently".
+NOT_VISITED_RECENTLY_ENTRY = ("Recent visits and patch switch", NOT_VISITED_RECENTLY)
 
 #: The joint model without the patch-switch curves (the recency curve kept):
 #: the smaller model of :data:`FIRST_VISIT_STEP`; it exists for the held-out
@@ -710,7 +714,7 @@ FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
         "Reward on this visit",
     ),
 )
-"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5f
+"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5h
 draws, those its paragraphs test, in the order the text makes its claims
 (the lead, 2026-12-04). The supplement (S5p) draws the full list."""
 

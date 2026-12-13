@@ -99,19 +99,20 @@ def _letters(fig):
 
 def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
     """a, the stack; b, the classes; c, the current well's arm, d, the arms
-    visited recently; e, reward, f, the held-out gains of the terms the text
-    tests (the lead's split of 2026-12-04); g, the shares around a patch
-    switch; h, the first-visit step (the lead, 2026-12-13): a row's letters at
-    one height, the rows' first letters in one column; the model rows fill
-    the width; every row's axes ``AXES_HEIGHT`` tall (0.515 in since the
-    lead kept all eight panels, 2026-12-13); within the journal's width and
-    its 20 cm height (``check_full_width``)."""
+    visited recently; e, the shares around a patch switch; f, the
+    first-visit step; g, reward, h, the held-out gains of the terms the text
+    tests (the lead, 2026-12-13: the panels after a patch switch before
+    reward and the held-out gains): a row's letters at one height, the rows'
+    first letters in one column; the model rows fill the width; every row's
+    axes ``AXES_HEIGHT`` tall (0.515 in since the lead kept all eight panels,
+    2026-12-13); within the journal's width and its 20 cm height
+    (``check_full_width``)."""
     letters = _letters(drawn)
     assert sorted(letters) == list("abcdefgh") == list(FIGURES["5"].panels)
-    assert letters["c"][1] == letters["d"][1] and letters["e"][1] == letters["f"][1]
-    tops = [letters[k][1] for k in "abcegh"]
+    assert letters["c"][1] == letters["d"][1] and letters["g"][1] == letters["h"][1]
+    tops = [letters[k][1] for k in "abcefg"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 6
-    assert len({letters[k][0] for k in "abcegh"}) == 1
+    assert len({letters[k][0] for k in "abcefg"}) == 1
     for row in figure.LAYOUT[2:]:
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
@@ -129,8 +130,8 @@ def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
     assert saved_size_cm(drawn)[1] <= MAX_FIGURE_SIZE_CM[1]
 
 
-def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
-    """f: the subset of the content series' entries, in the text's order,
+def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
+    """h: the subset of the content series' entries, in the text's order,
     one dot per animal and kind, as S5p draws them."""
     ax = figure.panel_axes(drawn, "heldout")
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
@@ -138,7 +139,7 @@ def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
         "Place",
         "Since arrival",
         "Until leaving",
-        "Arms not visited recently",
+        "Recent visits and patch switch",
         "Reward on this visit",
     ]
     for label, comparison in figure.FIGURE5_HELDOUT_ENTRIES:
@@ -151,10 +152,10 @@ def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     assert ax.get_title() == "Prediction of held-out events"
 
 
-def test_f_draws_swr_minus_no_swr_after_swr(figure, drawn):
-    """f's third column (the lead, 2026-12-13): each entry's SWR gain less its
+def test_h_draws_swr_minus_no_swr_after_swr(figure, drawn):
+    """h's third column (the lead, 2026-12-13): each entry's SWR gain less its
     No SWR gain, a dark gray dot per animal right of SWR and the summary's
-    row of SWR minus No SWR, named in f's key; on the shared held-out axis."""
+    row of SWR minus No SWR, named in h's key; on the shared held-out axis."""
     from matplotlib.colors import to_rgba
 
     from continuum_swr_replay.visualization.series_figure_standards import (
@@ -179,13 +180,14 @@ def test_f_draws_swr_minus_no_swr_after_swr(figure, drawn):
     assert ax.get_ylim() == HELDOUT_AXIS[1]
 
 
-def test_c_is_the_current_arm_d_the_places_visited_recently_e_reward(figure, drawn):
+def test_c_is_the_current_arm_d_the_places_visited_recently_g_reward(figure, drawn):
     """c: the current well's arm, two close cells on one y axis; d: the
     levels of the other well's arm and the trunk arm of the current patch
     against a well arm of another patch, two close value cells on one y axis
     with c's limits and no y label (the same quantity; the lead, 2026-12-13),
-    then the recency curve on its own labeled axis; e: the reward cell on its
-    own labeled odds axis, 0.25 to 4; the value cells all
+    then the recency curve on its own labeled axis; g: the reward cell on its
+    own labeled odds axis, 0.25 to 4; each place named as in b (the lead,
+    2026-12-13); the value cells all
     ``VALUE_CELL_WIDTH_IN`` wide; no panel or text runs into another."""
     from continuum_swr_replay.visualization.series_figure_standards import (
         VALUE_CELL_WIDTH_IN,
@@ -196,24 +198,26 @@ def test_c_is_the_current_arm_d_the_places_visited_recently_e_reward(figure, dra
     assert figure.NEAR_CELLS in figure.CLOSE
     c = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
     d = [figure.panel_axes(drawn, n) for n in figure.RECENT_CELLS]
-    e = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL)
+    g = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL)
     inner_c = c[1].get_position().x0 - c[0].get_position().x1
     inner_d = d[1].get_position().x0 - d[0].get_position().x1
     assert d[0].get_position().x0 - c[-1].get_position().x1 > 2 * inner_c
     assert d[2].get_position().x0 - d[1].get_position().x1 > 2 * inner_d
-    assert c[0].get_ylabel() == e.get_ylabel() == VALUE_YLABELS["content"]
+    assert c[0].get_ylabel() == g.get_ylabel() == VALUE_YLABELS["content"]
     assert not c[1].get_ylabel() and not d[0].get_ylabel() and not d[1].get_ylabel()
     assert d[2].get_ylabel()
     assert d[0].get_ylim() == d[1].get_ylim() == c[0].get_ylim()
     assert d[0].yaxis.get_tick_params()["labelleft"]
     assert not d[1].yaxis.get_tick_params()["labelleft"]
-    assert [ax.get_title() for ax in d[:2]] == [
-        "Other well's arm vs\nsame arm, other patch",
+    assert [ax.get_title() for ax in (*c, *d[:2])] == [
+        "Arm of the current well\nvs same arm, other patch",
+        "Arm of the current well,\nby time until leaving",
+        "Other well's arm, this patch\nvs same arm, other patch",
         "Trunk arm, this patch vs\nsame arm, other patch",
     ]
-    assert e.get_ylim() == (0.25, 4)
-    assert e.get_title() == "Current well's arm:\nreward vs no reward"
-    for ax in (c[0], d[0], d[1], e):
+    assert g.get_ylim() == (0.25, 4)
+    assert g.get_title() == "Arm of the current well:\nreward vs no reward"
+    for ax in (c[0], d[0], d[1], g):
         width = ax.get_position().width * drawn.get_figwidth()
         # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent)
         assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
@@ -222,14 +226,15 @@ def test_c_is_the_current_arm_d_the_places_visited_recently_e_reward(figure, dra
 def test_d_draws_the_models_recency_curve(figure, drawn):
     """d: the model's recency curve (``recency_curves``, ``joint``), each
     kind's animals, mean and band, odds against the visited arms' mean, 0 to
-    20 trials, on its own log axis 0.4 to 2.5 (the lead, 2026-12-04: f and g
-    the model's results, g to 20 trials); the data are S5n."""
+    20 visits since the arm's last visit (one per well visit, as e's counts:
+    "visits" in both labels, the lead, 2026-12-13), on its own log axis 0.4 to
+    2.5 (the lead, 2026-12-04: to 20); the data are S5n."""
     from tests.support._content_series_summaries import summary_tables as made_up
     from tests.support._rate_series_summaries import assert_curve
 
     ax = figure.panel_axes(drawn, "recency")
     # the curve is drawn only where the model has rows: the grid's first
-    # point, 2 trials, holds none in the made-up table (an animal may have no
+    # point, 2 visits, holds none in the made-up table (an animal may have no
     # row there), and the model's value there is an extrapolation
     tables = made_up()
     units = tables["recency_curves"]
@@ -244,7 +249,8 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
         assert_curve(ax, supported, "recency_curves", "point", kind)
     assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
     assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
-    assert ax.get_title() == "Well arm, other patch,\nby trials since visit"
+    assert ax.get_title() == "Well arm, other patch,\nby visits since its last"
+    assert ax.get_xlabel() == "Visits since the\narm's last visit"
     assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
 
 
@@ -267,19 +273,20 @@ def test_the_rows_are_the_content_figures_panels(figure):
         (*figure.STACK_CELLS, None),
         figure.CLASS_CELLS,
         (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
-        (figure.REWARD_MODEL_CELL, "heldout"),
         figure.SWITCH_CELLS,
         figure.FIRST_VISIT_CELLS,
+        (figure.REWARD_MODEL_CELL, "heldout"),
     )
     assert "successive" not in {c for row in figure.LAYOUT for c in row}
 
 
-def test_g_draws_the_shares_around_a_patch_switch(figure, drawn):
-    """g: for each class of b, the visits until a patch switch (counting down
+def test_e_draws_the_shares_around_a_patch_switch(figure, drawn):
+    """e: for each class of b, the visits until a patch switch (counting down
     to 0) then the visits since, 0 to 20 visits, each kind's animals and mean
-    (the stored ``observed_count_shares`` and its summary), the class's even
-    share dashed, b's titles in the classes' colors, one y axis labeled once
-    (the lead, 2026-12-13)."""
+    (the stored ``observed_count_shares`` and its summary) and a point on the
+    mean at the first visit after the switch, the class's even share dashed,
+    b's titles in the classes' colors, one y axis of its own (not b's)
+    labeled once (the lead, 2026-12-13)."""
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         SINCE_PATCH_SWITCH,
         UNTIL_PATCH_SWITCH,
@@ -304,6 +311,11 @@ def test_g_draws_the_shares_around_a_patch_switch(figure, drawn):
                     line for line in ax.lines
                     if line.get_gid() == f"{kind}|{klass}|{count}|mean"
                 ]  # fmt: skip
+                first = [
+                    line for line in ax.lines
+                    if line.get_gid() == f"{kind}|{klass}|{count}|first visit"
+                ]  # fmt: skip
+                assert len(first) == (count == SINCE_PATCH_SWITCH)
                 rows = summary[
                     (summary["kind"] == kind) & (summary["count"] == count)
                 ].sort_values("n")
@@ -322,8 +334,8 @@ def test_g_draws_the_shares_around_a_patch_switch(figure, drawn):
     assert len({ax.get_ylim() for ax in cells}) == 1
 
 
-def test_h_draws_the_first_visit_step_by_place(figure, drawn):
-    """h: the step on the first visit after a patch switch on each of its five
+def test_f_draws_the_first_visit_step_by_place(figure, drawn):
+    """f: the step on the first visit after a patch switch on each of its five
     places, value cells close on one odds axis labeled once, the panel's
     title over them (the lead, 2026-12-13)."""
     from continuum_swr_replay.analysis.replay_models.content.models import (

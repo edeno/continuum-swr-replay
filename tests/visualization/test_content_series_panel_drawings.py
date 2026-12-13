@@ -4,8 +4,8 @@ hold, on made-up tables (``tests/support/_content_series_summaries.py``),
 in the paper style and the font of a machine without Arial. The panels are
 drawn on a gallery laid out as Figure 5 laid them out (``GALLERY``): Figure
 4d (the stack), 4e (the classes), S5o (reward, the data), 4f (the model's
-summaries), 4g (recency), S5p (the held-out gains), and Figure 5g (the
-shares around a patch switch) and 5h (the first-visit step)."""
+summaries), 4g (recency), S5p (the held-out gains), and Figure 5e (the
+shares around a patch switch) and 5f (the first-visit step)."""
 
 from __future__ import annotations
 
@@ -154,7 +154,7 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     (0.25 to 16, the leaving curve's) labeled once; 5d's first two cells, the
     levels of the other well's arm and of the trunk arm of the current patch
     against a well arm of another patch (the lead, 2026-12-13), on c's limits
-    and one y axis without a label; 5e, the reward effect on the current arm
+    and one y axis without a label; 5g, the reward effect on the current arm
     at the events' times, on its own labeled odds axis (0.25 to 4); each
     title the contrast in plain words; the value cells' third group "Ratio,
     SWR to No SWR". Each place's own rows are drawn."""
@@ -200,12 +200,13 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     assert cells[0].get_ylabel() == SFS.VALUE_YLABELS["content"]
     assert cells[1].get_ylabel() == ""
     assert not cells[1].yaxis.get_tick_params()["labelleft"]
+    # one name per place (the lead, 2026-12-13): the classes' names of b
     assert [ax.get_title() for ax in (*cells, *near, reward)] == [
-        "Current well's arm vs\nsame arm, other patch",
-        "Current well's arm,\nby time until leaving",
-        "Other well's arm vs\nsame arm, other patch",
+        "Arm of the current well\nvs same arm, other patch",
+        "Arm of the current well,\nby time until leaving",
+        "Other well's arm, this patch\nvs same arm, other patch",
         "Trunk arm, this patch vs\nsame arm, other patch",
-        "Current well's arm:\nreward vs no reward",
+        "Arm of the current well:\nreward vs no reward",
     ]
     assert not hasattr(figure, "draw_leaving_level")
     assert not hasattr(figure, "draw_roles")
@@ -525,7 +526,7 @@ def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
     ):
         summary = pd.DataFrame({"comparison": [comparison], "question": [question]})
         terms = dict(figure.heldout_terms(summary))
-        assert terms["Arms not visited recently"] == expected
+        assert terms["Recent visits and patch switch"] == expected
 
 
 def test_a_run_without_the_group_draws_its_entry_empty_with_its_label(tables):
@@ -715,7 +716,7 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
 
 
 def test_each_figures_subset_of_entries_is_in_the_full_list():
-    """Figure 5f's and 6e's entries are entries of ``HELDOUT_ENTRIES``
+    """Figure 5h's and 6e's entries are entries of ``HELDOUT_ENTRIES``
     (S5p's), with their comparisons, in the text's order."""
     full = dict(P.HELDOUT_ENTRIES)
     for subset, labels in (
@@ -735,12 +736,14 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
         assert all(full[label] == comparison for label, comparison in subset)
 
 
-def test_g_draws_each_class_share_by_the_visits_around_a_patch_switch(drawn, tables):
-    """Figure 5g: for each class of b, the visits until a switch (0 at the
+def test_e_draws_each_class_share_by_the_visits_around_a_patch_switch(drawn, tables):
+    """Figure 5e: for each class of b, the visits until a switch (0 at the
     right) then since, each kind's animals and the mean over the animals of
-    the stored count shares, at their values; the even share dashed in
-    every cell, named once, right of the first group's second cell; one y
-    axis from 0 to at least b's top, labeled once."""
+    the stored count shares, at their values, and a point on the mean at the
+    first visit after the switch; the even share dashed in every cell, named
+    once, right of the first group's second cell; one y axis of its own (not
+    b's: the lead, 2026-12-13) from 0 to just above the mean lines, labeled
+    once."""
     from continuum_swr_replay.visualization.series_figure_standards import (
         PATCH_COUNT_CELLS,
     )
@@ -759,21 +762,43 @@ def test_g_draws_each_class_share_by_the_visits_around_a_patch_switch(drawn, tab
                 np.testing.assert_allclose(line.get_ydata(), rows[f"share_{klass}"])
                 for animal in ANIMALS:
                     artist(ax, f"{kind}|{klass}|{count}|{animal}")
+                points = [
+                    line for line in ax.lines
+                    if line.get_gid() == f"{kind}|{klass}|{count}|first visit"
+                ]  # fmt: skip
+                if "since" in count:
+                    (point,) = points
+                    first = rows[rows["n"] == 0]
+                    np.testing.assert_allclose(point.get_xdata(), [0])
+                    np.testing.assert_allclose(
+                        point.get_ydata(), first[f"share_{klass}"]
+                    )
+                    assert point.get_color() == SFS.KINDS[kind]
+                else:
+                    assert not points
             even = artist(ax, "even share")
             np.testing.assert_allclose(even.get_ydata(), [level[klass]] * 2)
             named += [ax for t in ax.texts if t.get_gid() == "even share|label"]
             assert ax.get_xlim() == ((20, 0) if "until" in count else (0, 20))
     second = list(PATCH_COUNT_CELLS)[1]
     assert named == [figure.panel_axes(drawn, f"switch_current_{second}")]
-    g = [figure.panel_axes(drawn, n) for n in figure.SWITCH_CELLS]
-    assert {ax.get_ylim() for ax in g} == {g[0].get_ylim()}
-    assert g[0].get_ylim()[0] == 0 and g[0].get_ylim()[1] >= figure.B_TOP
-    assert g[0].get_ylabel() == "Share of content"
-    assert all(not ax.get_ylabel() for ax in g[1:])
+    e = [figure.panel_axes(drawn, n) for n in figure.SWITCH_CELLS]
+    top = max(
+        y
+        for ax in e
+        for line in ax.lines
+        if (line.get_gid() or "").endswith("|mean")
+        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+        if min(ax.get_xlim()) <= x <= max(ax.get_xlim())
+    )
+    ((low, high),) = {ax.get_ylim() for ax in e}
+    assert low == 0 and high == pytest.approx(figure.HEADROOM * top)
+    assert e[0].get_ylabel() == "Share of content"
+    assert all(not ax.get_ylabel() for ax in e[1:])
 
 
-def test_h_draws_the_first_visit_steps_rows_by_place(drawn, tables):
-    """Figure 5h: each place's first-visit step from joint:first-visit, a dot
+def test_f_draws_the_first_visit_steps_rows_by_place(drawn, tables):
+    """Figure 5f: each place's first-visit step from joint:first-visit, a dot
     per animal and the summary for No SWR, SWR and their ratio, on one odds
     axis that holds them, labeled once."""
     from continuum_swr_replay.analysis.replay_models.content.models import (

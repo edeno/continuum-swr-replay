@@ -85,7 +85,7 @@ TRACKS: tuple[tuple[str, str | None, float], ...] = (
     ("role", "Role of the arm", STRIP_IN),
     ("reward", "Reward on the arm's\nlast visit", STRIP_IN),
     ("familiarity", "Earlier visits to the\narm (of the last 10)", STRIP_IN),
-    ("since_visit", "Trials since the\narm's last visit", STRIP_IN),
+    ("since_visit", "Visits since the\narm's last visit", STRIP_IN),
     ("value", "Value of the\narm's well", STRIP_IN),
     ("uncertainty", "Uncertainty of\nthe arm's well", STRIP_IN),
     ("left_patch", "Arms of the\npatch just left", STRIP_IN),

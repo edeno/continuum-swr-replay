@@ -51,6 +51,7 @@ from continuum_swr_replay.visualization.content_series_panels import (
     PLACE,
     PLACE_CURVES,
     RECENCY_CURVES,
+    RECENCY_LABEL,
     REWARD_CURVES,
     draw_content_rates,
     draw_current_curve,
@@ -563,10 +564,10 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
 def draw_recency_panel(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel n: the observed share on a visited other well arm by the trials
+    """Panel n: the observed share on a visited other well arm by the visits
     since its well's last visit, with the model's fitted share
     (``content_series_panels.draw_recency``, Figure 4g until 2026-12-04), on
-    a linear axis to 50 trials; then the model's recency curve of SWR over No
+    a linear axis to 50 visits; then the model's recency curve of SWR over No
     SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
     axis (the curve's odds are against its mean over the unit's visited
     far-well rows, where it sums to zero), drawn from the first point with
@@ -574,7 +575,7 @@ def draw_recency_panel(
     itself being Figure 5d."""
     data, difference = (axes[name] for name in RECENCY_CELLS)
     draw_recency(data, tables, RECENCY_AXIS)
-    linear_axis(difference, *RECENCY_AXIS, "Trials since the\narm's last visit")
+    linear_axis(difference, *RECENCY_AXIS, RECENCY_LABEL)
     draw_model_difference(
         difference,
         supported_curve(tables, RECENCY_CURVES, "point"),

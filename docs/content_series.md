@@ -255,11 +255,12 @@ with day fits, the days (`n_days_reaching`; [rate_series.md](rate_series.md), "T
 coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 
 The recency curve (`recency_curves`, Figure 5d: `joint`, the visited far wells, against the curve's mean over
-the unit's visited far-well rows) is drawn from 0 to 20 trials since the arm's last visit
+the unit's visited far-well rows) is drawn from 0 to 20 visits since the arm's last visit (one count per well
+visit, as the visits around a patch switch of Figure 5e: the figures label both in visits, the lead, 2026-12-13)
 (`content.design.RECENCY_DRAWN_END`, which Figure 5d's axis and the behavior summary share). Its stored band
-is over the whole grid (2 to 200 trials). The behavior summary reads it with
+is over the whole grid (2 to 200 visits). The behavior summary reads it with
 `series_readings.curve_at` and `points_band_excludes` (`reported/behavior/content_series.py`,
-`recency_values`; question 3.23, Figure 5d): at the grid's first point, 2 trials, the odds ratio with its
+`recency_values`; question 3.23, Figure 5d): at the grid's first point, 2 visits, the odds ratio with its
 pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No SWR and SWR over No SWR
 (`content_series_recency_first_point_{swr,no_swr,difference}` with `_low`, `_high`, `_animals_same_sign`,
 `_trials`); and for each kind the grid points within the drawn range
@@ -300,7 +301,7 @@ previous event of its kind in the visit, less chance (`content.checks.successive
 class of arm by the visits until the next patch switch and since the last one
 (`plain_shares.observed_count_shares`, `observed_count_shares`: an event is counted at its visit's count only
 where the count applies, `series_form.curve_applies`, the rate series' rule, and the events where it does not are
-counted in `events_count_not_applied`; Figure 5g, as Figure 4c for the rate; the lead, 2026-12-13), and the
+counted in `events_count_not_applied`; Figure 5e, as Figure 4c for the rate; the lead, 2026-12-13), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
 summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read ("The run the figures read", below). Its `rates` stage
@@ -450,9 +451,10 @@ reference; in short:
   (the rival reading); and groups: the reward on this visit (C4 against C2), the slow curves (the drift and
   the rule-change curves by place), the alternative model `joint:prev` against `joint`, and `joint` against
   each reduced form (the one drift curve on the far wells read as nested: it is the joint model's four
-  drift curves by place, all equal, `Comparison.replaced`). "Arms not visited recently" (decision C12) is `Q-recency-and-switch`'s adjusted
-  reading: `joint` against `joint` without the recency curve and the patch-switch curves
-  (`NOT_VISITED_RECENTLY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
+  drift curves by place, all equal, `Comparison.replaced`). "Recent visits and patch switch" (decision C12;
+  "Arms not visited recently" until 2026-12-13, when the lead had the label name the patch-switch curves too) is
+  `Q-recency-and-switch`'s adjusted reading: `joint` against `joint` without the recency curve and the
+  patch-switch curves (`NOT_VISITED_RECENTLY`, its entry `NOT_VISITED_RECENTLY_ENTRY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
   not nested), and `joint:first-visit` also against `joint` without the patch-switch curves
   (`FIRST_VISIT_STEP`: whether the step itself helps); `joint:unc-visited against joint` is the uncertainty
   beyond recency. The models a gain reads are `content.comparison.compared_models()` (38); the drop-one and
@@ -483,12 +485,12 @@ reference; in short:
   again from the stored scores, without refitting a fold.
 
 The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
-every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
+every entry, Figure 5h and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
 The first-visit step is read on its own as well (`content.comparison.FIRST_VISIT_STEP`: `joint:first-visit`
 against `joint` without the patch-switch curves, as the rate series' first-visit step): it is drawn in no
 held-out panel and reported as `content_series_heldout_first_visit_*` (question 3.27). The steps themselves,
-on each place, are drawn in Figure 5h and reported as `content_series_first_visit_<place>_swr`, `_no_swr` and
+on each place, are drawn in Figure 5f and reported as `content_series_first_visit_<place>_swr`, `_no_swr` and
 `_difference` (with `_low`, `_high`, `_animals_same_sign` and `_animals`; the place's `first_visit:<s>` of
 `joint:first-visit`, read as the place values of `joint` are).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,

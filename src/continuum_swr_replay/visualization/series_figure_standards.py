@@ -903,7 +903,7 @@ def linear_axis(
 
 
 #: The cells of an observed panel by the visits around a patch switch
-#: (Figures 4c and 5g), in reading order: the visits until the switch out of a
+#: (Figures 4c and 5e), in reading order: the visits until the switch out of a
 #: patch (counting down to 0, the last visit before it, at the right), then
 #: the visits since the switch into the next (0 its first visit); each count
 #: -> its axis' label (the lead, 2026-12-13).
@@ -1211,12 +1211,12 @@ def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 
 
-#: Every held-out panel's axis (Figures 4d, 5f, 6e, S4i, S4p, S5p; the lead,
+#: Every held-out panel's axis (Figures 4d, 5h, 6e, S4i, S4p, S5p; the lead,
 #: 2026-12-04: one scale), as ``(linear part, limits, ticks)`` in nats per
 #: held-out event: linear within 0.001 of zero (the content gains near zero
 #: are not flattened onto the zero line), log beyond; the limits hold every
 #: gain and interval of both series (the rate series' lowest is about -0.016,
-#: its highest about 0.4) and Figure 5f's differences of SWR less No SWR
+#: its highest about 0.4) and Figure 5h's differences of SWR less No SWR
 #: (the place's interval reaches about -0.04, 2026-12-13: the lower limit
 #: -0.1, was -0.04); the ticks at the linear range's edges and the decades.
 HELDOUT_AXIS = (0.001, (-0.1, 0.5), (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1))
