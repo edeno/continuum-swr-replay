@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "0e639f77b9b1",
+ "commit": "ca1cdec39259",
  "code": {
-  "head": "0e639f77b9b11182d9960f17a789f47097910482",
+  "head": "ca1cdec39259f5b53db971bd3937fc265548be2b",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -303,8 +303,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/comparison.py": {
-    "sha256": "2ff14d73c3ceae45e655612d6aad664ce176b306aab32ad34e5204953308f5eb",
-    "code_sha256": "85b99f349ae6f2e3aa2424ba72b2d7c1937ea811f0b67e7405ad87aab27a7fcf"
+    "sha256": "875c77f55abe4d7322d9dbc4b74a27a19f28a95ad866fc4db78a7c01a0372ee8",
+    "code_sha256": "0ced7cbb17fa53756bdad81379c4b0432747f5579c42b50edd2cc3eea1050690"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/event_history.py": {
     "sha256": "9a20cf7648efcd37fcf8360b227a99627eb20dda24b7c711d50e2ab07cf679cd",
@@ -323,8 +323,8 @@
     "code_sha256": "dccc2e8d76ae07ff649c32216543b329a788b4eb93724db13a42180dd7d0b7c6"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
-    "sha256": "f64a2630ab3dbc2c1df62b8866bf1d110a40c884b182f41c78fdb85f85b3c984",
-    "code_sha256": "98e63f83ca5d9c46dbe38ce5f3712e0e076508c7445c2fbff68c11e7dad27cfd"
+    "sha256": "90e2d7dc9d83c6d42a6d4e9e78cd71b8231f1d0efacef2286871d5ddf512900c",
+    "code_sha256": "dc469db94b2813472d504d1f594a1c777caec326f8a34933bdef44ca932482ea"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_comparison.py": {
     "sha256": "f5658f739220417d1d79a6665670a35d71a021a95c57478c4feb4213f7a31c94",
@@ -443,8 +443,8 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "a70a367c157e809e9e2ed295f8905afb7e2690cea541c0dadef79850481dfce8",
-    "code_sha256": "9aa41d87952496e032296e54ea99e2bf30899c148bb7234df913c02ff37b58d4"
+    "sha256": "bf8a54c4cc1e1a4833edbb35f490eb262d93170cbec8d810b2d34e641359415c",
+    "code_sha256": "e4e8ea46dd0037c9ef088d4ea403336cc2f7cabedf9c6b70fe2571ff58b310ed"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
     "sha256": "2c8c8604a38d25af1f3d6b737a1fcf03233f9726c6ffca204445f7a292e95e66",
@@ -455,8 +455,8 @@
     "code_sha256": "18cf1cb99f19e26496902a3335fc9a2b7b9f3d7dca72508476ba63aa8f25f2a7"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "19c77a662cea3c91280e77114fea8529395844201d1ec661e46cc259a7f0a42d",
-    "code_sha256": "d9846fea7b706f234852eff56944f7870d98731d32e1bd04afc2527aa09cd235"
+    "sha256": "475ae4337492ce9af6bf137c6992e527553d4f8fdca08b180f3bd874e167c77f",
+    "code_sha256": "9d835cdef3a279c1fe7c2abd1f04846108c12826bb0e77584aefbe83282ebe9f"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "1c48e8d0d2f85a5bf1d9d466d980c984df375a46cfa34495a75e207010c2ccab",
@@ -8449,7 +8449,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8467,7 +8467,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8485,7 +8485,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8503,7 +8503,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8521,7 +8521,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8539,7 +8539,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8557,7 +8557,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8575,7 +8575,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8593,7 +8593,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8611,7 +8611,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -8798,6 +8798,91 @@
    "function": "heldout_values",
    "pending": null
   },
+  "rate_heldout_patch_switch_no_swr": {
+   "value": 0.003131375125870456,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_no_swr_high": {
+   "value": 0.006148690702823652,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_no_swr_low": {
+   "value": 0.00011405954891726073,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "rate_heldout_patch_switch_not_stored": {
    "value": 0,
    "kind": "count",
@@ -8809,6 +8894,91 @@
     "3.21"
    ],
    "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_swr": {
+   "value": 0.003709994483764347,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a value",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_swr_animals_positive": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_swr_high": {
+   "value": 0.010008057978716926,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "rate_heldout_patch_switch_swr_low": {
+   "value": -0.0025880690111882323,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of patch switch (joint against joint without Q-patch-switch; the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains, 5 folds of blocks of 5 visits in a row, every held-out visit scored: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17",
+    "3.21"
+   ],
+   "figures": [
+    "4f"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
    "function": "heldout_values",
    "pending": null
@@ -8994,7 +9164,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9012,7 +9182,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9030,7 +9200,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9048,7 +9218,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9066,7 +9236,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9084,7 +9254,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9102,7 +9272,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9120,7 +9290,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9138,7 +9308,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9156,7 +9326,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10046,7 +10216,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10064,7 +10234,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10082,7 +10252,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10100,7 +10270,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10118,7 +10288,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10136,7 +10306,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10154,7 +10324,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10172,7 +10342,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10190,7 +10360,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10208,7 +10378,7 @@
     "3.21"
    ],
    "figures": [
-    "4d",
+    "4f",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -12744,7 +12914,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12758,7 +12930,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12772,7 +12946,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12786,7 +12962,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12800,7 +12978,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12814,7 +12994,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12828,7 +13010,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12842,7 +13026,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12856,7 +13042,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12870,7 +13058,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12884,7 +13074,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12898,7 +13090,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12912,7 +13106,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12926,7 +13122,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -12940,7 +13138,9 @@
    "questions": [
     "3.17"
    ],
-   "figures": [],
+   "figures": [
+    "4e"
+   ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
    "pending": null
@@ -14571,6 +14771,198 @@
    "function": "ratio_values",
    "pending": null
   },
+  "rate_ratio_first_visit_joint_difference": {
+   "value": 0.6948010496638592,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_difference_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_difference_high": {
+   "value": 0.8309310336677325,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_difference_low": {
+   "value": 0.580973003840219,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_no_swr": {
+   "value": 1.1921935459459332,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); No SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_no_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); No SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_no_swr_high": {
+   "value": 1.3118430428328762,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); No SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_no_swr_low": {
+   "value": 1.0834569415605075,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); No SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_swr": {
+   "value": 0.8283373271257127,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_swr_high": {
+   "value": 1.034561777307422,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_first_visit_joint_swr_low": {
+   "value": 0.6632206433293363,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the first visit after a patch switch against every other visit, in the joint model with this one indicator in place of the curve over the visits since the switch (joint:first-visit), as a rate ratio (the first visit over every other visit); SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.17"
+   ],
+   "figures": [
+    "4e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
   "rate_ratio_next_kind_after_no_swr_first": {
    "value": 1.005114620787707,
    "kind": "quantity",
@@ -14794,7 +15186,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14810,7 +15202,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14826,7 +15218,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14842,7 +15234,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14858,7 +15250,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14874,7 +15266,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14890,7 +15282,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14906,7 +15298,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14922,7 +15314,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14938,7 +15330,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14954,7 +15346,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14970,7 +15362,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -14986,7 +15378,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15002,7 +15394,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15018,7 +15410,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15034,7 +15426,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15050,7 +15442,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15066,7 +15458,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15082,7 +15474,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15098,7 +15490,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15114,7 +15506,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15130,7 +15522,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15146,7 +15538,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15162,7 +15554,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
@@ -15706,7 +16098,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15722,7 +16114,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15738,7 +16130,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15754,7 +16146,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15770,7 +16162,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15786,7 +16178,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15802,7 +16194,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15818,7 +16210,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15834,7 +16226,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15850,7 +16242,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15866,7 +16258,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15882,7 +16274,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15898,7 +16290,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15914,7 +16306,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15930,7 +16322,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15946,7 +16338,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15962,7 +16354,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15978,7 +16370,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -15994,7 +16386,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16010,7 +16402,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16026,7 +16418,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16042,7 +16434,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16058,7 +16450,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16074,7 +16466,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16090,7 +16482,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16106,7 +16498,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16122,7 +16514,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16138,7 +16530,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16154,7 +16546,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
@@ -16170,7 +16562,7 @@
     "3.13"
    ],
    "figures": [
-    "4c"
+    "4d"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
    "function": "coefficient_values",
