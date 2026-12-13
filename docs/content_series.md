@@ -299,8 +299,7 @@ The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, 
 fitted: the observed shares by class of arm over the two clocks and over the event's length
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
 for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
-since its last visit (`plain_shares.observed_recency_shares`), the share on the previous arm against the share
-per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of an event's content with the
+since its last visit (`plain_shares.observed_recency_shares`), the overlap of an event's content with the
 previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), the shares by
 class of arm by the visits until the next patch switch and since the last one
 (`plain_shares.observed_count_shares`, `observed_count_shares`: an event is counted at its visit's count only
@@ -329,8 +328,9 @@ The observed shares (`plain_shares`) are per event and class of arm; each table 
 The classes are the model's five places ("The places", above; `plain_shares.ARM_CLASSES` and `arm_classes` call
 `content_cohort.assign_places`, the one rule of a place; the lead, 2026-12-13: the data and the model in one
 vocabulary), so the observed and the fitted shares are read on the arms the model's levels compare. The previous
-well is no class of its own here either; its arm is read apart, against another well arm, by
-`plain_shares.previous_arm_ratio` (from the rows' roles).
+well is no class of its own here either (the rates stage stored its arm's share against another well arm,
+`previous_arm_ratio`, for Figure S5e until the lead redrew S5e as the other well's arm of the patch,
+2026-12-13; runs made before then still hold the table).
 Figure 5 draws the share on the class (`share_<class>`; the four well arms of the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, 2/9
 for the far trunks, 4/9 for the far wells), and, in panel a, the five classes stacked to one

@@ -1,9 +1,10 @@
 """The panels of the supplement to Figure 5 (``generate_supp_figure05.py``)
 past its panel a, drawn from the stored summaries of a content series run:
 the second page, S5b to j (the stacked class rates, the reward history and
-familiarity, the slow changes, the previous arm's ratio, the calibration,
-the current arm's clocks, the share by event length, each term's held-out
-gain alone and with every other term, the content-weighted rates), and the
+familiarity, the slow changes, the model's curve of the other well's arm of
+the patch, the calibration, the current arm's clocks, the share by event
+length, each term's held-out gain alone and with every other term, the
+content-weighted rates), and the
 third page's model curves and value cells, S5k to n and q (o and p are
 ``content_series_panels.draw_reward_shares`` and ``draw_heldout_entries``).
 
@@ -11,7 +12,9 @@ Each drawing reads the tables the script's ``read_summary_inputs`` gives and
 draws with ``content_series_panels``, ``rate_series_panels.draw_drift`` and
 the standards every series figure shares (``series_figure_standards``);
 nothing is fitted here. :data:`SPLIT_TERMS` declares the terms and the
-readings of the held-out panel S5i.
+readings of the held-out panel S5i. Every title that names a place reads its
+name from ``content_series_panels.CLASS_NAMES`` (or ``LEFT_PATCH_NAME``,
+``OTHER_ARMS_NAME``; the lead, 2026-12-13: one name per place).
 """
 
 from __future__ import annotations
@@ -19,7 +22,6 @@ from __future__ import annotations
 from collections.abc import Mapping
 
 import matplotlib.pyplot as plt
-import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
@@ -47,24 +49,29 @@ from continuum_swr_replay.visualization.content_series_panels import (
     CLOCK,
     CURRENT_PLACE,
     LEAVING_ODDS,
+    LEFT_PATCH_NAME,
     NOT_VISITED_RECENTLY,
+    OTHER_ARMS_NAME,
     PLACE,
     PLACE_CURVES,
     RECENCY_CURVES,
     RECENCY_LABEL,
     REWARD_CURVES,
+    SHARE_LABEL,
     draw_content_rates,
-    draw_current_curve,
-    draw_kinds_over_cells,
     draw_model_difference,
     draw_observed_shares,
+    draw_place_curve,
     draw_recency,
     draw_reward_curve,
     draw_stacked_rates,
     drawn_recency_curve,
+    in_sentence,
     label_points,
     leaves_cue,
+    model_title,
     name_time_once,
+    on_two_lines,
     pair_title,
     stored_terms,
 )
@@ -78,7 +85,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
 from continuum_swr_replay.visualization.series_figure_standards import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
-    CLOCK_LABELS,
     JOINT,
     KINDS,
     animal_fits,
@@ -89,7 +95,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     fixed_ticks,
     linear_axis,
     observed_axis,
-    over_animals,
     planned_animals,
     ratio_axis,
     set_title,
@@ -148,10 +153,6 @@ VALUE_ODDS = (0.25, 8, [0.25, 0.5, 1, 2, 4, 8])
 #: wider for the narrow cells).
 RECENCY_AXIS = (50.0, 25.0)
 
-#: Panel e's table (the rates stage's) and the room above its highest
-#: drawn value, as a share of it (as in Figure 5).
-PREVIOUS_RATIO, RATIO_HEADROOM = "previous_arm_ratio", 1.05
-
 #: Panel h's linear length axis (s): its end (the last closed cell's,
 #: ``plain_shares.LENGTH_CELLS``) and tick step.
 LENGTH_AXIS = (LENGTH_CELLS[0], 0.1)
@@ -206,7 +207,8 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     for name, table, title, low, high, ticks, label in (
         ("reward_history", "lag_curves", "Reward on earlier visits",
          0.8, 1.3, [0.8, 0.9, 1, 1.1, 1.2], "Odds ratio\n(rewarded vs not)"),
-        ("familiarity", "familiarity_curves", "Earlier visit exists\n(well arms, other patches)",
+        ("familiarity", "familiarity_curves",
+         f"Earlier visit exists\n({in_sentence(CLASS_NAMES['far_well'])})",
          0.4, 1.6, [0.5, 0.75, 1, 1.5], "Odds ratio\n(visited vs not)"),
     ):  # fmt: skip
         ax = axes[name]
@@ -220,10 +222,11 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
 def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel d: the drift on the current arm, the stay after a patch switch on
     the leaf arms of the patch just left, and the current arm after a rule
-    change (each a curve by place, :data:`ON_CURRENT`, :data:`ON_LEFT_PATCH`)."""
+    change (each a curve by place, :data:`ON_CURRENT`, :data:`ON_LEFT_PATCH`),
+    each titled with its place's name."""
     draw_drift(
         axes["drift"], tables, "Visit number", (0.5, 2.5, [0.5, 1, 2]), "Odds ratio",
-        "Current arm,\nover the session", **ON_CURRENT,
+        f"{CLASS_NAMES[CURRENT_PLACE]},\nover the session", **ON_CURRENT,
     )  # fmt: skip
     ax = axes["patch_switch"]
     draw_both_kinds(
@@ -231,12 +234,12 @@ def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> N
     )
     ax.set_xlabel("Visits since a patch switch")
     ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
-    set_title(ax, "Arms of the\npatch just left")
+    set_title(ax, on_two_lines(LEFT_PATCH_NAME))
     ax = axes["rule_change"]
     draw_both_kinds(ax, tables, RULE_CHANGE, "trials_since_block_change", **ON_CURRENT)
     ax.set_xlabel("Trials since a rule change")
     ratio_axis(ax, 0.5, 2, [0.5, 1, 2], "")
-    set_title(ax, "Current arm,\nafter a rule change")
+    set_title(ax, f"{CLASS_NAMES[CURRENT_PLACE]},\nafter a rule change")
 
 
 def draw_calibration(
@@ -277,7 +280,8 @@ def draw_calibration(
 def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel g: the current arm's arrival and leaving curves (Figure 5e of
     the second draft), over the range the stored curves give (as Figure 4's
-    curves; y limits fixed, a mean curve off the axis marked at its edge)."""
+    curves; y limits fixed, a mean curve off the axis marked at its edge),
+    the place named in each cell's title."""
     for name, clock, axis in (
         ("clock_arrival", cc.ARRIVAL, "arrival"),
         ("clock_leaving", cc.LEAVING, "leaving"),
@@ -285,8 +289,8 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
         ax = axes[name]
         draw_both_kinds(ax, tables, "clock_curves", "point", axis=clock, **ON_CURRENT)
         visit_time_axis(ax, axis)
-        ratio_axis(ax, *CLOCK_RATIO, "Odds ratio,\ncurrent arm")
-        set_title(ax, "Current arm, model")
+        ratio_axis(ax, *CLOCK_RATIO, "Odds ratio")
+        set_title(ax, model_title(CURRENT_PLACE))
     axes["clock_leaving"].set_ylabel("")
 
 
@@ -296,12 +300,14 @@ LENGTH_HEADROOM = 1.05
 
 def draw_length(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel h: the observed share on the current arm by the event's length,
-    each kind, model-free (Figure 5f of the second draft)."""
+    each kind, model-free (Figure 5f of the second draft), the place named in
+    the title."""
     for kind in KINDS:
-        draw_observed_shares(ax, tables, kind, "length", [("current", "all")])
+        draw_observed_shares(ax, tables, kind, "length", [(CURRENT_PLACE, "all")])
     linear_axis(ax, *LENGTH_AXIS, "Event length (s)")
     observed_axis([ax], LENGTH_HEADROOM)
-    ax.set_ylabel("Share on the\ncurrent arm")
+    ax.set_ylabel(SHARE_LABEL)
+    set_title(ax, on_two_lines(CLASS_NAMES[CURRENT_PLACE]))
 
 
 #: Panel j's states, its log y axis' lower limit (events per second; a cell
@@ -314,25 +320,30 @@ RATE_STATES = ("rewarded", "unrewarded")
 
 RATE_FLOOR, RATE_HEADROOM = 0.005, 3.0
 
+#: Panel j's two contents (``content_weighted_rates``' ``"two_way"``: the
+#: current well's arm and every other arm) and their names.
+CONTENT_NAMES = {CURRENT_PLACE: CLASS_NAMES[CURRENT_PLACE], "remote": OTHER_ARMS_NAME}
+
 
 def draw_weighted_rates(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
     """Panel j (Figure 5a of the seventh draft): four cells close together,
-    each kind's rate of content about the current arm and about the remote
-    arms (``content_weighted_rates``: the events' summed share on the class
+    each kind's rate of content about the current arm and about every other
+    arm (``content_weighted_rates``: the events' summed share on the class
     per at-risk second), rewarded and unrewarded, by the time since arrival,
     on one log y axis from :data:`RATE_FLOOR`, labeled once; the states
-    named in the first cell."""
+    named in the first cell; the arms named in the titles
+    (:data:`CONTENT_NAMES`)."""
     cells = []
     for kind, stem in zip(KINDS, ("no_swr", "swr"), strict=True):
-        for content, name in (("current", "current arm"), ("remote", "remote arms")):
+        for content, name in CONTENT_NAMES.items():
             ax = axes[f"weighted_{stem}_{content}"]
             draw_content_rates(
                 ax, tables, kind, "arrival", "two_way",
                 [(content, state) for state in RATE_STATES], tinted=False,
             )  # fmt: skip
-            set_title(ax, f"{kind}, {name}")
+            set_title(ax, f"{kind}, {in_sentence(name)}")
             cells.append(ax)
     for ax in cells:
         visit_time_axis(ax, "arrival")
@@ -483,51 +494,24 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     )  # fmt: skip
 
 
-#: Panel e's y axis floor: a value below it is marked at the axis' edge.
-RATIO_FLOOR = 0.05
+#: Panel e's place: the other well's arm of the current patch
+#: (``content_cohort.PLACES``), the previous well's arm when the animal stays
+#: in its patch.
+NEAR_WELL_PLACE = "near_well"
 
 
-#: Panel e's x axis: its end (s) and tick step.
-RATIO_AXIS = (8.0, 2.0)
-
-
-def draw_previous_ratio(
+def draw_near_well(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel e (Figure 5c until the lead moved it here, 2026-12-03; drawn as
-    it was there): the share on the arm of the previous well against the share
-    per arm on another well arm, by the time since arrival, the two kinds
-    overlaid, a thin line per animal and the mean, on a log axis with the
-    dashed line at 1 (``plain_shares.previous_arm_ratio``); the y axis holds
-    every drawn value down to :data:`RATIO_FLOOR`, a value below it marked
-    by a triangle at the axis' edge in the kind's color."""
-    ax = axes["previous_ratio"]
-    animals, summary = tables[PREVIOUS_RATIO], tables[over_animals(PREVIOUS_RATIO)]
-    draw_kinds_over_cells(ax, animals, summary, "ratio", "ratio", PREVIOUS_RATIO)
-    end = RATIO_AXIS[0]
-    values = [
-        y
-        for line in ax.lines
-        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
-        if np.isfinite(y) and x <= end and y > 0
-    ]
-    ax.set_yscale("log", nonpositive="mask")
-    ax.set_ylim(RATIO_FLOOR, RATIO_HEADROOM * max(values))
-    for line in list(ax.lines):
-        x = np.asarray(line.get_xdata(), dtype=float)
-        y = np.asarray(line.get_ydata(), dtype=float)
-        low = np.isfinite(y) & (y < RATIO_FLOOR) & (x <= end)
-        if low.any():
-            ax.plot(
-                x[low], np.full(low.sum(), RATIO_FLOOR), marker="v", ls="none",
-                ms=3, color=line.get_color(), clip_on=False,
-                gid=f"{line.get_gid()}|below the floor",
-            )  # fmt: skip
-    ax.axhline(1, color=REFERENCE_COLOR, ls="--", lw=0.6)
-    fixed_ticks(ax.yaxis, [0.1, 0.3, 1, 3])
-    linear_axis(ax, *RATIO_AXIS, CLOCK_LABELS["arrival"])
-    ax.set_ylabel("Share relative to\nanother well arm")
-    set_title(ax, "Arm of the previous well,\nover the visit")
+    """Panel e (the lead, 2026-12-13, in place of the previous well's arm
+    against another well arm, a place the models by place have not had since
+    2026-12-11): the model's odds that content is on the other well's arm of
+    the current patch against the same arm in another patch by the time since
+    arrival (``place_clock_curves`` of :data:`NEAR_WELL_PLACE`, ``joint``,
+    animal fits; ``content_series_panels.draw_place_curve``, as S5k draws the
+    current well's arm), the two kinds overlaid, a thin line per animal, the
+    mean and its simultaneous band, on a log axis with the line at 1."""
+    draw_place_curve(axes["near_well_curve"], tables, place=NEAR_WELL_PLACE)
 
 
 def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -535,12 +519,12 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     two cells close on one odds axis, the y label once at the curve and the
     time named once under the two; l on the reversed time until leaving, its
     time named under the curve and the "leaves" cue under the difference."""
-    draw_current_curve(axes["current_curve"], tables)
+    draw_place_curve(axes["current_curve"], tables)
     draw_model_difference(
         axes["current_difference"], tables, PLACE_CURVES, "point",
         **{CLOCK: cc.ARRIVAL}, **ON_CURRENT,
     )  # fmt: skip
-    draw_current_curve(axes["leaving_curve"], tables, "leaving", LEAVING_ODDS)
+    draw_place_curve(axes["leaving_curve"], tables, "leaving", LEAVING_ODDS)
     draw_model_difference(
         axes["leaving_difference"], tables, PLACE_CURVES, "point",
         "leaving", LEAVING_ODDS, **{CLOCK: cc.LEAVING}, **ON_CURRENT,

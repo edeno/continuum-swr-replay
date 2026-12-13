@@ -147,7 +147,7 @@ def test_the_kinds_are_named_with_the_content_fits_numbers(
 
 def test_panel_i_draws_the_two_way_rates_by_reward_state(second_page, summary_tables):
     """i (Figure 5a of the seventh draft): each kind's rate of content about
-    the current arm and the remote arms, rewarded solid, unrewarded dashed,
+    the current well's arm and every other arm, rewarded solid, unrewarded dashed,
     four cells close on one log y axis labeled once."""
     import numpy as np
 
@@ -406,37 +406,76 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
         plt.close(fig)
 
 
-def test_panel_e_draws_the_previous_arm_ratio_as_figure_5_did(
+def test_panel_e_draws_the_model_curve_of_the_other_wells_arm(
     second_page, summary_tables
 ):
-    """e (Figure 5c until the lead moved it here, 2026-12-03): each kind's
-    stored ratio, a line per animal and the mean, on a log axis from the
-    floor, the dashed line at 1; a1's first SWR value (0.01, below the
-    floor) marked by a triangle at the floor; the title it had."""
-    import numpy as np
+    """e (the lead, 2026-12-13, in place of the previous well's arm, a place
+    the models by place do not have): each kind's stored curve of the place
+    ``near_well`` (``place_clock_curves`` on the arrival clock: animals, mean,
+    band), not the table's other place, on S5k's odds axis, the place named
+    in the title as Figure 5 names it; the previous-arm ratio is gone."""
+    from tests.support._rate_series_summaries import assert_curve
 
-    from tests.support._rate_series_summaries import artist
-
-    ax = _cell(second_page, "previous_ratio")
-    over = summary_tables["previous_arm_ratio__over_animals__animal"]
+    ax = _cell(second_page, "near_well_curve")
     for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
-            "point"
-        )
-        np.testing.assert_allclose(
-            artist(ax, f"{kind}|mean").get_ydata(), rows["ratio"]
-        )
-    assert ax.get_yscale() == "log" and ax.get_ylim()[0] == panels.RATIO_FLOOR
-    marks = artist(ax, "SWR|a1|below the floor")
-    np.testing.assert_allclose(marks.get_ydata(), [panels.RATIO_FLOOR])
+        assert_curve(
+            ax, summary_tables, "place_clock_curves", "point", kind,
+            axis="time_since_visit_start_s", place="near_well",
+        )  # fmt: skip
+    assert ax.get_yscale() == "log" and ax.get_ylim() == (0.25, 4)
     assert ax.get_xlim() == (0, 8)
-    assert ax.get_ylabel() == "Share relative to\nanother well arm"
-    assert ax.get_title() == "Arm of the previous well,\nover the visit"
-    assert any(
-        line.get_linestyle() == "--" and list(line.get_ydata()) == [1, 1]
-        for line in ax.lines
+    assert ax.get_title() == "Model: other well's\narm, this patch"
+    assert "previous_ratio" not in {c for row in figure.SUMMARY_LAYOUT for c in row}
+    assert not any("previous" in name for name in figure.RATE_TABLES)
+    assert not hasattr(panels, "draw_previous_ratio")
+
+
+def test_every_title_names_its_place_as_figure_5_does(second_page, third_page):
+    """The titles that name a place read its name from
+    ``content_series_panels.CLASS_NAMES`` (``LEFT_PATCH_NAME``,
+    ``OTHER_ARMS_NAME``; the lead, 2026-12-13), and no title, label or
+    legend of the two pages uses the older words."""
+    import re
+
+    from continuum_swr_replay.visualization import content_series_panels as csp
+
+    current = csp.CLASS_NAMES["current"]
+    titles = {
+        cell: _cell(second_page, cell).get_title()
+        for cell in (
+            "familiarity", "drift", "patch_switch", "rule_change",
+            "near_well_curve", "clock_arrival", "clock_leaving", "length",
+            "weighted_no_swr_current", "weighted_swr_remote",
+        )
+    } | {
+        cell: _curve_cell(third_page, cell).get_title()
+        for cell in ("current_curve", "leaving_curve", "reward_curve")
+    }  # fmt: skip
+    assert titles == {
+        "familiarity": "Earlier visit exists\n(well arms, other patches)",
+        "drift": f"{current},\nover the session",
+        "patch_switch": "Well arms,\npatch just left",
+        "rule_change": f"{current},\nafter a rule change",
+        "near_well_curve": "Model: other well's\narm, this patch",
+        "clock_arrival": "Model: arm of\nthe current well",
+        "clock_leaving": "Model: arm of\nthe current well",
+        "length": "Arm of the\ncurrent well",
+        "weighted_no_swr_current": "No SWR, arm of the current well",
+        "weighted_swr_remote": f"SWR, {csp.in_sentence(csp.OTHER_ARMS_NAME)}",
+        "current_curve": "Model: arm of\nthe current well",
+        "leaving_curve": "Model: arm of\nthe current well",
+        "reward_curve": "Reward: arm of\nthe current well",
+    }
+    for name in (*csp.CLASS_NAMES.values(), csp.LEFT_PATCH_NAME):
+        assert csp.on_two_lines(name).replace("\n", " ") == name
+    older = re.compile(
+        r"current arm|previous (arm|well)|other well arm|remote|"
+        r"Trunk, this patch|Trunks",
+        re.IGNORECASE,
     )
-    assert panels.PREVIOUS_RATIO in figure.RATE_TABLES
+    for fig in (second_page, third_page):
+        texts = [t.get_text() for t in fig.findobj(matplotlib.text.Text)]
+        assert not [t for t in texts if older.search(t)]
 
 
 # --- the third page: the model's curves Figure 5 b and d drew until the lead

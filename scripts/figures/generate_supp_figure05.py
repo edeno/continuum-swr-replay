@@ -40,6 +40,12 @@ the second is full. Nothing is fitted here.
         rows for this session (``content_cohort.content_rows``, called on
         the inputs the runner's cohort stage reads, read-only).
 
+Every title of the second and third pages that names a place names it as
+Figure 5 does, read from one definition (``content_series_panels.CLASS_NAMES``,
+``LEFT_PATCH_NAME`` for the well arms of the patch just left and
+``OTHER_ARMS_NAME`` for every arm but the current well's; the lead,
+2026-12-13).
+
 The second page is drawn as Figure 5 is (``generate_figure05.py``): No SWR
 and SWR events in their colors, named above the panels with their numbers of
 events in the fits of the model with every term (``joint``, animal fits), a
@@ -70,16 +76,20 @@ coefficient), a thin line or a dot per animal.
         (``count_effect_curves_trials_since_block_change``): each a curve by
         place, the place drawn here (the models by place, the lead,
         2026-12-11).
-    e — the previous well's arm over the visit, the data (Figure 5c until
-        the lead moved it here, 2026-12-03, drawn as it was there): the
-        share on the arm of the previous well against the share per arm on
-        another well arm (the other leaf arms), over the events with a
-        previous well, by the time since arrival in cells of 1 s
-        (``plain_shares.previous_arm_ratio``; the mean over the animals of
-        the log ratio, back as a ratio), 0 to 8 s, the two kinds overlaid, a
-        thin line per animal and the mean, on a log axis with the dashed
-        line at 1; the axis holds every drawn value down to
-        :data:`RATIO_FLOOR`, a value below it a triangle at the axis' edge.
+    e — the other well's arm of the current patch over the visit (the
+        lead, 2026-12-13, in place of the previous well's arm against another
+        well arm, a place the models by place have not had since
+        2026-12-11; the other well's arm is the previous well's when the
+        animal stays in its patch): the model's odds that content is on it
+        against the same arm in another patch by the time since arrival
+        (``place_clock_curves`` of the place ``near_well``: its level plus
+        the arrival clock's curve, ``joint``, animal fits), 0 to 8 s, as k
+        draws the current well's arm: the two kinds overlaid, a thin line per
+        animal, the mean and its simultaneous band, on a log axis with the
+        dashed line at 1, a mean that leaves it marked at its edge (a run
+        without the table has the cell's axes, title and a note). Its level
+        is Figure 5d's; the data on the place over the visit are Figure 5b's
+        and, by reward, o's.
     f — calibration: each animal's observed share against the predicted
         share, in cells of the predicted share, from the run's checks summary
         (``checks/summary/calibration.parquet``, ``assess_content_series.py
@@ -121,12 +131,13 @@ coefficient), a thin line or a dot per animal.
         (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
         stage; ``series_figure_standards.draw_term_gains``); the symmetric log
         axis linear within 0.001 nats per event of zero.
-    j — the rate of content about the current arm and the remote arms
-        (``content_weighted_rates``: the events' summed share on the class
-        per at-risk second; Figure 5a of the seventh draft), each kind,
-        rewarded solid and unrewarded dashed, four cells close on one log y
-        axis from 0.005 (a cell whose rate is 0 not drawn): on a linear axis
-        reward's doubling of the low SWR current-arm cells does not show.
+    j — the rate of content about the current well's arm and about every
+        other arm (``content_weighted_rates``' ``remote``; the events' summed
+        share on the class per at-risk second; Figure 5a of the seventh
+        draft), each kind, rewarded solid and unrewarded dashed, four cells
+        close on one log y axis from 0.005 (a cell whose rate is 0 not
+        drawn): on a linear axis reward's doubling of the low SWR current-arm
+        cells does not show.
     k — the model's odds that content is on the arm of the current well
         against a well arm of another patch by the time since arrival
         (``place_clock_curves`` of the current place: its level plus the
@@ -236,7 +247,6 @@ from continuum_swr_replay.visualization.content_supplement_panels import (
     CURRENT_CELLS,
     LEAVING_CELLS,
     PATCH_SWITCH,
-    PREVIOUS_RATIO,
     RECENCY_CELLS,
     REWARD_CELLS,
     RULE_CHANGE,
@@ -246,7 +256,7 @@ from continuum_swr_replay.visualization.content_supplement_panels import (
     draw_curves,
     draw_history,
     draw_moved,
-    draw_previous_ratio,
+    draw_near_well,
     draw_slow,
     draw_split,
     draw_stacked,
@@ -371,7 +381,7 @@ SUMMARY_LAYOUT = (
     # b, its classes named in a narrower block to its right (the empty cell),
     # then c's two cells
     ("rates_no_swr", "rates_swr", None, "reward_history", "familiarity"),
-    ("drift", "patch_switch", "rule_change", "previous_ratio"),
+    ("drift", "patch_switch", "rule_change", "near_well_curve"),
     (
         "calibration_no_swr",
         "calibration_swr",
@@ -442,14 +452,12 @@ RATE_TABLES = (
     over_animals(CONTENT_RATES),
     OBSERVED_SHARES,
     over_animals(OBSERVED_SHARES),
-    PREVIOUS_RATIO,
-    over_animals(PREVIOUS_RATIO),
     BY_SECOND,
     over_animals(BY_SECOND),
     RECENCY_SHARES,
     over_animals(RECENCY_SHARES),
 )
-"""The ``rates`` stage's tables panels b, e, h, j, n and o read
+"""The ``rates`` stage's tables panels b, h, j, n and o read
 (``--rates-dir``)."""
 
 #: Panel o's fitted shares by the second, read when the run has them.
@@ -475,7 +483,8 @@ def read_summary_inputs(
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir``
     (``series_run_reader.series_run``), the places' curves
-    (``content_series_panels.PLACE_CURVES``) when the run has them,
+    (``content_series_panels.PLACE_CURVES``, panels e, k and l) when the run
+    has them,
     :data:`RATE_TABLES` from ``rates_dir`` (None: the run), the checks
     summary's calibration (refused when partial) and the held-out gains and
     their summary of the stage ``heldout``
@@ -539,7 +548,7 @@ SUMMARY_DRAW = (
     draw_slow,
     draw_calibration,
     draw_moved,
-    draw_previous_ratio,
+    draw_near_well,
     draw_split,
     draw_weighted_rates,
 )

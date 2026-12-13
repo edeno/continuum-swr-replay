@@ -38,10 +38,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   each visited other well arm's share per arm by the trials since its last
   visit (``plain_shares.observed_recency_shares``). And
   ``observed_shares_by_second``, the shares by the time since arrival in
-  cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5c); the previous
-  well's arm against another well arm by the time since arrival
-  (``previous_arm_ratio``) and the overlap of successive events of a kind
-  by the time between them (``successive_overlap``); and
+  cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5c); the overlap
+  of successive events of a kind by the time between them
+  (``successive_overlap``); and
   ``observed_count_shares``, the shares by the visits since and until a
   patch switch, over the visits each count applies to
   (``plain_shares.observed_count_shares``, Figure 5e). Every table carries

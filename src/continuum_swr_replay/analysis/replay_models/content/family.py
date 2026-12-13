@@ -362,7 +362,6 @@ def rate_tables(
         ``content_weighted_rates`` (both clocks),
         ``observed_recency_shares``, ``observed_shares_by_second`` (the
         time since arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``),
-        ``previous_arm_ratio`` (``plain_shares.previous_arm_ratio``),
         ``successive_overlap`` (``checks.successive_overlap``) and
         ``observed_count_shares`` (``plain_shares.observed_count_shares``,
         by each count of ``series_form.PATCH_COUNTS``: Figure 5e), with
@@ -381,7 +380,6 @@ def rate_tables(
         ).assign(fit_by=RATES_FIT_BY),
         "observed_recency_shares": observed["recency_shares"],
         "observed_shares_by_second": observed["shares_by_second"],
-        "previous_arm_ratio": ps.previous_arm_ratio(cohort).assign(fit_by=RATES_FIT_BY),
         "successive_overlap": checks.successive_overlap(cohort).assign(
             fit_by=RATES_FIT_BY
         ),
@@ -453,7 +451,6 @@ RATE_SUMMARIES = {
     "fitted_shares": ps.summarize_observed_shares,
     "fitted_shares_by_second": ps.summarize_observed_shares,
     "fitted_recency_shares": ps.summarize_observed_recency_shares,
-    "previous_arm_ratio": ps.summarize_previous_arm_ratio,
     "successive_overlap": checks.summarize_successive_overlap,
     "content_weighted_rates": cwr.summarize_content_weighted_rates,
     "observed_recency_shares": ps.summarize_observed_recency_shares,
