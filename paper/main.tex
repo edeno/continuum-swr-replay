@@ -476,7 +476,7 @@ arrival each improved the prediction of held-out events for both kinds
 interval, \BehaviorContentSeriesHeldoutPlaceSwrLow{} to \BehaviorContentSeriesHeldoutPlaceSwrHigh; \BehaviorContentSeriesHeldoutPlaceNoSwr{} for no-SWR events; \BehaviorContentSeriesHeldoutPlaceNoSwrLow{} to \BehaviorContentSeriesHeldoutPlaceNoSwrHigh; time
 since arrival: \BehaviorContentSeriesHeldoutSinceArrivalSwr; \BehaviorContentSeriesHeldoutSinceArrivalSwrLow{} to \BehaviorContentSeriesHeldoutSinceArrivalSwrHigh, and \BehaviorContentSeriesHeldoutSinceArrivalNoSwr; \BehaviorContentSeriesHeldoutSinceArrivalNoSwrLow{} to \BehaviorContentSeriesHeldoutSinceArrivalNoSwrHigh).
 The time until leaving added a smaller amount (\BehaviorContentSeriesHeldoutUntilLeavingSwr; \BehaviorContentSeriesHeldoutUntilLeavingSwrLow{} to \BehaviorContentSeriesHeldoutUntilLeavingSwrHigh, and
-\BehaviorContentSeriesHeldoutUntilLeavingNoSwr; \BehaviorContentSeriesHeldoutUntilLeavingNoSwrLow{} to \BehaviorContentSeriesHeldoutUntilLeavingNoSwrHigh; Fig.~\ref{fig:figure05}f),
+\BehaviorContentSeriesHeldoutUntilLeavingNoSwr; \BehaviorContentSeriesHeldoutUntilLeavingNoSwrLow{} to \BehaviorContentSeriesHeldoutUntilLeavingNoSwrHigh; Fig.~\ref{fig:figure05}h),
 and it added more for no-SWR events than for SWR events (SWR less no-SWR,
 \BehaviorContentSeriesHeldoutUntilLeavingDifference; \BehaviorContentSeriesHeldoutUntilLeavingDifferenceLow{} to \BehaviorContentSeriesHeldoutUntilLeavingDifferenceHigh; larger for SWR events in
 \BehaviorContentSeriesHeldoutUntilLeavingDifferenceAnimalsPositive{} of \EventsAnimals{} animals): the approach of leaving shapes the content
@@ -498,25 +498,68 @@ than when it belonged to another patch, by both kinds alike
 (\BehaviorContentSeriesNearTrunkSwr; \BehaviorContentSeriesNearTrunkSwrLow--\BehaviorContentSeriesNearTrunkSwrHigh, for SWR events and \BehaviorContentSeriesNearTrunkNoSwr; \BehaviorContentSeriesNearTrunkNoSwrLow--\BehaviorContentSeriesNearTrunkNoSwrHigh, for no-SWR
 events; ratio \BehaviorContentSeriesNearTrunkDifference; \BehaviorContentSeriesNearTrunkDifferenceLow--\BehaviorContentSeriesNearTrunkDifferenceHigh; Fig.~\ref{fig:figure05}d). The arm of a well
 in another patch was represented less when that well had been visited
-recently: at \BehaviorContentSeriesRecencyFirstPointSwrTrials{} trials since its last visit, the odds relative to their mean
+recently: for the well visited just before the current one (\BehaviorContentSeriesRecencyFirstPointSwrVisits{} visit since its last visit), the odds relative to their mean
 over the visited arms were \BehaviorContentSeriesRecencyFirstPointSwr{} for SWR events (\BehaviorContentSeriesRecencyFirstPointSwrLow--\BehaviorContentSeriesRecencyFirstPointSwrHigh) and
 \BehaviorContentSeriesRecencyFirstPointNoSwr{} for no-SWR events (\BehaviorContentSeriesRecencyFirstPointNoSwrLow--\BehaviorContentSeriesRecencyFirstPointNoSwrHigh; ratio \BehaviorContentSeriesRecencyFirstPointDifference;
-\BehaviorContentSeriesRecencyFirstPointDifferenceLow--\BehaviorContentSeriesRecencyFirstPointDifferenceHigh), and they rose toward that mean as the trials since the visit grew (Fig.~\ref{fig:figure05}d). Held out, the terms for recent visits and
+\BehaviorContentSeriesRecencyFirstPointDifferenceLow--\BehaviorContentSeriesRecencyFirstPointDifferenceHigh), and they rose toward that mean as the visits since its last visit grew (Fig.~\ref{fig:figure05}d). Held out, the terms for recent visits and
 patch switches improved prediction for both kinds (\BehaviorContentSeriesHeldoutNotVisitedRecentlySwr{} nats per held-out event; \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrHigh, for SWR events and
-\BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwr; \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrHigh, for no-SWR events; Fig.~\ref{fig:figure05}f), by similar amounts (SWR less
+\BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwr; \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrHigh, for no-SWR events; Fig.~\ref{fig:figure05}h), by similar amounts (SWR less
 no-SWR, \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifference; \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifferenceLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifferenceHigh). Thus both kinds
 represent the arms of recently visited wells less, more clearly for SWR events,
 and the two kinds did not differ reliably.
+
+A move to a new patch changed content most on the first visit there. On that
+visit the share of content on the arm of the other well of the new patch rose
+above its even share for both kinds, and it fell back on the following visits
+(Fig.~\ref{fig:figure05}e). To measure this step, we replaced the curves over
+the visits since a patch switch by a step on the first visit after a switch, at
+each place. On the first visit, the odds of content on the arm of the other
+well of the new patch were \BehaviorContentSeriesFirstVisitNearWellSwr{} times
+those on the other visits for SWR events
+(\BehaviorContentSeriesFirstVisitNearWellSwrLow--\BehaviorContentSeriesFirstVisitNearWellSwrHigh)
+and \BehaviorContentSeriesFirstVisitNearWellNoSwr{} times for no-SWR events
+(\BehaviorContentSeriesFirstVisitNearWellNoSwrLow--\BehaviorContentSeriesFirstVisitNearWellNoSwrHigh;
+ratio \BehaviorContentSeriesFirstVisitNearWellDifference;
+\BehaviorContentSeriesFirstVisitNearWellDifferenceLow--\BehaviorContentSeriesFirstVisitNearWellDifferenceHigh;
+Fig.~\ref{fig:figure05}f), and the odds on the arm of the current well were
+\BehaviorContentSeriesFirstVisitCurrentSwr{}
+(\BehaviorContentSeriesFirstVisitCurrentSwrLow--\BehaviorContentSeriesFirstVisitCurrentSwrHigh)
+and \BehaviorContentSeriesFirstVisitCurrentNoSwr{} times
+(\BehaviorContentSeriesFirstVisitCurrentNoSwrLow--\BehaviorContentSeriesFirstVisitCurrentNoSwrHigh)
+those on the other visits. The two kinds differed on the trunk arms of the other
+patches: SWR events represented them less on the first visit
+(\BehaviorContentSeriesFirstVisitFarTrunkSwr;
+\BehaviorContentSeriesFirstVisitFarTrunkSwrLow--\BehaviorContentSeriesFirstVisitFarTrunkSwrHigh),
+and no-SWR events did not detectably
+(\BehaviorContentSeriesFirstVisitFarTrunkNoSwr;
+\BehaviorContentSeriesFirstVisitFarTrunkNoSwrLow--\BehaviorContentSeriesFirstVisitFarTrunkNoSwrHigh;
+ratio \BehaviorContentSeriesFirstVisitFarTrunkDifference;
+\BehaviorContentSeriesFirstVisitFarTrunkDifferenceLow--\BehaviorContentSeriesFirstVisitFarTrunkDifferenceHigh).
+Neither kind represented the arms of the patch just left less on the first
+visit (\BehaviorContentSeriesFirstVisitLeftPatchSwr;
+\BehaviorContentSeriesFirstVisitLeftPatchSwrLow--\BehaviorContentSeriesFirstVisitLeftPatchSwrHigh,
+for SWR events and \BehaviorContentSeriesFirstVisitLeftPatchNoSwr;
+\BehaviorContentSeriesFirstVisitLeftPatchNoSwrLow--\BehaviorContentSeriesFirstVisitLeftPatchNoSwrHigh,
+for no-SWR events). Held out, the step improved the prediction of content for
+both kinds (\BehaviorContentSeriesHeldoutFirstVisitSwr{} nats per held-out
+event; \BehaviorContentSeriesHeldoutFirstVisitSwrLow{} to
+\BehaviorContentSeriesHeldoutFirstVisitSwrHigh, for SWR events and
+\BehaviorContentSeriesHeldoutFirstVisitNoSwr;
+\BehaviorContentSeriesHeldoutFirstVisitNoSwrLow{} to
+\BehaviorContentSeriesHeldoutFirstVisitNoSwrHigh, for no-SWR events), by
+similar amounts (SWR less no-SWR, \BehaviorContentSeriesHeldoutFirstVisitDifference;
+\BehaviorContentSeriesHeldoutFirstVisitDifferenceLow{} to
+\BehaviorContentSeriesHeldoutFirstVisitDifferenceHigh).
 
 Reward, which increased the rate of SWR events, did not detectably change what
 either kind represented. The odds of content on the arm of the current well
 after reward was delivered, relative to those without reward, were
 \BehaviorContentSeriesRewardSwr{} for SWR events (\BehaviorContentSeriesRewardSwrLow--\BehaviorContentSeriesRewardSwrHigh) and
-\BehaviorContentSeriesRewardNoSwr{} for no-SWR events (\BehaviorContentSeriesRewardNoSwrLow--\BehaviorContentSeriesRewardNoSwrHigh; Fig.~\ref{fig:figure05}e),
+\BehaviorContentSeriesRewardNoSwr{} for no-SWR events (\BehaviorContentSeriesRewardNoSwrLow--\BehaviorContentSeriesRewardNoSwrHigh; Fig.~\ref{fig:figure05}g),
 and the two kinds did not differ reliably (ratio \BehaviorContentSeriesRewardDifference; \BehaviorContentSeriesRewardDifferenceLow--\BehaviorContentSeriesRewardDifferenceHigh).
 Held out, reward on the visit did not reliably improve the prediction of
 content of either kind (\BehaviorContentSeriesHeldoutRewardSwr; \BehaviorContentSeriesHeldoutRewardSwrLow{} to \BehaviorContentSeriesHeldoutRewardSwrHigh, and \BehaviorContentSeriesHeldoutRewardNoSwr; \BehaviorContentSeriesHeldoutRewardNoSwrLow{} to \BehaviorContentSeriesHeldoutRewardNoSwrHigh;
-Fig.~\ref{fig:figure05}f).
+Fig.~\ref{fig:figure05}h).
 
 We also asked whether content depended on the value of the wells. With value
 alone added to the model, both kinds represented the arms of wells of higher
@@ -548,8 +591,9 @@ relative to the animal, the time in the visit and how recently each well was
 visited.
 
 Taken together, the same terms describe how the content of both kinds changes
-over a visit and with recent experience, and no effect in the model differed
-reliably between them in size. The kinds differ in how much the approach of
+over a visit and with recent experience, and only one effect in the models
+differed reliably between them in size: on the first visit in a new patch, SWR
+events represented the trunk arms of the other patches less. The kinds differ in how much the approach of
 leaving shapes their content, more for no-SWR events, in where their content
 lies, SWR events more along the arms and at the center of the track and no-SWR
 events more near the reward wells (Fig.~\ref{fig:figure03}e, f), and in how
@@ -633,7 +677,7 @@ repeat one.
 % these sentences change with it.
 % To come with the next run: the control with matched numbers of SWRs with and
 % without a non-local event; the content terms of Figure 5 (previous arm, trunk
-% arms, arms not visited recently).
+% arms, recent visits and patch switches).
 
 SWR and no-SWR events differ in structure and in their dependence on reward,
 but follow similar rules of content (Figs.~\ref{fig:figure03}--\ref{fig:figure06}).
@@ -839,10 +883,12 @@ The code for every analysis and figure is at
   \textbf{(a)} Share of content on the arms, grouped by their place relative to the animal, as a function of the time since arrival (left of each pair) and of the time until leaving (right), for no-SWR events and SWR events. The places are defined relative to the well that the animal occupies (the current well): the arm of the current well, the arm of the other well of the same patch, the trunk arm of the same patch, the trunk arms of the other patches and the arms of the wells in the other patches. Mean across animals.
   \textbf{(b)} Share of content on the arm of the current well (left), the arm of the other well of the same patch (middle) and the arms of the wells in the other patches (right), as a function of the time since arrival and of the time until leaving. Dashed lines, the share if content were spread evenly over the nine arms. Shading, the first second after arrival, in which there are few events.
   \textbf{(c)} The arm of the current well in a model of content. Left, the odds of content on the arm of the current well relative to the same arm when its well lies in another patch, for no-SWR events and SWR events, and the ratio of the two. Right, the same odds as a function of the time until leaving.
-  \textbf{(d)} The other places of the current patch, and arms visited recently. Left, the odds of content on the arm of the other well of the current patch, relative to the same arm when its well lies in another patch, and on the trunk arm of the current patch, relative to the same arm when it is the trunk of another patch; for no-SWR events and SWR events, and the ratio of the two. Right, the odds of content on the arm of a well in another patch as a function of the number of trials since that well was last visited, relative to the mean over the arms of the visited wells in the other patches.
-  \textbf{(e)} Effect of reward on content: the odds of content on the arm of the current well after reward was delivered relative to those without reward, averaged over the times at which events occurred.
-  \textbf{(f)} Improvement in the prediction of held-out events (five folds) from each term of the model of content: the place of an arm, the time since arrival, the time until leaving, the arms not visited recently and reward on the visit; for each, no-SWR events, SWR events and, in gray, the difference SWR minus no-SWR (each animal's difference in gain). The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
-  In b, thin lines are individual animals and thick lines the mean across animals. In the curves of c and d, thin lines are individual animals, thick lines the mean across animals and shading its simultaneous 95\% confidence band. In c--f, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. Arms are the segments of the track and wells their end points. n = \EventsAnimals{} animals.}
+  \textbf{(d)} The other places of the current patch, and arms visited recently. Left, the odds of content on the arm of the other well of the current patch, relative to the same arm when its well lies in another patch, and on the trunk arm of the current patch, relative to the same arm when it is the trunk of another patch; for no-SWR events and SWR events, and the ratio of the two. Right, the odds of content on the arm of a well in another patch as a function of the number of visits since that well was last visited, relative to the mean over the arms of the visited wells in the other patches.
+  \textbf{(e)} Share of content on the arm of the current well (left), the arm of the other well of the same patch (middle) and the arms of the wells in the other patches (right), as a function of the number of visits until the next patch switch (left of each pair) and since the last one (right; 0 is the first visit in the new patch, its mean marked by a point for each kind). Visits before the session's first patch switch have no count since a switch, and visits after its last switch none until one. Dashed lines, the share if content were spread evenly over the nine arms.
+  \textbf{(f)} The first visit in a new patch in a model of content: the odds of content on each place on the first visit after a patch switch relative to those on the other visits, for no-SWR events and SWR events, and the ratio of the two. The places are those of a, with the arms of the wells of the patch just left (among the wells of the other patches) taken on their own.
+  \textbf{(g)} Effect of reward on content: the odds of content on the arm of the current well after reward was delivered relative to those without reward, averaged over the times at which events occurred.
+  \textbf{(h)} Improvement in the prediction of held-out events (five folds) from each term of the model of content: the place of an arm, the time since arrival, the time until leaving, recent visits and patch switches together, and reward on the visit; for each, no-SWR events, SWR events and, in gray, the difference SWR minus no-SWR (each animal's difference in gain). The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
+  In b and e, thin lines are individual animals and thick lines the mean across animals; a triangle at the top edge marks an animal's line above the axis. In the curves of c and d, thin lines are individual animals, thick lines the mean across animals and shading its simultaneous 95\% confidence band. In c, d and f--h, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. Arms are the segments of the track and wells their end points. n = \EventsAnimals{} animals.}
   \label{fig:figure05}
 \end{figure}
 
