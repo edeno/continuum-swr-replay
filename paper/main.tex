@@ -439,14 +439,17 @@ not change detectably with reward. On the first visit in a new patch, no-SWR eve
 became more frequent relative to SWR events. Neither kind depended much on the
 value of a well.
 
-\subsubsection{Both kinds follow similar rules of content}
+\subsubsection{Both kinds follow similar rules of content, with a few differences}
 
 On this track the arm of the current well is both the path the animal has just
 run and the path by which it must leave. Replay has been reported to avoid the
 path an animal has just run for about 3 s after it stops, and then to return to
 it \cite{Mallorytimecourseorganization2025}. We therefore asked how the content of the
-events changed over a visit. For both kinds, content was not concentrated on
-this arm early in a visit and became concentrated on it later. Early in a visit most content was on the arms of wells
+events changed over a visit. We described content by the place of each arm
+relative to the animal: the arm of the current well, the arm of the other well
+of the same patch, the trunk arm of the same patch, the trunk arms of the other
+patches, and the arms of the wells in the other patches. For both kinds, content was not concentrated on
+the arm of the current well early in a visit and became concentrated on it later. Early in a visit most content was on the arms of wells
 in the other patches (\BehaviorContentSeriesShareOtherPatchesEarlyNoSwr\% of the content of no-SWR events at 1.5 to 2 s after arrival and
 \BehaviorContentSeriesShareOtherPatchesEarlySwr\% of that of SWR events over the first \BehaviorContentSeriesShareOtherPatchesEarlySwrCellEnd{} s, in which SWR events are few;
 \BehaviorContentSeriesShareOtherPatchesEven\% if content were spread evenly over the arms), and the arm of the well the
@@ -457,12 +460,10 @@ the arm of the current well was represented more (\BehaviorContentSeriesShareCur
 each animal's line (Fig.~\ref{fig:figure05}b). The arm of the other well of
 the same patch, in contrast, stayed at or below its even share throughout the
 visit, and lower for SWR events (Fig.~\ref{fig:figure05}b).
-We described content by the place of each arm relative to the animal: the arm
-of the current well, the arm of the other well of the same patch, the trunk arm
-of the same patch, the trunk arms of the other patches, and the arms of the
-wells in the other patches. The model also allows each arm its own level, so it
-compares an arm in one place with the same arm when it lies in another patch.
-In the model, the odds of representing the arm of the current well over the
+
+We then modeled the content of each event by these places. The model also
+allows each arm its own level, so it compares an arm in one place with the same
+arm when it lies in another patch. In the model, the odds of representing the arm of the current well over the
 whole visit were higher than those of the same arm when its well lay in another
 patch for no-SWR events (\BehaviorContentSeriesCurrentArmNoSwr; 95\% confidence interval, \BehaviorContentSeriesCurrentArmNoSwrLow--\BehaviorContentSeriesCurrentArmNoSwrHigh). For SWR events the estimate was in
 the same direction but uncertain (\BehaviorContentSeriesCurrentArmSwr; \BehaviorContentSeriesCurrentArmSwrLow--\BehaviorContentSeriesCurrentArmSwrHigh), and the
@@ -508,8 +509,9 @@ no-SWR, \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifference; \BehaviorCont
 represent the arms of recently visited wells less, more clearly for SWR events,
 and the two kinds did not differ reliably.
 
-A move to a new patch changed content most on the first visit there. On that
-visit the share of content on the arm of the other well of the new patch rose
+A move to a new patch tests the preference for places not visited recently. On the first visit in a new patch,
+the other well of that patch has not been visited recently, and the wells
+visited recently are in the patch just left. On that first visit the share of content on the arm of the other well of the new patch rose
 above its even share for both kinds, and it fell back on the following visits
 (Fig.~\ref{fig:figure05}e). To measure this step, we replaced the curves over
 the visits since a patch switch by a step on the first visit after a switch, at
@@ -535,8 +537,9 @@ and no-SWR events did not detectably
 \BehaviorContentSeriesFirstVisitFarTrunkNoSwrLow--\BehaviorContentSeriesFirstVisitFarTrunkNoSwrHigh;
 ratio \BehaviorContentSeriesFirstVisitFarTrunkDifference;
 \BehaviorContentSeriesFirstVisitFarTrunkDifferenceLow--\BehaviorContentSeriesFirstVisitFarTrunkDifferenceHigh).
-Neither kind represented the arms of the patch just left less on the first
-visit (\BehaviorContentSeriesFirstVisitLeftPatchSwr;
+The arm of the new patch's other well was thus represented more, as the
+preference for places not visited recently predicts, but the arms of the patch
+just left were not represented less by either kind on the first visit (\BehaviorContentSeriesFirstVisitLeftPatchSwr;
 \BehaviorContentSeriesFirstVisitLeftPatchSwrLow--\BehaviorContentSeriesFirstVisitLeftPatchSwrHigh,
 for SWR events and \BehaviorContentSeriesFirstVisitLeftPatchNoSwr;
 \BehaviorContentSeriesFirstVisitLeftPatchNoSwrLow--\BehaviorContentSeriesFirstVisitLeftPatchNoSwrHigh,
