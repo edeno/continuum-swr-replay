@@ -1,7 +1,7 @@
 {
   "figure": "figure05",
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "0e07b1420023-dirty",
+  "git_commit": "bba229bfe288",
   "draft": false,
   "inputs": [
     {
