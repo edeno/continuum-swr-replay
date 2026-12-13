@@ -6,7 +6,7 @@ The lead split the content figure in two (2026-12-04: a figure is at most
 6.5 x 8 in, and no row was to be removed): where the content lies on the
 track is in Figure 3 (``generate_figure03.py``, its panels e to g); this figure holds the content
 series' panels (Figure 4d to i before, lettered a to f), each row given the
-height it lacked. The two kinds are drawn apart in their colors
+height it lacked; g and h (after a patch switch) were added on 2026-12-13. The two kinds are drawn apart in their colors
 (``palettes.COLORS``), named once in the strip above the panels with their
 numbers of events in the fits of the model with every term (``joint``, animal
 fits; the content run's ``units`` table, ``events_in_fits``); a thin
@@ -106,6 +106,28 @@ the track segments; the wells are their end points.
             the gains being in nats; named in f's key ("SWR minus No SWR",
             ``draw_term_gains``' ``difference``).
 
+    After a patch switch (the lead, 2026-12-13, as Figure 4c and 4e for the
+    rate)
+        g — the data: for b's three classes a pair of cells, the visits until
+            the next patch switch (20 to 0, reversed) and the visits since the
+            last one (0 to 20; ``series_figure_standards.patch_count_axis``,
+            Figure 4c's axis), the share of content on the class at each
+            count (``plain_shares.observed_count_shares``: an event counts
+            where its count applies, ``series_form.curve_applies``, the rate
+            series' rule; the ``rates`` stage's ``observed_count_shares`` and
+            its summary), a thin line per animal and the mean thick, both
+            kinds overlaid, the class's even share dashed, b's titles in the
+            classes' colors, one y axis labeled once.
+        h — the model: the step on the first visit in a new patch against
+            the other visits, on each of its five places (``first_visit:<s>``
+            of ``joint:first-visit``, the joint model with the steps in place
+            of the patch-switch curves, animal fits): the arm of the current
+            well, the other well's arm and the trunk arm of the new patch,
+            the trunk arms of the other patches, the well arms of the patch
+            just left; value cells close in a row on one odds axis (0.4 to
+            10, holding every animal's value), titled in plain words under
+            the panel's title.
+
 In a and b the cells nearest a clock's zero are merged, for each kind, until
 they hold ``plain_shares.FIRST_CELL_SHARE`` (5 %) of the line's events in the
 drawn range (``content_series_panels.merged_share_tables``; nothing is
@@ -114,8 +136,8 @@ excluded) and drawn flat over their span. The classes of arm
 ``content_cohort.assign_places``) hold the nine arms, one arm in one class,
 each in its color (``palettes.ARM_CLASS_COLORS``). In the observed panels the y
 axis spans the mean lines (``series_figure_standards.observed_axis``); an animal's
-line that leaves it is marked at the axis' edge. Every x axis of a to d is
-linear. Nothing is fitted here.
+line that leaves it is marked at the axis' edge. Every x axis of a to d and
+of g is linear. Nothing is fitted in a, b and g.
 
 The reward data by class of arm and every held-out entry are the
 supplement's (S5o, S5p); the overlap of successive events and the previous
@@ -146,6 +168,9 @@ import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE5_HELDOUT_ENTRIES,
 )
+from continuum_swr_replay.analysis.replay_models.content.models import (
+    FIRST_VISIT_MODEL,
+)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     heldout_paths,
     read_heldout,
@@ -156,6 +181,8 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
 from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
+    COUNT_SHARES,
+    FIRST_VISIT_CELLS,
     NEAR_CELLS,
     OBSERVED_SHARES,
     PLACE_CURVES,
@@ -164,12 +191,15 @@ from continuum_swr_replay.visualization.content_series_panels import (
     REWARD_MODEL_CELL,
     STACK_CELLS,
     SUMMARY_CELLS,
+    SWITCH_CELLS,
     draw_classes,
+    draw_first_visit_places,
     draw_heldout_entries,
     draw_leaving_curve,
     draw_places,
     draw_recency_model,
     draw_reward_model,
+    draw_switch_shares,
     draw_where,
     events_in_fits,
     merged_share_tables,
@@ -195,6 +225,7 @@ TABLES = (
     "units",
     "values",
     values_over_animals(JOINT),
+    values_over_animals(FIRST_VISIT_MODEL),
     PLACE_CURVES,
     over_animals(PLACE_CURVES),
     RECENCY_CURVES,
@@ -202,9 +233,15 @@ TABLES = (
 )
 """The summary tables of the content run (``units`` for each kind's number of
 events in the fits; the places' curves for c's second cell; the
-recency curve for d)."""
+recency curve for d; the values of the model with the first-visit steps for
+h)."""
 
-RATE_TABLES = (OBSERVED_SHARES, over_animals(OBSERVED_SHARES))
+RATE_TABLES = (
+    OBSERVED_SHARES,
+    over_animals(OBSERVED_SHARES),
+    COUNT_SHARES,
+    over_animals(COUNT_SHARES),
+)
 """The ``rates`` stage's summary tables (``--rates-dir``)."""
 
 
@@ -227,25 +264,37 @@ LAYOUT = (
     CLASS_CELLS,
     (*SUMMARY_CELLS, *RECENT_CELLS),
     (REWARD_MODEL_CELL, "heldout"),
+    SWITCH_CELLS,
+    FIRST_VISIT_CELLS,
 )
 """The rows, each its cells left to right: a, a pair of clocks per kind (the
 empty cell at the row's end holds the classes' legend); b, a pair of clocks
 per class; c, the current well's arm (two cells), then d, the places
 visited recently (three cells); e, reward (one cell), then f, the held-out
 gains of the terms the text tests, filling the row (as Figure 4's model
-row)."""
+row); g, a pair of visit counts around a patch switch per class, as b; h,
+the first-visit step on each of its five places, filling the row."""
 
-CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS, NEAR_CELLS)
+CLOSE = (
+    *pairs(STACK_CELLS),
+    *pairs(CLASS_CELLS),
+    SUMMARY_CELLS,
+    NEAR_CELLS,
+    *pairs(SWITCH_CELLS),
+    FIRST_VISIT_CELLS,
+)
 """The cells that sit close on one y axis (``series_figure_standards.JOINED_GAP``):
-c's two and d's two value cells; d's recency curve has its own y axis
-(:data:`D_INNER_GAP`)."""
+c's two and d's two value cells, g's pairs and h's five value cells; d's
+recency curve has its own y axis (:data:`D_INNER_GAP`)."""
 
 #: The axes height (in) of every row, as Figures 4 and 6 have them, and the
 #: gaps after the rows (after a, its two-line clock labels and b's class
 #: titles; after b, its labels and c's and d's two-line titles; after c and
-#: d, their two-line x labels and e's two-line title).
+#: d, their two-line x labels and e's two-line title; after e and f, f's
+#: two-line entry labels and g's class titles; after g, its two-line count
+#: labels and h's title above its cells' two-line titles).
 AXES_HEIGHT = 0.95
-ROW_GAPS = {0: 0.72, 1: 0.86, 2: 0.82}
+ROW_GAPS = {0: 0.72, 1: 0.86, 2: 0.82, 3: 0.82, 4: 1.0}
 #: The room (in) above the first row: its titles and letters, and the kinds'
 #: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.62
@@ -287,7 +336,13 @@ ROW_WIDTHS = {
         - D_INNER_GAP,
     ),
     3: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - E_F_GAP),
+    4: (1.0,) * len(SWITCH_CELLS),
+    5: (VALUE_CELL_WIDTH_IN,) * len(FIRST_VISIT_CELLS),
 }
+#: The gap (in) between h's value cells: its five cells fill the row.
+H_INNER_GAP = (ROW_WIDTH_IN - len(FIRST_VISIT_CELLS) * VALUE_CELL_WIDTH_IN) / (
+    len(FIRST_VISIT_CELLS) - 1
+)
 #: The gap between the two cells of a's and b's pairs of clocks (a share of
 #: a cell's width): room between one cell's last tick label and the next's
 #: first.
@@ -310,7 +365,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     fig, axes = grid_figure(
         LAYOUT,
         axes_height=AXES_HEIGHT,
-        column_gaps={0: A_GAP, 1: B_GAP},
+        column_gaps={0: A_GAP, 1: B_GAP, 4: B_GAP},
         row_gaps=ROW_GAPS,
         pair_gaps={
             (STACK_CELLS[-1], None): A_GAP,
@@ -319,7 +374,14 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
             RECENT_CELLS[1:]: D_INNER_GAP,
             SUMMARY_CELLS: C_INNER_GAP,
             (REWARD_MODEL_CELL, "heldout"): E_F_GAP,
-            **dict.fromkeys((*pairs(STACK_CELLS), *pairs(CLASS_CELLS)), PAIR_INNER_GAP),
+            **dict.fromkeys(
+                (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), *pairs(SWITCH_CELLS)),
+                PAIR_INNER_GAP,
+            ),
+            **dict.fromkeys(
+                zip(FIRST_VISIT_CELLS[:-1], FIRST_VISIT_CELLS[1:], strict=True),
+                H_INNER_GAP,
+            ),
         },
         cell_widths=ROW_WIDTHS,
         joined=CLOSE,
@@ -334,12 +396,21 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_heldout_entries(
         axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=(), difference=True
     )
+    draw_switch_shares(axes, tables)
+    draw_first_visit_places(axes, tables)
     fit_full_width(fig)
     letter_panels(
         fig,
         axes,
         LAYOUT,
-        joined=(STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS),
+        joined=(
+            STACK_CELLS,
+            CLASS_CELLS,
+            SUMMARY_CELLS,
+            RECENT_CELLS,
+            SWITCH_CELLS,
+            FIRST_VISIT_CELLS,
+        ),
     )
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig

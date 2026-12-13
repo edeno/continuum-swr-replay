@@ -474,7 +474,7 @@ rate, which share their at-risk seconds, summarized over the animals on the log 
 The observed rates by the visits until and since a patch switch (`plain_rates.observed_count_rates`, stored
 by the `rates` stage beside the rates over a visit; Figure 4c, the lead, 2026-12-13): each animal's events of
 a kind over its at-risk seconds in the visits at each count, the whole visit and every reward state
-together, over the visits each count's model curve is about (`models.curve_applies`); every count is kept.
+together, over the visits each count's model curve is about (`series_form.curve_applies`); every count is kept.
 
 The observed rates over a visit (`plain_rates.observed_rates`, stored by the `rates` stage): each animal's
 events of a kind over its at-risk seconds in each cell of a visit clock, nothing adjusted, for rewarded visits

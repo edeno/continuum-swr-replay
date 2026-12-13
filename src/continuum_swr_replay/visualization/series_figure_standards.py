@@ -63,6 +63,10 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import ratio_from_log
 from continuum_swr_replay.analysis.replay_models.series_run_reader import BY_ANIMAL
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    UNTIL_PATCH_SWITCH,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     MEAN_OFFSET,
@@ -115,6 +119,10 @@ __all__ = [
     "observed_axis",
     "observed_means",
     "not_in_run",
+    "PATCH_COUNT_CELLS",
+    "PATCH_COUNT_END",
+    "PATCH_COUNT_STEP",
+    "patch_count_axis",
     "over_animals",
     "planned_animals",
     "ratio_axis",
@@ -891,6 +899,33 @@ def linear_axis(
     ax.set_xlim((end, 0) if invert else (0, end))
     fixed_ticks(ax.xaxis, np.arange(0, end + 1e-9, step))
     ax.set_xlabel(label)
+
+
+#: The cells of an observed panel by the visits around a patch switch
+#: (Figures 4c and 5g), in reading order: the visits until the switch out of a
+#: patch (counting down to 0, the last visit before it, at the right), then
+#: the visits since the switch into the next (0 its first visit); each count
+#: -> its axis' label (the lead, 2026-12-13).
+PATCH_COUNT_CELLS: dict[str, str] = {
+    UNTIL_PATCH_SWITCH: "Visits until\na patch switch",
+    SINCE_PATCH_SWITCH: "Visits since\na patch switch",
+}
+
+#: The end and the tick step of those cells' linear count axes: every animal
+#: has a rate at each count to 20 (the author's choice of how far to draw; the
+#: counts run on, thinly, past 100 visits).
+PATCH_COUNT_END, PATCH_COUNT_STEP = 20, 5
+
+
+def patch_count_axis(ax: Axes, count: str) -> None:
+    """A cell's linear x axis of the visits around a patch switch
+    (:data:`PATCH_COUNT_CELLS`): 0 to :data:`PATCH_COUNT_END` visits, a tick
+    every :data:`PATCH_COUNT_STEP`, the visits until a switch counting down
+    to 0 at the right, labeled with the count's name."""
+    linear_axis(
+        ax, PATCH_COUNT_END, PATCH_COUNT_STEP, PATCH_COUNT_CELLS[count],
+        invert=count == UNTIL_PATCH_SWITCH,
+    )  # fmt: skip
 
 
 def not_in_run(ax: Axes, what: str | None = None) -> None:

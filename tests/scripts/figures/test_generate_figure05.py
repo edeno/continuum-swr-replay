@@ -95,23 +95,30 @@ def _letters(fig):
     }
 
 
-def test_six_letters_in_four_rows_inside_the_limits(figure, drawn):
+def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
     """a, the stack; b, the classes; c, the current well's arm, d, the arms
     visited recently; e, reward, f, the held-out gains of the terms the text
-    tests (the lead's split of 2026-12-04): a row's letters at one height,
-    the rows' first letters in one column; the model rows fill the width;
-    every row's axes 0.95 in tall; within the journal's height."""
+    tests (the lead's split of 2026-12-04); g, the shares around a patch
+    switch; h, the first-visit step (the lead, 2026-12-13): a row's letters at
+    one height, the rows' first letters in one column; the model rows fill
+    the width; every row's axes 0.95 in tall; within the journal's height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdef") == list(FIGURES["5"].panels)
+    assert sorted(letters) == list("abcdefgh") == list(FIGURES["5"].panels)
     assert letters["c"][1] == letters["d"][1] and letters["e"][1] == letters["f"][1]
-    tops = [letters[k][1] for k in "abce"]
-    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 4
-    assert len({letters[k][0] for k in "abce"}) == 1
+    tops = [letters[k][1] for k in "abcegh"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 6
+    assert len({letters[k][0] for k in "abcegh"}) == 1
     for row in figure.LAYOUT[2:]:
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
         assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
-    for name in (figure.STACK_CELLS[0], *figure.SUMMARY_CELLS, "heldout"):
+    for name in (
+        figure.STACK_CELLS[0],
+        *figure.SUMMARY_CELLS,
+        "heldout",
+        figure.SWITCH_CELLS[0],
+        figure.FIRST_VISIT_CELLS[0],
+    ):
         height = figure.panel_axes(drawn, name).get_position().height
         assert height * drawn.get_figheight() == pytest.approx(figure.AXES_HEIGHT)
     check_full_width(drawn)
@@ -256,8 +263,90 @@ def test_the_rows_are_the_content_figures_panels(figure):
         figure.CLASS_CELLS,
         (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
         (figure.REWARD_MODEL_CELL, "heldout"),
+        figure.SWITCH_CELLS,
+        figure.FIRST_VISIT_CELLS,
     )
     assert "successive" not in {c for row in figure.LAYOUT for c in row}
+
+
+def test_g_draws_the_shares_around_a_patch_switch(figure, drawn):
+    """g: for each class of b, the visits until a patch switch (counting down
+    to 0) then the visits since, 0 to 20 visits, each kind's animals and mean
+    (the stored ``observed_count_shares`` and its summary), the class's even
+    share dashed, b's titles in the classes' colors, one y axis labeled once
+    (the lead, 2026-12-13)."""
+    from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+        SINCE_PATCH_SWITCH,
+        UNTIL_PATCH_SWITCH,
+    )
+    from continuum_swr_replay.visualization.content_series_panels import (
+        B_GROUPS,
+        SHARE_LABEL,
+    )
+
+    summary = _content(figure)["observed_count_shares__over_animals__animal"]
+    cells = [figure.panel_axes(drawn, name) for name in figure.SWITCH_CELLS]
+    assert len(cells) == 2 * len(B_GROUPS)
+    for g, (klass, stem, _) in enumerate(B_GROUPS):
+        until, since = cells[2 * g : 2 * g + 2]
+        assert until.get_xlim() == (20, 0) and since.get_xlim() == (0, 20)
+        assert until.get_xlabel() == "Visits until\na patch switch"
+        for ax, count in ((until, UNTIL_PATCH_SWITCH), (since, SINCE_PATCH_SWITCH)):
+            gids = {line.get_gid() for line in ax.lines}
+            assert "even share" in gids
+            for kind in ("No SWR", "SWR"):
+                (mean,) = [
+                    line for line in ax.lines
+                    if line.get_gid() == f"{kind}|{klass}|{count}|mean"
+                ]  # fmt: skip
+                rows = summary[
+                    (summary["kind"] == kind) & (summary["count"] == count)
+                ].sort_values("n")
+                assert list(mean.get_ydata()) == pytest.approx(
+                    list(rows[f"share_{klass}"])
+                )
+                assert {
+                    f"{kind}|{klass}|{count}|{a}" for a in ("a1", "a2", "a3")
+                } <= gids
+        texts = [
+            t.get_text() for t in until.texts if t.get_gid() == f"{stem}|switch title"
+        ]
+        assert texts == [B_GROUPS[g][2]]
+    assert cells[0].get_ylabel() == SHARE_LABEL
+    assert all(not ax.get_ylabel() for ax in cells[1:])
+    assert len({ax.get_ylim() for ax in cells}) == 1
+
+
+def test_h_draws_the_first_visit_step_by_place(figure, drawn):
+    """h: the step on the first visit after a patch switch on each of its five
+    places, value cells close on one odds axis labeled once, the panel's
+    title over them (the lead, 2026-12-13)."""
+    from continuum_swr_replay.analysis.replay_models.content.models import (
+        FIRST_VISIT_KEYS,
+    )
+    from continuum_swr_replay.visualization.content_series_panels import (
+        FIRST_VISIT_ODDS,
+        FIRST_VISIT_TITLE,
+        FIRST_VISIT_TITLES,
+    )
+    from continuum_swr_replay.visualization.series_figure_standards import (
+        VALUE_CELL_WIDTH_IN,
+        VALUE_YLABELS,
+    )
+
+    cells = [figure.panel_axes(drawn, name) for name in figure.FIRST_VISIT_CELLS]
+    assert [ax.get_title() for ax in cells] == [
+        FIRST_VISIT_TITLES[place] for place in FIRST_VISIT_KEYS
+    ]
+    for ax in cells:
+        assert ax.get_ylim() == pytest.approx(FIRST_VISIT_ODDS[:2])
+        for tested in ("No SWR", "SWR", "SWR minus No SWR"):
+            assert [c for c in ax.collections if c.get_gid() == f"{tested}|animals"]
+        width = ax.get_position().width * drawn.get_figwidth()
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
+    assert cells[0].get_ylabel() == VALUE_YLABELS["content"]
+    assert all(not ax.get_ylabel() for ax in cells[1:])
+    assert [t.get_text() for t in cells[0].texts] == [FIRST_VISIT_TITLE]
 
 
 def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):

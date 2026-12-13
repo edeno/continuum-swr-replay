@@ -1476,7 +1476,7 @@ The noise of the content series' simulated shares, calibrated to the real events
 
 Observed content shares over a visit's clocks: the model-free companion of the reward-effect curve.
 
-`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `drawn_first_cell_ends`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
+`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `observed_count_shares`, `summarize_observed_count_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `drawn_first_cell_ends`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/readings.py`
 
@@ -1704,13 +1704,13 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`curve_applies`, `first_visit`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
+`first_visit`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
 Plain rates of each kind: events per at-risk second inside the well visits.
 
-`session_counts`, `plain_rates`, `summarize_plain_rates`, `summarize_rate_ratio`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
+`session_counts`, `plain_rates`, `summarize_plain_rates`, `summarize_rate_ratio`, `observed_rates`, `observed_count_rates`, `summarize_observed_count_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/readings.py`
 
@@ -1746,13 +1746,13 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `clamp_arrival_to_training`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `select_terms`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `clamp_arrival_to_training`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `nesting_error`, `heldout_gains`, `gain_summary`, `kind_difference_gains`, `day_spread`, `select_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
 The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.models``).
 
-`arrival_n_basis`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`arrival_n_basis`, `curve_applies`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_io.py`
 
@@ -1764,7 +1764,7 @@ The store of the rate and content series: a cohort and a fit, each a JSON header
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `count_effect_table`, `count_shape_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
+`FitOfASeries`, `count_effect_table`, `count_shape_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `curve_at`, `points_band_excludes`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 

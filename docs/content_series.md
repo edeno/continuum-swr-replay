@@ -296,7 +296,11 @@ fitted: the observed shares by class of arm over the two clocks and over the eve
 for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
 since its last visit (`plain_shares.observed_recency_shares`), the share on the previous arm against the share
 per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of an event's content with the
-previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), and the
+previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), the shares by
+class of arm by the visits until the next patch switch and since the last one
+(`plain_shares.observed_count_shares`, `observed_count_shares`: an event is counted at its visit's count only
+where the count applies, `series_form.curve_applies`, the rate series' rule, and the events where it does not are
+counted in `events_count_not_applied`; Figure 5g, as Figure 4c for the rate; the lead, 2026-12-13), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
 summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read ("The run the figures read", below). Its `rates` stage
@@ -481,6 +485,12 @@ reference; in short:
 The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
 every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
+The first-visit step is read on its own as well (`content.comparison.FIRST_VISIT_STEP`: `joint:first-visit`
+against `joint` without the patch-switch curves, as the rate series' first-visit step): it is drawn in no
+held-out panel and reported as `content_series_heldout_first_visit_*` (question 3.27). The steps themselves,
+on each place, are drawn in Figure 5h and reported as `content_series_first_visit_<place>_swr`, `_no_swr` and
+`_difference` (with `_low`, `_high`, `_animals_same_sign` and `_animals`; the place's `first_visit:<s>` of
+`joint:first-visit`, read as the place values of `joint` are).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
 `reported/behavior/content_series.py`), for each kind (`content_series_heldout_<word>_swr`, `_no_swr`) and
 for SWR less No SWR (`content_series_heldout_<word>_difference`, with `_low`, `_high`, `_animals_positive`

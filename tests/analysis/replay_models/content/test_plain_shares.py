@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from scipy import stats
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
@@ -449,6 +450,131 @@ def test_a_width_gives_wider_cells_over_the_same_range():
     of_all = table[(table["state"] == "all") & (table["events"] > 0)]
     assert of_all["cell"].tolist() == ["0", "1"]
     np.testing.assert_allclose(of_all["share_current"], [1.0, 0.0])
+
+
+#: The visits of the hand session around a patch switch (``_switch_session``):
+#: well 0 then well 1 in patch 1, a switch, then well 2 and well 3 in patch 2,
+#: the session's last patch. Each visit's counts (since the switch into its
+#: patch, after the session's first switch; until the switch out of it, in a
+#: stay that a switch ends).
+_SWITCH_VISITS = {
+    0: {"since": 0, "after": 0, "until": 1, "before": 1},
+    1: {"since": 1, "after": 0, "until": 0, "before": 1},
+    2: {"since": 0, "after": 1, "until": 1, "before": 0},
+    3: {"since": 1, "after": 1, "until": 0, "before": 0},
+}
+
+
+def _switch_session() -> pd.DataFrame:
+    """Five events in the four visits of :data:`_SWITCH_VISITS`, with each
+    visit's counts on every row of its events."""
+    one = np.eye(9)
+    rows = pd.concat(
+        [
+            # visit 0 at well 0: all on its own arm
+            _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0),
+            # visit 1 at well 1: half on well 0's arm (the near well), half on
+            # trunk 6 (the near trunk); then a quarter on arm 2 (a far well)
+            # and three quarters on trunk 8 (a far trunk)
+            _event(1, 1, 1, 0, 0.5 * one[0] + 0.5 * one[6], 0.5, 2.0, 1, 1),
+            _event(2, 1, 1, 0, 0.25 * one[2] + 0.75 * one[8], 0.5, 0.1, 1, 1),
+            # visit 2 at well 2, the first after the switch: half on its own
+            # arm, half on well 0's arm (the patch just left: a far well)
+            _event(3, 2, 2, 1, 0.5 * one[2] + 0.5 * one[0], 0.5, 2.0, 0, 0),
+            # visit 3 at well 3: all on well 2's arm (the near well)
+            _event(4, 3, 3, 2, one[2], 0.5, 2.0, 0, 0),
+        ],
+        ignore_index=True,
+    )
+    visit = rows[cc.VISIT].astype(int)
+    columns = {
+        "since": cc.SINCE_PATCH_SWITCH,
+        "after": cc.AFTER_PATCH_SWITCH,
+        "until": cc.UNTIL_PATCH_SWITCH,
+        "before": cc.BEFORE_PATCH_SWITCH,
+    }
+    for name, column in columns.items():
+        rows[column] = visit.map({v: c[name] for v, c in _SWITCH_VISITS.items()})
+    return rows.astype(dict.fromkeys(columns.values(), float))
+
+
+def test_the_shares_by_the_visits_since_a_switch_by_hand():
+    """Only the visits after the session's first switch: the first (0) holds
+    event 3, the second (1) event 4; the three events before the switch are
+    counted, at no value."""
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_count_shares({key: _switch_session()}, cc.SINCE_PATCH_SWITCH)
+    assert table["n"].tolist() == [0.0, 1.0]
+    first, second = table.to_dict("records")
+    assert first["count"] == cc.SINCE_PATCH_SWITCH and first["kind"] == "No SWR"
+    assert first["events"] == 1 and first["visits"] == 1
+    assert first["share_current"] == 0.5 and first["share_far_well"] == 0.5
+    assert first["share_near_well"] == 0.0
+    assert second["share_near_well"] == 1.0 and second["share_current"] == 0.0
+    assert (table["events_count_not_applied"] == 3).all()
+    assert (table["why_no_value"] == "").all()
+    np.testing.assert_allclose(
+        table[[f"share_{c}" for c in ps.ARM_CLASSES]].sum(axis=1), 1.0
+    )
+
+
+def test_the_shares_by_the_visits_until_a_switch_with_the_minimum():
+    """Only the stay a switch ends: the last visit before it (0) holds events
+    1 and 2, the one before (1) event 0; the last patch's two events are
+    counted, at no value. With two events at least, the value 1 has none."""
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_count_shares(
+        {key: _switch_session()}, cc.UNTIL_PATCH_SWITCH, min_events=2
+    ).set_index("n")
+    last = table.loc[0.0]
+    assert last["events"] == 2 and last["visits"] == 1
+    np.testing.assert_allclose(last["share_near_well"], (0.5 + 0.0) / 2)
+    np.testing.assert_allclose(last["share_near_trunk"], (0.5 + 0.0) / 2)
+    np.testing.assert_allclose(last["share_far_well"], (0.0 + 0.25) / 2)
+    np.testing.assert_allclose(last["share_far_trunk"], (0.0 + 0.75) / 2)
+    before = table.loc[1.0]
+    assert before["events"] == 1 and before["why_no_value"] == "fewer than 2 events"
+    assert np.isnan(before["share_current"])
+    assert before["events_with_current"] == 1
+    assert (table["events_count_not_applied"] == 2).all()
+
+
+def test_an_event_whose_count_is_missing_is_counted_at_no_value():
+    rows = _switch_session()
+    rows.loc[rows[cc.UNIT] == 4, cc.SINCE_PATCH_SWITCH] = np.nan
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_count_shares({key: rows}, cc.SINCE_PATCH_SWITCH)
+    assert table["n"].tolist() == [0.0]
+    assert table["events_count_not_applied"].tolist() == [4]
+    with pytest.raises(ValueError, match="count must be one of"):
+        ps.observed_count_shares({key: rows}, cc.SINCE_RULE_CHANGE)
+
+
+def test_the_count_shares_over_animals_by_hand():
+    """Two animals: the mean of their means at each value, with the t
+    interval; an animal without the value is counted and named."""
+    session = _switch_session()
+    other = session.copy()
+    # the second animal's event 3 all on its own arm
+    other.loc[other[cc.UNIT] == 3, cc.RESPONSE] = np.eye(9)[2]
+    other = other[other[cc.UNIT] != 4]
+    cohort = {
+        ("a1", "20200101", "02_r1"): session,
+        ("a2", "20200101", "02_r1"): other,
+    }
+    shares = ps.observed_count_shares(cohort, cc.SINCE_PATCH_SWITCH)
+    summary = ps.summarize_observed_count_shares(shares).set_index("n")
+    np.testing.assert_allclose(summary.loc[0.0, "share_current"], (0.5 + 1.0) / 2)
+    # the t interval over the two animals: t(0.975, 1) times their SD over
+    # sqrt(2)
+    half = stats.t.ppf(0.975, 1) * np.std([0.5, 1.0], ddof=1) / np.sqrt(2)
+    np.testing.assert_allclose(summary.loc[0.0, "share_current_high"], 0.75 + half)
+    assert summary.loc[0.0, "n_animals_with_value"] == 2
+    assert summary.loc[0.0, "events"] == 2
+    one = summary.loc[1.0]
+    assert one["n_animals_with_value"] == 1 and one["animals_without_value"] == "a2"
+    assert one["share_near_well"] == 1.0 and np.isnan(one["share_near_well_low"])
+    assert one["count"] == cc.SINCE_PATCH_SWITCH and one["kind"] == "No SWR"
 
 
 def _with_oth(rows: pd.DataFrame) -> pd.DataFrame:

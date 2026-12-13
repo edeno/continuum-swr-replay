@@ -60,15 +60,13 @@ from ..observed_cells import (
     no_rate_reasons,
     with_rates,
 )
-from ..visit_covariates import SINCE_PATCH_SWITCH, UNTIL_PATCH_SWITCH
+from ..series_form import COUNT_FLAG, PATCH_COUNTS, curve_applies
 from ..visit_design import EVENT_KINDS
 from .models import (
-    COUNT_FLAG,
     EXPOSURE,
     RESPONSE,
     UNIT,
     CohortRows,
-    curve_applies,
 )
 
 __all__ = [
@@ -360,15 +358,6 @@ def observed_rates(
     ]
 
 
-#: The counts of the visits beside a patch switch whose observed rates are
-#: stored (Figure 4c; the lead, 2026-12-13): the visits since the switch into
-#: the present patch (0 the first visit after it) and until the switch out of
-#: it (0 the last visit before it), each over the visits its model curve is
-#: about (``models.curve_applies``: after the session's first switch; in a
-#: stay that a switch ends).
-PATCH_COUNTS: tuple[str, ...] = (SINCE_PATCH_SWITCH, UNTIL_PATCH_SWITCH)
-
-
 def observed_count_rates(
     cohort: Mapping[SessionKey, CohortRows],
     count: str,
@@ -376,10 +365,10 @@ def observed_count_rates(
     min_at_risk_s: float = MIN_AT_RISK_S,
 ) -> pd.DataFrame:
     """Each animal's observed event rate of one kind at each value of a
-    visit count (:data:`PATCH_COUNTS`): its events over its at-risk seconds
+    visit count (``series_form.PATCH_COUNTS``): its events over its at-risk seconds
     in the visits with that count, every bin of the visit and every reward
     state together, over the visits the count's model curve is about
-    (``models.curve_applies``). Nothing is modeled; every count is kept, with
+    (``series_form.curve_applies``). Nothing is modeled; every count is kept, with
     its counts (no count is cut).
 
     Parameters

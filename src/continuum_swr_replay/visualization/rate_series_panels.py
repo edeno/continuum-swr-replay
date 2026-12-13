@@ -60,7 +60,6 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
-    UNTIL_PATCH_SWITCH,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.visualization.palettes import (
@@ -76,6 +75,8 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
     KINDS,
     MEAN_LW,
+    PATCH_COUNT_CELLS,
+    PATCH_COUNT_END,
     STATE_STYLES,
     check_finite,
     decade_ratio_axis,
@@ -84,10 +85,10 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     draw_term_gains,
     draw_value_cell,
     draw_values,
-    linear_axis,
     not_in_run,
     observed_axis,
     over_animals,
+    patch_count_axis,
     planned_animals,
     ratio_axis,
     select,
@@ -503,21 +504,6 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
     share_left_y_axis(axes[1], hide_spine=True)
 
 
-#: The patch switch panel's two joined cells, in reading order: the visits
-#: until the switch out of a patch (counting down to 0, the last visit
-#: before it, at the right), then the visits since the switch into the next
-#: (0 its first visit); each count -> its axis' label (the lead, 2026-12-13).
-PATCH_COUNT_CELLS: dict[str, str] = {
-    UNTIL_PATCH_SWITCH: "Visits until\na patch switch",
-    SINCE_PATCH_SWITCH: "Visits since\na patch switch",
-}
-
-#: The end and the tick step of the patch switch panel's linear count axes:
-#: every animal has a rate at each count to 20 (the author's choice of how far
-#: to draw; the counts run on, thinly, past 100 visits).
-PATCH_COUNT_END, PATCH_COUNT_STEP = 20, 5
-
-
 def draw_patch_count_rates(
     axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
@@ -544,7 +530,7 @@ def draw_patch_count_rates(
     summary = tables[over_animals("observed_count_rates")]
     shown = rates["n"].to_numpy(dtype=float) <= PATCH_COUNT_END
     highest = np.nanmax(rates.loc[shown, "rate"].to_numpy(dtype=float))
-    for ax, (count, label) in zip(axes, PATCH_COUNT_CELLS.items(), strict=True):
+    for ax, count in zip(axes, PATCH_COUNT_CELLS, strict=True):
         for kind, color in KINDS.items():
             over = summary[(summary["kind"] == kind) & (summary["count"] == count)]
             over = over[np.isfinite(over["estimate"].to_numpy(dtype=float))]
@@ -567,10 +553,7 @@ def draw_patch_count_rates(
                 over["n"], over["estimate"], color=color, lw=MEAN_LW,
                 gid=f"{kind}|{count}|mean",
             )  # fmt: skip
-        linear_axis(
-            ax, PATCH_COUNT_END, PATCH_COUNT_STEP, label,
-            invert=count == UNTIL_PATCH_SWITCH,
-        )  # fmt: skip
+        patch_count_axis(ax, count)
     observed_axis(axes, RATE_HEADROOM, at_least=RATE_HEADROOM * highest)
     axes[0].set_ylabel("Events per second")
     share_left_y_axis(axes[1], hide_spine=True)

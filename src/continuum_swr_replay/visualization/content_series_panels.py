@@ -40,6 +40,10 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content.design import (
     RECENCY_DRAWN_END,
 )
+from continuum_swr_replay.analysis.replay_models.content.models import (
+    FIRST_VISIT_KEYS,
+    FIRST_VISIT_MODEL,
+)
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     ARM_CLASSES,
 )
@@ -67,6 +71,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
     KINDS,
     MEAN_LW,
+    PATCH_COUNT_CELLS,
     VISIT_AXES,
     animal_fits,
     check_finite,
@@ -80,6 +85,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     not_in_run,
     observed_axis,
     over_animals,
+    patch_count_axis,
     planned_animals,
     ratio_axis,
     set_title,
@@ -1226,6 +1232,144 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
         every += cells
     observed_axis(every, HEADROOM, at_least=B_TOP)
     every[0].set_ylabel(SHARE_LABEL)
+
+
+#: The ``rates`` stage's observed shares by the visits around a patch switch
+#: (``plain_shares.observed_count_shares``; each animal's, and over the
+#: animals: :func:`over_animals`).
+COUNT_SHARES = "observed_count_shares"
+#: Figure 5g's cells: for each class of :data:`B_GROUPS`, a pair, the visits
+#: until a patch switch then the visits since (``PATCH_COUNT_CELLS``' order).
+SWITCH_CELLS = tuple(
+    f"switch_{stem}_{count}" for _, stem, _ in B_GROUPS for count in PATCH_COUNT_CELLS
+)
+
+
+def draw_count_shares(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str, count: str, klass: str
+) -> None:
+    """One kind's observed share of content on ``klass`` by a visit count
+    (:data:`COUNT_SHARES`): each animal's mean thin over its values with a
+    share and the mean over the animals that have one thick, in the kind's
+    color.
+
+    Raises
+    ------
+    ValueError
+        If no value of the count has a mean, or a drawn share is not finite.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<class>|<count>|<animal>"`` and
+    ``"<kind>|<class>|<count>|mean"``.
+    """
+    column = f"{SHARE}_{klass}"
+    where = {"kind": kind, "count": count}
+    over = _rows(tables[over_animals(COUNT_SHARES)], where)
+    over = over[np.isfinite(over[column].to_numpy(dtype=float))].sort_values("n")
+    if over.empty:
+        raise ValueError(f"No value of {count} has a mean {klass} share ({kind}).")
+    animals = _rows(tables[COUNT_SHARES], where)
+    drawn = animals[np.isfinite(animals[column].to_numpy(dtype=float))]
+    check_finite(drawn, [column], "observed shares")
+    color = KINDS[kind]
+    for animal, rows in drawn.groupby("animal"):
+        rows = rows.sort_values("n")
+        ax.plot(
+            rows["n"], rows[column], color=color, lw=ANIMAL_LW, alpha=ANIMAL_ALPHA,
+            gid=f"{kind}|{klass}|{count}|{animal}",
+        )  # fmt: skip
+    ax.plot(
+        over["n"], over[column], color=color, lw=MEAN_LW,
+        gid=f"{kind}|{klass}|{count}|mean",
+    )  # fmt: skip
+
+
+def draw_switch_shares(
+    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Figure 5g (the lead, 2026-12-13), the content series' companion of
+    Figure 4c: for each class of :data:`B_GROUPS`, a pair of cells (the
+    visits until a patch switch, counting down to its last visit, then the
+    visits since, from the first visit in the new patch;
+    ``series_figure_standards.PATCH_COUNT_CELLS``, 0 to 20 visits), the share
+    of content on the class (``share_<class>``: each animal's mean over its
+    events at the count; every event of a visit and every reward state
+    together; ``plain_shares.observed_count_shares``), a thin line per animal
+    and the mean over the animals thick, both kinds overlaid in their colors;
+    the even share of the class dashed (:func:`even_class_share`), named
+    "even" once, right of the first group's second cell; the group's title in
+    the class's color, as Figure 5b's; one y axis from 0 to at least
+    :data:`B_TOP`, labeled once."""
+    every = []
+    for g, (klass, stem, title) in enumerate(B_GROUPS):
+        cells = [axes[f"switch_{stem}_{count}"] for count in PATCH_COUNT_CELLS]
+        even = even_class_share(tables, klass)
+        for c, (ax, count) in enumerate(zip(cells, PATCH_COUNT_CELLS, strict=True)):
+            for kind in KINDS:
+                draw_count_shares(ax, tables, kind, count, klass)
+            draw_even_share(ax, label=g == 0 and c == 1, level=even)
+            patch_count_axis(ax, count)
+            if c:
+                share_left_y_axis(ax, hide_spine=True)
+        pair_title(
+            cells, title, f"{stem}|switch title", GROUP_TITLE_PT, False,
+            color=ARM_CLASS_COLORS[klass],
+        )  # fmt: skip
+        if g:
+            cells[0].tick_params(labelleft=False)
+        every += cells
+    observed_axis(every, HEADROOM, at_least=B_TOP)
+    every[0].set_ylabel(SHARE_LABEL)
+
+
+#: Figure 5h's cells, one per place the first-visit step acts on
+#: (``content.models.FIRST_VISIT_KEYS``: the four places of the effects and
+#: the well arms of the patch just left), on one y axis.
+FIRST_VISIT_CELLS = tuple(f"first_visit_{place}" for place in FIRST_VISIT_KEYS)
+#: Each cell's title, the place in plain words: on the first visit after a
+#: switch the current patch is the new one.
+FIRST_VISIT_TITLES = {
+    "current": "Arm of the\ncurrent well",
+    "near_well": "Other well's arm,\nnew patch",
+    "near_trunk": "Trunk arm,\nnew patch",
+    "far_trunk": "Trunk arms,\nother patches",
+    "left_patch": "Well arms,\npatch just left",
+}
+#: Figure 5h's title, over its cells: what the step is.
+FIRST_VISIT_TITLE = "First visit in a new patch vs other visits"
+#: Figure 5h's odds axis (limits and ticks): it holds every value drawn, the
+#: animals' and the intervals' (the rebuild's run: 0.54 to 7.03).
+FIRST_VISIT_ODDS = (0.4, 10, [0.5, 1, 2, 4, 8])
+#: How far (pt) above its cells' tops Figure 5h's title sits: above the
+#: cells' two-line titles.
+FIRST_VISIT_TITLE_PT = 21
+
+
+def draw_first_visit_places(
+    axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
+) -> None:
+    """Figure 5h (the lead, 2026-12-13), the content series' companion of
+    Figure 4e: the step on the first visit after a patch switch against the
+    other visits, on each place (``first_visit:<place>`` of the joint model
+    with the steps in place of the patch-switch curves,
+    ``content.models.FIRST_VISIT_MODEL``, animal fits, per raw unit), value
+    cells (``series_figure_standards.draw_value_cell``: No SWR, SWR and their
+    ratio) close on one odds axis (:data:`FIRST_VISIT_ODDS`) labeled once, each
+    titled with its place (:data:`FIRST_VISIT_TITLES`) and the panel with the
+    step (:data:`FIRST_VISIT_TITLE`)."""
+    cells = [axes[name] for name in FIRST_VISIT_CELLS]
+    for ax, (place, estimand) in zip(cells, FIRST_VISIT_KEYS.items(), strict=True):
+        draw_value_cell(
+            ax, tables, estimand, FIRST_VISIT_MODEL, FIRST_VISIT_ODDS, "content",
+            FIRST_VISIT_TITLES[place],
+        )  # fmt: skip
+    for ax in cells[1:]:
+        ax.set_ylabel("")
+        share_left_y_axis(ax)
+    pair_title(
+        cells, FIRST_VISIT_TITLE, "first visit|title", FIRST_VISIT_TITLE_PT, False
+    )
 
 
 #: S5o's pairs of cells: the class of arm, its cells' stem and its title.

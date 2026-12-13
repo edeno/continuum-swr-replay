@@ -59,6 +59,20 @@ with an open cell beyond the last. It shows how an event's content
 changes with its length, beside the length terms of the content series'
 ``:len`` variants, with nothing modeled.
 
+The same shares are read by the visits around a patch switch
+(:func:`observed_count_shares`, the lead, 2026-12-13; Figure 5g): each
+animal's mean share on each class over its events of a kind in the visits at
+each value of a count of ``series_form.PATCH_COUNTS`` (the visits since the
+switch into the present patch, and until the switch out of it), every event
+of the visit and every reward state together, over the visits the count's
+model curve is about (``series_form.curve_applies``, the rule of the rate
+series' observed rates by the same counts: no count since a switch before
+the session's first switch, none until a switch in the session's last
+patch). An event whose count does not apply is in no value and is counted
+(``events_count_not_applied``). The classes are those of the event's own
+visit: on the first visit after a switch, the patch just left is among the
+far wells.
+
 :func:`observed_recency_shares` reads another well arm per arm, not by class:
 each event's row for one other leaf arm whose well was visited before
 (``oth`` 1, ``never_visited_x_oth`` 0; the lead's decision C11: visited arms
@@ -86,6 +100,7 @@ from .. import content_cohort as cc
 from .. import observed_cells
 from .. import series_form as sf
 from .. import series_readings as sr
+from ..series_form import PATCH_COUNTS, curve_applies
 from ..visit_design import TIME_TOLERANCE_S
 
 __all__ = [
@@ -110,12 +125,15 @@ __all__ = [
     "mean_class_arms",
     "merge_drawn_first_cells",
     "merge_first_cells",
+    "PATCH_COUNTS",
+    "observed_count_shares",
     "observed_recency_shares",
     "observed_shares",
     "previous_arm_ratio",
     "recency_cells",
     "share_cells",
     "stacked_class_shares",
+    "summarize_observed_count_shares",
     "summarize_observed_recency_shares",
     "summarize_observed_shares",
     "summarize_previous_arm_ratio",
@@ -526,6 +544,158 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
                 for c in ARM_CLASSES
             },
             events_without_clock=int(rows["events_without_clock"].sum()),
+        )
+        out.append(entry)
+    return pd.DataFrame(out)
+
+
+def observed_count_shares(
+    cohort: Mapping[SessionKey, pd.DataFrame],
+    count: str,
+    *,
+    min_events: int = MIN_EVENTS,
+) -> pd.DataFrame:
+    """Each animal's observed mean share on each class of arm, by kind and
+    value of a visit count (``series_form.PATCH_COUNTS``), over the visits
+    the count's model curve is about (``series_form.curve_applies``), every
+    event of a visit and every reward state together. Nothing is modeled;
+    every value of the count is kept, with its counts (no value is cut).
+
+    Parameters
+    ----------
+    cohort : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The content rows of one kind or both (the cohort stage's), with the
+        shares and the count's columns (the count and its
+        ``series_form.COUNT_FLAG``), the same on every row of an event.
+    count : str
+        The count's column.
+    min_events : int
+        The fewest events at a value for an animal's mean there, and of
+        them with a class for its mean on the class (:data:`MIN_EVENTS` by
+        default: one, no threshold).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per animal, kind and value of the count with an event:
+        ``animal``, ``kind``, ``count`` (the column's name), ``n`` (its
+        value), ``events``, ``visits`` (each session's visits apart), for
+        each class ``share_<class>`` (the mean of the event's summed share on
+        the class over the events at the value that have the class, as
+        :func:`observed_shares`' cells; NaN with fewer than ``min_events``
+        of them or fewer than ``min_events`` events), ``events_with_<class>``
+        and ``events_without_<class>``, ``why_no_value`` (empty with enough
+        events) and ``events_count_not_applied``: the animal's events of
+        the kind whose count does not apply (or is missing), at no value
+        (the same on every row of the animal and kind).
+
+    Raises
+    ------
+    ValueError
+        If ``count`` is not one of ``PATCH_COUNTS``, ``min_events`` is below
+        1, a column is missing or an event has no current row or more than
+        one.
+    """
+    if count not in PATCH_COUNTS:
+        raise ValueError(f"count must be one of {PATCH_COUNTS}: {count!r}")
+    if min_events < 1:
+        raise ValueError("min_events must be at least 1")
+    parts = []
+    for key, rows in cohort.items():
+        require_columns(rows, [count, sf.COUNT_FLAG[count]], "the content rows")
+        events = event_class_shares(rows)
+        # the count is the visit's, the same on every row of the event: read
+        # on its current row
+        current = rows[rows[cc.CUR] == 1].set_index(cc.UNIT)
+        current = current.loc[events[cc.UNIT].to_numpy()]
+        events["applies"] = curve_applies(current, count)
+        events["n"] = current[count].to_numpy(dtype=float)
+        events["animal"] = key[0]
+        events["visit_key"] = [(*key, v) for v in events[cc.VISIT]]
+        parts.append(events)
+    events = pd.concat(parts, ignore_index=True)
+    not_applied = events.loc[~events["applies"]].groupby(["animal", "kind"]).size()
+    events = events.loc[events["applies"]]
+    classes = list(ARM_CLASSES)
+    out = []
+    for (animal, kind, n), at in events.groupby(["animal", "kind", "n"], sort=True):
+        enough = len(at) >= min_events
+        has = at[classes].notna().sum()
+        means = at[classes].mean()
+        out.append(
+            {
+                "animal": animal,
+                "kind": kind,
+                "count": count,
+                "n": float(n),
+                "events": len(at),
+                "visits": int(at["visit_key"].nunique()),
+                **{
+                    f"share_{c}": float(means[c])
+                    if enough and has[c] >= min_events
+                    else np.nan
+                    for c in classes
+                },
+                **{f"events_with_{c}": int(has[c]) for c in classes},
+                **{f"events_without_{c}": len(at) - int(has[c]) for c in classes},
+                "why_no_value": "" if enough else _too_few(min_events),
+                "events_count_not_applied": int(not_applied.get((animal, kind), 0)),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def summarize_observed_count_shares(shares: pd.DataFrame) -> pd.DataFrame:
+    """The observed shares by a visit count over the animals
+    (:func:`observed_count_shares`), at each kind, count and value, as
+    :func:`summarize_observed_shares` sums its cells: for each class the
+    mean of the means of the animals that have one, with the t interval over
+    them (``shared_statistics.animal_mean_interval``; NaN with fewer than
+    two) and their number (``n_animals_with_value_<class>``); the animals of
+    the table without a value at the value (no event there, or too few)
+    counted and named; ``events``, ``visits``, ``events_with_<class>`` and
+    ``events_without_<class>`` summed over the animals.
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_count_shares`, of one count or more.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind, count and value: ``kind``, ``count``, ``n``, for
+        each class ``share_<class>``, ``share_<class>_low``,
+        ``share_<class>_high`` and ``n_animals_with_value_<class>``,
+        ``n_animals``, ``n_animals_with_value``, ``n_animals_without_value``,
+        ``animals_without_value`` (comma-separated), and the summed counts.
+    """
+    animals = sorted(shares["animal"].unique())
+    out = []
+    for entry, rows in observed_cells.cells_over_animals(
+        shares, ["kind", "count", "n"], sort=True
+    ):
+        for c in ARM_CLASSES:
+            column = f"share_{c}"
+            entry.update(
+                observed_cells.interval_columns(
+                    animal_mean_interval(rows[column]), column
+                )
+            )
+            entry[f"n_animals_with_value_{c}"] = int(rows[column].notna().sum())
+        entry.update(
+            observed_cells.animals_without(
+                animals, rows.index[rows["why_no_value"] == ""]
+            )
+        )
+        entry.update(
+            events=int(rows["events"].sum()),
+            visits=int(rows["visits"].sum()),
+            **{
+                f"events_{w}_{c}": int(rows[f"events_{w}_{c}"].sum())
+                for w in ("with", "without")
+                for c in ARM_CLASSES
+            },
         )
         out.append(entry)
     return pd.DataFrame(out)

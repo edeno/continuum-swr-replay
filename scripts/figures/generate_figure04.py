@@ -209,7 +209,7 @@ JOINED = (
 )
 #: The data row's cells' widths: a clock since arrival (8 s) wider than
 #: until leaving (3 s), as Figure 5a's pairs; b's two cells; c's two counts,
-#: each to 20 visits (``rate_series_panels.PATCH_COUNT_END``). The model
+#: each to 20 visits (``series_figure_standards.PATCH_COUNT_END``). The model
 #: row's widths and its gaps are in inches: d and e the value cells' width
 #: (``series_figure_standards.VALUE_CELL_WIDTH_IN``), each gap room for the
 #: next panel's two-line y label, f the rest of the row.

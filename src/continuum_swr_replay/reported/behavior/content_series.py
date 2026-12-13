@@ -23,7 +23,9 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   current patch (5d), each against the same arm when it lies in another
   patch (the model gives each arm its own level, ``arm:session``, so a
   place's level compares an arm in that place with the arm as a well, or a
-  trunk, of another patch);
+  trunk, of another patch); and the step on the first visit after a patch
+  switch on each place (Figure 5h), from the model with the steps in place of
+  the patch-switch curves (``joint:first-visit``);
 - :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
   fits: its odds ratio at the grid's first point with the pointwise interval
   (``series_readings.curve_at``), for SWR, No SWR and SWR over No SWR, and
@@ -31,8 +33,8 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
   (``series_readings.points_band_excludes``);
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
-  animal fits, read from the run's one held-out stage
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e) and of the
+  first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
   (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
   SWR.
 
@@ -65,6 +67,10 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.content.design import (
     RECENCY_DRAWN_END,
+)
+from continuum_swr_replay.analysis.replay_models.content.models import (
+    FIRST_VISIT_KEYS,
+    FIRST_VISIT_MODEL,
 )
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
@@ -112,7 +118,7 @@ OBSERVED_SHARES = "observed_shares"
 PREVIOUS_EVENT = "joint:prev"
 VALUE_TABLES = {
     model: f"values__over_animals__{BY_ANIMAL}__{model}"
-    for model in (JOINT, PREVIOUS_EVENT, VALUE_ONLY)
+    for model in (JOINT, PREVIOUS_EVENT, VALUE_ONLY, FIRST_VISIT_MODEL)
 }
 RECENCY_TABLE = f"recency_curves__over_animals__{BY_ANIMAL}"
 """The recency curves over the animals, animal fits (Figure 5d)."""
@@ -180,6 +186,36 @@ _VALUE_SCALE_TEXT = {
     "per_raw_unit": "per raw unit: an arm whose well has value 1 against value 0",
     "per_row_sd": "per SD: value one SD higher",
 }
+
+
+#: Each place of the first-visit step (``content.models.FIRST_VISIT_KEYS``)
+#: in words, for the descriptions.
+_FIRST_VISIT_PLACE_TEXT = {
+    "current": "the arm of the current well",
+    "near_well": "the arm of the other well of the current (new) patch",
+    "near_trunk": "the trunk arm of the current (new) patch",
+    "far_trunk": "the trunk arms of the other two patches",
+    "left_patch": "the two well arms of the patch just left",
+}
+
+
+def _first_visit_estimands() -> tuple[Estimand, ...]:
+    """The first-visit step on each place (Figure 5h): the model with the
+    steps in place of the patch-switch curves (``joint:first-visit``)."""
+    return tuple(
+        Estimand(
+            f"first_visit_{place}",
+            FIRST_VISIT_MODEL,
+            estimand,
+            TAGS["content_series_first_visit"],
+            "the step on the first visit after a patch switch against every other "
+            "visit in the odds that content is on "
+            f"{_FIRST_VISIT_PLACE_TEXT[place]}, in the model with every term with "
+            "the first-visit steps in place of the curves over the visits since the "
+            f"switch ({FIRST_VISIT_MODEL}; {estimand})",
+        )
+        for place, estimand in FIRST_VISIT_KEYS.items()
+    )
 
 
 ESTIMANDS: tuple[Estimand, ...] = (
@@ -279,8 +315,9 @@ ESTIMANDS: tuple[Estimand, ...] = (
         f"{_VALUE_TEXT} in the model with every term (joint), {_VALUE_SCALE_TEXT['per_row_sd']}",
         "per_row_sd",
     ),
+    *_first_visit_estimands(),
 )
-"""The estimands read, each per raw unit, of the animal fits."""
+"""The estimands read, of the animal fits, each at its scale."""
 
 
 @dataclass(frozen=True)
@@ -337,7 +374,7 @@ pending (the animal fits' gains are whole)."""
 
 def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
     """Refuse held-out gains whose animal units are not whole: each stored
-    entry of ``HELDOUT_ENTRIES`` and kind has a finite gain for every planned
+    entry of :data:`READ_ENTRIES` and kind has a finite gain for every planned
     animal, and its summary row is over every planned animal with no unit
     without a value."""
     for name, table in (("gains", gains), ("gain_summary", summary)):
@@ -347,7 +384,7 @@ def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
     planned = sorted(
         {a for p in gains["animals_planned"].unique() for a in p.split(",")}
     )
-    for _, comparison in csc.HELDOUT_ENTRIES:
+    for _, comparison in READ_ENTRIES:
         if not (summary["comparison"] == comparison).any():
             continue
         for kind in (TESTED[word] for word in KIND_WORDS):
@@ -661,7 +698,14 @@ def recency_values(run: ContentRun) -> list[Value]:
     return values
 
 
-#: The key word and tags of each entry of ``HELDOUT_ENTRIES``, by its
+#: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p) and the
+#: first-visit step, the joint model with the steps against the joint model
+#: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
+#: as the rate series'; no figure draws its gain, Figure 5h draws the step).
+FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
+READ_ENTRIES: tuple[tuple[str, str], ...] = (*csc.HELDOUT_ENTRIES, FIRST_VISIT_ENTRY)
+
+#: The key word and tags of each entry of :data:`READ_ENTRIES`, by its
 #: comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "C1 against C0": ("place", TAGS["content_series_heldout_place"]),
@@ -688,13 +732,15 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         "previous_event",
         TAGS["content_series_heldout_previous_event"],
     ),
+    FIRST_VISIT_ENTRY[1]: ("first_visit", TAGS["content_series_heldout_first_visit"]),
 }
 
 _QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
 
 
 def content_heldout_values(run: ContentRun) -> list[Value]:
-    """The held-out gain of each entry of ``HELDOUT_ENTRIES``, for each kind:
+    """The held-out gain of each entry of :data:`READ_ENTRIES` (those of
+    ``HELDOUT_ENTRIES`` and the first-visit step), for each kind:
     the mean over the animals of the animal fits' gains, its interval, the
     animals with a positive gain and the animals. Each comparison's row is
     read where the stored summary holds it with the question the series
@@ -714,9 +760,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     )
     summary = run.gain_summary
     stored = set(zip(summary["comparison"], summary["question"], strict=True))
-    entries = [
-        (label, c) for label, c in csc.HELDOUT_ENTRIES if (c, _QUESTIONS[c]) in stored
-    ]
+    entries = [(label, c) for label, c in READ_ENTRIES if (c, _QUESTIONS[c]) in stored]
     differences = set(
         summary.loc[summary["kind"] == TESTED["difference"], "comparison"]
     )
@@ -724,19 +768,20 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
         not_stored_value(
             make,
             "content_series_heldout_entries_not_stored",
-            "entries of the held-out panel (S5p) whose gain the stored held-out "
-            "summary does not hold with the series' question",
+            "entries of the held-out panel (S5p), and the first-visit step, whose "
+            "gain the stored held-out summary does not hold with the series' "
+            "question",
             [
                 f"{label} ({c})"
-                for label, c in csc.HELDOUT_ENTRIES
+                for label, c in READ_ENTRIES
                 if (label, c) not in entries
             ],
         ),
         not_stored_value(
             make,
             "content_series_heldout_differences_not_stored",
-            "entries of the held-out panel (S5p) whose gain of SWR less No SWR the "
-            "stored held-out summary does not hold (none in a summary made before "
+            "entries of the held-out panel (S5p), and the first-visit step, whose "
+            "gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before "
             "the difference existed)",
             [f"{label} ({c})" for label, c in entries if c not in differences],
         ),

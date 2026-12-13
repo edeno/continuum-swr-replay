@@ -54,6 +54,7 @@ TAGS = {
     "content_series_near": Tags(("3.23",), ("5d",)),
     "content_series_recency": Tags(("3.23",), ("5d",)),
     "content_series_reward": Tags(("3.24",), ("5e",)),
+    "content_series_first_visit": Tags(("3.27",), ("5h",)),
     "content_series_successive": Tags(("3.25",), ("6d",)),
     "content_series_value": Tags(("3.26",), ("S5q",)),
     "content_series_heldout": Tags(("3.26",), ("S5p",)),
@@ -62,6 +63,7 @@ TAGS = {
     "content_series_heldout_reward": Tags(("3.24", "3.26"), ("5f", "S5p")),
     "content_series_heldout_recency": Tags(("3.23", "3.26"), ("5f", "S5p")),
     "content_series_heldout_previous_event": Tags(("3.25", "3.26"), ("6e", "S5p")),
+    "content_series_heldout_first_visit": Tags(("3.26", "3.27")),
 }
 """Each group of values: the questions it answers and the figures that show it."""
 

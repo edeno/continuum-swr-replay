@@ -139,13 +139,14 @@ QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARIS
 def _gains(
     partial: bool = False, difference: bool = True
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The held-out stage's gains and summary: every entry of
-    ``HELDOUT_ENTRIES`` and one comparison the panel does not draw, the
+    """The held-out stage's gains and summary: every entry read
+    (``READ_ENTRIES``: those of ``HELDOUT_ENTRIES`` and the first-visit step)
+    and one comparison the builder does not read, the
     animal fits' rows, each with its own number, and in the summary SWR less
     No SWR (without ``difference``, as a summary made before it existed);
     with ``partial``, as a stage whose day units were not scored."""
     stage = {**WHOLE, "partial": partial, "animals_read": "" if partial else ANIMALS}
-    comparisons = [comparison for _, comparison in csc.HELDOUT_ENTRIES]
+    comparisons = [comparison for _, comparison in c.READ_ENTRIES]
     comparisons.append("joint:unc against joint")
     gains, summary = [], []
     kinds = ("SWR", "No SWR", "SWR minus No SWR")[: 3 if difference else 2]
@@ -304,10 +305,10 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
         "5f",
         "S5p",
     )
-    # one word per entry, and no value of a comparison the panel does not draw
-    assert set(c.HELDOUT_WORDS) == {comp for _, comp in csc.HELDOUT_ENTRIES}
+    # one word per entry, and no value of a comparison the builder does not read
+    assert set(c.HELDOUT_WORDS) == {comp for _, comp in c.READ_ENTRIES}
     words = [k for k in got if k.startswith("content_series_heldout_")]
-    assert len(words) == 2 + len(csc.HELDOUT_ENTRIES) * 3 * 5
+    assert len(words) == 2 + len(c.READ_ENTRIES) * 3 * 5
     assert values["content_series_heldout_previous_event_swr"].figures == (
         "6e",
         "S5p",
@@ -335,7 +336,7 @@ def test_a_summary_without_the_difference_is_read_with_it_counted(tmp_path):
     read, the differences are counted and named, as an entry not stored."""
     values = build(tmp_path, heldout=_gains(difference=False))
     missing = values["content_series_heldout_differences_not_stored"]
-    assert missing.value == len(csc.HELDOUT_ENTRIES)
+    assert missing.value == len(c.READ_ENTRIES)
     assert "(C1 against C0)" in missing.description
     assert "content_series_heldout_place_swr" in values
     assert not [
@@ -403,3 +404,43 @@ def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
     )
     assert "per SD of its column over the unit's rows" in joint_sd.description
     assert alone.figures == ("S5q",) and alone.questions == ("3.26",)
+
+
+def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
+    """Figure 5h: the step on the first visit after a patch switch on each
+    place, from joint:first-visit, as an odds ratio with its interval and its
+    animals, for SWR, No SWR and SWR over No SWR (the lead, 2026-12-13)."""
+    values = build(tmp_path)
+    places = ("current", "near_well", "near_trunk", "far_trunk", "left_patch")
+    for place in places:
+        for kind in ("swr", "no_swr", "difference"):
+            key = f"content_series_first_visit_{place}_{kind}"
+            assert values[key].value == pytest.approx(np.exp(0.1))
+            assert values[f"{key}_low"].value == pytest.approx(np.exp(0.0))
+            assert values[f"{key}_high"].value == pytest.approx(np.exp(0.3))
+            assert values[f"{key}_animals_same_sign"].value == 2
+            assert values[f"{key}_animals"].value == 2
+            assert values[key].figures == ("5h",)
+            assert values[key].questions == ("3.27",)
+            assert f"first_visit:{place}" in values[key].description
+            assert "joint:first-visit" in values[key].description
+    assert c.VALUE_TABLES["joint:first-visit"] == (
+        "values__over_animals__animal__joint:first-visit"
+    )
+
+
+def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_path):
+    """The held-out gain of the first-visit steps (joint:first-visit against
+    the joint model without the patch-switch curves), its own row, with SWR
+    less No SWR; tagged with the content after a patch switch, no figure."""
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    i = [comp for _, comp in c.READ_ENTRIES].index(csc.FIRST_VISIT_STEP.name)
+    for k, word in enumerate(("swr", "no_swr", "difference")):
+        key = f"content_series_heldout_first_visit_{word}"
+        assert got[key] == pytest.approx(0.001 * (i + 1) + 0.0001 * k)
+        assert values[key].questions == ("3.26", "3.27")
+        assert values[key].figures == ()
+    assert "joint:first-visit against joint without the patch-switch curves" in (
+        values["content_series_heldout_first_visit_swr"].description
+    )

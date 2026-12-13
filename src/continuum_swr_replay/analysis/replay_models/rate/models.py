@@ -189,6 +189,7 @@ from ..series_form import (
     CLOCK_GRID_POINTS,
     COEFFICIENT_LEFT_OUT,
     COUNT_BASES,
+    COUNT_FLAG,
     COUNT_GRID,
     DRIFT_BASIS,
     DRIFT_GRID_STEP,
@@ -222,6 +223,7 @@ from ..series_form import (
     clock_cells,
     clock_grid,
     coefficient_left_out,
+    curve_applies,
     curve_terms,
     drift_grid,
     fit_not_kept,
@@ -437,29 +439,12 @@ APPLIES: dict[str, str] = {
     SINCE_PATCH_SWITCH: "patch_switch_curve_applies",
     UNTIL_PATCH_SWITCH: "before_switch_curve_applies",
 }
-#: Each count's 0/1 column of the visits its curve is about: 1 after the
-#: session's first real change or switch; for the visits until a switch, 1 in
-#: a stay that a switch ends.
-COUNT_FLAG: dict[str, str] = {
-    SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
-    SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
-    UNTIL_PATCH_SWITCH: BEFORE_PATCH_SWITCH,
-}
 #: The name of the rows where a count is known and its curve does not apply.
 COUNT_NOT_APPLIED: dict[str, str] = {
     SINCE_RULE_CHANGE: "before_first_change",
     SINCE_PATCH_SWITCH: "before_first_change",
     UNTIL_PATCH_SWITCH: "after_last_change",
 }
-
-
-def curve_applies(rows: pd.DataFrame, count: str) -> np.ndarray:
-    """Where the count curve of ``count`` applies, shape ``(n_rows,)``: the
-    count is known and the visit is one its curve is about
-    (:data:`COUNT_FLAG` is 1)."""
-    return rows[count].notna().to_numpy() & (
-        rows[COUNT_FLAG[count]].to_numpy(dtype=float) == 1
-    )
 
 
 def first_visit(rows: pd.DataFrame) -> np.ndarray:

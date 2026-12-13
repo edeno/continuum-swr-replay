@@ -115,7 +115,7 @@ FIGURES: dict[str, Figure] = {
         "How the content of SWR and no-SWR events changes over a visit and with "
         "experience",
         "scripts/figures/generate_figure05.py",
-        "abcdef",
+        "abcdefgh",
     ),
     "6": Figure(
         "From one event to the next: the rate after a past event, the kind of the "
@@ -537,6 +537,12 @@ QUESTIONS: tuple[Question, ...] = (
         "Which terms of the content series improve the prediction of held-out events?",
         figures=("5f", "6e", "S5p", "S5q"),
         note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
+    ),
+    Question(
+        "3.27",
+        "Does the content of each kind change when the animal moves to a new patch, and on which places?",
+        figures=("5g", "5h"),
+        note=f"{_CONTENT_SERIES_NOTE}. Asked by the lead on 2026-12-13, as the rate series' patch switch (question 3.17, Figures 4c and 4e). The observed share of content on three classes of arm by the visits until and since a patch switch (5g, plain_shares.observed_count_shares; no value); the step on the first visit after the switch against the other visits on each place, in the joint model with the steps in place of the patch-switch curves (joint:first-visit; 5h, content_series_first_visit_*); and the held-out gain of the steps, joint:first-visit against the joint model without the patch-switch curves (content_series_heldout_first_visit_*; no figure).",
     ),
     Question(
         "4.1",

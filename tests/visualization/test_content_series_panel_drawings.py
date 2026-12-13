@@ -4,7 +4,8 @@ hold, on made-up tables (``tests/support/_content_series_summaries.py``),
 in the paper style and the font of a machine without Arial. The panels are
 drawn on a gallery laid out as Figure 5 laid them out (``GALLERY``): Figure
 4d (the stack), 4e (the classes), S5o (reward, the data), 4f (the model's
-summaries), 4g (recency) and S5p (the held-out gains)."""
+summaries), 4g (recency), S5p (the held-out gains), and Figure 5g (the
+shares around a patch switch) and 5h (the first-visit step)."""
 
 from __future__ import annotations
 
@@ -53,6 +54,8 @@ GALLERY = (
     (*P.SUMMARY_CELLS, *P.NEAR_CELLS, P.REWARD_MODEL_CELL),
     ("recency",),
     ("heldout",),
+    P.SWITCH_CELLS,
+    P.FIRST_VISIT_CELLS,
 )
 """Every moved content panel, one row each, in Figure 5's old order."""
 
@@ -62,6 +65,8 @@ JOINED = (
     P.REWARD_SHARE_CELLS,
     P.SUMMARY_CELLS,
     P.NEAR_CELLS,
+    P.SWITCH_CELLS,
+    P.FIRST_VISIT_CELLS,
 )
 CLOSE = (
     *P.pairs(P.STACK_CELLS),
@@ -69,6 +74,8 @@ CLOSE = (
     *P.pairs(P.REWARD_SHARE_CELLS),
     P.SUMMARY_CELLS,
     P.NEAR_CELLS,
+    *P.pairs(P.SWITCH_CELLS),
+    P.FIRST_VISIT_CELLS,
 )
 
 
@@ -85,6 +92,7 @@ def generate_gallery(tables):
                 *P.pairs(P.STACK_CELLS),
                 *P.pairs(P.CLASS_CELLS),
                 *P.pairs(P.REWARD_SHARE_CELLS),
+                *P.pairs(P.SWITCH_CELLS),
             ),
             0.22,
         ),
@@ -99,6 +107,8 @@ def generate_gallery(tables):
     P.draw_reward_model(axes, tables)
     P.draw_recency(axes["recency"], tables)
     P.draw_heldout_entries(axes["heldout"], tables)
+    P.draw_switch_shares(axes, tables)
+    P.draw_first_visit_places(axes, tables)
     return fig
 
 
@@ -723,3 +733,56 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
     ):
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)
+
+
+def test_g_draws_each_class_share_by_the_visits_around_a_patch_switch(drawn, tables):
+    """Figure 5g: for each class of b, the visits until a switch (0 at the
+    right) then since, each kind's animals and the mean over the animals of
+    the stored count shares, at their values; the even share dashed in
+    every cell, named once, right of the first group's second cell; one y
+    axis from 0 to at least b's top, labeled once."""
+    from continuum_swr_replay.visualization.series_figure_standards import (
+        PATCH_COUNT_CELLS,
+    )
+
+    over = tables["observed_count_shares__over_animals__animal"]
+    level = {"current": 1 / 9, "near_well": 1 / 9, "far_well": 4 / 9}
+    named = []
+    for klass, stem, _ in figure.B_GROUPS:
+        for count in PATCH_COUNT_CELLS:
+            ax = figure.panel_axes(drawn, f"switch_{stem}_{count}")
+            for kind in ("No SWR", "SWR"):
+                rows = over[(over["kind"] == kind) & (over["count"] == count)]
+                rows = rows.sort_values("n")
+                line = artist(ax, f"{kind}|{klass}|{count}|mean")
+                np.testing.assert_allclose(line.get_xdata(), rows["n"])
+                np.testing.assert_allclose(line.get_ydata(), rows[f"share_{klass}"])
+                for animal in ANIMALS:
+                    artist(ax, f"{kind}|{klass}|{count}|{animal}")
+            even = artist(ax, "even share")
+            np.testing.assert_allclose(even.get_ydata(), [level[klass]] * 2)
+            named += [ax for t in ax.texts if t.get_gid() == "even share|label"]
+            assert ax.get_xlim() == ((20, 0) if "until" in count else (0, 20))
+    second = list(PATCH_COUNT_CELLS)[1]
+    assert named == [figure.panel_axes(drawn, f"switch_current_{second}")]
+    g = [figure.panel_axes(drawn, n) for n in figure.SWITCH_CELLS]
+    assert {ax.get_ylim() for ax in g} == {g[0].get_ylim()}
+    assert g[0].get_ylim()[0] == 0 and g[0].get_ylim()[1] >= figure.B_TOP
+    assert g[0].get_ylabel() == "Share of content"
+    assert all(not ax.get_ylabel() for ax in g[1:])
+
+
+def test_h_draws_the_first_visit_steps_rows_by_place(drawn, tables):
+    """Figure 5h: each place's first-visit step from joint:first-visit, a dot
+    per animal and the summary for No SWR, SWR and their ratio, on one odds
+    axis that holds them, labeled once."""
+    from continuum_swr_replay.analysis.replay_models.content.models import (
+        FIRST_VISIT_KEYS,
+        FIRST_VISIT_MODEL,
+    )
+
+    cells = [figure.panel_axes(drawn, n) for n in figure.FIRST_VISIT_CELLS]
+    for ax, estimand in zip(cells, FIRST_VISIT_KEYS.values(), strict=True):
+        assert_values(ax, tables, estimand, "per_raw_unit", FIRST_VISIT_MODEL)
+        assert ax.get_ylim() == pytest.approx(figure.FIRST_VISIT_ODDS[:2])
+    assert cells[0].get_ylabel() and all(not ax.get_ylabel() for ax in cells[1:])
