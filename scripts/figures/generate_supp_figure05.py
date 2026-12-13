@@ -13,8 +13,9 @@ the second is full. Nothing is fitted here.
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated
         criteria (``covariate_stretch.read_content_stretch``,
-        ``content_covariate_diagram.choose_content_stretch``: among them, the
-        arms' histories are filled, so that the history strips vary;
+        ``content_covariate_diagram.choose_content_stretch``: among them,
+        every far-well arm has an earlier visit at the first visit, so that
+        the history strips vary;
         searched first in Figure S4a's animal, then the other animals; the
         criteria, any relaxed, the number of candidates and the best eight
         are in the provenance),
@@ -33,10 +34,14 @@ the second is full. Nothing is fitted here.
         event's start, with its kind's mark above it, columns too close to
         stand side by side spread sideways in time order by the least shift;
         and the arm covariates the content models read, one arm-by-visit
-        strip each: the arm's role, the reward on its last visit, how many of
-        its last ten earlier visits exist, the visits since its last visit
-        (the model's count less 1, as Figure 5d), its well's value and uncertainty, and whether it is an arm of the
-        patch just left. Every cell is a value of the content series' own
+        strip each: the arm's place (the five places named and colored as
+        in Figure 5), and, on the far-well arms, where the model reads them
+        since the models by place (the other leaf arms hatched, not used),
+        the reward on its last visit, how many of its last ten earlier visits
+        exist and the visits since its last visit (the model's count less 1,
+        as Figure 5d; on the far-well arms visited before); then its well's
+        value and uncertainty, and whether it is an arm of the patch just
+        left. Every cell is a value of the content series' own
         rows for this session (``content_cohort.content_rows``, called on
         the inputs the runner's cohort stage reads, read-only).
 
