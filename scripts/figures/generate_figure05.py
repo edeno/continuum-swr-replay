@@ -14,7 +14,7 @@ line or a dot per animal and the mean over the animals. Content is on arms,
 the track segments; the wells are their end points.
 
     What the content is at the wells over a visit (the content series run,
-    ``docs/content_series.md``; a draft run, none of its values reported)
+    ``docs/content_series.md``)
         a — where the content is: for each kind a pair of cells, the time
             since arrival (0 to 8 s) and the time until leaving (3 s to 0, no
             y axis of its own), the six classes stacked to one: the mean over

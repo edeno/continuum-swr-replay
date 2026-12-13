@@ -8,9 +8,7 @@ because panel a leaves no room for them within the page height; the
 model's curves by the visit clocks, k to m, moved from Figure 5 by the
 lead (2026-12-03, "lets move the time course plots to supplemental"), are
 a third page (``supp_figure05_page3``) with the recency curve, n, because
-the second is full. A draft: the
-run is a draft run and none of its values is reported. Nothing is fitted
-here.
+the second is full. Nothing is fitted here.
 
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated

@@ -43,10 +43,10 @@ run does not hold (a run made before 2026-12-03 has no variant) is not read:
 it is counted and named (``rate_coefficients_not_stored``,
 ``rate_heldout_variants_not_stored``).
 
-Every value is pending (:data:`DRAFT_NOTE`): the run is a draft. A value read
-from a table made on other tables than the current ones is pending as well
-(:func:`~.inputs.fit_staleness`), and so is one whose summary row has a unit of
-the fit without a value.
+A value read from a table made on other tables than the current ones is
+pending (:func:`~.inputs.fit_staleness`), and so is one whose summary row has a
+unit of the fit without a value. The run itself is no longer marked as a draft:
+it is the run of the rebuilt tables (the lead, 2026-12-13).
 """
 
 from __future__ import annotations
@@ -136,14 +136,6 @@ from continuum_swr_replay.reported.series_values import (
 )
 from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
 from continuum_swr_replay.runs.io import rel
-
-DRAFT_NOTE = (
-    "a draft: the rate series run predates the planned rebuild of the tables "
-    "(pinned_runs.RATE_SERIES_RUN, a draft run), and its held-out comparison "
-    "(pinned_runs.RATE_SERIES_HELDOUT) has not been validated on simulated data"
-)
-"""The pending note every rate value carries until the rebuilt tables are
-fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
 KIND_MODEL = "SWR given an event"
@@ -1676,8 +1668,8 @@ def heldout_values(run: RateRun) -> list[Value]:
 
 
 def rate_values(run: RateRun) -> list[Value]:
-    """Every rate value of ``run``, each pending (:data:`DRAFT_NOTE`, and the
-    staleness of the tables read)."""
+    """Every rate value of ``run``, pending for the staleness of the tables
+    read."""
     values = [
         *cohort_values(run),
         *coefficient_values(run),
@@ -1688,4 +1680,4 @@ def rate_values(run: RateRun) -> list[Value]:
         *heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale, run.run_note)
+    return pend(values, stale, run.run_note)

@@ -1193,8 +1193,9 @@ held-out stage is `heldout/folds5_block5_reml_models4c48258a/` in that folder (`
 `paths.series_heldout_dir("rate")`). These read it: Figures 4 and 6 (`generate_figure04.py`,
 `generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
 and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is the run of
-the rebuild of 2026-12-12, on the rebuilt tables; every value read from it is still marked pending
-(`reported.behavior.rate.DRAFT_NOTE`), and `make release-check` fails if the manuscript cites one. (The examples under
+the rebuild of 2026-12-12, on the rebuilt tables; its values are reported (the lead, 2026-12-13), each pending only
+for its own reason (a stale table, a unit of the fit without a value), and `make release-check` fails if the
+manuscript cites a pending one. (The examples under
 "How to run" below are simulated runs, which show the stages on a small cohort; the commands here are those of the real
 run.)
 
@@ -1454,9 +1455,10 @@ starts at each session's place among the animal's sessions.
 `reported/behavior/rate.py` adds the rate series' results to the behavior summary
 (`paper/reported/behavior.json`, keys `rate_*`). It reads the stored summaries of the pinned run
 (`pinned_runs.RATE_SERIES_RUN`, `summaries/`) and the held-out stage's `gain_summary`
-(`pinned_runs.RATE_SERIES_HELDOUT`); it picks rows and counts its inputs, and computes nothing. Every value is
-pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the held-out comparison has been
-checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
+(`pinned_runs.RATE_SERIES_HELDOUT`); it picks rows and counts its inputs, and computes nothing. A value is
+pending when a table it reads was made on other tables than the current ones, or when its summary row has a unit of
+the fit without a value; `make release-check` fails if the manuscript cites a pending value. The run is no longer
+marked as a draft (the lead, 2026-12-13: it is the run of the rebuilt tables). The reward
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
 those of the simultaneous band. A curve on a visit clock declares its clock and is read only at its grid points

@@ -32,10 +32,10 @@ every entry read and kind, and every summary row is over every planned
 animal with no unit without a value; they are then pending, with the
 reason (:data:`PARTIAL_STAGE_NOTE`). Anything less is refused.
 
-Every value is pending (:data:`DRAFT_NOTE`): the run is a draft. A value read
-from a table made on other tables than the current ones is pending as well
-(:func:`~.inputs.fit_staleness`), and so is one whose summary row has a unit
-of the fit without a value.
+A value read from a table made on other tables than the current ones is
+pending (:func:`~.inputs.fit_staleness`), and so is one whose summary row has a
+unit of the fit without a value. The run itself is no longer marked as a draft:
+it is the run of the rebuilt tables (the lead, 2026-12-13).
 """
 
 from __future__ import annotations
@@ -87,13 +87,6 @@ from continuum_swr_replay.reported.series_values import (
 )
 from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
 from continuum_swr_replay.runs.io import rel
-
-DRAFT_NOTE = (
-    "a draft: the content series run predates the planned rebuild of the tables "
-    "(pinned_runs.CONTENT_SERIES_RUN, a draft run)"
-)
-"""The pending note every content series value carries until the rebuilt
-tables are fitted."""
 
 OBSERVED_SHARES = "observed_shares"
 PREVIOUS_EVENT = "joint:prev"
@@ -605,12 +598,12 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
 
 
 def content_series_values(run: ContentRun) -> list[Value]:
-    """Every content series value of ``run``, each pending (:data:`DRAFT_NOTE`,
-    and the staleness of the tables read)."""
+    """Every content series value of ``run``, pending for the staleness of the
+    tables read."""
     values = [
         *observed_share_values(run),
         *model_values(run),
         *content_heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale, run.run_note)
+    return pend(values, stale, run.run_note)

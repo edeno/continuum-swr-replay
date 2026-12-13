@@ -3,8 +3,8 @@
 
 The second of the four respects in which the text compares the two kinds
 (the lead, 2026-12-06: a figure for each respect): the conditions under which
-they occur. Every panel reads the rate series run (``docs/rate_series.md``;
-a draft run, none of its values reported), so the legend above the panels
+they occur. Every panel reads the rate series run (``docs/rate_series.md``),
+so the legend above the panels
 names the kinds with their numbers of events in the series' rows (at risk, in
 a well visit; ``series_figure_standards.events_by_kind``), as Figure 6's. The
 two kinds are drawn apart in their colors and none pools them. The panels

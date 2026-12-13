@@ -284,7 +284,7 @@ per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of 
 previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
-summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
+summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read ("The run the figures read", below). Its `rates` stage
 stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
 names another folder whose `summaries/` hold these tables, and by default it is the run's own.
 
@@ -331,8 +331,9 @@ held-out stage is `heldout/folds5_block5_reml_models5ff84635/` in that folder (`
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
 (`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is the run of the rebuild of 2026-12-12, on the
-rebuilt tables and the table of models by place; every value read from it is still marked pending
-(`reported.behavior.content_series.DRAFT_NOTE`), and `make release-check` fails if the manuscript cites one.
+rebuilt tables and the table of models by place; its values are reported (the lead, 2026-12-13), each
+pending only for its own reason (a stale table, a unit of the fit without a value), and `make release-check` fails if
+the manuscript cites a pending one.
 
 The plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr` and
 `no_swr`, all 24 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and

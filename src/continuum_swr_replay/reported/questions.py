@@ -226,15 +226,12 @@ class Question:
 
 _RATE_SERIES_NOTE = (
     "Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the "
-    "model table's question); the wording waits for the lead. Draft values: the "
-    "run is a draft run and the held-out comparison is not validated on simulated "
-    "data."
+    "model table's question); the wording waits for the lead."
 )
 """The note every question of the rate series values opens with."""
 _CONTENT_SERIES_NOTE = (
     "Proposed 2026-12-04 with the content series values (docs/content_series.md); "
-    "the wording waits for the lead. Draft values: the content series run is a "
-    "draft run"
+    "the wording waits for the lead."
 )
 """The note every question of the content series values opens with."""
 _RETIRED_REASON = (

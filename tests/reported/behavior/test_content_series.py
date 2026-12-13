@@ -193,9 +193,10 @@ def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_pat
     assert got["content_series_share_other_patches_even"] == pytest.approx(3.5 / 9)
 
 
-def test_every_content_series_value_carries_the_draft_note(tmp_path):
+def test_a_content_series_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):
     values = build(tmp_path)
-    assert all(c.DRAFT_NOTE in v.pending for v in values.values())
+    assert not hasattr(c, "DRAFT_NOTE")
+    assert not any("draft" in (v.pending or "") for v in values.values())
     assert "has no provenance record" in values["content_series_reward_swr"].pending
 
 
@@ -240,7 +241,6 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     )
     assert values["content_series_heldout_value_swr"].questions == ("3.26",)
     assert "animal fits" in values["content_series_heldout_value_swr"].description
-    assert c.DRAFT_NOTE in values["content_series_heldout_value_swr"].pending
     assert (
         c.PARTIAL_STAGE_NOTE not in values["content_series_heldout_value_swr"].pending
     )

@@ -488,11 +488,12 @@ def test_a_term_the_heldout_summary_lacks_is_counted_and_named(tmp_path):
     assert "rate_heldout_reward_history_swr" in values
 
 
-def test_every_rate_value_carries_the_draft_note(tmp_path):
+def test_a_rate_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):
     values = build(tmp_path)
     assert len(values) > 600
-    assert all(rate.DRAFT_NOTE in v.pending for v in values.values())
-    # the made-up tables have no provenance record: stale too, named
+    assert not hasattr(rate, "DRAFT_NOTE")
+    assert not any("draft" in (v.pending or "") for v in values.values())
+    # the made-up tables have no provenance record: stale, named
     assert "has no provenance record" in values["rate_animals"].pending
 
 
