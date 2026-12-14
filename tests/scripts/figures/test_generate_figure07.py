@@ -264,11 +264,11 @@ def _heldout() -> dict[str, pd.DataFrame]:
     """A held-out summary in the run's columns: each animal's pooled gain in
     ``gain_per_spike`` (``animal_gains``, the scale's name in ``value``) and
     the summary over the animals, its estimate the mean of the animals'
-    values."""
+    values; of the real run's size, inside the figure's held-out axis."""
     animals, summary = [], []
     entries = (*fig6.HELDOUT_KIND_ENTRIES, *fig6.HELDOUT_DEPENDENCE_ENTRIES)
     for k, (_, m, a) in enumerate(entries):
-        values = [0.001 * (1 + k + j) * (1 + j % 2) for j in range(len(ANIMALS))]
+        values = [0.0001 * (1 + k + j) * (1 + j % 2) for j in range(len(ANIMALS))]
         for animal, x in zip(ANIMALS, values, strict=True):
             animals.append(
                 {
@@ -383,7 +383,7 @@ def test_each_heldout_comparison_is_in_one_panel_only():
 def test_with_a_heldout_summary_its_panels_draw_each_comparison(inputs, letter):
     """Panels f and h are horizontal dot plots: a row per comparison, top to
     bottom in their entries' order, named by the y tick labels, the gain on a
-    symmetric log x axis. Each row's dots are its animals' pooled gains
+    symmetric log x axis (linear over the figure's limits). Each row's dots are its animals' pooled gains
     (``animal_gains``' ``gain_per_spike``, the values the summary's mean is
     taken over), and the mean over the animals is drawn with its interval:
     the drawn mean is the mean of the drawn dots."""

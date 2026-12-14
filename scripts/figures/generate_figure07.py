@@ -99,8 +99,8 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         dot per animal (its units' summed gain over their summed held-out
         spikes, over all its days, ``animal_gains``) and the mean over the
         animals with the plain t interval over them in black
-        (``gain_summary``), on a symmetric log x axis with a dashed line at
-        zero (:data:`HELDOUT_F_AXIS`).
+        (``gain_summary``), on a linear x axis with a dashed line at zero
+        (:data:`HELDOUT_F_AXIS`, the same axis as h's).
     g — the share of units whose response depends on the content on the
         current arm and on reward on this visit, per kind (``joint``:
         ``k(E_swr:current)``, ``k(E_noswr:current)``, ``:rew``), drawn as e; the
@@ -108,8 +108,8 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         model, not drawn: the lead, 2026-12-03).
     h — the held-out gains of what the response depends on
         (:data:`HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm
-        and reward on this visit, each against ``Q-kinds``), drawn as f on its
-        own x axis (:data:`HELDOUT_H_AXIS`).
+        and reward on this visit, each against ``Q-kinds``), drawn as f on the
+        same x axis (:data:`HELDOUT_H_AXIS`).
 
 The example units (rule in ``example_cells``, the lead's decision of
 2026-12-03 16:40; the chosen units with their rate, events and strength are
@@ -229,21 +229,25 @@ HELDOUT_KIND_ENTRIES = msc.HELDOUT_KIND_ENTRIES
 HELDOUT_DEPENDENCE_ENTRIES = msc.HELDOUT_DEPENDENCE_ENTRIES
 
 
-#: Panel f's axis and panel h's, chosen from the draft run (``draft2cv``'s
-#: ``gain_summary`` and ``animal_gains``) so that every animal's dot and every
-#: interval is inside it and the gains of order 0.001 are resolved. f: the
-#: lowest is j16's dot of ``Q-lfp-only`` (-0.079), the highest an interval's
-#: end (0.028). h: from -0.0046 (content's interval) to 0.0140 (j16's dot of
-#: content). (Chosen at the day unit, -0.087 to 0.045 and -0.0077 to 0.0155;
-#: the animal unit's values lie inside.)
+#: Panel f's axis and panel h's: one linear axis for both (``linear`` beyond
+#: the limits), so that h's gains read against f's. Chosen from the pinned run
+#: (``rebuild-20261213``'s ``gain_summary`` and ``animal_gains``, on B6) so
+#: that every animal's dot and every interval is inside it: the lowest is
+#: chimi's dot of ``Q-lfp-only`` (-0.0002, f) and content's interval
+#: (-0.0001, h), the highest ``Q-event``'s interval against B6 (0.0028, f).
+_HELDOUT_LIMITS = (-0.001, 0.0035)
 HELDOUT_F_AXIS = HeldoutAxis(
-    limits=(-0.2, 0.1),
-    ticks=(-0.01, 0, 0.01),
-    minor=(-0.1, -0.001, 0.001, 0.1),
+    limits=_HELDOUT_LIMITS,
+    ticks=(0, 0.001, 0.002, 0.003),
+    minor=(-0.001,),
+    linear=0.01,
     group_end=2,
 )
 HELDOUT_H_AXIS = HeldoutAxis(
-    limits=(-0.03, 0.03), ticks=(-0.01, 0, 0.01), minor=(-0.001, 0.001)
+    limits=_HELDOUT_LIMITS,
+    ticks=(0, 0.001, 0.002, 0.003),
+    minor=(-0.001,),
+    linear=0.01,
 )
 
 
