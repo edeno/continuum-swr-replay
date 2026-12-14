@@ -3,9 +3,9 @@
  "summary": "events",
  "title": "the events: their overlap with SWRs and the other detectors, their spike support, and their properties",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "ae2eb6c72395",
+ "commit": "e0edc068bb4f",
  "code": {
-  "head": "ae2eb6c723953ea057f49ad483f6167d3d9840dd",
+  "head": "e0edc068bb4f9af331b12129f91e97fc04740706",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -515,7 +515,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "b6106d7858ededbe523a45ff005739745a534ec21201af82aeea7a26338d35ab",
+    "sha256": "ef6f13205a6d80c068dc6e8399aaab039290c10af7aa9e548abfa5bdbce0e399",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {

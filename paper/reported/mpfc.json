@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "d627893629d9",
+ "commit": "e0edc068bb4f",
  "code": {
-  "head": "d627893629d975f5c20940cb90d829426261540f",
+  "head": "e0edc068bb4f9af331b12129f91e97fc04740706",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -491,7 +491,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "b6106d7858ededbe523a45ff005739745a534ec21201af82aeea7a26338d35ab",
+    "sha256": "ef6f13205a6d80c068dc6e8399aaab039290c10af7aa9e548abfa5bdbce0e399",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -535,8 +535,8 @@
     "code_sha256": "964b1b5deaecfd95d1e0e7b1e7149373c75e5207f6d737760eb6b350809662a4"
    },
    "src/continuum_swr_replay/reported/mpfc/series.py": {
-    "sha256": "6d93160dc7393e11212288a771e4a8886c3f702ab70bfdca859b1388fae1a684",
-    "code_sha256": "d5545008a45a0cac0451b4fc0af575f8e9d8f286d020a5b29ffc02484f36da27"
+    "sha256": "0ac13b83f5dd2e6eb0efafd38298b2631e210ef4a99d78ba1c2835d2ff394d37",
+    "code_sha256": "e9df90f3cbb2c38d81a7ac32d9fbdc7c5c25e41faee84e899fcdc9f2792f3dfe"
    },
    "src/continuum_swr_replay/reported/series_values.py": {
     "sha256": "4a2049ff9a73481ea0f07aeafbbb170d69bdcab57295b0784c92c224f96764d3",
@@ -669,7 +669,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_days": {
    "value": 11,
@@ -685,7 +685,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_decrease_share_swr": {
    "value": 0.23510836493664758,
@@ -701,7 +701,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_depends_share_content_no_swr": {
    "value": 0.21203359501755825,
@@ -717,7 +717,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_depends_share_content_swr": {
    "value": 0.2107738177661152,
@@ -733,7 +733,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_depends_share_reward_no_swr": {
    "value": 0.04455306789954437,
@@ -749,7 +749,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_depends_share_reward_swr": {
    "value": 0.03766359333224916,
@@ -765,7 +765,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_content_current_arm": {
    "value": 0.0003033305464397068,
@@ -781,7 +781,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_content_current_arm_animals": {
    "value": 5,
@@ -797,7 +797,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_content_current_arm_animals_positive": {
    "value": 4,
@@ -813,7 +813,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_content_current_arm_high": {
    "value": 0.0007005641104936924,
@@ -829,7 +829,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_content_current_arm_low": {
    "value": -9.39030176142789e-05,
@@ -845,7 +845,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_all_swrs": {
    "value": 0.0008866293476824622,
@@ -861,7 +861,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_all_swrs_animals": {
    "value": 5,
@@ -877,7 +877,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_all_swrs_animals_positive": {
    "value": 5,
@@ -893,7 +893,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_all_swrs_high": {
    "value": 0.0011942200904266037,
@@ -909,7 +909,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_all_swrs_low": {
    "value": 0.0005790386049383208,
@@ -925,7 +925,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_none": {
    "value": 0.0022622207603743977,
@@ -941,7 +941,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_none_animals": {
    "value": 5,
@@ -957,7 +957,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_none_animals_positive": {
    "value": 5,
@@ -973,7 +973,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_none_high": {
    "value": 0.002821167341271274,
@@ -989,7 +989,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_events_vs_none_low": {
    "value": 0.0017032741794775212,
@@ -1005,7 +1005,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_no_swr_beside_all_swrs": {
    "value": 0.0007877990179697338,
@@ -1021,7 +1021,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_no_swr_beside_all_swrs_animals": {
    "value": 5,
@@ -1037,7 +1037,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_no_swr_beside_all_swrs_animals_positive": {
    "value": 5,
@@ -1053,7 +1053,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_no_swr_beside_all_swrs_high": {
    "value": 0.0011330754577835959,
@@ -1069,7 +1069,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_no_swr_beside_all_swrs_low": {
    "value": 0.00044252257815587185,
@@ -1085,7 +1085,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_reward": {
    "value": -4.488341417955619e-05,
@@ -1101,7 +1101,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_reward_animals": {
    "value": 5,
@@ -1117,7 +1117,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_reward_animals_positive": {
    "value": 1,
@@ -1133,7 +1133,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_reward_high": {
    "value": -1.0743506717185229e-05,
@@ -1149,7 +1149,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_reward_low": {
    "value": -7.902332164192715e-05,
@@ -1165,7 +1165,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_swr_without_nonlocal": {
    "value": 6.715812573068316e-05,
@@ -1182,7 +1182,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_swr_without_nonlocal_animals": {
    "value": 5,
@@ -1199,7 +1199,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_swr_without_nonlocal_animals_positive": {
    "value": 2,
@@ -1216,7 +1216,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_swr_without_nonlocal_high": {
    "value": 0.0004049001522105376,
@@ -1233,7 +1233,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_swr_without_nonlocal_low": {
    "value": -0.00027058390074917134,
@@ -1250,7 +1250,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_two_kinds_vs_one": {
    "value": 7.246898907628294e-05,
@@ -1266,7 +1266,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_two_kinds_vs_one_animals": {
    "value": 5,
@@ -1282,7 +1282,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_two_kinds_vs_one_animals_positive": {
    "value": 3,
@@ -1298,7 +1298,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_two_kinds_vs_one_high": {
    "value": 0.00032452952894349994,
@@ -1314,7 +1314,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_heldout_two_kinds_vs_one_low": {
    "value": -0.0001795915507909341,
@@ -1330,7 +1330,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_increase_share_swr": {
    "value": 0.26825619180269533,
@@ -1346,7 +1346,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_peak_rank_correlation": {
    "value": 0.5621969432702859,
@@ -1362,7 +1362,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_peak_rank_correlation_high": {
    "value": 0.6775627536657178,
@@ -1378,7 +1378,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_peak_rank_correlation_low": {
    "value": 0.44683113287485393,
@@ -1394,7 +1394,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_peak_time_median_no_swr_ms": {
    "value": 37.083333333333336,
@@ -1410,7 +1410,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_peak_time_median_swr_ms": {
    "value": 64.58333333333333,
@@ -1426,7 +1426,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_kind_difference": {
    "value": 0.34849154928461956,
@@ -1442,7 +1442,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_kind_difference_high": {
    "value": 0.47751230746019213,
@@ -1458,7 +1458,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_kind_difference_low": {
    "value": 0.219470791109047,
@@ -1474,7 +1474,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_no_swr": {
    "value": 0.4682005381863563,
@@ -1490,7 +1490,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_no_swr_high": {
    "value": 0.5976613809563692,
@@ -1506,7 +1506,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_no_swr_low": {
    "value": 0.3387396954163434,
@@ -1522,7 +1522,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_swr": {
    "value": 0.5915881142481858,
@@ -1538,7 +1538,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_swr_high": {
    "value": 0.6367876474438051,
@@ -1554,7 +1554,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_swr_low": {
    "value": 0.5463885810525665,
@@ -1570,7 +1570,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_swr_without_nonlocal": {
    "value": 0.13778156217648266,
@@ -1586,7 +1586,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_swr_without_nonlocal_animal_max": {
    "value": 0.4121212121212121,
@@ -1602,7 +1602,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_responding_share_swr_without_nonlocal_animal_min": {
    "value": 0.015408227389181612,
@@ -1618,7 +1618,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_same_sign_share": {
    "value": 0.8603570983714207,
@@ -1634,7 +1634,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_same_sign_share_high": {
    "value": 0.9414628913889926,
@@ -1650,7 +1650,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_same_sign_share_low": {
    "value": 0.7792513053538488,
@@ -1666,7 +1666,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   },
   "series_units": {
    "value": 2635,
@@ -1682,7 +1682,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft until the lead's review"
+   "pending": null
   }
  }
 }
