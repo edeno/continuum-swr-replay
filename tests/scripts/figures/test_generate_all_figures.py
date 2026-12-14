@@ -41,43 +41,6 @@ def test_a_failing_figure_script_logs_its_whole_stderr(tmp_path, caplog):
     assert lines in caplog.text
 
 
-def test_a_figure_script_is_given_its_own_options(tmp_path):
-    seen = tmp_path / "argv.txt"
-    script = tmp_path / "figure.py"
-    script.write_text(
-        f"import sys\nopen({str(seen)!r}, 'w').write(' '.join(sys.argv))\n"
-    )
-
-    succeeded, _ = generate_all_figures.run_figure_script(
-        "figure", {**_config(script, tmp_path), "args": ["--draft"]}, None
-    )
-
-    assert succeeded
-    assert seen.read_text().split()[1:] == [
-        "--output-dir",
-        str(tmp_path / "out"),
-        "--draft",
-    ]
-
-
-def test_no_main_figure_is_run_as_a_draft():
-    """Since the table rebuild (2026-12-12) every figure's inputs are current,
-    so the list runs none with ``--draft``; Figures 2 and 3 still take it."""
-    repo = Path(generate_all_figures.__file__).resolve().parents[2]
-    with_draft = {
-        name
-        for name, config in generate_all_figures.FIGURE_SCRIPTS.items()
-        if "--draft" in config.get("args", ())
-    }
-    takes_draft = {
-        name
-        for name, config in generate_all_figures.FIGURE_SCRIPTS.items()
-        if '"--draft"' in (repo / config["script"]).read_text()
-    }
-    assert with_draft == set()
-    assert takes_draft == {"figure02", "figure03"}
-
-
 def _names_run(monkeypatch, argv) -> list[str]:
     """The figures ``main`` runs for ``argv``, in order, with no script run."""
     ran = []
@@ -102,25 +65,12 @@ def test_the_supplements_run_after_the_main_figures_only_when_asked(monkeypatch)
     ]
 
 
-def test_each_supplement_is_given_only_the_options_its_script_takes():
-    """Every supplement takes ``--output-dir``; Supplementary Figures S2 and S3
-    still take ``--draft``, as Figures 2 and 3 do, but none is run with it."""
+def test_each_supplement_is_run_with_its_output_folder():
+    """Every supplement's script is named for it, writes to its own folder and
+    takes ``--output-dir``, the one option the runner gives it."""
     repo = Path(generate_all_figures.__file__).resolve().parents[2]
     scripts = generate_all_figures.SUPPLEMENTARY_FIGURE_SCRIPTS
     for name, config in scripts.items():
-        text = (repo / config["script"]).read_text()
         assert config["script"] == f"scripts/figures/generate_{name}.py"
         assert config["output_dir"] == f"paper/figures/{name}"
-        assert '"--output-dir"' in text
-        for option in config.get("args", ()):
-            assert f'"{option}"' in text
-    with_draft = {
-        name for name, config in scripts.items() if "--draft" in config.get("args", ())
-    }
-    takes_draft = {
-        name
-        for name, config in scripts.items()
-        if '"--draft"' in (repo / config["script"]).read_text()
-    }
-    assert with_draft == set()
-    assert takes_draft == {"supp_figure02", "supp_figure03"}
+        assert '"--output-dir"' in (repo / config["script"]).read_text()

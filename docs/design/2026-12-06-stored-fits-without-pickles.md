@@ -4,7 +4,9 @@ Status: design (approved by the lead on 2026-12-06). Stage 1 (each unit's
 design built again with the stored constraints, and checked) is implemented.
 Stage 2 (the store of the rate and content series, on branch
 `stored-format-stage2`, 2026-12-07) is implemented: see "Implemented in stage
-2" at the end of "What changes in code". The mPFC series' part is not.
+2" at the end of "What changes in code". The mPFC series' part is not. The
+loader of the old pickles (`runs/stored_objects.py`) and its tests were deleted
+on 2026-12-14 (see "Migration"): the names of them below are history.
 
 The rate, content and mPFC series store their cohorts and fits as pickles. The
 lead wants no pickles at the next refit, and asked whether parquet is a good

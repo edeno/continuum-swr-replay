@@ -246,8 +246,7 @@ session's events with peak non-local probability >= 0.95, no other event and no
 other SWR within the window, and a sharp posterior (small HPD coverage): each
 title's event_id and the overlap subclass it is drawn as, which
 :func:`overlap_example_windows` checks. The ids are those of the tables of the
-rebuild (2026-12-12), whose ids hash an event's first sample; the same events,
-with the same start, end and subclass, had label-hash ids before."""
+rebuild (2026-12-12), which hash each event's session and first sample."""
 
 
 PARTIAL_SIDE = {"Starts before SWR": "start", "Ends after SWR": "end"}
@@ -1269,8 +1268,7 @@ content stays at one remote place (extent at most 10 cm, at least nine tenths
 of the content time at a remote well, HPD coverage under 30 cm, 40 ms or
 longer), and events with an SWR whose content extends (extent at least 60 cm,
 Fragmented under a tenth, 80 ms or longer). :func:`kind_example_windows` checks each
-one's kind. The ids are those of the tables of the rebuild (2026-12-12), as
-:data:`FIGURE02_EXAMPLES`' are: the same events as before."""
+one's kind. The ids are those of the tables of the rebuild (2026-12-12)."""
 
 
 def kind_example_windows(events: pd.DataFrame) -> dict[str, tuple[float, float]]:
