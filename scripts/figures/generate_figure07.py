@@ -1,9 +1,8 @@
 #!/usr/bin/env python
 """Generate Figure 7: what mPFC units do around SWR and No SWR events, from
-the stored tables of a run of the mPFC model series (``docs/mpfc_series.md``).
-A draft: the mPFC series is a draft until the lead's review, and the values
-the text cites from its run (``reported/mpfc/series.py``, the mPFC summary's
-``series_*`` values) are pending.
+the stored tables of a run of the mPFC model series (``docs/mpfc_series.md``),
+by default the pinned run of the rebuild, whose values the text cites
+(``reported/mpfc/series.py``, the mPFC summary's ``series_*`` values).
 
 The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
 and ``figure07.provenance.json``, ``figure_utilities.figure_record``: the files

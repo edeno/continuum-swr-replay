@@ -1,21 +1,21 @@
 # The mPFC series
 
-> This branch's doc (`mpfc-next-run`) describes the model of the rebuild's mPFC run, `rebuild-20261213`:
-> five content weights per non-local event by the content series' places (`current`, `near_well`,
-> `near_trunk`, `far_trunk`, `rec`; the lead, 2026-12-12), no event length, no "joint without one
-> term" models, the matched-count control, the two place models (Q-place and Q-place-content, the lead's
-> decisions of 2026-12-11), cohort format `mpfc_cohort_9` (plan rows M36, M39, M40, M44). The run is
-> pinned on this branch; Figure 7 and the mPFC reported values are not yet made again from it. On master,
-> the pinned draft runs, Figure 7 and the mPFC values were made with the earlier model (`cur`, `len`,
-> `rew`; cohort format `mpfc_cohort_2`), whose cohort files this code refuses.
+> This doc describes the model of the rebuild's mPFC run, `rebuild-20261213`: five content weights per
+> non-local event by the content series' places (`current`, `near_well`, `near_trunk`, `far_trunk`,
+> `rec`; the lead, 2026-12-12), no event length, no "joint without one term" models, the matched-count
+> control, the two place models (Q-place and Q-place-content, the lead's decisions of 2026-12-11), cohort
+> format `mpfc_cohort_9` (plan rows M36, M39, M40, M44). The run is pinned, and Figure 7 and the mPFC
+> reported values are made from it. The earlier draft runs were made with the earlier model (`cur`,
+> `len`, `rew`; cohort format `mpfc_cohort_2`), whose cohort files this code refuses.
 
 The models of what a medial-prefrontal cell does around the hippocampal events: one Poisson model per cell
 and recording day of the cell's spikes in each 2 ms row of the day's well visits. They are built in the rate
 series' form ([rate_series.md](rate_series.md)): a base built in steps, one model for each question, and one
 model with every term. The lead's decisions, the notation and the comparisons are in the plan,
 `.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`, in the git history before `cd4095d45` (its decisions table is in [history/2026-12-06-series-decision-records.md](history/2026-12-06-series-decision-records.md)); `models.MODELS` is the table the
-code runs. The series has been fitted to the real spikes in the rebuild (run `rebuild-20261213`), still a draft:
-Figure 7 is drawn from that pinned run, and every mPFC reported value is pending ("The run the figures read", below).
+code runs. The series has been fitted to the real spikes in the rebuild (run `rebuild-20261213`): Figure 7 is
+drawn from that pinned run, and the mPFC reported values are read from it ("The run the figures read",
+below). It is no longer a draft (the lead, 2026-12-14).
 
 ## The form
 
@@ -1125,8 +1125,8 @@ were recorded, and its cohorts and fits are pickles, which this code refuses: th
 
 One run folder under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) is
 pinned in `pinned_runs.py`, as the run and as its held-out stage: the run of the rebuild,
-`rebuild-20261213`, on the real spikes. Every value read from it is reported pending
-(`reported.mpfc.series.DRAFT_NOTE`). It was made in a folder outside the data root
+`rebuild-20261213`, on the real spikes, no longer a draft (the lead, 2026-12-14): a value read from it is
+pending only for its own reason (a stale table or run record, a unit without a value). It was made in a folder outside the data root
 (`/cumulus/edeno/mpfc_series_runs/`) and copied here unchanged on 2026-12-14, so the pieces' records
 (`pieces/`) name the folder it was made in; the figure and the summary read the copy's tables by their
 place in the run folder.
@@ -1184,7 +1184,7 @@ folder records another commit): to draw Figure 7 and build the summary from a ne
 ## Figure 7
 
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
-the pinned run, `rebuild-20261213__response-real`: the series is a draft, so the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
+the pinned run, `rebuild-20261213__response-real`, whose values the text cites, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
 gallery of candidate example units and the examples table are written only when `--gallery-dir` names a
 folder for them (an aid for choosing the examples, not committed). It reads the summaries and the held-out
 summary through the mPFC run reader (`analysis/replay_models/mpfc/run_reader.py`, `read_run`), as the mPFC

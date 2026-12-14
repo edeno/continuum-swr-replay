@@ -2,7 +2,8 @@
 model series and its cross-validation: each share from its model, term and
 estimand; the similarity and the peak times through the figure's functions;
 each held-out gain from its entry's row; a missing table, a partial table or
-a held-out run of other fits refuses; every value is pending as a draft."""
+a held-out run of other fits refuses; a value is pending for its tables, not
+as a draft."""
 
 from __future__ import annotations
 
@@ -252,9 +253,10 @@ def test_each_heldout_gain_is_its_entry_s_row_on_the_full_base(tmp_path):
     assert values["series_heldout_swr_without_nonlocal"].questions == ("4.2", "4.3")
 
 
-def test_every_series_value_is_pending_as_a_draft(tmp_path):
+def test_a_series_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):
     values = build(tmp_path)
-    assert all(s.DRAFT_NOTE in v.pending for v in values.values())
+    assert not hasattr(s, "DRAFT_NOTE")
+    assert not any("draft" in (v.pending or "") for v in values.values())
     assert "has no provenance record" in values["series_units"].pending
 
 

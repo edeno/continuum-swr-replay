@@ -204,8 +204,9 @@ Q-kinds on B5), fits by day, every stage done (its ``manifest.json``). The run
 was made in a folder outside the data root and copied here unchanged on
 2026-12-14 (the lead's decision; the pieces' records keep the folder it was
 made in). The figure and the builder read its ``summaries/`` tables
-(``read_mpfc_series.py summarize``). Its values are reported pending
-(``reported.mpfc.series.DRAFT_NOTE``)."""
+(``read_mpfc_series.py summarize``). It is no longer a draft (the lead,
+2026-12-14): its values are pending only for their own reasons
+(``reported/mpfc/series.py``)."""
 
 MPFC_SERIES_HELDOUT: tuple[str, str] = (
     "rebuild-20261213__response-real",

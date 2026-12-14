@@ -83,7 +83,7 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
             {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in kinds},
         )
         fig.suptitle(
-            f"Candidates: {pattern} (draft; rank by the rule of example_cells)",
+            f"Candidates: {pattern} (rank by the rule of example_cells)",
             y=1 - 0.05 / height,
             va="top",
             fontsize=8,
