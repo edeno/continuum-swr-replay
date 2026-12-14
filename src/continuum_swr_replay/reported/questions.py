@@ -402,7 +402,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.3",
         "How does the reward-history kernel of event occurrence (lag 1 and the slower lags) compare between SWR-coupled and non-SWR events?",
         figures=("S4n", "S4p"),
-        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (rate_reward_history_* values; S4n, Figure 4h until the figures were regrouped on 2026-12-04), its held-out gain (Q-history against B7; S4p, Figure 4j until then) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). Draft values: the run is a draft run. The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
+        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (rate_reward_history_* values; S4n, Figure 4h until the figures were regrouped on 2026-12-04), its held-out gain (Q-history against B7; S4p, Figure 4j until then) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
     ),
     Question(
         "3.4",
@@ -548,25 +548,25 @@ QUESTIONS: tuple[Question, ...] = (
         "4.1",
         "Do mPFC units respond to no-SWR events as they respond to SWR events?",
         figures=("7a", "7b", "7c", "7d", "7e"),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The shares of units with a response to each kind and to their difference (6e), the shares of increases and decreases (6b), how alike a unit's two responses are (6c) and when they peak (6d).",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The shares of units with a response to each kind and to their difference (7e), the shares of increases and decreases (7b), how alike a unit's two responses are (7c) and when they peak (7d).",
     ),
     Question(
         "4.2",
         "Does the non-local event or the SWR predict mPFC activity on held-out visits?",
         figures=("7f",),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The held-out gains of panel f (mpfc.comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The held-out gains of panel f (mpfc.comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
     ),
     Question(
         "4.3",
         "Do SWRs without a non-local event engage mPFC?",
         figures=("7a", "7e", "7f"),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The share of units with a response to SWRs without a non-local event (Q-lfp-only, 6e) and its held-out gain (Q-lfp-only against Q-kinds, 6f).",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The share of units with a response to SWRs without a non-local event (Q-lfp-only, 7e) and its held-out gain (Q-lfp-only against Q-kinds, 7f).",
     ),
     Question(
         "4.4",
         "Does the mPFC response to an event depend on what the event represents or on reward on the visit?",
         figures=("7g", "7h"),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The shares of units whose response depends on the content on the current arm or on reward (joint, 6g) and the held-out gains of the two (6h).",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The shares of units whose response depends on the content on the current arm or on reward (joint, 7g) and the held-out gains of the two (7h).",
     ),
     Question(
         "2b.7",

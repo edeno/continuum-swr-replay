@@ -14,8 +14,7 @@ Python nor the lab's data: it uses the committed figures and
 
 All twelve figures the manuscript includes have committed renders. Figures 4, 5,
 6, 7, S4 and S5 are drawn from the pinned runs of the model series made in the
-rebuild. Figure 7 and every mPFC reported value are a draft until the lead's
-review (the values are marked pending). Figures 2, 3, S2 and S3 render only with
+rebuild; none of these runs is a draft. Figures 2, 3, S2 and S3 render only with
 `--draft`, and their committed renders are marked drafts
 ([../docs/reproduce.md](../docs/reproduce.md#current-state)).
 

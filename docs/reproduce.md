@@ -36,9 +36,9 @@ summaries is planned (see `TODO.md`).
   runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
   stages in `src/continuum_swr_replay/pinned_runs.py`). The rate and content runs are
-  those of the rebuild of 2026-12-12 and the mPFC run that of 2026-12-13. The mPFC
-  run is reported as a draft until the lead's review, so every value of the mPFC
-  summary is marked pending; the rate and content values are not.
+  those of the rebuild of 2026-12-12 and the mPFC run that of 2026-12-13. None of
+  them is a draft (the lead's decisions of 2026-12-13 for the rate and content
+  runs and of 2026-12-14 for the mPFC run).
 - The five summaries were rebuilt on the rebuild's tables and runs (2026-12-13 and
   2026-12-14). The `make summaries` loop stops at the first summary that fails;
   build each summary alone with `scripts/reported/summarize.py --summary <name>`

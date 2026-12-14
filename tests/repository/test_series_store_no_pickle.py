@@ -5,8 +5,9 @@ The three series store their cohorts and fits in open formats
 (``analysis/replay_models/series_io.py``, ``runs/stored_pieces.py``, ``mpfc/io.py``, ``mpfc/family.py``;
 ``docs/design/2026-12-06-stored-fits-without-pickles.md``). This test parses
 each of their modules with ``ast`` and fails on any pickle call or name:
-``pickle``, ``joblib``, ``read_pickle``, ``to_pickle`` and the old loader
-``runs.stored_objects``.
+``pickle``, ``joblib``, ``read_pickle`` and ``to_pickle``. (The old loader of
+the series' pickles, ``runs.stored_objects``, was deleted on 2026-12-14, once no
+pinned run held a pickle.)
 
 The modules checked (:data:`CHECKED`): every module under
 ``analysis/replay_models/``, ``runs/series_pieces.py``, ``runs/stored_pieces.py`` and
@@ -46,7 +47,6 @@ PICKLE_NAMES = frozenset(
         "joblib",
         "read_pickle",
         "to_pickle",
-        "stored_objects",
         "cloudpickle",
         "dill",
     }
@@ -118,17 +118,15 @@ def test_the_scan_finds_every_kind_of_use(tmp_path):
     sample = tmp_path / "sample.py"
     sample.write_text(
         "import pickle\n"
-        "from continuum_swr_replay.runs import stored_objects\n"
         "from pandas import read_pickle\n"
         "def reader(path):\n"
         "    return pd.read_pickle(path), frame.to_pickle(path)\n"
     )
     assert _uses(sample) == [
         ("<module>", 1, "pickle"),
-        ("<module>", 2, "stored_objects"),
-        ("<module>", 3, "read_pickle"),
-        ("reader", 5, "read_pickle"),
-        ("reader", 5, "to_pickle"),
+        ("<module>", 2, "read_pickle"),
+        ("reader", 4, "read_pickle"),
+        ("reader", 4, "to_pickle"),
     ]
 
 

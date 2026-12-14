@@ -536,6 +536,10 @@ Not in scope: the decodes' `data_over_time` pickles, which
   `scripts/checks/list_stored_classes.py`, `tests/runs/test_stored_objects.py`,
   `tests/runs/test_stored_addresses.py` and its data file. (The address
   part of `rate/io.py:_qualified` went in stage 2.)
+- Done on 2026-12-14, once all three pins named the rebuild's runs (none holds a
+  pickle): those files are deleted, with
+  `tests/repository/test_stored_objects_read_by_the_loader.py`, whose check
+  `tests/repository/test_series_store_no_pickle.py` now makes.
 
 ## Costs and risks
 
