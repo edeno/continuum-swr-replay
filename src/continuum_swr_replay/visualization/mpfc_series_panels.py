@@ -1,4 +1,4 @@
-"""Drawing of the mPFC series' Figure 7 draft
+"""Drawing of the mPFC series' Figure 7
 (``scripts/figures/generate_figure07.py``). Pure drawing: the rasters,
 the rates and the choice of cells are ``analysis.replay_models.mpfc``'s
 (``event_rasters``, ``example_cells``), the curves and shares are the run's

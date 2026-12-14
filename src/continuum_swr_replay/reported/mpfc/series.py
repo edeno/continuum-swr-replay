@@ -29,10 +29,11 @@ values.
 - :func:`heldout_values`: the held-out gain of each entry of panels f and h,
   in nats per held-out spike, at the animal unit.
 
-Every value is pending (:data:`DRAFT_NOTE`): the runs are drafts. A value
-read from a table made on other tables than the current ones is pending as
-well (:func:`~continuum_swr_replay.reported.behavior.inputs.fit_staleness`),
-and so is one whose summary row has a unit without a value.
+A value read from a table made on other tables than the current ones is
+pending (:func:`~continuum_swr_replay.reported.behavior.inputs.fit_staleness`),
+and so is one whose summary row has a unit without a value, or one of a run
+whose own record is stale (``SeriesRun.run_note``). The run itself is no longer
+marked as a draft: it is the rebuild's run (the lead, 2026-12-14).
 """
 
 from __future__ import annotations
@@ -80,14 +81,6 @@ from continuum_swr_replay.reported.series_values import (
 )
 from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
 from continuum_swr_replay.runs.io import rel
-
-DRAFT_NOTE = (
-    "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and "
-    "its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft "
-    "until the lead's review"
-)
-"""The pending note every series value carries while the mPFC series is a draft
-(the rate and content series' runs are not, the lead's decision of 2026-12-13)."""
 
 KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 """Each kind's kernel by its key word (the models and terms are declared in
@@ -493,9 +486,9 @@ def heldout_values(run: SeriesRun) -> list[Value]:
 
 
 def series_values(run: SeriesRun) -> list[Value]:
-    """Every series value of ``run``, each pending (:data:`DRAFT_NOTE`, and the
-    staleness of the tables read and of the run: its visit rules and the
-    verify record of its fits, ``SeriesRun.run_note``)."""
+    """Every series value of ``run``, pending for the staleness of the tables
+    read and of the run (its visit rules and the verify record of its fits,
+    ``SeriesRun.run_note``)."""
     values = [*share_values(run), *similarity_values(run), *heldout_values(run)]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
-    return pend(values, DRAFT_NOTE, stale, run.run_note)
+    return pend(values, stale, run.run_note)
