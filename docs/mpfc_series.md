@@ -1,20 +1,21 @@
 # The mPFC series
 
-> This branch's doc (`mpfc-next-run`) describes the model of the NEXT mPFC run: five content weights per
-> non-local event by the content series' places (`current`, `near_well`, `near_trunk`, `far_trunk`, `rec`;
-> the lead, 2026-12-12), no event length, no "joint without one
+> This branch's doc (`mpfc-next-run`) describes the model of the rebuild's mPFC run, `rebuild-20261213`:
+> five content weights per non-local event by the content series' places (`current`, `near_well`,
+> `near_trunk`, `far_trunk`, `rec`; the lead, 2026-12-12), no event length, no "joint without one
 > term" models, the matched-count control, the two place models (Q-place and Q-place-content, the lead's
-> decisions of 2026-12-11), cohort format `mpfc_cohort_9` (plan rows M36, M39, M40, M44). The
-> pinned draft runs, Figure 7 and the mPFC reported values on master were made with the earlier model
-> (`cur`, `len`, `rew`; cohort format `mpfc_cohort_2`), whose cohort files this code refuses.
+> decisions of 2026-12-11), cohort format `mpfc_cohort_9` (plan rows M36, M39, M40, M44). The run is
+> pinned on this branch; Figure 7 and the mPFC reported values are not yet made again from it. On master,
+> the pinned draft runs, Figure 7 and the mPFC values were made with the earlier model (`cur`, `len`,
+> `rew`; cohort format `mpfc_cohort_2`), whose cohort files this code refuses.
 
 The models of what a medial-prefrontal cell does around the hippocampal events: one Poisson model per cell
 and recording day of the cell's spikes in each 2 ms row of the day's well visits. They are built in the rate
 series' form ([rate_series.md](rate_series.md)): a base built in steps, one model for each question, and one
 model with every term. The lead's decisions, the notation and the comparisons are in the plan,
 `.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`, in the git history before `cd4095d45` (its decisions table is in [history/2026-12-06-series-decision-records.md](history/2026-12-06-series-decision-records.md)); `models.MODELS` is the table the
-code runs. The series has been fitted to the real spikes once, as a draft: Figure 7 is drawn from a pinned
-draft run on the real data, and every mPFC reported value is pending ("The run the figures read", below).
+code runs. The series has been fitted to the real spikes in the rebuild (run `rebuild-20261213`), still a draft:
+Figure 7 is drawn from that pinned run, and every mPFC reported value is pending ("The run the figures read", below).
 
 ## The form
 
@@ -1116,72 +1117,74 @@ as before. A fourth is the shared fitter's: the sum-to-zero constraint of each c
 day's rows), with which a curve's rotation fixes the basis (the columns are `B Z V`). It is carried as
 `DayTransforms.base`, the pooled design's `basis_record()` as it is, and given to
 `regression.design.build_design` as its `stored_basis`, which takes each constraint and refuses a
-missing or unknown one. The fits of `draft1` were stored before the kernel and own constraints were
-recorded, and its cohorts and fits are pickles, which this code refuses: the pinned runs are replaced at
-the refit.
+missing or unknown one. The fits of the draft run `draft1` were stored before the kernel and own constraints
+were recorded, and its cohorts and fits are pickles, which this code refuses: the rebuild's run
+(`rebuild-20261213`) replaced the draft runs as the pinned run.
 
 ## The run the figures read
 
-Two run folders under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) are
-pinned in `pinned_runs.py`. Both are drafts on the real spikes, so every value read from them is pending.
+One run folder under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) is
+pinned in `pinned_runs.py`, as the run and as its held-out stage: the run of the rebuild,
+`rebuild-20261213`, on the real spikes. Every value read from it is reported pending
+(`reported.mpfc.series.DRAFT_NOTE`). It was made in a folder outside the data root
+(`/cumulus/edeno/mpfc_series_runs/`) and copied here unchanged on 2026-12-14, so the pieces' records
+(`pieces/`) name the folder it was made in; the figure and the summary read the copy's tables by their
+place in the run folder.
 
 | Pinned as | Folder | Holds | Read by |
 | --- | --- | --- | --- |
-| `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `draft1__response-real` | the cohort files and the fits (pickles, of the store before; refused by this code), the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
-| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
+| `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `rebuild-20261213__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
+| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
 
 Both are read through one reader, `analysis/replay_models/mpfc/run_reader.py`: `pinned_folders` gives the two
 folders, `read_run` the tables each caller asks for by name, refusing a missing file (every one named), a table
 not read whole over the planned animals, and (for the summary) a held-out stage made on other fits;
 `RunReading.record` and `files` say what was read.
 
-What the stored plans record (`run.json` of each folder; the two plans are the same but for the run id and
-the commit): the response `real`; every recording day with sorted mPFC units, 11 days of the five animals,
-74 analyzed epochs (chimi 4, j16 27, peanut 7, senor 13, wilbur 23; four more epochs of those days are not
-analyzed by the epoch register, one `FIRST_EXPOSURE` and three `SUSTAINED_NOISE`); all 28 models; every unit
-of each day; seed 0 and 2,000 draws; each unit's own smoothness (`--choice per_response`) by the interleaved
-search without the exact finish. Those are the plan command's defaults. `draft1` was made at commit
-`504f666c` and `draft2cv` at `2e0f1fc9`, each from a clean tree; each plan also records the hashes of the
-four input tables (the event, event-arm, stop and q-value tables) and the session-cache entries it read.
+What the stored plan records (`run.json`): the response `real`; every recording day with sorted mPFC
+units, 11 days of the five animals, 74 analyzed epochs (chimi 4, j16 27, peanut 7, senor 13, wilbur 23;
+four more epochs of those days are not analyzed by the epoch register, one `FIRST_EXPOSURE` and three
+`SUSTAINED_NOISE`); all 31 models; every unit of each day; seed 0 and 2,000 draws; each unit's own
+smoothness (`--choice per_response`) by the interleaved search without the exact finish. Those are the
+plan command's defaults. The run was made at commit `a152b829` from a clean tree; the plan also records
+the hashes of the four input tables (the event, event-arm, stop and q-value tables), the session-cache
+entries it read and the analysis rules (`rules`).
 
 The commands, from the repository root with the data root set (the scripts and the launcher are the ones of
-"How to run"; the cards and worker counts are those of the draft, on a machine with A100 cards, and change
-nothing in the result):
+"How to run"; the stages ran on two machines with A100 cards, one worker on each card, whose cards and
+worker counts change nothing in the result; each stage's launches are recorded in the run folder,
+`launch/*.sh`):
 
 ```bash
 M=scripts/replay_models/mpfc
 L=scripts/replay_models/launch_series.py
-D=Processed-Data/replay_content/models_mpfc_series
+O=/cumulus/edeno/mpfc_series_runs
 
-# the fits, the readings and the checks (draft1)
-python $M/fit_mpfc_series.py plan --run-id draft1 --response real --allow-real-response
-R=$D/draft1__response-real
-python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --allow-real-response --go
-python $L --run-dir $R --stages fit --gpus 4 6 7 8 9 --workers-per-gpu 2 --mem-fraction 0.45 \
+python $M/fit_mpfc_series.py plan --run-id rebuild-20261213 --response real --allow-real-response \
+    --output-root $O
+R=$O/rebuild-20261213__response-real
+# the stages in this order, on each machine's free cards (<cards>) and cores (launch/*.sh records each launch)
+python $L --run-dir $R --stages cohort <workers> --allow-real-response --go
+python $L --run-dir $R --stages plain fit read --gpus <cards> --workers-per-gpu 1 --mem-fraction 0.9 \
     --allow-real-response --go
-python $L --run-dir $R --stages read summarize checks checks_summary --workers 8 --cores-per-worker 4 \
+python $L --run-dir $R --stages summarize checks checks_summary <workers> --allow-real-response --go
+python $L --run-dir $R --stages heldout --gpus <cards> --workers-per-gpu 1 --mem-fraction 0.9 \
     --allow-real-response --go
-
-# the held-out comparison (draft2cv): the same plan, its own cohort files, then the folds
-python $M/fit_mpfc_series.py plan --run-id draft2cv --response real --allow-real-response
-R=$D/draft2cv__response-real
-python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --allow-real-response --go
-python $L --run-dir $R --stages heldout heldout_summary --gpus 0 1 2 3 4 5 6 --workers-per-gpu 2 \
-    --mem-fraction 0.45 --allow-real-response --go
+python $M/assess_mpfc_series.py heldout_summary --run-dir $R --allow-real-response
+# then copied unchanged under the data root:
+rsync -a $R/ Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/
 ```
 
 The launcher passes `--allow-real-response` on to each stage's workers, and runs the fit stage with its
 default `--collinearity measure`. The held-out stage ran with the shared default settings and cold starts
-(no `--fold-starts`), which give the settings folder's name. The fit and held-out launches above are the
-ones the run folders recorded (`launch/*.sh`); the cohort, read, summarize and checks launches of the draft
-were not all recorded there, and their worker counts above are those of "How to run". A run made today is
-not the pinned run (its folder records another commit): to draw Figure 7 and build the summary from a new
-run, pin its two folders in `pinned_runs.py`.
+(no `--fold-starts`), which give the settings folder's name. A run made today is not the pinned run (its
+folder records another commit): to draw Figure 7 and build the summary from a new run, pin its folders in
+`pinned_runs.py`.
 
 ## Figure 7
 
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
-`draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
+the pinned run, `rebuild-20261213__response-real`: the series is a draft, so the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
 gallery of candidate example units and the examples table are written only when `--gallery-dir` names a
 folder for them (an aid for choosing the examples, not committed). It reads the summaries and the held-out
 summary through the mPFC run reader (`analysis/replay_models/mpfc/run_reader.py`, `read_run`), as the mPFC
@@ -1210,7 +1213,7 @@ tables `example_table`, `ripple_table`, `strong_table`, their candidates, the si
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
 | d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `summaries.peak_time_histogram`) |
 | e (with f, the fourth row) | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`): each kind, their difference, the SWRs without a non-local event |
-| f | the held-out summary of the cross-validation run (`--heldout-dir`, by default the settings folder `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal (its pooled gain, `animal_gains`) and the mean over the animals with the plain t interval over them (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
+| f | the held-out summary of the cross-validation run (`--heldout-dir`, by default the pinned settings folder `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca`): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal (its pooled gain, `animal_gains`) and the mean over the animals with the plain t interval over them (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 | g (with h, the fifth row: the content and reward effects on their own; the lead, 2026-12-04) | `responding_share__over_animals` and `__spread_over_days` of `joint`'s weighted kernels on the current arm's content and on reward, per kind (`DEPENDENCE_PAIRS`) |
 | h | the held-out summary as f, for `HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm (Q-content) and reward on this visit (Q-reward), each against Q-kinds; drawn as f, on its own x limits |
 

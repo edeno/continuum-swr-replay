@@ -192,28 +192,31 @@ piece of it done (50, the animal fits' folds; the run has no day fits) and its
 summary written, at commit 32072f30 (the stage reads only stored scores; the
 pieces at 8467ec2e)."""
 
-MPFC_SERIES_RUN = "draft1__response-real"
+MPFC_SERIES_RUN = "rebuild-20261213__response-real"
 """The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the
 mpfc summary's series values read (``scripts/figures/generate_figure07.py``,
-``reported/mpfc/series.py``): the folder of the run ``draft1`` of
+``reported/mpfc/series.py``): the folder of the run ``rebuild-20261213`` of
 ``scripts/replay_models/mpfc/fit_mpfc_series.py`` on the real spikes
-(``<run id>__response-<response>``), made at commit 504f666c (clean): 11
-recording days of the five animals, the models of the series and their
-variants on the session base. The figure and the builder read its
-``summaries/`` tables (``read_mpfc_series.py summarize``). A draft run: its
-values are reported pending."""
+(``<run id>__response-<response>``), made in the rebuild at commit a152b829
+(clean): 11 recording days of the five animals (74 analyzed epochs, 2,648
+units), 31 models (the series, its variants on the session base B0 and
+Q-kinds on B5), fits by day, every stage done (its ``manifest.json``). The run
+was made in a folder outside the data root and copied here unchanged on
+2026-12-14 (the lead's decision; the pieces' records keep the folder it was
+made in). The figure and the builder read its ``summaries/`` tables
+(``read_mpfc_series.py summarize``). Its values are reported pending
+(``reported.mpfc.series.DRAFT_NOTE``)."""
 
 MPFC_SERIES_HELDOUT: tuple[str, str] = (
-    "draft2cv__response-real",
-    "folds5_block5_reml_modelsfd1279c1",
+    "rebuild-20261213__response-real",
+    "folds5_block5_reml_models8e04ccca",
 )
-"""The held-out stage of the cross-validation of :data:`MPFC_SERIES_RUN` whose
-gains Figure 7 f and h draw and the mpfc summary reads: the run folder (the
-run ``draft2cv``, made at commit 2e0f1fc9 with the plan of ``draft1``: the
-same days, models, settings and input tables), under
+"""The held-out stage of :data:`MPFC_SERIES_RUN` whose gains Figure 7 f and h
+draw and the mpfc summary reads: the run folder, under
 :func:`mpfc_series_root`, and its settings folder under ``heldout/`` (5 folds
-of blocks of 5 visits, the penalties chosen by REML in each fold;
-``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``), its summary at
-the animal unit (``summary/gain_summary`` and ``animal_gains``). The figure
-and the summary both read the settings folder
-(``io.heldout_summary``). A draft."""
+of blocks of 5 visits, the penalties chosen by REML in each fold, every model
+a gain reads; ``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``),
+every piece of it done (55, the days' folds) and its summary at the animal
+unit written (``summary/gain_summary`` and ``animal_gains``), at commit
+a152b829. The figure and the summary both read the settings folder
+(``io.heldout_summary``)."""

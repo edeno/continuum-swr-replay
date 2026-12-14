@@ -82,12 +82,12 @@ from continuum_swr_replay.reported.values import Tags, Value, pend, value_factor
 from continuum_swr_replay.runs.io import rel
 
 DRAFT_NOTE = (
-    "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its "
-    "cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate "
-    "the planned rebuild of the tables"
+    "a draft: the mPFC series run of the rebuild (pinned_runs.MPFC_SERIES_RUN) and "
+    "its held-out stage (pinned_runs.MPFC_SERIES_HELDOUT) are reported as a draft "
+    "until the lead's review"
 )
-"""The pending note every series value carries until the rebuilt tables are
-fitted."""
+"""The pending note every series value carries while the mPFC series is a draft
+(the rate and content series' runs are not, the lead's decision of 2026-12-13)."""
 
 KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 """Each kind's kernel by its key word (the models and terms are declared in
