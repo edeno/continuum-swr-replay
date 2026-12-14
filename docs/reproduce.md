@@ -36,13 +36,13 @@ summaries is planned (see `TODO.md`).
   runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
   stages in `src/continuum_swr_replay/pinned_runs.py`). The rate and content runs are
-  those of the rebuild of 2026-12-12; the mPFC run is still a draft, and every value
-  of the mPFC summary is marked pending.
-- The events summary (`paper/reported/events.json`) cannot be rebuilt until the
-  table rebuild. The survey and detection summaries can be rebuilt now. The
-  `make summaries` loop stops at the first summary that fails, so it stops at
-  `events`; build each summary alone with
-  `scripts/reported/summarize.py --summary <name>` (step 12).
+  those of the rebuild of 2026-12-12 and the mPFC run that of 2026-12-13. The mPFC
+  run is reported as a draft until the lead's review, so every value of the mPFC
+  summary is marked pending; the rate and content values are not.
+- The five summaries were rebuilt on the rebuild's tables and runs (2026-12-13 and
+  2026-12-14). The `make summaries` loop stops at the first summary that fails;
+  build each summary alone with `scripts/reported/summarize.py --summary <name>`
+  (step 12).
 
 ## Requirements
 

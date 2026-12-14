@@ -146,8 +146,8 @@ animals planned, none left out, 23 models (the joint model's variants
 only, every stage done (its ``manifest.json``), and all 315 fits fully checked
 (``verify_series_fits.py``, its ``verified_fits.json``). The figures and the
 builder read its ``summaries/`` tables (``read_rate_series.py summarize``; the
-``rates`` stage's observed rates among them). Its values are reported pending
-(``reported.behavior.rate.DRAFT_NOTE``)."""
+``rates`` stage's observed rates among them). Its values are reported as
+final, not pending (the lead's decision of 2026-12-13)."""
 
 CONTENT_SERIES_RUN = "rebuild-20261212__response-real"
 """The content series run, under :func:`content_series_root`, that Figures 5
@@ -162,9 +162,9 @@ the five animals planned, none left out, 24 models (the table by place of
 animal only, every stage done (its ``manifest.json``), and all 240 fits fully
 checked (``verify_series_fits.py``, its ``verified_fits.json``). Its ``rates``
 stage made the tables the figures read beside the fits (the observed shares,
-the shares by the second, the previous arm's ratio, the successive overlap).
-Its values are reported pending
-(``reported.behavior.content_series.DRAFT_NOTE``)."""
+the shares by the second, the successive overlap; it also made the previous
+arm's ratio, which no figure reads since 2026-12-13). Its values are reported
+as final, not pending (the lead's decision of 2026-12-13)."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
     "rebuild-20261212__response-real",
