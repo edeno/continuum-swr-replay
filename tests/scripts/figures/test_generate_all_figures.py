@@ -60,10 +60,9 @@ def test_a_figure_script_is_given_its_own_options(tmp_path):
     ]
 
 
-def test_the_figures_that_refuse_without_draft_are_run_with_it():
-    """Figures 2, 3 and 4 read event inputs made before the table rebuild and
-    refuse them without ``--draft``; the list gives them the option, and no
-    other figure."""
+def test_no_main_figure_is_run_as_a_draft():
+    """Since the table rebuild (2026-12-12) every figure's inputs are current,
+    so the list runs none with ``--draft``; Figures 2 and 3 still take it."""
     repo = Path(generate_all_figures.__file__).resolve().parents[2]
     with_draft = {
         name
@@ -75,7 +74,8 @@ def test_the_figures_that_refuse_without_draft_are_run_with_it():
         for name, config in generate_all_figures.FIGURE_SCRIPTS.items()
         if '"--draft"' in (repo / config["script"]).read_text()
     }
-    assert with_draft == takes_draft == {"figure02", "figure03"}
+    assert with_draft == set()
+    assert takes_draft == {"figure02", "figure03"}
 
 
 def _names_run(monkeypatch, argv) -> list[str]:
@@ -103,8 +103,8 @@ def test_the_supplements_run_after_the_main_figures_only_when_asked(monkeypatch)
 
 
 def test_each_supplement_is_given_only_the_options_its_script_takes():
-    """Every supplement takes ``--output-dir``; only Supplementary Figures S2 and
-    S3 refuse their event inputs without ``--draft``, as Figures 2 and 3 do."""
+    """Every supplement takes ``--output-dir``; Supplementary Figures S2 and S3
+    still take ``--draft``, as Figures 2 and 3 do, but none is run with it."""
     repo = Path(generate_all_figures.__file__).resolve().parents[2]
     scripts = generate_all_figures.SUPPLEMENTARY_FIGURE_SCRIPTS
     for name, config in scripts.items():
@@ -122,4 +122,5 @@ def test_each_supplement_is_given_only_the_options_its_script_takes():
         for name, config in scripts.items()
         if '"--draft"' in (repo / config["script"]).read_text()
     }
-    assert with_draft == takes_draft == {"supp_figure02", "supp_figure03"}
+    assert with_draft == set()
+    assert takes_draft == {"supp_figure02", "supp_figure03"}

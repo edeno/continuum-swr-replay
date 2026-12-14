@@ -26,12 +26,11 @@ summaries is planned (see `TODO.md`).
 
 - All twelve figures the manuscript includes (Figures 1 to 7 and Supplementary
   Figures S1 to S5) have committed renders under `paper/figures/`.
-- Figures 2, 3 and Supplementary Figures S2 and S3 render only with `--draft`. Their
-  per-epoch event inputs (steps 8 and 9 below) were made before a planned rebuild
-  of the tables over the analyzed epochs and hold epochs outside the cohort;
-  without `--draft` the scripts refuse them. Their committed renders are marked
-  drafts, and `make figures` passes `--draft` to Figures 2 and 3 (`make figures-all`
-  to Supplementary Figures S2 and S3 too).
+- Figures 2, 3 and Supplementary Figures S2 and S3 render without `--draft` since
+  the table rebuild of 2026-12-12: their per-epoch event inputs (steps 8 and 9
+  below) hold the analyzed epochs. Their committed renders were made that way on
+  2026-12-14. The option stays for inputs made before the rebuild
+  ([figure-pipeline.md](figure-pipeline.md), "Draft renders").
 - Figures 4, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
   runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
@@ -245,12 +244,10 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | --- | --- | --- |
 | 1 | `generate_figure01.py` | nothing |
 | S1 | `generate_supp_figure01.py` | the sweep summary (7) |
-| 2 | `generate_figure02.py --draft` | event table (4); `example_session` and `event_trigger_windows`, `brain_state_reference`, `nonlocal_by_signal`, `state_by_signal` (9); the event features run (5d); `event_participation`, `event_tetrode_holdout`, `event_nonlocal_restriction_heldout_events`, `event_nonlocal_restriction` and `event_bin_facts` (8); the example session's decode (3) |
-| S2 | `generate_supp_figure02.py --draft` | `state_calibration_in_visits` (8.8), `event_trigger_windows`, `nonlocal_probability`, `event_rule_sweep`, `nonlocal_by_signal`, `state_by_signal` (9), `decoder_quality` (6), the event table (4), and the step 8 runs Figure 2 reads |
-| 3 | `generate_figure03.py --draft` | event table (4), `event_speed` and `content_mass_along_arms` (9), one epoch's decode environment (3) |
-| S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
-
-Figures 2, 3, S2 and S3 need `--draft` today (see "Current state").
+| 2 | `generate_figure02.py` | event table (4); `example_session` and `event_trigger_windows`, `brain_state_reference`, `nonlocal_by_signal`, `state_by_signal` (9); the event features run (5d); `event_participation`, `event_tetrode_holdout`, `event_nonlocal_restriction_heldout_events`, `event_nonlocal_restriction` and `event_bin_facts` (8); the example session's decode (3) |
+| S2 | `generate_supp_figure02.py` | `state_calibration_in_visits` (8.8), `event_trigger_windows`, `nonlocal_probability`, `event_rule_sweep`, `nonlocal_by_signal`, `state_by_signal` (9), `decoder_quality` (6), the event table (4), and the step 8 runs Figure 2 reads |
+| 3 | `generate_figure03.py` | event table (4), `event_speed` and `content_mass_along_arms` (9), one epoch's decode environment (3) |
+| S3 | `generate_supp_figure03.py` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
 
 **11. Part 3 and Part 4, the model series** (each reads the tables of step 4 and
 its session cache; the rate and content series do not depend on each other,
@@ -291,9 +288,8 @@ database: the beam breaks and pump onsets of its example session).
 | S5 | `generate_supp_figure05.py` | the content run (with its `checks` summary), the rate run's cohorts, the event arm table and the decode frame of its example epoch |
 | 7 | `generate_figure07.py` | the mPFC run and its held-out stage |
 
-`figures/generate_all_figures.py` (`make figures`) draws Figures 1 to 7 in one go
-(with `--draft` for 2 and 3); with `--include-supp` (`make figures-all`) it then draws
-Supplementary Figures S1 to S5 (with `--draft` for S2 and S3).
+`figures/generate_all_figures.py` (`make figures`) draws Figures 1 to 7 in one go;
+with `--include-supp` (`make figures-all`) it then draws Supplementary Figures S1 to S5.
 
 **13. Summaries, macros, PDF.** Rebuild the five summary files, write their
 values into the LaTeX macros and the docs, and build the PDF. The summaries and
@@ -334,10 +330,10 @@ milestone where the processed data is (`make release-check ARGS=--code-only` ski
 rebuild only the summaries it names.
 
 **Walk-throughs.** Figure 2: steps 1 to 4, 5a to 5d, 8.1 to 8.6, 9 (Figure 2 group), then
-`generate_figure02.py --draft`. Figure 5: steps 1 to 4, then 11 for the content series
+`generate_figure02.py`. Figure 5: steps 1 to 4, then 11 for the content series
 (`cohort fit read rates summarize heldout heldout_summary`), then `generate_figure05.py`.
 Supplementary Figure S3: steps 1 to 4, 5a to 5d, 9 (the Figure 3 group and `measure_content_mass_along_arms.py`,
-and `store_example_session.py`), then `generate_supp_figure03.py --draft`.
+and `store_example_session.py`), then `generate_supp_figure03.py`.
 
 ## Decoding
 

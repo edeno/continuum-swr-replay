@@ -235,17 +235,19 @@ FIGURE02 = "Figure 2"
 
 
 FIGURE02_EXAMPLES = {
-    "Inside SWR": (2185516843327500879, "swr_contains_event"),
-    "Starts before SWR": (63427667006281341, "single_swr_partial"),
-    "Ends after SWR": (3628740333881355820, "single_swr_partial"),
-    "No SWR, trajectory": (5216998177801911428, "no_overlap"),
-    "No SWR, stationary": (8826983562067101773, "no_overlap"),
+    "Inside SWR": (6165307251177644229, "swr_contains_event"),
+    "Starts before SWR": (6955333008186329161, "single_swr_partial"),
+    "Ends after SWR": (8140139604537749574, "single_swr_partial"),
+    "No SWR, trajectory": (8817321840996946025, "no_overlap"),
+    "No SWR, stationary": (4252324773844474643, "no_overlap"),
 }
 """Panel b's examples, chosen by eye from contact sheets of the example
 session's events with peak non-local probability >= 0.95, no other event and no
 other SWR within the window, and a sharp posterior (small HPD coverage): each
 title's event_id and the overlap subclass it is drawn as, which
-:func:`overlap_example_windows` checks."""
+:func:`overlap_example_windows` checks. The ids are those of the tables of the
+rebuild (2026-12-12), whose ids hash an event's first sample; the same events,
+with the same start, end and subclass, had label-hash ids before."""
 
 
 PARTIAL_SIDE = {"Starts before SWR": "start", "Ends after SWR": "end"}
@@ -1258,8 +1260,8 @@ def read_supp_figure03_inputs(reading: DraftReading | None = None) -> dict:
 
 
 SUPP_FIGURE03_EXAMPLES = {
-    False: (7156386530554463803, 5354495646056365027, 611840950996746651),
-    True: (3352114973072553739, 225761306712118988, 7036534662482105035),
+    False: (5505924868136282946, 8395151624251542076, 1359022473222136676),
+    True: (8418087408656942001, 5417663741649412252, 5122101057597097673),
 }
 """Panel a's example events of the example session (``parameters.EXAMPLE_EPOCH``)
 by kind, chosen by eye from a sheet of its candidates: events with no SWR whose
@@ -1267,7 +1269,8 @@ content stays at one remote place (extent at most 10 cm, at least nine tenths
 of the content time at a remote well, HPD coverage under 30 cm, 40 ms or
 longer), and events with an SWR whose content extends (extent at least 60 cm,
 Fragmented under a tenth, 80 ms or longer). :func:`kind_example_windows` checks each
-one's kind."""
+one's kind. The ids are those of the tables of the rebuild (2026-12-12), as
+:data:`FIGURE02_EXAMPLES`' are: the same events as before."""
 
 
 def kind_example_windows(events: pd.DataFrame) -> dict[str, tuple[float, float]]:

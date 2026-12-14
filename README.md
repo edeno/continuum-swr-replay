@@ -15,10 +15,9 @@ events inside and outside SWRs throughout.
 ## Build the manuscript
 
 The reported-value macros and all twelve figures the manuscript includes
-(Figures 1 to 7 and Supplementary Figures S1 to S5) are committed. Several are
-drafts: Figures 4, 5, 6, 7, S4 and S5 are drawn from draft runs of the model
-series, and Figures 2, 3, S2 and S3 render only with `--draft`, so their values
-are pending ([reproduce.md](docs/reproduce.md#current-state)). With LaTeX and
+(Figures 1 to 7 and Supplementary Figures S1 to S5) are committed, drawn from the
+tables and the model series' runs of the rebuild; none is a draft
+([reproduce.md](docs/reproduce.md#current-state)). With LaTeX and
 `latexmk` installed, run from the repository root:
 
 ```bash

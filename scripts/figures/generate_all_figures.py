@@ -55,16 +55,10 @@ FIGURE_SCRIPTS = {
     "figure02": {
         "script": "scripts/figures/generate_figure02.py",
         "output_dir": "paper/figures/figure02",
-        # its event inputs were made before the table rebuild: without the
-        # option the script refuses them
-        "args": ["--draft"],
     },
     "figure03": {
         "script": "scripts/figures/generate_figure03.py",
         "output_dir": "paper/figures/figure03",
-        # its event inputs were made before the table rebuild: without the
-        # option the script refuses them
-        "args": ["--draft"],
     },
     "figure04": {
         "script": "scripts/figures/generate_figure04.py",
@@ -93,15 +87,10 @@ SUPPLEMENTARY_FIGURE_SCRIPTS = {
     "supp_figure02": {
         "script": "scripts/figures/generate_supp_figure02.py",
         "output_dir": "paper/figures/supp_figure02",
-        # as S3: its inputs were made before the table rebuild
-        "args": ["--draft"],
     },
     "supp_figure03": {
         "script": "scripts/figures/generate_supp_figure03.py",
         "output_dir": "paper/figures/supp_figure03",
-        # its event inputs were made before the table rebuild: without the
-        # option the script refuses them
-        "args": ["--draft"],
     },
     "supp_figure04": {
         "script": "scripts/figures/generate_supp_figure04.py",
