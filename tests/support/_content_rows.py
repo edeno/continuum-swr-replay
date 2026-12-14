@@ -4,9 +4,12 @@ diagram of the supplement to Figure 5.
 
 Each rewarded visit of the stretch holds four events (an SWR event at 2 and
 at 4 s after its poke-in, a No SWR event at 3 and at 6 s), each with nine
-rows, one per arm, in the columns of ``content_cohort.content_rows``. An
-event's content is on one arm (share 1), except the second SWR event of a
-visit, split 0.6 and 0.4 between two arms. The posterior puts its mass at the
+rows, one per arm, in the columns of ``content_cohort.content_rows``: each
+arm's place (``content_cohort.assign_places``), and the history columns as
+the models by place have them, on the far-well rows only (0 elsewhere; the
+recency count, the visits since plus 1, on every leaf row but the current
+arm's). An event's content is on one arm (share 1), except the second SWR
+event of a visit, split 0.6 and 0.4 between two arms. The posterior puts its mass at the
 animal's position, and on the event's arm during each event.
 """
 
@@ -50,6 +53,7 @@ def content_rows(stretch) -> pd.DataFrame:
         if visit["rewarded"] != 1:
             continue
         previous = wells[i - 1] if i > 0 else -1
+        places = cc.assign_places(np.arange(9), np.full(9, wells[i]))
         for place, (offset, kind) in enumerate(starts):
             event_id = int(visit[rate_models.UNIT]) * 10 + place
             for arm in range(9):
@@ -65,6 +69,8 @@ def content_rows(stretch) -> pd.DataFrame:
                 if place == 2:
                     share = {EVENT_ARMS[place]: 0.6, SPLIT_ARM: 0.4}.get(arm, 0.0)
                 leaf = arm in LEAF_ARMS
+                place_of = places[arm]
+                far = place_of == cc.REFERENCE_PLACE
                 earlier = [j for j in range(i) if wells[j] == arm]
                 row = {
                     "animal": visit["animal"],
@@ -75,12 +81,14 @@ def content_rows(stretch) -> pd.DataFrame:
                     cc.VISIT: float(visit[rate_models.UNIT]),
                     cc.ARM: arm,
                     cc.ROLE: role,
+                    cc.PLACE: place_of,
+                    cc.FAR_VISITED: float(far and bool(earlier)),
                     cc.RESPONSE: share,
                     cc.ARRIVAL: offset,
                     cc.LEAVING: float(visit["duration_s"]) - offset,
                     cc.ARM_REWARD_LAGS[0]: (
                         0.0
-                        if not earlier
+                        if not (far and earlier)
                         else (0.5 if visits.loc[earlier[-1], "rewarded"] else -0.5)
                     ),
                     cc.LEFT_PATCH: float(
@@ -90,13 +98,13 @@ def content_rows(stretch) -> pd.DataFrame:
                     cc.VALUE_ARM: 0.1 * arm if leaf else 0.0,
                     cc.UNCERT_ARM: 0.01 * arm if leaf else 0.0,
                     cc.SINCE_VISIT: (
-                        np.log(np.clip(i - earlier[-1] if earlier else 200, 1, 200))
-                        if role == "other_leaf"
+                        np.log(np.clip(i - earlier[-1] + 1 if earlier else 200, 1, 200))
+                        if leaf and place_of != "current"
                         else 0.0
                     ),
                 }
                 for k, column in enumerate(cc.ARM_VISIT_LAGS, start=1):
-                    row[column] = float(role == "other_leaf" and len(earlier) >= k)
+                    row[column] = float(far and len(earlier) >= k)
                 rows.append(row)
     return pd.DataFrame(rows)
 

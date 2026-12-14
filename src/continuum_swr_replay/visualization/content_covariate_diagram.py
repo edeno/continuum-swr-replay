@@ -23,7 +23,14 @@ from the stretch's first poke-in:
   the nine arms at their places on the same axis and whose columns are the
   visits: a visit's block spans the visit and holds the values the model's
   rows give its events (the same for every event of the visit, which is
-  checked). A visit without an event has no rows and is left empty.
+  checked). A visit without an event has no rows and is left empty. The
+  first strip is each arm's place (the model's five places, named and
+  colored as in Figure 5, ``content_series_panels.CLASS_NAMES``,
+  ``palettes.ARM_CLASS_COLORS``); the history strips (the reward on the
+  arm's last visit, familiarity, the visits since the last visit) are read
+  by the model on the far-well arms only (:data:`FAR_WELL_ONLY`; the models
+  by place, the lead, 2026-12-11), and their other leaf arms' cells are
+  hatched, not used.
 
 Nothing is computed but where to draw: every cell is one value of the rows.
 """
@@ -50,7 +57,12 @@ from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
-from continuum_swr_replay.visualization.palettes import COLORS
+from continuum_swr_replay.visualization.content_series_panels import (
+    CLASS_NAMES,
+    LEFT_PATCH_NAME,
+    on_two_lines,
+)
+from continuum_swr_replay.visualization.palettes import ARM_CLASS_COLORS, COLORS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 
 __all__ = [
@@ -64,7 +76,7 @@ __all__ = [
     "event_summary",
     "pooling_window_s",
     "Posterior",
-    "ROLE_COLORS",
+    "FAR_WELL_ONLY",
     "STRIPS",
     "STRIP_COLUMNS",
     "TRACKS",
@@ -80,18 +92,21 @@ THIN = diagram.THIN
 #: The panel's rows, top to bottom: name, label at the left (None: the row
 #: names its lines by its tick labels) and height (in).
 STRIP_IN = 0.38
+#: The place strip's height (in): room for its key, the five places' names
+#: one under another.
+PLACE_STRIP_IN = 0.5
 TRACKS: tuple[tuple[str, str | None, float], ...] = (
     ("posterior", "Decoded position\n(posterior) and\nthe animal's\nposition", 0.95),
     ("visits", "Well visit (well)", 0.12),
     ("events", None, 0.18),
     ("outcome", "Each event's content:\nits share on\neach arm", 0.8),
-    ("role", "Role of the arm", STRIP_IN),
+    ("place", "Place of the arm", PLACE_STRIP_IN),
     ("reward", "Reward on the arm's\nlast visit", STRIP_IN),
     ("familiarity", "Earlier visits to the\narm (of the last 10)", STRIP_IN),
     ("since_visit", "Visits since the\narm's last visit", STRIP_IN),
     ("value", "Value of the\narm's well", STRIP_IN),
     ("uncertainty", "Uncertainty of\nthe arm's well", STRIP_IN),
-    ("left_patch", "Arms of the\npatch just left", STRIP_IN),
+    ("left_patch", on_two_lines(LEFT_PATCH_NAME), STRIP_IN),
 )
 #: The arm-by-visit strips, top to bottom.
 STRIPS: tuple[str, ...] = tuple(name for name, _, _ in TRACKS[4:])
@@ -99,9 +114,9 @@ STRIPS: tuple[str, ...] = tuple(name for name, _, _ in TRACKS[4:])
 #: The rows' column each strip draws. The familiarity strip draws the number
 #: of the ten ``V_arm`` columns that are 1 (the earlier visits that exist).
 STRIP_COLUMNS: dict[str, str] = {
-    "role": cc.ROLE,
+    "place": cc.PLACE,
     "reward": cc.ARM_REWARD_LAGS[0],
-    "familiarity": "arm_visited_lag_<k>_x_oth",
+    "familiarity": "arm_visited_lag_<k>_x_far",
     "since_visit": cc.SINCE_VISIT,
     "value": cc.VALUE_ARM,
     "uncertainty": cc.UNCERT_ARM,
@@ -109,8 +124,8 @@ STRIP_COLUMNS: dict[str, str] = {
 }
 #: The columns a visit's events must agree on, arm by arm.
 _VISIT_COLUMNS: tuple[str, ...] = (
-    cc.ROLE,
-    cc.OTH,
+    cc.PLACE,
+    cc.FAR_VISITED,
     cc.ARM_REWARD_LAGS[0],
     *cc.ARM_VISIT_LAGS,
     cc.SINCE_VISIT,
@@ -120,23 +135,15 @@ _VISIT_COLUMNS: tuple[str, ...] = (
 )
 _ROW_COLUMNS = (cc.UNIT, cc.KIND, cc.VISIT, cc.ARM, cc.RESPONSE, cc.ARRIVAL)
 
-#: The strips that the model reads on the other leaf arms only: the current
-#: and the previous arm's cells are marked "not used".
-OTHER_ARMS_ONLY = ("familiarity", "since_visit")
-
-#: The roles' tints: quiet, not the event colors, not the animal's magenta.
-ROLE_COLORS: dict[str, str] = {
-    "current": "#4f6d8a",
-    "previous": "#a3bbcf",
-    "other_leaf": "#e4e4e4",
-    "trunk": "#c9bd9c",
-}
-ROLE_NAMES = {
-    "current": "current",
-    "previous": "previous",
-    "other_leaf": "other",
-    "trunk": "trunk",
-}
+#: The history strips, which the model reads on the far-well arms only (the
+#: well arms of the other patches, the reference place: the reward history,
+#: familiarity and recency terms act there since the models by place, the
+#: lead, 2026-12-11); the other leaf arms' cells are marked "not used". The
+#: recency is read on the far-well arms visited before
+#: (``content_cohort.FAR_VISITED``), the others on every far-well arm.
+FAR_WELL_ONLY = ("reward", "familiarity", "since_visit")
+#: The place on which the history strips are read.
+FAR_WELL = cc.REFERENCE_PLACE
 #: The categories of the reward and the left-patch strips: (value, name,
 #: face color).
 REWARD_STATES = (
@@ -149,6 +156,8 @@ LEFT_PATCH_STATES = ((1.0, "patch just left", "0.3"), (0.0, "other", "white"))
 GRAYS: Colormap = ListedColormap(plt.get_cmap("Greys")(np.linspace(0.08, 0.9, 256)))
 #: A cell the model does not read: white, hatched.
 NOT_USED_HATCH, NOT_USED_COLOR = "//////", "0.6"
+NOT_USED_STYLE = {"facecolor": "white", "hatch": NOT_USED_HATCH,
+                  "edgecolor": NOT_USED_COLOR}  # fmt: skip
 CELL_EDGE, CELL_EDGE_PT = "0.7", 0.3
 
 #: The posterior: the top of its color scale (Figure 2a's). It is drawn as
@@ -325,10 +334,12 @@ class StretchSettings:
         The fewest events with spread content.
     min_familiarity_values : int
         The fewest different values the familiarity strip takes over the
-        other arms.
+        far-well arms.
     min_recency_ratio : float
-        The least ratio of the largest to the smallest trials since an other
-        arm's last visit.
+        The least ratio of the largest to the smallest number of visits since
+        a visited far-well arm's last visit, as the recency strip draws it
+        (``content.design.visits_since_last_visit``, the model's count less
+        1: at least 1 on those rows, so the ratio is defined).
     """
 
     n_visits: tuple[int, int] = (5, 7)
@@ -345,11 +356,12 @@ class StretchSettings:
             "session",
             "every visit has an event of the content cohort, and its events "
             "agree on every arm covariate",
-            "at the first visit every leaf arm has an earlier visit",
+            "at the first visit every far-well arm (a well arm of another "
+            "patch) has an earlier visit",
             f"the familiarity strip takes at least {self.min_familiarity_values} "
-            "values over the other arms",
-            "the trials since an other arm's last visit span at least a factor of "
-            f"{self.min_recency_ratio:g}",
+            "values over the far-well arms",
+            "the visits since a visited far-well arm's last visit span at least "
+            f"a factor of {self.min_recency_ratio:g}",
             "every visit has a patch just left",
             f"{self.span_s[0]:g} to {self.span_s[1]:g} s from the first poke-in "
             "to the last poke-out",
@@ -400,23 +412,26 @@ def event_summary(rows: pd.DataFrame) -> pd.DataFrame:
 
 def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
     """One row per visit with events of content rows: what its history
-    strips hold (:func:`strip_cells`).
+    strips hold on the far-well arms, where the model reads them
+    (:func:`strip_cells`, :data:`FAR_WELL_ONLY`).
 
     Returns
     -------
     pd.DataFrame
-        The session, ``well_visit_id``, ``all_leaf_visited`` (every leaf arm
-        has an earlier visit: no 0 in ``arm_reward_lag_1`` on a leaf row),
-        ``familiarity`` (the tuple of the familiarity strip's values on the
-        other arms), ``recency_min`` and ``recency_max`` (the trials since an
-        other arm's last visit) and ``has_left_patch`` (a leaf arm of a patch
-        just left) and ``events_agree`` (its events hold the same value of
-        every arm covariate on each arm, which the drawing requires).
+        The session, ``well_visit_id``, ``all_far_visited`` (every far-well
+        arm has an earlier visit: ``content_cohort.FAR_VISITED`` 1 on every
+        far-well row; the history columns are 0 off the far-well rows, so a
+        current or near well's arm says nothing here), ``familiarity`` (the
+        tuple of the familiarity strip's values on the far-well arms),
+        ``recency_min`` and ``recency_max`` (the visits since a visited
+        far-well arm's last visit, as the recency strip draws them; NaN
+        without one), ``has_left_patch`` (a leaf arm of a patch just left)
+        and ``events_agree`` (its events hold the same value of every arm
+        covariate on each arm, which the drawing requires).
     """
     out = []
     history_columns = (
-        cc.OTH, cc.ARM_REWARD_LAGS[0], *cc.ARM_VISIT_LAGS, cc.SINCE_VISIT,
-        cc.LEFT_PATCH,
+        cc.PLACE, cc.FAR_VISITED, *cc.ARM_VISIT_LAGS, cc.SINCE_VISIT, cc.LEFT_PATCH,
     )  # fmt: skip
     for key, part in rows.groupby(list(SESSION_COLUMNS), sort=False):
         agree = (
@@ -431,23 +446,23 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
             .all()
         )
         values = visit_arm_values(part, history_columns)
-        leaf = values[cc.ARM].isin(LEAF_ARMS)
-        other = values[cc.OTH] == 1
+        far = values[cc.PLACE] == FAR_WELL
+        visited = values[cc.FAR_VISITED] == 1
         values = values.assign(
             _fam=values[list(cc.ARM_VISIT_LAGS)].sum(axis=1),
-            _rec=np.exp(values[cc.SINCE_VISIT]),
-            _unvisited=leaf & (values[cc.ARM_REWARD_LAGS[0]] == 0),
+            _rec=visits_since_last_visit(np.exp(values[cc.SINCE_VISIT])),
         )
         for visit, v in values.groupby(cc.VISIT, sort=True):
-            o = v[other.loc[v.index]]
+            f, r = v[far.loc[v.index]], v[visited.loc[v.index]]
             out.append(
                 {
                     **dict(zip(SESSION_COLUMNS, key, strict=True)),
                     rate_models.UNIT: int(visit),
-                    "all_leaf_visited": not bool(v["_unvisited"].any()),
-                    "familiarity": tuple(sorted(o["_fam"].astype(int))),
-                    "recency_min": float(o["_rec"].min()) if len(o) else np.nan,
-                    "recency_max": float(o["_rec"].max()) if len(o) else np.nan,
+                    "all_far_visited": bool(len(f))
+                    and bool((f[cc.FAR_VISITED] == 1).all()),
+                    "familiarity": tuple(sorted(f["_fam"].astype(int))),
+                    "recency_min": float(r["_rec"].min()) if len(r) else np.nan,
+                    "recency_max": float(r["_rec"].max()) if len(r) else np.nan,
                     "has_left_patch": bool((v[cc.LEFT_PATCH] == 1).any()),
                     "events_agree": bool(agree.loc[visit]),
                 }
@@ -477,10 +492,12 @@ def _criteria(
     fits, first, fam, rec, left = False, False, False, False, False
     if every:
         h = history.loc[visits]
-        first = bool(h["all_leaf_visited"].iloc[0])
+        first = bool(h["all_far_visited"].iloc[0])
         fam = len({f for t in h["familiarity"] for f in t}) >= (
             settings.min_familiarity_values
         )
+        # the visits since, as the strip draws them: at least 1 on a visited
+        # far-well arm (NaN where a visit has none, which min and max skip)
         low, high = h["recency_min"].min(), h["recency_max"].max()
         rec = bool(low > 0 and high / low >= settings.min_recency_ratio)
         left = bool(h["has_left_patch"].all())
@@ -645,25 +662,30 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``well_visit_id``, ``candidate_arm``, ``value`` (the column's value:
-        the role's name; the reward's +1/2, -1/2 or 0; the number of earlier
+        the place; the reward's +1/2, -1/2 or 0; the number of earlier
         visits that exist; the visits since the last visit, ``exp`` of the
         stored log less 1, ``content.design.visits_since_last_visit``; the
         value; the uncertainty; the left-patch flag) and
-        ``used`` (False where the model does not read the cell: the current
-        and the previous arm in :data:`OTHER_ARMS_ONLY`).
+        ``used`` (False where the model does not read the cell: in the
+        strips of :data:`FAR_WELL_ONLY`, a leaf arm that is not a far-well
+        arm, and for the recency a far-well arm not visited before).
     """
     values = visit_arm_values(rows)
     leaf = values[cc.ARM].isin(LEAF_ARMS).to_numpy()
     used = np.ones(len(values), dtype=bool)
-    if strip == "role":
-        value = values[cc.ROLE]
+    far = values[cc.PLACE].to_numpy() == FAR_WELL
+    if strip == "place":
+        value = values[cc.PLACE]
         keep = np.ones(len(values), dtype=bool)
     elif strip == "familiarity":
         value = values[list(cc.ARM_VISIT_LAGS)].sum(axis=1)
-        keep, used = leaf, values[cc.OTH].to_numpy() == 1
+        keep, used = leaf, far
     elif strip == "since_visit":
         value = visits_since_last_visit(np.exp(values[cc.SINCE_VISIT]))
-        keep, used = leaf, values[cc.OTH].to_numpy() == 1
+        keep, used = leaf, values[cc.FAR_VISITED].to_numpy() == 1
+    elif strip == "reward":
+        value = values[STRIP_COLUMNS[strip]]
+        keep, used = leaf, far
     elif strip in STRIP_COLUMNS:
         value = values[STRIP_COLUMNS[strip]]
         keep = leaf
@@ -777,7 +799,7 @@ def _bar_key(
                  ha="left", va="center", fontsize=SMALL_SIZE)  # fmt: skip
     if not_used:
         _swatch(_key_axes(ax), 0.0, KEY_FIRST_IN + 2.2 * KEY_LINE_IN, "not used",
-                facecolor="white", hatch=NOT_USED_HATCH, edgecolor=NOT_USED_COLOR)  # fmt: skip
+                **NOT_USED_STYLE)  # fmt: skip
 
 
 def _draw_posterior(
@@ -844,20 +866,20 @@ def _draw_outcome(
 
 def _strip_style(strip: str, cells: pd.DataFrame, top_uncertainty: float):
     """Each cell's face color, and the strip's key."""
-    if strip == "role":
-        faces = cells["value"].map(ROLE_COLORS)
+    if strip == "place":
+        faces = cells["value"].map(ARM_CLASS_COLORS)
         return faces, lambda ax: _swatch_key(
             ax,
-            [(ROLE_NAMES[r], {"facecolor": c}) for r, c in ROLE_COLORS.items()],
-            columns=2,
+            [(CLASS_NAMES[p], {"facecolor": c}) for p, c in ARM_CLASS_COLORS.items()],
         )
     if strip in ("reward", "left_patch"):
         states = REWARD_STATES if strip == "reward" else LEFT_PATCH_STATES
         colors = {value: face for value, _, face in states}
         faces = cells["value"].astype(float).map(colors)
-        return faces, lambda ax: _swatch_key(
-            ax, [(name, {"facecolor": face}) for _, name, face in states]
-        )
+        entries = [(name, {"facecolor": face}) for _, name, face in states]
+        if strip in FAR_WELL_ONLY:
+            entries.append(("not used", NOT_USED_STYLE))
+        return faces, lambda ax: _swatch_key(ax, entries)
     norm, ticks, names = {
         "familiarity": (Normalize(0, 10), [0, 10], ["0", "10"]),
         "since_visit": (LogNorm(1, 200), [1, 10, 100], ["1", "10", "100"]),
@@ -870,7 +892,7 @@ def _strip_style(strip: str, cells: pd.DataFrame, top_uncertainty: float):
     }[strip]
     faces = cells["value"].astype(float).map(lambda v: GRAYS(norm(v)))
     return faces, lambda ax: _bar_key(
-        ax, GRAYS, norm, ticks, names, not_used=strip in OTHER_ARMS_ONLY
+        ax, GRAYS, norm, ticks, names, not_used=strip in FAR_WELL_ONLY
     )
 
 
@@ -890,8 +912,7 @@ def _draw_strip(
         style = (
             {"facecolor": face, "edgecolor": CELL_EDGE}
             if cell.used
-            else {"facecolor": "white", "hatch": NOT_USED_HATCH,
-                  "edgecolor": NOT_USED_COLOR}
+            else NOT_USED_STYLE
         )  # fmt: skip
         ax.add_patch(
             Rectangle((start, place.loc[arm, "start_cm"]),

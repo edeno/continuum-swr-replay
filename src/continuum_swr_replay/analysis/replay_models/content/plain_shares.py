@@ -25,8 +25,7 @@ well and the track alone:
   model's reference place).
 
 The previous well is not a class: it is the near well when the animal stays
-in its patch and a far well on the first visit after a patch switch
-(:func:`previous_arm_ratio` reads its arm apart, by the rows' roles). Every
+in its patch and a far well on the first visit after a patch switch. Every
 event has every class when its nine rows are read; a class with no row for an
 event (the rows of a fit that left out an arm) has a NaN share, not zero:
 "no such arm" is not "no content", and the event does not enter that class's
@@ -99,7 +98,6 @@ from continuum_swr_replay.data_loaders.constants import ALL_ARMS, LEAF_ARMS
 from .. import content_cohort as cc
 from .. import observed_cells
 from .. import series_form as sf
-from .. import series_readings as sr
 from ..series_form import PATCH_COUNTS, curve_applies
 from ..visit_design import TIME_TOLERANCE_S
 
@@ -112,7 +110,6 @@ __all__ = [
     "LENGTH_CELLS",
     "MIN_EVENTS",
     "OPEN_CELL",
-    "PREVIOUS_RATIO_CELL_S",
     "RECENCY_CELLS",
     "WIDE_ARRIVAL_CELL_S",
     "STATES",
@@ -129,14 +126,12 @@ __all__ = [
     "observed_count_shares",
     "observed_recency_shares",
     "observed_shares",
-    "previous_arm_ratio",
     "recency_cells",
     "share_cells",
     "stacked_class_shares",
     "summarize_observed_count_shares",
     "summarize_observed_recency_shares",
     "summarize_observed_shares",
-    "summarize_previous_arm_ratio",
 ]
 
 #: The classes of arm, in order (module docstring): the content series'
@@ -1193,139 +1188,6 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
                 ),
                 **observed_cells.animals_without(animals, has),
                 **{c: int(rows[c].sum()) for c in ("rows", "events", "visits")},
-            }
-        )
-    return pd.DataFrame(out)
-
-
-#: The width (s) of the cells of :func:`previous_arm_ratio` on the time since
-#: arrival: 1 s, as Figure S5e's (at 0.5 s an animal's ratio in a cell rests
-#: on few events with a previous well and swings by an order of magnitude).
-PREVIOUS_RATIO_CELL_S = 1.0
-
-
-def previous_arm_ratio(
-    cohort: Mapping[SessionKey, pd.DataFrame], *, width: float | None = None
-) -> pd.DataFrame:
-    """Each animal's share on the arm of the previous well against the share
-    per arm on another well arm, by kind and cell of the time since arrival.
-    Nothing is modeled.
-
-    Over the events that have a previous well (a ``previous`` row): in each
-    cell, the mean share on the previous well's arm divided by the mean,
-    over the same events, of the event's mean share per arm on the other
-    leaf arms (the rows with ``oth`` 1: the leaf arms but the current and the
-    previous well's, as the rows' roles define them,
-    ``content_cohort.assign_roles``; not a class of :data:`ARM_CLASSES`). Below 1: the previous arm
-    holds less content than another well arm (it is avoided); 1: parity. No
-    threshold: a cell with an event has a ratio (NaN where the other arms'
-    mean is 0); the counts are kept.
-
-    Parameters
-    ----------
-    cohort : mapping of (animal, session_date, epoch) to pd.DataFrame
-        The content rows of one kind or both (the cohort stage's).
-    width : float, optional
-        The cells' width (:func:`share_cells` on the arrival clock); by
-        default :data:`PREVIOUS_RATIO_CELL_S`.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per animal, kind and cell of the axis (every cell kept):
-        ``animal``, ``kind``, ``cell``, ``point``, ``cell_start_s``,
-        ``cell_end_s``, ``events`` (with a previous well), ``share_previous``,
-        ``share_other_per_arm``, ``ratio`` and ``why_no_value``.
-    """
-    points, edges, labels = share_cells(
-        "arrival", PREVIOUS_RATIO_CELL_S if width is None else width
-    )
-    parts = []
-    for key, rows in cohort.items():
-        require_columns(
-            rows,
-            [cc.UNIT, cc.KIND, cc.ROLE, cc.OTH, cc.RESPONSE, cc.ARRIVAL],
-            "the content rows",
-        )
-        previous = rows[rows[cc.ROLE] == "previous"].set_index(cc.UNIT)[cc.RESPONSE]
-        other = rows[rows[cc.OTH] == 1].groupby(cc.UNIT)[cc.RESPONSE].mean()
-        first = rows.drop_duplicates(cc.UNIT).set_index(cc.UNIT)
-        has = first.index[first.index.isin(previous.index)]
-        parts.append(
-            pd.DataFrame(
-                {
-                    "animal": key[0],
-                    "kind": first.loc[has, cc.KIND].astype(str).to_numpy(),
-                    "clock": first.loc[has, cc.ARRIVAL].to_numpy(dtype=float),
-                    "previous": previous.loc[has].to_numpy(dtype=float),
-                    "other": other.reindex(has).to_numpy(dtype=float),
-                }
-            )
-        )
-    events = pd.concat(parts, ignore_index=True)
-    events = events[np.isfinite(events["clock"])]
-    events["cell"] = np.searchsorted(edges, events["clock"].to_numpy(), "right") - 1
-    out = []
-    of_cell = _rows_at(events, ["animal", "kind", "cell"])
-    for (animal, kind), _ in events.groupby(["animal", "kind"], sort=True):
-        for j, label in enumerate(labels):
-            cell = of_cell((animal, kind, j))
-            prev, oth = cell["previous"].mean(), cell["other"].mean()
-            why = (
-                "no event with a previous well"
-                if cell.empty
-                else ("no share on the other arms" if not oth > 0 else "")
-            )
-            out.append(
-                {
-                    "animal": animal,
-                    "kind": kind,
-                    "cell": label,
-                    "point": points[j],
-                    "cell_start_s": edges[j],
-                    "cell_end_s": edges[j + 1],
-                    "events": len(cell),
-                    "share_previous": prev,
-                    "share_other_per_arm": oth,
-                    "ratio": prev / oth if why == "" else np.nan,
-                    "why_no_value": why,
-                }
-            )
-    return pd.DataFrame(out)
-
-
-def summarize_previous_arm_ratio(ratios: pd.DataFrame) -> pd.DataFrame:
-    """The previous arm's ratio over the animals at each kind and cell: the
-    mean of the log ratio over the animals that have a positive ratio, with
-    its t interval (``shared_statistics.animal_mean_interval``), reported
-    back as a ratio (``exp``: the geometric mean of the animals' ratios),
-    and their number (``n_animals_with_value``).
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per kind and cell: ``kind``, ``cell``, ``point``,
-        ``cell_start_s``, ``cell_end_s``, ``ratio``, ``ratio_low``,
-        ``ratio_high``, ``n_animals_with_value``, ``animals_without_value``
-        and ``events`` summed over the animals.
-    """
-    out = []
-    for entry, rows in observed_cells.cells_over_animals(
-        ratios, ["kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
-    ):
-        ratio = rows["ratio"].to_numpy(dtype=float)
-        has = np.isfinite(ratio) & (ratio > 0)
-        log = pd.Series(
-            np.log(ratio, where=has, out=np.full(ratio.size, np.nan)), index=rows.index
-        )
-        summary = sr.as_ratio(animal_mean_interval(log))
-        out.append(
-            {
-                **entry,
-                **observed_cells.interval_columns(summary, "ratio"),
-                "n_animals_with_value": int(has.sum()),
-                "animals_without_value": ",".join(sorted(rows.index[~has])),
-                "events": int(rows["events"].sum()),
             }
         )
     return pd.DataFrame(out)

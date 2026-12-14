@@ -112,13 +112,19 @@ __all__ = [
     "ODDS_LABEL",
     "REWARD_CURVES",
     "REWARD_ODDS_LABEL",
-    "draw_current_curve",
+    "draw_place_curve",
+    "model_title",
     "draw_model_difference",
     "draw_reward_curve",
     "name_time_once",
     "leaves_cue",
     "center_label",
     "CLASS_NAMES",
+    "LEFT_PATCH_NAME",
+    "OTHER_ARMS_NAME",
+    "in_sentence",
+    "on_two_lines",
+    "at_middle",
     "CLASS_TINTS",
     "CONTENT_RATES",
     "OBSERVED_SHARES",
@@ -845,45 +851,57 @@ LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
 MODEL_CLOCKS = {"arrival": content_cohort.ARRIVAL, "leaving": content_cohort.LEAVING}
 
 
-def draw_current_curve(
+def draw_place_curve(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
     clock: str = "arrival",
     odds: tuple = CURVE_ODDS,
+    place: str = CURRENT_PLACE,
 ) -> None:
-    """The model's odds that content is on the arm of the current well
-    against a well arm of another patch by a visit clock (``clock``, of
-    :data:`MODEL_CLOCKS`; :data:`PLACE_CURVES` on :data:`CURRENT_PLACE`, the
-    model with every term, animal fits), both kinds overlaid, a thin line per
-    animal, the mean and its simultaneous band (``draw_both_kinds``), on a
-    log axis (``odds``: limits and ticks) with the line at 1, a mean that
-    leaves it marked at its edge; without the table (a run made before it was
-    stored), the axes and the title with a note. By the time until leaving
-    the other clock's curve is at its mean over the unit's current-arm rows
+    """The model's odds that content is on the arm in ``place`` (a place of
+    :data:`PLACE_CURVES`, by default the arm of the current well) against the
+    same arm in another patch by a visit clock (``clock``, of
+    :data:`MODEL_CLOCKS`; :data:`PLACE_CURVES` on ``place``, the model with
+    every term, animal fits), both kinds overlaid, a thin line per animal,
+    the mean and its simultaneous band (``draw_both_kinds``), on a log axis
+    (``odds``: limits and ticks) with the line at 1, a mean that leaves it
+    marked at its edge, titled with the place's name (:func:`model_title`);
+    without the table (a run made before it was stored), the axes and the
+    title with a note. By the time until leaving the other clock's curve is
+    at its mean over the unit's rows of the place
     (``content.summaries.place_clock_curves``)."""
     if PLACE_CURVES in tables:
         draw_both_kinds(
             ax, tables, PLACE_CURVES, "point",
-            **{CLOCK: MODEL_CLOCKS[clock], PLACE: CURRENT_PLACE},
+            **{CLOCK: MODEL_CLOCKS[clock], PLACE: place},
         )  # fmt: skip
     else:
         not_in_run(ax)
     visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, ODDS_LABEL)
-    set_title(ax, "Model:\ncurrent arm")
+    set_title(ax, model_title(place))
+
+
+def model_title(place: str, what: str = "Model") -> str:
+    """A model cell's title: ``what`` (the model, or one of its effects),
+    then the place's name (:data:`CLASS_NAMES`), on two lines of about equal
+    width (:func:`at_middle`), so that the title stays within the cell and
+    clears the top tick label of its y axis."""
+    return at_middle(f"{what}: {in_sentence(CLASS_NAMES[place])}")
 
 
 def draw_reward_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The model's reward effect on the arm of the current well by the time
     since arrival (:data:`REWARD_CURVES` on :data:`CURRENT_PLACE`), the two
-    kinds overlaid as :func:`draw_current_curve` draws them, on the same odds
+    kinds overlaid as :func:`draw_place_curve` draws them, on the same odds
     axis."""
     draw_both_kinds(
         ax, tables, REWARD_CURVES, "time_since_arrival_s", **{PLACE: CURRENT_PLACE}
     )
     visit_time_axis(ax, "arrival")
     ratio_axis(ax, *CURVE_ODDS, REWARD_ODDS_LABEL)
-    set_title(ax, "Reward, model:\ncurrent arm")
+    # "Reward": the cell is too narrow for "Reward, model:" and the name
+    set_title(ax, model_title(CURRENT_PLACE, "Reward"))
 
 
 def draw_model_difference(
@@ -991,20 +1009,12 @@ def pairs(cells: tuple) -> tuple:
 #: stage's ``observed_shares_by_second``).
 BY_SECOND = "observed_shares_by_second"
 
-SHARE_CLASSES = {
-    "current": "Arm of the\ncurrent well",
-    "near_well": "Other well's arm,\nthis patch",
-    "far_well": "Well arms,\nother patches",
-}
-"""The classes of Figure 5b and S5o, in order, and their titles, the same in every
-panel (``plain_shares.arm_classes``, the model's places): the arm that leads to
-the current well; the arm of the other well of the current patch; the four
-arms that lead to the wells of the other two patches. Content is on arms, the
-track segments to the wells."""
-
-#: Each class's name in Figure 5a's legend and S5b's labels
-#: (``plain_shares.ARM_CLASSES``): the three of :data:`SHARE_CLASSES` in its
-#: words, the two trunk places named here.
+#: Each class's name (``plain_shares.ARM_CLASSES``, the model's places), the
+#: one definition of a place's words in Figures 5 and 6 and S5 (the lead,
+#: 2026-12-13: one name per place): Figure 5a's legend, S5b's labels and every
+#: title that names a place, read from here (on two lines in a narrow cell,
+#: :func:`on_two_lines`; inside a sentence, :func:`in_sentence`). Content is on
+#: arms, the track segments to the wells.
 CLASS_NAMES = {
     "current": "Arm of the current well",
     "near_well": "Other well's arm, this patch",
@@ -1012,6 +1022,43 @@ CLASS_NAMES = {
     "far_well": "Well arms, other patches",
     "far_trunk": "Trunk arms, other patches",
 }
+#: The well arms of the patch just left (``content_cohort.LEFT_PATCH``, where
+#: the patch-switch curves act), named as the places are: Figure 5f's and
+#: S5d's titles.
+LEFT_PATCH_NAME = "Well arms, patch just left"
+#: Every arm but the current well's (``content_weighted_rates.REMOTE``: the
+#: four other places together): S5j's titles.
+OTHER_ARMS_NAME = "Every other arm"
+
+
+def on_two_lines(name: str) -> str:
+    """A place's name on two lines, for the title of a narrow cell: broken
+    after its first comma, or, without one, at its middle
+    (:func:`at_middle`)."""
+    if ", " in name:
+        return name.replace(", ", ",\n", 1)
+    return at_middle(name)
+
+
+def at_middle(text: str) -> str:
+    """``text`` on two lines, broken at the space nearest its middle (the
+    first of two as near), so that neither line is much wider than half."""
+    spaces = [i for i, c in enumerate(text) if c == " "]
+    at = min(spaces, key=lambda i: abs(i - len(text) / 2))
+    return f"{text[:at]}\n{text[at + 1 :]}"
+
+
+def in_sentence(name: str) -> str:
+    """A place's name inside a sentence: its first letter in lower case."""
+    return name[:1].lower() + name[1:]
+
+
+SHARE_CLASSES = {klass: on_two_lines(CLASS_NAMES[klass]) for klass in SHARE_STEMS}
+"""The classes of Figure 5b and S5o, in order, and their titles, the same in every
+panel (``plain_shares.arm_classes``, the model's places): the arm that leads to
+the current well; the arm of the other well of the current patch; the four
+arms that lead to the wells of the other two patches, each named as in
+:data:`CLASS_NAMES`, on two lines."""
 
 
 #: The model's fitted shares S5o draws beside the data by the second (the
@@ -1187,11 +1234,7 @@ def draw_where(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 
 
 #: Figure 5b's groups: the class, its cells' stem and its title (one line).
-B_GROUPS = (
-    ("current", "current", "Arm of the current well"),
-    ("near_well", "near_well", "Other well's arm, this patch"),
-    ("far_well", "far_well", "Well arms, other patches"),
-)
+B_GROUPS = tuple((klass, klass, CLASS_NAMES[klass]) for klass in SHARE_STEMS)
 
 
 def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1345,11 +1388,11 @@ FIRST_VISIT_CELLS = tuple(f"first_visit_{place}" for place in FIRST_VISIT_KEYS)
 #: Each cell's title, the place in plain words: on the first visit after a
 #: switch the current patch is the new one.
 FIRST_VISIT_TITLES = {
-    "current": "Arm of the\ncurrent well",
+    "current": on_two_lines(CLASS_NAMES["current"]),
     "near_well": "Other well's arm,\nnew patch",
     "near_trunk": "Trunk arm,\nnew patch",
-    "far_trunk": "Trunk arms,\nother patches",
-    "left_patch": "Well arms,\npatch just left",
+    "far_trunk": on_two_lines(CLASS_NAMES["far_trunk"]),
+    "left_patch": on_two_lines(LEFT_PATCH_NAME),
 }
 #: Figure 5f's title, over its cells: what the step is.
 FIRST_VISIT_TITLE = "First visit in a new patch vs other visits"
@@ -1563,7 +1606,7 @@ def draw_recency(
     linear_axis(ax, *axis, RECENCY_LABEL)
     observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
-    set_title(ax, "Another well arm,\nthe data")
+    set_title(ax, "Visited well arm,\nthe data")
 
 
 #: The model's recency curve (``content.summaries.recency_curves``:
@@ -1665,11 +1708,11 @@ def draw_recency_model(
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
 #: no reward yet (an omission, or a rewarded visit before its pump onset).
 SUMMARY_TITLES = {
-    "place_current": "Arm of the current well\nvs same arm, other patch",
-    "place_near_well": "Other well's arm, this patch\nvs same arm, other patch",
-    "place_near_trunk": "Trunk arm, this patch vs\nsame arm, other patch",
-    "leaving_curve": "Arm of the current well,\nby time until leaving",
-    "reward_level": "Arm of the current well:\nreward vs no reward",
+    "place_current": f"{CLASS_NAMES['current']}\nvs same arm, other patch",
+    "place_near_well": f"{CLASS_NAMES['near_well']}\nvs same arm, other patch",
+    "place_near_trunk": f"{CLASS_NAMES['near_trunk']} vs\nsame arm, other patch",
+    "leaving_curve": f"{CLASS_NAMES['current']},\nby time until leaving",
+    "reward_level": f"{CLASS_NAMES['current']}:\nreward vs no reward",
 }
 #: Figure 5c's one odds axis (limits and ticks): the leaving curve's
 #: (:data:`LEAVING_ODDS`: the odds reach about 11 and 15 at the poke-out),
@@ -1680,7 +1723,7 @@ SUMMARY_ODDS = LEAVING_ODDS
 def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Figure 5c's third cell: the model's odds of content on the arm of the
     current well against a well arm of another patch by the time until
-    leaving, 3 s to 0 (:func:`draw_current_curve` on the leaving clock, as
+    leaving, 3 s to 0 (:func:`draw_place_curve` on the leaving clock, as
     S5l draws it: the current place's level plus its leaving curve,
     ``content.summaries.place_clock_curves``, at the unit's typical event
     and the other curves at their means over the unit's current-arm rows),
@@ -1690,7 +1733,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     cells of Figure 5a and b. The reported
     ``leaving_quarter_s_vs_2_s:current`` is this curve at 0.25 s over its
     value at 2 s."""
-    draw_current_curve(ax, tables, "leaving", SUMMARY_ODDS)
+    draw_place_curve(ax, tables, "leaving", SUMMARY_ODDS)
     share_left_y_axis(ax)  # the row's one y axis, labeled at cell 1
     ax.set_xlabel(CLOCK_LABELS["leaving"])
     set_title(ax, SUMMARY_TITLES["leaving_curve"])

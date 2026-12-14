@@ -17,6 +17,7 @@ from continuum_swr_replay.analysis.regression.design import (
 )
 from continuum_swr_replay.analysis.regression.influence import (
     NOT_IDENTIFIED_WITHOUT_GROUP,
+    FitPenalty,
     fit_penalty,
     group_influence,
     term_shifts,
@@ -32,6 +33,7 @@ from continuum_swr_replay.analysis.regression.penalty_search import (
     refit_session,
 )
 from continuum_swr_replay.analysis.regression.reml import (
+    PenaltyBlock,
     SessionData,
     assemble_penalty,
 )
@@ -116,14 +118,15 @@ def test_gaussian_one_step_is_the_refit(penalty) -> None:
     phi = 0.7
     rng = np.random.default_rng(3)
     y = draw(Gaussian(), X @ rng.normal(0.0, 0.3, X.shape[1]), phi, rng)
-    S = (
-        np.zeros((X.shape[1],) * 2)
+    held = (
+        FitPenalty((), np.zeros(0))
         if penalty is None
-        else assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
+        else FitPenalty(design.blocks, design.log_penalties)
     )
+    S = assemble_penalty(*held, X.shape[1])
     beta = penalized_newton(Gaussian(), X, y, phi, S, np.zeros(X.shape[1])).beta
     visits = rows["well_visit_id"].to_numpy()
-    result = group_influence(Gaussian(), X, y, phi, beta, S, visits)
+    result = group_influence(Gaussian(), X, y, phi, beta, held, visits)
     assert (result.reason == "").all()
     for g in range(0, 40, 7):
         refit = _held_refit(Gaussian(), X, y, phi, S, beta, visits != g)
@@ -200,13 +203,14 @@ def test_poisson_one_step_is_close_to_the_held_refit() -> None:
     S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
     beta = fit.fit.beta
     visits = rows["well_visit_id"].to_numpy()
-    result = group_influence(Poisson(), X, y, offset, beta, S, visits)
+    penalty = FitPenalty(design.blocks, design.log_penalties)
+    result = group_influence(Poisson(), X, y, offset, beta, penalty, visits)
     one, _ = _gaps(Poisson(), X, y, offset, S, beta, visits, result, range(60))
     assert one.max() < ONE_STEP_RTOL
 
     length = rows.groupby("well_visit_id")["exposure"].sum()
     long = rows["well_visit_id"].isin(length.nlargest(12).index).to_numpy()
-    as_set = group_influence(Poisson(), X, y, offset, beta, S, long.astype(int))
+    as_set = group_influence(Poisson(), X, y, offset, beta, penalty, long.astype(int))
     one, first = _gaps(Poisson(), X, y, offset, S, beta, long.astype(int), as_set, [1])
     assert one[0] < ONE_STEP_RTOL and one[0] < first[0] / 3
 
@@ -219,7 +223,8 @@ def test_softmax_one_step_is_close_to_the_held_refit() -> None:
     design, X, y, events, visits, fit = _softmax_fit()
     S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
     beta = fit.fit.beta
-    result = group_influence(GroupedSoftmax(), X, y, events, beta, S, visits)
+    penalty = FitPenalty(design.blocks, design.log_penalties)
+    result = group_influence(GroupedSoftmax(), X, y, events, beta, penalty, visits)
     assert (result.reason == "").all()
     one, first = _gaps(
         GroupedSoftmax(), X, y, events, S, beta, visits, result, np.unique(visits)
@@ -235,14 +240,16 @@ def test_leverages_sum_to_the_fits_edf() -> None:
     rows = rate_rows(4, n_visits=50)
     design = _rate_design(rows)
     X, y, offset, fit = _poisson_fit(rows, design)
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
+    penalty = FitPenalty(design.blocks, design.log_penalties)
     visits = rows["well_visit_id"].to_numpy()
-    result = group_influence(Poisson(), X, y, offset, fit.fit.beta, S, visits)
+    result = group_influence(Poisson(), X, y, offset, fit.fit.beta, penalty, visits)
     assert result.leverage.sum() == pytest.approx(fit.edf_total, rel=1e-10)
 
     design, X, y, events, visits, fit = _softmax_fit(1)
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
-    result = group_influence(GroupedSoftmax(), X, y, events, fit.fit.beta, S, visits)
+    penalty = FitPenalty(design.blocks, design.log_penalties)
+    result = group_influence(
+        GroupedSoftmax(), X, y, events, fit.fit.beta, penalty, visits
+    )
     assert result.leverage.sum() == pytest.approx(fit.edf_total, rel=1e-10)
 
 
@@ -254,13 +261,15 @@ def test_a_planted_visit_has_the_largest_distance() -> None:
     design = _rate_design(rows)
     visits = rows["well_visit_id"].to_numpy()
     X, y, offset, fit = _poisson_fit(rows, design, planted=2.0 * (visits == 17))
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
-    result = group_influence(Poisson(), X, y, offset, fit.fit.beta, S, visits)
+    penalty = FitPenalty(design.blocks, design.log_penalties)
+    result = group_influence(Poisson(), X, y, offset, fit.fit.beta, penalty, visits)
     assert np.argmax(result.distance) == 17
 
     design, X, y, events, visits, fit = _softmax_fit(2, plant=True)
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
-    result = group_influence(GroupedSoftmax(), X, y, events, fit.fit.beta, S, visits)
+    penalty = FitPenalty(design.blocks, design.log_penalties)
+    result = group_influence(
+        GroupedSoftmax(), X, y, events, fit.fit.beta, penalty, visits
+    )
     assert result.groups[np.argmax(result.distance)] == np.bincount(visits).argmax()
 
 
@@ -277,9 +286,9 @@ def test_a_group_that_alone_identifies_a_coefficient_has_its_reason() -> None:
         intercept=True,
     )
     X, y, offset, fit = _poisson_fit(rows, design)
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
+    penalty = FitPenalty(design.blocks, design.log_penalties)
     visits = rows["well_visit_id"].to_numpy()
-    result = group_influence(Poisson(), X, y, offset, fit.fit.beta, S, visits)
+    result = group_influence(Poisson(), X, y, offset, fit.fit.beta, penalty, visits)
     assert result.reason[4] == NOT_IDENTIFIED_WITHOUT_GROUP
     assert np.isnan(result.change[4]).all() and np.isnan(result.distance[4])
     assert np.isfinite(result.leverage[4]) and result.leverage[4] >= 1.0 - 1e-6
@@ -290,10 +299,10 @@ def test_a_group_that_alone_identifies_a_coefficient_has_its_reason() -> None:
 
 def test_a_partition_that_splits_an_event_is_refused() -> None:
     design, X, y, events, visits, fit = _softmax_fit(3)
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
+    penalty = FitPenalty(design.blocks, design.log_penalties)
     by_row = np.arange(events.size)  # each candidate row its own group
     with pytest.raises(ValueError, match="whole events"):
-        group_influence(GroupedSoftmax(), X, y, events, fit.fit.beta, S, by_row)
+        group_influence(GroupedSoftmax(), X, y, events, fit.fit.beta, penalty, by_row)
 
 
 def test_coefficients_off_the_solution_are_refused() -> None:
@@ -302,26 +311,78 @@ def test_coefficients_off_the_solution_are_refused() -> None:
     rows = rate_rows(7, n_visits=30)
     design = _rate_design(rows)
     X, y, offset, fit = _poisson_fit(rows, design)
-    S = assemble_penalty(design.blocks, design.log_penalties + 3.0, X.shape[1])
+    penalty = FitPenalty(design.blocks, design.log_penalties + 3.0)
     visits = rows["well_visit_id"].to_numpy()
     with pytest.raises(ValueError, match="not the fit's solution"):
-        group_influence(Poisson(), X, y, offset, fit.fit.beta, S, visits)
+        group_influence(Poisson(), X, y, offset, fit.fit.beta, penalty, visits)
 
 
-def test_an_inactive_column_is_left_out() -> None:
+def test_the_fitters_solution_at_a_stiff_penalty_is_accepted() -> None:
+    """A curve at the upper bound of its log penalty (20, where REML ends for
+    a curve it flattens) beside an unpenalized slope of a covariate nearly
+    equal to the curve's variable: the curve's line, which the penalty leaves
+    free, is weakly identified (``A``'s smallest eigenvalue about 1e-4, as in
+    a content model's fit) and its coefficients are large. The fitter's
+    solution is accepted. In the design's own coordinates the gradient's
+    ``S b`` sums terms of about ``exp(20)`` that cancel, and its rounding
+    alone made the decrement 1e-7 (2026-12-13); the fitter, and the check,
+    take it in each block's eigenbasis, where the penalty is diagonal and zero
+    on its null space."""
+    rng = np.random.default_rng(0)
+    n = 500
+    t = rng.uniform(0.0, 6.0, n)
+    exposure = np.full(n, 0.5)
+    rows = pd.DataFrame(
+        {
+            "t": t,
+            "z": t + 0.01 * rng.normal(size=n),
+            "exposure": exposure,
+            "count": rng.poisson(exposure * np.exp(-1.0 + 0.3 * t)).astype(float),
+        }
+    )
+    design = build_design(
+        [Smooth("t", 0.0, 6.0, 20, 20.0), Slope("z", "none"), Offset("exposure")],
+        rows,
+        intercept=True,
+    )
+    X, offset = design.session(rows)
+    y = rows["count"].to_numpy()
+    refit = refit_session(
+        Poisson(), SessionData(X, y, offset), design.blocks, design.log_penalties
+    )
+    assert refit.fitted
+    penalty = FitPenalty(design.blocks, design.log_penalties)
+    groups = np.arange(n) // 10
+    result = group_influence(
+        Poisson(), X, y, offset, refit.refits[-1].fit.beta, penalty, groups
+    )
+    assert (result.reason == "").all()
+
+
+@pytest.mark.parametrize("own_block", [False, True])
+def test_an_inactive_column_is_left_out(own_block) -> None:
     """A NaN coefficient (a column the fit left out) is left out of the
     computation: its change is NaN and the others are those of the design
-    without it."""
+    without it. With ``own_block`` the column has a penalty block of its own
+    (a baseline copy's weak prior for a session without fitted rows), which
+    is left out with it."""
     rows = rate_rows(8, n_visits=30)
     design = _rate_design(rows)
     X, y, offset, fit = _poisson_fit(rows, design)
-    S = assemble_penalty(design.blocks, design.log_penalties, X.shape[1])
+    penalty = FitPenalty(design.blocks, design.log_penalties)
     visits = rows["well_visit_id"].to_numpy()
     wider = np.column_stack([X, np.zeros(len(X))])
-    S_wider = np.pad(S, ((0, 1), (0, 1)))
     beta = np.r_[fit.fit.beta, np.nan]
-    result = group_influence(Poisson(), wider, y, offset, beta, S_wider, visits)
-    alone = group_influence(Poisson(), X, y, offset, fit.fit.beta, S, visits)
+    extra = (
+        FitPenalty(
+            (*design.blocks, PenaltyBlock(np.array([X.shape[1]]), np.eye(1))),
+            np.r_[design.log_penalties, -1.4],
+        )
+        if own_block
+        else penalty
+    )
+    result = group_influence(Poisson(), wider, y, offset, beta, extra, visits)
+    alone = group_influence(Poisson(), X, y, offset, fit.fit.beta, penalty, visits)
     assert np.isnan(result.change[:, -1]).all()
     np.testing.assert_array_equal(result.change[:, :-1], alone.change)
 

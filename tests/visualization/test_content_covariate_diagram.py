@@ -78,9 +78,9 @@ def test_each_strip_draws_its_column_and_no_other(made_up):
     fig, axes = draw(made_up)
     before = strip_faces(axes)
     plt.close(fig)
-    visit = int(rows[cc.VISIT].iloc[0])
-    other = (rows[cc.VISIT] == visit) & (rows[cc.ROLE] == "other_leaf")
-    arm = int(rows.loc[other, cc.ARM].iloc[0])
+    # a far-well arm visited before: every history strip reads its cell
+    far = rows[rows[cc.FAR_VISITED] == 1]
+    visit, arm = int(far[cc.VISIT].iloc[0]), int(far[cc.ARM].iloc[0])
     at = (rows[cc.VISIT] == visit) & (rows[cc.ARM] == arm)
     changes = {
         "reward": (cc.ARM_REWARD_LAGS[0], 0.5 if rows.loc[at, cc.ARM_REWARD_LAGS[0]].iloc[0] != 0.5 else -0.5),
@@ -112,30 +112,52 @@ def test_each_strip_draws_its_column_and_no_other(made_up):
             assert unchanged == expected, (strip, name)
 
 
-def test_the_role_strip_draws_each_role_in_its_tint(made_up):
+def test_the_place_strip_draws_each_place_in_its_figure_5_color(made_up):
+    """The place strip names and colors the model's five places as Figure 5
+    does (``content_series_panels.CLASS_NAMES``, ``ARM_CLASS_COLORS``); no
+    role (previous arm) is drawn."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        CLASS_NAMES,
+        LEFT_PATCH_NAME,
+        on_two_lines,
+    )
+    from continuum_swr_replay.visualization.palettes import ARM_CLASS_COLORS
+
     the_stretch, rows, _, _ = made_up
     fig, axes = draw(made_up)
-    faces = patches(axes["role"], "role|")
+    faces = patches(axes["place"], "place|")
+    texts = [t.get_text() for t in fig.findobj(matplotlib.text.Text)]
     plt.close(fig)
     for row in rows.drop_duplicates([cc.VISIT, cc.ARM]).itertuples():
-        gid = f"role|{int(getattr(row, cc.VISIT))}|{getattr(row, cc.ARM)}"
-        assert faces[gid] == to_rgba(ccd.ROLE_COLORS[getattr(row, cc.ROLE)])
+        gid = f"place|{int(getattr(row, cc.VISIT))}|{getattr(row, cc.ARM)}"
+        assert faces[gid] == to_rgba(ARM_CLASS_COLORS[getattr(row, cc.PLACE)])
+    assert set(CLASS_NAMES.values()) <= set(texts)
+    assert on_two_lines(LEFT_PATCH_NAME) in texts
+    assert not [t for t in texts if "previous" in t.lower() or "role" in t.lower()]
 
 
-def test_the_current_and_previous_arms_are_not_used_in_the_other_arm_strips(made_up):
+def test_the_history_strips_are_used_on_the_far_well_arms_only(made_up):
+    """Reward and familiarity: every leaf arm that is not a far-well arm (the
+    current and the near well's) hatched; recency: also a far-well arm not
+    visited before."""
     _, rows, _, _ = made_up
     fig, axes = draw(made_up)
     first = rows.drop_duplicates([cc.VISIT, cc.ARM])
-    for strip in ccd.OTHER_ARMS_ONLY:
+    leaf = first[~first[cc.ARM].isin([6, 7, 8])]
+    for strip in ccd.FAR_WELL_ONLY:
         hatched = {
             p.get_gid() for p in axes[strip].patches if p.get_gid() and p.get_hatch()
         }
+        read = (
+            leaf[cc.FAR_VISITED] == 1
+            if strip == "since_visit"
+            else leaf[cc.PLACE] == ccd.FAR_WELL
+        )
         expected = {
             f"{strip}|{int(getattr(r, cc.VISIT))}|{getattr(r, cc.ARM)}"
-            for r in first.itertuples()
-            if getattr(r, cc.ROLE) in ("current", "previous")
+            for r in leaf[~read].itertuples()
         }
-        assert hatched == expected, strip
+        assert expected and hatched == expected, strip
     plt.close(fig)
 
 
@@ -143,7 +165,7 @@ def test_trunk_arms_have_no_cell_in_the_well_strips(made_up):
     fig, axes = draw(made_up)
     for strip in ccd.STRIPS:
         arms = {int(g.split("|")[2]) for g in patches(axes[strip], f"{strip}|")}
-        assert bool(arms & {6, 7, 8}) == (strip == "role"), strip
+        assert bool(arms & {6, 7, 8}) == (strip == "place"), strip
     plt.close(fig)
 
 
@@ -313,13 +335,13 @@ def hand_events(visits=(0, 1, 2, 3, 4, 5, 6, 7), spread_visits=(4, 5)) -> pd.Dat
 
 
 def hand_history(visits=(0, 1, 2, 3, 4, 5, 6, 7), **changes) -> pd.DataFrame:
-    """Each visit's history strips: every leaf arm visited before, the
-    familiarity values 2 to 6 and the recency 2 to 20 trials, a patch just
-    left; ``changes`` set columns."""
+    """Each visit's history strips: every far-well arm visited before, the
+    familiarity values 2 to 6 and the recency 2 to 20 visits since, a patch
+    just left; ``changes`` set columns."""
     history = pd.DataFrame(
         {
             "animal": "aa", "session_date": "20200101", "epoch": "02_r1",
-            "well_visit_id": list(visits), "all_leaf_visited": True,
+            "well_visit_id": list(visits), "all_far_visited": True,
             "familiarity": [(2, 4, 6)] * len(visits), "recency_min": 2.0,
             "recency_max": 20.0, "has_left_patch": True, "events_agree": True,
         }
@@ -358,7 +380,7 @@ def test_a_visit_without_an_event_disqualifies_a_candidate():
 
 def test_the_history_criteria_disqualify_empty_histories():
     history = hand_history()
-    history.loc[history["well_visit_id"] < 3, "all_leaf_visited"] = False
+    history.loc[history["well_visit_id"] < 3, "all_far_visited"] = False
     window, _ = choose(history=history)
     assert window["well_visit_id"].iloc[0] >= 3
     with pytest.raises(ValueError, match="no stretch"):
@@ -412,3 +434,50 @@ def test_the_event_summary_marks_spread_content(made_up):
     assert len(events) == rows[cc.UNIT].nunique()
     expected = rows.groupby(cc.UNIT)[cc.RESPONSE].max() < ccd.SPREAD_BELOW
     assert events.set_index(cc.UNIT)["spread"].equals(expected.loc[events[cc.UNIT]])
+
+
+def _hand_visit_rows(far_visited=(1, 1, 1, 1)) -> pd.DataFrame:
+    """One visit's nine rows at well 2 (patch 2): the current arm 2, the near
+    well's arm 3, the trunks 6 to 8 and the far-well arms 0, 1, 4 and 5,
+    each far-well arm visited before as ``far_visited`` says, its history
+    columns set by hand; the current and near well's rows carry 0 in every
+    history column (the models by place, ``*_x_far``), as the trunks do."""
+    arms = np.arange(9)
+    place = cc.assign_places(arms, np.full(9, 2))
+    rows = pd.DataFrame(
+        {
+            "animal": "aa", "session_date": "20200101", "epoch": "02_r1",
+            cc.UNIT: 1, cc.KIND: "SWR", cc.VISIT: 5.0, cc.ARM: arms,
+            cc.PLACE: place, cc.FAR_VISITED: 0.0, cc.SINCE_VISIT: 0.0,
+            cc.LEFT_PATCH: 0.0, cc.VALUE_ARM: 0.5, cc.UNCERT_ARM: 0.1,
+            **dict.fromkeys((*cc.ARM_REWARD_LAGS[:1], *cc.ARM_VISIT_LAGS), 0.0),
+        }
+    )  # fmt: skip
+    far = np.flatnonzero(place == cc.REFERENCE_PLACE)
+    assert list(far) == [0, 1, 4, 5]
+    for arm, visited, lags, count in zip(
+        far, far_visited, (1, 3, 5, 10), (2, 4, 11, 30), strict=True
+    ):
+        if visited:
+            rows.loc[arm, cc.FAR_VISITED] = 1.0
+            rows.loc[arm, list(cc.ARM_VISIT_LAGS[:lags])] = 1.0
+            rows.loc[arm, cc.ARM_REWARD_LAGS[0]] = 0.5
+        rows.loc[arm, cc.SINCE_VISIT] = np.log(count if visited else 200)
+    rows.loc[3, cc.SINCE_VISIT] = np.log(3)  # the near well's: not read
+    return rows
+
+
+def test_the_first_visit_check_reads_the_far_well_arms_only():
+    """Every far-well arm visited before passes the check although the
+    current and the near well's arms carry 0 in every ``*_x_far`` column;
+    one far-well arm never visited fails it. Familiarity and recency are
+    read over the far-well arms (recency over those visited before, in
+    visits since, the model's count less 1)."""
+    (row,) = ccd.visit_history(_hand_visit_rows()).to_dict("records")
+    assert row["all_far_visited"] is True
+    assert row["familiarity"] == (1, 3, 5, 10)
+    assert (row["recency_min"], row["recency_max"]) == pytest.approx((1.0, 29.0))
+    (row,) = ccd.visit_history(_hand_visit_rows((1, 0, 1, 1))).to_dict("records")
+    assert row["all_far_visited"] is False
+    assert row["familiarity"] == (0, 1, 5, 10)
+    assert (row["recency_min"], row["recency_max"]) == pytest.approx((1.0, 29.0))
