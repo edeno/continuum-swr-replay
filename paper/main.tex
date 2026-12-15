@@ -207,6 +207,10 @@ and their represented position moved faster (\EventsSpeedMedianSwr{} cm/s and
 \EventsSpeedMedianNonSwr{} cm/s, \EventsSpeedAnimalsInDirection{} of \EventsAnimals{}
 animals; Fig.~\ref{fig:figure03}c).
 % To add: the supplement's panel for the matched-duration comparison.
+The speed of the shortest events is imprecise: over a few 2 ms samples, a move of
+the most probable position by a few centimeters gives a speed of tens of cm/s,
+and no-SWR events are mostly short. The medians alone therefore do not show that
+the content of SWR events moves faster; the comparison at matched duration does.
 The differences in extent and in speed were not only a consequence of duration:
 at matched duration they remained
 (extent, \EventsExtentMatchedDifference{} cm, 95\% confidence interval
@@ -843,7 +847,7 @@ The code for every analysis and figure is at
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Distribution of the duration of no-SWR events (wine) and SWR events (orange).
   \textbf{(b)} Distribution of the spatial extent of the decoded position during an event.
-  \textbf{(c)} Top, distribution of the speed of the represented position: the slope of a line fit to the distance of the most probable position from its first position as a function of time; a position that does not move has a speed of 0. Bottom, the percentage of events at or below each speed.
+  \textbf{(c)} Top, distribution of the speed of the represented position: the slope of a line fit to the distance of the most probable position from its first position as a function of time. A most probable position that does not move has a speed of 0; in the shortest events, a move of a few centimeters gives a speed of tens of cm/s. Bottom, the percentage of events at or below each speed.
   \textbf{(d)} Mean probability of the Continuous state and of the Fragmented state over the time bins of an event. Bars, mean across animals.
   \textbf{(e)} Where the content of no-SWR events (left) and SWR events (right) lies on the track. Color, the amount of content per cm of track relative to content spread evenly over the track (logarithmic scale). The center of the track, a junction and a well are labeled.
   \textbf{(f)} Content per cm of track as a function of position, from the center of the track to a junction (left) and from a junction to a well (right), relative to content spread evenly over the track (dashed line). Gray bars along the horizontal axis mark the 20 cm next to the center, to a junction and to a well. The percentages are the share of each kind's content within 20 cm of a well, and the share expected if content were spread evenly over the track (even).
