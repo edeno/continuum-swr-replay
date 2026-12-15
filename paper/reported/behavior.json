@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "e0edc068bb4f",
+ "commit": "a7ec14da04de",
  "code": {
-  "head": "e0edc068bb4f9af331b12129f91e97fc04740706",
+  "head": "a7ec14da04dee4aa16bad5283d57e2a378f0adbc",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -431,7 +431,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "ef6f13205a6d80c068dc6e8399aaab039290c10af7aa9e548abfa5bdbce0e399",
+    "sha256": "de63ad042bb63461dce168c1f87b3991bf5091227389551b9ee575b20a905f2a",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -443,12 +443,12 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "c355b5417a3db3dfa29da99de9756290aeb66b393b5d5b414e0d3d8f2ccc3820",
-    "code_sha256": "2bdb23f3143bc24cbf552318bb620ad0c2a57c86da3200d998c8dc2223a2f79d"
+    "sha256": "59825bc96afd7449343b31440b72ea12c6246ef0dd2f36f96f81a6f1d18b4e45",
+    "code_sha256": "1bd739eb65a88f7d2a1bbdb7c187f6ca1257024bb9a8c0633ba3004cfb58ff27"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "ca52cfde1e513d8e170c5ed7fd6501a0b0aa8526070afe5bbf03fd077c299dca",
-    "code_sha256": "635fd2fffd865e70a498f85c999b3b95160e39f0510e4579e383b58aa09dae05"
+    "sha256": "8f704f054c80756f513b9ed0a349d8fe1574c29eb7b4674203b0738f4fc2a17a",
+    "code_sha256": "36e728a439843e5970ef3c4f0bc0c1237ecdf611a3a78dd5ce4545119281be7b"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
@@ -680,6 +680,10 @@
   {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint:first-visit.parquet",
    "sha256": "5cc497aa9a87a8871371b54fdf61633353fb4835f05da46127b5cebf25751988"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__Q-first-visit.parquet",
+   "sha256": "b7ce993a85b5f9b28237a7356c119fb039635ee6ecae5f8b702e86113e2a1f9b"
   },
   {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/recency_curves__over_animals__animal.parquet",
@@ -1411,6 +1415,216 @@
    "figures": [
     "5f"
    ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_difference": {
+   "value": 0.6754509917546142,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_difference_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_difference_high": {
+   "value": 1.029844972567164,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_difference_low": {
+   "value": 0.4430123508055845,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_no_swr": {
+   "value": 0.6876575547247409,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_no_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_no_swr_high": {
+   "value": 1.045512184725609,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_no_swr_low": {
+   "value": 0.45228828461154075,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_swr": {
+   "value": 0.46447897732637916,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_swr_high": {
+   "value": 0.5983702041575655,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": null
+  },
+  "content_series_first_visit_left_patch_alone_swr_low": {
+   "value": 0.36054723126111615,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the step on the first visit after a patch switch against every other visit in the odds that content is on the two well arms of the patch just left, in the model with the first-visit steps alone on the base, which has no recency curve (the joint model's recency curve has its first point on the well just left on this visit, the rows of this step) (Q-first-visit; first_visit:left_patch); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.27"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
    "pending": null
