@@ -3,9 +3,9 @@
  "summary": "events",
  "title": "the events: their overlap with SWRs and the other detectors, their spike support, and their properties",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "e0edc068bb4f",
+ "commit": "a99d7f0e6ae8",
  "code": {
-  "head": "e0edc068bb4f9af331b12129f91e97fc04740706",
+  "head": "a99d7f0e6ae8733a4884d8d5e7b074aa2f95dc52",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -375,8 +375,8 @@
     "code_sha256": "12b409a1b5a2cffb46ec41768ff263e2f50a83fe984bfd08496ab7127c720123"
    },
    "src/continuum_swr_replay/analysis/event_properties/content_along_arms.py": {
-    "sha256": "8ff1eb11cacc7e89e32eaac3197a8a6f1f30371ff8819287fe109358e99956b8",
-    "code_sha256": "e507fd333d0666f71c701247cae63f1a799881d7baf48ed21c1140d06da54f00"
+    "sha256": "f50b8ba4667e0635f41927b9812a62b8c706f437555948d392b2c96c3368bf2d",
+    "code_sha256": "889528ae554bb5e6cafd28376115d883046712e9856e49dc1badffbb6d967101"
    },
    "src/continuum_swr_replay/analysis/event_properties/content_place_rate.py": {
     "sha256": "a5c0102fc0f7ba10bfcc35a8d52c415991bc059b6c9c8b3dde7028a5cc3173ba",
@@ -515,7 +515,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "ef6f13205a6d80c068dc6e8399aaab039290c10af7aa9e548abfa5bdbce0e399",
+    "sha256": "de63ad042bb63461dce168c1f87b3991bf5091227389551b9ee575b20a905f2a",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -531,16 +531,16 @@
     "code_sha256": "44e06842355bb2db6563fab603ab18e1b3427fe437a8a046e29d59a115bcf1ae"
    },
    "src/continuum_swr_replay/reported/events/cohort.py": {
-    "sha256": "8f87d30fc8c5d0fd85d2bb8dbf2a63d675aea7dd5be0bc507db515c9c25e29e3",
-    "code_sha256": "fa9109611b7216c504b465f9c64a730a23516ff027a6d32fd9ab23d7ecd8f486"
+    "sha256": "04c34cb5efa4aa19241584fdbcbe9b4807a0f3af35541ac1201577497af8bc19",
+    "code_sha256": "4f5289a993d53aff4e7cca3311cc7878eed95a2f05fcf29c1352fed7c668203b"
    },
    "src/continuum_swr_replay/reported/events/common.py": {
-    "sha256": "dcfa6a6b5027779c112f3ff0f96d3dda67ac2daf45b388798d9e8871fe27b15b",
-    "code_sha256": "3e1a573adfd37451bce2c4fcdbb10a472a6c67b9ec7c42352f892f6fe42fdc27"
+    "sha256": "cb56a5dd07d139894b40991fa12384a3fdf3d82ba6945e3763ff068b807a63ef",
+    "code_sha256": "1987b1cdd8fe05b9a9a033044755e1413ec13d3469bcdf0dfb2dd959f22e0710"
    },
    "src/continuum_swr_replay/reported/events/content.py": {
-    "sha256": "96e490673e7d1a763db74373ae28203bffff1eb264e35380129295c777ab8f42",
-    "code_sha256": "9c6f0ede7405eac3054ac9539c2f5d767c562e31fa55b02381310685dee093ce"
+    "sha256": "a9c5c325e5f5e2ad087206656228dbdfbdb37ffaa26a13f419c7a5a53697755c",
+    "code_sha256": "6ad3dc59f5d6baa27d376032577ca76c89b86cead71960ae0f04717400d22b24"
    },
    "src/continuum_swr_replay/reported/events/decoder.py": {
     "sha256": "2480f289d6d0b73847b8b5bc040c3b9cdfa669984c34828491635d93fee4301f",
@@ -965,6 +965,20 @@
    ],
    "source": "Processed-Data/replay_content/event_table.parquet (canonical event table)",
    "function": "event_cohort_values",
+   "pending": null
+  },
+  "arm_length_mean_cm": {
+   "value": 54.4405357158755,
+   "kind": "quantity",
+   "style": "int",
+   "unit": "cm",
+   "description": "mean length of an arm of the track (the length the arm's place bins cover): each animal's mean over the arms of its track, then the mean over animals; over the immobile non-local events that start inside a well visit (from the first poke-in at a well to the final poke-out; visit_context in_visit or spans_visit_end)",
+   "questions": [
+    "2d.1"
+   ],
+   "figures": [],
+   "source": "Processed-Data/content_mass_along_arms (scripts/event_properties/measure_content_mass_along_arms.py)",
+   "function": "content_occupancy_values",
    "pending": null
   },
   "arms_animals_in_direction": {
@@ -4333,11 +4347,11 @@
    "pending": null
   },
   "events_in_subset": {
-   "value": 65522,
+   "value": 60903,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events that start inside a well visit (visit_context in_visit or spans_visit_end): the events the analyses read",
+   "description": "immobile non-local events the analyses read (cohort_selection.select_analyzed_events): those that start inside a well visit (visit_context in_visit or spans_visit_end), no later than 60 s after the visit's first poke-in and without an active analysis exclusion",
    "questions": [
     "2b.2"
    ],
@@ -4351,7 +4365,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context after_visit_at_well (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context after_visit_at_well (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4365,7 +4379,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context at_other_well (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context at_other_well (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4379,7 +4393,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context before_first_visit (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context before_first_visit (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4393,7 +4407,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context before_visit_at_well (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context before_visit_at_well (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4407,7 +4421,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context in_visit (kept: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context in_visit (kept: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4421,7 +4435,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context no_analyzed_samples (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context no_analyzed_samples (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4435,7 +4449,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context spans_visit_end (kept: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context spans_visit_end (kept: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4449,7 +4463,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context spans_visit_start (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context spans_visit_start (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4463,7 +4477,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context track_center (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context track_center (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4477,7 +4491,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context track_leaf_arm (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context track_leaf_arm (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4491,7 +4505,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context track_no_position (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context track_no_position (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4505,7 +4519,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context track_patch_junction (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context track_patch_junction (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4519,7 +4533,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events of the canonical event table with visit_context track_trunk_arm (left out: the analyses keep the events that start inside a well visit)",
+   "description": "immobile non-local events of the canonical event table with visit_context track_trunk_arm (left out: the analyses read events that start inside a well visit; of those, the ones the cap on the time since arrival or an active analysis exclusion leaves out are counted in events_left_out)",
    "questions": [
     "2b.2"
    ],
@@ -4529,11 +4543,11 @@
    "pending": null
   },
   "events_left_out": {
-   "value": 6076,
+   "value": 10695,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local events that start outside every well visit, left out of the analyses",
+   "description": "immobile non-local events left out of the analyses: they start outside every well visit, later than 60 s after the visit's first poke-in, or carry an active analysis exclusion",
    "questions": [
     "2b.2"
    ],
@@ -7085,11 +7099,11 @@
    "pending": null
   },
   "non_swr_events_in_subset": {
-   "value": 35856,
+   "value": 33120,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local non-SWR events that start inside a well visit (visit_context in_visit or spans_visit_end): the events the analyses read",
+   "description": "immobile non-local non-SWR events the analyses read (cohort_selection.select_analyzed_events): those that start inside a well visit (visit_context in_visit or spans_visit_end), no later than 60 s after the visit's first poke-in and without an active analysis exclusion",
    "questions": [
     "2b.2"
    ],
@@ -7099,11 +7113,11 @@
    "pending": null
   },
   "non_swr_events_left_out": {
-   "value": 4933,
+   "value": 7669,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local non-SWR events that start outside every well visit, left out of the analyses",
+   "description": "immobile non-local non-SWR events left out of the analyses: they start outside every well visit, later than 60 s after the visit's first poke-in, or carry an active analysis exclusion",
    "questions": [
     "2b.2"
    ],
@@ -23831,11 +23845,11 @@
    "pending": null
   },
   "swr_events_in_subset": {
-   "value": 29666,
+   "value": 27783,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local SWR events that start inside a well visit (visit_context in_visit or spans_visit_end): the events the analyses read",
+   "description": "immobile non-local SWR events the analyses read (cohort_selection.select_analyzed_events): those that start inside a well visit (visit_context in_visit or spans_visit_end), no later than 60 s after the visit's first poke-in and without an active analysis exclusion",
    "questions": [
     "2b.2"
    ],
@@ -23845,11 +23859,11 @@
    "pending": null
   },
   "swr_events_left_out": {
-   "value": 1143,
+   "value": 3026,
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "immobile non-local SWR events that start outside every well visit, left out of the analyses",
+   "description": "immobile non-local SWR events left out of the analyses: they start outside every well visit, later than 60 s after the visit's first poke-in, or carry an active analysis exclusion",
    "questions": [
     "2b.2"
    ],
