@@ -3,9 +3,9 @@
  "summary": "events",
  "title": "the events: their overlap with SWRs and the other detectors, their spike support, and their properties",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "a99d7f0e6ae8",
+ "commit": "47259554769d",
  "code": {
-  "head": "a99d7f0e6ae8733a4884d8d5e7b074aa2f95dc52",
+  "head": "47259554769d8933fdb56eec5453aac156785b5b",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -391,8 +391,8 @@
     "code_sha256": "6bc2517957c32e2682782cea821243d5037e17bf180a0d44d63c78533bc6962e"
    },
    "src/continuum_swr_replay/analysis/event_properties/event_statistics.py": {
-    "sha256": "b04b613f78c768f3f8972a1e68fb90f42d625bf1e11185294790cfe792884855",
-    "code_sha256": "953a15ca1a53052e732a61a6260902db901a8a9b6a8c43ff03c55fddbf33567f"
+    "sha256": "5cfd76bf2d38609d461e71b9f0dac1092ac34308369384e1160f717d3dec30ac",
+    "code_sha256": "f5ac7e635da293d5c3ae7fdf9ad478dac0111c003e38b1d2fab97a7d5501a070"
    },
    "src/continuum_swr_replay/analysis/event_properties/low_rate_places.py": {
     "sha256": "af43a40909133fe435c6cf8af043ff3cb942237ca6d7149446adbf15ed6473c0",
@@ -531,8 +531,8 @@
     "code_sha256": "44e06842355bb2db6563fab603ab18e1b3427fe437a8a046e29d59a115bcf1ae"
    },
    "src/continuum_swr_replay/reported/events/cohort.py": {
-    "sha256": "04c34cb5efa4aa19241584fdbcbe9b4807a0f3af35541ac1201577497af8bc19",
-    "code_sha256": "4f5289a993d53aff4e7cca3311cc7878eed95a2f05fcf29c1352fed7c668203b"
+    "sha256": "6c1f5512c36abf8437abcb3f4c907700a287c5ac9591f66105c9a4d7134795fd",
+    "code_sha256": "69b20cf77d7208f81cbff9230dfae3873c530b7f5415c497c71412c9f931f1f3"
    },
    "src/continuum_swr_replay/reported/events/common.py": {
     "sha256": "cb56a5dd07d139894b40991fa12384a3fdf3d82ba6945e3763ff068b807a63ef",
@@ -11542,6 +11542,22 @@
    "function": "content_occupancy_values",
    "pending": null
   },
+  "one_swr_end_offset_beyond_fifty_ms_fraction": {
+   "value": 0.0812335654042097,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "share of the events overlapping exactly one SWR whose end differs from that SWR's end by more than 50 ms: each epoch's share, each animal's mean over its epochs, the mean over animals; over the immobile non-local events that start inside a well visit (from the first poke-in at a well to the final poke-out; visit_context in_visit or spans_visit_end)",
+   "questions": [
+    "2b.4"
+   ],
+   "figures": [
+    "2f"
+   ],
+   "source": "Processed-Data/replay_content/event_table.parquet (canonical event table)",
+   "function": "boundary_offset_values",
+   "pending": null
+  },
   "participation_events_without_control": {
    "value": 2,
    "kind": "count",
@@ -22516,6 +22532,22 @@
    ],
    "source": "Processed-Data/event_rule_sweep (scripts/event_properties/sweep_event_rule.py: each analyzed epoch's decode, detected again at each setting)",
    "function": "rule_sweep_values",
+   "pending": null
+  },
+  "several_swrs_fraction": {
+   "value": 0.0677988003241283,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "share of SWR-overlapping events that overlap more than one SWR (n_swrs_overlapping above 1): each epoch's share, each animal's mean over its epochs, the mean over animals. Such an event's bounds are compared with the first SWR it overlaps, so its end lies beyond that SWR's end; over the immobile non-local events that start inside a well visit (from the first poke-in at a well to the final poke-out; visit_context in_visit or spans_visit_end)",
+   "questions": [
+    "2b.4"
+   ],
+   "figures": [
+    "2f"
+   ],
+   "source": "Processed-Data/replay_content/event_table.parquet (canonical event table)",
+   "function": "boundary_offset_values",
    "pending": null
   },
   "slow_gamma_animals_above_rest_non_swr": {
