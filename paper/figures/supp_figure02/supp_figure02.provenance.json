@@ -1,55 +1,55 @@
 {
   "figure": "supp_figure02",
   "produced_by": "scripts/figures/generate_supp_figure02.py",
-  "git_commit": "5138bd640df3",
+  "git_commit": "5c04f3ec4b77",
   "draft": false,
   "inputs": [
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
+      "path": "Processed-Data/replay_content/event_table.parquet",
       "sha256": "4ce8aaa9aec62cee651531660e92eb25879015e8d9f89a3f650c9d731ab866c3"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/state_calibration_in_visits",
+      "path": "Processed-Data/state_calibration_in_visits",
       "manifest_sha256": "84db54429225bebce735de79a2e687c330e2c72d35f1a9c83e6837c47db82d5a"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/nonlocal_probability",
+      "path": "Processed-Data/nonlocal_probability",
       "manifest_sha256": "16a8acf7e2cf24d82ff30d9be55130131f05ce0636d65070642cacf8bde3be25"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/decoder_quality",
+      "path": "Processed-Data/decoder_quality",
       "manifest_sha256": "8530165cb3a2ee43f8c016e7816491e2825263afd96ed285e05e6adc4b9595b0"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_rule_sweep",
+      "path": "Processed-Data/event_rule_sweep",
       "manifest_sha256": "f9b5ea1f35afb13f2d4ed8bd9d9db3383f30820c10960af55b435d03a8da7bbb"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/nonlocal_by_signal",
+      "path": "Processed-Data/nonlocal_by_signal",
       "manifest_sha256": "bff5dea06ab967dd2697cc322791b4c789a1614a0097d3d26a4592827089946a"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/state_by_signal",
+      "path": "Processed-Data/state_by_signal",
       "manifest_sha256": "03bbc878c46660eb4bc3c77993c9e4f152c6450a238226d2b64ab48a8918e0a1"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_tetrode_holdout",
+      "path": "Processed-Data/event_tetrode_holdout",
       "manifest_sha256": "ee0f99548ff9bb45d8ac772efb15d70c9a88d9167bd520b2a44c29f082e45162"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_nonlocal_restriction",
+      "path": "Processed-Data/event_nonlocal_restriction",
       "manifest_sha256": "93d6a9c8baf5060abfadc72896a761a2f3c76c5a0b16bb9b074ad65c16864a75"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_nonlocal_restriction_heldout_events",
+      "path": "Processed-Data/event_nonlocal_restriction_heldout_events",
       "manifest_sha256": "014bce6187f13e10e27635682e804696321b9116b01fb185ae3cbc5ec10351a3"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_trigger_windows",
+      "path": "Processed-Data/event_trigger_windows",
       "manifest_sha256": "6de684ecf25042bcbe35fe5bfd5a9ac98d6c85a72cec15708fac2d533f930cb7"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_detection_comparison/event_features/d59cf35964c1",
+      "path": "Processed-Data/replay_detection_comparison/event_features/d59cf35964c1",
       "manifest_sha256": "ecbc254f5ca9a9ffd4ee378aa1acb068fd76ca4c5c2e64fe00322cf973e74436"
     }
   ],
