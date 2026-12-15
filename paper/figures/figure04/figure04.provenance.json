@@ -1,58 +1,58 @@
 {
   "figure": "figure04",
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "76309ecefdb0-dirty",
+  "git_commit": "ab18e18cf4e4",
   "draft": false,
   "inputs": [
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/values.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/values.parquet",
       "sha256": "03f4482151b1eef4aedf46c96f6f32c619a584e3c5b09d57ab06d35810bbcfe8",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint.parquet",
       "sha256": "441ad6502e9f1e08b989048b6473165b89a1656a4176768ed98eee6a48cbb247",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint:first-visit.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint:first-visit.parquet",
       "sha256": "d39827ff411840484fd4f2a1b9461aab51a3f41d01a6936d09e4194dc4247886",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/plain_rates.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/plain_rates.parquet",
       "sha256": "eae98c3240750989359831615706154eebbfe1b1e306347b64220dfe79fe6425",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_rates.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_rates.parquet",
       "sha256": "5cd9aa240597e81713fbe03b49f8947754601fb0e208115c6a947aae15916c8d",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_rates__over_animals__animal.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_rates__over_animals__animal.parquet",
       "sha256": "948198fc99124a7a235c1937ae6c219ab209cfac65d7963fd197711368d839b7",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_count_rates.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_count_rates.parquet",
       "sha256": "7281518d77ad816e8800b449c7ee239d24f078e5bdad58dc3b3c0bef71cc44d7",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_count_rates__over_animals__animal.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_count_rates__over_animals__animal.parquet",
       "sha256": "21bf21ef6d857b96822b8a28765f0892c822bf551ef0956ddbecb339ebb49347",
       "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/scores.parquet",
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/scores.parquet",
       "sha256": "e29e59963d1b242019c38f896288abec7426f891fc50c0381bf66665b7315cef",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+      "git_hash": "0e07b1420023bbcfe6c74c79f809bc0d00b0b789"
     }
   ],
   "details": {
     "rate_series_run": "rebuild-20261212__response-real",
-    "rates": "$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real",
+    "rates": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real",
     "heldout": {
       "run": "rebuild-20261212__response-real",
       "settings": "folds5_block5_reml_models4c48258a"
