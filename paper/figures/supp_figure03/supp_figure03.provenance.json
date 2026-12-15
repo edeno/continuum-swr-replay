@@ -1,31 +1,31 @@
 {
   "figure": "supp_figure03",
   "produced_by": "scripts/figures/generate_supp_figure03.py",
-  "git_commit": "0b6188ba4c38",
+  "git_commit": "6bdbb0fd4a9c",
   "draft": false,
   "inputs": [
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
+      "path": "Processed-Data/replay_content/event_table.parquet",
       "sha256": "4ce8aaa9aec62cee651531660e92eb25879015e8d9f89a3f650c9d731ab866c3"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_speed",
+      "path": "Processed-Data/event_speed",
       "manifest_sha256": "2172acee2fd91bd6020ac311fd1e6a18c33bc21dd4fab958f557a591220cfc36"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/content_mass_along_arms",
+      "path": "Processed-Data/content_mass_along_arms",
       "manifest_sha256": "4c4158d0ae324583df9f1f387f989f5c92a4a2c381c43c1acc1a90a6134582f5"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/content_along_arms",
+      "path": "Processed-Data/content_along_arms",
       "manifest_sha256": "87f6e978c7612499e1137e806f5a7d925dc11c7f8007d7e29b0432d76d71225f"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_gamma",
+      "path": "Processed-Data/event_gamma",
       "manifest_sha256": "8baca5e67f043aa087a76c40ed46533b8f10e3df4a36d839ef008e36bc6b5480"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_gamma_trigger_windows",
+      "path": "Processed-Data/event_gamma_trigger_windows",
       "manifest_sha256": "83aa273ff4adf775e3e5b18f091b1f1b6b96b79da62113ec04bfee61d283052c"
     }
   ],
