@@ -55,6 +55,7 @@ TAGS = {
     "content_series_recency": Tags(("3.23",), ("5d",)),
     "content_series_reward": Tags(("3.24",), ("5g",)),
     "content_series_first_visit": Tags(("3.27",), ("5f",)),
+    "content_series_first_visit_alone": Tags(("3.27",)),
     "content_series_successive": Tags(("3.25",), ("6d",)),
     "content_series_value": Tags(("3.26",), ("S5q",)),
     "content_series_heldout": Tags(("3.26",), ("S5p",)),

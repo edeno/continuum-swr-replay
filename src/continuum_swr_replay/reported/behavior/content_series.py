@@ -25,7 +25,11 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   place's level compares an arm in that place with the arm as a well, or a
   trunk, of another patch); and the step on the first visit after a patch
   switch on each place (Figure 5f), from the model with the steps in place of
-  the patch-switch curves (``joint:first-visit``);
+  the patch-switch curves (``joint:first-visit``), and the step on the arms of
+  the patch just left from the model with the steps alone on the base
+  (``Q-first-visit``), which has no recency curve: the curve's first point
+  lies on the same rows as that step, so the joint model's step is what is
+  left beside the curve;
 - :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
   fits, by the visits since the arm's last visit (the model's count less 1,
   ``content.design.visits_since_last_visit``, as the figure draws it): its
@@ -119,9 +123,17 @@ from continuum_swr_replay.runs.io import rel
 
 OBSERVED_SHARES = "observed_shares"
 PREVIOUS_EVENT = "joint:prev"
+FIRST_VISIT_ALONE = "Q-first-visit"
+"""The model with the first-visit steps alone on the base: no recency curve."""
 VALUE_TABLES = {
     model: f"values__over_animals__{BY_ANIMAL}__{model}"
-    for model in (JOINT, PREVIOUS_EVENT, VALUE_ONLY, FIRST_VISIT_MODEL)
+    for model in (
+        JOINT,
+        PREVIOUS_EVENT,
+        VALUE_ONLY,
+        FIRST_VISIT_MODEL,
+        FIRST_VISIT_ALONE,
+    )
 }
 RECENCY_TABLE = f"recency_curves__over_animals__{BY_ANIMAL}"
 """The recency curves over the animals, animal fits (Figure 5d)."""
@@ -319,6 +331,18 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "per_row_sd",
     ),
     *_first_visit_estimands(),
+    Estimand(
+        "first_visit_left_patch_alone",
+        FIRST_VISIT_ALONE,
+        FIRST_VISIT_KEYS["left_patch"],
+        TAGS["content_series_first_visit_alone"],
+        "the step on the first visit after a patch switch against every other "
+        f"visit in the odds that content is on {_FIRST_VISIT_PLACE_TEXT['left_patch']}, "
+        "in the model with the first-visit steps alone on the base, which has no "
+        "recency curve (the joint model's recency curve has its first point on the "
+        "well just left on this visit, the rows of this step) "
+        f"({FIRST_VISIT_ALONE}; {FIRST_VISIT_KEYS['left_patch']})",
+    ),
 )
 """The estimands read, of the animal fits, each at its scale."""
 

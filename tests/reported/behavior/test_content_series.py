@@ -434,6 +434,28 @@ def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
     )
 
 
+def test_the_left_patch_step_is_also_read_from_the_model_without_recency(tmp_path):
+    """The step on the patch just left, from the model with the steps alone
+    (Q-first-visit): its own table, not the joint model's, and no figure."""
+    found = tables()
+    alone = found[c.VALUE_TABLES["Q-first-visit"]]
+    assert set(alone["estimand_id"]) == {"first_visit:left_patch"}
+    found[c.VALUE_TABLES["Q-first-visit"]] = alone.assign(
+        estimate=-0.5, low=-0.75, high=-0.25
+    )
+    values = build(tmp_path, found)
+    for kind in ("swr", "no_swr", "difference"):
+        key = f"content_series_first_visit_left_patch_alone_{kind}"
+        assert values[key].value == pytest.approx(np.exp(-0.5))
+        assert values[f"{key}_low"].value == pytest.approx(np.exp(-0.75))
+        assert values[f"{key}_high"].value == pytest.approx(np.exp(-0.25))
+        assert values[key].figures == () and values[key].questions == ("3.27",)
+        assert "Q-first-visit" in values[key].description
+        # the joint model's step keeps its own table's value
+        joint = values[f"content_series_first_visit_left_patch_{kind}"]
+        assert joint.value == pytest.approx(np.exp(0.1))
+
+
 def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_path):
     """The held-out gain of the first-visit steps (joint:first-visit against
     the joint model without the patch-switch curves), its own row, with SWR
