@@ -216,9 +216,9 @@ def visit_context_values(table: pd.DataFrame, source: str) -> list[Value]:
 def boundary_offset_values(events: pd.DataFrame, source: str) -> list[Value]:
     """Question 2b.4: non-local event bounds against the matched SWR's (Figure 2f)."""
     make = value_factory(boundary_offset_values, source, TAGS["boundaries"])
-    stats = event_statistics.boundary_offset_statistics(
-        event_statistics.boundary_offsets(events), events
-    )
+    offsets = event_statistics.boundary_offsets(events)
+    stats = event_statistics.boundary_offset_statistics(offsets, events)
+    one_swr = event_statistics.one_swr_offset_statistics(offsets, events)
     return [
         make(
             "swr_overlapping_events",
@@ -258,6 +258,26 @@ def boundary_offset_values(events: pd.DataFrame, source: str) -> list[Value]:
             )
             for bound in ("start", "end")
             for name, tail_s in event_statistics.OFFSET_TAILS_S.items()
+        ),
+        make(
+            "several_swrs_fraction",
+            one_swr["several_swrs_fraction"],
+            "fraction",
+            "pct",
+            "share of SWR-overlapping events that overlap more than one SWR "
+            "(n_swrs_overlapping above 1): each epoch's share, each animal's mean "
+            "over its epochs, the mean over animals. Such an event's bounds are "
+            "compared with the first SWR it overlaps, so its end lies beyond that "
+            "SWR's end",
+        ),
+        make(
+            "one_swr_end_offset_beyond_fifty_ms_fraction",
+            one_swr["one_swr_end_offset_beyond_fifty_ms_fraction"],
+            "fraction",
+            "pct",
+            "share of the events overlapping exactly one SWR whose end differs "
+            "from that SWR's end by more than 50 ms: each epoch's share, each "
+            "animal's mean over its epochs, the mean over animals",
         ),
     ]
 

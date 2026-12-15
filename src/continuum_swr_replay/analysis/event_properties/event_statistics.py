@@ -407,6 +407,70 @@ def boundary_offset_statistics(
     return statistics
 
 
+def one_swr_offset_statistics(
+    offsets: pd.DataFrame, events: pd.DataFrame
+) -> dict[str, float]:
+    """The end offsets of the events that overlap one SWR, and how many
+    overlap more.
+
+    An event's bounds are compared with one SWR, the one that contains it or
+    else the first it overlaps (:func:`boundary_offsets`). An event that spans
+    several SWRs is compared with the first, so its end lies beyond that SWR's
+    by construction; the events overlapping exactly one SWR have no such part.
+    Each share is event -> epoch -> animal, as in
+    :func:`boundary_offset_statistics`.
+
+    Parameters
+    ----------
+    offsets : pd.DataFrame, shape (n_overlapping_events, 2)
+        The SWR-overlapping events' :func:`boundary_offsets`.
+    events : pd.DataFrame
+        Each event's ``animal``, session columns and ``n_swrs_overlapping``,
+        indexed as ``offsets`` (or a superset of it).
+
+    Returns
+    -------
+    statistics : dict
+        ``n_one_swr`` and ``n_several_swrs``, the events overlapping exactly
+        one SWR and more than one; ``several_swrs_fraction``, the share of the
+        SWR-overlapping events that overlap more than one; and, for each of
+        :data:`OFFSET_TAILS_S`, ``one_swr_end_offset_beyond_{name}_fraction``,
+        the share of the events overlapping exactly one SWR whose end differs
+        from its SWR's by more than that.
+
+    Raises
+    ------
+    ValueError
+        If an SWR-overlapping event overlaps no SWR by its count.
+    """
+    sessions = events.loc[offsets.index]
+    count = sessions["n_swrs_overlapping"]
+    if not (count >= 1).all():
+        raise ValueError(
+            f"{int((~(count >= 1)).sum())} SWR-overlapping events have an "
+            "n_swrs_overlapping below 1"
+        )
+    several = count > 1
+    one = boundary_offset_statistics(offsets[~several], events)
+    statistics = {
+        "n_one_swr": int((~several).sum()),
+        "n_several_swrs": int(several.sum()),
+        "several_swrs_fraction": float(
+            animal_session_values(
+                several.astype(float),
+                sessions["animal"],
+                sessions[_WITHIN_ANIMAL],
+                "mean",
+            ).mean()
+        ),
+    }
+    for name in OFFSET_TAILS_S:
+        statistics[f"one_swr_end_offset_beyond_{name}_fraction"] = one[
+            f"end_offset_beyond_{name}_fraction"
+        ]
+    return statistics
+
+
 def _offset_us(offset_s: pd.Series) -> pd.Series:
     """An offset in whole microseconds, so that a bound exactly at a
     tolerance's edge is within it."""

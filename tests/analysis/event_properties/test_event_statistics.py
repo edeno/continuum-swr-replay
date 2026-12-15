@@ -533,6 +533,44 @@ def test_boundary_offset_statistics_take_each_epoch_then_each_animal():
     assert result["end_offset_beyond_ten_ms_fraction"] == 0.0
 
 
+def test_one_swr_offset_statistics_leave_out_the_events_spanning_several_swrs():
+    """a: epoch e1 with two events overlapping one SWR (ends 0 and 0.06 s late)
+    and one spanning two SWRs (0.20), e2 with one event overlapping one SWR
+    (0.10); b: one event overlapping one SWR (0). Spanning several: a's e1 1/3,
+    e2 0 -> 1/6; b 0 -> 1/12 (pooled: 1/5). Ends beyond 50 ms among the events of
+    one SWR: a's e1 1/2, e2 1 -> 3/4; b 0 -> 3/8 (with the spanning event: a's e1
+    2/3 -> 5/6 -> 5/12)."""
+    offsets = pd.DataFrame(
+        {"start_offset_s": 0.0, "end_offset_s": [0.0, 0.06, 0.20, 0.10, 0.0]},
+        index=[1, 2, 3, 4, 5],
+    )
+    events = pd.DataFrame(
+        {
+            "animal": ["a", "a", "a", "a", "b"],
+            "session_date": 1,
+            "epoch": ["e1", "e1", "e1", "e2", "e1"],
+            "n_swrs_overlapping": [1, 1, 2, 1, 1],
+        },
+        index=[1, 2, 3, 4, 5],
+    )
+    result = stats.one_swr_offset_statistics(offsets, events)
+    assert (result["n_one_swr"], result["n_several_swrs"]) == (4, 1)
+    assert result["several_swrs_fraction"] == pytest.approx(1 / 12)
+    assert result["one_swr_end_offset_beyond_fifty_ms_fraction"] == pytest.approx(3 / 8)
+    assert result["one_swr_end_offset_beyond_ten_ms_fraction"] == pytest.approx(3 / 8)
+    every = stats.boundary_offset_statistics(offsets, events)
+    assert every["end_offset_beyond_fifty_ms_fraction"] == pytest.approx(5 / 12)
+
+
+def test_one_swr_offset_statistics_refuse_an_overlapping_event_of_no_swr():
+    offsets = pd.DataFrame({"start_offset_s": [0.0], "end_offset_s": [0.0]})
+    events = pd.DataFrame(
+        {"animal": ["a"], "session_date": 1, "epoch": ["e1"], "n_swrs_overlapping": [0]}
+    )
+    with pytest.raises(ValueError, match="1 SWR-overlapping events have"):
+        stats.one_swr_offset_statistics(offsets, events)
+
+
 def test_power_change_statistics_count_animals_above_rest():
     reference = pd.DataFrame(
         {

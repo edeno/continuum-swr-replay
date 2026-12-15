@@ -61,6 +61,10 @@ def test_boundary_offset_values_are_in_milliseconds_start_and_end_apart():
     # ends beyond 10 ms: a 0, b 2/3, c 1; beyond 50: a 0, b 0, c 1/2
     assert values["end_offset_beyond_ten_ms_fraction"].value == pytest.approx(5 / 9)
     assert values["end_offset_beyond_fifty_ms_fraction"].value == pytest.approx(1 / 6)
+    # c's second event spans two SWRs: a 0, b 0, c 1/2 of the overlapping events
+    assert values["several_swrs_fraction"].value == pytest.approx(1 / 6)
+    # without it no end is beyond 50 ms (c's other end is at -50 ms, not beyond)
+    assert values["one_swr_end_offset_beyond_fifty_ms_fraction"].value == 0.0
 
 
 def test_boundary_timing_values_are_the_nine_shares_with_the_animals_range():

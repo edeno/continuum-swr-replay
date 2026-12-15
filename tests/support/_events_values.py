@@ -62,6 +62,9 @@ def _events() -> pd.DataFrame:
             "whole_event_speed_eligible": True,
             "is_swr": frame["overlap_class"] != "non_swr",
             # an overlapping event's SWR spans [10, 11]; the others have none
+            # the last event, whose end is 900 ms after its SWR's, spans two SWRs
+            "n_swrs_overlapping": frame["start"].notna().astype(int)
+            + (frame["end"] > 0.5).astype(int),
             "matched_swr_start": np.where(frame["start"].notna(), 10.0, NAN),
             "matched_swr_end": np.where(frame["end"].notna(), 11.0, NAN),
             "event_start_s": 10.0 + frame["start"].fillna(0.0),
