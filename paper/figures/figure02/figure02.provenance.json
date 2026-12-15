@@ -1,51 +1,51 @@
 {
   "figure": "figure02",
   "produced_by": "scripts/figures/generate_figure02.py",
-  "git_commit": "55446b441992",
+  "git_commit": "d23522ac590b",
   "draft": false,
   "inputs": [
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
+      "path": "Processed-Data/replay_content/event_table.parquet",
       "sha256": "4ce8aaa9aec62cee651531660e92eb25879015e8d9f89a3f650c9d731ab866c3"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_trigger_windows",
+      "path": "Processed-Data/event_trigger_windows",
       "manifest_sha256": "6de684ecf25042bcbe35fe5bfd5a9ac98d6c85a72cec15708fac2d533f930cb7"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_detection_comparison/event_features/d59cf35964c1",
+      "path": "Processed-Data/replay_detection_comparison/event_features/d59cf35964c1",
       "manifest_sha256": "ecbc254f5ca9a9ffd4ee378aa1acb068fd76ca4c5c2e64fe00322cf973e74436"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/brain_state_reference/reference.parquet",
+      "path": "Processed-Data/brain_state_reference/reference.parquet",
       "sha256": "8f6dbe9d18558ba73c0432bf1452b3adde76bec89add16fb0e650a0841af5249"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_participation",
+      "path": "Processed-Data/event_participation",
       "manifest_sha256": "dce3d206058775ef78a8a8668d7eb3d0c49f6d81037704b1fe516df0bea09fd8"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/nonlocal_by_signal",
+      "path": "Processed-Data/nonlocal_by_signal",
       "manifest_sha256": "bff5dea06ab967dd2697cc322791b4c789a1614a0097d3d26a4592827089946a"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/state_by_signal",
+      "path": "Processed-Data/state_by_signal",
       "manifest_sha256": "03bbc878c46660eb4bc3c77993c9e4f152c6450a238226d2b64ab48a8918e0a1"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_tetrode_holdout",
+      "path": "Processed-Data/event_tetrode_holdout",
       "manifest_sha256": "ee0f99548ff9bb45d8ac772efb15d70c9a88d9167bd520b2a44c29f082e45162"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_nonlocal_restriction_heldout_events",
+      "path": "Processed-Data/event_nonlocal_restriction_heldout_events",
       "manifest_sha256": "014bce6187f13e10e27635682e804696321b9116b01fb185ae3cbc5ec10351a3"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_nonlocal_restriction",
+      "path": "Processed-Data/event_nonlocal_restriction",
       "manifest_sha256": "93d6a9c8baf5060abfadc72896a761a2f3c76c5a0b16bb9b074ad65c16864a75"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_bin_facts",
+      "path": "Processed-Data/event_bin_facts",
       "manifest_sha256": "8b90a4915fc67fea9a06da667abdb222b78158fa0227a36a205645a504594780"
     }
   ],
