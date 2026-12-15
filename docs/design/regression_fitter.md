@@ -1604,7 +1604,19 @@ Whether a band reaches its level depends on the curve. What was measured:
 
 - One fit's band: a slow test simulates 500 Poisson fits of a P-spline curve and
   requires that the band holds the whole true curve in 93 to 97 % of them
-  (`tests/analysis/regression/test_bands.py`).
+  (`tests/analysis/regression/test_bands.py`). Those fits have no penalty.
+- One fit's band with the penalty chosen by REML, as in every series
+  (`scripts/checks/simulate_interval_coverage.py --penalized-band-out`; 2,000 fits per
+  setting by the series' fitter, table
+  `tests/scripts/checks/data/penalized_band_coverage_full.csv`, 2026-12-15):
+  - With no true effect the band excluded no change at some point in 0.040 of the fits.
+    A band that excludes no change, the rule by which an mPFC unit "responds", keeps
+    its 5 % level.
+  - With a true bump it held the whole true curve in 0.93 of the fits when the bump was
+    wide (SD 0.12 of a range of 0.5), in 0.87 at SD 0.08 and in 0.53 at SD 0.04. The
+    penalty smooths a sharp feature, and the band is conditional on the penalty, so it
+    does not hold the bias. One fit's band is not a 95 % interval for a curve with a
+    sharp feature.
 - The across-session band, in simulation on the cohort's shape
   (`scripts/checks/simulate_interval_coverage.py --band-out`; 300 data sets per setting,
   table `tests/scripts/checks/data/band_coverage_full.csv`):
@@ -1677,7 +1689,8 @@ series by `replay_models/rate/simulation.py` and `forward_draw.py`, the content
 series by `replay_models/content/simulation.py`, the mPFC series by
 `replay_models/mpfc/simulation.py` ([../rate_series.md](../rate_series.md),
 [../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The
-coverage of the interval rule over animals is checked by
+coverage of the interval rule over animals, of the across-session band and of one fit's
+band under a REML-chosen penalty is checked by
 `analysis/validation/interval_coverage.py`, run by `scripts/checks/simulate_interval_coverage.py`.
 
 ## Precision, devices, threads and padding

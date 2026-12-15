@@ -48,6 +48,17 @@ per setting: ``whole_curve_coverage`` (the band holds the whole true curve),
 ``n_animals`` and ``checked``; 300 data sets of 1,000 draws per setting
 (``--quick``: 20 of 200).
 
+With ``--penalized-band-out`` a third part measures one fit's band
+(``regression.bands.simultaneous_band``) when REML chooses the penalty, as in
+every series: a Poisson fit of one P-spline curve by the series' fitter, with
+no true effect and with a true bump of three widths
+(``interval_coverage.PENALIZED_BAND_SETTINGS``). One row per setting:
+``excludes_zero`` (the band excludes no change at some point),
+``whole_curve_coverage`` (the band holds the whole true curve),
+``coverage_se``, ``median_critical``, ``median_edf``, ``at_boundary``,
+``n_fits`` and ``n_rows``; 2,000 fits per setting, about 2 min each on one
+core (``--quick``: 10).
+
 The simulation is ``analysis/validation/interval_coverage.py``; this script runs
 it and writes the tables.
 
@@ -57,6 +68,9 @@ and ``tests/scripts/checks/data/band_coverage_full.csv`` were made by::
     python scripts/checks/simulate_interval_coverage.py \
         --out tests/scripts/checks/data/interval_coverage_full.csv \
         --band-out tests/scripts/checks/data/band_coverage_full.csv
+
+and ``tests/scripts/checks/data/penalized_band_coverage_full.csv`` by the same
+command with ``--penalized-band-out`` (2026-12-15).
 """
 
 from __future__ import annotations
@@ -69,9 +83,11 @@ import pandas as pd
 from continuum_swr_replay.analysis.validation.interval_coverage import (
     BAND_HARD_SETTINGS,
     BAND_SETTINGS,
+    PENALIZED_BAND_SETTINGS,
     SETTINGS,
     simulate,
     simulate_band,
+    simulate_penalized_band,
 )
 
 
@@ -80,6 +96,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--out", type=Path, required=True, help="the CSV to write")
     parser.add_argument(
         "--band-out", type=Path, help="also measure the band; the CSV to write"
+    )
+    parser.add_argument(
+        "--penalized-band-out",
+        type=Path,
+        help="also measure one fit's band under a REML-chosen penalty; the CSV to write",
     )
     parser.add_argument(
         "--quick", action="store_true", help="fewer data sets and draws per setting"
@@ -104,6 +125,18 @@ def main(argv: list[str] | None = None) -> None:
         args.band_out.parent.mkdir(parents=True, exist_ok=True)
         bands.to_csv(args.band_out, index=False)
         print(bands.to_string(index=False))
+    if args.penalized_band_out is not None:
+        n_fits = 10 if args.quick else 2000
+        penalized = pd.concat(
+            [
+                simulate_penalized_band(setting, n_fits)
+                for setting in PENALIZED_BAND_SETTINGS
+            ],
+            ignore_index=True,
+        )
+        args.penalized_band_out.parent.mkdir(parents=True, exist_ok=True)
+        penalized.to_csv(args.penalized_band_out, index=False)
+        print(penalized.to_string(index=False))
 
 
 if __name__ == "__main__":

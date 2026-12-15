@@ -21,7 +21,18 @@ _spec.loader.exec_module(coverage)
 def test_quick_run_writes_the_table(tmp_path: Path) -> None:
     out = tmp_path / "coverage.csv"
     bands = tmp_path / "bands.csv"
-    coverage.main(["--out", str(out), "--band-out", str(bands), "--quick"])
+    penalized = tmp_path / "penalized.csv"
+    coverage.main(
+        [
+            "--out",
+            str(out),
+            "--band-out",
+            str(bands),
+            "--penalized-band-out",
+            str(penalized),
+            "--quick",
+        ]
+    )
     table = pd.read_csv(out)
     assert list(table.columns) == [
         "setting",
@@ -54,6 +65,24 @@ def test_quick_run_writes_the_table(tmp_path: Path) -> None:
     assert len(band_table) == len(interval_coverage.BAND_SETTINGS) + len(
         interval_coverage.BAND_HARD_SETTINGS
     )
+    penalized_table = pd.read_csv(penalized)
+    assert list(penalized_table.columns) == [
+        "setting",
+        "excludes_zero",
+        "whole_curve_coverage",
+        "coverage_se",
+        "median_critical",
+        "median_edf",
+        "at_boundary",
+        "n_fits",
+        "n_rows",
+    ]
+    assert list(penalized_table.setting) == [
+        s.name for s in interval_coverage.PENALIZED_BAND_SETTINGS
+    ]
+    assert (penalized_table.n_fits == 10).all()
+    # a true bump gives the smooth more than the one degree of freedom of no effect
+    assert (penalized_table.median_edf.iloc[1:] > 2).all()
 
 
 _DATA = Path(__file__).resolve().parent / "data"
@@ -96,3 +125,24 @@ def test_the_committed_tables_say_what_the_fitter_doc_says() -> None:
     assert len(three) == 1 and three.whole_curve_coverage.iloc[0] == 1.0
     assert round(three.mean_critical.iloc[0], -1) == 40
     assert round(bands.point_coverage.min(), 3) == 0.997
+
+
+def test_the_committed_penalized_band_table_says_what_the_fitter_doc_says() -> None:
+    """docs/design/regression_fitter.md quotes this table: with REML choosing
+    the penalty, one fit's band excludes no change somewhere in 0.040 of the
+    fits with no true effect (so a band that excludes no change keeps its 5 %
+    level), and holds the whole true curve in 0.93, 0.87 and 0.53 of the fits
+    of a bump of width 0.12, 0.08 and 0.04: less often the sharper the curve."""
+    table = pd.read_csv(_DATA / "penalized_band_coverage_full.csv").set_index("setting")
+    assert list(table.index) == [
+        s.name for s in interval_coverage.PENALIZED_BAND_SETTINGS
+    ]
+    assert (table.n_fits == 2000).all()
+    null = table.loc["no effect"]
+    assert round(null.excludes_zero, 3) == 0.040
+    assert null.excludes_zero + null.whole_curve_coverage == 1.0
+    assert null.excludes_zero <= 0.05
+    bumps = table.drop(index="no effect")
+    assert [round(v, 2) for v in bumps.whole_curve_coverage] == [0.93, 0.87, 0.53]
+    assert (bumps.excludes_zero > 0.95).all()
+    assert bumps.coverage_se.max() < 0.012

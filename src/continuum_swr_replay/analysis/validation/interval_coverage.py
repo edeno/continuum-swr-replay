@@ -18,7 +18,15 @@ curve on a grid over [0, 1] being ``animal curve + day curve + session noise``
 (:data:`BAND_SETTINGS`, where the band is checked to hold the whole curve, and
 :data:`BAND_HARD_SETTINGS`, where it is weak).
 
-``scripts/checks/simulate_interval_coverage.py`` runs both and writes the
+:func:`simulate_penalized_band` measures one fit's band
+(``regression.bands.simultaneous_band``) when REML chooses the curve's penalty,
+as in every series: a Poisson fit of one P-spline curve by the series' fitter
+(``regression.sessions.fit_units``), with no true effect (how often the band
+excludes no change somewhere, the rule by which a unit "responds") and with a
+true bump of three widths (how often the band holds the whole true curve)
+(:data:`PENALIZED_BAND_SETTINGS`).
+
+``scripts/checks/simulate_interval_coverage.py`` runs the three and writes the
 tables.
 """
 
@@ -29,7 +37,14 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.regression.bands import across_session_band
+from continuum_swr_replay.analysis.regression.bands import (
+    across_session_band,
+    simultaneous_band,
+)
+from continuum_swr_replay.analysis.regression.design import build_design
+from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.sessions import fit_units
+from continuum_swr_replay.analysis.regression.terms import Offset, Smooth
 from continuum_swr_replay.analysis.shared_statistics import (
     animal_balanced_bootstrap,
     animal_day_session_values,
@@ -304,6 +319,144 @@ def simulate_band(setting: BandSetting, n_sets: int, n_draws: int) -> pd.DataFra
                 "n_points": n_points,
                 "n_animals": int(n_animals),
                 "checked": setting in BAND_SETTINGS,
+            }
+        ]
+    )
+
+
+@dataclass(frozen=True)
+class PenalizedBandSetting:
+    """One simulated setting of one fit's band under a REML-chosen penalty.
+
+    Attributes
+    ----------
+    width : float or None
+        The SD of the true bump, ``0.6 exp(-(x - 0.05)^2 / (2 width^2))`` on
+        the log scale, for x in [-0.25, 0.25]; None for no true effect.
+    seed : int
+    n_rows : int
+        Rows of the fit, each with 0.02 s of exposure at 10 events per second
+        away from the bump (60 events expected in 3,000 rows).
+    """
+
+    width: float | None
+    seed: int
+    n_rows: int = 3000
+
+    @property
+    def name(self) -> str:
+        if self.width is None:
+            return "no effect"
+        return f"bump, width {self.width:g}"
+
+
+PENALIZED_BAND_SETTINGS = (
+    PenalizedBandSetting(None, 401),
+    PenalizedBandSetting(0.12, 402),
+    PenalizedBandSetting(0.08, 403),
+    PenalizedBandSetting(0.04, 404),
+)
+"""No true effect, and a true bump from wide to sharp. The 12-function basis
+represents the two wider bumps to within 0.001 on the log scale and the
+sharpest to within 0.035."""
+
+_PENALIZED_RANGE = (-0.25, 0.25)
+_PENALIZED_EXPOSURE_S = 0.02
+_PENALIZED_RATE_HZ = 10.0
+
+
+def _bump(x: np.ndarray, width: float | None) -> np.ndarray:
+    """The true curve on the log scale, before centering."""
+    if width is None:
+        return np.zeros_like(x)
+    return 0.6 * np.exp(-0.5 * (x - 0.05) ** 2 / width**2)
+
+
+def simulate_penalized_band(setting: PenalizedBandSetting, n_fits: int) -> pd.DataFrame:
+    """How one fit's band behaves when REML chooses the penalty.
+
+    Each data set is one session's rows with ``x`` uniform on [-0.25, 0.25]
+    and a Poisson count at the true curve; the fit is an intercept, the
+    exposure offset and ``s(x)`` (12 basis functions) with its penalty chosen
+    by REML. The band is over 51 grid points; the true curve is centered over
+    the rows, as the fitted smooth is.
+
+    Parameters
+    ----------
+    setting : PenalizedBandSetting
+    n_fits : int
+        Simulated data sets.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row: ``setting``, ``excludes_zero`` (the share of fits whose band
+        excludes no change at some point), ``whole_curve_coverage`` (the share
+        whose band holds the whole true curve), ``coverage_se`` (its binomial
+        standard error), ``median_critical``, ``median_edf`` (the smooth's
+        effective degrees of freedom), ``at_boundary`` (the share of fits whose
+        penalty is at its bound), ``n_fits`` and ``n_rows``.
+    """
+    low_x, high_x = _PENALIZED_RANGE
+    grid = np.linspace(low_x, high_x, 51)
+    terms = [Smooth("x", low_x, high_x, 12, 6.0), Offset("exposure")]
+    rng = np.random.default_rng(setting.seed)
+    excludes, whole, critical, edf, bound = [], [], [], [], []
+    for i in range(n_fits):
+        x = rng.uniform(low_x, high_x, setting.n_rows)
+        exposure = np.full(setting.n_rows, _PENALIZED_EXPOSURE_S)
+        mean = exposure * _PENALIZED_RATE_HZ * np.exp(_bump(x, setting.width))
+        rows = pd.DataFrame(
+            {
+                "animal": "a",
+                "session_date": "20260101",
+                "epoch": "02_r1",
+                "unit": np.arange(setting.n_rows) // 20,
+                "x": x,
+                "exposure": exposure,
+                "y": rng.poisson(mean).astype(float),
+            }
+        )
+        (fit,) = fit_units(
+            lambda own: build_design(terms, pd.concat(own.values()), intercept=True),
+            {("a", "20260101", "02_r1"): rows},
+            Poisson(),
+            model="penalized band",
+            kind="simulated",
+            response="y",
+            unit="unit",
+            table_sha256={"simulated": "0" * 64},
+            fit_by="session",
+            reml_terms=["s(x)"],
+            collinearity=False,
+        )
+        record, design = fit.record, fit.design
+        X = design.build(pd.DataFrame({"x": grid, "exposure": 1.0})).X
+        columns = design.by_name["s(x)"].columns
+        C = np.zeros_like(X)
+        C[:, columns] = X[:, columns]
+        band = simultaneous_band(
+            C, np.asarray(record.coef), np.asarray(record.vcov), seed=i
+        )
+        truth = _bump(grid, setting.width) - np.mean(_bump(x, setting.width))
+        excludes.append(bool(np.any((band.low > 0) | (band.high < 0))))
+        whole.append(bool(np.all((band.low <= truth) & (truth <= band.high))))
+        critical.append(band.critical)
+        edf.append(record.edf["s(x)"])
+        bound.append(bool(record.log_penalty["s(x)"]["at_boundary"]))
+    coverage = float(np.mean(whole))
+    return pd.DataFrame(
+        [
+            {
+                "setting": setting.name,
+                "excludes_zero": float(np.mean(excludes)),
+                "whole_curve_coverage": coverage,
+                "coverage_se": float(np.sqrt(coverage * (1 - coverage) / n_fits)),
+                "median_critical": float(np.median(critical)),
+                "median_edf": float(np.median(edf)),
+                "at_boundary": float(np.mean(bound)),
+                "n_fits": n_fits,
+                "n_rows": setting.n_rows,
             }
         ]
     )
