@@ -1,23 +1,23 @@
 {
   "figure": "figure03",
   "produced_by": "scripts/figures/generate_figure03.py",
-  "git_commit": "de69829ffd2b",
+  "git_commit": "8125fe416596",
   "draft": false,
   "inputs": [
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/replay_content/event_table.parquet",
+      "path": "Processed-Data/replay_content/event_table.parquet",
       "sha256": "4ce8aaa9aec62cee651531660e92eb25879015e8d9f89a3f650c9d731ab866c3"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/content_mass_along_arms",
+      "path": "Processed-Data/content_mass_along_arms",
       "manifest_sha256": "4c4158d0ae324583df9f1f387f989f5c92a4a2c381c43c1acc1a90a6134582f5"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/wilbur20210329_02_r1_HPC_environment.pkl",
+      "path": "Processed-Data/wilbur20210329_02_r1_HPC_environment.pkl",
       "sha256": "a361622cfdda69aec8ebeb35aadf5bda37b9e9174b62cc19328da42a71e834b1"
     },
     {
-      "path": "$CSR_PROCESSED_DATA_DIR/event_speed",
+      "path": "Processed-Data/event_speed",
       "manifest_sha256": "2172acee2fd91bd6020ac311fd1e6a18c33bc21dd4fab958f557a591220cfc36"
     }
   ],
