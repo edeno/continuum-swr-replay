@@ -75,6 +75,7 @@ TAGS = {
     "content_occupancy": Tags(("2d.1",), ("3f",)),
     "content_zones": Tags(("2d.1",), ("3e", "3f")),
     "content_by_animal": Tags(("2d.1",)),
+    "track": Tags(("2d.1",)),
     "content_well_side": Tags(("2d.1",), ("S3c",)),
     "duration": Tags(("2d.6",), ("3a",)),
     "extent": Tags(("2d.3",), ("3b",)),

@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
+    select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties import event_statistics
 from continuum_swr_replay.reported.events.common import (
@@ -157,9 +159,12 @@ def event_cohort_values(events: pd.DataFrame, source: str) -> list[Value]:
 
 
 def visit_context_values(table: pd.DataFrame, source: str) -> list[Value]:
-    """Question 2b.2: the event table's events by well-visit label, and how many
-    the analyses keep (those that start inside a well visit) and leave out, of
-    each kind (``cohort_selection.count_visit_context``)."""
+    """Question 2b.2: the event table's events by well-visit label
+    (``cohort_selection.count_visit_context``), and how many the analyses read
+    and leave out, of each kind: the analyzed events are
+    ``cohort_selection.select_analyzed_events``'s, which a kept label alone
+    does not make (the cap on the time since arrival and the active analysis
+    exclusions leave out events that start inside a well visit)."""
     make = value_factory(visit_context_values, source, TAGS["visit_context"])
     counts = count_visit_context(table)
     values = [
@@ -170,7 +175,9 @@ def visit_context_values(table: pd.DataFrame, source: str) -> list[Value]:
             "count",
             f"immobile non-local events of the canonical event table with "
             f"visit_context {label} ({'kept' if row['kept'] else 'left out'}: the "
-            "analyses keep the events that start inside a well visit)",
+            "analyses read events that start inside a well visit; of those, the "
+            "ones the cap on the time since arrival or an active analysis "
+            "exclusion leaves out are counted in events_left_out)",
         )
         for label, row in counts.iterrows()
     ]
@@ -179,24 +186,28 @@ def visit_context_values(table: pd.DataFrame, source: str) -> list[Value]:
         ("swr_", "SWR ", table[table["is_swr"]]),
         ("non_swr_", "non-SWR ", table[~table["is_swr"]]),
     ):
-        kind = count_visit_context(rows)
+        analyzed = len(select_analyzed_events(rows))
         values += [
             make(
                 f"{word}events_in_subset",
-                kind.loc[kind["kept"], "n"].sum(),
+                analyzed,
                 "count",
                 "count",
-                f"immobile non-local {name}events that start inside a well visit "
-                "(visit_context in_visit or spans_visit_end): the events the "
-                "analyses read",
+                f"immobile non-local {name}events the analyses read "
+                "(cohort_selection.select_analyzed_events): those that start "
+                "inside a well visit (visit_context in_visit or spans_visit_end), "
+                f"no later than {VISIT_TIME_CAP_S:.0f} s after the visit's first "
+                "poke-in and without an active analysis exclusion",
             ),
             make(
                 f"{word}events_left_out",
-                kind.loc[~kind["kept"], "n"].sum(),
+                len(rows) - analyzed,
                 "count",
                 "count",
-                f"immobile non-local {name}events that start outside every well "
-                "visit, left out of the analyses",
+                f"immobile non-local {name}events left out of the analyses: they "
+                "start outside every well visit, later than "
+                f"{VISIT_TIME_CAP_S:.0f} s after the visit's first poke-in, or "
+                "carry an active analysis exclusion",
             ),
         ]
     return values

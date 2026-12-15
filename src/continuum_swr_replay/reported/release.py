@@ -4,9 +4,11 @@ a release), and never on every commit."""
 
 from __future__ import annotations
 
+import json
 from collections.abc import Mapping
 from pathlib import Path
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.reported.code_record import code_changes
 from continuum_swr_replay.reported.emit import cited_values
 from continuum_swr_replay.reported.values import Summary, summary_tag_problems
@@ -108,3 +110,48 @@ def release_problems(
         if found:
             problems[name] = found
     return problems, notes
+
+
+FIGURE_RUN_PINS = {
+    "rate_series_run": "RATE_SERIES_RUN",
+    "content_series_run": "CONTENT_SERIES_RUN",
+    "mpfc_series_run": "MPFC_SERIES_RUN",
+}
+"""The key under which a figure's record names a series run it was drawn from
+(its ``details``), and the pin of :mod:`~continuum_swr_replay.pinned_runs`
+that names the run the paper reads."""
+
+
+def figure_problems(figures: Path) -> dict[str, list[str]]:
+    """Each committed figure with something to fix before a release.
+
+    Read from the figures' records (``<figure>.provenance.json``,
+    ``visualization.figure_utilities.figure_record``), one folder per figure
+    under ``figures``. A figure is named when its record says it was drawn
+    from uncommitted code (a commit ending in ``-dirty``), is a draft render,
+    or names a series run (:data:`FIGURE_RUN_PINS`) other than the pinned one,
+    whose values the text cites. The pins are read at the call.
+
+    Returns
+    -------
+    dict
+        The figure's name to its problems; a figure without one is absent.
+    """
+    problems: dict[str, list[str]] = {}
+    for path in sorted(Path(figures).glob("*/*.provenance.json")):
+        record = json.loads(path.read_text())
+        found = []
+        if record["git_commit"].endswith("-dirty"):
+            found.append(f"drawn from uncommitted code ({record['git_commit']})")
+        if record["draft"]:
+            found.append("a draft render")
+        for key, pin in FIGURE_RUN_PINS.items():
+            run = record["details"].get(key)
+            pinned = getattr(pinned_runs, pin)
+            if run is not None and run != pinned:
+                found.append(
+                    f"drawn from the {key} {run}, not pinned_runs.{pin} ({pinned})"
+                )
+        if found:
+            problems[record["figure"]] = found
+    return problems

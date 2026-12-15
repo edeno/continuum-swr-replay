@@ -72,8 +72,10 @@ draws each event's Local-rest control wholly inside one well visit
 marks the participation values pending when either is not current. The
 held-out tetrode run takes its controls from the participation tables, so its
 values say which controls they were made with.
-The summary counts the events of every well-visit label, kept and left out
-(`events.json`, `events_label_*`, `*events_in_subset`, `*events_left_out`).
+The summary counts the events of every well-visit label (`events.json`,
+`events_label_*`) and the events the analyses read and leave out, of each kind
+(`*events_in_subset`, `*events_left_out`: `select_analyzed_events`, so the cap on
+the time since arrival and the active analysis exclusions count as left out).
 The spike-evidence run (`event_spike_evidence/`) scores every event and every
 matched quiet window; each scored event is one of the event table's, matched to
 its `event_id` by epoch and start time
@@ -104,8 +106,8 @@ content models in Figure 5 (a to f), Figure 6 (c, d and e's second cell) and the
 run to draw in place of the pinned one: Figure 4 `--rate-run-dir`, Figure 5 `--content-run-dir`, Figure 6
 both, and S4 and S5 `--run-dir`, each drawn with
 the run's one held-out stage (the pinned rate run with `pinned_runs.RATE_SERIES_HELDOUT`); each also takes `--rates-dir`, a folder whose `summaries/` hold the `rates` stage's tables,
-by default the run's own. Each figure's `.provenance.json` names the run it was drawn from, which can be newer
-than the pinned run the behavior summary reads. A main figure that does not
+by default the run's own. Each figure's `.provenance.json` names the run it was drawn from; `make release-check`
+fails when a committed figure names another run than the pinned one the behavior summary reads. A main figure that does not
 exist yet is drawn in the PDF as a framed box naming its script. When a figure is
 final, add it to `.gitignore` as an exception, as Figure 1 is
 ([paper/README.md](../paper/README.md#figures)).

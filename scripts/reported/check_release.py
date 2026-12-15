@@ -1,4 +1,4 @@
-"""Check the summaries before a milestone: present, built from committed code, current with it and with their inputs, and tagged with known questions.
+"""Check the summaries and the figures' records before a milestone: summaries present, built from committed code, current with it and with their inputs, and tagged with known questions; figures drawn from committed code and the pinned runs.
 
 Run at a milestone (a draft going to the co-authors, submission, a release), not on
 every commit: during development a summary may lag the code, and
@@ -16,7 +16,11 @@ the inputs can be re-checked. Exits 1, naming each summary to rebuild and why, w
   question does not list the figure);
 - the manuscript cites one of its values that is pending;
 - ``paper/reported_values.tex`` is not what the summaries give (edited by hand,
-  or not regenerated after a rebuild).
+  or not regenerated after a rebuild);
+- a committed figure's record (``paper/figures/<figure>/<figure>.provenance.json``)
+  says it was drawn from uncommitted code, is a draft render, or names a series
+  run other than the pinned one, whose values the text cites
+  (``reported.release.figure_problems``).
 
 Which values the manuscript cites is read from ``paper/main.tex`` and the other
 ``.tex`` files under ``paper/``, by their macros; how many is listed as a note. Sets of input files are not re-checked
@@ -35,13 +39,14 @@ import sys
 from collections.abc import Sequence
 
 from continuum_swr_replay.paths import (
+    figure_dir,
     manuscript_path,
     reported_values_tex,
     repository_root,
     summary_dir,
 )
 from continuum_swr_replay.reported.emit import manuscript_source, tex_file
-from continuum_swr_replay.reported.release import release_problems
+from continuum_swr_replay.reported.release import figure_problems, release_problems
 from continuum_swr_replay.reported.values import read_summaries
 
 
@@ -66,6 +71,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         check_inputs=not args.code_only,
     )
     macros_current = tex_path.read_text() == tex_file(summaries)
+    figures = figure_problems(figure_dir())
+    n_figures = len(list(figure_dir().glob("*/*.provenance.json")))
     for name in summaries:
         print(f"{name}.json:")
         for problem in problems.get(name, []):
@@ -82,7 +89,16 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"{len(problems)} of {len(summaries)} summaries with problems; rebuild a "
             "stale one with scripts/reported/summarize.py, then `make reported-values`"
         )
-    if problems or not macros_current:
+    for figure, found in figures.items():
+        print(f"{figure}:")
+        for problem in found:
+            print(f"  - {problem}")
+    if figures:
+        print(
+            f"{len(figures)} of {n_figures} figure records with problems; render "
+            "it again from a clean commit, on the pinned runs and without --draft"
+        )
+    if problems or not macros_current or figures:
         return 1
     checked = (
         "code, tags, citations and macros"
@@ -90,6 +106,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else "code, tags, citations, macros and single-file inputs"
     )
     print(f"all {len(summaries)} summaries are current: {checked} checked")
+    print(f"all {n_figures} figure records are current: commit, draft and runs checked")
     return 0
 
 

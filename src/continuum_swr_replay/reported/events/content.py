@@ -37,7 +37,9 @@ def content_occupancy_values(bins: pd.DataFrame, source: str) -> list[Value]:
     the animal's own well, on a remote path and near the animal off the wells
     (``content_along_arms.content_place_shares``): each epoch's share of its
     content time, averaged over the animal's epochs, then over animals. And the share at a well of content spread evenly over the track
-    (``content_along_arms.even_content``), which those shares are read against.
+    (``content_along_arms.even_content``), which those shares are read against,
+    and the mean length of an arm (``content_along_arms.mean_arm_length_cm``),
+    which the text reads the distance of remote content against.
     The shares at a well, at a remote well and at the animal's own each have a
     95 % interval, and so does the no-SWR minus SWR difference of each
     (``content_along_arms.place_share_intervals``).
@@ -155,6 +157,18 @@ def content_occupancy_values(bins: pd.DataFrame, source: str) -> list[Value]:
             "share of the track within "
             f"{event_statistics.AT_WELL_CM:.0f} cm of a well (a track-graph end "
             "point): the share at a well of content spread evenly over the track",
+        )
+    )
+    values.append(
+        value_factory(content_occupancy_values, source, TAGS["track"])(
+            "arm_length_mean_cm",
+            content_along_arms.mean_arm_length_cm(bins),
+            "quantity",
+            "int",
+            "mean length of an arm of the track (the length the arm's place bins "
+            "cover): each animal's mean over the arms of its track, then the "
+            "mean over animals",
+            "cm",
         )
     )
     return values

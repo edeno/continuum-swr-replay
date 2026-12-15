@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.constants import VISIT_CONTEXTS
+from continuum_swr_replay.analysis.constants import VISIT_CONTEXTS, VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.analysis_rules import (
     analysis_rules,
     rules_staleness,
@@ -65,6 +65,26 @@ def test_the_label_counts_are_count_visit_context():
     assert values["non_swr_events_left_out"].value == 0
     assert "kept" in values["events_label_in_visit"].description
     assert "left out" in values["events_label_track_leaf_arm"].description
+
+
+def test_the_subset_counts_are_the_analyzed_events_not_the_label_alone():
+    """An event that starts inside a visit but later than the cap after the
+    visit's first poke-in is not analyzed: it is left out, of its kind."""
+    table = _labeled()
+    late = table["event_id"].isin([0, 100])  # one no-SWR event, one SWR event
+    assert table.loc[late, "is_swr"].tolist() == [False, True]
+    assert table.loc[late, "visit_context"].tolist() == ["in_visit", "in_visit"]
+    table.loc[late, "time_since_visit_start_s"] = VISIT_TIME_CAP_S + 1.0
+    values = _by_key(cohort.visit_context_values(table, "s"))
+    assert values["events_in_subset"].value == len(select_analyzed_events(table))
+    assert values["events_in_subset"].value == 15 - 2
+    assert values["events_left_out"].value == len(VISIT_CONTEXTS) - 2 + 2
+    assert values["swr_events_in_subset"].value == 6 + 2 - 1
+    assert values["non_swr_events_in_subset"].value == 7 - 1
+    assert values["non_swr_events_left_out"].value == 1
+    # the label counts still count every event of the label
+    assert values["events_label_in_visit"].value == 13
+    assert "60 s" in values["events_in_subset"].description
 
 
 class _Read(Exception):

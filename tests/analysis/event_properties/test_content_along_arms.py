@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     event_well_counts,
     leaf_and_trunk_profiles,
     log2_density_against_even,
+    mean_arm_length_cm,
     patch_content_shares,
     patch_count_shares,
     place_share_intervals,
@@ -177,6 +178,27 @@ def test_even_content_is_one_over_the_track_and_the_tracks_share_at_wells():
         even_content(
             pd.concat([bins, longer[longer["arm"] != 6]], ignore_index=True), 20.0
         )
+
+
+def test_mean_arm_length_is_each_animals_mean_over_its_arms_then_over_animals():
+    # a: arms of 50, 50 and 60 cm, however many time bins each holds (arm 0
+    # twice as many); b: every arm twice as long. Means 160/3 and 320/3 cm.
+    def track(animal, bin_cm):
+        return pd.concat(
+            [
+                _bins(animal, False, 0, np.tile(np.arange(25), 2), 25, bin_cm=bin_cm),
+                _bins(animal, True, 1, np.arange(25), 25, bin_cm=bin_cm),
+                _bins(animal, False, 6, np.arange(30), 30, bin_cm=bin_cm),
+            ],
+            ignore_index=True,
+        )
+
+    assert mean_arm_length_cm(track("a", 2.0)) == pytest.approx(160 / 3)
+    both = pd.concat([track("a", 2.0), track("b", 4.0)], ignore_index=True)
+    assert mean_arm_length_cm(both) == pytest.approx((160 / 3 + 320 / 3) / 2)
+    # an animal with no content on an arm has arms of unknown length
+    with pytest.raises(ValueError, match="no content on some arm"):
+        mean_arm_length_cm(both[(both["animal"] != "b") | (both["arm"] != 6)])
 
 
 def test_density_against_even_is_zero_for_even_content_and_counts_doublings():

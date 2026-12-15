@@ -20,6 +20,7 @@ from pathlib import Path
 
 import pytest
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.reported import emit, values
 from continuum_swr_replay.reported.code_record import (
     build_files,
@@ -28,7 +29,11 @@ from continuum_swr_replay.reported.code_record import (
     code_record,
     tracked,
 )
-from continuum_swr_replay.reported.release import release_problems, staleness
+from continuum_swr_replay.reported.release import (
+    figure_problems,
+    release_problems,
+    staleness,
+)
 from continuum_swr_replay.runs.io import file_record
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -423,6 +428,73 @@ def _load_script(name: str):
     return module
 
 
+def _figure_record(figures: Path, figure: str, **changes) -> None:
+    """A committed figure's record in ``figures``: a final render from a clean
+    commit on the pinned rate series run, unless ``changes`` say otherwise."""
+    record = {
+        "figure": figure,
+        "produced_by": f"scripts/figures/generate_{figure}.py",
+        "git_commit": "0123456789ab",
+        "draft": False,
+        "inputs": [],
+        "details": {"rate_series_run": pinned_runs.RATE_SERIES_RUN},
+    } | changes
+    (figures / figure).mkdir(parents=True, exist_ok=True)
+    (figures / figure / f"{figure}.provenance.json").write_text(json.dumps(record))
+
+
+def test_a_figure_s_record_must_name_the_pinned_runs_and_a_clean_commit(tmp_path):
+    figures = tmp_path / "figures"
+    _figure_record(figures, "figure01", details={})  # reads no series run
+    _figure_record(figures, "figure04")
+    assert figure_problems(figures) == {}
+
+    _figure_record(figures, "figure04", git_commit="0123456789ab-dirty")
+    _figure_record(
+        figures,
+        "figure06",
+        details={
+            "rate_series_run": "real-draft6__response-real",
+            "content_series_run": pinned_runs.CONTENT_SERIES_RUN,
+        },
+    )
+    _figure_record(figures, "supp_figure02", draft=True, stale=["an old table"])
+    problems = figure_problems(figures)
+    assert sorted(problems) == ["figure04", "figure06", "supp_figure02"]
+    assert problems["figure04"] == ["drawn from uncommitted code (0123456789ab-dirty)"]
+    (run,) = problems["figure06"]
+    assert "real-draft6__response-real" in run
+    assert f"pinned_runs.RATE_SERIES_RUN ({pinned_runs.RATE_SERIES_RUN})" in run
+    assert problems["supp_figure02"] == ["a draft render"]
+
+
+def test_check_release_fails_on_a_figure_drawn_from_another_run(
+    repo, monkeypatch, capsys
+):
+    script = _load_script("check_release")
+    summaries = repo / "reported"
+    summaries.mkdir()
+    macros = repo / "values.tex"
+    figures = repo / "figures"
+    monkeypatch.setattr(script, "summary_dir", lambda: summaries)
+    monkeypatch.setattr(script, "figure_dir", lambda: figures)
+    monkeypatch.setattr(script, "repository_root", lambda: repo)
+    manuscript = _manuscript(repo)
+    monkeypatch.setattr(script, "manuscript_path", lambda: manuscript)
+    monkeypatch.setattr(script, "reported_values_tex", lambda: macros)
+    _write_all(summaries, code=code_record(repo, [repo / "pkg" / "mod.py"]))
+    macros.write_text(emit.tex_file(values.read_summaries(summaries)))
+    _figure_record(figures, "figure04")
+    assert script.main([]) == 0
+    assert "all 1 figure records are current" in capsys.readouterr().out
+
+    _figure_record(figures, "figure04", details={"rate_series_run": "a-draft"})
+    assert script.main(["--code-only"]) == 1
+    out = capsys.readouterr().out
+    assert "figure04:" in out and "a-draft" in out
+    assert "render it again" in out
+
+
 def test_check_release_exits_0_only_when_every_summary_is_current(
     repo, monkeypatch, capsys
 ):
@@ -431,6 +503,7 @@ def test_check_release_exits_0_only_when_every_summary_is_current(
     summaries.mkdir()
     macros = repo / "values.tex"
     monkeypatch.setattr(script, "summary_dir", lambda: summaries)
+    monkeypatch.setattr(script, "figure_dir", lambda: repo / "figures")
     monkeypatch.setattr(script, "repository_root", lambda: repo)
     manuscript = _manuscript(repo)
     monkeypatch.setattr(script, "manuscript_path", lambda: manuscript)
@@ -468,6 +541,7 @@ def test_check_release_checks_the_inputs_unless_told_code_only(
     summaries.mkdir()
     macros = repo / "values.tex"
     monkeypatch.setattr(script, "summary_dir", lambda: summaries)
+    monkeypatch.setattr(script, "figure_dir", lambda: repo / "figures")
     monkeypatch.setattr(script, "repository_root", lambda: repo)
     manuscript = _manuscript(repo)
     monkeypatch.setattr(script, "manuscript_path", lambda: manuscript)

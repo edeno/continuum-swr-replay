@@ -139,10 +139,8 @@ Together, these simulations indicate that the model identifies non-local represe
 \subsection{The non-local events: how they relate to SWRs and other signatures of replay}
 
 % Draft (Figure 2). Every number is a macro from paper/reported/events.json
-% (paper/reported/questions.md, "Figure 2"), on the present tables: it changes
-% at the rebuild (first-exposure sessions, the 8-sample minimum, the Carey
-% detector, the new artifact rules). Fixed settings (0.8, 15 ms, 4 cm/s, the
-% 150 ms window of panel g) are typed.
+% (paper/reported/questions.md, "Figure 2"). Fixed settings (0.8, 15 ms, 4 cm/s,
+% the 150 ms window of panel g) are typed.
 % To add: Supplementary Figure 2's panel for the detector-by-detector matrix
 % once it is in master.
 
@@ -168,7 +166,7 @@ These observations suggest that SWR and no-SWR events may differ in degree rathe
 
 The lower spiking during no-SWR events raises an important concern: these events could reflect the model assigning non-local states to a small number of spikes rather than a representation shared across the population. Two analyses argue against this. First, we reasoned that if a non-local event reflects a shared representation, then the spikes of a tetrode not used for decoding should be better explained by the decoded position than by the animal's actual position. We left out each tetrode in turn, decoded position from the remaining tetrodes, and asked how well the place fields of the left-out tetrode, estimated from other trials, accounted for its spikes at each of the two positions (Fig.~\ref{fig:figure02}j). For no-SWR events, the spikes of the left-out tetrode were better explained by the decoded position (\EventsNonSwrHeldoutGainPerSpike{} nats per spike; 95\% confidence interval, \EventsNonSwrHeldoutGainPerSpikeCiLow--\EventsNonSwrHeldoutGainPerSpikeCiHigh), although by less than for SWR events (\EventsSwrHeldoutGainPerSpike{} nats per spike; \EventsSwrHeldoutGainPerSpikeCiLow--\EventsSwrHeldoutGainPerSpikeCiHigh). This comparison has a limitation. The events were identified using all tetrodes, so the left-out tetrode contributed to selecting when an event occurred, although not to estimating the decoded position. Events are thus, by selection, times at which the spikes are poorly explained by the animal's position. We therefore also compared the decoded position with the position decoded during a different event, a comparison that this selection does not favor. The spikes of the left-out tetrode were again better explained by the position decoded for their own event, both for no-SWR events (\EventsNonSwrHeldoutAgreementMinusReferencePerSpike{} nats per spike; \EventsNonSwrHeldoutAgreementMinusReferencePerSpikeCiLow--\EventsNonSwrHeldoutAgreementMinusReferencePerSpikeCiHigh; \EventsNonSwrHeldoutAgreementMinusReferencePerSpikeAnimalsPositive{} of \EventsAnimals{} animals) and for SWR events (\EventsSwrHeldoutAgreementMinusReferencePerSpike{} nats per spike; \EventsSwrHeldoutAgreementMinusReferencePerSpikeCiLow--\EventsSwrHeldoutAgreementMinusReferencePerSpikeCiHigh; \EventsSwrHeldoutAgreementMinusReferencePerSpikeAnimalsPositive{} of \EventsAnimals{} animals).
 
-Second, we asked whether the spiking data favor a model in which non-local representations can occur outside SWRs. We compared two versions of the model on held-out trials: the full model, in which every state was available at every time, and a restricted model, in which the representation was only non-local during SWRs and local or silent at all other times (Fig.~\ref{fig:figure02}k). If the non-local periods that the full model identifies outside SWRs were spurious, the full model would predict the held-out spikes outside SWRs no better than the restricted model. Instead, over all immobile time outside SWRs, the full model predicted the spikes better (\EventsRestrictionOutsideSwrFullMinusSwrPerSpike{} nats per spike; \EventsRestrictionOutsideSwrFullMinusSwrPerSpikeCiLow--\EventsRestrictionOutsideSwrFullMinusSwrPerSpikeCiHigh; \EventsRestrictionOutsideSwrFullMinusSwrPerSpikeAnimalsPositive{} of \EventsAnimals{} animals). To determine where this improvement arose, we identified no-SWR events from the held-out decode. The improvement was confined to these events (\EventsRestrictionHeldoutNonSwrEventsOutsideSwrFullMinusSwrPerSpike{} nats per spike; \EventsRestrictionHeldoutNonSwrEventsOutsideSwrFullMinusSwrPerSpikeCiLow--\EventsRestrictionHeldoutNonSwrEventsOutsideSwrFullMinusSwrPerSpikeCiHigh); there was none during the remaining time outside SWRs (\EventsRestrictionOutsideSwrFullMinusSwrOutsideHeldoutEventsPerSpike{} nats per spike; \EventsRestrictionOutsideSwrFullMinusSwrOutsideHeldoutEventsPerSpikeCiLow{} to \EventsRestrictionOutsideSwrFullMinusSwrOutsideHeldoutEventsPerSpikeCiHigh). Because these events are times at which the full model assigns high non-local probability, the size of the improvement within them partly reflects their selection; the comparison over all time outside SWRs does not.
+Second, we asked whether the spiking data favor a model in which non-local representations can occur outside SWRs. We compared two versions of the model on held-out trials: the full model, in which every state was available at every time, and a restricted model, in which the representation was only non-local during SWRs and local or silent at all other times (Fig.~\ref{fig:figure02}k). If the non-local periods that the full model identifies outside SWRs were spurious, the full model would predict the held-out spikes outside SWRs no better than the restricted model. Instead, over all immobile time outside SWRs, the full model predicted the spikes better (\EventsRestrictionOutsideSwrFullMinusSwrPerSpike{} nats per spike; \EventsRestrictionOutsideSwrFullMinusSwrPerSpikeCiLow--\EventsRestrictionOutsideSwrFullMinusSwrPerSpikeCiHigh; \EventsRestrictionOutsideSwrFullMinusSwrPerSpikeAnimalsPositive{} of \EventsAnimals{} animals). To determine where this improvement arose, we identified no-SWR events from the held-out decode. The improvement was confined to these events (\EventsRestrictionHeldoutNonSwrEventsOutsideSwrFullMinusSwrPerSpike{} nats per spike; \EventsRestrictionHeldoutNonSwrEventsOutsideSwrFullMinusSwrPerSpikeCiLow--\EventsRestrictionHeldoutNonSwrEventsOutsideSwrFullMinusSwrPerSpikeCiHigh); during the remaining time outside SWRs the full model predicted the spikes slightly worse than the restricted model (\EventsRestrictionOutsideSwrFullMinusSwrOutsideHeldoutEventsPerSpike{} nats per spike; \EventsRestrictionOutsideSwrFullMinusSwrOutsideHeldoutEventsPerSpikeCiLow{} to \EventsRestrictionOutsideSwrFullMinusSwrOutsideHeldoutEventsPerSpikeCiHigh). Because these events are times at which the full model assigns high non-local probability, the size of the improvement within them partly reflects their selection; the comparison over all time outside SWRs does not.
 
 Together, these results indicate that non-local representations in the hippocampus are not restricted to SWRs. With our SWR definition, approximately half of the non-local events during immobility at the reward wells occurred without a detected SWR; across the five definitions that we examined, between \EventsNonlocalEventsFoundByZugaroFractionAnimalMean\% and \EventsNonlocalEventsFoundByYuFractionAnimalMean\% of the non-local events overlapped an SWR. No-SWR events were accompanied by smaller increases in ripple power and MUA than were SWR events, but their spiking was distributed across tetrodes and expressed spatial content shared across tetrodes. Methods that begin from SWRs or MUA would therefore fail to analyze a substantial fraction of the times at which the hippocampus represents a location other than the animal's own.
 
@@ -242,7 +240,7 @@ f).
 % when the events summary is rebuilt after the table rebuild.
 In most events the represented position lay beyond the arm the animal was on: on
 average over the event, it was at least \EventsContentDistanceRemoteCm{} cm from the
-animal, farther than the length of an arm (53 cm), in
+animal, farther than the mean length of an arm (\EventsArmLengthMeanCm{} cm), in
 \EventsContentDistanceBeyondSwrFraction\% of SWR events and
 \EventsContentDistanceBeyondNonSwrFraction\% of no-SWR events
 (Fig.~\ref{fig:figure03}g). Thus the content of no-SWR events is enriched near the reward
@@ -482,8 +480,8 @@ and it added more for no-SWR events than for SWR events (SWR less no-SWR,
 \BehaviorContentSeriesHeldoutUntilLeavingDifference; \BehaviorContentSeriesHeldoutUntilLeavingDifferenceLow{} to \BehaviorContentSeriesHeldoutUntilLeavingDifferenceHigh; larger for SWR events in
 \BehaviorContentSeriesHeldoutUntilLeavingDifferenceAnimalsPositive{} of \EventsAnimals{} animals): the approach of leaving shapes the content
 of no-SWR events more. The time since arrival also added more for no-SWR events,
-but not reliably (\BehaviorContentSeriesHeldoutSinceArrivalDifference; \BehaviorContentSeriesHeldoutSinceArrivalDifferenceLow{} to \BehaviorContentSeriesHeldoutSinceArrivalDifferenceHigh), and the place of an arm
-added the same amount for both kinds (\BehaviorContentSeriesHeldoutPlaceDifference; \BehaviorContentSeriesHeldoutPlaceDifferenceLow{} to \BehaviorContentSeriesHeldoutPlaceDifferenceHigh).
+but not reliably (\BehaviorContentSeriesHeldoutSinceArrivalDifference; \BehaviorContentSeriesHeldoutSinceArrivalDifferenceLow{} to \BehaviorContentSeriesHeldoutSinceArrivalDifferenceHigh), and the amounts the place of an arm
+added did not differ detectably between the kinds (\BehaviorContentSeriesHeldoutPlaceDifference; \BehaviorContentSeriesHeldoutPlaceDifferenceLow{} to \BehaviorContentSeriesHeldoutPlaceDifferenceHigh).
 
 Replay has also been reported to favor places the animal has not visited
 recently \cite{GillespieHippocampalreplayreflects2021}. When the animal stays in a
@@ -498,16 +496,16 @@ in contrast, was represented more when it was the trunk of the current patch
 than when it belonged to another patch, by both kinds alike
 (\BehaviorContentSeriesNearTrunkSwr; \BehaviorContentSeriesNearTrunkSwrLow--\BehaviorContentSeriesNearTrunkSwrHigh, for SWR events and \BehaviorContentSeriesNearTrunkNoSwr; \BehaviorContentSeriesNearTrunkNoSwrLow--\BehaviorContentSeriesNearTrunkNoSwrHigh, for no-SWR
 events; ratio \BehaviorContentSeriesNearTrunkDifference; \BehaviorContentSeriesNearTrunkDifferenceLow--\BehaviorContentSeriesNearTrunkDifferenceHigh; Fig.~\ref{fig:figure05}d). The arm of a well
-in another patch was represented less when that well had been visited
+in another patch tended to be represented less when that well had been visited
 recently: for the well visited just before the current one (\BehaviorContentSeriesRecencyFirstPointSwrVisits{} visit since its last visit), the odds relative to their mean
-over the visited arms were \BehaviorContentSeriesRecencyFirstPointSwr{} for SWR events (\BehaviorContentSeriesRecencyFirstPointSwrLow--\BehaviorContentSeriesRecencyFirstPointSwrHigh) and
-\BehaviorContentSeriesRecencyFirstPointNoSwr{} for no-SWR events (\BehaviorContentSeriesRecencyFirstPointNoSwrLow--\BehaviorContentSeriesRecencyFirstPointNoSwrHigh; ratio \BehaviorContentSeriesRecencyFirstPointDifference;
-\BehaviorContentSeriesRecencyFirstPointDifferenceLow--\BehaviorContentSeriesRecencyFirstPointDifferenceHigh), and they rose toward that mean as the visits since its last visit grew (Fig.~\ref{fig:figure05}d). Held out, the terms for recent visits and
+over the visited arms were \BehaviorContentSeriesRecencyFirstPointSwr{} for SWR events and
+\BehaviorContentSeriesRecencyFirstPointNoSwr{} for no-SWR events (ratio \BehaviorContentSeriesRecencyFirstPointDifference), and they rose toward that mean as the visits since its last visit grew (Fig.~\ref{fig:figure05}d). The simultaneous 95\% confidence band of each curve, however, excluded no change at
+\BehaviorContentSeriesRecencyBandExcludesOneSwr{} of the \BehaviorContentSeriesRecencyBandPointsSwr{} points read for SWR events and at \BehaviorContentSeriesRecencyBandExcludesOneNoSwr{} of \BehaviorContentSeriesRecencyBandPointsNoSwr{} for no-SWR events. Held out, the terms for recent visits and
 patch switches improved prediction for both kinds (\BehaviorContentSeriesHeldoutNotVisitedRecentlySwr{} nats per held-out event; \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrHigh, for SWR events and
 \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwr; \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrHigh, for no-SWR events; Fig.~\ref{fig:figure05}h), by similar amounts (SWR less
-no-SWR, \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifference; \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifferenceLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifferenceHigh). Thus both kinds
-represent the arms of recently visited wells less, more clearly for SWR events,
-and the two kinds did not differ reliably.
+no-SWR, \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifference; \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifferenceLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyDifferenceHigh). Thus the content of both kinds
+depends on recent visits and patch switches, to a similar degree, but the data do not
+resolve the shape of the curve over recent visits.
 
 A move to a new patch tests the preference for places not visited recently. On the first visit in a new patch,
 the other well of that patch has not been visited recently, and the wells
@@ -594,9 +592,9 @@ relative to the animal, the time in the visit and how recently each well was
 visited.
 
 Taken together, the same terms describe how the content of both kinds changes
-over a visit and with recent experience, and only one effect in the models
+over a visit and with recent experience. One effect in the models
 differed reliably between them in size: on the first visit in a new patch, SWR
-events represented the trunk arms of the other patches less. The kinds differ in how much the approach of
+events represented the trunk arms of the other patches less. The kinds also differ in how much the approach of
 leaving shapes their content, more for no-SWR events, in where their content
 lies, SWR events more along the arms and at the center of the track and no-SWR
 events more near the reward wells (Fig.~\ref{fig:figure03}e, f), and in how
@@ -665,22 +663,10 @@ repeat one.
 \subsection{Other brain areas: how they respond to the events}
 
 % Draft (Figure 7). Every number is a macro from paper/reported/mpfc.json (the
-% series_* values; paper/reported/questions.md, "Figure 7"), read from draft
-% runs of the mPFC model series on 11 recording days (the fit, draft1; its
-% cross-validation, draft2cv; paths.MPFC_SERIES_RUN, paths.MPFC_SERIES_HELDOUT):
-% pending until the planned rebuild and the next run of the model. Intervals
-% are 95\% intervals over the five animals. The 250 ms window and the 2 ms bins
-% are fixed settings and typed.
-% Held out, the wide intervals of the first two comparisons and of the SWRs
-% without a non-local event come from one recording day (j16, 2021-07-06) with
-% a visit of 17 minutes (diagnostic of 2026-12-04 on draft2cv: on the other ten
-% days the first two gains are positive on every day and the gain of the SWRs
-% without a non-local event is within 0.0005 of zero). No visit is set aside: the
-% masking rule for long visits is in work (branch visit-and-tracking-rules) and
-% these sentences change with it.
-% To come with the next run: the control with matched numbers of SWRs with and
-% without a non-local event; the content terms of Figure 5 (previous arm, trunk
-% arms, recent visits and patch switches).
+% series_* values; paper/reported/questions.md, "Figure 7"), read from the pinned
+% run of the mPFC model series (pinned_runs.MPFC_SERIES_RUN,
+% pinned_runs.MPFC_SERIES_HELDOUT). Intervals are 95\% intervals over the five
+% animals. The 250 ms window and the 2 ms bins are fixed settings and typed.
 
 SWR and no-SWR events differ in structure and in their dependence on reward,
 but follow similar rules of content (Figs.~\ref{fig:figure03}--\ref{fig:figure06}).
@@ -844,9 +830,9 @@ The code for every analysis and figure is at
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure03/figure03.pdf}{scripts/figures/generate_figure03.py}
-  % Draft legend. The n's are the events summary's (242 epochs); the committed
-  % render is a draft over the 238 analyzed epochs, so its legend's numbers of
-  % events differ until the table rebuild.
+  % Draft legend. The n's are the events summary's analyzed events
+  % (events.json, swr_events_in_subset and non_swr_events_in_subset), the
+  % events the panels draw.
   \caption{\textbf{SWR events are longer and extend along the arms of the track; no-SWR events are brief, more often represent one place, and their content is concentrated at the ends of arms at the reward wells.}
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Distribution of the duration of no-SWR events (wine) and SWR events (orange).
@@ -867,7 +853,7 @@ The code for every analysis and figure is at
   % (pinned_runs.RATE_SERIES_RUN).
   \caption{\textbf{Both kinds of event become frequent in the first seconds of a visit to a well, but an increase with reward is detected only for SWR events, and only no-SWR events become more frequent after a move to a new patch.}
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
-  \textbf{(a)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which no event of either kind is in progress.
+  \textbf{(a)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which the animal is still (speed at or below 4 cm/s) and no event of either kind is in progress.
   \textbf{(b)} Rate of no-SWR events (left) and SWR events (right) as a function of the time since arrival, on rewarded visits from the delivery of reward (solid) and on unrewarded visits (dashed). Few unrewarded visits last longer than 2 s, and the dashed lines beyond that time rest on those visits.
   \textbf{(c)} Rate of events of each kind over the whole visit as a function of the number of visits until the animal moved to a well in another patch (left; 0, the last visit before the move) and since it moved (right; 0, the first visit after the move), rewarded and unrewarded visits together, drawn to 20 visits. A visit between two moves appears in both halves, fewer visits contribute at larger counts, and the rate is not adjusted for the time within a visit (a). The rate of SWR events alternates between successive visits as the animal alternates between the two wells of a patch.
   \textbf{(d)} Effect of reward on the rate of each kind in a model of the rate: the rate after reward was delivered divided by the rate without reward, averaged over the times at which events occurred. Right, the ratio of the effect on SWR events to that on no-SWR events.
@@ -898,8 +884,8 @@ The code for every analysis and figure is at
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure06/figure06.pdf}{scripts/figures/generate_figure06.py}
-  % Draft legend. Drawn from draft runs of the rate series and of the content
-  % series; the numbers of events are pending.
+  % Draft legend. Drawn from the pinned runs of the rate series and of the
+  % content series (pinned_runs.RATE_SERIES_RUN, pinned_runs.CONTENT_SERIES_RUN).
   \caption{\textbf{Events occur in bursts, in which successive SWR events tend to represent different places and successive no-SWR events tend to repeat one.}
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Rate of no-SWR events (wine) and SWR events (orange) as a function of the time since the end of a past SWR event (left) or a past no-SWR event (right), relative to the rate with no past event, in a model of the rate.
@@ -914,9 +900,7 @@ The code for every analysis and figure is at
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure07/figure07.pdf}{scripts/figures/generate_figure07.py}
-  % Caption of the figure as drawn from the draft runs (paths.MPFC_SERIES_RUN,
-  % paths.MPFC_SERIES_HELDOUT); to be revised with the next run of the model
-  % (panel g's content terms, the control with matched numbers of SWRs).
+  % Drawn from the pinned run of the mPFC series (pinned_runs.MPFC_SERIES_RUN).
   \caption{\textbf{mPFC units respond to no-SWR events much as they respond to SWR events.}
   SWR events (orange) are non-local events that overlapped a detected sharp-wave ripple (SWR); no-SWR events (wine) are non-local events that did not; detected SWRs without a non-local event are in gray. The number of events of each kind is given above the panels. Units were recorded in the medial prefrontal cortex (mPFC). A response curve is the firing rate of a unit around an event relative to its rate without one (1$\times$, no change), estimated by the model from 250 ms before to 250 ms after the start of the event. A unit responded to a kind of event when the 95\% simultaneous confidence band of its response curve excluded no change at some time.
   \textbf{(a)} Example units, one per column, as a function of time from the start of the event (ms). Top, spike rasters, one row per event, in time order within each kind; the number of events is given beside each block, and light gray marks times without data. Middle, the firing rate (Hz) of the unit around the events of each kind (histogram, 20 ms bins) and the firing rate of the model (lines). Bottom, the response curve for each kind (logarithmic axis). Shading in the middle and bottom rows, 95\% simultaneous confidence band. The first three units increased and the next three decreased their firing around both kinds of event; the last unit responded to both kinds but not to detected SWRs without a non-local event.

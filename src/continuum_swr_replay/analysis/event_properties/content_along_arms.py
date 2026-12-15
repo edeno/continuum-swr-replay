@@ -360,6 +360,39 @@ def arm_lengths_cm(bins: pd.DataFrame) -> pd.Series:
     return arm_cm.groupby(bins["arm"]).median()
 
 
+def mean_arm_length_cm(bins: pd.DataFrame) -> float:
+    """The mean length of an arm of the track.
+
+    Each animal's mean over the arms of its own track
+    (:func:`arm_lengths_cm` of the animal's bins), then the mean over animals,
+    as the shares of :func:`content_place_shares` weigh the animals.
+
+    Parameters
+    ----------
+    bins : pd.DataFrame, shape (n_bins, n_columns)
+        As :func:`arm_lengths_cm`, with ``animal``.
+
+    Returns
+    -------
+    length : float
+        Centimeters.
+
+    Raises
+    ------
+    ValueError
+        If an animal has no content on an arm the others have (that arm's
+        length on its track is then not known).
+    """
+    arms = arm_lengths_cm(bins).index
+    means = []
+    for animal, group in bins.groupby("animal"):
+        own = arm_lengths_cm(group)
+        if not own.index.equals(arms):
+            raise ValueError(f"{animal} has no content on some arm of the track")
+        means.append(own.mean())
+    return float(np.mean(means))
+
+
 def even_content(bins: pd.DataFrame, at_well_cm: float) -> dict[str, float]:
     """What content spread evenly over the track would give.
 

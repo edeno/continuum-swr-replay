@@ -324,8 +324,11 @@ stale.
 `make reported-values` names a summary whose code has changed since, but never
 refuses it. `make release-check` fails on a missing summary file, a summary with
 no code record, a stale one, one whose single-file inputs changed or are absent,
-one with tag problems, a pending value the manuscript cites, or a
-`paper/reported_values.tex` that is not what the summaries give. Run it at a
+one with tag problems, a pending value the manuscript cites, a
+`paper/reported_values.tex` that is not what the summaries give, or a committed
+figure whose record (`<figure>.provenance.json`) says it was drawn from
+uncommitted code, as a draft, or from a series run other than the pinned one
+(`reported.release.figure_problems`; render it again). Run it at a
 milestone where the processed data is (`make release-check ARGS=--code-only` skips the inputs), then
 rebuild only the summaries it names.
 

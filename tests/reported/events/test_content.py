@@ -104,6 +104,8 @@ def test_content_occupancy_values_name_each_group_and_place():
         "animals_non_swr_more_at_well": 2,
         # 20 cm of the 50 cm leaf arm, of each animal's 100 cm track
         "even_content_at_well_fraction": pytest.approx(0.2),
+        # the 50 cm arms the place bins cover (48 cm between 25 bin centers)
+        "arm_length_mean_cm": pytest.approx(50.0),
     }
 
 
