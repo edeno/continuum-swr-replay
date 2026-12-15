@@ -603,7 +603,7 @@ for one kind than the other: the preference for the arm of the current well was
 reliable only for no-SWR events, and the under-representation of the other well
 of the patch and of recently visited wells only for SWR events.
 
-\subsubsection{Successive SWR events tend to represent different places; successive no-SWR events tend to repeat one}
+\subsubsection{Successive SWR events tend to represent different places; successive no-SWR events do not}
 
 SWRs often occur in bursts \cite{DavidsonHippocampalReplayExtended2009}. We found the same for both kinds: an event
 increased the rate of further events of its kind within tens of milliseconds
@@ -629,23 +629,21 @@ What do the events in a burst represent? Replays that follow one another within
 about 1 s have been reported to represent different paths
 \cite{Mallorytimecourseorganization2025}. SWR events did the same: the content of
 an SWR event overlapped with that of the preceding SWR event less than expected
-by chance. No-SWR events did the opposite: the content of a no-SWR event
-overlapped with that of the preceding no-SWR event more than expected by chance,
-most clearly within a quarter of a second (Fig.~\ref{fig:figure06}c). Accordingly, an SWR event was less likely to
+by chance. No-SWR events did not: within a quarter of a second of the preceding
+no-SWR event, the content of a no-SWR event overlapped with it slightly more than
+expected by chance, and not reliably after that (Fig.~\ref{fig:figure06}c). Accordingly, an SWR event was less likely to
 represent the arm that the preceding SWR event had represented (odds \BehaviorContentSeriesPreviousEventSameKindSwr; 95\% confidence interval,
-\BehaviorContentSeriesPreviousEventSameKindSwrLow--\BehaviorContentSeriesPreviousEventSameKindSwrHigh), and a no-SWR event was more likely to (\BehaviorContentSeriesPreviousEventSameKindNoSwr; \BehaviorContentSeriesPreviousEventSameKindNoSwrLow--\BehaviorContentSeriesPreviousEventSameKindNoSwrHigh).
-This difference was present in \BehaviorContentSeriesPreviousEventSameKindDifferenceAnimalsSameSign{} of \EventsAnimals{} animals (ratio \BehaviorContentSeriesPreviousEventSameKindDifference; \BehaviorContentSeriesPreviousEventSameKindDifferenceLow--\BehaviorContentSeriesPreviousEventSameKindDifferenceHigh;
-Fig.~\ref{fig:figure06}d). The repetition by no-SWR events was specific to their
-own kind: an event of either kind was slightly less likely to represent the arm
+\BehaviorContentSeriesPreviousEventSameKindSwrLow--\BehaviorContentSeriesPreviousEventSameKindSwrHigh), whereas for a no-SWR event these odds did not differ reliably from 1 (\BehaviorContentSeriesPreviousEventSameKindNoSwr; \BehaviorContentSeriesPreviousEventSameKindNoSwrLow--\BehaviorContentSeriesPreviousEventSameKindNoSwrHigh).
+The odds were lower for SWR events than for no-SWR events in \BehaviorContentSeriesPreviousEventSameKindDifferenceAnimalsSameSign{} of \EventsAnimals{} animals (ratio \BehaviorContentSeriesPreviousEventSameKindDifference; \BehaviorContentSeriesPreviousEventSameKindDifferenceLow--\BehaviorContentSeriesPreviousEventSameKindDifferenceHigh;
+Fig.~\ref{fig:figure06}d). An event of either kind was slightly less likely to represent the arm
 that the preceding event of the other kind had represented (odds \BehaviorContentSeriesPreviousEventOtherKindSwr;
 \BehaviorContentSeriesPreviousEventOtherKindSwrLow--\BehaviorContentSeriesPreviousEventOtherKindSwrHigh, for SWR events and \BehaviorContentSeriesPreviousEventOtherKindNoSwr; \BehaviorContentSeriesPreviousEventOtherKindNoSwrLow--\BehaviorContentSeriesPreviousEventOtherKindNoSwrHigh, for no-SWR events;
 Fig.~\ref{fig:figure06}d). The arm of the previous event did not, however,
-improve the prediction of held-out SWR events (\BehaviorContentSeriesHeldoutPreviousEventSwr{} nats per held-out
-event; \BehaviorContentSeriesHeldoutPreviousEventSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventSwrHigh; \BehaviorContentSeriesHeldoutPreviousEventSwrAnimalsPositive{} of \EventsAnimals{} animals), and it
-improved that of no-SWR events only slightly (\BehaviorContentSeriesHeldoutPreviousEventNoSwr; \BehaviorContentSeriesHeldoutPreviousEventNoSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventNoSwrHigh;
+reliably improve the prediction of held-out SWR events (\BehaviorContentSeriesHeldoutPreviousEventSwr{} nats per held-out
+event; \BehaviorContentSeriesHeldoutPreviousEventSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventSwrHigh; \BehaviorContentSeriesHeldoutPreviousEventSwrAnimalsPositive{} of \EventsAnimals{} animals) or of held-out no-SWR events (\BehaviorContentSeriesHeldoutPreviousEventNoSwr; \BehaviorContentSeriesHeldoutPreviousEventNoSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventNoSwrHigh;
 \BehaviorContentSeriesHeldoutPreviousEventNoSwrAnimalsPositive{} of \EventsAnimals{} animals; Fig.~\ref{fig:figure06}e). Thus, on
 average, a burst of SWR events samples several places, as reported for replay,
-and a burst of no-SWR events returns to one, although this dependence adds little to the prediction
+whereas successive no-SWR events do not avoid one another's places, although this dependence adds little to the prediction
 of the content of a single event.
 
 Together, these results show that the two kinds are alike in part, but the same
@@ -657,8 +655,7 @@ visit, but SWR events begin later, stop sooner before the animal leaves and
 increase with reward. In the rules for what they represent they are similar:
 content changes in the same ways over a visit and with recent experience, with
 differences of strength. And in how events relate to one another they differ: successive SWR
-events tend to represent different places, and successive no-SWR events tend to
-repeat one.
+events tend to represent different places, and successive no-SWR events do not.
 
 \subsection{Other brain areas: how they respond to the events}
 
@@ -886,7 +883,7 @@ The code for every analysis and figure is at
   \paperfigure{figures/figure06/figure06.pdf}{scripts/figures/generate_figure06.py}
   % Draft legend. Drawn from the pinned runs of the rate series and of the
   % content series (pinned_runs.RATE_SERIES_RUN, pinned_runs.CONTENT_SERIES_RUN).
-  \caption{\textbf{Events occur in bursts, in which successive SWR events tend to represent different places and successive no-SWR events tend to repeat one.}
+  \caption{\textbf{Events occur in bursts, in which successive SWR events tend to represent different places and successive no-SWR events do not.}
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Rate of no-SWR events (wine) and SWR events (orange) as a function of the time since the end of a past SWR event (left) or a past no-SWR event (right), relative to the rate with no past event, in a model of the rate.
   \textbf{(b)} Odds that an event is an SWR event as a function of the time since the end of a past SWR event (solid) or a past no-SWR event (dashed), relative to the odds with no past event.
