@@ -107,7 +107,7 @@ run to draw in place of the pinned one: Figure 4 `--rate-run-dir`, Figure 5 `--c
 both, and S4 and S5 `--run-dir`, each drawn with
 the run's one held-out stage (the pinned rate run with `pinned_runs.RATE_SERIES_HELDOUT`); each also takes `--rates-dir`, a folder whose `summaries/` hold the `rates` stage's tables,
 by default the run's own. Each figure's `.provenance.json` names the run it was drawn from; `make release-check`
-fails when a committed figure names another run than the pinned one the behavior summary reads. A main figure that does not
+fails when a committed figure names another run than the pinned one the behavior summary reads, and when a figure's PDF embeds a font other than Arial (`reported.release.figure_problems`). A main figure that does not
 exist yet is drawn in the PDF as a framed box naming its script. When a figure is
 final, add it to `.gitignore` as an exception, as Figure 1 is
 ([paper/README.md](../paper/README.md#figures)).

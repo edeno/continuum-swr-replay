@@ -19,8 +19,9 @@ the inputs can be re-checked. Exits 1, naming each summary to rebuild and why, w
   or not regenerated after a rebuild);
 - a committed figure's record (``paper/figures/<figure>/<figure>.provenance.json``)
   says it was drawn from uncommitted code, is a draft render, or names a series
-  run other than the pinned one, whose values the text cites
-  (``reported.release.figure_problems``).
+  run other than the pinned one, whose values the text cites; or the figure's
+  PDF embeds a font other than Arial (a render on a machine whose matplotlib
+  did not find Arial) (``reported.release.figure_problems``).
 
 Which values the manuscript cites is read from ``paper/main.tex`` and the other
 ``.tex`` files under ``paper/``, by their macros; how many is listed as a note. Sets of input files are not re-checked
@@ -96,7 +97,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     if figures:
         print(
             f"{len(figures)} of {n_figures} figure records with problems; render "
-            "it again from a clean commit, on the pinned runs and without --draft"
+            "it again from a clean commit, on the pinned runs, without --draft and "
+            "where matplotlib finds Arial"
         )
     if problems or not macros_current or figures:
         return 1
@@ -106,7 +108,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         else "code, tags, citations, macros and single-file inputs"
     )
     print(f"all {len(summaries)} summaries are current: {checked} checked")
-    print(f"all {n_figures} figure records are current: commit, draft and runs checked")
+    print(
+        f"all {n_figures} figure records are current: commit, draft, runs and "
+        "font checked"
+    )
     return 0
 
 

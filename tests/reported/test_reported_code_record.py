@@ -31,6 +31,7 @@ from continuum_swr_replay.reported.code_record import (
 )
 from continuum_swr_replay.reported.release import (
     figure_problems,
+    pdf_fonts,
     release_problems,
     staleness,
 )
@@ -441,6 +442,40 @@ def _figure_record(figures: Path, figure: str, **changes) -> None:
     } | changes
     (figures / figure).mkdir(parents=True, exist_ok=True)
     (figures / figure / f"{figure}.provenance.json").write_text(json.dumps(record))
+    _figure_pdf(figures / figure / f"{figure}.pdf", "ArialMT", "Arial-BoldMT")
+
+
+def _figure_pdf(path: Path, *fonts: str) -> None:
+    """A file with the font descriptors of a PDF that embeds ``fonts``."""
+    descriptors = "".join(
+        f"{n} 0 obj\n<< /Type /FontDescriptor /FontName /ABCDEF+{font} >>\nendobj\n"
+        for n, font in enumerate(fonts, start=1)
+    )
+    path.write_bytes(b"%PDF-1.4\n" + descriptors.encode() + b"%%EOF\n")
+
+
+def test_a_figure_s_pdfs_must_embed_only_arial(tmp_path):
+    figures = tmp_path / "figures"
+    _figure_record(figures, "supp_figure04")
+    page = figures / "supp_figure04" / "supp_figure04_page2.pdf"
+    _figure_pdf(page, "ArialMT")
+    # another figure's file left in the folder is not this figure's page
+    _figure_pdf(figures / "supp_figure04" / "figure04.pdf", "DejaVuSans")
+    assert pdf_fonts(page) == ["ArialMT"]
+    assert figure_problems(figures) == {}
+
+    _figure_pdf(page, "DejaVuSans-Bold", "DejaVuSans")
+    assert figure_problems(figures) == {
+        "supp_figure04": [
+            "supp_figure04_page2.pdf is not in Arial: it embeds DejaVuSans, "
+            "DejaVuSans-Bold"
+        ]
+    }
+    page.unlink()
+    (figures / "supp_figure04" / "supp_figure04.pdf").unlink()
+    assert figure_problems(figures) == {
+        "supp_figure04": ["no supp_figure04.pdf beside its record"]
+    }
 
 
 def test_a_figure_s_record_must_name_the_pinned_runs_and_a_clean_commit(tmp_path):

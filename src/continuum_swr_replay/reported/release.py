@@ -5,6 +5,7 @@ a release), and never on every commit."""
 from __future__ import annotations
 
 import json
+import re
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -122,6 +123,22 @@ FIGURE_RUN_PINS = {
 that names the run the paper reads."""
 
 
+FIGURE_FONT = "Arial"
+"""The font of the paper's figures. The figure style asks for it first and falls
+back to another font without an error on a machine whose matplotlib does not
+find it, so a release checks what each figure's PDF embeds."""
+
+_FONT_NAME = re.compile(rb"/FontName\s*/([^\s/<>\[\]()]+)")
+
+
+def pdf_fonts(path: Path) -> list[str]:
+    """The fonts a PDF embeds, sorted: its ``/FontName`` entries, without the
+    tag of an embedded subset (``CWKGXT+ArialMT`` is ``ArialMT``). Read from
+    the file's bytes: matplotlib writes the font descriptors uncompressed."""
+    names = _FONT_NAME.findall(Path(path).read_bytes())
+    return sorted({name.decode("latin-1").split("+")[-1] for name in names})
+
+
 def figure_problems(figures: Path) -> dict[str, list[str]]:
     """Each committed figure with something to fix before a release.
 
@@ -130,7 +147,10 @@ def figure_problems(figures: Path) -> dict[str, list[str]]:
     under ``figures``. A figure is named when its record says it was drawn
     from uncommitted code (a commit ending in ``-dirty``), is a draft render,
     or names a series run (:data:`FIGURE_RUN_PINS`) other than the pinned one,
-    whose values the text cites. The pins are read at the call.
+    whose values the text cites; and when a PDF of the figure beside its
+    record (``<figure>*.pdf``: the figure and its further pages) embeds a font
+    that is not :data:`FIGURE_FONT` (:func:`pdf_fonts`), or there is no such
+    PDF. The pins are read at the call.
 
     Returns
     -------
@@ -151,6 +171,17 @@ def figure_problems(figures: Path) -> dict[str, list[str]]:
             if run is not None and run != pinned:
                 found.append(
                     f"drawn from the {key} {run}, not pinned_runs.{pin} ({pinned})"
+                )
+        pages = sorted(path.parent.glob(f"{record['figure']}*.pdf"))
+        if not pages:
+            found.append(f"no {record['figure']}.pdf beside its record")
+        for page in pages:
+            fonts = pdf_fonts(page)
+            other = [font for font in fonts if FIGURE_FONT not in font]
+            if other or not fonts:
+                found.append(
+                    f"{page.name} is not in {FIGURE_FONT}: it embeds "
+                    f"{', '.join(other) or 'no font'}"
                 )
         if found:
             problems[record["figure"]] = found
