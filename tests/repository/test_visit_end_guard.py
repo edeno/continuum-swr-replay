@@ -52,6 +52,10 @@ ENTRY_READERS: dict[str, str] = {
         "cached_entry, then visit_rule_inputs.setting_visits (with_visit_end); "
         "detection may not import behavior"
     ),
+    "scripts/replay_models/content/draw_content_maps.py": (
+        "cached_entry for the track graph only; the visits through "
+        "prepared_port_experiences(visit_end=)"
+    ),
 }
 
 RAW_READS = frozenset(
