@@ -494,6 +494,32 @@ length, in row-bins of equal numbers of visits; a pixel is the starts per second
 well) and draws one session whole, chosen by a stated rule (`choose_example_session`: the middle animal by
 visits, its session nearest its medians).
 
+The rasters by condition (`rate/condition_rasters.py`, drawn by
+`scripts/replay_models/rate/draw_condition_rasters.py` with `visualization/condition_raster_pages.py`) are
+working views of a run for the lab, not paper figures: no summary or reported value reads them. Twelve pages,
+one per question: the rate over the visit (B1, B4), by this visit's reward (B2, B3) and the previous visit's
+(lag 1), by the well's expected reward before the outcome (thirds of each animal's visits), by reward and
+expected reward (halves), by the uncertainty about the well (thirds), over the session (quarters of each
+session's visits), by the trials since a rule change, by the visits since a move to a new patch and until a
+move to another, at each well (B7), and after a past event of each kind (B5, B6). The conditions are masks
+over the visits, defined once in `condition_pages`. A raster's rows are a seeded sample of each condition's
+visits (400 per animal by default), sorted by length, a mark at each counted start at its bin's clocks (the
+middle of the bin); under them, each animal's starts per second at risk from every visit of the condition in
+cells of 0.5 s on both clocks, and the mean of the animals only in the cells where every animal has time at
+risk. The rate after a past event is on the history terms' own clock: the time from the past event's end
+(the rows' lists of lags, read where a bin's time at risk starts), a bin's seconds at risk split over the
+0.05 s cells they cover, beside the rate expected from the time since arrival and the visit's reward alone
+(each animal's rate in the bin's 0.5 s cell of the time since arrival, on rewarded or on unrewarded visits).
+What they do not show: visits with no expected reward (no behavioral-model row) are on no page of the
+value, the uncertainty, the surprise or the rule change, and an epoch's first visit is not on the
+previous-reward page; with thousands of rows the marks overdraw each other; white in a raster is not all
+time at risk (the animal must be still and no event in progress). These views differ from the stored
+observed rates (`plain_rates.observed_rates`): a condition is a set of whole visits (a rewarded visit counts
+from its arrival, not from its pump onset), the leaving clock's cells are 0.5 s, not 0.25 s, and the mean
+of the animals needs every animal, not those with a rate. The pages, the tables they are drawn from and a
+`manifest.json` (what was read, the record of the rules of the run's cohorts, and why the run is stale, when
+it is) are written to the run's `views/condition_rasters/` by default.
+
 ### Content-weighted rates
 
 `content/content_weighted_rates.py`: in each cell of time since arrival (or time until leaving) and each reward
