@@ -76,17 +76,18 @@ def draw_track(
     n_segments); a segment without a value takes the colormap's color for
     missing values. Returns the track's collection."""
     n_segments = values.shape[1]
-    lines, colors = [], []
+    lines: list[np.ndarray] = []
+    colors: list[float] = []
     for r, role in enumerate(ROLES):
         a, b = ROLE_ENDS[role]
         f = np.arange(n_segments + 1) / n_segments
         pts = a + f[:, None] * (b - a)
         lines += [pts[i : i + 2] for i in range(n_segments)]
         colors += list(values[r])
-    colors = np.clip(np.asarray(colors, float), vmin, vmax)
+    clipped = np.clip(np.asarray(colors, float), vmin, vmax)
     coll = LineCollection(
         lines,
-        array=colors,
+        array=clipped,
         cmap=cmap,
         clim=(vmin, vmax),
         linewidths=width_pt,
@@ -216,12 +217,12 @@ def _layout(n_columns: int, heading: str, corner: str) -> tuple[Figure, np.ndarr
     axes = np.empty((3, n_columns), object)
     for r in range(3):
         for c in range(n_columns):
-            box = [
+            box = (
                 (x0 + c * PANEL_CM) / width,
                 (BOTTOM_CM + (2 - r) * panel_h) / height,
                 PANEL_CM / width,
                 panel_h / height,
-            ]
+            )
             axes[r, c] = fig.add_axes(box)
         y = (BOTTOM_CM + (2.5 - r) * panel_h) / height
         fig.text(
