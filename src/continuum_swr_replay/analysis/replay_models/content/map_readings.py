@@ -73,17 +73,18 @@ _SIGN = {"above": 1, "below": -1}
 Get = Callable[[str], np.ndarray]
 
 
-def _title(steps: tuple[str, list[Step]], label: str) -> str:
-    """The title of the one step of ``steps`` whose first line is ``label``."""
-    titles = [title for _, _, title in steps[1] if title.split("\n")[0] == label]
-    if len(titles) != 1:
-        raise ValueError(f"{len(titles)} steps of {steps[0]} are {label!r}")
-    return titles[0]
+def _titles(steps: tuple[str, list[Step]]) -> dict[str, str]:
+    """Each step's title by its first line, in the page's order.
 
-
-def _labels(steps: tuple[str, list[Step]]) -> list[str]:
-    """The first line of each step's title, in the page's order."""
-    return [title.split("\n")[0] for _, _, title in steps[1]]
+    Raises
+    ------
+    ValueError
+        If two steps' titles share a first line.
+    """
+    titles = {title.split("\n")[0]: title for _, _, title in steps[1]}
+    if len(titles) != len(steps[1]):
+        raise ValueError(f"two steps of {steps[0]} share a first line")
+    return titles
 
 
 _ALL_VISITS = ALL_VISITS[1][0][2]
@@ -158,14 +159,8 @@ def readings_per_animal(stores: ByAnimal, animals: Sequence[str]) -> pd.DataFram
     K = _KIND_NAME
     NO, SWR, DIFF = _NO, _SWR, _DIFF
     LEAVES, LEFT, THIRD = _LEAVES, _LEFT, _THIRD
-    arrival = {label: _title(SINCE_ARRIVAL, label) for label in _labels(SINCE_ARRIVAL)}
-    leaving = {label: _title(UNTIL_LEAVING, label) for label in _labels(UNTIL_LEAVING)}
-    since_switch = {
-        label: _title(SINCE_SWITCH, label) for label in _labels(SINCE_SWITCH)
-    }
-    until_switch = {
-        label: _title(UNTIL_SWITCH, label) for label in _labels(UNTIL_SWITCH)
-    }
+    arrival, leaving = _titles(SINCE_ARRIVAL), _titles(UNTIL_LEAVING)
+    since_switch, until_switch = _titles(SINCE_SWITCH), _titles(UNTIL_SWITCH)
     first_visit_change, reward_change = FIRST_VISIT_TITLES[2], REWARD_TITLES[2]
     # the steps the readings compare, named as in the pages' titles
     late, early = "under 0.5 s", "over 3 s"  # before leaving
@@ -241,13 +236,13 @@ def readings_per_animal(stores: ByAnimal, animals: Sequence[str]) -> pd.DataFram
                     V("since_arrival", arrival[long_after], k, ["leaf_current"]),
                 ),
             )
-        for step in _labels(SINCE_ARRIVAL):
+        for step in arrival:
             reading(
                 f"time since arrival, {step}: SWR over No SWR above 1 on the trunk arms",
                 +1,
                 V("since_arrival", arrival[step], DIFF, _TRUNKS),
             )
-        for step in _labels(UNTIL_LEAVING):
+        for step in leaving:
             reading(
                 f"time until leaving, {step}: SWR over No SWR above 1 on the trunk arms",
                 +1,
