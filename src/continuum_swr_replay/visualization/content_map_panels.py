@@ -470,17 +470,13 @@ def draw_animal_page(
         logs = {
             swr: cells[swr].log if mean else cells[swr].by_animal[a] for swr in KINDS
         }
+        # one animal's count names no animals
         counts = {
-            swr: _count_text(
-                cells[swr].counts if mean else cells[swr].counts[a : a + 1],
-                len(animals),
-            )
+            swr: _count_text(cells[swr].counts, len(animals))
+            if mean
+            else _count_text(cells[swr].counts[a : a + 1], 1)
             for swr in KINDS
         }
-        if not mean:
-            counts = {
-                swr: text.replace("\n1 animals", "") for swr, text in counts.items()
-            }
         level, kinds = _kind_column(axes[:, a], logs, None, counts, cmap, lim)
     _finish(
         fig,
