@@ -268,10 +268,7 @@ def content_shares(
             units = [epoch.index.to_numpy() for _, epoch in group.groupby("epoch_id")]
         else:
             units = [group.index.to_numpy()]
-        of_units = []
-        for i in units:
-            v = content[i]
-            of_units.append(v.sum(axis=0) / v.sum())
+        of_units = [content[i].sum(axis=0) / content[i].sum() for i in units]
         shares[str(animal)] = np.mean(of_units, axis=0)
         counts[str(animal)] = len(group)
     return shares, counts
