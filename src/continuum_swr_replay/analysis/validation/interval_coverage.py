@@ -20,11 +20,12 @@ curve on a grid over [0, 1] being ``animal curve + day curve + session noise``
 
 :func:`simulate_penalized_band` measures one fit's band
 (``regression.bands.simultaneous_band``) when REML chooses the curve's penalty,
-as in every series: a Poisson fit of one P-spline curve by the series' fitter
-(``regression.sessions.fit_units``), with no true effect (how often the band
-excludes no change somewhere, the rule by which a unit "responds") and with a
-true bump of three widths (how often the band holds the whole true curve)
-(:data:`PENALIZED_BAND_SETTINGS`).
+as in the rate and content series: a Poisson fit of one P-spline curve by
+those series' fitter (``regression.sessions.fit_units``), with no true effect
+(how often the band excludes no change somewhere) and with a true bump of
+three widths (how often the band holds the whole true curve)
+(:data:`PENALIZED_BAND_SETTINGS`). The mPFC series' kernels are fitted
+otherwise (``regression.response_search``) and are not tested here.
 
 ``scripts/checks/simulate_interval_coverage.py`` runs the three and writes the
 tables.
@@ -336,7 +337,7 @@ class PenalizedBandSetting:
     seed : int
     n_rows : int
         Rows of the fit, each with 0.02 s of exposure at 10 events per second
-        away from the bump (60 events expected in 3,000 rows).
+        away from the bump (600 events expected in 3,000 rows).
     """
 
     width: float | None

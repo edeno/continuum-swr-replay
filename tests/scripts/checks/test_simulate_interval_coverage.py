@@ -130,8 +130,8 @@ def test_the_committed_tables_say_what_the_fitter_doc_says() -> None:
 def test_the_committed_penalized_band_table_says_what_the_fitter_doc_says() -> None:
     """docs/design/regression_fitter.md quotes this table: with REML choosing
     the penalty, one fit's band excludes no change somewhere in 0.040 of the
-    fits with no true effect (so a band that excludes no change keeps its 5 %
-    level), and holds the whole true curve in 0.93, 0.87 and 0.53 of the fits
+    fits with no true effect (so, for a curve fitted this way, a band that
+    excludes no change keeps its 5 % level), and holds the whole true curve in 0.93, 0.87 and 0.53 of the fits
     of a bump of width 0.12, 0.08 and 0.04: less often the sharper the curve."""
     table = pd.read_csv(_DATA / "penalized_band_coverage_full.csv").set_index("setting")
     assert list(table.index) == [

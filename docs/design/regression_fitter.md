@@ -1605,13 +1605,16 @@ Whether a band reaches its level depends on the curve. What was measured:
 - One fit's band: a slow test simulates 500 Poisson fits of a P-spline curve and
   requires that the band holds the whole true curve in 93 to 97 % of them
   (`tests/analysis/regression/test_bands.py`). Those fits have no penalty.
-- One fit's band with the penalty chosen by REML, as in every series
+- One fit's band with the penalty chosen by REML, as in the rate and content series
   (`scripts/checks/simulate_interval_coverage.py --penalized-band-out`; 2,000 fits per
-  setting by the series' fitter, table
+  setting of one curve by those series' fitter, `sessions.fit_units`, table
   `tests/scripts/checks/data/penalized_band_coverage_full.csv`, 2026-12-15):
   - With no true effect the band excluded no change at some point in 0.040 of the fits.
-    A band that excludes no change, the rule by which an mPFC unit "responds", keeps
-    its 5 % level.
+    For such a curve, a band that excludes no change keeps its 5 % level. The mPFC
+    series' rule for a responding unit is not tested here: its kernels are held at zero
+    at both ends (their penalty has no null space) and each unit chooses its penalties
+    by `response_search.select_response_penalties`. Its chance rate is the question of
+    that series' `nothing` scenario ([mpfc_series.md](../mpfc_series.md)).
   - With a true bump it held the whole true curve in 0.93 of the fits when the bump was
     wide (SD 0.12 of a range of 0.5), in 0.87 at SD 0.08 and in 0.53 at SD 0.04. The
     penalty smooths a sharp feature, and the band is conditional on the penalty, so it
