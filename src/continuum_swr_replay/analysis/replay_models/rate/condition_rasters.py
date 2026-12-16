@@ -14,8 +14,8 @@ named tables of :data:`TABLES`:
 - ``events``: one row per counted start (``event`` its number), with its
   visit, kind and clocks (``event_rasters.visit_events``);
 - ``exposure_arrival``, ``exposure_leaving``: each visit's seconds at risk in
-  cells of :data:`CELL_S` of the time since arrival and of the time until
-  leaving;
+  cells of :data:`CELL_S` (0.25 s) of the time since arrival (up to 15 s) and
+  of the time until leaving (up to 8 s); later bins are not stored;
 - ``after_event_references``: one row per past event with time at risk
   within :data:`LAG_END_S` after its end (``reference`` its number), its
   kind, its end in time since arrival and the time from its end to the end
@@ -35,19 +35,27 @@ named tables of :data:`TABLES`:
   time since arrival, on rewarded or on unrewarded visits).
 
 The rows' clocks (time since arrival, time until leaving) are those of the
-middle of a bin; a start is placed at its bin's clocks.
+middle of a bin; a start is placed at its bin's clocks. A bin's time at risk
+must be one stretch (no ``split_at_risk`` bin): the lags are read at its
+start and a start ends it.
 
 The pages (:func:`condition_pages`) are the questions' conditions as masks
 over the visits, defined here once: the reward of this visit, of the
 previous visit, the well's expected reward (thirds and halves of each
 animal's visits), the uncertainty about it, the place in the session
-(quarters of each session's visits), the trials since a rule change, the
-visits since and until a move to another patch, and the well. Their limits:
+(quarters of each session's visit numbers), the trials since a rule change,
+the visits since and until a move to another patch, and the well. The axes
+end 10 s after arrival (8 s on the two pages of a move between patches) and
+6 s before leaving, in rate cells of 0.5 s; the rate after a past event
+reaches :data:`LAG_END_S` (3 s) in rate cells of 0.1 s. Their limits
+(:meth:`RasterPage.n_on_no_row` counts the visits a page leaves out):
 
 - visits with no expected reward (no behavioral-model row) are on no page of
   the value, the uncertainty, the surprise or the rule change, and an
   epoch's first visit, which has no previous visit, is not on the
-  previous-reward page;
+  previous-reward page; the visits before a session's first move to another
+  patch are not on the page after a move, and those of its last patch are
+  not on the page before a move;
 - a rate (:func:`condition_rates`, :func:`after_event_rates`) is the starts
   over the seconds at risk of every visit of a condition; the mean of the
   animals (:func:`mean_of_animals`) is given only where every animal has
@@ -58,9 +66,9 @@ visits since and until a move to another patch, and the well. Their limits:
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -108,6 +116,7 @@ __all__ = [
     "CELL_S",
     "CLOCK_COLUMNS",
     "ConditionRates",
+    "DARKEST",
     "DRAWN_ENDS_S",
     "KINDS",
     "LAG_CELL_S",
@@ -163,16 +172,18 @@ PER_ANIMAL, SEED = 400, 0
 
 #: The bins' columns (``visit_design.VISIT_BIN_COLUMNS``) that no constant names.
 _BIN_START, _BIN_END, _RISK_START = "bin_start_s", "bin_end_s", "risk_start_s"
+#: The two forms of a progression of conditions (:attr:`RasterPage.darkest`).
+DARKEST = ("first", "last")
 #: Two ends of past events of one visit within this (s) are one event's end,
 #: seen from two bins (the lags carry rounding).
 _SAME_END_S = 5e-4
-#: Past events of one kind of one visit end at least this far apart (s).
+#: Past events of one kind of one visit end at least this far apart (s):
+#: closer than 0.01 s is less than any event's length.
 _MIN_END_GAP_S = 0.01
 #: The rounding (s) by which a past event's end may precede its visit's arrival.
 _ARRIVAL_ROUNDING_S = 1e-6
-#: The stratum of a bin for its expected rate: the visit's reward times this,
-#: plus its cell of the time since arrival (above every cell's number).
-_STRATUM_STEP = 1000
+#: The bins' column that marks a bin whose time at risk is in two pieces.
+_SPLIT_AT_RISK = "split_at_risk"
 
 #: A visit's covariate columns (the same on each of its bins) and their
 #: names in the visits table.
@@ -210,9 +221,12 @@ _VISIT_KEYS = [*SESSION_COLUMNS, UNIT]
 
 def _animal_rows(cohort: Mapping[SessionKey, CohortRows], kind: str) -> pd.DataFrame:
     """One kind's rows of one animal, its sessions in the stored order."""
-    kinds = {rows.kind for rows in cohort.values()}
-    if kinds != {kind}:
-        raise ValueError(f"the cohort rows of {kind!r} only, not {sorted(kinds)}")
+    other = {key: rows.kind for key, rows in cohort.items() if rows.kind != kind}
+    if other or not cohort:
+        raise ValueError(
+            f"the cohort rows of {kind!r} only: {len(other)} sessions are of "
+            f"another kind ({other})"
+        )
     return pd.concat([rows.rows for rows in cohort.values()], ignore_index=True)
 
 
@@ -221,9 +235,10 @@ def lag_cells(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Split each bin's seconds at risk over the cells of the lag they cover.
 
-    A bin's time at risk runs from ``lag`` to ``lag + seconds`` after a past
-    event's end; a bin is shorter than a cell (:data:`LAG_CELL_S`), so it
-    covers at most two cells.
+    A bin's time at risk is one stretch, from ``lag`` to ``lag + seconds``
+    after a past event's end, no longer than a cell (:data:`LAG_CELL_S`), so
+    it covers at most two cells. A bin whose time at risk is in two pieces
+    (``split_at_risk``) is refused before (:func:`animal_tables`).
 
     Parameters
     ----------
@@ -251,7 +266,9 @@ def lag_cells(
 
 
 def past_event_ends(
-    visit: np.ndarray, ended: np.ndarray
+    visit: np.ndarray,
+    ended: np.ndarray,
+    name: Callable[[int], str] = lambda v: f"visit {v}",
 ) -> tuple[np.ndarray, np.ndarray]:
     """Group the (bin, lag) pairs into past events: one per end of a visit.
 
@@ -262,6 +279,8 @@ def past_event_ends(
     ----------
     visit, ended : np.ndarray, shape (n_pairs,)
         Each pair's visit and its past event's end (s).
+    name : callable
+        A visit's name in a refusal, from its number.
 
     Returns
     -------
@@ -282,9 +301,12 @@ def past_event_ends(
     gap = np.diff(ended)
     new = np.ones(len(visit), bool)
     new[1:] = step | (gap > _SAME_END_S)
-    if not (gap[new[1:] & ~step] > _MIN_END_GAP_S).all():
+    close = np.flatnonzero(new[1:] & ~step & (gap <= _MIN_END_GAP_S))
+    if close.size:
         raise ValueError(
-            f"two past events of one visit end within {_MIN_END_GAP_S} s of each other"
+            f"{name(int(visit[close[0] + 1]))}: two past events end within "
+            f"{_MIN_END_GAP_S} s of each other ({close.size} such pairs of ends in "
+            f"{np.unique(visit[close + 1]).size} visits)"
         )
     return order, new
 
@@ -336,39 +358,87 @@ def animal_tables(
     Raises
     ------
     ValueError
-        If the two kinds' bins differ, the rows are of more than one animal, a
-        bin holds two starts of a kind, a visit's covariate changes within it,
-        or a past event of the lists ends before its visit's arrival or
-        within an event's length of another.
+        If a cohort holds rows of another kind, a column is missing
+        (``columns.require_columns``), the rows are of more than one animal,
+        the two kinds' bins differ, a bin's time at risk is in two pieces
+        (``split_at_risk``), a bin holds two starts of a kind, a visit's
+        reward is not 0 or 1, a visit's covariate changes within it, the
+        cohort's session keys do not match its rows', or a past event of the
+        lists ends before its visit's arrival or within 0.01 s of another.
+        Each message names the session (and the visit, column and count where
+        they apply).
     """
     rows = _animal_rows(swr, "SWR")
     other = _animal_rows(no_swr, "No SWR")
     needed = [*_VISIT_KEYS, _BIN_START, _BIN_END, _RISK_START, EXPOSURE, RESPONSE]
     require_columns(
-        rows, [*needed, ARRIVAL, LEAVING, *VISIT_FIELDS, *_HISTORY.values()],
+        rows,
+        [*needed, ARRIVAL, LEAVING, _SPLIT_AT_RISK, *VISIT_FIELDS, *_HISTORY.values()],
         "the SWR cohort rows",
     )  # fmt: skip
     require_columns(other, needed, "the No SWR cohort rows")
-    animals = rows[SESSION_COLUMNS[0]].unique()
+    animals = rows[SESSION_COLUMNS[0]].value_counts().sort_index()
     if len(animals) != 1:
-        raise ValueError(f"the rows of one animal, not {sorted(animals)}")
-    animal = str(animals[0])
-    shared = [*_VISIT_KEYS, _BIN_START, EXPOSURE]
-    if len(rows) != len(other) or not all(rows[c].equals(other[c]) for c in shared):
-        raise ValueError(f"{animal}: the SWR and No SWR rows are not one set of bins")
+        raise ValueError(
+            f"the rows of one animal, not {len(animals)} (rows by animal: "
+            f"{animals.to_dict()})"
+        )
+    animal = str(animals.index[0])
+    if len(rows) != len(other):
+        raise ValueError(
+            f"{animal}: the SWR and No SWR rows are not one set of bins "
+            f"({len(rows)} and {len(other)} rows)"
+        )
+    for column in (*_VISIT_KEYS, _BIN_START, EXPOSURE):
+        differ = ~(
+            (rows[column] == other[column]).fillna(False)
+            | (rows[column].isna() & other[column].isna())
+        ).to_numpy(dtype=bool)
+        if differ.any():
+            raise ValueError(
+                f"{_where(rows, int(np.flatnonzero(differ)[0]))}: the SWR and No SWR "
+                f"rows are not one set of bins ({column!r} differs in "
+                f"{int(differ.sum())} rows)"
+            )
+    split = rows[_SPLIT_AT_RISK].to_numpy(dtype=bool)
+    if split.any():
+        raise ValueError(
+            f"{_where(rows, int(np.flatnonzero(split)[0]))}: a bin's time at risk is "
+            f"in two pieces ({_SPLIT_AT_RISK!r} in {int(split.sum())} bins); the lags "
+            "and the pairs read one stretch per bin"
+        )
+    reward = rows[VISIT_REWARDED].to_numpy(dtype=float)
+    odd = ~np.isin(reward, (0.0, 1.0))
+    if odd.any():
+        raise ValueError(
+            f"{_where(rows, int(np.flatnonzero(odd)[0]))}: {VISIT_REWARDED!r} is not "
+            f"0 or 1 in {int(odd.sum())} bins"
+        )
 
     lags = {kind: _flattened(rows[column]) for kind, column in _HISTORY.items()}
     rows = rows.assign(**{"SWR": rows[RESPONSE], "No SWR": other[RESPONSE].to_numpy()})
-    if not (rows[list(KINDS)].to_numpy() <= 1).all():
-        raise ValueError(f"{animal}: a bin holds two starts of a kind")
+    for kind in KINDS:
+        two = rows[kind].to_numpy() > 1
+        if two.any():
+            raise ValueError(
+                f"{_where(rows, int(np.flatnonzero(two)[0]))}: a bin holds two starts "
+                f"of {kind!r} ({RESPONSE!r} above 1 in {int(two.sum())} bins)"
+            )
     rows["stored_row"] = np.arange(len(rows))
     rows = rows.sort_values([*_VISIT_KEYS, _BIN_START], kind="stable")
     rows = rows.reset_index(drop=True)
     rows["v"] = rows.groupby(_VISIT_KEYS, sort=False).ngroup().to_numpy()
 
     by_visit = rows.groupby("v", sort=False)
-    if not (by_visit[list(VISIT_FIELDS)].nunique(dropna=False) == 1).all().all():
-        raise ValueError(f"{animal}: a visit's covariate changes within the visit")
+    changing = by_visit[list(VISIT_FIELDS)].nunique(dropna=False) != 1
+    if changing.to_numpy().any():
+        column = changing.columns[changing.any().to_numpy()][0]
+        first = int(np.flatnonzero(changing[column].to_numpy())[0])
+        raise ValueError(
+            f"{_where(rows, int(np.flatnonzero(rows['v'].to_numpy() == first)[0]))}: "
+            f"a visit's covariate {column!r} changes within the visit (in "
+            f"{int(changing[column].sum())} visits)"
+        )
     visits = (
         by_visit[[*_VISIT_KEYS, *VISIT_FIELDS]].first().rename(columns=VISIT_FIELDS)
     )
@@ -379,7 +449,7 @@ def animal_tables(
         .astype({UNIT: "int64"})
         .merge(keyed, on=_VISIT_KEYS, how="left", validate="one_to_one", indicator=True)
     )
-    _require_matched(joined, animal)
+    _require_matched(joined)
     visits["length_s"] = joined["length_s"].to_numpy()
     visits["pump_s"] = joined["pump_s"].to_numpy()
     visits["at_risk_s"] = by_visit[EXPOSURE].sum()
@@ -392,7 +462,7 @@ def animal_tables(
     starts = starts.astype({UNIT: "int64"}).merge(
         numbers, on=_VISIT_KEYS, how="left", validate="many_to_one", indicator=True
     )
-    _require_matched(starts, animal)
+    _require_matched(starts)
     order = np.lexsort((starts["since_s"].to_numpy(), starts["v"].to_numpy()))
     events = starts.iloc[order][["v", "since_s", "until_s", "kind"]]
     events = events.reset_index(drop=True)
@@ -422,11 +492,21 @@ def animal_tables(
     return AnimalTables(tables, len(rows))
 
 
-def _require_matched(merged: pd.DataFrame, animal: str) -> None:
+def _where(rows: pd.DataFrame, i: int) -> str:
+    """Row ``i``'s session and well visit, for a refusal."""
+    row = rows.iloc[i]
+    session = " ".join(str(row[c]) for c in SESSION_COLUMNS)
+    return f"session {session}, well visit {row[UNIT]}"
+
+
+def _require_matched(merged: pd.DataFrame) -> None:
     """Refuse a merge on the visits' keys that left a row unmatched."""
-    if (merged["_merge"] != "both").any():
+    unmatched = (merged["_merge"] != "both").to_numpy()
+    if unmatched.any():
         raise ValueError(
-            f"{animal}: the cohort's session keys do not match the keys of its rows"
+            f"{_where(merged, int(np.flatnonzero(unmatched)[0]))}: the cohort's "
+            f"session keys do not match the keys of its rows ({int(unmatched.sum())} "
+            "rows unmatched)"
         )
 
 
@@ -443,9 +523,13 @@ def _after_event(
     since = rows[ARRIVAL].to_numpy()
     middle = (rows[_BIN_START] + rows[_BIN_END]).to_numpy() / 2
     since_risk = since - (middle - risk_start)  # the clock where the lags are read
-    stratum = rows[VISIT_REWARDED].to_numpy().astype(int) * _STRATUM_STEP + np.floor(
-        since / BASELINE_CELL_S
-    ).astype(int)
+    # the stratum: the visit's reward (0 or 1) and its cell of the time since
+    # arrival, numbered above every cell
+    cell_of = np.floor(since / BASELINE_CELL_S).astype(int)
+    stratum = (
+        rows[VISIT_REWARDED].to_numpy().astype(int) * (cell_of.max(initial=0) + 1)
+        + cell_of
+    )
     at_risk = np.bincount(stratum, weights=rows[EXPOSURE].to_numpy())
     baseline = {
         kind: np.bincount(
@@ -458,17 +542,33 @@ def _after_event(
     visit = rows["v"].to_numpy()
     seconds_all = rows[EXPOSURE].to_numpy()
     length = (rows[ARRIVAL] + rows[LEAVING]).to_numpy()
+    # each visit's first bin, which names it in a refusal
+    first_bin = np.full(visit.max(initial=-1) + 1, -1)
+    first_bin[visit[::-1]] = np.arange(len(visit))[::-1]
     references, pairs, exposure = [], [], []
     n_references = 0
     for reference_kind in _HISTORY:
         lag, parent = lags[reference_kind]
         at = place[parent]
         at, lag = at[lag < LAG_END_S], lag[lag < LAG_END_S]
-        order, new = past_event_ends(visit[at], risk_start[at] - lag)
+        # in the sorted bins' order, so that equal ends are taken in it and
+        # not in the stored rows' order
+        by_bin = np.argsort(at, kind="stable")
+        at, lag = at[by_bin], lag[by_bin]
+        order, new = past_event_ends(
+            visit[at],
+            risk_start[at] - lag,
+            lambda v: _where(rows, int(first_bin[v])),
+        )
         at, lag = at[order], lag[order]
         ended = since_risk[at] - lag  # in time since arrival
-        if not (ended > -_ARRIVAL_ROUNDING_S).all():
-            raise ValueError(f"{animal}: a past event ends before its visit's arrival")
+        early = ended <= -_ARRIVAL_ROUNDING_S
+        if early.any():
+            raise ValueError(
+                f"{_where(rows, int(at[early][0]))}: a past {reference_kind} event "
+                f"ends before its visit's arrival (in {int(early.sum())} bins' lags, "
+                f"{_HISTORY[reference_kind]!r})"
+            )
         reference = n_references + np.cumsum(new) - 1
         n_references += int(new.sum())
         seconds = seconds_all[at]
@@ -527,7 +627,8 @@ def join_animals(parts: Sequence[AnimalTables]) -> dict[str, pd.DataFrame]:
     Returns
     -------
     dict of str to pd.DataFrame
-        The tables of :data:`TABLES`; ``visits`` with ``epoch_id``
+        The tables of :data:`TABLES`; ``visits`` with ``epoch_id``, the
+        area-less session name ``{animal}{date}_{epoch}``
         (``decoding.identifiers.session_name``).
     """
     out: dict[str, list[pd.DataFrame]] = {name: [] for name in TABLES}
@@ -611,7 +712,7 @@ def value_steps(
     return [among & (values >= lo) & (values < hi) for lo, hi in edges]
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class RasterPage:
     """One page of rasters: a question's conditions.
 
@@ -632,9 +733,9 @@ class RasterPage:
         per condition.
     ordered : bool
         The conditions are steps in an order (drawn on one color scale).
-    darkest : str or None
-        ``"first"`` or ``"last"``: the conditions are a progression toward
-        an event, drawn in shades of each kind's color, darkest at that row.
+    darkest : {"first", "last"} or None
+        The conditions are a progression toward or from an event, drawn in
+        shades of each kind's color, darkest at that row (:data:`DARKEST`).
     arrival_end_s : float
         Where the axis of the time since arrival ends (s).
     """
@@ -645,12 +746,24 @@ class RasterPage:
     clocks: tuple[str, ...] = ("arrival",)
     kinds_in_rows: bool = False
     ordered: bool = True
-    darkest: str | None = None
+    darkest: Literal["first", "last"] | None = None
     arrival_end_s: float = DRAWN_ENDS_S["arrival"]
+
+    def __post_init__(self) -> None:
+        if self.darkest is not None and self.darkest not in DARKEST:
+            raise ValueError(
+                f"page {self.name!r}: darkest is one of {DARKEST} or None, not "
+                f"{self.darkest!r}"
+            )
 
     def ends_s(self) -> dict[str, float]:
         """The end (s) of each clock's axis on this page."""
         return {**DRAWN_ENDS_S, "arrival": self.arrival_end_s}
+
+    def n_on_no_row(self) -> int:
+        """The visits that are in none of the page's conditions."""
+        masks = np.array([np.asarray(mask, bool) for _, mask in self.conditions])
+        return int((~masks.any(axis=0)).sum())
 
 
 def condition_pages(visits: pd.DataFrame) -> list[RasterPage]:
@@ -832,7 +945,22 @@ def condition_rates(
     Returns
     -------
     ConditionRates
+
+    Raises
+    ------
+    ValueError
+        If ``end_s`` is not a whole number of the rate's cells, or lies past
+        the stored cells of ``clock``.
     """
+    width = CELL_S * RATE_CELLS
+    if not (
+        0 < end_s <= _STORED_ENDS_S[clock]
+        and np.isclose(end_s / width, round(end_s / width))
+    ):
+        raise ValueError(
+            f"the {clock} axis ends at a whole number of {width} s cells within "
+            f"the stored {_STORED_ENDS_S[clock]} s, not at {end_s} s"
+        )
     visits, events = tables["visits"], tables["events"]
     exposure = tables[f"exposure_{clock}"]
     animals, code = animal_codes(visits)
@@ -883,11 +1011,13 @@ def sample_past_events(
     Returns
     -------
     np.ndarray of int, shape (n_shown,)
-        The past events' ``reference`` numbers.
+        The past events' ``reference`` numbers; empty when there is none of
+        ``kind``.
     """
     of = references[references["kind"] == kind]
     shown = np.concatenate(
-        [
+        [np.zeros(0, int)]
+        + [
             rng.choice(g.to_numpy(), min(per_animal, len(g)), replace=False)
             for _, g in of.groupby("animal")["reference"]
         ]

@@ -3,6 +3,8 @@ tables small enough to check every number by hand."""
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -68,6 +70,7 @@ def _bins() -> pd.DataFrame:
             "bin_start_s": start,
             "bin_end_s": start + 0.02,
             "risk_start_s": risk,
+            "split_at_risk": False,
             EXPOSURE: exposure,
             ARRIVAL: since,
             LEAVING: length - since,
@@ -93,6 +96,52 @@ def _bins() -> pd.DataFrame:
     return rows
 
 
+def _sparse_visit(unit, arrival, length, bins, *, rewarded=1.0, swr_ends=()):
+    """One visit's rows of 20 ms bins, each wholly at risk (0.02 s).
+
+    ``bins`` holds each bin's (start in time since arrival, SWR starts, No
+    SWR starts); ``swr_ends`` the ends (recording clock) of the visit's past
+    SWR events, which each later bin's lags read. Columns ``swr`` and
+    ``no_swr`` hold the starts (:func:`_cohorts_of`).
+    """
+    since0 = np.array([b[0] for b in bins])
+    start = arrival + since0
+    rows = _bins().iloc[[0] * len(bins)].reset_index(drop=True)
+    since = since0 + 0.01
+    lags = [[r - e for e in swr_ends if e <= r] for r in start]
+    rows = rows.assign(
+        **{
+            UNIT: pd.array([unit] * len(bins), dtype="Int64"),
+            "bin_start_s": start,
+            "bin_end_s": start + 0.02,
+            "risk_start_s": start,
+            EXPOSURE: 0.02,
+            ARRIVAL: since,
+            LEAVING: length - since,
+            REWARD: 0.0,
+            VISIT_REWARDED: rewarded,
+            "swr": [float(b[1]) for b in bins],
+            "no_swr": [float(b[2]) for b in bins],
+        }
+    )
+    rows[SAME_KIND_LAGS] = lag_lists(
+        np.asarray([x for lag in lags for x in lag], float), [len(x) for x in lags]
+    )
+    rows[OTHER_KIND_LAGS] = lag_lists(np.zeros(0), [0] * len(rows))
+    return rows
+
+
+def _cohorts_of(rows):
+    """Each kind's cohort of ``rows`` (starts in ``swr`` and ``no_swr``), a
+    session each, in the rows' order."""
+    swr, no_swr = {}, {}
+    for key, of in rows.groupby(["animal", "session_date", "epoch"], sort=False):
+        of = of.reset_index(drop=True)
+        swr[key] = CohortRows("SWR", of.assign(**{RESPONSE: of["swr"]}), {})
+        no_swr[key] = CohortRows("No SWR", of.assign(**{RESPONSE: of["no_swr"]}), {})
+    return swr, no_swr
+
+
 def _cohorts(rows=None):
     """Each kind's cohort of :func:`_bins` (or ``rows``), keyed by its session."""
     rows = _bins() if rows is None else rows
@@ -105,6 +154,15 @@ def _cohorts(rows=None):
 @pytest.fixture(scope="module")
 def tables():
     return cr.join_animals([cr.animal_tables(*_cohorts())])
+
+
+@pytest.fixture(scope="module")
+def two_animals():
+    """:func:`_bins` of animal a1 and a copy of it of animal a2."""
+    second = _bins().assign(animal="a2")
+    return cr.join_animals(
+        [cr.animal_tables(*_cohorts()), cr.animal_tables(*_cohorts(second))]
+    )
 
 
 class TestTheTables:
@@ -150,10 +208,8 @@ class TestTheTables:
         np.testing.assert_allclose(swr["expected_no_swr"], swr["expected_swr"])
         assert "No SWR" not in after.index.get_level_values(0)
 
-    def test_the_animals_are_numbered_on(self):
-        part = cr.animal_tables(*_cohorts())
-        second = _bins().assign(animal="a2")
-        two = cr.join_animals([part, cr.animal_tables(*_cohorts(second))])
+    def test_the_animals_are_numbered_on(self, two_animals):
+        two = two_animals
         assert two["visits"]["v"].tolist() == [0, 1, 2, 3]
         assert two["events"]["event"].tolist() == list(range(6))
         assert two["after_event_references"]["reference"].tolist() == [0, 1]
@@ -239,11 +295,8 @@ class TestConditions:
         assert len(first) == 7 and set(range(10, 13)) <= set(first.tolist())
         assert np.all(np.diff(visits["length_s"].to_numpy()[first]) >= 0)
 
-    def test_condition_rates_and_the_mean_of_animals(self, tables):
-        rows = _bins().assign(animal="a2")
-        two = cr.join_animals(
-            [cr.animal_tables(*_cohorts()), cr.animal_tables(*_cohorts(rows))]
-        )
+    def test_condition_rates_and_the_mean_of_animals(self, two_animals):
+        two = two_animals
         only_a1 = (two["visits"]["animal"] == "a1").to_numpy()
         x, rates = cr.condition_rates(two, only_a1, "arrival", 1.0)
         np.testing.assert_allclose(x, [0.25, 0.75])
@@ -265,3 +318,415 @@ class TestConditions:
         wells = dict(pages["wells"].conditions)
         assert wells["well 3"].tolist() == [False, True]
         assert pages["patch_switch"].ends_s()["arrival"] == 8.0
+
+
+class TestRefusals:
+    """Each refusal of :func:`condition_rasters.animal_tables` names the session
+    and the visit."""
+
+    WHERE = "session a1 20200101 02_r1, well visit"
+
+    def test_a_cohort_of_another_kind(self):
+        swr, no_swr = _cohorts()
+        with pytest.raises(ValueError, match="'SWR' only: 1 sessions"):
+            cr.animal_tables(no_swr, no_swr)
+
+    def test_a_missing_column(self):
+        swr, no_swr = _cohorts(_bins().drop(columns="split_at_risk"))
+        with pytest.raises(ValueError, match="split_at_risk"):
+            cr.animal_tables(swr, no_swr)
+
+    def test_rows_of_two_animals(self):
+        rows = _bins()
+        rows.loc[5, "animal"] = "a2"
+        with pytest.raises(ValueError, match="one animal, not 2"):
+            cr.animal_tables(*_cohorts(rows))
+
+    def test_two_starts_in_a_bin(self):
+        swr, no_swr = _cohorts()
+        rows = no_swr[KEY].rows.copy()
+        rows.loc[4, RESPONSE] = 2.0
+        with pytest.raises(
+            ValueError, match=f"{self.WHERE} 1: .*two starts of 'No SWR'"
+        ):
+            cr.animal_tables(swr, {KEY: CohortRows("No SWR", rows, {})})
+
+    def test_a_bin_at_risk_in_two_pieces(self):
+        rows = _bins()
+        rows.loc[5, "split_at_risk"] = True
+        with pytest.raises(
+            ValueError, match=f"{self.WHERE} 2: .*in two pieces .*1 bins"
+        ):
+            cr.animal_tables(*_cohorts(rows))
+
+    def test_a_reward_that_is_not_0_or_1(self):
+        rows = _bins()
+        rows[VISIT_REWARDED] = rows[VISIT_REWARDED].astype(float)
+        rows.loc[5, VISIT_REWARDED] = np.nan
+        with pytest.raises(ValueError, match=f"{self.WHERE} 2: .*not 0 or 1"):
+            cr.animal_tables(*_cohorts(rows))
+
+    def test_a_covariate_that_changes_names_it(self):
+        rows = _bins()
+        rows.loc[2, VALUE] = 0.1
+        with pytest.raises(
+            ValueError, match=f"{self.WHERE} 1: .*{re.escape(repr(VALUE))} .*1 visits"
+        ):
+            cr.animal_tables(*_cohorts(rows))
+
+    def test_a_past_event_before_arrival(self):
+        rows = _bins()
+        # bin 1's lag reaches back to 99.9 s, before the arrival at 100 s
+        rows[SAME_KIND_LAGS] = lag_lists(
+            np.array([100.027 - 99.9, 0.015, 0.035, 0.055]), [0, 1, 1, 1, 1, 0]
+        )
+        with pytest.raises(ValueError, match=f"{self.WHERE} 1: .*before its visit's"):
+            cr.animal_tables(*_cohorts(rows))
+
+    def test_two_past_events_too_close(self):
+        rows = _bins()
+        # bin 2 sees a second SWR end 5 ms after the first
+        rows[SAME_KIND_LAGS] = lag_lists(
+            np.array([0.002, 0.015, 0.010, 0.035, 0.055]), [0, 1, 2, 1, 1, 0]
+        )
+        with pytest.raises(ValueError, match=f"{self.WHERE} 1: two past events end"):
+            cr.animal_tables(*_cohorts(rows))
+
+    def test_a_page_of_another_progression(self):
+        with pytest.raises(ValueError, match="darkest is one of"):
+            cr.RasterPage("p", "t", (), darkest="middle")  # type: ignore[arg-type]
+
+    @pytest.mark.parametrize(
+        ("clock", "end_s"),
+        [("leaving", 8.1), ("leaving", 8.25), ("leaving", 9.0), ("arrival", 15.5),
+         ("arrival", 0.0)],
+    )  # fmt: skip
+    def test_an_axis_end_off_the_stored_rate_cells(self, tables, clock, end_s):
+        mask = np.ones(len(tables["visits"]), bool)
+        with pytest.raises(ValueError, match="whole number of 0.5 s cells"):
+            cr.condition_rates(tables, mask, clock, end_s)
+
+
+class TestTheOrderOfTheRows:
+    def test_permuted_rows_give_the_same_tables(self):
+        rows = pd.concat(
+            [
+                _sparse_visit(1, 100.0, 1.0, [(0.0, 1, 0), (0.04, 0, 0), (0.6, 0, 1)],
+                              swr_ends=[100.03]),
+                _sparse_visit(2, 200.0, 2.0, [(0.0, 0, 1), (1.0, 1, 0)], rewarded=0.0),
+                _sparse_visit(1, 50.0, 1.0, [(0.1, 1, 1)]).assign(epoch="04_r2"),
+            ],
+            ignore_index=True,
+        )  # fmt: skip
+        ordered = cr.animal_tables(*_cohorts_of(rows))
+        shuffled = rows.iloc[np.random.default_rng(0).permutation(len(rows))]
+        permuted = cr.animal_tables(*_cohorts_of(shuffled))
+        assert ordered.n_bins == permuted.n_bins == len(rows)
+        for name in cr.TABLES:
+            pd.testing.assert_frame_equal(
+                ordered.tables[name], permuted.tables[name], check_exact=True
+            )
+
+
+@pytest.fixture(scope="module")
+def strata():
+    """A rewarded visit with bins before and after 0.5 s since arrival, a past
+    SWR event in it, and an unrewarded visit with a bin 500 s after arrival.
+
+    Visit 1 (arrival 100 s, 1 s long): bins at 0, 0.04, 0.6 and 0.8 s, an SWR
+    start in the first (ending at 100.03 s) and a No SWR start in the last.
+    Visit 2 (arrival 1000 s, 600 s long): an SWR start in a bin at 500 s.
+    """
+    rows = pd.concat(
+        [
+            _sparse_visit(1, 100.0, 1.0,
+                          [(0.0, 1, 0), (0.04, 0, 0), (0.6, 0, 0), (0.8, 0, 1)],
+                          swr_ends=[100.03]),
+            _sparse_visit(2, 1000.0, 600.0, [(500.0, 1, 0)], rewarded=0.0),
+        ],
+        ignore_index=True,
+    )  # fmt: skip
+    return cr.join_animals([cr.animal_tables(*_cohorts_of(rows))])
+
+
+class TestTheExpectedRate:
+    def test_the_expected_starts_read_the_cell_of_the_time_since_arrival(self, strata):
+        after = strata["after_event_exposure"].set_index("cell")
+        # lags 0.01, 0.57 and 0.77 s: lag cells 0, 11 and 15, 0.02 s each
+        assert after.index.tolist() == [0, 11, 15]
+        np.testing.assert_allclose(after[EXPOSURE], 0.02)
+        # rewarded, 0 to 0.5 s: one SWR start in 0.04 s; 0.5 to 1 s: one No
+        # SWR start in 0.04 s; the unrewarded visit's start 500 s after its
+        # arrival is in neither
+        np.testing.assert_allclose(after["expected_swr"], [0.5, 0.0, 0.0])
+        np.testing.assert_allclose(after["expected_no_swr"], [0.0, 0.5, 0.5])
+
+    def test_the_past_event_and_its_pair(self, strata):
+        past = strata["after_event_references"]
+        assert len(past) == 1
+        assert past["ended_since_s"].iloc[0] == pytest.approx(0.03)
+        assert past["left_s"].iloc[0] == pytest.approx(0.97)
+        pairs = strata["after_event_pairs"]
+        assert pairs["kind"].tolist() == ["No SWR"]
+        np.testing.assert_allclose(pairs["lag_s"], [0.79])
+        assert pairs["start"].tolist() == [3]
+
+
+class TestTheLeavingClock:
+    @pytest.fixture(scope="class")
+    def leaving(self):
+        """A visit 1 s long (bins at 0, 0.3, 0.6, 0.9 s, an SWR start in the
+        last) and one 9 s long (a bin 8.99 s before leaving)."""
+        rows = pd.concat(
+            [
+                _sparse_visit(1, 100.0, 1.0,
+                              [(0.0, 0, 0), (0.3, 0, 0), (0.6, 0, 0), (0.9, 1, 0)]),
+                _sparse_visit(2, 200.0, 9.0, [(0.0, 0, 1)]),
+            ],
+            ignore_index=True,
+        )  # fmt: skip
+        return cr.join_animals([cr.animal_tables(*_cohorts_of(rows))])
+
+    def test_the_cells_before_leaving(self, leaving):
+        exposure = leaving["exposure_leaving"]
+        # until leaving 0.99, 0.69, 0.39, 0.09 s: cells 3, 2, 1, 0 of 0.25 s;
+        # visit 2's bin, 8.99 s before leaving, is past the stored 8 s
+        assert exposure["v"].tolist() == [0, 0, 0, 0]
+        assert exposure["cell"].tolist() == [0, 1, 2, 3]
+        np.testing.assert_allclose(exposure[EXPOSURE], 0.02)
+        # on the arrival clock both visits are stored
+        assert leaving["exposure_arrival"]["v"].tolist() == [0, 0, 0, 0, 1]
+
+    def test_the_rates_before_leaving(self, leaving):
+        mask = np.ones(2, bool)
+        x, rates = cr.condition_rates(leaving, mask, "leaving", 1.0)
+        np.testing.assert_allclose(x, [-0.25, -0.75])
+        np.testing.assert_allclose(rates["SWR"][0], [1 / 0.04, 0.0])
+        # visit 2's No SWR start, 8.99 s before leaving, is past the axis
+        np.testing.assert_allclose(rates["No SWR"][0], [0.0, 0.0])
+
+    def test_count_starts_on_both_clocks(self, tables):
+        events, every = tables["events"], np.ones(2, bool)
+        # SWR starts: since arrival 0.01 and 0.01 s; until leaving 0.09 and 0.01 s
+        assert cr.count_starts(events, every, "SWR", "arrival", 0.05) == 2
+        assert cr.count_starts(events, every, "SWR", "leaving", 0.05) == 1
+        assert (
+            cr.count_starts(events, np.array([True, False]), "SWR", "arrival", 1) == 1
+        )
+        # the No SWR start: 0.09 s since arrival, 0.01 s before leaving
+        assert cr.count_starts(events, every, "No SWR", "arrival", 0.05) == 0
+        assert cr.count_starts(events, every, "No SWR", "leaving", 0.05) == 1
+
+
+def _after_event_tables():
+    """Two animals; animal a has seconds after a past SWR event in lag cells 0
+    to 3 and four SWR starts after it, b none; a pair after a No SWR event."""
+    return {
+        "visits": pd.DataFrame({"animal": ["a", "b"]}),
+        "after_event_references": pd.DataFrame(
+            {"reference": [0, 1], "animal": "a", "kind": ["SWR", "No SWR"]}
+        ),
+        "after_event_pairs": pd.DataFrame(
+            {
+                "animal": "a",
+                "reference": [0, 0, 0, 0, 1],
+                "lag_s": [0.01, 0.06, 0.12, 0.149, 0.01],
+                "kind": ["SWR", "SWR", "SWR", "No SWR", "SWR"],
+                "start": [0, 1, 2, 3, 4],
+            }
+        ),
+        "after_event_exposure": pd.DataFrame(
+            {
+                "reference_kind": "SWR",
+                "cell": [0, 1, 2, 3],
+                EXPOSURE: [1.0, 2.0, 3.0, 4.0],
+                "expected_no_swr": [0.1, 0.2, 0.3, 0.4],
+                "expected_swr": [0.5, 0.5, 1.0, 1.0],
+                "animal": "a",
+            }
+        ),
+    }
+
+
+class TestAfterAnEvent:
+    def test_the_pairs_of_a_kind_after_a_kind(self):
+        pairs = cr.after_event_pairs_of(_after_event_tables(), "SWR", "SWR")
+        assert pairs["start"].tolist() == [0, 1, 2]
+        other = cr.after_event_pairs_of(_after_event_tables(), "No SWR", "SWR")
+        assert other["start"].tolist() == [4]
+
+    def test_lag_cells_pair_into_rate_cells(self):
+        got = cr.after_event_rates(_after_event_tables(), "SWR")
+        np.testing.assert_allclose(got.x[:2], [0.05, 0.15])
+        # cells 0 and 1 make the first rate cell (3 s), 2 and 3 the second (7 s)
+        np.testing.assert_allclose(got.at_risk[0, :3], [3.0, 7.0, 0.0])
+        np.testing.assert_allclose(got.rates["SWR"][0, :2], [2 / 3, 1 / 7])
+        np.testing.assert_allclose(got.rates["No SWR"][0, :2], [0.0, 1 / 7])
+        np.testing.assert_allclose(got.expected["SWR"][0, :2], [1.0 / 3, 2.0 / 7])
+        np.testing.assert_allclose(got.expected["No SWR"][0, :2], [0.3 / 3, 0.7 / 7])
+        # no time at risk: no rate
+        assert np.isnan(got.rates["SWR"][0, 2]) and np.isnan(got.rates["SWR"][1]).all()
+
+    def test_the_sample_of_past_events(self):
+        references = pd.DataFrame(
+            {
+                "reference": np.arange(8),
+                "animal": ["a"] * 5 + ["b"] * 3,
+                "kind": ["SWR"] * 4 + ["No SWR"] + ["SWR"] * 3,
+                "left_s": [5.0, 1.0, 4.0, 2.0, 0.5, 3.0, 0.1, 6.0],
+            }
+        )
+        first = cr.sample_past_events(references, "SWR", np.random.default_rng(1), 2)
+        again = cr.sample_past_events(references, "SWR", np.random.default_rng(1), 2)
+        np.testing.assert_array_equal(first, again)
+        # two of each animal's SWR events, from the least time left
+        assert len(first) == 4
+        assert len(set(first) & {0, 1, 2, 3}) == 2 and len(set(first) & {5, 6, 7}) == 2
+        assert np.all(np.diff(references["left_s"].to_numpy()[first]) >= 0)
+        every = cr.sample_past_events(references, "SWR", np.random.default_rng(1), 10)
+        assert every.tolist() == [6, 1, 3, 5, 2, 0, 7]
+        no_swr = cr.sample_past_events(
+            references, "No SWR", np.random.default_rng(1), 2
+        )
+        assert no_swr.tolist() == [4]
+        none = cr.sample_past_events(
+            references[references["kind"] == "SWR"],
+            "No SWR",
+            np.random.default_rng(1),
+            2,
+        )
+        assert none.shape == (0,)
+
+
+def _visits_of_one_epoch() -> pd.DataFrame:
+    """Eight visits of one epoch and the single visit of another, by hand.
+
+    Visit 0 is the epoch's first (no previous visit); visit 3 has no expected
+    reward (no behavioral-model row: its value, uncertainty and trials since
+    a rule change are missing). Visits 0 and 1 come before the session's first
+    move between patches, visits 6 and 7 are of its last patch.
+    """
+    return pd.DataFrame(
+        {
+            "animal": "a",
+            "epoch_id": ["a1_02_r1"] * 8 + ["a1_04_r2"],
+            "visit_index": [0.0, 1, 2, 3, 4, 5, 6, 7, 0],
+            "rewarded": [1.0, 0, 1, 0, 1, 0, 1, 0, 1],
+            "previous_reward_1": [0.0, 0.5, -0.5, 0.5, -0.5, 0.5, -0.5, 0.5, 0.0],
+            "value": [0.1, 0.2, 0.3, np.nan, 0.5, 0.6, 0.7, 0.8, 0.9],
+            "uncertainty": [0.9, 0.8, 0.7, np.nan, 0.5, 0.4, 0.3, 0.2, 0.1],
+            "trials_since_rule_change": [0.0, 4, 5, np.nan, 14, 15, 29, 30, 0],
+            "after_first_rule_change": [0.0, 1, 1, np.nan, 1, 1, 1, 1, 0],
+            "visits_since_switch": [0.0, 1, 0, 1, 2, 3, 0, 1, 0],
+            "after_first_switch": [0.0, 0, 1, 1, 1, 1, 1, 1, 0],
+            "visits_until_switch": [1.0, 0, 3, 2, 1, 0, 1, 0, 0],
+            "before_a_switch": [1.0, 1, 1, 1, 1, 1, 0, 0, 0],
+            "well": [0, 1, 2, 3, 2, 3, 4, 5, 0],
+        }
+    )
+
+
+class TestThePagesMasks:
+    @pytest.fixture(scope="class")
+    def pages(self):
+        return {
+            page.name: dict(page.conditions)
+            for page in cr.condition_pages(_visits_of_one_epoch())
+        }
+
+    def test_the_previous_reward(self, pages):
+        on = np.any(list(pages["previous_reward"].values()), axis=0)
+        # the epochs' first visits have no previous visit
+        assert np.flatnonzero(~on).tolist() == [0, 8]
+        rows = pages["previous_reward"]
+        after_none = rows["previous visit unrewarded\nthis visit rewarded"]
+        assert np.flatnonzero(after_none).tolist() == [2, 4, 6]
+        after_one = rows["previous visit rewarded\nthis visit unrewarded"]
+        assert np.flatnonzero(after_one).tolist() == [1, 3, 5, 7]
+
+    @pytest.mark.parametrize(
+        "name", ["value", "uncertainty", "surprise", "rule_change"]
+    )
+    def test_no_expected_reward_is_on_no_row(self, pages, name):
+        on = np.any(list(pages[name].values()), axis=0)
+        assert np.flatnonzero(~on).tolist() == [3]
+
+    def test_the_value_thirds_and_the_surprise_halves(self, pages):
+        # eight finite values of one animal: ranks 1 to 8 in parts floor(3 r / 8)
+        low, middle, high = pages["value"].values()
+        assert np.flatnonzero(low).tolist() == [0, 1]
+        assert np.flatnonzero(middle).tolist() == [2, 4, 5]
+        assert np.flatnonzero(high).tolist() == [6, 7, 8]
+        surprise = pages["surprise"]
+        assert np.flatnonzero(surprise["rewarded,\nexpected reward low"]).tolist() == [
+            0,
+            2,
+        ]
+        assert np.flatnonzero(surprise["rewarded,\nexpected reward high"]).tolist() == [
+            4,
+            6,
+            8,
+        ]
+        assert np.flatnonzero(
+            surprise["unrewarded,\nexpected reward low"]
+        ).tolist() == [1]
+        assert np.flatnonzero(
+            surprise["unrewarded,\nexpected reward high"]
+        ).tolist() == [5, 7]
+
+    def test_the_quarters_of_the_visit_numbers(self, pages):
+        first, second, third, last = pages["session"].values()
+        # progress visit_index / 7; the single visit of an epoch is in the first
+        assert np.flatnonzero(first).tolist() == [0, 1, 8]
+        assert np.flatnonzero(second).tolist() == [2, 3]
+        assert np.flatnonzero(third).tolist() == [4, 5]
+        assert np.flatnonzero(last).tolist() == [6, 7]  # progress 1 is kept
+
+    def test_the_steps_after_a_rule_change(self, pages):
+        steps = [np.flatnonzero(m).tolist() for m in pages["rule_change"].values()]
+        assert steps == [[0, 8], [1], [2, 4], [5, 6], [7]]
+
+    def test_the_moves_between_patches(self, pages):
+        after = [np.flatnonzero(m).tolist() for m in pages["patch_switch"].values()]
+        # visits 0, 1 and 8 come before the first move
+        assert after == [[2, 6], [3, 7], [4, 5]]
+        before = [np.flatnonzero(m).tolist() for m in pages["before_switch"].values()]
+        # visits 6, 7 and 8 are of the last patch; the last visit has until 0
+        assert before == [[2, 3], [0, 4], [1, 5]]
+
+    def test_the_visits_on_no_row(self):
+        pages = {p.name: p for p in cr.condition_pages(_visits_of_one_epoch())}
+        assert {name: p.n_on_no_row() for name, p in pages.items()} == {
+            "over_visit": 0, "reward": 0, "previous_reward": 2, "value": 1,
+            "surprise": 1, "uncertainty": 1, "session": 0, "rule_change": 1,
+            "patch_switch": 3, "before_switch": 3, "wells": 0,
+        }  # fmt: skip
+
+
+class TestValueSteps:
+    def test_the_bounds(self):
+        values = np.array([4.0, 5.0, 14.0, 15.0, np.nan, 30.0])
+        among = np.array([True, True, True, True, True, False])
+        steps = cr.value_steps(values, [(0, 5), (5, 15), (15, np.inf)], among)
+        got = [np.flatnonzero(m).tolist() for m in steps]
+        # lower bound included, upper excluded; NaN and visits outside among on none
+        assert got == [[0], [1, 2], [3]]
+
+
+class TestTheSample:
+    def test_only_visits_of_the_mask(self):
+        visits = pd.DataFrame(
+            {"animal": ["a"] * 6 + ["b"] * 4, "length_s": np.arange(10.0)[::-1]}
+        )
+        mask = np.array(
+            [True, False, True, False, True, True, False, True, False, True]
+        )
+        shown = cr.sample_visits(visits, mask, np.random.default_rng(0), 2)
+        assert set(shown.tolist()) <= set(np.flatnonzero(mask).tolist())
+        assert len(set(shown.tolist()) & {0, 2, 4, 5}) == 2
+        assert {7, 9} <= set(shown.tolist())
+        assert np.all(np.diff(visits["length_s"].to_numpy()[shown]) >= 0)
+        empty = cr.sample_visits(
+            visits, np.zeros(10, bool), np.random.default_rng(0), 2
+        )
+        assert empty.shape == (0,)
