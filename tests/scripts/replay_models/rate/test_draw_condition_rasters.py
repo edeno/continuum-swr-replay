@@ -1,12 +1,16 @@
 """The event rasters by condition (``draw_condition_rasters.py``) drawn from a
 small run of simulated sessions: the pinned run read when called, its
 ``views/condition_rasters/`` folder by default, the tables its pages are
-drawn from, and its record of the rules and of the run's staleness."""
+drawn from, its record (the rules, the draft and why, the visits on no row of
+each page, every file written with its sha256), and the refusal of a stale run
+without ``--draft``."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -16,6 +20,8 @@ from continuum_swr_replay.analysis.replay_models.rate import condition_rasters a
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import rel
+from continuum_swr_replay.visualization import condition_raster_pages as crp
+from continuum_swr_replay.visualization import publication_style
 from scripts.replay_models.rate import draw_condition_rasters as script
 from tests.support._event_history_simulation import simulate_session, simulated_cohort
 from tests.support._visit_rate_cohorts import with_visit_covariates
@@ -59,9 +65,27 @@ def pinned_run(processed_data_root, monkeypatch):
     return run_dir
 
 
-def test_the_pages_of_the_pinned_run(pinned_run):
-    script.main(["--per-animal", "6"])
-    out = pinned_run / "views" / "condition_rasters"
+#: Why the simulated run is stale: it stores no fit.
+STALE = "stores no cohort or fit header"
+
+
+@pytest.fixture
+def drawn(pinned_run, monkeypatch):
+    """The pinned run drawn as a draft into its own folder; the pages that
+    were marked."""
+    marked = []
+    mark = publication_style.draw_draft_mark
+    monkeypatch.setattr(
+        publication_style,
+        "draw_draft_mark",
+        lambda fig, note: marked.append(note) or mark(fig, note),
+    )
+    script.main(["--per-animal", "6", "--draft"])
+    return pinned_run / "views" / "condition_rasters", marked
+
+
+def test_the_pages_of_the_pinned_run(pinned_run, drawn):
+    out, _ = drawn
     for page in PAGES:
         for extension in ("png", "pdf"):
             assert (out / f"raster_{page}.{extension}").stat().st_size > 0
@@ -88,12 +112,78 @@ def test_the_pages_of_the_pinned_run(pinned_run):
         "per_animal": 6,
         "seed": cr.SEED,
     }
-    # a run with no stored fit is stale; it is drawn and the reason recorded
-    assert "stores no cohort or fit header" in manifest["run_staleness"]
     assert [entry["path"] for entry in manifest["inputs"]] == [
         rel(sp.plan_path(pinned_run)),
         *(rel(sp.cohort_path(pinned_run, k[0], kind)) for k in KEYS for kind in KINDS),
     ]
+
+
+def test_a_draft_marks_every_page_and_records_why(drawn):
+    out, marked = drawn
+    assert marked == [script.DRAFT_NOTE] * len(PAGES)
+    manifest = json.loads((out / "manifest.json").read_text())
+    assert manifest["draft"] is True
+    assert len(manifest["stale"]) == 1 and STALE in manifest["stale"][0]
+
+
+def test_a_stale_run_is_refused_without_draft(pinned_run, tmp_path):
+    with pytest.raises(ValueError, match=STALE):
+        script.main(["--output-dir", str(tmp_path / "o")])
+    assert not (tmp_path / "o").exists()
+
+
+def test_the_record_of_the_files_and_the_pages(pinned_run, drawn):
+    out, _ = drawn
+    manifest = json.loads((out / "manifest.json").read_text())
+    written = {
+        str(path.relative_to(out))
+        for path in out.rglob("*")
+        if path.is_file() and path.name != "manifest.json"
+    }
+    assert set(manifest["files"]) == written
+    assert len(written) == 2 * len(PAGES) + 1 + len(cr.TABLES)
+    for name, sha256 in manifest["files"].items():
+        assert hashlib.sha256((out / name).read_bytes()).hexdigest() == sha256
+    visits = pd.read_parquet(out / "tables" / "visits.parquet")
+    pages = cr.condition_pages(visits)
+    assert manifest["pages"] == {
+        p.name: {"visits_on_no_row": p.n_on_no_row()} for p in pages
+    }
+    # every animal's first visit of an epoch is on no row of the previous reward
+    first = visits.groupby("epoch_id")["visit_index"].transform("min")
+    assert manifest["pages"]["previous_reward"]["visits_on_no_row"] >= int(
+        (visits["visit_index"] == first).sum()
+    )
+
+
+def test_an_earlier_record_is_removed_first(pinned_run, tmp_path, monkeypatch):
+    out = tmp_path / "o"
+    out.mkdir()
+    (out / "manifest.json").write_text("{}")
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("stopped while drawing")
+
+    monkeypatch.setattr(crp, "draw_after_event_page", fail)
+    with pytest.raises(RuntimeError, match="stopped"):
+        script.main(["--output-dir", str(out), "--per-animal", "6", "--draft"])
+    assert not (out / "manifest.json").exists()
+
+
+def test_the_sample_follows_the_seed(pinned_run, tmp_path):
+    files = {}
+    for name, seed in (("a", "1"), ("b", "1"), ("c", "2")):
+        out = tmp_path / name
+        script.main(
+            ["--output-dir", str(out), "--per-animal", "3", "--seed", seed, "--draft"]
+        )
+        files[name] = json.loads((out / "manifest.json").read_text())["files"]
+    raster = "raster_reward.png"
+    assert files["a"][raster] == files["b"][raster] != files["c"][raster]
+    # the tables do not depend on the sample
+    for table in cr.TABLES:
+        path = f"tables/{table}.parquet"
+        assert np.unique([files[n][path] for n in files]).size == 1
 
 
 def test_cohorts_of_other_rules_are_refused(pinned_run, tmp_path):
@@ -101,5 +191,13 @@ def test_cohorts_of_other_rules_are_refused(pinned_run, tmp_path):
     cohort = rate_io.read_cohort(sp.cohort_path(pinned_run, "a2", "no_swr"))["cohort"]
     rate_io.save_cohort(sp.cohort_path(pinned_run, "a2", "no_swr"), cohort, rules=other)
     with pytest.raises(SystemExit, match="different rules"):
-        script.main(["--run-dir", str(pinned_run), "--output-dir", str(tmp_path / "o")])
+        script.main(
+            [
+                "--run-dir",
+                str(pinned_run),
+                "--output-dir",
+                str(tmp_path / "o"),
+                "--draft",
+            ]
+        )
     assert not (tmp_path / "o").exists()

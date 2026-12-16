@@ -10,7 +10,7 @@ Reads the run's stored cohort rows of the two rate kinds, animal by animal
 reward of this visit and of the previous one, by the well's expected reward
 (thirds of each animal's visits), by reward and expected reward (halves), by
 the uncertainty about the well (thirds), over the session (quarters of each
-session's visits), after a rule change, after and before a move to another
+session's visit numbers), after a rule change, after and before a move to another
 patch, at each well, and after a past event of each kind. Each raster shows a
 seeded sample of visits (``--per-animal`` of each animal, ``--seed``); the
 rates under them are from every visit. Nothing is modeled, and no reported
@@ -19,18 +19,22 @@ value is made.
 Writes into ``--output-dir`` (default: the run's ``views/condition_rasters/``):
 ``raster_<page>.png`` and ``.pdf`` for each page, ``condition_rasters.pdf``
 (every page), ``tables/<table>.parquet`` (the tables the pages are drawn
-from, ``condition_rasters.TABLES``) and ``manifest.json``: what was read
-(``figure_utilities.figure_record``), the record of the rules of the run's
-cohorts (``rules``) and why the run is stale (``run_staleness``,
-``series_run_reader.series_run_staleness``; null when it is not). A stale run
-is drawn and its reason recorded and logged, as the readers of a series run
-keep a stale run's values and mark them.
+from, ``condition_rasters.TABLES``) and ``manifest.json``, written last (an
+earlier one is removed first, so a folder without it is not complete): what
+was read (``figure_utilities.figure_record``), whether the pages are a draft
+and why (``draft``, ``stale``), the record of the rules of the run's cohorts
+(``rules``), per page the visits on none of its
+rows (``pages``), and every file written with its sha256 (``files``).
+
+A stale run (``series_run_reader.series_run_staleness``) is refused, as the
+figures refuse a stale input; ``--draft`` draws it with every page marked as
+a draft and the reasons in the manifest.
 
 Usage::
 
     python scripts/replay_models/rate/draw_condition_rasters.py
     python scripts/replay_models/rate/draw_condition_rasters.py \\
-        --run-dir <run folder> --output-dir <folder>
+        --run-dir <run folder> --output-dir <folder> [--draft]
 """
 
 from __future__ import annotations
@@ -53,22 +57,32 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     series_run_staleness,
 )
 from continuum_swr_replay.runs import series_pieces as sp
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.tables.io import write_parquet_atomically
 from continuum_swr_replay.visualization import condition_raster_pages as crp
-from continuum_swr_replay.visualization import figure_utilities
+from continuum_swr_replay.visualization import figure_utilities, publication_style
+from continuum_swr_replay.visualization.draft_inputs import DraftReading
 
 #: The pages' folder in a run's folder.
 VIEWS = Path("views") / "condition_rasters"
 #: The name of the views' record and of the file of every page.
 NAME = "condition_rasters"
+#: The mark of a draft's pages (``publication_style.draw_draft_mark``).
+DRAFT_NOTE = "Draft: drawn from a stale rate series run (manifest.json says why)"
 
 
-def _save(fig: Figure, name: str, output_dir: Path, combined: PdfPages) -> None:
-    for extension in ("png", "pdf"):
-        fig.savefig(output_dir / f"raster_{name}.{extension}")
+def _save(
+    fig: Figure, name: str, output_dir: Path, combined: PdfPages, draft: bool
+) -> list[Path]:
+    """Save a page (marked first when a draft); return its files."""
+    if draft:
+        publication_style.draw_draft_mark(fig, DRAFT_NOTE)
+    files = [output_dir / f"raster_{name}.{extension}" for extension in ("png", "pdf")]
+    for file in files:
+        fig.savefig(file)
     combined.savefig(fig)
     plt.close(fig)
+    return files
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -92,14 +106,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--per-animal", type=int, default=cr.PER_ANIMAL)
     parser.add_argument("--seed", type=int, default=cr.SEED)
+    parser.add_argument(
+        "--draft",
+        action="store_true",
+        help="Draw a stale run, every page marked as a draft and the reasons in "
+        "the manifest; without it a stale run is refused.",
+    )
     args = parser.parse_args(argv)
 
     run_dir = args.run_dir if args.run_dir is not None else paths.rate_series_run_dir()
     output_dir = args.output_dir if args.output_dir is not None else run_dir / VIEWS
     plan = rs.read_plan(run_dir, "rate")
-    staleness = series_run_staleness(run_dir)
-    if staleness is not None:
-        logging.warning("the run is stale: %s", staleness)
+    reading = DraftReading(args.draft)
+    reading.stale(series_run_staleness(run_dir))
+    for reason in reading.stale_reasons:
+        logging.warning("a draft of a stale run: %s", reason)
 
     parts, inputs, rules = [], [sp.plan_path(run_dir)], []
     for animal in plan.animals:
@@ -125,24 +146,36 @@ def main(argv: Sequence[str] | None = None) -> None:
             "seed": args.seed,
         },
     )
+    manifest = output_dir / "manifest.json"
+    manifest.unlink(missing_ok=True)  # a folder without it is not complete
     (output_dir / "tables").mkdir(parents=True, exist_ok=True)
+    written = []
     for name in cr.TABLES:
-        write_parquet_atomically(
-            tables[name], output_dir / "tables" / f"{name}.parquet"
-        )
+        written.append(output_dir / "tables" / f"{name}.parquet")
+        write_parquet_atomically(tables[name], written[-1])
+    pages = cr.condition_pages(tables["visits"])
     draw = {"per_animal": args.per_animal, "seed": args.seed}
     with crp.page_style(), PdfPages(output_dir / f"{NAME}.pdf") as combined:
-        for page in cr.condition_pages(tables["visits"]):
-            _save(crp.draw_page(tables, page, **draw), page.name, output_dir, combined)
-        _save(
-            crp.draw_after_event_page(tables, **draw),
-            "after_event",
-            output_dir,
-            combined,
-        )
+        for page in pages:
+            fig = crp.draw_page(tables, page, **draw)
+            written += _save(fig, page.name, output_dir, combined, args.draft)
+        fig = crp.draw_after_event_page(tables, **draw)
+        written += _save(fig, "after_event", output_dir, combined, args.draft)
+    written.append(output_dir / f"{NAME}.pdf")
     write_json(
-        output_dir / "manifest.json",
-        {**record, RULES: rules[0], "run_staleness": staleness},
+        manifest,
+        {
+            **record,
+            "draft": args.draft,
+            "stale": reading.stale_reasons,
+            RULES: rules[0],
+            "pages": {
+                page.name: {"visits_on_no_row": page.n_on_no_row()} for page in pages
+            },
+            "files": {
+                str(path.relative_to(output_dir)): sha256_file(path) for path in written
+            },
+        },
         indent=2,
         final_newline=True,
     )
