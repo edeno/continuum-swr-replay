@@ -63,6 +63,7 @@ Every output folder a paper figure or summary reads, with its writer (under
 | `event_speed/` | `event_properties/measure_event_speed.py` (9) | Figure 3 a to d, S3 b; the events summary |
 | `content_along_arms/` | `event_properties/measure_content_along_arms.py` (9) | S3 g; the events summary |
 | `content_mass_along_arms/` | `event_properties/measure_content_mass_along_arms.py` (9) | Figure 3 e to g, S3 c to f and h; the events summary |
+| `content_maps/` | `replay_models/content/draw_content_maps.py` (reads `content_mass_along_arms/`, the event table, the session cache and the decode frames) | the content maps, working views for the lab; no figure or summary reads them |
 | `event_gamma/`, `event_gamma_trigger_windows/` | `event_properties/measure_event_gamma.py`, `measure_gamma_trigger_windows.py` (9) | S3 i and j; the events summary |
 | `event_start_rest_theta/`, `event_content_place_rate/`, `ripple_class_structure/`, `event_property_bootstrap/` | `event_properties/measure_event_start_and_rest_theta.py`, `measure_content_place_rate.py`, `measure_ripple_class_structure.py`, `bootstrap_event_properties.py` (9) | the events summary |
 | `replay_content/models_rate_series/<run>/` (with `heldout/<settings>/`) | `replay_models/rate/` (11), launched by `replay_models/launch_series.py` | Figures 4 and 6, S4; the behavior summary (pins `RATE_SERIES_RUN`, `RATE_SERIES_HELDOUT`) |
