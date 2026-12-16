@@ -108,7 +108,10 @@ def _value(
         v = v[_SWR] - v[_NO] if kind == _DIFF else v[kind]
     v = np.where(np.isfinite(v), v, np.nan)[:, [_R[role] for role in roles]]
     h = v.shape[2] // 2
-    v = v if half is None else v[:, :, :h] if half == 1 else v[:, :, h:]
+    if half == 1:
+        v = v[:, :, :h]
+    elif half == 2:
+        v = v[:, :, h:]
     mean: np.ndarray = np.nanmean(v, axis=(1, 2))
     return mean
 
