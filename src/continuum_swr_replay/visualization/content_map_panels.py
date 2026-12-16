@@ -9,7 +9,6 @@ Working views for the lab, not paper figures: they keep their own style
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -157,47 +156,14 @@ def label_frame(
     lower_right: str = "other well\nof the patch",
 ) -> None:
     """Name the parts of the frame, outside the track."""
-    kw: dict[str, Any] = {"fontsize": size, "color": "0.25"}
-    x, y = FRAME_NODES["well_current"] + (current_dx, 2)
-    ax.text(
-        x,
-        y,
-        lower_left,
-        ha="right",
-        va="center",
-        linespacing=1.0,
-        **kw,
-    )
-    x, y = FRAME_NODES["well_sibling"] + (7, 2)
-    ax.text(
-        x,
-        y,
-        lower_right,
-        ha="left",
-        va="center",
-        linespacing=1.0,
-        **kw,
-    )
-    x, y = FRAME_NODES["junction_left"] + (-14, 12)
-    ax.text(
-        x,
-        y,
-        upper_left,
-        ha="right",
-        va="bottom",
-        linespacing=1.0,
-        **kw,
-    )
-    x, y = FRAME_NODES["junction_third"] + (14, 12)
-    ax.text(
-        x,
-        y,
-        upper_right,
-        ha="left",
-        va="bottom",
-        linespacing=1.0,
-        **kw,
-    )
+    for node, offset, text, ha, va in (
+        ("well_current", (current_dx, 2), lower_left, "right", "center"),
+        ("well_sibling", (7, 2), lower_right, "left", "center"),
+        ("junction_left", (-14, 12), upper_left, "right", "bottom"),
+        ("junction_third", (14, 12), upper_right, "left", "bottom"),
+    ):
+        x, y = FRAME_NODES[node] + offset
+        ax.text(x, y, text, ha=ha, va=va, linespacing=1.0, fontsize=size, color="0.25")
 
 
 def mark_animal(ax: Axes, xy: np.ndarray, size: float = 1.4, lw: float = 0.5) -> None:
