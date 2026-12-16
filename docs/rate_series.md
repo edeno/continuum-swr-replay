@@ -500,25 +500,33 @@ working views of a run for the lab, not paper figures: no summary or reported va
 one per question: the rate over the visit (B1, B4), by this visit's reward (B2, B3) and the previous visit's
 (lag 1), by the well's expected reward before the outcome (thirds of each animal's visits), by reward and
 expected reward (halves), by the uncertainty about the well (thirds), over the session (quarters of each
-session's visits), by the trials since a rule change, by the visits since a move to a new patch and until a
-move to another, at each well (B7), and after a past event of each kind (B5, B6). The conditions are masks
-over the visits, defined once in `condition_pages`. A raster's rows are a seeded sample of each condition's
-visits (400 per animal by default), sorted by length, a mark at each counted start at its bin's clocks (the
-middle of the bin); under them, each animal's starts per second at risk from every visit of the condition in
-cells of 0.5 s on both clocks, and the mean of the animals only in the cells where every animal has time at
-risk. The rate after a past event is on the history terms' own clock: the time from the past event's end
-(the rows' lists of lags, read where a bin's time at risk starts), a bin's seconds at risk split over the
-0.05 s cells they cover, beside the rate expected from the time since arrival and the visit's reward alone
-(each animal's rate in the bin's 0.5 s cell of the time since arrival, on rewarded or on unrewarded visits).
-What they do not show: visits with no expected reward (no behavioral-model row) are on no page of the
-value, the uncertainty, the surprise or the rule change, and an epoch's first visit is not on the
-previous-reward page; with thousands of rows the marks overdraw each other; white in a raster is not all
-time at risk (the animal must be still and no event in progress). These views differ from the stored
+session's visit numbers, not of its visits by rank), by the trials since a rule change, by the visits since a
+move to a new patch and until a move to another, at each well (B7), and after a past event of each kind (B5,
+B6). The conditions are masks over the visits, defined once in `condition_pages`. A raster's rows are a
+seeded sample of each condition's visits (400 per animal by default), sorted by length, a mark at each counted
+start at its bin's clocks (the middle of the bin); under them, each animal's starts per second at risk from
+every visit of the condition in cells of 0.5 s on both clocks, and the mean of the animals only in the cells
+where every animal has time at risk. The axes end 10 s after arrival (8 s on the two pages of a move between
+patches) and 6 s before leaving; the tables store each visit's seconds at risk in 0.25 s cells up to 15 s
+after arrival and 8 s before leaving, and an axis must end at a whole number of 0.5 s cells within them. The
+rate after a past event is on the history terms' own clock, up to 3 s after the past event's end in cells of
+0.1 s: the time from the past event's end (the rows' lists of lags, read where a bin's time at risk starts),
+a bin's seconds at risk split over the 0.05 s cells they cover (a bin at risk in two pieces, `split_at_risk`,
+is refused; the run pinned on 2026-12-12 has none), beside the rate expected from the time since arrival and
+the visit's reward alone (each animal's rate in the bin's 0.5 s cell of the time since arrival, on rewarded
+or on unrewarded visits). What they do not show: visits with no expected reward (no behavioral-model row)
+are on no page of the value, the uncertainty, the surprise or the rule change; an epoch's first visit is not
+on the previous-reward page; the visits before a session's first move to another patch are not on the page
+after a move, and those of its last patch are not on the page before a move (the manifest counts, per page,
+the visits on none of its rows); with thousands of rows the marks overdraw each other; white in a raster is
+not all time at risk (the animal must be still and no event in progress). These views differ from the stored
 observed rates (`plain_rates.observed_rates`): a condition is a set of whole visits (a rewarded visit counts
-from its arrival, not from its pump onset), the leaving clock's cells are 0.5 s, not 0.25 s, and the mean
-of the animals needs every animal, not those with a rate. The pages, the tables they are drawn from and a
-`manifest.json` (what was read, the record of the rules of the run's cohorts, and why the run is stale, when
-it is) are written to the run's `views/condition_rasters/` by default.
+from its arrival, not from its pump onset), the leaving clock's cells are 0.5 s, not 0.25 s, and the mean of
+the animals needs every animal, not those with a rate. A stale run is refused; `--draft` draws it with every
+page marked. The pages, the tables they are drawn from and, written last, a `manifest.json` (what was read,
+whether the pages are a draft and why, the record of the rules of the run's cohorts, the visits on no row of
+each page, and every file written with its sha256) are written to the run's `views/condition_rasters/` by
+default.
 
 ### Content-weighted rates
 
