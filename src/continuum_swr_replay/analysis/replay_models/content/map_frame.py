@@ -504,27 +504,33 @@ def animal_in_well_frame(
         # memory layout (a mean over axis 0 sums in another order in C order)
         p = np.array([np.nanmean(head_xy[a:b, j]) for j in range(2)])
         r = roles[int(w)]
-        u_hat = positions[int(w)] - positions[r.junction]
-        u_hat /= np.hypot(*u_hat)
-        v_hat = np.array([-u_hat[1], u_hat[0]])
-        if (positions[r.sibling] - positions[int(w)]) @ v_hat > 0:
-            v_hat = -v_hat
+        u_hat, v_hat = _well_axes(
+            positions[int(w)], positions[r.junction], positions[r.sibling]
+        )
         uv[i] = (p - positions[int(w)]) @ u_hat, (p - positions[int(w)]) @ v_hat
     return uv
+
+
+def _well_axes(
+    well: np.ndarray, junction: np.ndarray, sibling: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The unit vectors of a well's frame, each shape (2,): ``u`` from the
+    patch junction through the well, ``v`` across it, away from the other
+    well of the patch."""
+    u_hat = (well - junction) / np.hypot(*(well - junction))
+    v_hat = np.array([-u_hat[1], u_hat[0]])
+    if (sibling - well) @ v_hat > 0:
+        v_hat = -v_hat
+    return u_hat, v_hat
 
 
 def frame_animal_xy(uv: np.ndarray) -> np.ndarray:
     """Each event's animal position (:func:`animal_in_well_frame`'s ``u``,
     ``v``, shape (n_events, 2)) in the drawn frame (cm), shape (n_events, 2)."""
-    w, j, s = (
-        FRAME_NODES["well_current"],
-        FRAME_NODES["junction_current"],
-        FRAME_NODES["well_sibling"],
+    w = FRAME_NODES["well_current"]
+    u_hat, v_hat = _well_axes(
+        w, FRAME_NODES["junction_current"], FRAME_NODES["well_sibling"]
     )
-    u_hat = (w - j) / np.hypot(*(w - j))
-    v_hat = np.array([-u_hat[1], u_hat[0]])
-    if (s - w) @ v_hat > 0:
-        v_hat = -v_hat
     xy: np.ndarray = w + uv[:, [0]] * u_hat + uv[:, [1]] * v_hat
     return xy
 
