@@ -276,12 +276,29 @@ class TestConditions:
         values = np.array([5.0, 1.0, 3.0, np.nan, 100.0, 200.0, 300.0, 1.0, 1.0])
         animal = np.array([0, 0, 0, 0, 1, 1, 1, 0, 0])
         low, middle, high = cr.within_animal_parts(values, 3, np.ones(9, bool), animal)
-        # rank r of N goes to part floor(3 r / N): animal 0 has five finite
-        # values (ties in their order: visits 1, 7, 8), animal 1 three
-        assert np.flatnonzero(low).tolist() == [1]
-        assert np.flatnonzero(middle).tolist() == [4, 7, 8]
-        assert np.flatnonzero(high).tolist() == [0, 2, 5, 6]
+        # animal 0: five finite values, ranked 1 to 5 as visits 1, 7, 8 (the
+        # ties of 1.0 in their order), 2, 0; rank r in part (r - 1) 3 // 5:
+        # 0, 0, 1, 1, 2. Animal 1: three values, one in each part
+        assert np.flatnonzero(low).tolist() == [1, 4, 7]
+        assert np.flatnonzero(middle).tolist() == [2, 5, 8]
+        assert np.flatnonzero(high).tolist() == [0, 6]
         assert not (low | middle | high)[3]
+
+    @pytest.mark.parametrize(
+        ("n_visits", "n", "sizes"),
+        [(10, 2, [5, 5]), (12, 2, [6, 6]), (9, 3, [3, 3, 3]), (3, 3, [1, 1, 1]),
+         (1000, 3, [334, 333, 333]), (6, 4, [2, 1, 2, 1]), (2, 3, [1, 1, 0]),
+         (1, 2, [1, 0])],
+    )  # fmt: skip
+    def test_the_sizes_of_the_parts(self, n_visits, n, sizes):
+        values = np.random.default_rng(0).permutation(n_visits).astype(float)
+        parts = cr.within_animal_parts(
+            values, n, np.ones(n_visits, bool), np.zeros(n_visits, int)
+        )
+        assert [int(p.sum()) for p in parts] == sizes
+        # each part's values lie above the part before
+        edges = [values[p] for p in parts if p.any()]
+        assert all(a.max() < b.min() for a, b in zip(edges, edges[1:], strict=False))
 
     def test_the_sample_is_fixed_by_its_seed(self):
         visits = pd.DataFrame(
@@ -652,27 +669,23 @@ class TestThePagesMasks:
         assert np.flatnonzero(~on).tolist() == [3]
 
     def test_the_value_thirds_and_the_surprise_halves(self, pages):
-        # eight finite values of one animal: ranks 1 to 8 in parts floor(3 r / 8)
+        # eight finite values of one animal: rank r in part (r - 1) 3 // 8,
+        # sizes 3, 3, 2; in halves (r - 1) 2 // 8, sizes 4, 4
         low, middle, high = pages["value"].values()
-        assert np.flatnonzero(low).tolist() == [0, 1]
-        assert np.flatnonzero(middle).tolist() == [2, 4, 5]
-        assert np.flatnonzero(high).tolist() == [6, 7, 8]
-        surprise = pages["surprise"]
-        assert np.flatnonzero(surprise["rewarded,\nexpected reward low"]).tolist() == [
-            0,
-            2,
-        ]
-        assert np.flatnonzero(surprise["rewarded,\nexpected reward high"]).tolist() == [
-            4,
-            6,
-            8,
-        ]
-        assert np.flatnonzero(
-            surprise["unrewarded,\nexpected reward low"]
-        ).tolist() == [1]
-        assert np.flatnonzero(
-            surprise["unrewarded,\nexpected reward high"]
-        ).tolist() == [5, 7]
+        assert np.flatnonzero(low).tolist() == [0, 1, 2]
+        assert np.flatnonzero(middle).tolist() == [4, 5, 6]
+        assert np.flatnonzero(high).tolist() == [7, 8]
+        # below the median: visits 0, 1, 2, 4; above: 5, 6, 7, 8
+        got = {
+            title: np.flatnonzero(mask).tolist()
+            for title, mask in pages["surprise"].items()
+        }
+        assert got == {
+            "unrewarded,\nexpected reward low": [1],
+            "unrewarded,\nexpected reward high": [5, 7],
+            "rewarded,\nexpected reward low": [0, 2, 4],
+            "rewarded,\nexpected reward high": [6, 8],
+        }
 
     def test_the_quarters_of_the_visit_numbers(self, pages):
         first, second, third, last = pages["session"].values()

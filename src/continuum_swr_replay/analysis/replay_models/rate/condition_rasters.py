@@ -678,10 +678,18 @@ def animal_codes(visits: pd.DataFrame) -> tuple[list[str], np.ndarray]:
 def within_animal_parts(
     values: np.ndarray, n: int, among: np.ndarray, animal: np.ndarray
 ) -> list[np.ndarray]:
-    """``n`` parts of nearly equal numbers of visits by ``values``, within
-    each animal, among the visits ``among`` with a finite value: the visit of
-    rank ``r`` of the animal's ``N`` (ties by the visits' order) is in part
-    ``floor(n r / N)``, the last part taking ``r = N``.
+    """``n`` parts of equal numbers of visits by ``values``, within each
+    animal, among the visits ``among`` with a finite value; the parts' sizes
+    differ by at most one.
+
+    The animal's ``N`` visits are ranked ``r = 1 .. N`` by value, equal
+    values in the visits' order (``method="first"``), and the visit of rank
+    ``r`` is in part ``((r - 1) n) // N`` (integer arithmetic). Part ``k``
+    then holds ``ceil((k + 1) N / n) - ceil(k N / n)`` visits: when ``N`` is
+    not a multiple of ``n`` the ``N mod n`` parts one larger are spread
+    evenly, the first part always one of them (1000 visits into thirds: 334,
+    333, 333; 6 into quarters: 2, 1, 2, 1). With fewer visits than parts,
+    the higher parts of that animal are empty.
 
     Parameters
     ----------
@@ -699,8 +707,8 @@ def within_animal_parts(
     part = np.full(len(values), -1)
     for a in np.unique(animal):
         of = among & (animal == a) & np.isfinite(values)
-        rank = pd.Series(values[of]).rank(pct=True, method="first").to_numpy()
-        part[of] = np.minimum((rank * n).astype(int), n - 1)
+        rank = pd.Series(values[of]).rank(method="first").to_numpy().astype(int)
+        part[of] = ((rank - 1) * n) // of.sum()
     return [part == i for i in range(n)]
 
 
