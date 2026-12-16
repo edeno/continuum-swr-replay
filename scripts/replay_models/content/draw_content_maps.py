@@ -1,28 +1,35 @@
 """Draw the content maps: where the content of the analyzed events lies on the
 track, for SWR and No SWR events, in a common frame of the track.
 
-Working views for the lab, not paper figures. Each page is one comparison of
-Figure 5 (``analysis/replay_models/content/map_values.py``), with the kinds in
-rows (No SWR, SWR, SWR over No SWR) and time in columns, in two frames (by
-history, ``means_*``, which leads; a strict mirror image of the track,
+Working views for the lab, not paper figures. The pages
+(``analysis/replay_models/content/map_values.py``): the page of all visits,
+then Figure 5's comparisons in the order of its panels; each has the kinds in
+rows (No SWR, SWR, SWR minus No SWR in log2) and time in columns, in two frames
+(by history, ``means_*``, which leads; a strict mirror image of the track,
 ``strict_*``) and two weightings (event -> epoch -> animal, the default; an
-animal's events pooled, ``*_by_events``). The pages of ``map_values.BY_ANIMAL``
-are also drawn animal by animal (``by_animal/``).
+animal's events pooled, ``*_by_events``). The pages of
+``map_values.BY_ANIMAL`` are also drawn animal by animal (``by_animal/``).
+Every page leaves out the events of the visits before an epoch's first patch
+switch (no patch just left); ``events.parquet`` and ``content.npy`` keep them.
 
 Reads the canonical event table (its analyzed events,
 ``cohort_selection.select_analyzed_events``), the content-mass run
-(``measure_content_mass_along_arms.py``), each epoch's track graph and head
-position (its decode) and its well visits (the session cache). A stale
-content-mass run is refused, as the figures refuse it; ``--draft`` reads the
-epoch register's analyzed epochs only and marks the pages, as a figure's draft.
+(``measure_content_mass_along_arms.py``), each epoch's track graph and well
+visits (its session cache entry) and its head position (its decode frame,
+``visit_rule_inputs.read_epoch_position``). A stale content-mass run is
+refused, as the figures refuse it; ``--draft`` reads the epoch register's
+analyzed epochs only and marks the pages, as a figure's draft. Every page is
+computed, and its data checked, before a file is written.
 
 Writes, to ``<data root>/content_maps/`` or ``--output-dir``: each page as PNG
 and PDF, the combined PDFs ``content_maps_{means,strict}[_by_events].pdf`` and
 their ``_by_animal`` versions, the events in the frame (``events.parquet``,
 ``content.npy``), the drawn values (``drawn_*.npz``, ``by_animal_*.npz``:
-:func:`write_values`), the
-readings animal by animal (``readings_per_animal.csv``,
-``across_switch_per_animal.csv``) and ``manifest.json``.
+:func:`write_values`), the readings animal by animal and their summaries
+(``readings_per_animal.csv``, ``readings_summary.csv``,
+``across_switch_per_animal.csv``, ``across_switch_summary.csv``), and last
+``manifest.json`` (``figure_utilities.figure_record``'s keys, the rules, the
+session-cache record and every file written with its sha256).
 
 Usage::
 
@@ -53,17 +60,25 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
+from continuum_swr_replay.analysis.event_definition.visit_rule_inputs import (
+    read_epoch_position,
+)
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+    MASS_COLUMNS,
     epoch_frame,
     frame_animal_xy,
 )
 from continuum_swr_replay.analysis.replay_models.content.map_readings import (
     across_switch_per_animal,
     readings_per_animal,
+    summarize_readings,
 )
 from continuum_swr_replay.analysis.replay_models.content.map_values import (
     FRAMES,
     WEIGHTINGS,
+    MapEvents,
+    MapPage,
+    Page,
     by_animal_values,
     content_map_pages,
     drawn_values,
@@ -77,10 +92,11 @@ from continuum_swr_replay.paths import (
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import rel, sha256_file, write_json
-from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.session_cache import session_cache_record
+from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.session_cache import cached_entry, session_cache_record
+from continuum_swr_replay.tables.io import write_parquet_atomically
 from continuum_swr_replay.visualization.draft_inputs import DRAFT_HELP, DraftReading
+from continuum_swr_replay.visualization.figure_utilities import figure_record
 
 CONTENT_MAPS_DIR = "content_maps"
 """The default folder under the data root."""
@@ -89,8 +105,6 @@ CONTENT_MAPS_DIR = "content_maps"
 PREFIX = {"history": "means", "strict": "strict"}
 #: Each weighting's file suffix.
 SUFFIX = {"epochs": "", "events": "_by_events"}
-
-_MASS_COLUMNS = ["event_id", "weight", "arm", "place_bin", "n_place_bins"]
 
 
 def collect(
@@ -102,27 +116,29 @@ def collect(
     Raises
     ------
     ValueError
-        If an epoch of ``events`` has no content-mass file.
+        If an epoch of ``events`` has no content-mass file, or its inputs fail
+        ``epoch_frame``; naming the epoch.
     """
     tables, contents = [], []
     for _, group in events.groupby(["animal", "session_date", "epoch"]):
         identifier = event_epoch_ids(group.iloc[:1]).iloc[0]
-        if identifier not in mass_files:
-            raise ValueError(f"{identifier}: no file in the content-mass run")
-        files = decode_paths(identifier, processed_data_dir())
-        graph = pd.read_pickle(files.environment).track_graph
-        frame = pd.read_pickle(files.data_over_time)
-        head_xy = frame[["head_position_x", "head_position_y"]].to_numpy(float)
-        times = frame.index.to_numpy(float)
-        del frame
-        table, content = epoch_frame(
-            group,
-            prepared_port_experiences(identifier, visit_end=session_cache.VISIT_END),
-            graph,
-            pd.read_parquet(mass_files[identifier], columns=_MASS_COLUMNS),
-            times,
-            head_xy,
-        )
+        try:
+            if identifier not in mass_files:
+                raise ValueError("no file in the content-mass run")
+            graph = cached_entry(identifier)["track_graph"]
+            position = read_epoch_position(identifier, track_graph=graph)
+            table, content = epoch_frame(
+                group,
+                prepared_port_experiences(
+                    identifier, visit_end=session_cache.VISIT_END
+                ),
+                graph,
+                pd.read_parquet(mass_files[identifier], columns=list(MASS_COLUMNS)),
+                position.time,
+                np.column_stack([position.head_x, position.head_y]),
+            )
+        except ValueError as error:
+            raise ValueError(f"{identifier}: {error}") from error
         table.insert(table.columns.get_loc("well_visit_id") + 1, "epoch_id", identifier)
         tables.append(table)
         contents.append(content)
@@ -152,9 +168,15 @@ def write_values(
     np.savez(path, **arrays)
 
 
-def draw_set(data, frame: str, weighting: str, out: Path, reading: DraftReading):
-    """Draw every page of one frame and weighting; return the drawn values
-    and each animal's."""
+def draw_set(
+    pages: Sequence[Page],
+    data: MapEvents,
+    frame: str,
+    weighting: str,
+    out: Path,
+    reading: DraftReading,
+) -> list[Path]:
+    """Draw every page of one frame and weighting; return the files written."""
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
 
@@ -165,31 +187,28 @@ def draw_set(data, frame: str, weighting: str, out: Path, reading: DraftReading)
 
     prefix, suffix = PREFIX[frame], SUFFIX[weighting]
     note = frame_note(frame, weighting)
-    pages = content_map_pages(data, frame, weighting)
     (out / "by_animal").mkdir(parents=True, exist_ok=True)
+    written: list[Path] = []
 
     def save(fig, name: str, pdf: PdfPages) -> None:
         reading.finish(fig)
         for ext in ("png", "pdf"):
             fig.savefig(out / f"{name}.{ext}")
+            written.append(out / f"{name}.{ext}")
         pdf.savefig(fig)
         plt.close(fig)
 
-    with (
-        PdfPages(out / f"content_maps_{prefix}{suffix}.pdf") as combined,
-        PdfPages(out / f"content_maps_{prefix}{suffix}_by_animal.pdf") as animal_pdf,
-    ):
+    combined = out / f"content_maps_{prefix}{suffix}.pdf"
+    by_animal = out / f"content_maps_{prefix}{suffix}_by_animal.pdf"
+    with PdfPages(combined) as combined_pdf, PdfPages(by_animal) as animal_pdf:
         for page in pages:
-            if page.by_animal:
+            if isinstance(page, MapPage) and page.by_animal:
                 for c in range(len(page.titles)):
                     fig = draw_animal_page(page, c, data.animals, note)
                     save(fig, f"by_animal/{prefix}_{page.name}_{c}{suffix}", animal_pdf)
-            save(
-                draw_page(page, note, len(data.animals)),
-                f"{prefix}_{page.name}{suffix}",
-                combined,
-            )
-    return drawn_values(pages), by_animal_values(pages)
+            fig = draw_page(page, note, len(data.animals))
+            save(fig, f"{prefix}_{page.name}{suffix}", combined_pdf)
+    return [*written, combined, by_animal]
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -205,12 +224,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     reading = DraftReading(args.draft)
     event_table = table_path("event_table", replay_content_dir())
     mass_folder = processed_data_dir() / CONTENT_MASS_ALONG_ARMS_DIR
-    event_table_sha256 = sha256_file(event_table)
     # the content-mass run's manifest, as the events summary and Figure 3 check it
     reading.stale(
         output_staleness(
             mass_folder,
-            event_table_sha256=event_table_sha256,
+            event_table_sha256=sha256_file(event_table),
             event_table=event_table,
             subset=False,
         )
@@ -219,60 +237,78 @@ def main(argv: Sequence[str] | None = None) -> None:
         reading.events(read_swr_table(event_table), str(event_table))
     )
     mass_files = {path.stem: path for path in reading.files(mass_folder)}
+    epochs = sorted(event_epoch_ids(events).unique())
+    decode_frames = [
+        decode_paths(epoch, processed_data_dir()).data_over_time for epoch in epochs
+    ]
+    # the commit is read now, before anything is drawn or written
+    record = figure_record(
+        CONTENT_MAPS_DIR,
+        __file__,
+        [event_table, mass_folder, *decode_frames],
+        reading=reading,
+    )
     table, content = collect(events, mass_files)
-    epochs = sorted(table["epoch_id"].unique())
     xy = frame_animal_xy(table[["animal_u_cm", "animal_v_cm"]].to_numpy())
     data = map_events(table, content, xy)
+    # every page, and its data checks, before a file is written
+    pages = {
+        (frame, weighting): content_map_pages(data, frame, weighting)
+        for frame in FRAMES
+        for weighting in WEIGHTINGS
+    }
 
     out = args.output_dir or processed_data_dir() / CONTENT_MAPS_DIR
     out.mkdir(parents=True, exist_ok=True)
-    table.to_parquet(out / "events.parquet")
+    (out / "manifest.json").unlink(missing_ok=True)
+    written: list[Path] = [out / "events.parquet", out / "content.npy"]
+    write_parquet_atomically(table, out / "events.parquet")
     np.save(out / "content.npy", content)
     stores = {}
     with plt.rc_context(MAP_STYLE):
-        for frame in FRAMES:
-            for weighting in WEIGHTINGS:
-                drawn, by_animal = draw_set(data, frame, weighting, out, reading)
-                name = f"{PREFIX[frame]}{SUFFIX[weighting]}"
-                write_values(out / f"drawn_{name}.npz", drawn, ("titles", "log"))
-                write_values(
-                    out / f"by_animal_{name}.npz",
-                    by_animal,
-                    ("titles", "by_animal", "counts"),
-                    animals=data.animals,
-                )
-                stores[frame, weighting] = by_animal
-                print(frame, weighting, "drawn", flush=True)
-    readings_per_animal(stores, data.animals).to_csv(
-        out / "readings_per_animal.csv", index=False
-    )
-    across_switch_per_animal(stores).to_csv(
-        out / "across_switch_per_animal.csv", index=False
-    )
-    write_json(
-        out / "manifest.json",
+        for (frame, weighting), set_pages in pages.items():
+            written += draw_set(set_pages, data, frame, weighting, out, reading)
+            name = f"{PREFIX[frame]}{SUFFIX[weighting]}"
+            by_animal = by_animal_values(set_pages)
+            write_values(
+                out / f"drawn_{name}.npz", drawn_values(set_pages), ("titles", "log")
+            )
+            write_values(
+                out / f"by_animal_{name}.npz",
+                by_animal,
+                ("titles", "by_animal", "counts"),
+                animals=data.animals,
+            )
+            written += [out / f"drawn_{name}.npz", out / f"by_animal_{name}.npz"]
+            stores[frame, weighting] = by_animal
+            print(frame, weighting, "drawn", flush=True)
+    for name, values in (
+        ("readings", readings_per_animal(stores, data.animals)),
+        ("across_switch", across_switch_per_animal(stores, data.animals)),
+    ):
+        values.to_csv(out / f"{name}_per_animal.csv", index=False)
+        summarize_readings(values).to_csv(out / f"{name}_summary.csv", index=False)
+        written += [out / f"{name}_per_animal.csv", out / f"{name}_summary.csv"]
+    record["rules"] = analysis_rules(visits_of=epochs)
+    record["session_cache"] = session_cache_record(epochs)
+    record["details"].update(
         {
-            "produced_by": produced_by(__file__),
-            "commit": described_commit(),
-            "rules": analysis_rules(visits_of=epochs),
-            "session_cache": session_cache_record(epochs),
-            "event_table": {"path": rel(event_table), "sha256": event_table_sha256},
-            "content_mass_along_arms": {
-                "path": rel(mass_folder),
-                "manifest_sha256": sha256_file(mass_folder / "manifest.json"),
-            },
-            "draft": args.draft,
-            **({"stale": reading.stale_reasons} if reading.stale_reasons else {}),
             "n_events": len(table),
+            "n_events_on_no_page": int((~data.has_left).sum()),
+            "n_events_without_later_switch": int(
+                (table["visits_until_patch_switch"] == -1).sum()
+            ),
             "n_epochs": len(epochs),
             "epochs": epochs,
             "animals": data.animals,
             "frames": {frame: PREFIX[frame] for frame in FRAMES},
             "weightings": {w: SUFFIX[w] or "(none)" for w in WEIGHTINGS},
-        },
-        indent=1,
-        final_newline=True,
+        }
     )
+    record["outputs"] = {
+        path.relative_to(out).as_posix(): sha256_file(path) for path in written
+    }
+    write_json(out / "manifest.json", record, indent=1, final_newline=True)
     print(f"wrote {out}")
 
 

@@ -357,26 +357,36 @@ folder of the other family.
 
 Working views for the lab, not paper figures, with nothing fitted: where the content of the analyzed
 events (`cohort_selection.select_analyzed_events`) lies on the track, drawn on a common frame of the
-track, one page per comparison of Figure 5, in the order of its panels. Each page has the kinds in rows
-(No SWR, SWR, SWR over No SWR) and time (or the steps of the comparison) in columns, and each map is
-the mean over animals of each animal's share of content time in a segment of an arm against an even
-spread over the drawn track (log2); a cell that fewer than all animals reach names its count of animals.
-The pages of `map_values.BY_ANIMAL` are also drawn animal by animal.
+track: the page of all visits, then one page per comparison of Figure 5, in the order of its panels,
+with the page across a patch switch after the first-visit page. Each page has the kinds in rows (No SWR,
+SWR, and SWR minus No SWR in log2) and time (or the steps of the comparison) in columns. A map is log2
+of the mean over the animals with an event of each animal's share of content time in a segment of an
+arm, against an even spread over the drawn track (`map_values.against_even`); on the place pages,
+against the same arm when it is in another patch (`against_same_arm`); a contrast's third column is the
+difference of its first two. A cell that fewer than all animals reach names its count of animals
+(`content_map_panels._count_text`). Every page leaves out the events of the visits before an epoch's
+first patch switch (no patch just left); `events.parquet` and `content.npy` keep them, and the
+manifest counts them. The pages of `map_values.BY_ANIMAL` are also drawn animal by animal.
 
 - **The frame.** The current well's arm at the lower left, its sibling at the lower right, and the
   two other patches above: by history (`means_*`, which leads) the patch just left at the upper left
   (before the first switch, the patch next to the current well); in the strict frame (`strict_*`) a
   mirror image of the track, the patch next to the current well at the upper left whatever was left,
   with the pages about history drawn once for each side the animal came from
-  (`map_frame.track_roles`, `arms_by_role`).
+  (`map_frame.track_roles`, `arms_by_role`; the strict frame is made by `map_values.frame_view`).
 - **The weightings.** Each event counts in its epoch's share and each epoch the same in its animal's
   (the default), or an animal's events pooled (`*_by_events`; `map_values.content_shares`).
 - **The content.** Each event's content time on each arm (the content-mass run,
   `measure_content_mass_along_arms.py`) spread over 20 segments of the arm as the content along the
-  arms spreads it (`content_along_arms`); content on a junction bin is refused.
-- **The visits.** Read from the session cache (`prepared_port_experiences`). The visits since a
-  well's last visit count from the visit before the current one (1: the visit just before; -1: not
-  visited yet in the epoch), one less than the event-arm table's `visit_recency_trials`. The visits
+  arms spreads it (`content_along_arms`), drawn in 10 (the page of all visits and the clocks of a
+  visit draw the 20); content on a junction bin is refused. An epoch's share is of its events' pooled
+  content time.
+- **The visits.** Read from the session cache (`prepared_port_experiences`); the track graph from the
+  epoch's session cache entry and the head position from its decode frame
+  (`visit_rule_inputs.read_epoch_position`). The visits since a well's last visit count from the
+  visit before the current one (1: the visit just before; -1: not visited yet in the epoch), one less
+  than the event-arm table's `visit_recency_trials`: the count the content series' recency curve is
+  drawn on (`content.design.visits_since_last_visit`). The visits
   until the next patch switch are -1 in the epoch's last patch (no next switch), where
   `visit_covariates.visits_until_patch_switch` counts to the epoch's last visit.
 
@@ -385,9 +395,15 @@ The pages of `map_values.BY_ANIMAL` are also drawn animal by animal.
 (`events.parquet`, `content.npy`), the values drawn (`drawn_*.npz`, `by_animal_*.npz`: NumPy archives with one array per page and field,
 `<page>.titles`, `<page>.log`, or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
 no pickle), the readings
-animal by animal (`readings_per_animal.csv`, `across_switch_per_animal.csv`) and a manifest with the
-record of the rules and the session-cache entries read. A content-mass run made from another event
-table is refused, as the figures refuse it; `--draft` draws marked pages from it.
+animal by animal, unrounded, one row per reading and animal (`readings_per_animal.csv`,
+`across_switch_per_animal.csv`), and their summaries over the animals with a finite value
+(`readings_summary.csv`, `across_switch_summary.csv`; `map_readings.summarize_readings`). The readings
+are the lab's working statements about the maps, not reported values. Last, a manifest with
+`figure_utilities.figure_record`'s keys (the commit read before anything is computed, the inputs with
+each epoch's decode frame), the record of the rules and the session-cache entries read, and every file
+written with its sha256; every page is computed and its data checked before a file is written. A
+content-mass run made from another event table is refused, as the figures refuse it; `--draft` draws
+marked pages from it.
 
 ## The run the figures read
 

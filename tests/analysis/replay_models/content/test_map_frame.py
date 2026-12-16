@@ -1,10 +1,10 @@
 """The common frame of the content maps: each arm's role for an event at each
-well, in the frame by history and in the strict mirror, the visit counts, and
-the spreading of an event's content over the segments of its arms."""
+well, in the frame by history and in the strict mirror, the visit counts, the
+spreading of an event's content over the segments of its arms, the animal's
+position, and one epoch put in the frame."""
 
 from __future__ import annotations
 
-import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
@@ -13,10 +13,16 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     arm_lengths_cm,
     content_density_along_arms,
 )
+from continuum_swr_replay.analysis.replay_models.content import map_frame
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+    FRAME_NODES,
+    OTHER_LEAF_ROLES,
     ROLES,
+    animal_in_well_frame,
     arms_by_role,
     content_by_role,
+    epoch_frame,
+    frame_animal_xy,
     track_roles,
     visit_history,
     visits_since_well_visit,
@@ -25,26 +31,19 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
     frame_view,
     map_events,
 )
+from tests.support._content_map_epoch import (
+    epoch_events,
+    epoch_head,
+    epoch_mass,
+    epoch_visits,
+)
+from tests.support._content_map_events import ARMS_AT_WELL_2
+from tests.support._figure03_tables import spider_track
 
-#: Node positions of a real track (cm): the wells around the center in the
-#: order 5, 0, 1, 2, 3, 4 by angle; wells 0 and 1 share junction 6, 2 and 3
-#: junction 7, 4 and 5 junction 8.
-POSITIONS = {
-    0: (176.95, 45.06), 1: (223.72, 122.25), 2: (181.68, 202.52),
-    3: (87.94, 204.20), 4: (40.86, 126.46), 5: (86.20, 45.06),
-    6: (179.63, 98.71), 7: (135.44, 177.96), 8: (86.46, 99.55), 9: (134.60, 124.83),
-}  # fmt: skip
 
-
-def spider_graph() -> nx.Graph:
-    graph = nx.Graph()
-    for node, pos in POSITIONS.items():
-        graph.add_node(node, pos=pos)
-    for well, junction in ((0, 6), (1, 6), (2, 7), (3, 7), (4, 8), (5, 8)):
-        graph.add_edge(well, junction, edge_id=well)
-    for junction in (6, 7, 8):
-        graph.add_edge(junction, 9, edge_id=junction)
-    return graph
+def spider_graph():
+    """The task's track (``_figure03_tables.spider_track``)."""
+    return spider_track()[0]
 
 
 #: Each well's (trunk, near well, far well) of the patch next to it, and of
@@ -156,7 +155,7 @@ def _mass(rows):
 def test_a_place_bins_mass_is_spread_over_the_segments_it_covers():
     # event 1: weight 2 in the second of 4 place bins of arm 0, [0.25, 0.5) of
     # the arm, segments 5 to 9 of 20; event 2: weight 1 in the first of 3
-    # place bins of arm 7, [0, 1/3): segments 0 to 5 whole, a third of 6
+    # place bins of arm 7, [0, 1/3): segments 0 to 5 whole, two thirds of 6
     mass = _mass([(1, 2.0, 0, 1, 4), (2, 1.0, 7, 0, 3)])
     arm_of_role = np.array([np.arange(9), np.arange(9)])  # role j is arm j
     content = content_by_role(mass, np.array([1, 2]), arm_of_role)
@@ -214,3 +213,112 @@ def test_the_spreading_is_the_one_of_the_content_along_the_arms():
         )
     # an arm with no content in the epoch has none in any segment
     assert epoch_share[~np.isin(np.arange(9), mass["arm"])].sum() == 0
+
+
+def test_content_is_placed_by_the_role_of_its_arm():
+    """An event at well 2 (``ARMS_AT_WELL_2``): 1.0 in place bin 2 of 10 of
+    arm 2, its own arm (``leaf_current``), and 0.5 in place bin 5 of 10 of
+    arm 7, its patch's trunk (``trunk_current``)."""
+    mass = _mass([(1, 1.0, 2, 2, 10), (1, 0.5, 7, 5, 10)])
+    content = content_by_role(mass, np.array([1]), np.array([ARMS_AT_WELL_2]))[0]
+    expected = np.zeros((9, 20))
+    expected[ROLES.index("leaf_current"), [4, 5]] = 0.5
+    expected[ROLES.index("trunk_current"), [10, 11]] = 0.25
+    np.testing.assert_allclose(content, expected, atol=1e-7)
+
+
+def test_the_animal_is_placed_in_the_frame_of_its_well():
+    """At well 0: 10 cm past the well (away from its junction) is u = 10,
+    v = 0; 5 cm toward the other well of the patch is v < 0; in the drawn
+    frame (0, 0) is the current well's node."""
+    positions, roles = track_roles(spider_graph())
+    well, junction, sibling = positions[0], positions[6], positions[1]
+    out = (well - junction) / np.hypot(*(well - junction))
+    toward = (sibling - well) / np.hypot(*(sibling - well))
+    head = np.array([well + 10 * out, well + 5 * toward])
+    uv = animal_in_well_frame(
+        np.array([0.0, 1.0]), head, np.array([0.0, 1.0]), np.array([0.0, 1.0]),
+        np.array([0, 0]), positions, roles,
+    )  # fmt: skip
+    np.testing.assert_allclose(uv[0], [10, 0], atol=1e-9)
+    assert uv[1, 1] < 0
+    drawn = frame_animal_xy(np.array([[0.0, 0.0], [10.0, 0.0], [0.0, -5.0]]))
+    np.testing.assert_allclose(drawn[0], FRAME_NODES["well_current"])
+    w, j, s = (
+        FRAME_NODES[k] for k in ("well_current", "junction_current", "well_sibling")
+    )
+    assert np.hypot(*(drawn[1] - j)) == pytest.approx(np.hypot(*(w - j)) + 10)
+    assert np.hypot(*(drawn[2] - s)) < np.hypot(*(w - s))
+
+
+def _epoch(events_change=None, head_change=None):
+    events = epoch_events(on_track=False)
+    if events_change is not None:
+        events = events_change(events)
+    time = np.arange(0.0, 50.0, 0.002)
+    head = epoch_head(time)
+    if head_change is not None:
+        head = head_change(time, head)
+    return events, epoch_visits(), spider_graph(), epoch_mass(events), time, head
+
+
+def test_an_epoch_in_the_frame():
+    table, content = epoch_frame(*_epoch())
+    assert table["event_id"].tolist() == list(range(1, 9))
+    # the last visit of the ports 0, 1, 2, 3, 0: at well 0, patch 2 just left
+    last = table.iloc[-1]
+    assert (last["well"], last["left_patch"]) == (0, 2)
+    assert not last["left_patch_beside_well"]
+    # sibling (well 1) 3, left near (well 2) 2, left far (well 3) 1, third -1
+    assert [last[f"since_{leaf}"] for leaf in OTHER_LEAF_ROLES] == [3, 2, 1, -1, -1]
+    assert table["visits_until_patch_switch"].tolist() == [0, 0, 1, 1, 0, 0, -1, -1]
+    assert table["visit_rewarded"].tolist() == [False, False, True, True] * 2
+    # 1.5 and 3 s after arrival, after a pump at 1 s
+    assert table["after_reward"].tolist() == table["visit_rewarded"].tolist()
+    np.testing.assert_allclose(content.sum(axis=(1, 2)), 1.5, rtol=1e-6)
+    np.testing.assert_allclose(
+        content[:, ROLES.index("leaf_current")].sum(axis=1), 1.0, rtol=1e-6
+    )
+
+
+def _set(column, value):
+    def change(events):
+        events = events.copy()
+        events.loc[0, column] = value
+        return events
+
+    return change
+
+
+def _no_head_over_event_3(time, head):
+    # event 3 is 21.5 to 21.6 s
+    return np.where(((time >= 21.4) & (time <= 21.7))[:, None], np.nan, head)
+
+
+@pytest.mark.filterwarnings("ignore:Mean of empty slice:RuntimeWarning")
+@pytest.mark.parametrize(
+    ("events_change", "head_change", "message"),
+    [
+        (_set("event_start_s", 9.0), None, "1 events do not start inside a visit; the first: event 1"),
+        (_set("occupancy_well_arm", 0), None, "1 events have a current arm that is not their visit's well"),
+        (_set("well_visit_id", 2), None, "1 events have a well_visit_id that is not the visit"),
+        (_set("is_rewarded_outcome", 1.0), None, "1 events have an outcome that disagrees"),
+        (None, _no_head_over_event_3, "1 events have no finite head position.*the first: event 3"),
+    ],
+    ids=["outside_a_visit", "arm_not_the_wells", "visit_id", "outcome", "head_position"],
+)  # fmt: skip
+def test_an_epoch_that_breaks_a_rule_is_refused(events_change, head_change, message):
+    with pytest.raises(ValueError, match=message):
+        epoch_frame(*_epoch(events_change, head_change))
+
+
+def test_another_wells_count_of_zero_is_refused(monkeypatch):
+    """``visits_since_well_visit`` cannot give another well 0 (the current
+    visit is not counted); the check guards the lookup by arm."""
+    monkeypatch.setattr(
+        map_frame,
+        "visits_since_well_visit",
+        lambda port: np.zeros((len(port), 6), int),
+    )
+    with pytest.raises(ValueError, match="8 events have leaf_sibling's visits since"):
+        epoch_frame(*_epoch())

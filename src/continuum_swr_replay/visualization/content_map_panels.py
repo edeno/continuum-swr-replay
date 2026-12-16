@@ -9,11 +9,15 @@ Working views for the lab, not paper figures: they keep their own style
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.axes import Axes
+from matplotlib.cm import ScalarMappable
 from matplotlib.collections import LineCollection
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colorbar import Colorbar
+from matplotlib.colors import Colormap, LinearSegmentedColormap
 from matplotlib.figure import Figure
 
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
@@ -26,6 +30,9 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
     KINDS,
     Cell,
     MapPage,
+    Page,
+    RecencyPage,
+    animals_with_events,
 )
 from continuum_swr_replay.visualization.palettes import COLORS
 
@@ -70,8 +77,13 @@ _WELL_OF_LEAF = {leaf: leaf.replace("leaf", "well") for leaf in OTHER_LEAF_ROLES
 
 
 def draw_track(
-    ax, values: np.ndarray, cmap, vmin: float, vmax: float, width_pt: float = 5.0
-):
+    ax: Axes,
+    values: np.ndarray,
+    cmap: Colormap,
+    vmin: float,
+    vmax: float,
+    width_pt: float = 5.0,
+) -> LineCollection:
     """Color each segment of the frame's track by ``values``, shape (9,
     n_segments); a segment without a value takes the colormap's color for
     missing values. Returns the track's collection."""
@@ -117,7 +129,8 @@ def draw_track(
         vmax,
     )
     ax.scatter(
-        *xy.T,
+        xy[:, 0],
+        xy[:, 1],
         c=c,
         cmap=cmap,
         vmin=vmin,
@@ -135,42 +148,50 @@ def draw_track(
 
 
 def label_frame(
-    ax,
-    size=6,
-    current_dx=-9,
-    upper_left="patch\njust left",
-    upper_right="third\npatch",
-    lower_left="current\nwell",
-    lower_right="other well\nof the patch",
-):
+    ax: Axes,
+    size: float = 6,
+    current_dx: float = -9,
+    upper_left: str = "patch\njust left",
+    upper_right: str = "third\npatch",
+    lower_left: str = "current\nwell",
+    lower_right: str = "other well\nof the patch",
+) -> None:
     """Name the parts of the frame, outside the track."""
-    kw = {"fontsize": size, "color": "0.25"}
+    kw: dict[str, Any] = {"fontsize": size, "color": "0.25"}
+    x, y = FRAME_NODES["well_current"] + (current_dx, 2)
     ax.text(
-        *(FRAME_NODES["well_current"] + (current_dx, 2)),
+        x,
+        y,
         lower_left,
         ha="right",
         va="center",
         linespacing=1.0,
         **kw,
     )
+    x, y = FRAME_NODES["well_sibling"] + (7, 2)
     ax.text(
-        *(FRAME_NODES["well_sibling"] + (7, 2)),
+        x,
+        y,
         lower_right,
         ha="left",
         va="center",
         linespacing=1.0,
         **kw,
     )
+    x, y = FRAME_NODES["junction_left"] + (-14, 12)
     ax.text(
-        *(FRAME_NODES["junction_left"] + (-14, 12)),
+        x,
+        y,
         upper_left,
         ha="right",
         va="bottom",
         linespacing=1.0,
         **kw,
     )
+    x, y = FRAME_NODES["junction_third"] + (14, 12)
     ax.text(
-        *(FRAME_NODES["junction_third"] + (14, 12)),
+        x,
+        y,
         upper_right,
         ha="left",
         va="bottom",
@@ -179,7 +200,7 @@ def label_frame(
     )
 
 
-def mark_animal(ax, xy: np.ndarray, size: float = 1.4, lw: float = 0.5) -> None:
+def mark_animal(ax: Axes, xy: np.ndarray, size: float = 1.4, lw: float = 0.5) -> None:
     """The animal over the events of ``xy``, shape (n, 2): its median position
     and the middle 95% of its positions in x and in y, as an outline."""
     lo, hi = np.percentile(xy, [2.5, 97.5], axis=0)
@@ -189,13 +210,19 @@ def mark_animal(ax, xy: np.ndarray, size: float = 1.4, lw: float = 0.5) -> None:
     )
 
 
-def _colorbar(fig, rect, mappable, lim, label):
+def _colorbar(
+    fig: Figure,
+    rect: Sequence[float],
+    mappable: ScalarMappable,
+    lim: float,
+    label: str,
+) -> Colorbar:
     """A horizontal bar for a log2 scale of ``-lim`` to ``lim``, its ticks read as ratios."""
     ticks = np.arange(-np.floor(lim), np.floor(lim) + 1)
     # values beyond the ends are drawn at the end colors: the arrows say so
     cb = fig.colorbar(
         mappable,
-        cax=fig.add_axes(rect),
+        cax=fig.add_axes((rect[0], rect[1], rect[2], rect[3])),
         orientation="horizontal",
         ticks=ticks,
         extend="both",
@@ -255,26 +282,39 @@ def _layout(n_columns: int, heading: str, corner: str) -> tuple[Figure, np.ndarr
     return fig, axes
 
 
-def _draw(ax, values, cmap, lim):
+def _draw(ax: Axes, values: np.ndarray, cmap: Colormap, lim: float) -> LineCollection:
     mappable = draw_track(ax, values, cmap, -lim, lim, width_pt=WIDTH_PT)
     ax.set_xlim(-X_CM, X_CM)
     ax.set_ylim(-Y_CM, Y_CM)
     return mappable
 
 
-def _write(ax, xy, text, size=4.5):
-    ax.text(*xy, text, ha="center", va="center", fontsize=size, linespacing=1.0)
+def _write(
+    ax: Axes, xy: Sequence[float] | np.ndarray, text: str, size: float = 4.5
+) -> None:
+    ax.text(
+        xy[0], xy[1], text, ha="center", va="center", fontsize=size, linespacing=1.0
+    )
 
 
 def _count_text(counts: np.ndarray, n_animals: int, unit: str = "\nevents") -> str:
-    """The number of events, and of animals when not all of them have one."""
-    with_events = (counts > 0).sum()
+    """The number of events of each animal's ``counts``, shape (n_animals,),
+    and of the animals with one (``map_values.animals_with_events``) when not
+    all of the ``n_animals`` have one: the flag of a mean over fewer animals."""
+    with_events = animals_with_events(counts)
     return f"{counts.sum():,}{unit}" + (
         "" if with_events in (0, n_animals) else f"\n{with_events} animals"
     )
 
 
-def _kind_column(column, logs, marks, counts, cmap, lim):
+def _kind_column(
+    column: np.ndarray,
+    logs: dict[bool, np.ndarray],
+    marks: dict[bool, np.ndarray] | None,
+    counts: dict[bool, str] | None,
+    cmap: Colormap,
+    lim: float,
+) -> tuple[LineCollection, LineCollection]:
     """One step: each kind's map (log2 values) with the animal, and SWR over No SWR."""
     for swr in KINDS:
         level = _draw(column[int(swr)], logs[swr], cmap, lim)
@@ -288,7 +328,7 @@ def _kind_column(column, logs, marks, counts, cmap, lim):
     return level, kinds
 
 
-def _scale(page: MapPage, c: int) -> tuple:
+def _scale(page: MapPage, c: int) -> tuple[Colormap, float, str | None]:
     """A column's colormap, half-range and bar label."""
     return {
         "level": (LEVEL, LIM, LEVEL_LABEL),
@@ -297,7 +337,16 @@ def _scale(page: MapPage, c: int) -> tuple:
     }[page.styles[c]]
 
 
-def _finish(fig, axes, titles, bars, upper) -> None:
+Bar = tuple[ScalarMappable, float, str | None]
+
+
+def _finish(
+    fig: Figure,
+    axes: np.ndarray,
+    titles: Sequence[str],
+    bars: Sequence[Bar],
+    upper: Sequence[str],
+) -> None:
     for ax, title in zip(axes[0], titles, strict=False):
         ax.set_title(title, fontsize=6.5, pad=3)
     names = dict(
@@ -311,52 +360,64 @@ def _finish(fig, axes, titles, bars, upper) -> None:
     w, height = 0.86 / len(bars), fig.get_figheight() * 2.54
     for i, (mappable, lim, label) in enumerate(bars):
         rect = [0.07 + i * w + 0.08 * w, 1.15 / height, 0.84 * w, 0.2 / height]
-        bar = _colorbar(fig, rect, mappable, lim, label)
+        bar = _colorbar(fig, rect, mappable, lim, label or "")
         bar.ax.tick_params(labelsize=5.5, length=2)
         bar.ax.xaxis.label.set_fontsize(7 if len(bars) < 3 else 6)
 
 
-def draw_page(page: MapPage, note: str, n_animals: int) -> Figure:
+def _draw_recency_page(page: RecencyPage, note: str, n_animals: int) -> Figure:
+    """Draw the page of the visits since each other well was last visited:
+    each leaf arm's count of events at its well, and the current well (the
+    arms of one map come from different events, so no animal's spread)."""
+    fig, axes = _layout(len(page.titles), page.heading, note)
+    bars: list[Bar] = []
+    for c, logs in enumerate(page.logs):
+        for swr in KINDS:
+            ax = axes[int(swr), c]
+            for leaf, counts in zip(
+                OTHER_LEAF_ROLES, page.leaf_counts[c][swr], strict=True
+            ):
+                node = FRAME_NODES[_WELL_OF_LEAF[leaf]]
+                text = _count_text(counts, n_animals, unit="")
+                # above a well at the top, below the others, clear of the arm
+                away = 12 + 5 * text.count("\n")
+                _write(ax, node + (0, away if node[1] > 50 else -away - 1), text)
+        level, kinds = _kind_column(axes[:, c], logs, None, None, LEVEL, LIM)
+        for ax in axes[:2, c]:
+            ax.plot(
+                *FRAME_NODES["well_current"],
+                marker="o",
+                ms=1.6,
+                color="magenta",
+                zorder=4,
+            )
+        bars = [(level, LIM, LEVEL_LABEL), (kinds, DLIM, KIND_BAR)]
+    _finish(fig, axes, page.titles, bars, page.upper)
+    return fig
+
+
+def draw_page(page: Page, note: str, n_animals: int) -> Figure:
     """Draw one page: the kinds in rows, the page's steps in columns.
 
     Parameters
     ----------
-    page : MapPage
+    page : MapPage or RecencyPage
     note : str
         The corner note (``map_values.frame_note``), unless the page has its
         own.
     n_animals : int
         Every animal: a count of events names its animals when fewer have one.
+
+    Raises
+    ------
+    ValueError
+        If the page's layout is not one of ``MapPage.layout``'s.
     """
+    if isinstance(page, RecencyPage):
+        return _draw_recency_page(page, note, n_animals)
     fig, axes = _layout(len(page.titles), page.heading, page.corner or note)
-    bars: list = []
-    if page.layout == "recency":
-        for c in range(len(page.titles)):
-            logs = {swr: page.columns[c][swr].log for swr in KINDS}
-            for swr in KINDS:
-                ax = axes[int(swr), c]
-                for leaf, counts in zip(
-                    OTHER_LEAF_ROLES, page.leaf_counts[c][swr], strict=True
-                ):
-                    node = FRAME_NODES[_WELL_OF_LEAF[leaf]]
-                    text = _count_text(counts, n_animals, unit="")
-                    away = 12 + 5 * text.count(
-                        "\n"
-                    )  # above a well at the top, below the others, clear of the arm
-                    _write(ax, node + (0, away if node[1] > 50 else -away - 1), text)
-            level, kinds = _kind_column(axes[:, c], logs, None, None, LEVEL, LIM)
-            for ax in axes[
-                :2, c
-            ]:  # the arms of one map come from different events: the current well, not the animal's spread
-                ax.plot(
-                    *FRAME_NODES["well_current"],
-                    marker="o",
-                    ms=1.6,
-                    color="magenta",
-                    zorder=4,
-                )
-        bars = [(level, LIM, LEVEL_LABEL), (kinds, DLIM, KIND_BAR)]
-    elif page.layout in ("steps", "across_switch"):
+    bars: list[Bar] = []
+    if page.layout in ("steps", "across_switch"):
         for c, cells in enumerate(page.columns):
             cmap, lim, label = _scale(page, c)
             logs = {swr: cells[swr].log for swr in KINDS}
@@ -376,15 +437,15 @@ def draw_page(page: MapPage, note: str, n_animals: int) -> Figure:
                         )
         bars = [(level, lim, label), (kinds, DLIM, KIND_BAR)]
         if page.layout == "across_switch":
-            if (
-                page.upper_after != page.upper
-            ):  # the upper left patch changes its name at the move
+            after = page.upper_after
+            if after is not None and after != page.upper:
+                # the upper left patch changes its name at the move
                 label_frame(
                     axes[2, 4],
                     size=5,
                     current_dx=-12,
-                    upper_left=page.upper_after[0],
-                    upper_right=page.upper_after[1],
+                    upper_left=after[0],
+                    upper_right=after[1],
                 )
             x = (
                 axes[0, 3].get_position().x1 + axes[0, 4].get_position().x0
