@@ -705,7 +705,6 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
     )  # fmt: skip
     coarse = content.reshape(len(content), _N_ROLES, DRAWN_SEGMENTS, -1).sum(axis=3)
     every = np.ones(len(events), bool)
-    note = frame_note(frame, weighting)
     pages: list[Page] = []
 
     def even(mask: np.ndarray, values: np.ndarray) -> Cell:
@@ -798,110 +797,6 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
         ]
         pages.append(RecencyPage(name, heading, titles, all_logs, leaf_counts, upper))
 
-    def across_switch_page(name: str) -> None:
-        patch, moves_to, left, well = (
-            events[c].to_numpy() for c in ("patch", "next_patch", "left_patch", "well")
-        )
-        upper_left_patch = PATCH_OF_ARM[arm_of_role[:, ROLES.index("trunk_left")]]
-        same = np.arange(_N_ROLES)
-        # each event's roles in the page's places, where the condition holds and not
-        before: tuple[np.ndarray | Sequence[int], np.ndarray | Sequence[int]]
-        after: tuple[np.ndarray | Sequence[int], np.ndarray | Sequence[int]]
-        upper: tuple[str, ...]
-        upper_after: tuple[str, ...]
-        if frame == "history":
-            # the role placed in each place; after the move the frame as it is
-            before, after = (same, SWAPPED_ROLES), (same, same)
-            placed = {
-                "visits_until_patch_switch": (patch, moves_to),
-                "visits_since_patch_switch": (patch, left),
-            }
-            where = "the animal's well held in place"
-            upper = ("patch\nmoved to\nnext", "third\npatch")
-            upper_after = ("patch\njust left", "third\npatch")
-            detail = "Magenta: the animal's well. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
-            corner = "frame: the animal's patch at the bottom, the other patch of the move at the upper left"
-        else:  # the well of the patch left that is next to the patch moved to at the bottom left
-            before = (same, [0, 2, 1, 6, 7, 8, 3, 4, 5])
-            after = ([3, 4, 5, 0, 1, 2, 6, 8, 7], [6, 7, 8, 0, 2, 1, 3, 5, 4])
-            placed = {
-                "visits_until_patch_switch": (patch, moves_to),
-                "visits_since_patch_switch": (left, patch),
-            }
-            where = "the track held still"
-            upper = upper_after = (
-                "patch\nmoved to",
-                "third\npatch",
-                "patch left:\nwell next to\nthe new patch",
-                "patch left:\nits other well",
-            )
-            detail = "Magenta: the wells the animal is at, by the share of the column's events at each"
-            corner = "frame: the patch left at the bottom, the patch moved to at the upper left, the track held still"
-        frames: dict[str, np.ndarray] = {
-            "visits_until_patch_switch": np.where((moves_to == upper_left_patch)[:, None], before[0], before[1]),
-            "visits_since_patch_switch": np.where((left == upper_left_patch)[:, None], after[0], after[1]),
-        }  # fmt: skip
-        values = {
-            column: np.take_along_axis(coarse, roles[:, :, None], axis=1)
-            for column, roles in frames.items()
-        }
-        at = {  # where the animal's arm is placed
-            column: (roles == ROLES.index("leaf_current")).argmax(axis=1)
-            for column, roles in frames.items()
-        }
-        # each event's patches and its animal are where the page says, by the arms' own numbers
-        for column, (bottom, upper_left) in placed.items():
-            rows = has_left & (events[column].to_numpy() >= 0)
-            arms = np.take_along_axis(arm_of_role, frames[column], axis=1)[rows]
-            misplaced = ~(
-                (PATCH_OF_ARM[arms[:, :3]] == bottom[rows, None]).all(axis=1)
-                & (PATCH_OF_ARM[arms[:, 3:6]] == upper_left[rows, None]).all(axis=1)
-                & (arms[np.arange(len(arms)), at[column][rows]] == well[rows])
-            )
-            if misplaced.any():
-                first = events.loc[rows].iloc[int(np.argmax(misplaced))]
-                raise ValueError(
-                    f"{int(misplaced.sum())} events' patches are not where the "
-                    f"{column} page places them; the first: event "
-                    f"{first['event_id']} of {first['epoch_id']}"
-                )
-            if frame == "strict":
-                # the wells that are neighbors on the track are neighbors on the page
-                pairs = ((1, 4), (5, 8), (7, 2))
-                neighbors = {frozenset(pair) for pair in pairs}
-                for roles in np.unique(frames[column][rows], axis=0):
-                    if {frozenset((roles[a], roles[b])) for a, b in pairs} != neighbors:
-                        raise ValueError(
-                            "the strict frame does not keep the track's neighbors: "
-                            f"roles {roles.tolist()} on the {column} page"
-                        )
-        heading = f"Figure 5e: across a patch switch, {where}\n{detail}"
-        corner = f"{corner}\n{note.splitlines()[1]}"
-        titles = [title for *_, title in ACROSS_SWITCH]
-        columns: list[dict[bool, Cell]] = []
-        dots: list[dict[bool, tuple[np.ndarray, np.ndarray]]] = []
-        uppers: list[tuple[str, ...]] = []
-        for column, low, high, _ in ACROSS_SWITCH:
-            t = events[column].to_numpy()
-            masks = {
-                swr: has_left & (is_swr == swr) & (t >= low) & (t < high)
-                for swr in KINDS
-            }
-            columns.append({swr: even(masks[swr], values[column]) for swr in KINDS})
-            spots = {}
-            for swr in KINDS:
-                slots, n = np.unique(at[column][masks[swr]], return_counts=True)
-                spots[swr] = (slots, n / n.sum())
-            dots.append(spots)
-            uppers.append(
-                upper if column == "visits_until_patch_switch" else upper_after
-            )
-        pages.append(MapPage(
-            name, heading, titles, columns, ["level"] * len(ACROSS_SWITCH), "across_switch", upper,
-            [None] * len(ACROSS_SWITCH), animal_heading=heading.splitlines()[0],
-            animal_uppers=uppers, corner=corner, dots=dots, upper_after=upper_after,
-        ))  # fmt: skip
-
     # where content lies, over all visits (the measure of Figure 3e, f in the common frame)
     steps_page("all_visits", "All visits: where content lies", *ALL_VISITS)
     # Figure 5a, b: the time within a visit
@@ -937,12 +832,132 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
                       first, FIRST_VISIT_TITLES, "first visit over\nlater visits", case, upper)  # fmt: skip
     # Figure 5e: one page across the switch (in the frame by history the
     # animal's patch at the bottom, in the strict frame the patch left)
-    across_switch_page("across_switch")
+    pages.append(_across_switch_page(data, frame, weighting, arm_of_role, coarse))
     # Figure 5g: rewarded visits against unrewarded visits, with no account of the time within the visit
     rewarded = events["after_reward"].to_numpy()
     contrast_page("reward", "Figure 5g: rewarded visits against\nunrewarded visits", rewarded,
                   REWARD_TITLES, "rewarded over\nunrewarded visits")  # fmt: skip
     return pages
+
+
+def _across_switch_page(
+    data: MapEvents,
+    frame: str,
+    weighting: str,
+    arm_of_role: np.ndarray,
+    coarse: np.ndarray,
+) -> MapPage:
+    """The page across a patch switch (:func:`content_map_pages`): in the frame
+    by history the animal's patch at the bottom, in the strict frame the patch
+    left; ``arm_of_role`` and ``coarse`` (the content by role, of
+    :data:`DRAWN_SEGMENTS` segments) in ``frame``."""
+    events, has_left, is_swr = data.events, data.has_left, data.is_swr
+    patch, moves_to, left, well = (
+        events[c].to_numpy() for c in ("patch", "next_patch", "left_patch", "well")
+    )
+    upper_left_patch = PATCH_OF_ARM[arm_of_role[:, ROLES.index("trunk_left")]]
+    same = np.arange(_N_ROLES)
+    # each event's roles in the page's places, where the condition holds and not
+    before: tuple[np.ndarray | Sequence[int], np.ndarray | Sequence[int]]
+    after: tuple[np.ndarray | Sequence[int], np.ndarray | Sequence[int]]
+    upper: tuple[str, ...]
+    upper_after: tuple[str, ...]
+    if frame == "history":
+        # the role placed in each place; after the move the frame as it is
+        before, after = (same, SWAPPED_ROLES), (same, same)
+        placed = {
+            "visits_until_patch_switch": (patch, moves_to),
+            "visits_since_patch_switch": (patch, left),
+        }
+        where = "the animal's well held in place"
+        upper = ("patch\nmoved to\nnext", "third\npatch")
+        upper_after = ("patch\njust left", "third\npatch")
+        detail = "Magenta: the animal's well. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
+        corner = "frame: the animal's patch at the bottom, the other patch of the move at the upper left"
+    else:  # the well of the patch left that is next to the patch moved to at the bottom left
+        before = (same, [0, 2, 1, 6, 7, 8, 3, 4, 5])
+        after = ([3, 4, 5, 0, 1, 2, 6, 8, 7], [6, 7, 8, 0, 2, 1, 3, 5, 4])
+        placed = {
+            "visits_until_patch_switch": (patch, moves_to),
+            "visits_since_patch_switch": (left, patch),
+        }
+        where = "the track held still"
+        upper = upper_after = (
+            "patch\nmoved to",
+            "third\npatch",
+            "patch left:\nwell next to\nthe new patch",
+            "patch left:\nits other well",
+        )
+        detail = "Magenta: the wells the animal is at, by the share of the column's events at each"
+        corner = "frame: the patch left at the bottom, the patch moved to at the upper left, the track held still"
+    frames: dict[str, np.ndarray] = {
+        "visits_until_patch_switch": np.where((moves_to == upper_left_patch)[:, None], before[0], before[1]),
+        "visits_since_patch_switch": np.where((left == upper_left_patch)[:, None], after[0], after[1]),
+    }  # fmt: skip
+    values = {
+        column: np.take_along_axis(coarse, roles[:, :, None], axis=1)
+        for column, roles in frames.items()
+    }
+    at = {  # where the animal's arm is placed
+        column: (roles == ROLES.index("leaf_current")).argmax(axis=1)
+        for column, roles in frames.items()
+    }
+    # each event's patches and its animal are where the page says, by the arms' own numbers
+    for column, (bottom, upper_left) in placed.items():
+        rows = has_left & (events[column].to_numpy() >= 0)
+        arms = np.take_along_axis(arm_of_role, frames[column], axis=1)[rows]
+        misplaced = ~(
+            (PATCH_OF_ARM[arms[:, :3]] == bottom[rows, None]).all(axis=1)
+            & (PATCH_OF_ARM[arms[:, 3:6]] == upper_left[rows, None]).all(axis=1)
+            & (arms[np.arange(len(arms)), at[column][rows]] == well[rows])
+        )
+        if misplaced.any():
+            first = events.loc[rows].iloc[int(np.argmax(misplaced))]
+            raise ValueError(
+                f"{int(misplaced.sum())} events' patches are not where the "
+                f"{column} page places them; the first: event "
+                f"{first['event_id']} of {first['epoch_id']}"
+            )
+        if frame == "strict":
+            # the wells that are neighbors on the track are neighbors on the page
+            pairs = ((1, 4), (5, 8), (7, 2))
+            neighbors = {frozenset(pair) for pair in pairs}
+            for roles in np.unique(frames[column][rows], axis=0):
+                if {frozenset((roles[a], roles[b])) for a, b in pairs} != neighbors:
+                    raise ValueError(
+                        "the strict frame does not keep the track's neighbors: "
+                        f"roles {roles.tolist()} on the {column} page"
+                    )
+    heading = f"Figure 5e: across a patch switch, {where}\n{detail}"
+    corner = f"{corner}\n{frame_note(frame, weighting).splitlines()[1]}"
+    titles = [title for *_, title in ACROSS_SWITCH]
+    columns: list[dict[bool, Cell]] = []
+    dots: list[dict[bool, tuple[np.ndarray, np.ndarray]]] = []
+    uppers: list[tuple[str, ...]] = []
+    for column, low, high, _ in ACROSS_SWITCH:
+        t = events[column].to_numpy()
+        masks = {
+            swr: has_left & (is_swr == swr) & (t >= low) & (t < high) for swr in KINDS
+        }
+        columns.append(
+            {
+                swr: against_even(
+                    events, values[column], masks[swr], weighting, data.animals
+                )
+                for swr in KINDS
+            }
+        )
+        spots = {}
+        for swr in KINDS:
+            slots, n = np.unique(at[column][masks[swr]], return_counts=True)
+            spots[swr] = (slots, n / n.sum())
+        dots.append(spots)
+        uppers.append(upper if column == "visits_until_patch_switch" else upper_after)
+    return MapPage(
+        "across_switch", heading, titles, columns, ["level"] * len(ACROSS_SWITCH), "across_switch", upper,
+        [None] * len(ACROSS_SWITCH), animal_heading=heading.splitlines()[0],
+        animal_uppers=uppers, corner=corner, dots=dots, upper_after=upper_after,
+    )  # fmt: skip
 
 
 def check_reward_onset(events: pd.DataFrame) -> None:
