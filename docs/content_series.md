@@ -288,6 +288,7 @@ pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
+| The content maps (below): the common frame, the values and readings of each page, the drawing | `analysis/replay_models/content/map_frame.py`, `map_values.py`, `map_readings.py`; `visualization/content_map_panels.py`; `scripts/replay_models/content/draw_content_maps.py` |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
 (`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content.readings.fitted_share_tables`): the tables of the
@@ -351,6 +352,42 @@ point (the lead, 2026-12-02). Events whose clock has no value are in no cell and
 A run is a folder `models_content_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. A run of
 the real response is refused without `--allow-real-response`; every stage of either family refuses a run
 folder of the other family.
+
+## The content maps
+
+Working views for the lab, not paper figures, with nothing fitted: where the content of the analyzed
+events (`cohort_selection.select_analyzed_events`) lies on the track, drawn on a common frame of the
+track, one page per comparison of Figure 5, in the order of its panels. Each page has the kinds in rows
+(No SWR, SWR, SWR over No SWR) and time (or the steps of the comparison) in columns, and each map is
+the mean over animals of each animal's share of content time in a segment of an arm against an even
+spread over the drawn track (log2); a cell that fewer than all animals reach names its count of animals.
+The pages of `map_values.BY_ANIMAL` are also drawn animal by animal.
+
+- **The frame.** The current well's arm at the lower left, its sibling at the lower right, and the
+  two other patches above: by history (`means_*`, which leads) the patch just left at the upper left
+  (before the first switch, the patch next to the current well); in the strict frame (`strict_*`) a
+  mirror image of the track, the patch next to the current well at the upper left whatever was left,
+  with the pages about history drawn once for each side the animal came from
+  (`map_frame.track_roles`, `arms_by_role`).
+- **The weightings.** Each event counts in its epoch's share and each epoch the same in its animal's
+  (the default), or an animal's events pooled (`*_by_events`; `map_values.content_shares`).
+- **The content.** Each event's content time on each arm (the content-mass run,
+  `measure_content_mass_along_arms.py`) spread over 20 segments of the arm as the content along the
+  arms spreads it (`content_along_arms`); content on a junction bin is refused.
+- **The visits.** Read from the session cache (`prepared_port_experiences`). The visits since a
+  well's last visit count from the visit before the current one (1: the visit just before; -1: not
+  visited yet in the epoch), one less than the event-arm table's `visit_recency_trials`. The visits
+  until the next patch switch are -1 in the epoch's last patch (no next switch), where
+  `visit_covariates.visits_until_patch_switch` counts to the epoch's last visit.
+
+`scripts/replay_models/content/draw_content_maps.py` writes to `<data root>/content_maps/` (or
+`--output-dir`): each page as PNG and PDF, the combined PDFs, the events in the frame
+(`events.parquet`, `content.npy`), the values drawn (`drawn_*.npz`, `by_animal_*.npz`: NumPy archives with one array per page and field,
+`<page>.titles`, `<page>.log`, or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
+no pickle), the readings
+animal by animal (`readings_per_animal.csv`, `across_switch_per_animal.csv`) and a manifest with the
+record of the rules and the session-cache entries read. A content-mass run made from another event
+table is refused, as the figures refuse it; `--draft` draws marked pages from it.
 
 ## The run the figures read
 
