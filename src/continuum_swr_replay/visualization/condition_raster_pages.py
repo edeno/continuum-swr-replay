@@ -18,9 +18,10 @@ Two forms of page:
 
 A raster's rows are a sample of visits (or past events), sorted by length (or
 by the time left in the visit), a mark at each event start; gray where the
-animal is no longer at the well. White is not all time at risk: the animal
-must be still and no event in progress. With thousands of rows the marks
-overdraw each other. The mean of the animals is drawn only where every animal
+animal is not at the well: on the time since arrival (and since a past
+event) after it has left, on the time until leaving before it arrived. White
+is not all time at risk: the animal must be still and no event in progress.
+With thousands of rows the marks overdraw each other. The mean of the animals is drawn only where every animal
 has time at risk. Draw inside :func:`page_style`, and save inside it too.
 """
 
@@ -94,7 +95,7 @@ _CONDITION_NOTE = (
 _AFTER_EVENT_TITLE = "Rate after an event: do events come in clusters, and does one kind follow the other? (B5, B6)"
 _AFTER_EVENT_NOTE = (
     "Rows: a sample of past events ({n} per animal), sorted by the time left in the visit after their end; marks: later starts in the same visit (a start is on the row of\n"
-    "each past event within 3 s before it); gray: the animal has left. Bottom: every past event, a line per animal and the mean of animals; dashed: the mean of animals of the rate\n"
+    "each past event within {lag_end:g} s before it); gray: the animal has left. Bottom: every past event, a line per animal and the mean of animals; dashed: the mean of animals of the rate\n"
     "expected from the time since arrival and the visit's reward alone"
 )  # fmt: skip
 
@@ -301,6 +302,11 @@ def draw_condition_page(
     ends = page.ends_s()
     titles = [title for title, _ in page.conditions]
     n = len(titles)
+    if page.darkest not in (None, *cr.DARKEST):
+        raise ValueError(
+            f"page {page.name!r}: darkest is one of {cr.DARKEST} or None, not "
+            f"{page.darkest!r}"
+        )
     if page.darkest is None:  # one color per condition, the same for both kinds
         one = (
             list(colormaps["viridis"](np.linspace(0, 0.9, n)))
@@ -386,7 +392,8 @@ def draw_after_event_page(
     each kind (a column per kind of the past event), on the rate models'
     clock, with the rate expected from the time since arrival and the visit's
     reward alone (dashed). The past events are sampled from one generator
-    seeded with ``seed``, the kinds' columns in order."""
+    seeded with ``seed``, the kinds' columns in order; a kind with no past
+    event has empty panels."""
     references = tables["after_event_references"]
     left = references["left_s"].to_numpy()
     rng = np.random.default_rng(seed)
@@ -403,7 +410,7 @@ def draw_after_event_page(
                        color=COLORS[kind], zorder=3, **_mark(len(shown)))  # fmt: skip
             ax.fill_betweenx(np.arange(len(shown)), np.minimum(left[shown], end), end,
                              step="mid", color=_GONE, linewidth=0, zorder=1)  # fmt: skip
-            ax.set(xlim=(0, end), ylim=(-0.5, len(shown) - 0.5), yticks=[])
+            ax.set(xlim=(0, end), ylim=(-0.5, max(len(shown), 1) - 0.5), yticks=[])
             ax.spines["left"].set_visible(False)
             ax.tick_params(labelbottom=False, length=2)
             ax.text(0.98, 0.03, f"{these['start'].nunique():,} starts in all",
@@ -424,5 +431,9 @@ def draw_after_event_page(
         "{kind} starts\nafter a sample\nof past events",
         "starts per s at risk\n(every event)",
     )
-    _add_heading(fig, _AFTER_EVENT_TITLE, _AFTER_EVENT_NOTE.format(n=per_animal))
+    _add_heading(
+        fig,
+        _AFTER_EVENT_TITLE,
+        _AFTER_EVENT_NOTE.format(n=per_animal, lag_end=cr.LAG_END_S),
+    )
     return fig
