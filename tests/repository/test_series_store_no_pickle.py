@@ -68,6 +68,16 @@ ALLOWED: dict[tuple[str, str], str] = {
         "read_decode_frame",
     ): "reads a decode's environment (a non_local_detector object), not a "
     "series' stored object",
+    (
+        "scripts/replay_models/content/draw_content_maps.py",
+        "collect",
+    ): "reads a decode's environment and data_over_time frame (the decodes' "
+    "store), not a series' stored object",
+    (
+        "scripts/replay_models/content/draw_content_maps.py",
+        "main",
+    ): "writes the values the content maps drew (working views, nothing "
+    "fitted), not a series' cohort or fit",
 }
 
 
