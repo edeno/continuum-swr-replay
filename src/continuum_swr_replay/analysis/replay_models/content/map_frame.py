@@ -69,7 +69,9 @@ __all__ = [
     "EVENT_COLUMNS",
     "FRAME_NODES",
     "JUNCTION_CM",
+    "MASS_COLUMNS",
     "OTHER_LEAF_ROLES",
+    "PATCH_OF_ARM",
     "ROLES",
     "ROLE_ARM_CM",
     "ROLE_ENDS",
@@ -115,7 +117,7 @@ SWAPPED_ROLES: tuple[int, ...] = (0, 1, 2, 6, 7, 8, 3, 4, 5)
 STORED_SEGMENTS = 20
 
 #: The drawn frame's patch junctions and wells, their distance from the center
-#: (cm), as on the real tracks.
+#: (cm), about as on the real tracks.
 JUNCTION_CM, WELL_CM = 54.0, 95.0
 
 
@@ -268,7 +270,8 @@ def visits_since_well_visit(port: np.ndarray) -> np.ndarray:
         Column ``w`` (``LEAF_ARMS``): 1 when well ``w`` was the visit just
         before, ``k`` when it was ``k`` visits before; -1 when it was not
         visited yet. The visit itself is not counted: the current well's
-        column is its previous visit's distance, not 0.
+        column is its previous visit's distance, not 0. The count of the
+        content series' recency curve (``content.design.visits_since_last_visit``).
     """
     port = np.asarray(port, dtype=np.int64)
     last = np.full(len(LEAF_ARMS), -1)
@@ -316,8 +319,9 @@ def visit_history(port: np.ndarray, patch: np.ndarray) -> pd.DataFrame:
     )
 
 
-#: Each arm's patch, indexed by arm.
-_PATCH_OF_ARM = np.array([TRACK_SEGMENT_TO_PATCH[a] for a in ALL_ARMS])
+#: Each arm's patch, indexed by the arm's id (``ALL_ARMS``: the ids 0 to 8,
+#: ascending).
+PATCH_OF_ARM: np.ndarray = np.array([TRACK_SEGMENT_TO_PATCH[a] for a in ALL_ARMS])
 
 
 def arms_by_role(
@@ -355,7 +359,7 @@ def arms_by_role(
         r = roles[int(w)]
         rows = well == w
         a, b = r.beside_well, r.beside_sibling
-        patch_a, patch_b = _PATCH_OF_ARM[a[0]], _PATCH_OF_ARM[b[0]]
+        patch_a, patch_b = PATCH_OF_ARM[a[0]], PATCH_OF_ARM[b[0]]
         lp = left_patch[rows]
         if not np.isin(lp[lp >= 0], [patch_a, patch_b]).all():
             raise ValueError(f"a patch just left at well {w} is its own patch")
@@ -368,7 +372,14 @@ def arms_by_role(
     return arm_of_role, beside
 
 
-_MASS_COLUMNS = ["event_id", "weight", "arm", "place_bin", "n_place_bins"]
+#: The columns of the content-mass run's rows that :func:`content_by_role` reads.
+MASS_COLUMNS: tuple[str, ...] = (
+    "event_id",
+    "weight",
+    "arm",
+    "place_bin",
+    "n_place_bins",
+)
 
 
 def content_by_role(
@@ -409,23 +420,33 @@ def content_by_role(
         no arm), an arm's rows disagree on its number of place bins, or the
         rows do not cover exactly the events.
     """
-    require_columns(mass, _MASS_COLUMNS, "the content-mass rows")
+    require_columns(mass, list(MASS_COLUMNS), "the content-mass rows")
     row = pd.Series(np.arange(len(event_ids)), index=np.asarray(event_ids))
     mass = mass[mass["event_id"].isin(row.index)]
-    if set(mass["event_id"]) != set(row.index):
-        raise ValueError("the content-mass rows do not cover exactly the events")
-    arms = mass["arm"].to_numpy()
-    if not np.isin(arms, ALL_ARMS).all():
-        bad = sorted(set(arms[~np.isin(arms, ALL_ARMS)].tolist()))
+    missing = sorted(set(row.index) - set(mass["event_id"]))
+    if missing:
         raise ValueError(
-            f"content on places that are no arm {bad}: the nine are {ALL_ARMS}"
+            f"the content-mass rows do not cover exactly the events: {len(missing)} "
+            f"events have none; the first: event {missing[0]}"
+        )
+    arms = mass["arm"].to_numpy()
+    off = ~np.isin(arms, ALL_ARMS)
+    if off.any():
+        bad = sorted(set(arms[off].tolist()))
+        raise ValueError(
+            f"{int(off.sum())} content-mass rows on places that are no arm {bad} "
+            f"(the nine are {ALL_ARMS}); the first: event "
+            f"{mass['event_id'].to_numpy()[np.argmax(off)]}"
         )
     by_arm = np.zeros((len(event_ids), len(ALL_ARMS), n_segments))
     edges = np.arange(n_segments + 1) / n_segments
     for arm, g in mass.groupby("arm"):
         n = int(g["n_place_bins"].iloc[0])
         if not (g["n_place_bins"] == n).all():
-            raise ValueError(f"arm {arm}'s rows disagree on its number of place bins")
+            raise ValueError(
+                f"arm {arm}'s rows disagree on its number of place bins: "
+                f"{sorted(set(g['n_place_bins'].tolist()))}"
+            )
         per_place = np.zeros((len(event_ids), n))
         np.add.at(
             per_place,
@@ -479,7 +500,9 @@ def animal_in_well_frame(
     i1 = np.searchsorted(times, ends, "right")
     uv = np.full((len(starts), 2), np.nan)
     for i, (a, b, w) in enumerate(zip(i0, i1, well, strict=True)):
-        p = np.nanmean(head_xy[a:b], axis=0)
+        # each coordinate's mean on its own: the same sum whatever the array's
+        # memory layout (a mean over axis 0 sums in another order in C order)
+        p = np.array([np.nanmean(head_xy[a:b, j]) for j in range(2)])
         r = roles[int(w)]
         u_hat = positions[int(w)] - positions[r.junction]
         u_hat /= np.hypot(*u_hat)
@@ -502,7 +525,8 @@ def frame_animal_xy(uv: np.ndarray) -> np.ndarray:
     v_hat = np.array([-u_hat[1], u_hat[0]])
     if (s - w) @ v_hat > 0:
         v_hat = -v_hat
-    return w + uv[:, [0]] * u_hat + uv[:, [1]] * v_hat
+    xy: np.ndarray = w + uv[:, [0]] * u_hat + uv[:, [1]] * v_hat
+    return xy
 
 
 def epoch_frame(
@@ -550,8 +574,10 @@ def epoch_frame(
     ------
     ValueError
         If an event is not inside a visit of its well, its visit id is not
-        the visit's, its outcome disagrees with the visit's reward, or the
-        inputs fail :func:`track_roles` or :func:`content_by_role`.
+        the visit's, another well's visits since its last visit is 0, its
+        outcome disagrees with the visit's reward, the head position over it
+        is not finite, or the inputs fail :func:`track_roles` or
+        :func:`content_by_role`; naming how many events and the first.
     """
     require_columns(
         events,
@@ -564,19 +590,27 @@ def epoch_frame(
     patch = visits["patch"].to_numpy(int)
     history = visit_history(port, patch)
     starts = events["event_start_s"].to_numpy(float)
+
+    def refuse(bad: np.ndarray, what: str) -> None:
+        if bad.any():
+            first = events["event_id"].to_numpy()[np.argmax(bad)]
+            raise ValueError(
+                f"{int(bad.sum())} events {what}; the first: event {first}"
+            )
+
     k = np.searchsorted(visits["arrival_time"].to_numpy(float), starts, "right") - 1
-    if (k < 0).any() or (
-        starts >= visits["departure_time"].to_numpy(float)[np.maximum(k, 0)]
-    ).any():
-        raise ValueError("an event does not start inside a visit")
+    refuse(
+        (k < 0)
+        | (starts >= visits["departure_time"].to_numpy(float)[np.maximum(k, 0)]),
+        "do not start inside a visit",
+    )
     well = events["occupancy_well_arm"].to_numpy(int)  # arm i ends at well i
-    if not (port[k] == well).all():
-        raise ValueError("an event's current arm is not its visit's well")
-    if not (
+    refuse(port[k] != well, "have a current arm that is not their visit's well")
+    refuse(
         visits["experience_id"].to_numpy(int)[k]
-        == events["well_visit_id"].to_numpy(int)
-    ).all():
-        raise ValueError("an event's well_visit_id is not the visit it starts in")
+        != events["well_visit_id"].to_numpy(int),
+        "have a well_visit_id that is not the visit they start in",
+    )
     left = history["left_patch"].to_numpy()[k]
     arm_of_role, beside = arms_by_role(well, left, roles)
     content = content_by_role(mass, events["event_id"].to_numpy(), arm_of_role)
@@ -588,6 +622,10 @@ def epoch_frame(
         well,
         positions,
         roles,
+    )
+    refuse(
+        ~np.isfinite(uv).all(axis=1),
+        "have no finite head position over them (no animal's mark)",
     )
 
     out = events[list(EVENT_COLUMNS)].copy()
@@ -603,8 +641,7 @@ def epoch_frame(
     for name in OTHER_LEAF_ROLES:
         # a leaf arm's id is its well's (LEAF_ARMS)
         values = since[k, arm_of_role[:, ROLES.index(name)]]
-        if (values == 0).any():
-            raise ValueError("another well's visits since its last visit is 0")
+        refuse(values == 0, f"have {name}'s visits since its last visit 0")
         out[f"since_{name}"] = values
     outcome = sf.outcome_columns(
         pd.DataFrame({sf.UNIT: k, "bin_start_s": starts}), visits
@@ -612,9 +649,10 @@ def epoch_frame(
     out["visit_rewarded"] = outcome[sf.VISIT_REWARDED].to_numpy() == 1
     out["after_reward"] = outcome[sf.REWARD].to_numpy() == 1
     known = out["is_rewarded_outcome"].notna().to_numpy()
-    if (
+    disagree = np.zeros(len(out), bool)
+    disagree[known] = (
         out.loc[known, "is_rewarded_outcome"].astype(bool).to_numpy()
         != out.loc[known, "visit_rewarded"].to_numpy()
-    ).any():
-        raise ValueError("an event's outcome disagrees with its visit's reward")
+    )
+    refuse(disagree, "have an outcome that disagrees with their visit's reward")
     return out, content
