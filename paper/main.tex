@@ -208,7 +208,7 @@ and their represented position moved faster (\EventsSpeedMedianSwr{} cm/s and
 animals; Fig.~\ref{fig:figure03}c).
 % To add: the supplement's panel for the matched-duration comparison.
 The speed of the shortest events is imprecise: over a few 2 ms samples, a move of
-the most probable position by a few centimeters gives a speed of tens of cm/s,
+the most probable position by a few centimeters gives a speed of tens to hundreds of cm/s,
 and no-SWR events are mostly short. The medians alone therefore do not show that
 the content of SWR events moves faster; the comparison at matched duration does.
 The differences in extent and in speed were not only a consequence of duration:
@@ -441,7 +441,7 @@ not change detectably with reward. On the first visit in a new patch, no-SWR eve
 became more frequent relative to SWR events. Neither kind depended much on the
 value of a well.
 
-\subsubsection{Both kinds follow similar rules of content, but differ in how leaving and a move to a new patch shape it}
+\subsubsection{Both kinds follow similar rules of content, but differ in how a move to a new patch shapes it}
 
 On this track the arm of the current well is both the path the animal has just
 run and the path by which it must leave. Replay has been reported to avoid the
@@ -483,7 +483,7 @@ The time until leaving added a smaller amount (\BehaviorContentSeriesHeldoutUnti
 and it added more for no-SWR events than for SWR events (SWR less no-SWR,
 \BehaviorContentSeriesHeldoutUntilLeavingDifference; \BehaviorContentSeriesHeldoutUntilLeavingDifferenceLow{} to \BehaviorContentSeriesHeldoutUntilLeavingDifferenceHigh; larger for SWR events in
 \BehaviorContentSeriesHeldoutUntilLeavingDifferenceAnimalsPositive{} of \EventsAnimals{} animals). The effect of leaving on content did not itself differ between the kinds (above), and
-no-SWR events occur more often just before the animal leaves (Fig.~\ref{fig:figure04}a), where that effect applies;
+a larger share of no-SWR events than of SWR events falls just before the animal leaves (Fig.~\ref{fig:figure04}a), where that effect applies;
 the larger gain per event therefore does not show a stronger effect of leaving on the content of no-SWR events. The time since arrival also added more for no-SWR events,
 but not reliably (\BehaviorContentSeriesHeldoutSinceArrivalDifference; \BehaviorContentSeriesHeldoutSinceArrivalDifferenceLow{} to \BehaviorContentSeriesHeldoutSinceArrivalDifferenceHigh), and the amounts the place of an arm
 added did not differ detectably between the kinds (\BehaviorContentSeriesHeldoutPlaceDifference; \BehaviorContentSeriesHeldoutPlaceDifferenceLow{} to \BehaviorContentSeriesHeldoutPlaceDifferenceHigh).
@@ -503,8 +503,9 @@ than when it belonged to another patch, by both kinds alike
 events; ratio \BehaviorContentSeriesNearTrunkDifference; \BehaviorContentSeriesNearTrunkDifferenceLow--\BehaviorContentSeriesNearTrunkDifferenceHigh; Fig.~\ref{fig:figure05}d). The arm of a well
 in another patch tended to be represented less when that well had been visited
 recently: for the well visited just before the current one (\BehaviorContentSeriesRecencyFirstPointSwrVisits{} visit since its last visit), the odds relative to their mean
-over the visited arms were \BehaviorContentSeriesRecencyFirstPointSwr{} for SWR events and
-\BehaviorContentSeriesRecencyFirstPointNoSwr{} for no-SWR events (ratio \BehaviorContentSeriesRecencyFirstPointDifference), and they rose toward that mean as the visits since its last visit grew (Fig.~\ref{fig:figure05}d). The simultaneous 95\% confidence band of each curve, however, excluded no change at
+over the visited arms were \BehaviorContentSeriesRecencyFirstPointSwr{} for SWR events (95\% confidence interval at that point, \BehaviorContentSeriesRecencyFirstPointSwrLow--\BehaviorContentSeriesRecencyFirstPointSwrHigh) and
+\BehaviorContentSeriesRecencyFirstPointNoSwr{} for no-SWR events (\BehaviorContentSeriesRecencyFirstPointNoSwrLow--\BehaviorContentSeriesRecencyFirstPointNoSwrHigh; ratio \BehaviorContentSeriesRecencyFirstPointDifference;
+\BehaviorContentSeriesRecencyFirstPointDifferenceLow--\BehaviorContentSeriesRecencyFirstPointDifferenceHigh), and they rose toward that mean as the visits since its last visit grew (Fig.~\ref{fig:figure05}d). The simultaneous 95\% confidence band of each curve, however, excluded no change at
 \BehaviorContentSeriesRecencyBandExcludesOneSwr{} of the \BehaviorContentSeriesRecencyBandPointsSwr{} points read for SWR events and at \BehaviorContentSeriesRecencyBandExcludesOneNoSwr{} of \BehaviorContentSeriesRecencyBandPointsNoSwr{} for no-SWR events. Held out, the terms for recent visits and
 patch switches improved prediction for both kinds (\BehaviorContentSeriesHeldoutNotVisitedRecentlySwr{} nats per held-out event; \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrHigh, for SWR events and
 \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwr; \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrHigh, for no-SWR events; Fig.~\ref{fig:figure05}h), by similar amounts (SWR less
@@ -613,7 +614,7 @@ events more near the reward wells (Fig.~\ref{fig:figure03}e, f), and in how
 successive events relate, which we turn to next. Some effects were also clearer
 for one kind than the other: the preference for the arm of the current well was
 reliable only for no-SWR events, and the under-representation of the other well
-of the patch and of recently visited wells only for SWR events.
+of the patch only for SWR events.
 
 \subsubsection{Successive SWR events tend to represent different places; successive no-SWR events do not}
 
@@ -723,7 +724,7 @@ Responses to no-SWR events peaked earlier (median
 \MpfcSeriesPeakTimeMedianNoSwrMs{} ms after the start of the event, against
 \MpfcSeriesPeakTimeMedianSwrMs{} ms for SWR events; Fig.~\ref{fig:figure07}d).
 Thus mPFC units respond to no-SWR events much as they respond to SWR events, with
-differences of timing and degree.
+a possible difference in timing.
 
 \subsubsection{The non-local event, not the detected SWR, predicts mPFC activity}
 
@@ -757,7 +758,7 @@ prediction of held-out spikes (\MpfcSeriesHeldoutSwrWithoutNonlocal;
 \MpfcSeriesHeldoutSwrWithoutNonlocalLow{} to \MpfcSeriesHeldoutSwrWithoutNonlocalHigh;
 \MpfcSeriesHeldoutSwrWithoutNonlocalAnimalsPositive{} of \MpfcSeriesAnimals{}
 animals; Fig.~\ref{fig:figure07}f). These detected SWRs are fewer than the SWR events, so
-a response to them is harder to detect, and the animals differed widely. With
+a response to them is harder to detect. With
 this caveat, mPFC activity follows the non-local representation more closely
 than it follows the detected SWR.
 
@@ -803,7 +804,7 @@ dependence on reward, but to mPFC they are largely the same event.
 % none is adjusted for the number of comparisons, and no comparison was declared
 % primary before the data were read. Give the counts (count again when writing;
 % on 2026-12-15, from paper/reported/behavior.json and mpfc.json and the macros
-% this file uses): the manuscript cites 117 values with an interval. Of the
+% this file uses): the manuscript cites 120 values with an interval. Of the
 % held-out comparisons, the behavior summary holds 84 (35 exclude zero), of
 % which 37 are cited (21 exclude zero); the mPFC summary holds 7, all cited
 % (4 exclude zero).
@@ -864,7 +865,7 @@ The code for every analysis and figure is at
   SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
   \textbf{(a)} Distribution of the duration of no-SWR events (wine) and SWR events (orange).
   \textbf{(b)} Distribution of the spatial extent of the decoded position during an event.
-  \textbf{(c)} Top, distribution of the speed of the represented position: the slope of a line fit to the distance of the most probable position from its first position as a function of time. A most probable position that does not move has a speed of 0; in the shortest events, a move of a few centimeters gives a speed of tens of cm/s. Bottom, the percentage of events at or below each speed.
+  \textbf{(c)} Top, distribution of the speed of the represented position: the slope of a line fit to the distance of the most probable position from its first position as a function of time. A most probable position that does not move has a speed of 0; in the shortest events, a move of a few centimeters gives a speed of tens to hundreds of cm/s. Bottom, the percentage of events at or below each speed.
   \textbf{(d)} Mean probability of the Continuous state and of the Fragmented state over the time bins of an event. Bars, mean across animals.
   \textbf{(e)} Where the content of no-SWR events (left) and SWR events (right) lies on the track. Color, the amount of content per cm of track relative to content spread evenly over the track (logarithmic scale). The center of the track, a junction and a well are labeled.
   \textbf{(f)} Content per cm of track as a function of position, from the center of the track to a junction (left) and from a junction to a well (right), relative to content spread evenly over the track (dashed line). Gray bars along the horizontal axis mark the 20 cm next to the center, to a junction and to a well. The percentages are the share of each kind's content within 20 cm of a well, and the share expected if content were spread evenly over the track (even).
