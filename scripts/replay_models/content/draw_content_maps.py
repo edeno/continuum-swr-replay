@@ -19,7 +19,8 @@ epoch register's analyzed epochs only and marks the pages, as a figure's draft.
 Writes, to ``<data root>/content_maps/`` or ``--output-dir``: each page as PNG
 and PDF, the combined PDFs ``content_maps_{means,strict}[_by_events].pdf`` and
 their ``_by_animal`` versions, the events in the frame (``events.parquet``,
-``content.npy``), the drawn values (``drawn_*.pkl``, ``by_animal_*.pkl``), the
+``content.npy``), the drawn values (``drawn_*.npz``, ``by_animal_*.npz``:
+:func:`write_values`), the
 readings animal by animal (``readings_per_animal.csv``,
 ``across_switch_per_animal.csv``) and ``manifest.json``.
 
@@ -129,6 +130,28 @@ def collect(
     return pd.concat(tables, ignore_index=True), np.concatenate(contents)
 
 
+def write_values(
+    path: Path,
+    values: dict[str, tuple],
+    fields: Sequence[str],
+    animals: Sequence[str] | None = None,
+) -> None:
+    """Write one set of values as a NumPy ``.npz``, opened with
+    ``numpy.load(path, allow_pickle=False)``: one array per page and field,
+    named ``<page>.<field>`` (``map_values.drawn_values``: ``titles``, ``log``;
+    ``map_values.by_animal_values``: ``titles``, ``by_animal``, ``counts``),
+    the titles as an array of strings; with ``animals``, their names in
+    ``animals``, in the order of the animal axis."""
+    arrays = {
+        f"{page}.{field}": np.asarray(value)
+        for page, entry in values.items()
+        for field, value in zip(fields, entry, strict=True)
+    }
+    if animals is not None:
+        arrays["animals"] = np.asarray(animals)
+    np.savez(path, **arrays)
+
+
 def draw_set(data, frame: str, weighting: str, out: Path, reading: DraftReading):
     """Draw every page of one frame and weighting; return the drawn values
     and each animal's."""
@@ -211,8 +234,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             for weighting in WEIGHTINGS:
                 drawn, by_animal = draw_set(data, frame, weighting, out, reading)
                 name = f"{PREFIX[frame]}{SUFFIX[weighting]}"
-                pd.to_pickle(drawn, out / f"drawn_{name}.pkl")
-                pd.to_pickle(by_animal, out / f"by_animal_{name}.pkl")
+                write_values(out / f"drawn_{name}.npz", drawn, ("titles", "log"))
+                write_values(
+                    out / f"by_animal_{name}.npz",
+                    by_animal,
+                    ("titles", "by_animal", "counts"),
+                    animals=data.animals,
+                )
                 stores[frame, weighting] = by_animal
                 print(frame, weighting, "drawn", flush=True)
     readings_per_animal(stores, data.animals).to_csv(

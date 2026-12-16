@@ -382,7 +382,9 @@ The pages of `map_values.BY_ANIMAL` are also drawn animal by animal.
 
 `scripts/replay_models/content/draw_content_maps.py` writes to `<data root>/content_maps/` (or
 `--output-dir`): each page as PNG and PDF, the combined PDFs, the events in the frame
-(`events.parquet`, `content.npy`), the values drawn (`drawn_*.pkl`, `by_animal_*.pkl`), the readings
+(`events.parquet`, `content.npy`), the values drawn (`drawn_*.npz`, `by_animal_*.npz`: NumPy archives with one array per page and field,
+`<page>.titles`, `<page>.log`, or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
+no pickle), the readings
 animal by animal (`readings_per_animal.csv`, `across_switch_per_animal.csv`) and a manifest with the
 record of the rules and the session-cache entries read. A content-mass run made from another event
 table is refused, as the figures refuse it; `--draft` draws marked pages from it.

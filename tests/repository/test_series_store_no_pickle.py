@@ -73,11 +73,6 @@ ALLOWED: dict[tuple[str, str], str] = {
         "collect",
     ): "reads a decode's environment and data_over_time frame (the decodes' "
     "store), not a series' stored object",
-    (
-        "scripts/replay_models/content/draw_content_maps.py",
-        "main",
-    ): "writes the values the content maps drew (working views, nothing "
-    "fitted), not a series' cohort or fit",
 }
 
 

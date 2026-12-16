@@ -161,11 +161,35 @@ def test_the_maps_are_drawn_from_the_analyzed_events(inputs):
         for suffix in ("", "_by_events"):
             assert (out / f"content_maps_{prefix}{suffix}.pdf").is_file()
             assert (out / f"content_maps_{prefix}{suffix}_by_animal.pdf").is_file()
-            drawn = pd.read_pickle(out / f"drawn_{prefix}{suffix}.pkl")
+            with np.load(
+                out / f"drawn_{prefix}{suffix}.npz", allow_pickle=False
+            ) as drawn:
+                names = [
+                    key.removesuffix(".log") for key in drawn if key.endswith(".log")
+                ]
+                assert sorted(drawn) == sorted(
+                    f"{n}.{f}" for n in names for f in ("titles", "log")
+                )
+                # the kinds by the roles by the 20 segments, one map per column
+                assert drawn["all_visits.log"].shape == (
+                    len(drawn["all_visits.titles"]),
+                    2,
+                    9,
+                    20,
+                )
             # the strict frame draws the four pages about history once per side
-            assert len(drawn) == {"means": 11, "strict": 15}[prefix]
-            for name in drawn:
+            assert len(names) == {"means": 11, "strict": 15}[prefix]
+            for name in names:
                 assert (out / f"{prefix}_{name}{suffix}.png").is_file()
+            with np.load(
+                out / f"by_animal_{prefix}{suffix}.npz", allow_pickle=False
+            ) as animal:
+                assert animal["animals"].tolist() == ["j16"]
+                assert animal["all_visits.by_animal"].shape[2] == 1
+                # one event of each kind in each visit with a patch just left:
+                # visits 2 to 4, not visit 1, before the first switch
+                assert animal["all_visits.counts"].sum(axis=0).tolist() == [[3], [3]]
+                assert not any(key.startswith("recent_visits") for key in animal)
     assert any((out / "by_animal").glob("means_all_visits_0*.png"))
     readings = pd.read_csv(out / "readings_per_animal.csv")
     assert set(readings["weighting"]) == {"epochs", "events"}
