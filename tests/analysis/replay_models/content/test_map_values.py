@@ -1,6 +1,6 @@
 """The values of the content maps: the two weightings of the animals' shares,
-the mean of the animals with an event and its flag, the reference of the same
-arm in another patch, and the pages' order."""
+the values against an even spread and against the same arm in another patch,
+the events each page selects, and the pages' order."""
 
 from __future__ import annotations
 
@@ -8,21 +8,32 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.content.map_frame import ROLES
+from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+    ROLE_ARM_CM,
+    ROLES,
+)
 from continuum_swr_replay.analysis.replay_models.content.map_values import (
+    MapPage,
+    RecencyPage,
     against_even,
     against_same_arm,
-    animals_in_cell,
+    animals_with_events,
     content_map_pages,
     content_shares,
+    even_share,
     map_events,
 )
 from tests.support._content_map_events import (
     ARMS_AT_WELL_0,
+    ARMS_AT_WELL_0_LEFT_2,
     ARMS_AT_WELL_2,
+    four_event_table,
     four_events,
     frame_events,
+    own_arm_content,
 )
+
+LEAF = ROLES.index("leaf_current")
 
 
 def _events(animals, epochs) -> pd.DataFrame:
@@ -59,21 +70,49 @@ def test_each_epoch_counts_the_same_or_each_event_does():
         content_shares(events, content, rows, "animals")
 
 
-def test_a_mean_over_fewer_than_all_animals_is_flagged():
+def test_all_content_on_one_segment_of_a_leaf_arm_against_an_even_spread():
+    """The frame's track is 493.664 cm, a leaf arm 55.277 cm: all content on
+    one of a leaf arm's 20 segments is log2(493.664 / (55.277 / 20))."""
+    content = _one_place(1, LEAF, 3, n_segments=20)
+    cell = against_even(
+        _events(["a"], ["e"]), content, np.ones(1, bool), "epochs", ["a"]
+    )
+    assert ROLE_ARM_CM.sum() == pytest.approx(493.664, abs=1e-3)
+    assert ROLE_ARM_CM[LEAF] == pytest.approx(55.277, abs=1e-3)
+    assert cell.log[LEAF, 3] == pytest.approx(7.4807, abs=1e-4)
+    assert np.isneginf(cell.log[LEAF, 2])  # no content elsewhere
+
+
+def test_the_mean_is_of_the_animals_shares_not_their_logs():
+    """Animal a has all its content on segment 3, animal b none there: the
+    mean share is 0.5, log2(0.5 / even), though b's own value is -inf."""
+    events = _events(["a", "b"], ["e1", "e2"])
+    content = np.concatenate(
+        [_one_place(1, LEAF, 3, n_segments=20), _one_place(1, LEAF, 4, n_segments=20)]
+    )
+    cell = against_even(events, content, np.ones(2, bool), "epochs", ["a", "b"])
+    even = even_share(20)[LEAF, 3]
+    assert cell.log[LEAF, 3] == pytest.approx(np.log2(0.5 / even))
+    assert np.isneginf(cell.by_animal[1, LEAF, 3])
+
+
+def test_a_mean_over_fewer_than_all_animals_is_the_mean_of_those_with_an_event():
     events = _events(["a", "a", "b"], ["e1", "e1", "e2"])
     content = np.concatenate([_one_place(2, 1, 0), _one_place(1, 4, 1)])
     cell = against_even(
         events, content, np.array([True, True, False]), "epochs", ["a", "b"]
     )
     assert cell.counts.tolist() == [2, 0]
-    assert animals_in_cell(cell) == 1
+    assert animals_with_events(cell.counts) == 1
     assert np.isnan(cell.by_animal[1]).all()  # the animal with no event
-    np.testing.assert_array_equal(cell.log, cell.by_animal[0])  # the mean is a's
+    # a's share is all on role 1's segment 0: the mean is a's alone
+    assert cell.log[1, 0] == pytest.approx(np.log2(1 / even_share(2)[1, 0]))
+    np.testing.assert_array_equal(cell.log, cell.by_animal[0])
     both = against_even(events, content, np.ones(3, bool), "epochs", ["a", "b"])
-    assert animals_in_cell(both) == 2
+    assert animals_with_events(both.counts) == 2
     # with no event at all, every value is missing
     none = against_even(events, content, np.zeros(3, bool), "epochs", ["a", "b"])
-    assert np.isnan(none.log).all() and animals_in_cell(none) == 0
+    assert np.isnan(none.log).all() and animals_with_events(none.counts) == 0
 
 
 def test_content_on_an_arm_is_read_against_the_same_arm_in_another_patch():
@@ -93,11 +132,206 @@ def test_content_on_an_arm_is_read_against_the_same_arm_in_another_patch():
         cell = against_same_arm(
             data, coarse, np.asarray(arms), np.ones(2, bool), weighting
         )
-        assert cell.log[ROLES.index("leaf_current"), 0] == pytest.approx(1.0)
+        assert cell.log[LEAF, 0] == pytest.approx(1.0)
         assert cell.counts.tolist() == [2]
 
 
-def test_the_pages_come_in_the_order_of_figure_5():
+def test_the_two_weightings_against_the_same_arm_differ_by_hand():
+    """Animal a, epoch e1: event 1 at well 0 with all its content on arm 0
+    (leaf_current), event 2 at well 2 with half on arm 0 (leaf_left_far) and
+    half on its trunk; epoch e2: event 3 at well 0 with half on arm 0
+    (leaf_current) and half on its trunk. Only e1 has arm 0 in both roles.
+
+    By epochs: e1 alone, (1 / 1) / (0.5 / 1), log2 2 = 1. By events: the
+    pooled (1 + 0.5) / 2 over 0.5 / 1, log2 1.5. Animal b's event is not
+    selected: its values are missing and the mean is a's."""
+    arms = [ARMS_AT_WELL_0, ARMS_AT_WELL_2, ARMS_AT_WELL_0, ARMS_AT_WELL_0]
+    events = frame_events(
+        arms, [0, 2, 0, 0], [3, 1, 3, 3], False,
+        animal=["a", "a", "a", "b"], epoch=["e1", "e1", "e2", "e3"],
+    )  # fmt: skip
+    coarse = np.zeros((4, 9, 1))
+    coarse[0, LEAF, 0] = 1.0
+    coarse[1, ROLES.index("leaf_left_far"), 0] = coarse[1, 0, 0] = 0.5
+    coarse[2, LEAF, 0] = coarse[2, 0, 0] = 0.5
+    coarse[3, LEAF, 0] = 1.0
+    data = map_events(events, coarse, np.zeros((4, 2)))
+    rows = np.array([True, True, True, False])
+    expected = {"epochs": 1.0, "events": np.log2(1.5)}
+    for weighting, value in expected.items():
+        cell = against_same_arm(data, coarse, np.asarray(arms), rows, weighting)
+        assert cell.by_animal[0, LEAF, 0] == pytest.approx(value)
+        assert cell.log[LEAF, 0] == pytest.approx(value)
+        assert np.isnan(cell.by_animal[1]).all()
+        assert cell.counts.tolist() == [3, 0]
+
+
+def _one_more(arms, well, left, swr, **columns) -> pd.DataFrame:
+    defaults = {
+        "patch": 1, "next_patch": 2, "visits_until_patch_switch": 0,
+        "visits_since_patch_switch": 0, "time_since_visit_start_s": 1.0,
+        "time_until_visit_end_s": 0.2, "content_time_bins": 1.0,
+        "after_reward": False, "visit_rewarded": False,
+    }  # fmt: skip
+    return frame_events([arms], [well], [left], [swr]).assign(**{**defaults, **columns})
+
+
+def _six_events() -> pd.DataFrame:
+    """:func:`four_event_table`'s events 1 to 4, then event 5 with no patch
+    just left (a No SWR first visit, which no page reads) and event 6, an
+    SWR event with no next switch and no other well visited yet (-1 counts),
+    the third visit in its patch, 6 s after arrival and 1 s before leaving."""
+    table = pd.concat(
+        [
+            four_event_table(),
+            _one_more(ARMS_AT_WELL_0, 0, -1, False, after_reward=True, visit_rewarded=True),
+            _one_more(
+                ARMS_AT_WELL_0, 0, 3, True, next_patch=-1, visits_until_patch_switch=-1,
+                visits_since_patch_switch=2, time_since_visit_start_s=6.0,
+                time_until_visit_end_s=1.0,
+            ),
+        ],
+        ignore_index=True,
+    )  # fmt: skip
+    since = [c for c in table.columns if c.startswith("since_")]
+    table.loc[5, since] = -1
+    return table.assign(event_id=np.arange(1, 7))
+
+
+def _data(table: pd.DataFrame, content: np.ndarray | None = None):
+    n = len(table)
+    return map_events(
+        table, own_arm_content(n) if content is None else content, np.zeros((n, 2))
+    )
+
+
+def _counts(page: MapPage) -> list[dict[bool, list[int]]]:
+    return [
+        {swr: cells[swr].counts.tolist() for swr in (False, True)}
+        for cells in page.columns
+    ]
+
+
+def test_each_page_selects_its_events():
+    """Events 5 (no patch just left) and 6's -1 counts (no next switch, no
+    other well visited yet) enter no cell; each step holds its events."""
+    pages = {
+        page.name: page
+        for page in content_map_pages(_data(_six_events()), "history", "epochs")
+    }
+    no, swr = False, True
+
+    def per_kind(name):
+        return [(c[no][0], c[swr][0]) for c in _counts(pages[name])]
+
+    assert per_kind("all_visits") == [(2, 3)]
+    assert per_kind("place") == [(2, 3)]
+    # under 2 s: events 1, 3; 2 to 3.5 s: 2, 4; over 5 s: 6
+    assert per_kind("since_arrival") == [(1, 1), (1, 1), (0, 0), (0, 1)]
+    # over 3 s: 2, 4; 0.5 to 1.5 s: 6; under 0.5 s: 1, 3
+    assert per_kind("until_leaving") == [(1, 1), (0, 0), (0, 1), (1, 1)]
+    # only events 1 and 3 have a next switch (the last visit before it)
+    assert per_kind("until_patch_switch") == [(0, 0)] * 4 + [(1, 1)]
+    assert per_kind("since_patch_switch") == [(1, 1), (1, 1), (0, 1), (0, 0), (0, 0)]
+    # the first visit is visits_since_patch_switch 0 (event 5 too, but it has
+    # no patch just left); the change's counts are the smaller set's
+    assert per_kind("first_visit") == [(1, 1), (1, 2), (1, 1)]
+    assert per_kind("reward") == [(1, 1), (1, 2), (1, 1)]
+    recency = pages["recent_visits"]
+    assert isinstance(recency, RecencyPage)
+    # every other well visited 1 visit ago in events 1 to 4; event 6 has none
+    for j in range(5):
+        assert recency.leaf_counts[0][no][j].tolist() == [2]
+        assert recency.leaf_counts[0][swr][j].tolist() == [2]
+    for step in recency.leaf_counts[1:]:
+        assert all(c.tolist() == [0] for kind in step.values() for c in kind)
+
+
+def test_a_contrast_is_the_first_set_minus_the_second():
+    """Event 1 (No SWR, a first visit) has half its content on segment 3 and
+    half on segment 4 of its arm; event 2 (No SWR, a later visit) all on
+    segment 3. Drawn in 10 segments, 3 is in segment 1 and 4 in segment 2:
+    the change at segment 1 is log2 0.5 - log2 1 = -1."""
+    content = own_arm_content(4)
+    content[0, LEAF, 3] = content[0, LEAF, 4] = 0.5
+    page = next(
+        p for p in content_map_pages(_data(four_event_table(), content), "history", "epochs")
+        if p.name == "first_visit"
+    )  # fmt: skip
+    assert isinstance(page, MapPage)
+    first, later, change = (cells[False] for cells in page.columns)
+    assert change.log[LEAF, 1] == pytest.approx(-1.0)
+    np.testing.assert_array_equal(
+        change.log[LEAF, 1], first.log[LEAF, 1] - later.log[LEAF, 1]
+    )
+    assert page.styles == ["level", "level", "change"]
+
+
+def test_an_event_before_the_pumps_onset_on_a_rewarded_visit_is_refused():
+    table = four_event_table().assign(epoch_id="e")
+    table.loc[0, "after_reward"] = False  # visit_rewarded stays True
+    with pytest.raises(
+        ValueError, match="1 events start before the pump's onset.*event 1 of e"
+    ):
+        content_map_pages(_data(table), "history", "epochs")
+
+
+def _across_switch(table: pd.DataFrame, frame: str) -> MapPage:
+    page = next(
+        p
+        for p in content_map_pages(_data(table), frame, "epochs")
+        if p.name == "across_switch"
+    )
+    assert isinstance(page, MapPage)
+    return page
+
+
+def test_the_page_across_a_switch_places_an_event_that_came_from_the_other_side():
+    """A fifth event, SWR, at well 0 on its first visit in patch 1, having
+    left patch 2 (next to the other well, so not beside its well) and moving
+    to patch 3 next: each frame places its patches where the page says (no
+    raise), and it is in the columns of the last visit before the move and
+    the first after it."""
+    table = pd.concat(
+        [
+            four_event_table(),
+            _one_more(ARMS_AT_WELL_0_LEFT_2, 0, 2, True, next_patch=3),
+        ],
+        ignore_index=True,
+    ).assign(event_id=np.arange(1, 6))
+    table.loc[4, "left_patch_beside_well"] = False
+    history = _across_switch(table, "history")
+    last = history.titles.index("last visit\nbefore the move")
+    first = history.titles.index("first visit\nafter the move")
+    # events 1 and 3 and the new one are the last visit before a move
+    assert history.columns[last][True].counts.tolist() == [2]
+    assert history.columns[first][True].counts.tolist() == [2]
+    assert np.isfinite(history.columns[last][True].log[LEAF]).any()
+    for frame in ("history", "strict"):
+        _across_switch(table, frame)  # its patches are where the page says
+
+
+def test_an_event_whose_patches_disagree_with_its_arms_is_refused():
+    """The page across a switch checks each event's patches against its arms:
+    a next patch that is the patch it is in, and (with no next switch) a
+    patch that is not its arms'."""
+    table = four_event_table().assign(epoch_id="e")
+    table.loc[0, "next_patch"] = 1
+    with pytest.raises(
+        ValueError,
+        match="1 events' patches are not where the visits_until_patch_switch page.*event 1 of e",
+    ):
+        _across_switch(table, "history")
+    table = four_event_table().assign(epoch_id="e")
+    table.loc[1, "patch"] = 3
+    with pytest.raises(
+        ValueError,
+        match="1 events' patches are not where the visits_since_patch_switch page.*event 2 of e",
+    ):
+        _across_switch(table, "history")
+
+
+def test_the_pages_are_all_visits_then_figure_5s_panels():
     """A tiny set of events gives every page, in both frames, the pages
     about history once per side in the strict frame."""
     data = four_events()
@@ -114,8 +348,10 @@ def test_the_pages_come_in_the_order_of_figure_5():
         "since_patch_switch_from_beside_well", "first_visit_from_beside_well",
     ]  # fmt: skip
     # all visits: each kind's content is on its own arm's segment 3 of 20
-    all_visits = history[0].columns[0]
+    all_visits = history[0]
+    assert isinstance(all_visits, MapPage)
     for swr in (False, True):
-        finite = np.isfinite(all_visits[swr].log)
-        assert finite.sum() == 1 and finite[1, 3] and all_visits[swr].log[1, 3] > 0
-        assert all_visits[swr].counts.tolist() == [2]
+        cell = all_visits.columns[0][swr]
+        finite = np.isfinite(cell.log)
+        assert finite.sum() == 1 and finite[LEAF, 3] and cell.log[LEAF, 3] > 0
+        assert cell.counts.tolist() == [2]

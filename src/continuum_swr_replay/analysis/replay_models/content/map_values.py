@@ -1,55 +1,71 @@
 """The values of the content maps: where the events' content lies in the common
 frame (``map_frame``), for each kind, at each step of a page's comparison.
 
-Each page is one comparison of Figure 5, with the kinds in rows (No SWR, SWR;
-the drawing adds SWR over No SWR) and its steps in columns
-(:func:`content_map_pages`, in the order of Figure 5's panels). Every page
-leaves out the events with no patch just left (the visits before an epoch's
-first patch switch).
+The pages (:func:`content_map_pages`): the page of all visits first, then
+Figure 5's comparisons in the order of its panels, with the page across a
+patch switch after the first-visit page. Each has the kinds in rows (No SWR,
+SWR; the drawing adds a third row, SWR minus No SWR in log2) and its steps in
+columns. Every page leaves out the events with no patch just left (the visits
+before an epoch's first patch switch); the events in the frame keep them. The
+pages ``all_visits``, ``since_arrival`` and ``until_leaving`` draw the stored
+:data:`map_frame.STORED_SEGMENTS` segments an arm; the others draw
+:data:`DRAWN_SEGMENTS`.
 
-Two frames (:data:`FRAMES`): ``history``, the other two patches placed by
-history (the patch just left at the upper left, the third patch at the upper
-right); ``strict``, a mirror image of the track (the patch next to the current
-well at the upper left), where the pages about history are drawn once for each
-side the animal came from.
+Two frames (:data:`FRAMES`, made by :func:`frame_view`): ``history``, the
+other two patches placed by history (the patch just left at the upper left,
+the third patch at the upper right); ``strict``, a mirror image of the track
+(the patch next to the current well at the upper left), where the pages about
+history are drawn once for each side the animal came from.
 
 Two weightings (:data:`WEIGHTINGS`): ``epochs``, event -> epoch -> animal, as
-Figure 3e and 3f (every epoch of an animal counts the same); ``events``, an
-animal's events pooled. The mean of animals is over the animals with an event
-in the cell; a cell's ``counts`` say how many each has, so a mean over fewer
-than all animals is known (:func:`animals_in_cell`).
+Figure 3e and 3f (an epoch's share is of its events' pooled content time, and
+every epoch of an animal counts the same); ``events``, an animal's events
+pooled. The mean of animals is over the animals with an event in the cell; a
+cell's ``counts`` say how many each has, and the drawing flags a mean over
+fewer than all animals (``visualization.content_map_panels._count_text``,
+which counts them with :func:`animals_with_events`).
 
-Two references. Against even (:func:`against_even`): content time per cm over
-that of content spread evenly over the frame's track. Against the same arm in
-another patch (:func:`against_same_arm`): the share of content on a physical
-arm in the events in which it has a role, over its share in the events in
-which its patch is not the animal's (the comparison of Figure 5c and 5d's
-models), the log ratio's mean over the arms, then over the animals. Every
-value is log2.
+The values. Against even (:func:`against_even`): log2 of the mean over the
+animals of each animal's content time per cm over that of content spread
+evenly over the frame's track. Against the same arm in another patch, on the
+pages by place (:func:`against_same_arm`): the mean over the animals of each
+animal's log2 ratio of the share of content on a physical arm in the events in
+which it has a role over its share in the events in which its patch is not the
+animal's (the comparison of Figure 5c and 5d's models), averaged over the
+arms. A contrast's third column is the difference of its first two (log2).
 """
 
 from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, field
-from typing import NamedTuple
+from dataclasses import dataclass
+from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
 
-from .map_frame import OTHER_LEAF_ROLES, ROLE_ARM_CM, ROLES, SWAPPED_ROLES
+from .. import series_form as sf
+from .map_frame import (
+    OTHER_LEAF_ROLES,
+    PATCH_OF_ARM,
+    ROLE_ARM_CM,
+    ROLES,
+    SWAPPED_ROLES,
+)
 
 __all__ = [
     "ACROSS_SWITCH",
+    "ALL_VISITS",
     "BY_ANIMAL",
     "DRAWN_SEGMENTS",
+    "FIRST_VISIT_TITLES",
     "FRAMES",
     "KINDS",
     "RECENCY",
+    "REWARD_TITLES",
     "SINCE_ARRIVAL",
     "SINCE_SWITCH",
     "UNTIL_LEAVING",
@@ -59,9 +75,12 @@ __all__ = [
     "FrameView",
     "MapEvents",
     "MapPage",
+    "Page",
+    "RecencyPage",
     "against_even",
     "against_same_arm",
-    "animals_in_cell",
+    "animals_with_events",
+    "check_reward_onset",
     "by_animal_values",
     "content_map_pages",
     "content_shares",
@@ -79,12 +98,13 @@ FRAMES: tuple[str, str] = ("history", "strict")
 WEIGHTINGS: tuple[str, str] = ("epochs", "events")
 #: Segments per arm of the coarser maps (of the stored 20).
 DRAWN_SEGMENTS = 10
+_N_ROLES = len(ROLES)
 
 Step = tuple[float, float, str]
 #: The steps of each clock and count: (column, [(low, high, title)]), a step
 #: holding ``low <= value < high``.
 SINCE_ARRIVAL: tuple[str, list[Step]] = (
-    "time_since_visit_start_s",
+    sf.ARRIVAL,
     [
         (0, 2, "under 2 s\nafter arrival"),
         (2, 3.5, "2 to 3.5 s\nafter arrival"),
@@ -93,7 +113,7 @@ SINCE_ARRIVAL: tuple[str, list[Step]] = (
     ],
 )
 UNTIL_LEAVING: tuple[str, list[Step]] = (
-    "time_until_visit_end_s",
+    sf.LEAVING,
     [
         (3, np.inf, "over 3 s\nbefore leaving"),
         (1.5, 3, "1.5 to 3 s\nbefore leaving"),
@@ -133,7 +153,22 @@ ACROSS_SWITCH: list[tuple[str, float, float, str]] = [
     ("visits_since_patch_switch", 3, 6, "3 to 5 visits\nafter the first"),
 ]
 #: Every event, as one step (its content is never negative).
-_ALL: tuple[str, list[Step]] = ("content_time_bins", [(0, np.inf, "all visits")])
+ALL_VISITS: tuple[str, list[Step]] = (
+    "content_time_bins",
+    [(0, np.inf, "all visits")],
+)
+#: The columns of the contrast pages: the first visit in a new patch against
+#: the later visits there, and rewarded visits against unrewarded visits.
+FIRST_VISIT_TITLES: tuple[str, str, str] = (
+    "first visit\nin a new patch",
+    "later visits\nthere",
+    "first visit\nover later visits",
+)
+REWARD_TITLES: tuple[str, str, str] = (
+    "rewarded\nvisits",
+    "unrewarded\nvisits",
+    "rewarded\nover unrewarded",
+)
 #: The steps of the visits since a well was last visited: (low, high, title),
 #: ``low <= count <= high``.
 RECENCY: list[Step] = [
@@ -160,44 +195,45 @@ _OTHER = [r for r, role in enumerate(ROLES) if "left" in role or "third" in role
 _LEAF_ROLES = [ROLES.index(leaf) for leaf in OTHER_LEAF_ROLES]
 #: The exchange of the two other patches among the leaf roles.
 _LEAVES_SWAPPED = [_LEAF_ROLES.index(SWAPPED_ROLES[r]) for r in _LEAF_ROLES]
-_PATCH_OF_ARM = np.array([TRACK_SEGMENT_TO_PATCH[arm] for arm in range(len(ROLES))])
 
 
 class Cell(NamedTuple):
     """One map and what it rests on.
 
-    ``log``: log2 values of the mean of animals, shape (9, n_segments).
-    ``by_animal``: each animal's, shape (n_animals, 9, n_segments), NaN for an
-    animal with no event in the cell (None where a page keeps none).
-    ``counts``: each animal's number of events, shape (n_animals,) (None as
-    ``by_animal``).
+    ``log``: the map's log2 values, shape (9, n_segments): the mean over the
+    animals with an event (:func:`against_even`, :func:`against_same_arm`),
+    or a contrast's difference of two such maps. ``by_animal``: each animal's,
+    shape (n_animals, 9, n_segments), NaN for an animal with no event in the
+    cell. ``counts``: each animal's number of events, shape (n_animals,) (a
+    contrast's: the smaller of its two sets').
     """
 
     log: np.ndarray
-    by_animal: np.ndarray | None
-    counts: np.ndarray | None
+    by_animal: np.ndarray
+    counts: np.ndarray
 
 
-def animals_in_cell(cell: Cell) -> int:
-    """The number of animals with an event in a cell: a mean of animals over
-    fewer than all of them is flagged on the page."""
-    if cell.counts is None:
-        raise ValueError("the cell keeps no counts")
-    return int((cell.counts > 0).sum())
+def animals_with_events(counts: np.ndarray) -> int:
+    """The number of animals with an event, of each animal's count of events
+    (``Cell.counts``, shape (n_animals,)): the drawing flags a mean of animals
+    over fewer than all of them."""
+    return int((counts > 0).sum())
 
 
 def _log2(values: np.ndarray) -> np.ndarray:
     with np.errstate(divide="ignore", invalid="ignore"):
-        return np.log2(values)
+        log: np.ndarray = np.log2(values)
+    return log
 
 
 def even_share(n_segments: int) -> np.ndarray:
     """Each segment's share of the frame's track length, shape (9,
     n_segments): content spread evenly over the drawn arms."""
-    return (
-        np.repeat(ROLE_ARM_CM / n_segments, n_segments).reshape(9, n_segments)
+    share: np.ndarray = (
+        np.repeat(ROLE_ARM_CM / n_segments, n_segments).reshape(_N_ROLES, n_segments)
         / ROLE_ARM_CM.sum()
     )
+    return share
 
 
 def content_shares(
@@ -276,10 +312,39 @@ def against_even(
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class MapEvents:
     """The analyzed events in the frame by history and what the pages read
-    of them (:func:`map_events`)."""
+    of them (:func:`map_events`).
+
+    Attributes
+    ----------
+    events : pd.DataFrame, shape (n_events, n_columns)
+        ``map_frame.epoch_frame``'s tables, indexed 0 to n_events - 1.
+    content : np.ndarray, shape (n_events, 9, n_segments)
+        Each event's content time by role (``map_frame.content_by_role``).
+    animals : list of str
+        Every animal, sorted: the order of each ``Cell``'s animal axis.
+    has_left : np.ndarray of bool, shape (n_events,)
+        The event has a patch just left (every page reads only these).
+    beside : np.ndarray of bool, shape (n_events,)
+        The patch just left is the one next to the current well
+        (``left_patch_beside_well``).
+    is_swr : np.ndarray of bool, shape (n_events,)
+    xy : np.ndarray, shape (n_events, 2)
+        The animal's position in the drawn frame (cm).
+    arm_of_role : np.ndarray of int, shape (n_events, 9)
+        Each role's arm in the frame by history.
+    since : np.ndarray of int, shape (n_events, 5)
+        The visits since the well of each of ``map_frame.OTHER_LEAF_ROLES``
+        was last visited (-1: not yet).
+    epoch_code : np.ndarray of int, shape (n_events,)
+        Each event's epoch, an index into ``epoch_names``.
+    epoch_names : np.ndarray of str, shape (n_epochs,)
+    animal_of_epoch : np.ndarray of str, shape (n_epochs,)
+    animal_code : np.ndarray of int, shape (n_events,)
+        Each event's animal, an index into ``animals``.
+    """
 
     events: pd.DataFrame
     content: np.ndarray
@@ -357,7 +422,7 @@ def map_events(events: pd.DataFrame, content: np.ndarray, xy: np.ndarray) -> Map
     )
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class FrameView:
     """The events' content, arms and visit counts by role in one frame, the
     names of the two upper patches, and the frame's cases of the pages about
@@ -368,13 +433,20 @@ class FrameView:
     arm_of_role: np.ndarray
     since: np.ndarray
     upper: tuple[str, ...]
-    cases: list[tuple[str, str, np.ndarray, tuple[str, ...]]]
+    cases: Sequence[tuple[str, str, np.ndarray, tuple[str, ...]]]
 
 
 def frame_view(data: MapEvents, frame: str) -> FrameView:
     """The events in ``frame`` (:data:`FRAMES`): by history as stored; strict,
     the two other patches exchanged where the patch just left is not the one
-    next to the current well."""
+    next to the current well (``map_frame.SWAPPED_ROLES``): the strict frame
+    is made here.
+
+    Raises
+    ------
+    ValueError
+        If ``frame`` is not one of :data:`FRAMES`.
+    """
     if frame == "history":
         upper = ("patch\njust left", "third\npatch")
         every = np.ones(len(data.events), bool)
@@ -385,7 +457,7 @@ def frame_view(data: MapEvents, frame: str) -> FrameView:
     if frame != "strict":
         raise ValueError(f"frame must be one of {FRAMES}: {frame!r}")
     swap = (data.has_left & ~data.beside)[:, None]
-    roles = np.where(swap, SWAPPED_ROLES, np.arange(9))
+    roles = np.where(swap, SWAPPED_ROLES, np.arange(_N_ROLES))
     content = np.take_along_axis(data.content, roles[:, :, None], axis=1)
     arm_of_role = np.take_along_axis(data.arm_of_role, roles, axis=1)
     since = np.take_along_axis(
@@ -431,18 +503,28 @@ def against_same_arm(
     rows : np.ndarray of bool, shape (n_events,)
     weighting : str
         As :func:`content_shares`.
+
+    Returns
+    -------
+    Cell
+        An arm that has no content, in the role or in the other patches'
+        roles, in an animal's selected events (or, weighting by epochs, in
+        none of its epochs) has no ratio and is left out of that animal's
+        mean over the arms; a segment with no ratio on any arm is NaN for the
+        animal. The mean over the animals with an event is NaN on a segment
+        where any of them is NaN.
     """
     total = coarse.sum(axis=(1, 2))
     animals, n_epochs = data.animals, len(data.epoch_names)
     picked = np.flatnonzero(rows)
-    on_arm = np.zeros((9, n_epochs, 9, coarse.shape[2]))
-    in_all = np.zeros((9, n_epochs, 9))
-    for r in range(9):
+    on_arm = np.zeros((_N_ROLES, n_epochs, _N_ROLES, coarse.shape[2]))
+    in_all = np.zeros((_N_ROLES, n_epochs, _N_ROLES))
+    for r in range(_N_ROLES):
         key = (data.epoch_code[picked], arm_of_role[picked, r])
         np.add.at(on_arm[r], key, coarse[picked, r])
         np.add.at(in_all[r], key, total[picked])
     counts = np.bincount(data.animal_code[picked], minlength=len(animals))
-    by_animal = np.full((len(animals), 9, coarse.shape[2]), np.nan)
+    by_animal = np.full((len(animals), _N_ROLES, coarse.shape[2]), np.nan)
     # an arm never in a role, or a cell with no animal, has no mean: NaN
     with np.errstate(divide="ignore", invalid="ignore"), warnings.catch_warnings():
         warnings.filterwarnings("ignore", "Mean of empty slice", RuntimeWarning)
@@ -471,17 +553,44 @@ def against_same_arm(
     return Cell(mean, by_animal, counts)
 
 
-@dataclass
+@dataclass(frozen=True, eq=False)
 class MapPage:
-    """One page: its name and heading, its columns' titles and cells, and
-    what the drawing needs beside them.
+    """One page of maps: its name and heading, its columns' titles and cells,
+    and what the drawing needs beside them.
 
-    ``layout`` is ``"steps"``, ``"contrast"``, ``"recency"`` or
-    ``"across_switch"``. ``styles``: each column's scale, ``"level"`` (against
-    even), ``"place"`` (against the same arm in another patch) or ``"change"``
-    (a contrast's ratio). ``marks``: each column's animal positions of each
-    kind's events, shape (n, 2), for the animal's mark (None: none drawn).
-    ``upper``: the names of the frame's parts (two or four).
+    Attributes
+    ----------
+    name : str
+        The page's file name (a strict frame's page about history ends in
+        ``_from_<side>``).
+    heading : str
+    titles : list of str, length n_columns
+    columns : list of dict of bool to Cell, length n_columns
+        Each column's cell of each kind (``is_swr``).
+    styles : list of str, length n_columns
+        Each column's scale: ``"level"`` (against even), ``"place"`` (against
+        the same arm in another patch) or ``"change"`` (a contrast's
+        difference).
+    layout : {"steps", "contrast", "across_switch"}
+    upper : tuple of str
+        The names of the frame's upper parts (two, or four with the patch left
+        split by well).
+    marks : list, length n_columns
+        Each column's animal positions of each kind's events, shape (n, 2),
+        for the animal's mark; None where none is drawn.
+    animal_heading : str
+        The heading of the page's columns drawn animal by animal.
+    animal_uppers : list of tuple of str, length n_columns
+        Each column's ``upper`` when drawn animal by animal.
+    ratio_label : str, optional
+        A contrast's bar label.
+    corner : str, optional
+        The page's own corner note (else the frame's).
+    dots : list, optional
+        The page across a switch: each column's (role slots, shares) of each
+        kind, the share of the column's events at each well.
+    upper_after : tuple of str, optional
+        The page across a switch: ``upper`` after the move.
     """
 
     name: str
@@ -489,21 +598,52 @@ class MapPage:
     titles: list[str]
     columns: list[dict[bool, Cell]]
     styles: list[str]
-    layout: str
+    layout: Literal["steps", "contrast", "across_switch"]
     upper: tuple[str, ...]
-    marks: list[dict[bool, np.ndarray] | None]
+    marks: Sequence[dict[bool, np.ndarray] | None]
+    animal_heading: str
+    animal_uppers: Sequence[tuple[str, ...]]
     ratio_label: str | None = None
     corner: str | None = None
-    leaf_counts: list[dict[bool, list[np.ndarray]]] | None = None
     dots: list[dict[bool, tuple[np.ndarray, np.ndarray]]] | None = None
     upper_after: tuple[str, ...] | None = None
-    animal_heading: str | None = None
-    animal_uppers: list[tuple[str, ...]] = field(default_factory=list)
 
     @property
     def by_animal(self) -> bool:
         """The page is also drawn animal by animal (:data:`BY_ANIMAL`)."""
         return self.name.split("_from_")[0] in BY_ANIMAL
+
+
+@dataclass(frozen=True, eq=False)
+class RecencyPage:
+    """The page of the visits since each other well was last visited: each
+    leaf arm's map over the events of its own count, so the arms of one map
+    come from different events and it keeps no animal's values.
+
+    Attributes
+    ----------
+    name, heading : str
+    titles : list of str, length n_columns
+    logs : list of dict of bool to np.ndarray, length n_columns
+        Each column's log2 map of each kind, shape (9, n_segments), finite on
+        the other leaf arms only.
+    leaf_counts : list of dict of bool to list of np.ndarray, length n_columns
+        Each column's and kind's counts of events per animal, shape
+        (n_animals,), for each of ``map_frame.OTHER_LEAF_ROLES``.
+    upper : tuple of str
+        The names of the frame's upper parts.
+    """
+
+    name: str
+    heading: str
+    titles: list[str]
+    logs: list[dict[bool, np.ndarray]]
+    leaf_counts: list[dict[bool, list[np.ndarray]]]
+    upper: tuple[str, ...]
+
+
+#: A page of the content maps.
+Page = MapPage | RecencyPage
 
 
 def frame_note(frame: str, weighting: str) -> str:
@@ -514,9 +654,27 @@ def frame_note(frame: str, weighting: str) -> str:
     )
 
 
-def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPage]:
-    """Every page in one frame with one weighting, in the order of Figure 5's
-    panels (module docstring).
+#: The columns of the events :func:`content_map_pages` reads, besides those
+#: of :func:`map_events`.
+PAGE_COLUMNS: tuple[str, ...] = (
+    "event_id",
+    "well",
+    "patch",
+    "next_patch",
+    "visits_since_patch_switch",
+    "visits_until_patch_switch",
+    sf.ARRIVAL,
+    sf.LEAVING,
+    "content_time_bins",
+    "after_reward",
+    "visit_rewarded",
+)
+
+
+def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]:
+    """Every page in one frame with one weighting: the page of all visits,
+    then Figure 5's comparisons in the order of its panels, with the page
+    across a patch switch after the first-visit page (module docstring).
 
     Parameters
     ----------
@@ -528,34 +686,47 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
 
     Returns
     -------
-    list of MapPage
+    list of Page
+
+    Raises
+    ------
+    ValueError
+        If ``frame`` or ``weighting`` is not one of its values, a column is
+        missing, an event's patches are not where the page across a switch
+        places them (or, in the strict frame, it does not keep the track's
+        neighbors), or an event with a patch just left starts before the
+        pump's onset on a rewarded visit.
     """
     if weighting not in WEIGHTINGS:
         raise ValueError(f"weighting must be one of {WEIGHTINGS}: {weighting!r}")
-    view = frame_view(data, frame)
     events, has_left, is_swr, xy = data.events, data.has_left, data.is_swr, data.xy
+    require_columns(events, list(PAGE_COLUMNS), "the events of the pages")
+    check_reward_onset(events)
+    view = frame_view(data, frame)
     content, arm_of_role, since, plain = (
         view.content, view.arm_of_role, view.since, view.upper,
     )  # fmt: skip
-    coarse = content.reshape(len(content), 9, DRAWN_SEGMENTS, -1).sum(axis=3)
+    coarse = content.reshape(len(content), _N_ROLES, DRAWN_SEGMENTS, -1).sum(axis=3)
     every = np.ones(len(events), bool)
     note = frame_note(frame, weighting)
-    pages: list[MapPage] = []
+    pages: list[Page] = []
 
     def even(mask: np.ndarray, values: np.ndarray) -> Cell:
         return against_even(events, values, mask, weighting, data.animals)
 
     def steps_page(
-        name,
-        heading,
-        column,
-        steps,
-        reference="even",
-        values=content,
-        case=every,
-        upper=plain,
-    ):
-        t, columns, marks = events[column].to_numpy(), [], []
+        name: str,
+        heading: str,
+        column: str,
+        steps: Sequence[Step],
+        reference: str = "even",
+        values: np.ndarray = content,
+        case: np.ndarray = every,
+        upper: tuple[str, ...] = plain,
+    ) -> None:
+        t = events[column].to_numpy()
+        columns: list[dict[bool, Cell]] = []
+        marks: list[dict[bool, np.ndarray] | None] = []
         for low, high, _ in steps:
             masks = {
                 swr: has_left & case & (is_swr == swr) & (t >= low) & (t < high)
@@ -579,9 +750,16 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
         ))  # fmt: skip
 
     def contrast_page(
-        name, heading, pick, titles, ratio_label, case=every, upper=plain
-    ):
-        columns, marks = [], []
+        name: str,
+        heading: str,
+        pick: np.ndarray,
+        titles: Sequence[str],
+        ratio_label: str,
+        case: np.ndarray = every,
+        upper: tuple[str, ...] = plain,
+    ) -> None:
+        columns: list[dict[bool, Cell]] = []
+        marks: list[dict[bool, np.ndarray] | None] = []
         for chosen in (pick, ~pick):
             masks = {swr: has_left & case & (is_swr == swr) & chosen for swr in KINDS}
             columns.append({swr: even(masks[swr], coarse) for swr in KINDS})
@@ -595,12 +773,15 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
             })  # fmt: skip
         marks.append(None)
         pages.append(MapPage(
-            name, heading, titles, columns, ["level", "level", "change"], "contrast", upper, marks,
-            ratio_label=ratio_label, animal_heading=heading, animal_uppers=[upper] * 3,
+            name, heading, list(titles), columns, ["level", "level", "change"], "contrast", upper,
+            marks, ratio_label=ratio_label, animal_heading=heading, animal_uppers=[upper] * 3,
         ))  # fmt: skip
 
-    def recency_page(name, heading, case, upper):
-        columns, leaf_counts = [], []
+    def recency_page(
+        name: str, heading: str, case: np.ndarray, upper: tuple[str, ...]
+    ) -> None:
+        all_logs: list[dict[bool, np.ndarray]] = []
+        leaf_counts: list[dict[bool, list[np.ndarray]]] = []
         for low, high, _ in RECENCY:
             logs = {swr: np.full(coarse.shape[1:], np.nan) for swr in KINDS}
             counts: dict[bool, list[np.ndarray]] = {swr: [] for swr in KINDS}
@@ -610,29 +791,30 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
                     cell = even(
                         of_kind & (since[:, j] >= low) & (since[:, j] <= high), coarse
                     )
-                    logs[swr][r] = cell.log[
-                        r
-                    ]  # of the events' content, the part on this arm
+                    # of the events' content, the part on this arm
+                    logs[swr][r] = cell.log[r]
                     counts[swr].append(cell.counts)
-            columns.append({swr: Cell(logs[swr], None, None) for swr in KINDS})
+            all_logs.append(logs)
             leaf_counts.append(counts)
         titles = [
             f"{label} since\nthe arm's well was visited" for _, _, label in RECENCY
         ]
-        pages.append(MapPage(
-            name, heading, titles, columns, ["level"] * len(RECENCY), "recency", upper,
-            [None] * len(RECENCY), leaf_counts=leaf_counts,
-        ))  # fmt: skip
+        pages.append(RecencyPage(name, heading, titles, all_logs, leaf_counts, upper))
 
-    def across_switch_page(name):
+    def across_switch_page(name: str) -> None:
         patch, moves_to, left, well = (
             events[c].to_numpy() for c in ("patch", "next_patch", "left_patch", "well")
         )
-        upper_left_patch = _PATCH_OF_ARM[arm_of_role[:, ROLES.index("trunk_left")]]
-        if (
-            frame == "history"
-        ):  # the role placed in each place; after the move the frame as it is
-            before, after = (np.arange(9), SWAPPED_ROLES), (np.arange(9), np.arange(9))
+        upper_left_patch = PATCH_OF_ARM[arm_of_role[:, ROLES.index("trunk_left")]]
+        same = np.arange(_N_ROLES)
+        # each event's roles in the page's places, where the condition holds and not
+        before: tuple[np.ndarray | Sequence[int], np.ndarray | Sequence[int]]
+        after: tuple[np.ndarray | Sequence[int], np.ndarray | Sequence[int]]
+        upper: tuple[str, ...]
+        upper_after: tuple[str, ...]
+        if frame == "history":
+            # the role placed in each place; after the move the frame as it is
+            before, after = (same, SWAPPED_ROLES), (same, same)
             placed = {
                 "visits_until_patch_switch": (patch, moves_to),
                 "visits_since_patch_switch": (patch, left),
@@ -643,7 +825,7 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
             detail = "Magenta: the animal's well. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
             corner = "frame: the animal's patch at the bottom, the other patch of the move at the upper left"
         else:  # the well of the patch left that is next to the patch moved to at the bottom left
-            before = (np.arange(9), [0, 2, 1, 6, 7, 8, 3, 4, 5])
+            before = (same, [0, 2, 1, 6, 7, 8, 3, 4, 5])
             after = ([3, 4, 5, 0, 1, 2, 6, 8, 7], [6, 7, 8, 0, 2, 1, 3, 5, 4])
             placed = {
                 "visits_until_patch_switch": (patch, moves_to),
@@ -658,9 +840,9 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
             )
             detail = "Magenta: the wells the animal is at, by the share of the column's events at each"
             corner = "frame: the patch left at the bottom, the patch moved to at the upper left, the track held still"
-        frames = {
-            "visits_until_patch_switch": np.where((moves_to == upper_left_patch)[:, None], *before),
-            "visits_since_patch_switch": np.where((left == upper_left_patch)[:, None], *after),
+        frames: dict[str, np.ndarray] = {
+            "visits_until_patch_switch": np.where((moves_to == upper_left_patch)[:, None], before[0], before[1]),
+            "visits_since_patch_switch": np.where((left == upper_left_patch)[:, None], after[0], after[1]),
         }  # fmt: skip
         values = {
             column: np.take_along_axis(coarse, roles[:, :, None], axis=1)
@@ -674,28 +856,34 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
         for column, (bottom, upper_left) in placed.items():
             rows = has_left & (events[column].to_numpy() >= 0)
             arms = np.take_along_axis(arm_of_role, frames[column], axis=1)[rows]
-            if not (
-                (_PATCH_OF_ARM[arms[:, :3]] == bottom[rows, None]).all()
-                and (_PATCH_OF_ARM[arms[:, 3:6]] == upper_left[rows, None]).all()
-                and (arms[np.arange(len(arms)), at[column][rows]] == well[rows]).all()
-            ):
+            misplaced = ~(
+                (PATCH_OF_ARM[arms[:, :3]] == bottom[rows, None]).all(axis=1)
+                & (PATCH_OF_ARM[arms[:, 3:6]] == upper_left[rows, None]).all(axis=1)
+                & (arms[np.arange(len(arms)), at[column][rows]] == well[rows])
+            )
+            if misplaced.any():
+                first = events.loc[rows].iloc[int(np.argmax(misplaced))]
                 raise ValueError(
-                    f"an event's patches are not where the {column} page places them"
+                    f"{int(misplaced.sum())} events' patches are not where the "
+                    f"{column} page places them; the first: event "
+                    f"{first['event_id']} of {first['epoch_id']}"
                 )
-            if (
-                frame == "strict"
-            ):  # the wells that are neighbors on the track are neighbors on the page
+            if frame == "strict":
+                # the wells that are neighbors on the track are neighbors on the page
                 pairs = ((1, 4), (5, 8), (7, 2))
                 neighbors = {frozenset(pair) for pair in pairs}
                 for roles in np.unique(frames[column][rows], axis=0):
                     if {frozenset((roles[a], roles[b])) for a, b in pairs} != neighbors:
                         raise ValueError(
-                            "the strict frame does not keep the track's neighbors"
+                            "the strict frame does not keep the track's neighbors: "
+                            f"roles {roles.tolist()} on the {column} page"
                         )
         heading = f"Figure 5e: across a patch switch, {where}\n{detail}"
         corner = f"{corner}\n{note.splitlines()[1]}"
         titles = [title for *_, title in ACROSS_SWITCH]
-        columns, dots, uppers = [], [], []
+        columns: list[dict[bool, Cell]] = []
+        dots: list[dict[bool, tuple[np.ndarray, np.ndarray]]] = []
+        uppers: list[tuple[str, ...]] = []
         for column, low, high, _ in ACROSS_SWITCH:
             t = events[column].to_numpy()
             masks = {
@@ -713,12 +901,12 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
             )
         pages.append(MapPage(
             name, heading, titles, columns, ["level"] * len(ACROSS_SWITCH), "across_switch", upper,
-            [None] * len(ACROSS_SWITCH), corner=corner, dots=dots, upper_after=upper_after,
-            animal_heading=heading.splitlines()[0], animal_uppers=uppers,
+            [None] * len(ACROSS_SWITCH), animal_heading=heading.splitlines()[0],
+            animal_uppers=uppers, corner=corner, dots=dots, upper_after=upper_after,
         ))  # fmt: skip
 
     # where content lies, over all visits (the measure of Figure 3e, f in the common frame)
-    steps_page("all_visits", "All visits: where content lies", *_ALL)
+    steps_page("all_visits", "All visits: where content lies", *ALL_VISITS)
     # Figure 5a, b: the time within a visit
     steps_page("since_arrival", "Figure 5a, b: time since arrival", *SINCE_ARRIVAL)
     steps_page("until_leaving", "Figure 5a, b: time until leaving", *UNTIL_LEAVING)
@@ -726,7 +914,7 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
     steps_page(
         "place",
         "Figure 5c, d: each place against\nthe same arm in another patch",
-        *_ALL,
+        *ALL_VISITS,
         reference="same arm",
     )
     heading = "Figure 5c: each place against the same arm in another patch,\nby the time until leaving"
@@ -748,45 +936,69 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[MapPa
         steps_page(f"since_patch_switch{tag}", "Figure 5e: visits since the last patch switch" + tail,
                    *SINCE_SWITCH, values=coarse, case=case, upper=upper)  # fmt: skip
         # Figure 5f: the first visit in a new patch against the later visits there
-        titles = [
-            "first visit\nin a new patch",
-            "later visits\nthere",
-            "first visit\nover later visits",
-        ]
         contrast_page(f"first_visit{tag}", "Figure 5f: the first visit in a new patch" + tail,
-                      first, titles, "first visit over\nlater visits", case, upper)  # fmt: skip
-    across_switch_page(
-        "across_switch"
-    )  # one page across the switch, the patch left at the bottom
+                      first, FIRST_VISIT_TITLES, "first visit over\nlater visits", case, upper)  # fmt: skip
+    # Figure 5e: one page across the switch (in the frame by history the
+    # animal's patch at the bottom, in the strict frame the patch left)
+    across_switch_page("across_switch")
     # Figure 5g: rewarded visits against unrewarded visits, with no account of the time within the visit
     rewarded = events["after_reward"].to_numpy()
-    if not (rewarded == events["visit_rewarded"].to_numpy())[has_left].all():
-        raise ValueError("an event starts before the pump's onset on a rewarded visit")
-    titles = ["rewarded\nvisits", "unrewarded\nvisits", "rewarded\nover unrewarded"]
     contrast_page("reward", "Figure 5g: rewarded visits against\nunrewarded visits", rewarded,
-                  titles, "rewarded over\nunrewarded visits")  # fmt: skip
+                  REWARD_TITLES, "rewarded over\nunrewarded visits")  # fmt: skip
     return pages
 
 
-def drawn_values(pages: Sequence[MapPage]) -> dict[str, tuple[list[str], np.ndarray]]:
+def check_reward_onset(events: pd.DataFrame) -> None:
+    """Refuse an event with a patch just left that starts before the pump's
+    onset on a rewarded visit: the reward page compares visits by
+    ``after_reward``, which would then not be the visit's reward.
+
+    Raises
+    ------
+    ValueError
+        Naming the count and the first such event.
+    """
+    require_columns(
+        events,
+        ["event_id", "epoch_id", "left_patch", "after_reward", "visit_rewarded"],
+        "the events of the reward page",
+    )
+    early = (events["left_patch"] >= 0).to_numpy() & (
+        events["after_reward"].to_numpy() != events["visit_rewarded"].to_numpy()
+    )
+    if early.any():
+        first = events.iloc[int(np.argmax(early))]
+        raise ValueError(
+            f"{int(early.sum())} events start before the pump's onset on a rewarded "
+            f"visit; the first: event {first['event_id']} of {first['epoch_id']}"
+        )
+
+
+def _page_logs(page: Page) -> list[dict[bool, np.ndarray]]:
+    if isinstance(page, RecencyPage):
+        return page.logs
+    return [{swr: cells[swr].log for swr in KINDS} for cells in page.columns]
+
+
+def drawn_values(pages: Sequence[Page]) -> dict[str, tuple[list[str], np.ndarray]]:
     """Each page's column titles and its maps' log2 values, shape (n_columns,
     2 kinds, 9, n_segments)."""
     return {
         page.name: (
             page.titles,
-            np.array([[cells[swr].log for swr in KINDS] for cells in page.columns]),
+            np.array([[logs[swr] for swr in KINDS] for logs in _page_logs(page)]),
         )
         for page in pages
     }
 
 
 def by_animal_values(
-    pages: Sequence[MapPage],
+    pages: Sequence[Page],
 ) -> dict[str, tuple[list[str], np.ndarray, np.ndarray]]:
     """Each page's column titles, each animal's log2 values, shape (n_columns,
     2 kinds, n_animals, 9, n_segments), and its events, shape (n_columns, 2,
-    n_animals); not for the recency pages, whose arms come from different
-    events."""
+    n_animals); not for the recency pages (:class:`RecencyPage`), whose arms
+    come from different events."""
     return {
         page.name: (
             page.titles,
@@ -796,5 +1008,5 @@ def by_animal_values(
             np.array([[cells[swr].counts for swr in KINDS] for cells in page.columns]),
         )
         for page in pages
-        if page.layout != "recency"
+        if isinstance(page, MapPage)
     }
