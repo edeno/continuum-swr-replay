@@ -131,6 +131,7 @@ Step 6: the rate series, fitted on the canonical tables; Figures 4 and 6 and Sup
 ## `replay_models/content/` — the content series ([../docs/content_series.md](../docs/content_series.md))
 Step 6: the content series, fitted on the canonical tables; Figures 5 and 6 and Supplementary Figure S5 read its stored fits (`pinned_runs.CONTENT_SERIES_RUN`).
 - `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/launch_series.py`.
+- `draw_content_maps.py` — the content maps, working views with nothing fitted: where the analyzed events' content lies on a common frame of the track, one page per comparison of Figure 5, the kinds in rows and time in columns, in two frames and two weightings, and animal by animal; writes `content_maps/` under the data root or `--output-dir` ([../docs/content_series.md](../docs/content_series.md), "The content maps"). `--draft` reads a stale content-mass run.
 
 ## `replay_models/mpfc/` — the mPFC series ([../docs/mpfc_series.md](../docs/mpfc_series.md))
 Step 6: the mPFC series, fitted on mPFC spikes and the canonical event tables; Figure 7 reads its stored fits (`pinned_runs.MPFC_SERIES_RUN`).
