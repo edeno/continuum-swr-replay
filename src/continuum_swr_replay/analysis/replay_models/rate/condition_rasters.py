@@ -977,7 +977,7 @@ def condition_rates(
     at = code[exposure["v"].to_numpy()[keep]] * n + exposure["cell"].to_numpy()[keep]
     seconds = np.bincount(
         at, weights=exposure[EXPOSURE].to_numpy()[keep], minlength=len(animals) * n
-    ).reshape(len(animals), n)
+    )
     seconds = seconds.reshape(len(animals), -1, RATE_CELLS).sum(axis=2)
     rates = {}
     t = events[CLOCK_COLUMNS[clock]].to_numpy()
