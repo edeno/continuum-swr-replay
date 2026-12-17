@@ -301,7 +301,12 @@ fitted: the observed shares by class of arm over the two clocks and over the eve
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
 for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
 since its last visit (`plain_shares.observed_recency_shares`), the overlap of an event's content with the
-previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), the shares by
+previous event of each kind in the visit (`past_kind`), less chance (`content.checks.successive_overlap`: the
+previous event is the model's, the visit's most recent earlier event of that kind, whose share and lag the cohort
+rows store as `prev_self_arm`, `prev_other_arm` and their lags; chance is the overlap's mean over the pairs of an
+event of the kind and an event of the past kind from different visits of the session at the same well, per
+animal; the piece reads the animal's cohort of the other kind too; until 2026-12-17 only the previous event of
+the same kind, by start order, which pairs a few No SWR events otherwise than the model's rule), the shares by
 class of arm by the visits until the next patch switch and since the last one
 (`plain_shares.observed_count_shares`, `observed_count_shares`: an event is counted at its visit's count only
 where the count applies, `series_form.curve_applies`, the rate series' rule, and the events where it does not are

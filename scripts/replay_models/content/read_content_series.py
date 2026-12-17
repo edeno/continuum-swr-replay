@@ -39,8 +39,10 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   visit (``plain_shares.observed_recency_shares``). And
   ``observed_shares_by_second``, the shares by the time since arrival in
   cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5c); the overlap
-  of successive events of a kind by the time between them
-  (``successive_overlap``); and
+  of an event's content with the previous event of each kind in its visit,
+  less chance, by the time between them (``successive_overlap``, with
+  ``past_kind``; ``checks.successive_overlap``: the piece reads the
+  animal's cohort of the other kind too, Figure 6c); and
   ``observed_count_shares``, the shares by the visits since and until a
   patch switch, over the visits each count applies to
   (``plain_shares.observed_count_shares``, Figure 5e). Every table carries
@@ -60,7 +62,9 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``observed_recency_shares__over_animals__animal``,
   ``summarize_observed_recency_shares``;
   ``observed_count_shares__over_animals__animal``,
-  ``summarize_observed_count_shares``). It reads every planned ``read`` and
+  ``summarize_observed_count_shares``;
+  ``successive_overlap__over_animals__animal``,
+  ``checks.summarize_successive_overlap``, by kind and past kind). It reads every planned ``read`` and
   ``rates`` piece and refuses when one is not ok, unless ``--allow-partial``.
 
 The checks are ``assess_content_series.py``; the held-out comparison is not
