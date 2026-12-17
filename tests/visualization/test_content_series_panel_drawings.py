@@ -734,7 +734,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
                 "Reward on this visit",
             ],
         ),
-        (csc.FIGURE6_HELDOUT_ENTRIES, ["Previous event"]),
+        (csc.FIGURE6_HELDOUT_ENTRIES, ["Arms the previous event represented"]),
     ):
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)

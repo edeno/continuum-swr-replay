@@ -287,7 +287,7 @@ def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
         "Other kind's events",
     ]
     assert [t.get_text().replace("\n", " ") for t in content.get_xticklabels()] == [
-        "Previous event"
+        "Arms the previous event represented"
     ]
     from continuum_swr_replay.visualization.series_figure_standards import (
         HELDOUT_AXIS,

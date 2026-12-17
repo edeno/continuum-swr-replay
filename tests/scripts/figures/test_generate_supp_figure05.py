@@ -726,7 +726,9 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
                 (ratio["estimate"], ratio["low"], ratio["high"])
             )
         width = ax.get_position().width * third_page.get_figwidth()
-        # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent)
-        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
+        # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent:
+        # 3.3 % since p's last label, "Arms the previous event represented",
+        # overhangs its axis' end)
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.04)
     assert cells[0].get_ylabel() and not cells[1].get_ylabel()
     assert cells[0].get_ylim() == cells[1].get_ylim()

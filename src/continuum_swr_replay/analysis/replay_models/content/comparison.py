@@ -145,6 +145,7 @@ __all__ = [
     "HELDOUT_ENTRIES",
     "NOT_VISITED_RECENTLY",
     "NOT_VISITED_RECENTLY_ENTRY",
+    "PREVIOUS_EVENT_ENTRY",
     "NOT_VISITED_RECENTLY_MODEL",
     "NOT_VISITED_RECENTLY_TERMS",
     "PREVIOUS_EVENT",
@@ -255,6 +256,16 @@ NOT_VISITED_RECENTLY = f"joint against {NOT_VISITED_RECENTLY_MODEL.name}"
 #: before, which named the recency curve alone); the names of the
 #: comparison and of the reported values keep "not visited recently".
 NOT_VISITED_RECENTLY_ENTRY = ("Recent visits and patch switch", NOT_VISITED_RECENTLY)
+
+#: The previous event's entry among :data:`HELDOUT_ENTRIES`: its label and
+#: comparison. Its terms are per arm, the share of the previous event's
+#: content on the arm, and that content is often spread over several arms:
+#: "Arms the previous event represented" (the lead, 2026-12-17; "Previous
+#: event" before), Figure 6d's title.
+PREVIOUS_EVENT_ENTRY = (
+    "Arms the previous event represented",
+    "joint:prev against joint",
+)
 
 #: The joint model without the patch-switch curves (the recency curve kept):
 #: the smaller model of :data:`FIRST_VISIT_STEP`; it exists for the held-out
@@ -701,7 +712,7 @@ HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
     ("Value", "joint without Q-surprise against joint without Q-value"),
     ("Reward history", "joint against joint without Q-history"),
     ("Slow changes", "joint against joint without the slow curves"),
-    ("Previous event", "joint:prev against joint"),
+    PREVIOUS_EVENT_ENTRY,
 )
 
 FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
@@ -718,7 +729,7 @@ FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
 draws, those its paragraphs test, in the order the text makes its claims
 (the lead, 2026-12-04). The supplement (S5p) draws the full list."""
 
-FIGURE6_HELDOUT_ENTRIES = sc.select_terms(HELDOUT_ENTRIES, ("Previous event",))
+FIGURE6_HELDOUT_ENTRIES = sc.select_terms(HELDOUT_ENTRIES, (PREVIOUS_EVENT_ENTRY[0],))
 """The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 6e draws
 beside the rate models' clustering and other kind's events (the lead,
 2026-12-04). The supplement (S5p) draws the full list."""
