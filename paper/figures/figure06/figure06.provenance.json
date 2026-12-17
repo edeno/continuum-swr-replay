@@ -1,7 +1,7 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "dd5906c980b3",
+  "git_commit": "b6bf0637bed0",
   "draft": false,
   "inputs": [
     {
@@ -22,27 +22,27 @@
     {
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/units.parquet",
       "sha256": "eae8881d50ae16bc4d7894e0084e233356637de7316642a510ebc37f7ee1fe80",
-      "git_hash": "c0f44accbd5ddb1bfe58e470c9f39b01197db6ec"
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
     },
     {
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values.parquet",
       "sha256": "fc63d0211a943c5507c2c95271e1efd22eb4150449b1b58979d19df04880ed2d",
-      "git_hash": "c0f44accbd5ddb1bfe58e470c9f39b01197db6ec"
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
     },
     {
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint:prev.parquet",
       "sha256": "bc45be5fb1175d7c5a33b0125ac948b777cee7d46f931af4ae33c9e341d2392a",
-      "git_hash": "c0f44accbd5ddb1bfe58e470c9f39b01197db6ec"
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
     },
     {
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/successive_overlap.parquet",
-      "sha256": "4b7c61fefee8292c02a40726acd53aaaf793eae1e9fa33f573c35cef44898693",
-      "git_hash": "c0f44accbd5ddb1bfe58e470c9f39b01197db6ec"
+      "sha256": "8ee2cadfe5df415b3a36cc870313b1410f5540077fc127ec1966c25a5d6b8cbb",
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
     },
     {
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/successive_overlap__over_animals__animal.parquet",
-      "sha256": "926f59a725e20624f60ad252a7d49204856d626947287d2debf86ac534d812ea",
-      "git_hash": "c0f44accbd5ddb1bfe58e470c9f39b01197db6ec"
+      "sha256": "afa2663225beb8d9b49257916350f7bf8a01c8a1e3d1fc6523f27579b80d9e08",
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
     },
     {
       "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/scores.parquet",
