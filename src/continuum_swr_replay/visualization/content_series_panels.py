@@ -119,6 +119,7 @@ __all__ = [
     "name_time_once",
     "leaves_cue",
     "center_label",
+    "center_ylabel",
     "CLASS_NAMES",
     "LEFT_PATCH_NAME",
     "OTHER_ARMS_NAME",
@@ -945,6 +946,15 @@ def center_label(ax: Axes, left_cell: Axes, right_cell: Axes) -> None:
     left, right = left_cell.get_position(), right_cell.get_position()
     box = ax.get_position()
     ax.xaxis.label.set_x(((left.x0 + right.x1) / 2 - box.x0) / box.width)
+
+
+def center_ylabel(ax: Axes, top_cell: Axes, bottom_cell: Axes) -> None:
+    """``ax``'s y label centered beside the cells from ``top_cell`` down to
+    ``bottom_cell`` (its distance left to matplotlib, beside the tick
+    labels)."""
+    top, bottom = top_cell.get_position(), bottom_cell.get_position()
+    box = ax.get_position()
+    ax.yaxis.label.set_y(((top.y1 + bottom.y0) / 2 - box.y0) / box.height)
 
 
 #: How far (pt) below the axis the reversed axis' "leaves" cue sits: under

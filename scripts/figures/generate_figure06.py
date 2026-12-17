@@ -5,48 +5,58 @@ the wells follow the events before them in the visit.
 This figure holds the rate after a past event and the kind of the next event
 (the rate series), and what successive events represent (the content
 series); it was Figure 5 until the lead split the content figure in two
-(2026-12-04), its letters unchanged. The two kinds are drawn in their colors
-(``palettes.COLORS``), named once in the strip above the panels with their
-numbers of events in the rate series' rows (``plain_rates``,
-``series_figure_standards.events_by_kind``), as before the split. Color always names the kind of the event whose rate, odds or
-content a curve or a dot draws; the kind of a past event is said in words (a's
-titles) or by a line style (b). A thin line or a dot per animal and the mean
-over the animals; a model's reading on a log axis, with the simultaneous 95 %
-band over the animals (a curve) or the 95 % interval over the animals (a
-coefficient). Nothing is fitted here.
+(2026-12-04), its letters unchanged. Since 2026-12-17 (the lead's approval of
+the redrawn figure) it is drawn around the four pairings of kinds: the
+earlier event's kind is the column of a, b and c ("After a SWR event",
+"After a No SWR event") and d's group, and color names the kind of the
+event whose rate, odds or content is drawn (``palettes.COLORS``; b's odds,
+of the next event's kind, are near black), the kinds named once in the strip
+above the panels with their numbers of events in the rate series' rows
+(``plain_rates``, ``series_figure_standards.events_by_kind``). A thin line
+or a dot per animal and the mean over the animals; a model's reading on a
+log axis, with the simultaneous 95 % band over the animals (a curve) or the
+95 % interval over the animals (a coefficient). Nothing is fitted here; the
+drawings are ``visualization/event_to_event_panels.py``'s.
 
     a — the rate after a past event, from the rate series run (the model with
         every term, ``joint``, animal fits; ``docs/rate_series.md``), by the
         time since the past event's end (0 to 0.5 s; the stored curves run to
-        4.5 s, flat past 0.5 s), two close cells on one ratio axis labeled
-        once (``rate_series_panels.draw_after_pair``): after a SWR event, the
-        SWR rate (the SWR model's same-kind history curve) and the No SWR
-        rate (the No SWR model's other-kind curve); after a No SWR event, the
-        No SWR rate (same kind) and the SWR rate (other kind).
+        4.5 s, flat past 0.5 s), a 2 x 2 grid of the four pairings on one
+        ratio axis labeled once (``event_to_event_panels.draw_after_grid``):
+        the rows the drawn kind (SWR above No SWR), the columns the past
+        kind; each cell is the drawn kind's model's history curve of the
+        same kind (the diagonal) or of the other kind, named in the cell
+        ("SWR after No SWR", over "same kind" or "other kind").
     b — the kind of the next event: the odds that an event is a SWR event
-        (the kind model) after a SWR event (dark gray, solid) and after a No
-        SWR event (gray, dashed), against no past event, each curve named in
-        the panel (``rate_series_panels.PAST_KIND_STYLES``). The kind model is fit apart from the two rate models,
-        so its curves estimate the ratio of a's two curves of each cell; they
-        agree with it within their bands, not exactly.
+        (the kind model), against no past event, one near-black curve per
+        cell, after a SWR event and after a No SWR event
+        (``draw_next_kind_pair``), the reading of the odds noted in the right
+        cell. The kind model is fit apart from the two rate models, so each
+        cell's curve estimates the ratio of the two curves of a's column;
+        they agree within their bands, not exactly.
     c — what successive events represent, the data, from the content series
         run (``docs/content_series.md``): the overlap of an event's content
-        with the previous event of its kind in the visit (the sum over arms
-        of the product of the two events' shares), less chance (the same
-        overlap over pairs of events of different visits of the session at
-        the same well: ``content.checks.event_dependence``'s
-        reference), by the time from the previous event's end to this
-        event's start in cells of 0.25 s, 0 to 2 s (past 2 s each animal has
-        15 to 45 pairs per cell) (``content.checks.successive_overlap``),
-        the two kinds overlaid, a thin line per animal and the mean, the
+        with the previous event in its visit of the column's kind (the sum
+        over arms of the product of the two events' shares; the previous
+        event is the content model's, the visit's most recent earlier event
+        of that kind), less chance (the same overlap over pairs of an event
+        of the drawn kind and an event of the column's kind of different
+        visits of the session at the same well), by the time from the
+        previous event's end to this event's start in cells of 0.25 s, 0 to
+        2 s (past 2 s each animal has 15 to 45 pairs per cell)
+        (``content.checks.successive_overlap``, ``draw_overlap_pair``), both
+        drawn kinds in each cell, a thin line per animal and the mean, the
         dashed line at 0 named "chance".
     d — the model (``joint:prev``): the odds ratio for an arm that held all of
-        the visit's previous event's content against an arm that held none of
-        it, for the previous event of the same kind (left) and of the other
-        kind (right) (``prev_self_arm``, ``prev_other_arm``, per raw unit;
-        ``values__over_animals__animal__joint:prev``), two close cells on one
-        odds axis, drawn as every value cell
-        (``series_figure_standards.draw_value_cell``).
+        the previous event's content against an arm that held none of it,
+        for the four pairings on one odds axis (``draw_previous_pairings``):
+        grouped by the previous event's kind, within a group SWR then No SWR
+        events, the same kind's term (``prev_self_arm``) or the other kind's
+        (``prev_other_arm``), per raw unit
+        (``values__over_animals__animal__joint:prev``), a dot per animal and
+        the mean with its interval, titled "Arms the previous event
+        represented". It is not a standard value cell: it has no ratio
+        group.
     e — prediction of held-out data by the terms a to d test (the lead,
         2026-12-04): the rate models' clustering of a kind and the other
         kind's events (``rate.comparison.FIGURE6_HELDOUT_TERMS``,
@@ -98,13 +108,14 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     summary_paths,
 )
 from continuum_swr_replay.runs.io import rel
-from continuum_swr_replay.visualization.content_series_panels import name_time_once
 from continuum_swr_replay.visualization.event_to_event_panels import (
     PREVIOUS_EVENT,
     SUCCESSIVE,
+    draw_after_grid,
     draw_heldout_pair,
-    draw_previous_event,
-    draw_successive,
+    draw_next_kind_pair,
+    draw_overlap_pair,
+    draw_previous_pairings,
 )
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
@@ -112,13 +123,10 @@ from continuum_swr_replay.visualization.figure_utilities import (
 )
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import set_publication_style
-from continuum_swr_replay.visualization.rate_series_panels import (
-    draw_after_pair,
-    draw_next_kind,
-)
+from continuum_swr_replay.visualization.rate_series_panels import KIND_ORDER
 from continuum_swr_replay.visualization.series_figure_standards import (
+    JOINED_GAP,
     ROW_WIDTH_IN,
-    VALUE_CELL_WIDTH_IN,
     cell_axes,
     draw_kind_legend,
     events_by_kind,
@@ -128,24 +136,41 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     values_over_animals,
 )
 
-#: Panel a's cells: after a SWR event, after a No SWR event.
-_A_CELLS = ("after_swr", "after_no_swr")
-#: Panel d's cells: the previous event of the same kind, of the other kind.
-_D_CELLS = ("previous_same", "previous_other")
+_KEYS = {"SWR": "swr", "No SWR": "no_swr"}
 
-#: Panel e's cells: the rate models' held-out gains, the content model's.
-_E_CELLS = ("heldout_rate", "heldout_content")
 
-LAYOUT = ((*_A_CELLS, "next_kind"), ("successive", *_D_CELLS), _E_CELLS)
-"""The figure's rows, each its cells left to right: a's two cells and b;
-c and d's two cells. The panels are lettered in reading order."""
+def _after(past: str) -> str:
+    return f"after_{_KEYS[past]}"
 
-JOINED = (_A_CELLS, _D_CELLS, _E_CELLS)
-"""The cells that make one lettered panel; each pair sits close on one y axis
-(``series_figure_standards.JOINED_GAP``)."""
+
+#: Panel a's cells, by (the drawn kind, the past kind): its rows the drawn
+#: kind, its columns the past kind (``rate_series_panels.KIND_ORDER``).
+A_CELLS = {
+    (kind, past): f"rate_{_KEYS[kind]}_{_after(past)}"
+    for kind in KIND_ORDER
+    for past in KIND_ORDER
+}
+#: Panels b's and c's cells, one per past kind (a's columns), and e's.
+B_CELLS = tuple(f"next_kind_{_after(past)}" for past in KIND_ORDER)
+C_CELLS = tuple(f"overlap_{_after(past)}" for past in KIND_ORDER)
+E_CELLS = ("heldout_rate", "heldout_content")
+_TOP, _BOTTOM = ([A_CELLS[kind, past] for past in KIND_ORDER] for kind in KIND_ORDER)
+
+LAYOUT = (
+    (*_TOP, *B_CELLS),
+    (*_BOTTOM, None),
+    (*C_CELLS, "previous_event"),
+    E_CELLS,
+)
+"""The figure's rows, each its cells left to right: a's top row (SWR events)
+and b, b's cells reaching down over a's second row (No SWR events); c and
+d; e. The panels are lettered in reading order."""
+
+JOINED = (tuple(A_CELLS.values()), B_CELLS, C_CELLS, E_CELLS)
+"""The cells that make one lettered panel; neighbors sit close
+(``series_figure_standards.JOINED_GAP``), a's in two rows."""
 
 RATE_TABLES = ("plain_rates", "history_curves", over_animals("history_curves"))
-
 """The summary tables of the rate run (``plain_rates`` for each kind's number
 of events in the series' rows, the legend's, and the run's animals)."""
 
@@ -188,26 +213,30 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
     return cell_axes(fig, LAYOUT, panel)
 
 
-#: Each row's axes height and the gap between the rows (in).
-AXES_HEIGHT, ROW_GAP = 1.1, 0.85
+#: The rows' axes heights (in): a's two rows (b spans both and the gap
+#: between them), c and d, e; the gap after each row (in): between a's rows
+#: (their x tick labels shown once, under the second), under a and b (their
+#: time labels and c's titles), under c and d (d's two-line tick labels and
+#: group names, e's two-line titles).
+ROW_HEIGHTS = {0: 0.78, 1: 0.78, 2: 1.15, 3: 1.0}
+ROW_GAPS = {0: 0.14, 1: 0.75, 2: 0.85}
 #: The room (in) above the rows: the titles and letters, and the kinds'
 #: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.62
-#: The rows' cells' relative widths: a's two cells and b; c and d's two
-#: cells (in inches: the row is 5.8175 in wide, so that d's value cells are
-#: ``series_figure_standards.VALUE_CELL_WIDTH_IN`` wide); e's two cells.
-#: The gap between a row's panels (a share of a cell's width; inches in the
-#: second row): room for b's and d's y labels.
-PANEL_GAP = 0.85
-C_D_GAP, D_INNER_GAP = 0.9, 0.15
-ROW_WIDTHS = {
-    0: (1.0, 1.0, 1.2),
-    1: (
-        ROW_WIDTH_IN - 2 * VALUE_CELL_WIDTH_IN - C_D_GAP - D_INNER_GAP,
-        VALUE_CELL_WIDTH_IN,
-        VALUE_CELL_WIDTH_IN,
-    ),
-    2: (2.0, 1.0),
+#: The widths (in) of a's and c's cells and the gap between a and b (and
+#: between c and d: d sits under b): room for b's two-line y label.
+A_CELL_IN, AB_GAP_IN = 1.55, 0.95
+#: Each of b's cells' width (in): the rest of the row.
+B_CELL_IN = (ROW_WIDTH_IN - 2 * A_CELL_IN - 2 * JOINED_GAP - AB_GAP_IN) / 2
+#: The rows' cells' widths: in inches for the first three rows, so that a's,
+#: c's and d's cells sit under the cells above them (a row's cells and gaps
+#: sum to ``ROW_WIDTH_IN``; an empty cell under b fills its two cells and
+#: their gap); e's relative.
+CELL_WIDTHS = {
+    0: (A_CELL_IN, A_CELL_IN, B_CELL_IN, B_CELL_IN),
+    1: (A_CELL_IN, A_CELL_IN, 2 * B_CELL_IN + JOINED_GAP),
+    2: (A_CELL_IN, A_CELL_IN, 2 * B_CELL_IN + JOINED_GAP),
+    3: (2.0, 1.0),
 }
 
 
@@ -226,20 +255,19 @@ def generate_figure(
     """
     fig, axes = grid_figure(
         LAYOUT,
-        axes_height=AXES_HEIGHT,
-        row_gap=ROW_GAP,
-        column_gaps={0: PANEL_GAP},
-        cell_widths=ROW_WIDTHS,
+        row_heights=ROW_HEIGHTS,
+        row_gaps=ROW_GAPS,
+        column_gaps={0: AB_GAP_IN, 1: AB_GAP_IN, 2: AB_GAP_IN},
+        cell_widths=CELL_WIDTHS,
         joined=JOINED,
-        pair_gaps={("successive", _D_CELLS[0]): C_D_GAP, _D_CELLS: D_INNER_GAP},
         top=TOP_ROOM,
+        spans=dict.fromkeys(B_CELLS, 2),
     )
-    draw_after_pair([axes[name] for name in _A_CELLS], rate)
-    name_time_once(*(axes[name] for name in _A_CELLS))
-    draw_next_kind(axes["next_kind"], rate)
-    draw_successive(axes["successive"], content)
-    draw_previous_event(axes, content)
-    draw_heldout_pair([axes[name] for name in _E_CELLS], rate, content)
+    draw_after_grid({key: axes[name] for key, name in A_CELLS.items()}, rate)
+    draw_next_kind_pair([axes[name] for name in B_CELLS], rate)
+    draw_overlap_pair([axes[name] for name in C_CELLS], content)
+    draw_previous_pairings(axes["previous_event"], content)
+    draw_heldout_pair([axes[name] for name in E_CELLS], rate, content)
     fit_full_width(fig)
     letter_panels(fig, axes, LAYOUT, joined=JOINED)
     draw_kind_legend(fig, events_by_kind(rate["plain_rates"]))
@@ -257,7 +285,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--rate-run-dir",
         type=Path,
         default=None,
-        help="The rate series run of panels a, b and e, with its one held-out stage (default: pinned_runs.RATE_SERIES_RUN).",
+        help="The rate series run of panels a, b and e, with its one held-out stage "
+        "(default: pinned_runs.RATE_SERIES_RUN).",
     )
     parser.add_argument(
         "--content-run-dir",

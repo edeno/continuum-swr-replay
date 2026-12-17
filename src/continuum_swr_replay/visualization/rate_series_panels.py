@@ -720,89 +720,105 @@ end to the bin's first at-risk instant (``docs/rate_series.md``, "The event
 history")."""
 
 
-NEXT_KIND_LABEL = "Odds ratio of a SWR event\n(vs no past event)"
-"""The next kind panel's y label: the odds against those with no past event
-within the history's reach."""
-
-
 KIND_ORDER = ("SWR", "No SWR")
-"""The past kinds in panel order: after a SWR event, after a No SWR event,
-and the next kind panel's curves in the same order."""
+"""The kinds in Figure 6's order: the past kinds of its columns (after a SWR
+event, after a No SWR event) and the drawn kinds of panel a's rows."""
 
 
-def history_time_axis(ax: Axes) -> None:
+def history_time_axis(ax: Axes, step: float = 0.1) -> None:
     """The event history panels' linear time axis, from the past event's end
-    to :data:`HISTORY_END_S`."""
+    to :data:`HISTORY_END_S`, a tick every ``step`` (s)."""
     ax.set_xlim(0, HISTORY_END_S)
-    ax.set_xticks(np.arange(0, HISTORY_END_S + 1e-9, 0.1))
+    ax.set_xticks(np.arange(0, HISTORY_END_S + 1e-9, step))
     ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
     ax.set_xlabel(HISTORY_XLABEL)
 
 
-def draw_after(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
-    """After a past event of the kind ``past``: the rate of each kind, its own
-    model's history curve of the past kind (the same-kind curve of ``past``'s
-    model, the other-kind curve of the other model), No SWR then SWR."""
-    for kind, color in KINDS.items():
-        draw_curve(
-            ax,
-            tables,
-            "history_curves",
-            "lag_s",
-            kind,
-            color,
-            past_kind="same" if kind == past else "other",
-        )
-    history_time_axis(ax)
-    ratio_axis(ax, *HISTORY_RATIO)
-    set_title(ax, f"After a {past} event")
+def pairing(kind: str, past: str) -> str:
+    """A pairing of kinds in words: ``"SWR after No SWR"``."""
+    return f"{kind} after {past}"
 
 
-def draw_after_pair(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 6a: :func:`draw_after` after a SWR event, then after a No SWR
-    event (:data:`KIND_ORDER`), two close cells on the one ratio axis
-    (:data:`HISTORY_RATIO`), labeled once, at the first cell."""
-    for ax, past in zip(axes, KIND_ORDER, strict=True):
-        draw_after(ax, tables, past)
-    share_left_y_axis(axes[1])
+def draw_pairing(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str, past: str
+) -> None:
+    """Figure 6a's cell of one pairing: the rate of ``kind`` events after a
+    past event of the kind ``past``, against no past event (``kind``'s
+    model's history curve of the same kind or of the other kind), in
+    ``kind``'s color, on the history axes (:data:`HISTORY_RATIO`, no y
+    label), named at its upper right in its color (:func:`pairing`, bold)
+    over "same kind" or "other kind" in the reference gray.
 
-
-#: The next kind panel's curves: each past kind's color and line style. The
-#: figures' colors name the kind of the event whose rate (or odds) a curve
-#: draws (Figure 6a); this panel's two curves are both the odds of a SWR
-#: event, after a past event of each kind, so they are drawn in neutral
-#: grays, the past kind told by the line style and named at each curve (the
-#: lead, 2026-12-04: color must not mean the past event's kind in one panel
-#: and the drawn event's kind in the next).
-PAST_KIND_STYLES = {"SWR": ("#222222", "-"), "No SWR": ("#7a7a7a", "--")}
-
-
-def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The kind model's odds of a SWR event after a SWR event and after a No
-    SWR event, against no past event, in :data:`PAST_KIND_STYLES` (neutral
-    grays, two line styles), each curve named at its start ("after a SWR
-    event", "after a No SWR event"). The kind model is a separate fit, so
-    its curves estimate the ratio of the two curves of each
-    :func:`draw_after` cell and agree with it within their bands, not
-    exactly."""
-    for past in KIND_ORDER:
-        color, style = PAST_KIND_STYLES[past]
-        draw_curve(
-            ax, tables, "history_curves", "lag_s", KIND_MODEL, color, ls=style,
-            past_kind=past,
-        )  # fmt: skip
-    history_time_axis(ax)
-    ratio_axis(ax, *HISTORY_RATIO, NEXT_KIND_LABEL)
-    set_title(ax, "Kind of the next event")
-    handles = [
-        Line2D([], [], color=color, ls=style, lw=MEAN_LW)
-        for color, style in PAST_KIND_STYLES.values()
-    ]
-    ax.legend(
-        handles, [f"after a {past} event" for past in PAST_KIND_STYLES],
-        loc="upper right", frameon=False, fontsize=SMALL_SIZE, handlelength=2.0,
-        borderaxespad=0.2,
+    Raises
+    ------
+    ValueError
+        As ``series_figure_standards.draw_curve``.
+    """
+    same = kind == past
+    draw_curve(
+        ax, tables, "history_curves", "lag_s", kind, KINDS[kind],
+        past_kind="same" if same else "other",
     )  # fmt: skip
+    history_time_axis(ax)
+    ratio_axis(ax, *HISTORY_RATIO, "")
+    ax.text(
+        0.97, 0.95, pairing(kind, past), transform=ax.transAxes, ha="right",
+        va="top", fontsize=SMALL_SIZE, fontweight="bold", color=KINDS[kind],
+        gid="pairing",
+    )  # fmt: skip
+    ax.text(
+        0.97, 0.80, "same kind" if same else "other kind", transform=ax.transAxes,
+        ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        gid="same or other",
+    )  # fmt: skip
+
+
+#: Figure 6b's color: its curves are the odds of a SWR event, not one
+#: kind's rate, so they are drawn near black, not in a kind's color (the
+#: figures' colors name the kind of the event whose rate a curve draws).
+NEXT_KIND_COLOR = "#222222"
+
+#: Figure 6b's odds axis (limits and ticks), its time ticks' step (s) and its
+#: y label.
+NEXT_KIND_ODDS = (0.4, 7, [0.5, 1, 2, 4])
+NEXT_KIND_STEP = 0.25
+NEXT_KIND_LABEL = "Odds that the next event\nis a SWR event (vs no past event)"
+
+
+def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
+    """Figure 6b's cell of one past kind: the kind model's odds that an
+    event is a SWR event after a past event of the kind ``past``, against no
+    past event, in :data:`NEXT_KIND_COLOR`, on :data:`NEXT_KIND_ODDS`
+    labeled :data:`NEXT_KIND_LABEL`. The kind model is a separate fit, so
+    its curve estimates the ratio of the two rates of a's column of
+    ``past`` (:func:`draw_pairing`) and agrees with it within the bands, not
+    exactly.
+
+    Raises
+    ------
+    ValueError
+        As ``series_figure_standards.draw_curve``.
+    """
+    draw_curve(
+        ax, tables, "history_curves", "lag_s", KIND_MODEL, NEXT_KIND_COLOR,
+        past_kind=past,
+    )  # fmt: skip
+    history_time_axis(ax, NEXT_KIND_STEP)
+    ratio_axis(ax, *NEXT_KIND_ODDS, NEXT_KIND_LABEL)
+
+
+def mark_next_kind_direction(ax: Axes) -> None:
+    """The reading of Figure 6b's odds in its cell ``ax``, in small gray
+    notes at the right: above 1 the next event is more often a SWR event
+    (at the top), below 1 more often a No SWR event (at the bottom)."""
+    for y, text, va in (
+        (0.98, "↑ next event\nmore often SWR", "top"),
+        (0.02, "↓ next event\nmore often No SWR", "bottom"),
+    ):
+        ax.text(
+            0.98, y, text, transform=ax.transAxes, ha="right", va=va,
+            fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="direction",
+        )  # fmt: skip
 
 
 def heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:

@@ -104,6 +104,7 @@ __all__ = [
     "draw_kind_legend",
     "draw_term_gains",
     "draw_value_cell",
+    "draw_value_mark",
     "draw_values",
     "decade_ratio_axis",
     "events_by_kind",
@@ -562,18 +563,44 @@ def draw_values(
         animals drawn is not the summary's ``n_animals``
         (:func:`check_drawn_summary`).
     """
-    name = values_over_animals(model)
-    over = tables[name]
     for group, (tested, color, _) in enumerate(VALUE_GROUPS):
-        animals = animal_values(tables["values"], estimand, scale, model, tested)
-        summary = summary_value(over, estimand, scale, tested)
-        check_drawn_summary(summary.to_frame().T, len(animals), name, "values")
-        _draw_mark(
-            ax, group, ratio_from_log(animals), list(animals.index),
-            *(float(ratio_from_log(float(summary[c]))) for c in ("estimate", "low", "high")),
-            color, tested,
-        )  # fmt: skip
+        draw_value_mark(
+            ax, group, tables, estimand, scale, model, tested, color, tested
+        )
     value_group_ticks(ax)
+
+
+def draw_value_mark(
+    ax: Axes,
+    x: float,
+    tables: Mapping[str, pd.DataFrame],
+    estimand: str,
+    scale: str,
+    model: str,
+    tested: str,
+    color: str,
+    gid: str,
+) -> None:
+    """One group of a coefficient as a ratio at ``x``: a dot per animal fit
+    of ``tested`` (a kind, or ``DIFFERENCE``) and, beside them, the summary
+    over the animals with its interval in black, as :func:`draw_values`
+    draws each of its groups; the dots carry ``gid`` ``"<gid>|animals"`` and
+    the summary's error bar ``"<gid>|over animals"``.
+
+    Raises
+    ------
+    ValueError
+        As :func:`draw_values`.
+    """
+    name = values_over_animals(model)
+    animals = animal_values(tables["values"], estimand, scale, model, tested)
+    summary = summary_value(tables[name], estimand, scale, tested)
+    check_drawn_summary(summary.to_frame().T, len(animals), name, "values")
+    _draw_mark(
+        ax, x, ratio_from_log(animals), list(animals.index),
+        *(float(ratio_from_log(float(summary[c]))) for c in ("estimate", "low", "high")),
+        color, gid,
+    )  # fmt: skip
 
 
 def value_group_ticks(ax: Axes) -> None:
@@ -1045,6 +1072,7 @@ def grid_figure(
     pair_gaps: Mapping[tuple[str, str], float] | None = None,
     top: float = TOP,
     row_heights: Mapping[int, float] | None = None,
+    spans: Mapping[str, int] | None = None,
 ) -> tuple[Figure, dict[str, Axes]]:
     """A figure of ``layout``'s rows, each row's panels side by side at one
     width, one axes per panel.
@@ -1082,6 +1110,9 @@ def grid_figure(
     row_heights : mapping of int to float, optional
         A row's axes height (in), by the row's index, in place of
         ``axes_height``.
+    spans : mapping of str to int, optional
+        A panel's number of rows, from its own down (its cells in the rows
+        under it None): its axes reach down to the bottom of its last row.
 
     Returns
     -------
@@ -1144,6 +1175,11 @@ def grid_figure(
         for c, panel in enumerate(row):
             if panel is not None:
                 axes[panel] = fig.add_subplot(cells[places[c]])
+    for panel, n in (spans or {}).items():
+        (r,) = [r for r, row in enumerate(layout) if panel in row]
+        box = axes[panel].get_position()
+        bottom = grid[2 * (r + n - 1)].get_position(fig).y0
+        axes[panel].set_position((box.x0, bottom, box.width, box.y1 - bottom))
     return fig, axes
 
 
@@ -1166,8 +1202,10 @@ def letter_panels(
     (``check_placement``). The panels ``first`` (each its axes), placed by the
     figure above the layout's rows, take the first letters, in one row. Each
     group of ``joined`` (cells of one row, side by side) is one panel: one
-    letter, at its first cell's left edge. The letters begin at ``start`` (a
-    figure's second page continues the first's).
+    letter, at its first cell's left edge; a group may also take cells of
+    the rows under its first (a grid of cells), its letter in its first
+    cell's row. The letters begin at ``start`` (a figure's second page
+    continues the first's).
 
     Returns
     -------
@@ -1179,10 +1217,16 @@ def letter_panels(
     n_first = len(first)
     letters = {panel: chr(ord(start) + n_first + k) for k, panel in enumerate(order)}
     letters |= {name: letters[first_cell] for name, first_cell in lead.items()}
-    rows = [
-        "".join(dict.fromkeys(letters[panel] for panel in row if panel))
-        for row in layout
-    ]
+    rows, seen = [], set()
+    for row in layout:
+        here = [
+            letter
+            for letter in dict.fromkeys(letters[panel] for panel in row if panel)
+            if letter not in seen
+        ]
+        seen.update(here)
+        if here:
+            rows.append("".join(here))
     columns: dict[float, str] = {}
     for panel in order:
         left = round(axes[panel].get_position().x0, 6)

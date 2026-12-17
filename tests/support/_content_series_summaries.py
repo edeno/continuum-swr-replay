@@ -123,25 +123,31 @@ def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
 
 
 def _successive() -> pd.DataFrame:
-    """The successive overlap of each animal: No SWR above chance (0.05 less
-    0.01 per cell), SWR below (-0.03), animal ``i`` shifted by 0.005 i."""
+    """The successive overlap of each animal and pairing of kinds: No SWR
+    after No SWR above chance (0.05 less 0.01 per cell), SWR after SWR below
+    (-0.03), the other kind's pairings near it (0.01 and -0.01), animal
+    ``i`` shifted by 0.005 i."""
     points, edges = sf.even_cells(*checks.SUCCESSIVE_CELLS)
     rows = []
     for kind in ("No SWR", "SWR"):
-        for i, animal in enumerate(ANIMALS):
-            for c, point in enumerate(points):
-                difference = (
-                    0.05 - 0.01 * c if kind == "No SWR" else -0.03
-                ) + 0.005 * i
-                rows.append(
-                    {
-                        "animal": animal, "kind": kind, "cell": c, "point": point,
-                        "cell_start_s": edges[c], "cell_end_s": edges[c + 1],
-                        "n_pairs": 30, "n_visits": 10, "overlap": 0.2 + difference,
-                        "reference": 0.2, "n_reference_pairs": 400,
-                        "difference": difference,
-                    }
-                )  # fmt: skip
+        for past_kind in ("SWR", "No SWR"):
+            for i, animal in enumerate(ANIMALS):
+                for c, point in enumerate(points):
+                    if kind != past_kind:
+                        base = 0.01 if kind == "No SWR" else -0.01
+                    else:
+                        base = 0.05 - 0.01 * c if kind == "No SWR" else -0.03
+                    difference = base + 0.005 * i
+                    rows.append(
+                        {
+                            "animal": animal, "kind": kind, "past_kind": past_kind,
+                            "cell": c, "point": point,
+                            "cell_start_s": edges[c], "cell_end_s": edges[c + 1],
+                            "n_pairs": 30, "n_visits": 10,
+                            "overlap": 0.2 + difference, "reference": 0.2,
+                            "n_reference_pairs": 400, "difference": difference,
+                        }
+                    )  # fmt: skip
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 

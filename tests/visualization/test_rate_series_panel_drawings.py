@@ -51,12 +51,12 @@ from tests.support._rate_series_summaries import (
 )
 
 #: Every rate panel, laid out as the figures lay them out: Figure 4a's two
-#: clocks, 3f's two kinds and 3g; the supplement's waiting panels; Figure
-#: 5a's two cells and 5b; the held-out gains across the width.
+#: clocks, 3f's two kinds and 3g; the supplement's waiting panels; a cell of
+#: Figure 6a and one of 6b; the held-out gains across the width.
 GALLERY = (
     ("arrival_rates", "leaving_rates", "no_swr_rates", "swr_rates", "reward_events"),
     ("leaving", "reward_history", "drift"),
-    ("after_swr", "after_no_swr", "next_kind"),
+    ("pairing", "next_kind"),
     ("heldout",),
 )
 
@@ -76,7 +76,6 @@ def draw_gallery(tables):
         joined=(
             ("arrival_rates", "leaving_rates"),
             ("no_swr_rates", "swr_rates"),
-            ("after_swr", "after_no_swr"),
         ),
     )
     figure.draw_visit_rates([axes["arrival_rates"], axes["leaving_rates"]], tables)
@@ -85,8 +84,9 @@ def draw_gallery(tables):
     figure.draw_leaving(axes["leaving"], tables)
     figure.draw_reward_history(axes["reward_history"], tables)
     figure.draw_drift(axes["drift"], tables)
-    figure.draw_after_pair([axes["after_swr"], axes["after_no_swr"]], tables)
-    figure.draw_next_kind(axes["next_kind"], tables)
+    figure.draw_pairing(axes["pairing"], tables, "No SWR", "SWR")
+    figure.draw_next_kind(axes["next_kind"], tables, "SWR")
+    figure.mark_next_kind_direction(axes["next_kind"])
     figure.draw_heldout(axes["heldout"], tables)
     return fig, axes
 
@@ -162,15 +162,6 @@ def test_the_visit_rates_share_one_y_axis_labeled_once(drawn):
     ]
     # no titles: the x labels name the clocks (the review, 2026-12-04)
     assert [arrival.get_title(), leaving.get_title()] == ["", ""]
-
-
-def test_the_cells_after_a_past_event_share_one_y_axis_labeled_once(drawn):
-    """Figure 5a: after a SWR event, then after a No SWR event, on the one
-    ratio axis, labeled at the first cell only."""
-    first, second = drawn["after_swr"], drawn["after_no_swr"]
-    assert first.get_ylim() == second.get_ylim()
-    assert first.get_ylabel() == "Rate ratio" and second.get_ylabel() == ""
-    assert not [t for t in second.get_yticklabels() if t.get_visible() and t.get_text()]
 
 
 def test_labels_start_with_a_capital(drawn):
@@ -315,7 +306,7 @@ def test_the_clocks_and_the_history_axes_are_linear(drawn):
     leaving = _ax(drawn, "leaving")
     assert leaving.get_xscale() == "linear" and leaving.get_xlim() == (3, 0)
     assert leaving.get_xlabel() == "Until\nleaving (s)"
-    for panel in ("after_swr", "after_no_swr", "next_kind"):
+    for panel in ("pairing", "next_kind"):
         ax = _ax(drawn, panel)
         assert ax.get_xscale() == "linear"
         assert ax.get_xlim() == (0, figure.HISTORY_END_S)
@@ -340,29 +331,33 @@ def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
         )
 
 
-@pytest.mark.parametrize(
-    ("panel", "past", "curves"),
-    [
-        ("after_swr", "SWR", {"SWR": "same", "No SWR": "other"}),
-        ("after_no_swr", "No SWR", {"No SWR": "same", "SWR": "other"}),
-    ],
-)
-def test_the_history_panels_are_grouped_by_the_past_event(
-    drawn, tables, panel, past, curves
+@pytest.mark.parametrize("past", ["SWR", "No SWR"])
+@pytest.mark.parametrize("kind", ["SWR", "No SWR"])
+def test_a_pairing_cell_draws_its_kinds_history_curve_of_the_past_kind(
+    tables, kind, past
 ):
-    """f, after a SWR event: the SWR model's same-kind curve and the No SWR
-    model's other-kind curve; g, after a No SWR event: the No SWR model's
-    same-kind curve and the SWR model's other-kind curve. Each kind's lines
-    are those rows exactly (``assert_curve``), and no other curve is drawn."""
-    ax = _ax(drawn, panel)
-    for kind, past_kind in curves.items():
-        assert_curve(ax, tables, "history_curves", "lag_s", kind, past_kind=past_kind)
+    """Figure 6a's cell of a pairing: ``kind``'s model's history curve of the
+    same kind (``kind`` is ``past``) or of the other kind, those rows exactly
+    (``assert_curve``), no other curve, in ``kind``'s color, named "<kind>
+    after <past>" in that color over "same kind" or "other kind"."""
+    fig, ax = plt.subplots()
+    same = kind == past
+    figure.draw_pairing(ax, tables, kind, past)
+    assert_curve(
+        ax, tables, "history_curves", "lag_s", kind,
+        past_kind="same" if same else "other",
+    )  # fmt: skip
     assert {line.get_gid().split("|")[0] for line in ax.lines if line.get_gid()} == {
-        "SWR",
-        "No SWR",
+        kind
     }
-    assert ax.get_title() == f"After a {past} event"
+    assert artist(ax, f"{kind}|over animals").get_color() == COLORS[kind]
+    texts = {t.get_gid(): t for t in ax.texts}
+    assert texts["pairing"].get_text() == f"{kind} after {past}"
+    assert texts["pairing"].get_color() == COLORS[kind]
+    assert texts["same or other"].get_text() == ("same kind" if same else "other kind")
+    assert ax.get_ylabel() == ""
     assert ax.get_xlabel() == "Time since the past\nevent's end (s)"
+    plt.close(fig)
 
 
 def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
@@ -379,30 +374,35 @@ def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
     assert "Dashed: event\nrule alone" in [t.get_text() for t in ax.texts]
 
 
-def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
-    """Panel h: the odds of a SWR event after a No SWR event and after a SWR
-    event, each in its neutral gray and line style
-    (``PAST_KIND_STYLES``), named in the panel's key."""
-    ax = _ax(drawn, "next_kind")
-    for past in ("SWR", "No SWR"):
-        color, style = figure.PAST_KIND_STYLES[past]
-        rows = tables["history_curves__over_animals__animal"]
-        rows = rows[
-            (rows["kind"] == "SWR given an event") & (rows["past_kind"] == past)
-        ].sort_values("lag_s")
-        (line,) = [
-            a
-            for a in ax.lines
-            if a.get_gid() == "SWR given an event|over animals"
-            and a.get_color() == color
-        ]
-        assert line.get_linestyle() == style
-        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
-    assert ax.get_ylabel() == "Odds ratio of a SWR event\n(vs no past event)"
-    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
-        "after a SWR event",
-        "after a No SWR event",
+@pytest.mark.parametrize("past", ["SWR", "No SWR"])
+def test_the_kind_cell_draws_the_kind_model_after_a_past_kind(tables, past):
+    """Figure 6b's cell of a past kind: the kind model's odds of a SWR event
+    after a past event of that kind, its mean exactly the stored curve, in
+    near black (no kind's color), on its own odds axis and time ticks."""
+    fig, ax = plt.subplots()
+    figure.draw_next_kind(ax, tables, past)
+    rows = tables["history_curves__over_animals__animal"]
+    rows = rows[
+        (rows["kind"] == "SWR given an event") & (rows["past_kind"] == past)
+    ].sort_values("lag_s")
+    line = artist(ax, "SWR given an event|over animals")
+    assert line.get_color() == figure.NEXT_KIND_COLOR
+    np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
+    assert not {str(a.get_color()) for a in ax.lines} & set(COLORS.values())
+    assert ax.get_ylabel() == figure.NEXT_KIND_LABEL
+    assert ax.get_ylim() == pytest.approx(figure.NEXT_KIND_ODDS[:2])
+    np.testing.assert_allclose(ax.get_xticks(), [0, 0.25, 0.5])
+    plt.close(fig)
+
+
+def test_the_kind_cell_notes_the_reading_of_its_odds(drawn):
+    """The direction notes sit at the top and the bottom of the cell."""
+    texts = [t for t in _ax(drawn, "next_kind").texts if t.get_gid() == "direction"]
+    assert [t.get_text() for t in texts] == [
+        "\u2191 next event\nmore often SWR",
+        "\u2193 next event\nmore often No SWR",
     ]
+    assert [t.get_va() for t in texts] == ["top", "bottom"]
 
 
 # --- The prediction of held-out visits (Figure 4j until 2026-12-04; waits

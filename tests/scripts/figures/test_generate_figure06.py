@@ -1,5 +1,6 @@
 """Figure 6 (from one event to the next) draws the rate series' history panels
-and the content series' panels of successive events on made-up tables
+and the content series' panels of successive events, around the four pairings
+of kinds, on made-up tables
 (``tests/support/_rate_series_summaries.py``,
 ``_content_series_summaries.py``), in the paper style and the font of a
 machine without Arial."""
@@ -33,7 +34,8 @@ from tests.support._rate_series_summaries import (
     HELDOUT_SETTINGS,
     artist,
     assert_curve,
-    assert_values,
+    dots,
+    errorbar,
     heldout_scores,
     summary_tables,
     write_heldout,
@@ -85,119 +87,193 @@ def _letters(fig):
     }
 
 
+def _ax(fig, name):
+    return figure.panel_axes(fig, name)
+
+
 def test_five_letters_in_three_rows_inside_the_limits(drawn):
-    """a (two cells) and b; c and d (two cells), the lead's order of
-    2026-12-04; e, the held-out gains of the terms the text tests (two
-    cells): a row's letters at one height, the rows' first letters in one
-    column; every row fills the width."""
+    """a (a 2 x 2 grid) and b; c and d; e, the held-out gains of the terms
+    the text tests: a row's letters at one height, a, c and e in one column
+    and b and d in another; every row fills the width."""
     letters = _letters(drawn)
     assert sorted(letters) == list("abcde") == list(FIGURES["6"].panels)
     assert letters["a"][1] == letters["b"][1] > letters["c"][1] == letters["d"][1]
     assert letters["d"][1] > letters["e"][1]
     assert letters["a"][0] == letters["c"][0] == letters["e"][0]
-    for row in figure.LAYOUT:
-        first = figure.panel_axes(drawn, row[0]).get_position()
-        last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(
-            figure.panel_axes(drawn, "after_swr").get_position().x0
-        )
-        assert last.x1 == pytest.approx(
-            figure.panel_axes(drawn, "next_kind").get_position().x1
-        )
-    assert drawn.get_figheight() < 6.5
+    assert letters["b"][0] == letters["d"][0]
+    first_x0 = _ax(drawn, figure.LAYOUT[0][0]).get_position().x0
+    last_x1 = _ax(drawn, figure.LAYOUT[0][-1]).get_position().x1
+    for row in (figure.LAYOUT[0], figure.LAYOUT[2], figure.LAYOUT[3]):
+        assert _ax(drawn, row[0]).get_position().x0 == pytest.approx(first_x0)
+        assert _ax(drawn, row[-1]).get_position().x1 == pytest.approx(last_x1)
+    assert drawn.get_figheight() < 7
     check_full_width(drawn)
 
 
+def test_the_cells_line_up_and_b_spans_as_two_rows(drawn):
+    """a's and c's columns line up, d sits under b, and b's cells reach from
+    a's top row's top to its bottom row's bottom."""
+    a = {k: _ax(drawn, n).get_position() for k, n in figure.A_CELLS.items()}
+    for past, c_name in zip(("SWR", "No SWR"), figure.C_CELLS, strict=True):
+        c = _ax(drawn, c_name).get_position()
+        for kind in ("SWR", "No SWR"):
+            assert a[kind, past].x0 == pytest.approx(c.x0)
+            assert a[kind, past].x1 == pytest.approx(c.x1)
+    b = [_ax(drawn, n).get_position() for n in figure.B_CELLS]
+    d = _ax(drawn, "previous_event").get_position()
+    assert d.x0 == pytest.approx(b[0].x0) and d.x1 == pytest.approx(b[1].x1)
+    for box in b:
+        assert box.y1 == pytest.approx(a["SWR", "SWR"].y1)
+        assert box.y0 == pytest.approx(a["No SWR", "SWR"].y0)
+
+
 def test_the_cells_of_a_panel_sit_closer_than_the_panels(drawn):
-    for left, right, after in (
-        ("after_swr", "after_no_swr", "next_kind"),
-        ("previous_same", "previous_other", None),
-    ):
-        a, b = (figure.panel_axes(drawn, n).get_position() for n in (left, right))
-        inner = b.x0 - a.x1
-        if after:
-            assert (
-                inner < (figure.panel_axes(drawn, after).get_position().x0 - b.x1) / 2
-            )
-        else:
-            c = figure.panel_axes(drawn, "successive").get_position()
-            assert inner < (a.x0 - c.x1) / 2
+    a_left, a_right = (
+        _ax(drawn, figure.A_CELLS["SWR", past]).get_position()
+        for past in ("SWR", "No SWR")
+    )
+    b_left = _ax(drawn, figure.B_CELLS[0]).get_position()
+    assert a_right.x0 - a_left.x1 < (b_left.x0 - a_right.x1) / 2
+    c_left, c_right = (_ax(drawn, n).get_position() for n in figure.C_CELLS)
+    d = _ax(drawn, "previous_event").get_position()
+    assert c_right.x0 - c_left.x1 < (d.x0 - c_right.x1) / 2
 
 
-@pytest.mark.parametrize(
-    ("panel", "past", "curves"),
-    [
-        ("after_swr", "SWR", {"SWR": "same", "No SWR": "other"}),
-        ("after_no_swr", "No SWR", {"No SWR": "same", "SWR": "other"}),
-    ],
-)
-def test_a_draws_the_rate_after_each_past_kind(drawn, tables, panel, past, curves):
-    ax = figure.panel_axes(drawn, panel)
-    for kind, past_kind in curves.items():
-        assert_curve(
-            ax, tables[0], "history_curves", "lag_s", kind, past_kind=past_kind
-        )
-    assert ax.get_title() == f"After a {past} event"
+@pytest.mark.parametrize("past", ["SWR", "No SWR"])
+@pytest.mark.parametrize("kind", ["SWR", "No SWR"])
+def test_a_draws_each_pairing_in_its_cell(drawn, tables, kind, past):
+    """a: the drawn kind's history curve of the same or the other kind, in
+    its row (SWR on top) and the past kind's column, named in the cell;
+    the top row titled by the past kind."""
+    ax = _ax(drawn, figure.A_CELLS[kind, past])
+    same = kind == past
+    assert_curve(
+        ax, tables[0], "history_curves", "lag_s", kind,
+        past_kind="same" if same else "other",
+    )  # fmt: skip
+    texts = {t.get_gid(): t.get_text() for t in ax.texts}
+    assert texts["pairing"] == f"{kind} after {past}"
+    assert texts["same or other"] == ("same kind" if same else "other kind")
+    assert ax.get_title() == (f"After a {past} event" if kind == "SWR" else "")
 
 
 def test_a_shares_one_y_axis_labeled_once_and_names_its_time_once(drawn):
-    first, second = (figure.panel_axes(drawn, n) for n in ("after_swr", "after_no_swr"))
-    assert first.get_ylim() == second.get_ylim()
-    assert first.get_ylabel() == "Rate ratio" and second.get_ylabel() == ""
-    assert first.get_xlabel() and not second.get_xlabel()
+    cells = {k: _ax(drawn, n) for k, n in figure.A_CELLS.items()}
+    assert len({ax.get_ylim() for ax in cells.values()}) == 1
+    labels = {k: (ax.get_ylabel(), ax.get_xlabel()) for k, ax in cells.items()}
+    assert labels == {
+        ("SWR", "SWR"): ("Rate ratio (vs no past event)", ""),
+        ("SWR", "No SWR"): ("", ""),
+        ("No SWR", "SWR"): ("", "Time since the past event's end (s)"),
+        ("No SWR", "No SWR"): ("", ""),
+    }
+    top, bottom = cells["SWR", "SWR"], cells["No SWR", "SWR"]
+    drawn.draw_without_rendering()
+    label = top.yaxis.label.get_window_extent()
+    middle = (top.get_window_extent().y1 + bottom.get_window_extent().y0) / 2
+    assert (label.y0 + label.y1) / 2 == pytest.approx(middle, abs=1)
 
 
-def test_b_draws_the_kind_model_in_neutral_grays_named_by_the_past_kind(drawn, tables):
-    """b: color names the kind of the event whose rate is drawn (a's), so
-    b's two curves, both the odds of a SWR event, are drawn in neutral grays
-    with two line styles and named "after a SWR event" and "after a No SWR
-    event" in the panel."""
-    from continuum_swr_replay.visualization.rate_series_panels import PAST_KIND_STYLES
-    from continuum_swr_replay.visualization.series_figure_standards import KINDS
+def test_b_draws_the_kind_model_after_each_past_kind_in_near_black(drawn, tables):
+    """b: the odds of a SWR event after each past kind, one cell each (a's
+    columns), near black, on one axis labeled once, the reading noted in
+    the right cell."""
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        NEXT_KIND_COLOR,
+        NEXT_KIND_LABEL,
+    )
 
-    ax = figure.panel_axes(drawn, "next_kind")
-    assert ax.get_title() == "Kind of the next event"
-    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+    cells = [_ax(drawn, n) for n in figure.B_CELLS]
+    over = tables[0]["history_curves__over_animals__animal"]
+    for ax, past in zip(cells, ("SWR", "No SWR"), strict=True):
+        rows = over[
+            (over["kind"] == "SWR given an event") & (over["past_kind"] == past)
+        ].sort_values("lag_s")
+        line = artist(ax, "SWR given an event|over animals")
+        assert line.get_color() == NEXT_KIND_COLOR
+        np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
+        assert ax.get_title() == f"After a {past} event"
+    assert cells[0].get_ylim() == cells[1].get_ylim()
+    assert cells[0].get_ylabel() == NEXT_KIND_LABEL and not cells[1].get_ylabel()
+    assert not [t for t in cells[0].texts if t.get_gid() == "direction"]
+    assert len([t for t in cells[1].texts if t.get_gid() == "direction"]) == 2
+
+
+def test_c_draws_the_overlap_with_the_previous_event_of_each_kind(drawn, tables):
+    """c: in each past kind's cell, both drawn kinds' stored overlap less
+    chance, 0 to 2 s; one y axis holding every animal's line, labeled once;
+    the dashed line at 0 named "chance" at the right cell's end."""
+    over = tables[1]["successive_overlap__over_animals__animal"]
+    animals = tables[1]["successive_overlap"]
+    cells = [_ax(drawn, n) for n in figure.C_CELLS]
+    for ax, past in zip(cells, ("SWR", "No SWR"), strict=True):
+        for kind in ("No SWR", "SWR"):
+            rows = over[
+                (over["kind"] == kind)
+                & (over["past_kind"] == past)
+                & np.isfinite(over["point"])
+            ].sort_values("point")
+            np.testing.assert_allclose(
+                artist(ax, f"{kind}|mean").get_ydata(), rows["difference"]
+            )
+            mine = animals[
+                (animals["kind"] == kind)
+                & (animals["past_kind"] == past)
+                & animals["cell"].isin(rows["cell"])
+            ]
+            low, high = ax.get_ylim()
+            assert low <= mine["difference"].min() and mine["difference"].max() <= high
+        assert ax.get_xlim() == (0, 2)
+        assert ax.get_title() == f"After a {past} event"
+    assert cells[0].get_ylim() == cells[1].get_ylim()
+    assert cells[0].get_ylabel() == "Overlap with the previous\nevent, above chance"
+    assert not cells[1].get_ylabel()
+    assert [t.get_text() for t in cells[1].texts] == ["chance"]
+    assert cells[0].get_xlabel() and not cells[1].get_xlabel()
+
+
+def test_d_draws_the_four_pairings_on_one_axis(drawn, tables):
+    """d: ``joint:prev``'s odds ratio for the arms the previous event
+    represented, the same kind's term or the other kind's, for each pairing:
+    a dot per animal at ``exp`` of its value and the mean with its interval,
+    grouped by the previous event's kind, SWR then No SWR in each group."""
+    ax = _ax(drawn, "previous_event")
+    values = tables[1]["values"]
+    over = tables[1]["values__over_animals__animal__joint:prev"]
+    order = []
+    for past in ("SWR", "No SWR"):
+        for kind in ("SWR", "No SWR"):
+            estimand = (
+                content_models.PREV_SELF if kind == past else content_models.PREV_OTHER
+            )
+            mine = values[
+                (values["kind"] == kind)
+                & (values["model"] == figure.PREVIOUS_EVENT)
+                & (values["fit_by"] == "animal")
+                & (values["estimand_id"] == estimand)
+                & (values["scale"] == "per_raw_unit")
+            ]
+            gid = f"{kind} after {past}"
+            np.testing.assert_allclose(
+                np.sort(dots(ax, f"{gid}|animals")), np.sort(np.exp(mine["estimate"]))
+            )
+            (row,) = over[
+                (over["estimand_id"] == estimand)
+                & (over["scale"] == "per_raw_unit")
+                & (over["tested"] == kind)
+            ].itertuples()
+            np.testing.assert_allclose(
+                errorbar(ax, f"{gid}|over animals"),
+                np.exp([row.estimate, row.low, row.high]),
+            )
+            order.append(f"{kind}\n({'same' if kind == past else 'other'})")
+    assert [t.get_text() for t in ax.get_xticklabels()] == order
+    assert [t.get_text() for t in ax.texts] == [
         "after a SWR event",
         "after a No SWR event",
     ]
-    means = [
-        line for line in ax.lines if line.get_gid() == "SWR given an event|over animals"
-    ]
-    assert [(line.get_color(), line.get_linestyle()) for line in means] == [
-        (PAST_KIND_STYLES["SWR"][0], "-"),
-        (PAST_KIND_STYLES["No SWR"][0], "--"),
-    ]
-    assert not {line.get_color() for line in ax.lines} & set(KINDS.values())
-
-
-def test_c_draws_successive_events_against_chance(drawn, tables):
-    """c: each kind's stored overlap less chance, 0 to 2 s, the dashed line at
-    0."""
-    ax = figure.panel_axes(drawn, "successive")
-    over = tables[1]["successive_overlap__over_animals__animal"]
-    for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
-            "point"
-        )
-        np.testing.assert_allclose(
-            artist(ax, f"{kind}|mean").get_ydata(), rows["difference"]
-        )
-    assert ax.get_xlim() == (0, 2)
-    assert ax.get_ylabel() == "Overlap with the previous\nevent, above chance"
-    assert [t.get_text() for t in ax.texts] == ["chance"]
-
-
-def test_d_draws_the_previous_events_model(drawn, tables):
-    """d: ``joint:prev``'s odds for the previous event's arm, same kind and
-    other kind, on one odds axis labeled once."""
-    for name, estimand in (
-        ("previous_same", content_models.PREV_SELF),
-        ("previous_other", content_models.PREV_OTHER),
-    ):
-        ax = figure.panel_axes(drawn, name)
-        assert_values(ax, tables[1], estimand, "per_raw_unit", figure.PREVIOUS_EVENT)
-    assert figure.panel_axes(drawn, "previous_other").get_ylabel() == ""
+    assert ax.get_title() == "Arms the previous event represented"
+    assert ax.get_ylabel() == "Odds ratio\nof content"
 
 
 def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
@@ -205,7 +281,7 @@ def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
     visits) and the content model's previous event (held-out events), two
     close cells on one symmetric log axis, labeled once, each family named in
     its cell's title; a dot per animal and kind."""
-    rate, content = (figure.panel_axes(drawn, n) for n in figure.LAYOUT[2])
+    rate, content = (figure.panel_axes(drawn, n) for n in figure.E_CELLS)
     assert [t.get_text().replace("\n", " ") for t in rate.get_xticklabels()] == [
         "Clustering, same kind",
         "Other kind's events",
