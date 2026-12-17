@@ -345,6 +345,7 @@ def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
 def rate_tables(
     cohort: dict[tuple, pd.DataFrame],
     bins: dict[tuple, CohortRows],
+    other: Mapping[tuple, pd.DataFrame],
 ) -> dict[str, pd.DataFrame]:
     """The ``rates`` stage's tables of one animal and kind (module docstring).
 
@@ -354,6 +355,10 @@ def rate_tables(
         The content rows of one kind (the cohort stage's ``cohort``).
     bins : dict of (animal, session_date, epoch) to CohortRows
         The rate design's bins of the same sessions and kind.
+    other : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The same animal's content rows of the other kind (empty when the run
+        has not that kind): the past events of the other kind of
+        ``successive_overlap``.
 
     Returns
     -------
@@ -362,7 +367,8 @@ def rate_tables(
         ``content_weighted_rates`` (both clocks),
         ``observed_recency_shares``, ``observed_shares_by_second`` (the
         time since arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``),
-        ``successive_overlap`` (``checks.successive_overlap``) and
+        ``successive_overlap`` (``checks.successive_overlap``: the overlap
+        with the previous event of each kind) and
         ``observed_count_shares`` (``plain_shares.observed_count_shares``,
         by each count of ``series_form.PATCH_COUNTS``: Figure 5e), with
         ``fit_by`` ``"animal"``.
@@ -380,7 +386,7 @@ def rate_tables(
         ).assign(fit_by=RATES_FIT_BY),
         "observed_recency_shares": observed["recency_shares"],
         "observed_shares_by_second": observed["shares_by_second"],
-        "successive_overlap": checks.successive_overlap(cohort).assign(
+        "successive_overlap": checks.successive_overlap(cohort, other).assign(
             fit_by=RATES_FIT_BY
         ),
         "observed_count_shares": pd.concat(
@@ -433,14 +439,24 @@ def bins_source(plan: rs.Plan):
 
 
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
-    path = sp.cohort_path(run_dir, piece.animal, piece.kind)
-    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
-    cohort = rs.read_cohort(plan, run_dir, piece.animal, piece.kind)["cohort"]
+    """One animal's and kind's ``rates`` tables (:func:`rate_tables`), from
+    the animal's stored cohort of the kind and of the run's other rate kind
+    (both made by its cohort piece, each refused unless that piece is ok and
+    the file is the one it recorded)."""
+    source = sp.Piece("cohort", piece.animal)
+    cohorts = {}
+    for kind in (piece.kind, *(k for k in plan.kinds if k in RATE_KINDS)):
+        if kind in cohorts:
+            continue
+        sp.require_source(run_dir, source, sp.cohort_path(run_dir, piece.animal, kind))
+        cohorts[kind] = rs.read_cohort(plan, run_dir, piece.animal, kind)["cohort"]
+    cohort = cohorts.pop(piece.kind)
+    other = next(iter(cohorts.values()), {})
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
     folder = Path(run_dir) / "readings" / piece.name
-    return rs.write_tables(plan, piece, folder, rate_tables(cohort, bins))
+    return rs.write_tables(plan, piece, folder, rate_tables(cohort, bins, other))
 
 
 #: The ``rates`` stage's tables and the function that reads each over the

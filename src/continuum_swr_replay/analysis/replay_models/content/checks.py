@@ -79,6 +79,7 @@ from continuum_swr_replay.data_loaders.constants import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import content_cohort as cc
+from .. import declared_tests as dt
 from .. import observed_cells, visit_covariates
 from .. import series_form as sf
 from .. import visit_influence as vi
@@ -924,21 +925,35 @@ def _residual_matrix(rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.nda
     return _arm_matrices(rows, (RESIDUAL, PREDICTED, cc.RESPONSE))
 
 
-def _cross_visit(values: np.ndarray, group: np.ndarray, visit: np.ndarray):
-    """The sum over ordered pairs of events of different visits of one group
-    of ``values_i . values_j`` and the number of such pairs.
+def _cross_visit(
+    first: tuple[np.ndarray, np.ndarray, np.ndarray],
+    second: tuple[np.ndarray, np.ndarray, np.ndarray],
+) -> tuple[float, int]:
+    """The sum over ordered pairs (an event ``i`` of ``first``, an event ``j``
+    of ``second``) of different visits of one group of ``a_i . b_j``, and the
+    number of such pairs.
 
-    For a group: ``|sum_g|^2 - sum_v |sum_v|^2`` and ``n_g^2 - sum_v n_v^2``.
+    Each of ``first`` and ``second`` is ``(values, group, visit)``: the
+    events' values, shape ``(n_events, n)``, and their group and visit codes,
+    shape ``(n_events,)``, coded alike in the two (``second`` may be
+    ``first``). For a group: ``sum_g(a) . sum_g(b) - sum_v sum_v(a) .
+    sum_v(b)`` and ``n_g(a) n_g(b) - sum_v n_v(a) n_v(b)``.
     """
-    total, pairs = 0.0, 0
-    frame = pd.DataFrame({"g": group, "v": visit})
-    for _, index in frame.groupby("g").indices.items():
-        part = values[index]
-        sums = pd.DataFrame(part).groupby(visit[index]).sum().to_numpy()
-        n_v = np.bincount(pd.factorize(visit[index])[0])
-        total += float(part.sum(axis=0) @ part.sum(axis=0) - np.sum(sums * sums))
-        pairs += int(index.size**2 - np.sum(n_v**2))
-    return total, pairs
+
+    def sums(events: tuple[np.ndarray, np.ndarray, np.ndarray], by: str):
+        values, group, visit = events
+        frame = pd.DataFrame(values).assign(_n=1.0)
+        keys = [group] if by == "group" else [group, visit]
+        return frame.groupby(keys).sum()
+
+    def paired(a: pd.DataFrame, b: pd.DataFrame) -> np.ndarray:
+        common = a.index.intersection(b.index)
+        return np.sum(a.loc[common].to_numpy() * b.loc[common].to_numpy(), axis=0)
+
+    in_group = paired(sums(first, "group"), sums(second, "group"))
+    in_visit = paired(sums(first, "visit"), sums(second, "visit"))
+    total = float(in_group[:-1].sum() - in_visit[:-1].sum())
+    return total, int(round(in_group[-1] - in_visit[-1]))
 
 
 def event_dependence(rows: pd.DataFrame) -> pd.DataFrame:
@@ -991,8 +1006,10 @@ def event_dependence(rows: pd.DataFrame) -> pd.DataFrame:
         [events["session"].to_numpy(), events[WELL].to_numpy()]
     ).factorize()[0]
     top = np.argmax(y[order], axis=1)
-    reference, n_reference = _cross_visit(r[order], group, visit)
-    same_reference, _ = _cross_visit(np.eye(len(ALL_ARMS))[top], group, visit)
+    residuals = (r[order], group, visit)
+    reference, n_reference = _cross_visit(residuals, residuals)
+    tops = (np.eye(len(ALL_ARMS))[top], group, visit)
+    same_reference, _ = _cross_visit(tops, tops)
     out = []
     for lag in DEPENDENCE_LAGS:
         pair = visit[lag:] == visit[:-lag]
@@ -1049,93 +1066,130 @@ def event_dependence(rows: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
-#: The cells of :func:`successive_overlap`: the time between two successive
-#: events of a kind (s), its end and the cells' width; one open cell beyond.
+#: The cells of :func:`successive_overlap`: the time from the previous event's
+#: end to an event's start (s), its end and the cells' width; one open cell
+#: beyond.
 SUCCESSIVE_CELLS: tuple[float, float] = (3.0, 0.25)
+
+#: Each past kind's columns of an event's rows, by whether it is the event's
+#: own kind: the previous event's share on the row's arm and its lag.
+_PREVIOUS_COLUMNS = {
+    True: (content_models.PREV_SELF, content_models.PREV_SELF_LAG),
+    False: (content_models.PREV_OTHER, content_models.PREV_OTHER_LAG),
+}
+
+
+def _one_kind(cohort: Mapping[SessionKey, pd.DataFrame], name: str) -> str | None:
+    """The one kind of the rows of ``cohort`` (None without rows)."""
+    kinds = {k for rows in cohort.values() for k in rows[cc.KIND].unique()}
+    if len(kinds) > 1:
+        raise ValueError(f"{name} holds the rows of more than one kind: {kinds}")
+    return kinds.pop() if kinds else None
 
 
 def successive_overlap(
     cohort: Mapping[SessionKey, pd.DataFrame],
+    other: Mapping[SessionKey, pd.DataFrame],
     *,
     cells: tuple[float, float] = SUCCESSIVE_CELLS,
 ) -> pd.DataFrame:
-    """The overlap of the content of successive events of a kind in one
-    visit, by the time between them, against :func:`event_dependence`'s
-    reference. Nothing is modeled: the observed shares.
+    """The overlap of an event's content with the previous event of each
+    kind in its visit, by the time between them, against chance. Nothing is
+    modeled: the observed shares.
 
-    For each event that has an earlier event of the same kind in its visit
-    (the events of a visit in the order of their start; the pair at lag 1 of
-    :func:`event_dependence`): the overlap ``sum_k y_ik y_jk`` of the two
-    events' shares over the nine arms, in cells of the time from the earlier
-    event's end (its last sample) to this event's start
-    (``series_form.even_cells`` over
-    ``cells``). The reference is the same overlap's mean over every ordered
-    pair of events of different visits of the same session at the same well
-    (``event_dependence``'s, by its :func:`_cross_visit`), per animal and
-    kind. ``difference = overlap - reference``: above 0 successive events
-    share more content than events of other visits there (repetition),
+    An event's pair of a past kind is the visit's most recent earlier event
+    of that kind, the content model's previous event
+    (``content.design.previous_event_shares``, stored on the cohort rows):
+    of the same kind, ``prev_self_arm`` and ``prev_self_lag_s``; of the
+    other kind, ``prev_other_arm`` and ``prev_other_lag_s``. The overlap is
+    ``sum_k y_ik y_jk``, the two events' shares summed over the nine arms, in
+    cells of the time from the earlier event's end (its last sample) to this
+    event's start (``series_form.even_cells`` over ``cells``); an event
+    with no earlier event of the past kind in its visit has no pair. Chance
+    (``reference``) is the same overlap's mean over every ordered pair (an
+    event of the kind, an event of the past kind) of different visits of
+    the same session at the same well (the current arm), per animal, kind
+    and past kind (:func:`_cross_visit`; for the same kind,
+    :func:`event_dependence`'s reference of the shares). ``difference =
+    overlap - reference``: above 0 an event shares more content with the
+    previous event than with events of other visits there (repetition),
     below it less (avoidance).
 
     Parameters
     ----------
     cohort : mapping of (animal, session_date, epoch) to pd.DataFrame
-        The content rows of one kind or both (the cohort stage's: nine per
-        event, with ``well_visit_id``, ``role``, the shares and the event's
-        start and end).
+        The content rows of one kind (the cohort stage's: nine per event,
+        with ``well_visit_id``, ``role``, ``kind``, the shares and the
+        previous event's columns).
+    other : mapping of (animal, session_date, epoch) to pd.DataFrame
+        The content rows of the other kind, the same sessions or some of
+        them (empty: the other past kind has no reference, NaN).
     cells : (end, width)
         The cells of the time between the events (s).
 
     Returns
     -------
     pd.DataFrame
-        One row per animal, kind and cell (every cell kept, the open one
-        last): ``animal``, ``kind``, ``cell``, ``point``, ``cell_start_s``,
-        ``cell_end_s``, ``n_pairs``, ``n_visits`` (with a pair), ``overlap``
-        (NaN without a pair), ``reference``, ``n_reference_pairs`` and
-        ``difference``.
+        One row per animal, past kind (``past_kind``, of
+        ``declared_tests.KINDS``) and cell of ``cohort``'s kind (every cell
+        kept, the open one last): ``animal``, ``kind``, ``past_kind``,
+        ``cell``, ``point``, ``cell_start_s``, ``cell_end_s``, ``n_pairs``,
+        ``n_visits`` (with a pair), ``overlap`` (NaN without a pair),
+        ``reference``, ``n_reference_pairs`` and ``difference``.
+
+    Raises
+    ------
+    ValueError
+        If ``cohort`` or ``other`` holds the rows of more than one kind, or
+        ``other``'s kind is ``cohort``'s.
     """
+    kind = _one_kind(cohort, "cohort")
+    if _one_kind(other, "other") == kind:
+        raise ValueError(f"other holds the rows of the cohort's kind, {kind!r}")
     points, edges = sf.even_cells(*cells)
-    by_animal: dict[str, list] = {}
-    for key, rows in cohort.items():
-        by_animal.setdefault(key[0], []).append(
-            rows.assign(_session=len(by_animal.get(key[0], [])))
-        )
+    keys = sorted(set(cohort) | set(other))
     out = []
-    for animal in sorted(by_animal):
-        rows = pd.concat(by_animal[animal], ignore_index=True)
-        for kind, part in rows.groupby(cc.KIND, sort=True):
-            part = part.reset_index(drop=True)
-            part[EVENT] = pd.MultiIndex.from_frame(
-                part[["_session", cc.UNIT]]
-            ).factorize()[0]
-            (y,) = _arm_matrices(part, (cc.RESPONSE,))
-            first = part.drop_duplicates(EVENT).set_index(EVENT).sort_index()
-            current = part[part[cc.ROLE] == "current"].set_index(EVENT)[cc.ARM]
-            events = pd.DataFrame(
-                {
-                    "session": first["_session"].to_numpy(),
-                    "visit": pd.MultiIndex.from_frame(
-                        first[["_session", cc.VISIT]]
-                    ).factorize()[0],
-                    "well": current.reindex(first.index).to_numpy(),
-                    "start": first[cc.EVENT_START].to_numpy(dtype=float),
-                    "end": first[cc.EVENT_END].to_numpy(dtype=float),
-                },
-                index=first.index,
-            ).sort_values(["visit", "start"], kind="stable")
-            order = events.index.to_numpy()
-            visit = events["visit"].to_numpy()
-            group = pd.MultiIndex.from_frame(events[["session", "well"]]).factorize()[0]
-            total, n_reference = _cross_visit(y[order], group, visit)
-            reference = total / n_reference if n_reference else np.nan
-            pair = visit[1:] == visit[:-1]
-            i, j = order[:-1][pair], order[1:][pair]
-            gap = (
-                events["start"].to_numpy()[1:][pair]
-                - events["end"].to_numpy()[:-1][pair]
+    for animal in sorted({key[0] for key in cohort}):
+        mine = [k for k in keys if k[0] == animal]
+        rows = pd.concat(
+            [
+                part.assign(_session=s)
+                for s, key in enumerate(mine)
+                for part in (cohort.get(key), other.get(key))
+                if part is not None
+            ],
+            ignore_index=True,
+        )
+        rows[EVENT] = pd.MultiIndex.from_frame(rows[["_session", cc.UNIT]]).factorize()[
+            0
+        ]
+        y, prev_self, prev_other = _arm_matrices(
+            rows, (cc.RESPONSE, content_models.PREV_SELF, content_models.PREV_OTHER)
+        )
+        previous = {
+            content_models.PREV_SELF: prev_self,
+            content_models.PREV_OTHER: prev_other,
+        }
+        first = rows.drop_duplicates(EVENT).set_index(EVENT).sort_index()
+        current = rows[rows[cc.ROLE] == "current"].set_index(EVENT)[cc.ARM]
+        visit = pd.MultiIndex.from_frame(first[["_session", cc.VISIT]]).factorize()[0]
+        group = pd.MultiIndex.from_arrays(
+            [first["_session"].to_numpy(), current.reindex(first.index).to_numpy()]
+        ).factorize()[0]
+        of_kind = {k: first[cc.KIND].to_numpy() == k for k in dt.KINDS}
+        drawn = of_kind[kind]
+        for past_kind in dt.KINDS:
+            share_column, lag_column = _PREVIOUS_COLUMNS[past_kind == kind]
+            past = of_kind[past_kind]
+            total, n_reference = _cross_visit(
+                (y[drawn], group[drawn], visit[drawn]),
+                (y[past], group[past], visit[past]),
             )
-            overlap = np.sum(y[i] * y[j], axis=1)
-            cell = np.searchsorted(edges, gap, "right") - 1
+            reference = total / n_reference if n_reference else np.nan
+            lag = first[lag_column].to_numpy(dtype=float)
+            pair = drawn & np.isfinite(lag)
+            overlap = np.sum(y[pair] * previous[share_column][pair], axis=1)
+            cell = np.searchsorted(edges, lag[pair], "right") - 1
             for c, point in enumerate(points):
                 inside = cell == c
                 n_pairs = int(inside.sum())
@@ -1144,12 +1198,13 @@ def successive_overlap(
                     {
                         "animal": animal,
                         "kind": kind,
+                        "past_kind": past_kind,
                         "cell": c,
                         "point": point,
                         "cell_start_s": edges[c],
                         "cell_end_s": edges[c + 1],
                         "n_pairs": n_pairs,
-                        "n_visits": int(np.unique(visit[:-1][pair][inside]).size),
+                        "n_visits": int(np.unique(visit[pair][inside]).size),
                         "overlap": mean,
                         "reference": reference,
                         "n_reference_pairs": n_reference,
@@ -1161,12 +1216,13 @@ def successive_overlap(
 
 def summarize_successive_overlap(overlaps: pd.DataFrame) -> pd.DataFrame:
     """The difference of :func:`successive_overlap` over the animals at each
-    kind and cell: the mean over the animals that have a pair there, with
-    its t interval (``shared_statistics.animal_mean_interval``), their number
-    (``n_animals_with_value``) and the pairs summed over the animals."""
+    kind, past kind and cell: the mean over the animals that have a pair
+    there, with its t interval (``shared_statistics.animal_mean_interval``),
+    their number (``n_animals_with_value``) and the pairs summed over the
+    animals."""
     out = []
     for entry, rows in observed_cells.cells_over_animals(
-        overlaps, ["kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
+        overlaps, ["kind", "past_kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
     ):
         summary = animal_mean_interval(rows["difference"])
         out.append(

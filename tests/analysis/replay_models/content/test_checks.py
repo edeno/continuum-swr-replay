@@ -598,24 +598,39 @@ def _successive_rows(event, visit, well, shares, start, end, kind="SWR"):
     )
 
 
+SESSION = ("a1", "20200101", "02_r1")
+
+
+def _by_kind(*events: pd.DataFrame) -> dict[str, dict]:
+    """The events' rows with the previous event's columns, as the cohort
+    stage stores them (``design.previous_event_shares`` over both kinds),
+    split by kind: kind -> {session: rows}."""
+    rows = pd.concat(events, ignore_index=True)
+    rows = rows.join(content_design.previous_event_shares(rows))
+    return {
+        kind: {SESSION: part.reset_index(drop=True)}
+        for kind, part in rows.groupby(content_cohort.KIND)
+    }
+
+
 def test_successive_overlap_by_hand():
-    """Two visits at well 0. Visit 0: A and B all on arm 0, B 0.2 s after A's
-    end (overlap 1, the first cell). Visit 1: C half on arm 0 and half on
-    arm 2, D on arm 2, 0.6 s after C's end (overlap 0.5, the third cell of
-    0.25 s). The reference: the cross-visit pairs A-C, A-D, B-C, B-D (each
-    both ways): (0.5 + 0 + 0.5 + 0) / 4 = 0.25."""
+    """Two visits at well 0, every event SWR. Visit 0: A and B all on arm 0,
+    B 0.2 s after A's end (overlap 1, the first cell). Visit 1: C half on
+    arm 0 and half on arm 2, D on arm 2, 0.6 s after C's end (overlap 0.5,
+    the third cell of 0.25 s). The reference: the cross-visit pairs A-C, A-D,
+    B-C, B-D (each both ways): (0.5 + 0 + 0.5 + 0) / 4 = 0.25. No event of
+    the other kind: its past kind has no pair and no reference."""
     one = np.eye(9)
-    rows = pd.concat(
-        [
-            _successive_rows(1, 0, 0, one[0], 10.0, 10.1),
-            _successive_rows(2, 0, 0, one[0], 10.3, 10.4),
-            _successive_rows(3, 1, 0, 0.5 * one[0] + 0.5 * one[2], 50.0, 50.1),
-            _successive_rows(4, 1, 0, one[2], 50.7, 50.8),
-        ],
-        ignore_index=True,
-    )
-    table = cc.successive_overlap({("a1", "20200101", "02_r1"): rows})
-    table = table.set_index("cell")
+    cohort = _by_kind(
+        _successive_rows(1, 0, 0, one[0], 10.0, 10.1),
+        _successive_rows(2, 0, 0, one[0], 10.3, 10.4),
+        _successive_rows(3, 1, 0, 0.5 * one[0] + 0.5 * one[2], 50.0, 50.1),
+        _successive_rows(4, 1, 0, one[2], 50.7, 50.8),
+    )["SWR"]
+    full = cc.successive_overlap(cohort, {})
+    other = full[full["past_kind"] == "No SWR"]
+    assert (other["n_pairs"] == 0).all() and other["reference"].isna().all()
+    table = full[full["past_kind"] == "SWR"].set_index("cell")
     assert table.loc[0, "n_pairs"] == 1 and table.loc[0, "overlap"] == pytest.approx(1)
     assert table.loc[2, "n_pairs"] == 1 and table.loc[2, "overlap"] == pytest.approx(
         0.5
@@ -626,8 +641,61 @@ def test_successive_overlap_by_hand():
     assert table.loc[1, "n_pairs"] == 0 and np.isnan(table.loc[1, "overlap"])
     # 12 cells of 0.25 s to 3 s and the open one
     assert len(table) == 13 and np.isnan(table["point"].iloc[-1])
-    summary = cc.summarize_successive_overlap(table.reset_index())
-    assert summary.set_index("cell").loc[0, "difference"] == pytest.approx(0.75)
+    summary = cc.summarize_successive_overlap(full).set_index(["past_kind", "cell"])
+    assert summary.loc[("SWR", 0), "difference"] == pytest.approx(0.75)
+
+
+def test_successive_overlap_pairs_each_kind_with_the_previous_event_of_each_kind():
+    """Visit 0 at well 0: A (SWR, arm 0) ends 10.1; B (No SWR, half arm 0,
+    half arm 1) 10.3 to 10.4; C (SWR, arm 1) starts 10.6. Visit 1 at well 0:
+    D (SWR, arm 1) ends 50.1; E (No SWR, arm 2) starts 50.7. Visit 2 at
+    well 2: F (SWR, arm 1), alone at its well, in no reference pair.
+
+    SWR after SWR: C with A, 0.5 s (third cell), overlap 0; chance over
+    A-D, C-D both ways: (0 + 1 + 0 + 1) / 4 = 0.5.
+    SWR after No SWR: C with B, 0.2 s (first cell), overlap 0.5; chance
+    over A-E, C-E, D-B: (0 + 0 + 0.5) / 3.
+    No SWR after SWR: B with A, 0.2 s, overlap 0.5; E with D, 0.6 s,
+    overlap 0; chance over B-D, E-A, E-C: (0.5 + 0 + 0) / 3.
+    No SWR after No SWR: no pair (B and E are each their visit's first);
+    chance over B-E both ways: 0."""
+    one = np.eye(9)
+    by_kind = _by_kind(
+        _successive_rows(1, 0, 0, one[0], 10.0, 10.1, "SWR"),
+        _successive_rows(2, 0, 0, 0.5 * one[0] + 0.5 * one[1], 10.3, 10.4, "No SWR"),
+        _successive_rows(3, 0, 0, one[1], 10.6, 10.7, "SWR"),
+        _successive_rows(4, 1, 0, one[1], 50.0, 50.1, "SWR"),
+        _successive_rows(5, 1, 0, one[2], 50.7, 50.8, "No SWR"),
+        _successive_rows(6, 2, 2, one[1], 90.0, 90.1, "SWR"),
+    )
+    table = (
+        pd.concat(
+            [
+                cc.successive_overlap(by_kind["SWR"], by_kind["No SWR"]),
+                cc.successive_overlap(by_kind["No SWR"], by_kind["SWR"]),
+            ]
+        )
+        .set_index(["kind", "past_kind", "cell"])
+        .sort_index()
+    )
+    expected = {
+        # (kind, past kind): reference, reference pairs, {cell: (pairs, overlap)}
+        ("SWR", "SWR"): (0.5, 4, {2: (1, 0.0)}),
+        ("SWR", "No SWR"): (0.5 / 3, 3, {0: (1, 0.5)}),
+        ("No SWR", "SWR"): (0.5 / 3, 3, {0: (1, 0.5), 2: (1, 0.0)}),
+        ("No SWR", "No SWR"): (0.0, 2, {}),
+    }
+    for (kind, past), (reference, n_reference, pairs) in expected.items():
+        part = table.loc[(kind, past)]
+        np.testing.assert_allclose(part["reference"], reference)
+        assert (part["n_reference_pairs"] == n_reference).all()
+        assert part["n_pairs"].sum() == sum(n for n, _ in pairs.values())
+        for cell, (n, overlap) in pairs.items():
+            assert part.loc[cell, "n_pairs"] == n
+            assert part.loc[cell, "overlap"] == pytest.approx(overlap)
+            assert part.loc[cell, "difference"] == pytest.approx(overlap - reference)
+    with pytest.raises(ValueError, match="cohort's kind"):
+        cc.successive_overlap(by_kind["SWR"], by_kind["SWR"])
 
 
 def test_the_visit_influence_table_holds_every_visit_and_term(unit_rows):
