@@ -24,31 +24,28 @@ do two row arrangement") the panels under a became a row per question, the
 rate's (when: b, c and d, its held-out gains) above the content's (what: e,
 f and g, its held-out gains), each held-out family in its own panel.
 
-    a — an example visit, the full width, in one band: the visit chosen by a
-        stated rule among the content run's cohort rows of both kinds
-        (``example_visits.EXAMPLE_VISIT_RULE``, its thresholds in words in
-        ``ExampleVisitRule.criteria()`` and the figure's record): from the
-        cohort rows, the number of events and of each kind (a), bursts of
-        short gaps (b), No SWR events repeating the previous No SWR event's
-        content (c) and SWR events not (d); from the decode of each visit
-        that passes a to d, every event clearly decoded (e) and away from the
-        animal (f), each by distance along the decode's track graph (a
-        non-finite value fails); from the canonical event table, the visit
-        whole (g: the cohort holds every event of the visit in the table,
-        and every event ends by the visit's end, so the panel draws every
-        event of the visit); of those that pass, the visit with the most
-        events, then the earliest session and visit. A strip over the whole visit (time since arrival, every event a block from its start to its
-        end in its kind's color) and under it one small track per event of
-        the visit, in order: the track seen from above, the event's decoded
-        position on it (the posterior summed over Local and the two
-        non-local states, as Figure 2a, averaged over the event's time
-        bins, each place bin a dot at its place on the track, wider than
+    a — an example visit, the full width, in one band: the visit named in
+        code (``example_visits.EXAMPLE_VISIT``, the lead's choice of
+        2026-12-18 from a sheet of candidates), read from the content run's
+        cohort rows of its animal, both kinds; its events must be the
+        canonical event table's events of the visit, so the panel draws
+        every event of the visit (``example_visits.require_whole_visit``). A
+        strip over the whole visit (time since arrival, every event a block
+        from its start to its end in its kind's color; the axis runs to the
+        later of the visit's end and the last event's end,
+        ``example_visits.strip_end_s``) and under it one small track per
+        event of the visit, in order: the track seen from above, the
+        event's decoded position on it (the posterior summed over Local and
+        the two non-local states, as Figure 2a, averaged over the event's
+        time bins, each place bin a dot at its place on the track, wider than
         the bin), the animal's position as a magenta dot, a bar of the
         event's kind above and a leader from the event's block
-        (``example_visits.draw_example_visit``). The visit, the rule, the
-        number of visits after each criterion, and the visit's counts of
-        short gaps, repeats and avoided content and its events' clarity and
-        share near the animal are in the figure's record, not in the panel.
+        (``example_visits.draw_example_visit``). The figure's record, not
+        the panel, describes the visit by the criteria of
+        ``example_visits.ExampleVisitRule`` (``describe_visit``): its counts
+        of events, short gaps, No SWR repeats and SWR avoids, each event's
+        clarity and share near the animal, the visit's end and the strip's,
+        and which criteria (a to f) it passes.
     b — the rate after a past event, from the rate series run (the model with
         every term, ``joint``, animal fits; ``docs/rate_series.md``), by the
         time since the past event's end (0 to 0.5 s; the stored curves run to
@@ -115,12 +112,9 @@ tables from ``--rates-dir``, by default the content run's); a's decode is
 the epoch's decode files (``example_visits.read_example_visit``: the
 posterior from ``results.nc``, named in the record and not hashed, the
 animal's position from the decode frame, the track from the decode
-environment, over the visit's events; criterion e reads the
-``results.nc`` and environment of the epoch of every visit that passes a to
-d, and f the decode frame of the epoch of every visit that passes e, named
-in the record, and the chosen visit's frame and environment are hashed;
-criterion g reads the canonical event table, hashed, refused when it was
-built under other rules than the code's). No
+environment, over the visit's events; the frame and the environment are
+hashed; the canonical event table, hashed, is refused when it was built
+under other rules than the code's). No
 database is read. The figure refuses a run that was not read whole, or a
 summary that is not over every animal drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read
