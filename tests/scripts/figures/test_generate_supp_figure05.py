@@ -9,6 +9,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 
 from continuum_swr_replay.reported.questions import FIGURES
@@ -345,17 +346,43 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
         plt.close(fig)
 
 
+def _slanted_outline(text, renderer) -> np.ndarray:
+    """The four corners (display units) of a tick label drawn slanted with
+    ``ha="right"``, ``va="top"`` and ``rotation_mode="anchor"``: its upright
+    box, as wide and tall as the text unslanted, turned about its top right
+    corner, which is the top of the slanted box's extent, ``height x sin`` left
+    of its right end."""
+    angle = np.deg2rad(text.get_rotation())
+    upright = text.get_rotation()
+    text.set_rotation(0)
+    width, height = (lambda b: (b.width, b.height))(text.get_window_extent(renderer))
+    text.set_rotation(upright)
+    extent = text.get_window_extent(renderer)
+    anchor = np.array([extent.x1 - height * np.sin(angle), extent.y1])
+    corners = np.array([[0, 0], [-width, 0], [-width, -height], [0, -height]])
+    turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
+    return anchor + corners @ turn.T
+
+
 def test_panel_h_labels_are_slanted_and_do_not_touch(second_page):
-    """Seventeen entries: each label on one line, slanted, none running into
-    the next."""
+    """Seventeen entries, slanted, none running into the next (their turned
+    boxes do not overlap); each on one line but the shared label of the
+    previous event's arms (``SPLIT_TWO_LINE_LABELS``), on two."""
+    from matplotlib.path import Path
+
     ax = _cell(second_page, "heldout_split")
     renderer = second_page.canvas.get_renderer()
     labels = ax.get_xticklabels()
     assert {t.get_rotation() for t in labels} == {panels.SPLIT_LABEL_ROTATION}
-    assert not any("\n" in t.get_text() for t in labels)
-    boxes = [t.get_window_extent(renderer) for t in labels]
-    # parallel slanted labels: each one's right end left of the next one's
-    assert all(a.x1 < b.x1 for a, b in zip(boxes, boxes[1:], strict=False))
+    two_lines = [t.get_text() for t in labels if "\n" in t.get_text()]
+    assert [t.replace("\n", " ") for t in two_lines] == sorted(
+        panels.SPLIT_TWO_LINE_LABELS
+    )
+    assert all(t.count("\n") == 1 for t in two_lines)
+    corners = [_slanted_outline(t, renderer) for t in labels]
+    outlines = [Path(np.vstack([c, c[:1]]), closed=True) for c in corners]
+    for a, b in zip(outlines, outlines[1:], strict=False):
+        assert not a.intersects_path(b, filled=True)
 
 
 def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(

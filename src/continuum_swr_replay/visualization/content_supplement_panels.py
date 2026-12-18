@@ -29,6 +29,9 @@ from matplotlib.lines import Line2D
 from continuum_swr_replay.analysis.replay_models import (
     content_cohort as cc,
 )
+from continuum_swr_replay.analysis.replay_models.content.comparison import (
+    PREVIOUS_EVENT_ENTRY,
+)
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     LENGTH_CELLS,
 )
@@ -58,6 +61,7 @@ from continuum_swr_replay.visualization.content_series_panels import (
     RECENCY_LABEL,
     REWARD_CURVES,
     SHARE_LABEL,
+    at_middle,
     draw_content_rates,
     draw_model_difference,
     draw_observed_shares,
@@ -171,6 +175,9 @@ CALIBRATION_AXIS = (1.0, 0.5)
 #: The slant (deg) of the held-out panel's term labels (:func:`draw_split`;
 #: the room they take below its axis is the script's ``SPLIT_LABELS_IN``).
 SPLIT_LABEL_ROTATION = 40
+#: The held-out panel's labels drawn on two lines (:func:`content_series_panels.
+#: at_middle`): on one, slanted, the label runs into the panel below.
+SPLIT_TWO_LINE_LABELS = frozenset({PREVIOUS_EVENT_ENTRY[0]})
 
 
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -442,12 +449,19 @@ SPLIT_TERMS = (
             (NOT_VISITED_RECENTLY[1], False),
         ),
     ),
-    ("Previous event", (("joint:prev against joint", False),)),
+    (PREVIOUS_EVENT_ENTRY[0], ((PREVIOUS_EVENT_ENTRY[1], False),)),
     ("Value as a smooth", (("joint:value-smooth against joint", False),)),
     ("Evidence count", (("joint:evidence against joint", False),)),
     ("First visit, as a step", (("joint:first-visit against joint", False),)),
     ("Before a switch", (("joint:before-switch against joint", False),)),
 )
+
+
+#: The held-out panel's groups: the joint model's own terms, through the
+#: previous event's, then its variants (:data:`SPLIT_TERMS`' order), with
+#: ``series_figure_standards.GROUP_GAP`` more room between them, which also
+#: keeps the previous event's two-line label clear of the next.
+SPLIT_GROUP_ENDS = ([label for label, _ in SPLIT_TERMS].index(PREVIOUS_EVENT_ENTRY[0]),)
 
 
 def split_terms(summary: pd.DataFrame) -> tuple:
@@ -461,7 +475,8 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     """Panel i: every question term's held-out gain alone (open) and with
     every other term (filled), No SWR then SWR, a dot per animal and the
     mean over the animals with its interval, the two readings named in a
-    key above the axes."""
+    key above the axes; the joint model's variants after a gap
+    (:data:`SPLIT_GROUP_ENDS`)."""
     ax = axes["heldout_split"]
     gains, summary = (
         animal_fits(tables[HELDOUT_GAINS]),
@@ -469,12 +484,16 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     )
     draw_term_gains(
         ax, gains, summary, split_terms(summary), planned_animals(gains),
+        group_ends=SPLIT_GROUP_ENDS,
     )  # fmt: skip
-    # seventeen entries: each label on one line, slanted, so that none runs
-    # into the next
+    # seventeen entries, slanted so that none runs into the next; each on one
+    # line but those of SPLIT_TWO_LINE_LABELS
     ax.set_xticklabels(
-        [label for label, _ in SPLIT_TERMS], rotation=SPLIT_LABEL_ROTATION,
-        ha="right", rotation_mode="anchor",
+        [
+            at_middle(label) if label in SPLIT_TWO_LINE_LABELS else label
+            for label, _ in SPLIT_TERMS
+        ],
+        rotation=SPLIT_LABEL_ROTATION, ha="right", rotation_mode="anchor",
     )  # fmt: skip
     handles = [
         Line2D([], [], ls="none", marker="o", ms=3, mfc="none", mec=REFERENCE_COLOR),
