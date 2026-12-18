@@ -711,8 +711,8 @@ def draw_frame_diagram(graph: nx.Graph, track_name: str) -> Figure:
     )
     headings = (
         f"The track\n({track_name})",
-        "Frame by history\n(the patch just left at the upper left)",
-        "Strict frame\n(the patch next to the current well there)",
+        "Frame by history\n(the pages' default)",
+        "Strict frame",
     )
     for ax, heading in zip(axes[0], headings, strict=True):
         ax.set_title(heading, fontsize=8.5, fontweight="bold", pad=24)
