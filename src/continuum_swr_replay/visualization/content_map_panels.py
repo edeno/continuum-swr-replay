@@ -502,7 +502,7 @@ def _junction_values(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 #: (frame cm, drawn to scale as an area, not a line), the gray outline around
 #: it (pt, each side, so that a pale arm stays visible on white) and its gray,
 #: and the animal's dot (pt across) with its white edge (pt).
-SMALL_MAP_CM = 1.25
+SMALL_MAP_CM = 1.37
 TRACK_CM = 11.0
 OUTLINE_PT, OUTLINE_GRAY = 0.3, "0.45"
 ANIMAL_DOT_PT, ANIMAL_EDGE_PT = 3.0, 0.3
@@ -622,25 +622,22 @@ def draw_small_map(
 class StripBlock(NamedTuple):
     """One block of :func:`draw_map_strip`: its heading, the stored page it
     draws (``map_values.content_map_pages``' names), its columns as (the
-    stored column's title, the title drawn), and, for a block of two parts,
-    the column the second part starts at (a dashed line before it) and a line
-    over each part. With ``current_well_dot`` the magenta dot is the frame's
+    stored column's title, the title drawn). With ``current_well_dot`` the magenta dot is the frame's
     current well (``map_frame.FRAME_NODES["well_current"]``), for a page that
     stores no animal mark, in place of the animal's median position."""
 
     heading: str
     page: str
     columns: tuple[tuple[str, str], ...]
-    split: int | None = None
-    notes: tuple[str, ...] = ()
     current_well_dot: bool = False
 
 
 #: Figure 5a's strip: the time since arrival, the time until leaving, and the
-#: visits around a patch switch, each column by its stored title. In the page
-#: across a switch (the frame by history) the upper left patch is the other
-#: patch of the move: the one moved to next before it, the one just left after
-#: it (``map_values._across_switch_page``); each part says which.
+#: visits after a patch switch, each column by its stored title. The page
+#: across a switch (``map_values._across_switch_page``) also holds the visits
+#: before the move, which the strip leaves out (the lead, 2026-12-18): in them
+#: the frame's upper left patch is the one moved to next, not the one just
+#: left, so every map of the strip is in the frame the key names.
 STRIP_BLOCKS: tuple[StripBlock, ...] = (
     StripBlock(
         "Since arrival",
@@ -661,16 +658,12 @@ STRIP_BLOCKS: tuple[StripBlock, ...] = (
         ),
     ),
     StripBlock(
-        "Before a patch switch | after it",
+        "After a patch switch",
         "across_switch",
         (
-            ("3 to 5 visits\nbefore the last", "3 to 5 earlier"),
-            ("last visit\nbefore the move", "last visit"),
             ("first visit\nafter the move", "first visit"),
             ("3 to 5 visits\nafter the first", "3 to 5 later"),
         ),
-        split=2,
-        notes=("upper left: patch moved to", "upper left: patch just left"),
     ),
 )
 #: Figure S5s's block: the page of the visits since each other well was last
@@ -697,16 +690,15 @@ RECENCY_BLOCK = StripBlock(
 )
 #: The strip's maps' segments per arm (of the stored 20, or 10 across a switch).
 STRIP_SEGMENTS = 5
-#: The strip's spacing (cm): between maps, between blocks, the more at a
-#: block's dashed line, between the two rows of maps; the frame's key's width
+#: The strip's spacing (cm): between maps, between blocks, between the two
+#: rows of maps; the frame's key's width
 #: and how far its top stands above the maps' (its parts' names clear of the
 #: rows' names).
-MAP_GAP_CM, BLOCK_GAP_CM, SPLIT_GAP_CM, MAP_ROW_GAP_CM = 0.06, 0.34, 0.14, 0.06
-KEY_CM, KEY_RISE_CM = 1.6, 0.5
+MAP_GAP_CM, BLOCK_GAP_CM, MAP_ROW_GAP_CM = 0.06, 0.34, 0.06
+KEY_CM, KEY_RISE_CM = 1.6, 0.2
 #: The strip's texts above the maps (pt from the maps' top to the text's
-#: bottom): the columns' titles, a part's line, the blocks' headings; a
-#: part's line ends (or starts) this far (pt) from the dashed line.
-TITLE_RISE_PT, NOTE_RISE_PT, HEADING_RISE_PT, NOTE_GAP_PT = 1.5, 9.0, 16.5, 2.5
+#: bottom): the columns' titles, the blocks' headings.
+TITLE_RISE_PT, HEADING_RISE_PT = 1.5, 9.0
 #: The color bar under the key: its height (cm), its gap below the key's
 #: drawing (cm), its label.
 BAR_HEIGHT_CM, BAR_DROP_CM = 0.12, 0.38
@@ -721,13 +713,7 @@ def strip_size_cm(
     :data:`STRIP_BLOCKS`'), and the height (cm) of the two rows of maps."""
     n = sum(len(block.columns) for block in blocks)
     n_gaps = sum(len(block.columns) - 1 for block in blocks)
-    n_splits = sum(block.split is not None for block in blocks)
-    width = (
-        n * SMALL_MAP_CM
-        + n_gaps * MAP_GAP_CM
-        + (len(blocks) - 1) * BLOCK_GAP_CM
-        + n_splits * SPLIT_GAP_CM
-    )
+    width = n * SMALL_MAP_CM + n_gaps * MAP_GAP_CM + (len(blocks) - 1) * BLOCK_GAP_CM
     half = small_map_half_extent()
     height = 2 * SMALL_MAP_CM * half[1] / half[0] + MAP_ROW_GAP_CM
     return width, height
@@ -771,7 +757,7 @@ def draw_map_strip(
     :data:`STRIP_BLOCKS`; :func:`draw_small_map`,
     :data:`STRIP_SEGMENTS` segments an arm, ``map_values.coarser_log``) in
     two rows, No SWR over SWR, named at the left in the kinds' colors; each
-    column's title, each block's heading (and a part's line) above; at the
+    column's title, each block's heading above; at the
     left the frame drawn larger, its parts named (:func:`label_frame`), and
     the color bar under it. The animal's dot is its median position over the
     column's events (``map_values.animal_mark``), or the current well in a
@@ -823,21 +809,7 @@ def draw_map_strip(
     x = right_in - strip_w
     for block in blocks:
         starts = []
-        line_x = 0.0
-        for c, (stored, _) in enumerate(block.columns):
-            if c and c == block.split:
-                line_x = (x + SPLIT_GAP_CM / 2.54 / 2) / width_in
-                fig.add_artist(
-                    plt.Line2D(
-                        [line_x, line_x],
-                        [1 - (top_in + 2 * map_h + row_gap) / height_in,
-                         1 - top_in / height_in],
-                        color="0.4",
-                        lw=0.5,
-                        ls=(0, (3, 2)),
-                    )
-                )  # fmt: skip
-                x += SPLIT_GAP_CM / 2.54
+        for stored, _ in block.columns:
             starts.append(x)
             logs, marks = columns[block.page, stored]
             for k, kind in enumerate(_KINDS_NAMED):
@@ -857,15 +829,6 @@ def draw_map_strip(
         centers = [(s + map_w / 2) / width_in for s in starts]
         for c, (_, title) in enumerate(block.columns):
             _above(first, centers[c], TITLE_RISE_PT, title, fontsize=SMALL_SIZE)
-        # a part's line beside the dashed line: the first ends there, the
-        # second starts there, each free to reach past its part's maps
-        for note, dx, ha in zip(
-            block.notes, (-NOTE_GAP_PT, NOTE_GAP_PT), ("right", "left"), strict=False
-        ):
-            _above(
-                first, line_x, NOTE_RISE_PT, note, dx, ha,
-                fontsize=SMALL_SIZE, color="0.25",
-            )  # fmt: skip
         _above(
             first,
             (centers[0] + centers[-1]) / 2,

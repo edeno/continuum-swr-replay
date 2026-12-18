@@ -31,12 +31,11 @@ the track segments; the wells are their end points.
             left in the kinds' colors; three blocks (``content_map_panels.STRIP_BLOCKS``):
             the time since arrival (under 2 s, over 5 s), the time until
             leaving (over 3 s, 1.5 to 3 s, 0.5 to 1.5 s, under 0.5 s) and the
-            visits around a patch switch (3 to 5 visits before the last
-            before the move, the last, the first after it, 3 to 5 visits
-            after the first; a dashed line at the switch), where the upper
-            left patch is the other patch of the move, the one moved to next
-            before the switch and the one just left after it, each half's
-            line says which (``map_values._across_switch_page``); a magenta
+            visits after a patch switch (the first visit after the move
+            and 3 to 5 visits after the first; the stored page's visits
+            before the move are not drawn, the lead, 2026-12-18:
+            ``map_values._across_switch_page``), so that in every map the
+            upper left patch is the one the animal last left; a magenta
             dot, the animal's median position over the column's events
             (``map_values.animal_mark``; the outline of the middle 95 % of its
             positions, drawn on the lab's pages, is smaller than the dot at
@@ -352,12 +351,12 @@ ROW_GAPS = {0: 0.77, 1: 0.70, 2: 0.95, 3: 0.70}
 #: Panel a's strip of maps (``content_map_panels.draw_map_strip``), from the
 #: figure's top (in): the room for the kinds' legend above the strip's
 #: headings (``series_figure_standards.draw_kind_legend``), the strip's texts
-#: above its maps (its headings, a part's line, the columns' titles), then
+#: above its maps (its headings, the columns' titles), then
 #: the maps (``content_map_panels.strip_size_cm``), and the gap from the maps
 #: to b's axes (b's class titles, b's letter above them). The key's left edge
 #: (in): its parts' names reach about as far left as b's y label, so that a's
 #: letter stands over b's and the strip does not widen the figure.
-LEGEND_ROOM_IN, STRIP_TEXT_IN, STRIP_TO_B_IN, KEY_LEFT_IN = 0.24, 0.36, 0.26, 0.26
+LEGEND_ROOM_IN, STRIP_TEXT_IN, STRIP_TO_B_IN, KEY_LEFT_IN = 0.24, 0.26, 0.26, 0.26
 MAPS_TOP_IN = LEGEND_ROOM_IN + STRIP_TEXT_IN
 STRIP_ROOM_IN = MAPS_TOP_IN + strip_size_cm()[1] / 2.54 + STRIP_TO_B_IN
 #: The rows' cells' relative widths: a clock since arrival (8 s) wider than
