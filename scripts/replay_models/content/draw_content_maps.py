@@ -21,9 +21,11 @@ refused, as the figures refuse it; ``--draft`` reads the epoch register's
 analyzed epochs only and marks the pages, as a figure's draft. Every page is
 computed, and its data checked, before a file is written.
 
-Writes, to ``<data root>/content_maps/`` or ``--output-dir``: each page as PNG
+Writes, to ``<data root>/content_maps/`` or ``--output-dir``: the diagram of
+the two frames (``frame_diagram``: three events on the first epoch's track and
+in each frame, ``content_map_panels.draw_frame_diagram``) and each page as PNG
 and PDF, the combined PDFs ``content_maps_{means,strict}[_by_events].pdf`` and
-their ``_by_animal`` versions, the events in the frame (``events.parquet``,
+their ``_by_animal`` versions, each led by the diagram, the events in the frame (``events.parquet``,
 ``content.npy``), the drawn values (``drawn_*.npz``, ``by_animal_*.npz``:
 :func:`write_values`), the readings animal by animal and their summaries
 (``readings_per_animal.csv``, ``readings_summary.csv``,
@@ -42,6 +44,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import matplotlib
 import numpy as np
@@ -97,6 +100,9 @@ from continuum_swr_replay.session_cache import cached_entry, session_cache_recor
 from continuum_swr_replay.tables.io import write_parquet_atomically
 from continuum_swr_replay.visualization.draft_inputs import DRAFT_HELP, DraftReading
 from continuum_swr_replay.visualization.figure_utilities import figure_record
+
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
 
 CONTENT_MAPS_DIR = "content_maps"
 """The default folder under the data root."""
@@ -175,8 +181,10 @@ def draw_set(
     weighting: str,
     out: Path,
     reading: DraftReading,
+    diagram: Figure,
 ) -> list[Path]:
-    """Draw every page of one frame and weighting; return the files written."""
+    """Draw every page of one frame and weighting, the frames' ``diagram``
+    first in each combined PDF; return the files written."""
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
 
@@ -201,6 +209,8 @@ def draw_set(
     combined = out / f"content_maps_{prefix}{suffix}.pdf"
     by_animal = out / f"content_maps_{prefix}{suffix}_by_animal.pdf"
     with PdfPages(combined) as combined_pdf, PdfPages(by_animal) as animal_pdf:
+        combined_pdf.savefig(diagram)
+        animal_pdf.savefig(diagram)
         for page in pages:
             if isinstance(page, MapPage) and page.by_animal:
                 for c in range(len(page.titles)):
@@ -219,7 +229,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
-    from continuum_swr_replay.visualization.content_map_panels import MAP_STYLE
+    from continuum_swr_replay.visualization.content_map_panels import (
+        MAP_STYLE,
+        draw_frame_diagram,
+    )
 
     reading = DraftReading(args.draft)
     event_table = table_path("event_table", replay_content_dir())
@@ -266,8 +279,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     np.save(out / "content.npy", content)
     stores = {}
     with plt.rc_context(MAP_STYLE):
+        diagram = draw_frame_diagram(cached_entry(epochs[0])["track_graph"], epochs[0])
+        reading.finish(diagram)
+        for ext in ("png", "pdf"):
+            diagram.savefig(out / f"frame_diagram.{ext}")
+            written.append(out / f"frame_diagram.{ext}")
         for (frame, weighting), set_pages in pages.items():
-            written += draw_set(set_pages, data, frame, weighting, out, reading)
+            written += draw_set(
+                set_pages, data, frame, weighting, out, reading, diagram
+            )
             name = f"{PREFIX[frame]}{SUFFIX[weighting]}"
             by_animal = by_animal_values(set_pages)
             write_values(
@@ -282,6 +302,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             written += [out / f"drawn_{name}.npz", out / f"by_animal_{name}.npz"]
             stores[frame, weighting] = by_animal
             print(frame, weighting, "drawn", flush=True)
+        plt.close(diagram)
     for name, values in (
         ("readings", readings_per_animal(stores, data.animals)),
         ("across_switch", across_switch_per_animal(stores, data.animals)),

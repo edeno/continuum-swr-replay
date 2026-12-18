@@ -379,7 +379,14 @@ manifest counts them. The pages of `map_values.BY_ANIMAL` are also drawn animal 
   (before the first switch, the patch next to the current well); in the strict frame (`strict_*`) a
   mirror image of the track, the patch next to the current well at the upper left whatever was left,
   with the pages about history drawn once for each side the animal came from
-  (`map_frame.track_roles`, `arms_by_role`; the strict frame is made by `map_values.frame_view`).
+  (`map_frame.track_roles`, `arms_by_role`; the strict frame is made by `map_values.frame_view`,
+  its roles by `strict_roles`). The diagram of the frames (`frame_diagram`,
+  `content_map_panels.draw_frame_diagram`), which leads each combined PDF, draws three events on the
+  first epoch's track and in each frame, the arms in their physical patch's color and named by their
+  ids: an animal at a well that left the patch next to it (the two frames agree), the same well with
+  the other patch left (by history the two other patches are exchanged, so two pairs of neighboring
+  wells are drawn apart; the strict frame keeps the track), and the other well of the patch (the
+  track mirrored, since the current well is always at the lower left).
 - **The weightings.** Each event counts in its epoch's share and each epoch the same in its animal's
   (the default), or an animal's events pooled (`*_by_events`; `map_values.content_shares`).
 - **The content.** Each event's content time on each arm (the content-mass run,
@@ -397,7 +404,7 @@ manifest counts them. The pages of `map_values.BY_ANIMAL` are also drawn animal 
   `visit_covariates.visits_until_patch_switch` counts to the epoch's last visit.
 
 `scripts/replay_models/content/draw_content_maps.py` writes to `<data root>/content_maps/` (or
-`--output-dir`): each page as PNG and PDF, the combined PDFs, the events in the frame
+`--output-dir`): the frames' diagram (`frame_diagram.png`, `.pdf`) and each page as PNG and PDF, the combined PDFs (the diagram first in each), the events in the frame
 (`events.parquet`, `content.npy`), the values drawn (`drawn_*.npz`, `by_animal_*.npz`: NumPy archives with one array per page and field,
 `<page>.titles`, `<page>.log`, or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
 no pickle), the readings
