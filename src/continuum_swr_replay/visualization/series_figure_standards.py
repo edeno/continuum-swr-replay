@@ -81,6 +81,7 @@ from continuum_swr_replay.visualization.palettes import (
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
+    PANEL_LETTER_SIZE,
     SMALL_SIZE,
     check_placement,
 )
@@ -549,7 +550,8 @@ def draw_values(
 ) -> None:
     """One coefficient as a rate ratio, in three groups (:data:`VALUE_GROUPS`):
     a dot per animal and, beside them, the summary over the animals with its
-    interval in black (``heldout_gain_panels.draw_animal_gain``).
+    interval in black (``heldout_gain_panels.draw_animal_gain``), and the mark
+    of a ratio of the two kinds that excludes 1 (:func:`mark_kind_difference`).
 
     ``tables`` holds ``"values"`` and ``values_over_animals(model)``. The dots
     carry ``gid`` ``"<tested>|animals"`` and the summary's error bar
@@ -567,7 +569,53 @@ def draw_values(
         draw_value_mark(
             ax, group, tables, estimand, scale, model, tested, color, tested
         )
+    mark_kind_difference(ax, len(VALUE_GROUPS) - 1, tables, estimand, scale, model)
     value_group_ticks(ax)
+
+
+#: The mark over a ratio of the two kinds whose 95 % interval over the animals
+#: excludes 1 (the lead, 2026-12-18: the figures highlight where the kinds
+#: differ), its size (pt) and its ``gid``. The interval is the one drawn, of
+#: one coefficient: it is not adjusted for the number of ratios in a figure.
+DIFFERENCE_MARK, DIFFERENCE_MARK_PT = "*", PANEL_LETTER_SIZE
+DIFFERENCE_MARK_GID = "kinds differ"
+
+
+def mark_kind_difference(
+    ax: Axes,
+    x: float,
+    tables: Mapping[str, pd.DataFrame],
+    estimand: str,
+    scale: str,
+    model: str,
+) -> bool:
+    """Mark the ratio of the two kinds of one coefficient, drawn at ``x``
+    (:func:`draw_values`' last group), when the interval of its summary over
+    the animals excludes 1: :data:`DIFFERENCE_MARK` above the group's highest
+    point (an animal's ratio or the interval's upper end). Returns whether it
+    was drawn."""
+    summary = summary_value(
+        tables[values_over_animals(model)], estimand, scale, DIFFERENCE
+    )
+    low, high = (float(ratio_from_log(float(summary[c]))) for c in ("low", "high"))
+    if low <= 1.0 <= high:
+        return False
+    animals = ratio_from_log(
+        animal_values(tables["values"], estimand, scale, model, DIFFERENCE)
+    )
+    ax.annotate(
+        DIFFERENCE_MARK,
+        xy=(x, max(high, float(np.max(animals)))),
+        xytext=(0, 0),
+        textcoords="offset points",
+        ha="center",
+        va="bottom",
+        fontsize=DIFFERENCE_MARK_PT,
+        fontweight="bold",
+        gid=DIFFERENCE_MARK_GID,
+        annotation_clip=False,
+    )
+    return True
 
 
 def draw_value_mark(
@@ -670,10 +718,20 @@ def ratio_axis(
     and no minor ticks (as Figure 4c's log axis), with the reference line at
     1 (dashed, in the reference gray, as ``heldout_gain_panels.draw_zero_line``
     draws zero), and a mark at the axis' edge where a mean curve already drawn
-    leaves it (:func:`mark_off_axis`). Call it after the curves are drawn and
-    the x axis is set."""
+    leaves it (:func:`mark_off_axis`). The mark of a ratio of the kinds
+    (:func:`mark_kind_difference`) whose group ends outside the axis is moved
+    to the axis' edge, so that it stays in its cell. Call it after the curves
+    are drawn and the x axis is set."""
     ax.set_yscale("log")
     ax.set_ylim(low, high)
+    for text in ax.texts:
+        if text.get_gid() == DIFFERENCE_MARK_GID:
+            x, y = text.xy
+            if y > high:
+                text.xy = (x, high)
+                text.set_va("top")
+            elif y < low:
+                text.xy = (x, low)
     fixed_ticks(ax.yaxis, ticks)
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     ax.set_ylabel(label)
