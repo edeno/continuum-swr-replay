@@ -1195,6 +1195,7 @@ def letter_panels(
     first: Sequence[Sequence[Axes]] = (),
     joined: Sequence[Sequence[str]] = (),
     start: str = "a",
+    heights: Mapping[str, Sequence[Axes]] | None = None,
 ) -> dict[str, list[Axes]]:
     """Letter the panels of ``layout`` in reading order, the letters of a row
     at one height and of the panels that share a left edge at one left edge
@@ -1205,7 +1206,9 @@ def letter_panels(
     letter, at its first cell's left edge; a group may also take cells of
     the rows under its first (a grid of cells), its letter in its first
     cell's row. The letters begin at ``start`` (a figure's second page
-    continues the first's).
+    continues the first's). ``heights`` names, by letter, the axes that set
+    its row's letter height in place of the panel's whole drawn extent
+    (``place_letters``' ``heights``).
 
     Returns
     -------
@@ -1236,7 +1239,7 @@ def letter_panels(
         rows.insert(0, "".join(panels))
     for panel in _panels(layout):
         panels.setdefault(letters[panel], []).append(axes[panel])
-    place_letters(fig, panels, rows, list(columns.values()))
+    place_letters(fig, panels, rows, list(columns.values()), heights=heights)
     check_placement(fig, panels)
     return panels
 
