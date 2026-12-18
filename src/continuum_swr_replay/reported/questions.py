@@ -118,10 +118,10 @@ FIGURES: dict[str, Figure] = {
         "abcdefgh",
     ),
     "6": Figure(
-        "From one event to the next: example visits, the rate after a past event, "
+        "From one event to the next: an example visit, the rate after a past event, "
         "the kind of the next event, and what successive events represent",
         "scripts/figures/generate_figure06.py",
-        "abcdef",
+        "abcdefg",
     ),
     "7": Figure(
         "mPFC units around SWR and no-SWR events",
@@ -467,7 +467,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.15",
         "Do events of a kind come in clusters within a visit, and does one kind follow the other?",
-        figures=("6b", "6f", "S4p"),
+        figures=("6b", "6d", "S4p"),
         note=f"{_RATE_SERIES_NOTE} The same-kind curve is described as events of a kind clustering within a visit, not as one event raising the rate of the next (D36 of the plan).",
     ),
     Question(
@@ -505,7 +505,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Which terms improve the prediction of held-out visits?",
         status="partly computed",
         reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
-        figures=("4f", "6f", "S4p", "S4i"),
+        figures=("4f", "6d", "S4p", "S4i"),
         note=f"{_RATE_SERIES_NOTE} The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored.",
     ),
     Question(
@@ -529,14 +529,14 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.25",
         "Does an event represent the arms that the event before it represented, and does that depend on the kinds of the two events?",
-        figures=("6d", "6e", "6f", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The model with the arms the previous event represented (joint:prev): the odds on the arms the previous event of the same kind, and of the other kind, represented (6e); the held-out gain of each of those two terms (6f); the overlap of successive events (6d).",
+        figures=("6e", "6f", "6g", "S5p"),
+        note=f"{_CONTENT_SERIES_NOTE}. The model with the arms the previous event represented (joint:prev): the odds on the arms the previous event of the same kind, and of the other kind, represented (6f); the held-out gain of each of those two terms (6g); the overlap of successive events (6e).",
     ),
     Question(
         "3.26",
         "Which terms of the content series improve the prediction of held-out events?",
-        figures=("5h", "6f", "S5p", "S5q"),
-        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 5h; Figure 6f draws the previous event's two terms (the same kind's and the other kind's), each with the other in both models.",
+        figures=("5h", "6g", "S5p", "S5q"),
+        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 5h; Figure 6g draws the previous event's two terms (the same kind's and the other kind's), each with the other in both models.",
     ),
     Question(
         "3.27",

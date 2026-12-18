@@ -17,7 +17,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   text reads, every event, the first cells merged as the figure merges them;
   the even share of the four well arms of the other patches (Figure 5b);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
-  unit (the scale Figures 5c, 5d and 6e draw), for SWR, No SWR and SWR over
+  unit (the scale Figures 5c, 5d and 6f draw), for SWR, No SWR and SWR over
   No SWR; the models by place (the lead, 2026-12-11): the odds of the
   current arm (5c), and of the other well's arm and the trunk arm of the
   current patch (5d), each against the same arm when it lies in another
@@ -39,7 +39,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
   (``series_readings.points_band_excludes``);
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5h and 6f) and of the
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5h and 6g) and of the
   first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
   (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
   SWR.
@@ -138,7 +138,7 @@ VALUE_TABLES = {
 RECENCY_TABLE = f"recency_curves__over_animals__{BY_ANIMAL}"
 """The recency curves over the animals, animal fits (Figure 5d)."""
 SCALE = "per_raw_unit"
-"""The scale Figures 5c and 6e draw (``draw_values(..., "per_raw_unit")``)."""
+"""The scale Figures 5c and 6f draw (``draw_values(..., "per_raw_unit")``)."""
 
 STATE = "all"
 """Every event, rewarded or not (``plain_shares.STATES``)."""
@@ -736,11 +736,11 @@ def recency_values(run: ContentRun) -> list[Value]:
 #: first-visit step, the joint model with the steps against the joint model
 #: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
 #: as the rate series'; no figure draws its gain, Figure 5f draws the step),
-#: and the previous event's two terms (:data:`PREVIOUS_EVENT_TERMS`, 6f).
+#: and the previous event's two terms (:data:`PREVIOUS_EVENT_TERMS`, 6g).
 FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
-#: The previous event's two terms that Figure 6f draws
+#: The previous event's two terms that Figure 6g draws
 #: (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``, labeled there as
-#: Figure 6e names the pairings), each named here in full for its values'
+#: Figure 6f names the pairings), each named here in full for its values'
 #: descriptions.
 PREVIOUS_EVENT_TERMS: tuple[tuple[str, str], ...] = tuple(
     (f"The arms the previous event of the {which} kind represented", comparison)
@@ -828,7 +828,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
             make,
             "content_series_heldout_entries_not_stored",
             "entries of the held-out panel (S5p), the first-visit step and the "
-            "previous event's two terms (6f), whose gain the stored held-out "
+            "previous event's two terms (6g), whose gain the stored held-out "
             "summary does not hold with the series' question",
             [
                 f"{label} ({c})"
@@ -840,7 +840,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
             make,
             "content_series_heldout_differences_not_stored",
             "entries of the held-out panel (S5p), the first-visit step and the "
-            "previous event's two terms (6f), whose gain of SWR less No SWR the "
+            "previous event's two terms (6g), whose gain of SWR less No SWR the "
             "stored held-out summary does not hold (none in a summary made before "
             "the difference existed)",
             [f"{label} ({c})" for label, c in entries if c not in differences],

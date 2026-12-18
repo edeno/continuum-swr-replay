@@ -225,7 +225,7 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
             assert got[f"{key}_high"] == pytest.approx(np.exp(stored + 0.2))
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
-    assert values["content_series_previous_event_same_kind_swr"].figures == ("6e",)
+    assert values["content_series_previous_event_same_kind_swr"].figures == ("6f",)
     # the levels of the current patch's other places: Figure 5d, the recency
     # question
     for word in ("near_well", "near_trunk"):
@@ -312,7 +312,7 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     words = [k for k in got if k.startswith("content_series_heldout_")]
     assert len(words) == 2 + len(c.READ_ENTRIES) * 3 * 5
     assert values["content_series_heldout_previous_event_swr"].figures == (
-        "6f",
+        "6g",
         "S5p",
     )
     assert values["content_series_heldout_value_swr"].questions == ("3.26",)
@@ -458,9 +458,9 @@ def test_the_left_patch_step_is_also_read_from_the_model_without_recency(tmp_pat
 
 
 def test_the_previous_events_two_terms_are_read_with_their_differences(tmp_path):
-    """Figure 6f's two terms, the arms the previous event of the same kind and
+    """Figure 6g's two terms, the arms the previous event of the same kind and
     of the other kind represented (joint:prev against joint:prev without the
-    term), each its own row with SWR less No SWR, tagged with 6f only (S5p
+    term), each its own row with SWR less No SWR, tagged with 6g only (S5p
     draws the two together); the two together keep their own values."""
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
@@ -474,7 +474,7 @@ def test_the_previous_events_two_terms_are_read_with_their_differences(tmp_path)
             assert got[f"{key}_high"] == pytest.approx(got[key] + 0.0007)
             assert got[f"{key}_animals_positive"] == 1 + k
             assert values[key].questions == ("3.25", "3.26")
-            assert values[key].figures == ("6f",)
+            assert values[key].figures == ("6g",)
         description = values[
             f"content_series_heldout_previous_event_{which}_kind_swr"
         ].description
