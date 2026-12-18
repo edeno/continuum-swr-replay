@@ -32,9 +32,12 @@ f and g, its held-out gains), each held-out family in its own panel.
         short gaps (b), No SWR events repeating the previous No SWR event's
         content (c) and SWR events not (d); from the decode of each visit
         that passes a to d, every event clearly decoded (e) and away from the
-        animal (f), each by distance along the decode's track graph; of
-        those that pass, the visit with the most events, then the earliest
-        session and visit. A strip over the whole visit (time since arrival, every event a block from its start to its
+        animal (f), each by distance along the decode's track graph (a
+        non-finite value fails); from the canonical event table, the visit
+        whole (g: the cohort holds every event of the visit in the table,
+        and every event ends by the visit's end, so the panel draws every
+        event of the visit); of those that pass, the visit with the most
+        events, then the earliest session and visit. A strip over the whole visit (time since arrival, every event a block from its start to its
         end in its kind's color) and under it one small track per event of
         the visit, in order: the track seen from above, the event's decoded
         position on it (the posterior summed over Local and the two
@@ -113,7 +116,9 @@ animal's position from the decode frame, the track from the decode
 environment, over the visit's events; criterion e reads the
 ``results.nc`` and environment of the epoch of every visit that passes a to
 d, and f the decode frame of the epoch of every visit that passes e, named
-in the record, and the chosen visit's frame and environment are hashed). No
+in the record, and the chosen visit's frame and environment are hashed;
+criterion g reads the canonical event table, hashed, refused when it was
+built under other rules than the code's). No
 database is read. The figure refuses a run that was not read whole, or a
 summary that is not over every animal drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read

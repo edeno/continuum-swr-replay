@@ -408,6 +408,14 @@ def test_main_reads_both_runs_and_records_what_it_read(
         pinned_runs, "CONTENT_SERIES_HELDOUT", (content.name, "settings")
     )
     cohorts = visit_support.write_cohorts(content)
+    event_table = visit_support.write_event_table(
+        example_visits.visit_events(
+            [
+                *visit_support.cohort_rows(visit_support.ANIMALS[0], first_id=100),
+                *visit_support.cohort_rows(visit_support.ANIMALS[1], first_id=200),
+            ]
+        )
+    )
     decode_files = []
 
     class Reader:
@@ -451,7 +459,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert details["heldout"]["run"] == heldout.name
     assert details["content_heldout"]["settings"] == "settings"
     visits = details["example_visit"]
-    assert visits["n_visits"] == visits["n_after_f"] == 2
+    assert visits["n_visits"] == visits["n_after_f"] == visits["n_after_g"] == 2
     assert visits["decode_read"] == [
         f"{a}_{name}" for a in visit_support.ANIMALS
         for name in ("results.nc", "data_over_time.pkl")
@@ -465,7 +473,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert visits["decode"] == {"decode_results": visit_support.ANIMALS[0]}
     assert visits["rule"] == example_visits.EXAMPLE_VISIT_RULE.criteria()
     read = [entry["path"] for entry in record["inputs"]]
-    for path in (*cohorts, *decode_files):
+    for path in (*cohorts, event_table, *decode_files):
         assert any(p.endswith(path.name) for p in read), path.name
     for run, names in (
         (rate, figure.RATE_TABLES),

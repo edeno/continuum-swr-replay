@@ -122,8 +122,49 @@ def example_visit() -> tuple[pd.DataFrame, VisitDecode]:
             *cohort_rows(ANIMALS[1], first_id=200),
         ]
     )
-    visit, decode, _ = choose_example_visit(events, visit_decode, visit_animal)
+    visit, decode, _ = choose_example_visit(
+        events, visit_decode, visit_animal, visit_rows
+    )
     return visit, decode
+
+
+def visit_rows(events: pd.DataFrame) -> pd.DataFrame:
+    """The event table's rows of a visit (``choose_example_visit``'
+    ``rows_of``): its events, each ``event_id`` with its ``event_end_s``,
+    the visit whole."""
+    return pd.DataFrame(
+        {"event_id": events["event_id"].to_numpy(), "event_end_s": events["end"]}
+    )
+
+
+def write_event_table(events: pd.DataFrame) -> Path:
+    """A canonical event table under the data root
+    (``paths.table_path("event_table")``) holding ``events``
+    (``example_visits.visit_events``' rows) with the columns criterion g
+    reads, stamped with the SWR source and the code's rules, as the table
+    build writes it (``tables.io.write_table``)."""
+    from continuum_swr_replay import paths
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        RULES,
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        stamp_swr_source,
+    )
+    from continuum_swr_replay.tables.io import write_table
+
+    table = pd.DataFrame(
+        {
+            "animal": events["animal"].astype(str),
+            "session_date": events["session_date"].astype(int),
+            "epoch": events["epoch"].astype(str),
+            "well_visit_id": events["visit"].astype(int),
+            "event_id": events["event_id"].astype("uint64"),
+            "event_end_s": events["end"].astype(float),
+        }
+    )
+    table.attrs[RULES] = analysis_rules(selects=False)
+    return write_table(stamp_swr_source(table), paths.table_path("event_table"))
 
 
 @cache

@@ -76,9 +76,11 @@ __all__ = [
     "read_animal",
     "read_example_visit",
     "read_visit_decode",
+    "read_visit_rows",
     "track_probability",
     "visit_criteria",
     "visit_events",
+    "visit_is_whole",
     "visit_record",
 ]
 
@@ -179,9 +181,15 @@ class ExampleVisitRule:
             "linearized position",
             "the distances along the track graph are the decode environment's "
             "(get_distances_to_interior_bins, from the place bin of a position)",
+            "g: the visit is whole: the cohort holds every event of the visit in "
+            "the event table (the same event ids among the rows of its session "
+            "whose well_visit_id is the visit), and every event ends by the "
+            "visit's end",
+            "a non-finite clarity or share near the animal does not pass e or f",
             "a to d read from the content cohort rows; e from the decode, read for "
             "the visits that pass a to d; f also from the decode frame (the "
-            "animal's position), read for the visits that pass e",
+            "animal's position), read for the visits that pass e; g from the "
+            "event table, read for the visits that pass f",
             "the visit drawn: of those that pass, the one with the most events, "
             "then of the earliest session and visit",
         ]
@@ -398,7 +406,8 @@ def event_clarity(
     Returns
     -------
     float
-        Between 0 and 1; NaN when the bins hold no probability.
+        Between 0 and 1; NaN when the bins hold no probability, which does
+        not pass criterion e (:func:`choose_example_visit`).
     """
     p = np.nan_to_num(np.asarray(probability, dtype=float))
     near = np.asarray(distance)[p.argmax(axis=1)] <= clarity_cm
@@ -425,7 +434,8 @@ def event_near_animal(mean: np.ndarray, distance: np.ndarray, near_cm: float) ->
     -------
     float
         Between 0 and 1; NaN with no distance from the animal or no
-        probability on the track.
+        probability on the track, which does not pass criterion f
+        (:func:`choose_example_visit`).
     """
     total = mean.sum()
     if not (total > 0 and np.isfinite(distance).all()):
@@ -522,28 +532,56 @@ def per_event(
     )
 
 
+def visit_is_whole(events: pd.DataFrame, table_rows: pd.DataFrame) -> bool:
+    """Criterion g: the panel draws every event of the visit. The cohort's
+    events of the visit (``events``, :func:`visit_events`' rows) are those of
+    the event table (``table_rows``: its rows of the visit's session whose
+    ``well_visit_id`` is the visit, with ``event_id`` and ``event_end_s``),
+    the same ``event_id``s, and every event ends by the visit's end
+    (``visit_end``, its final poke-out). The content cohort leaves out the
+    events the rate design does not count (an event at a stop's start, in an
+    analysis exclusion, away from the well, after the cap on the time since
+    arrival), and the strip ends at the visit's end."""
+    same = {int(e) for e in events["event_id"]} == {
+        int(e) for e in table_rows["event_id"]
+    }
+    visit_end = float(events["visit_end"].iloc[0])
+    return same and bool((table_rows["event_end_s"].to_numpy(float) <= visit_end).all())
+
+
+def _every_finite(values: np.ndarray, within: np.ndarray) -> bool:
+    """Whether every one of an event's ``values`` is finite and within its
+    threshold (``within``, the comparison): a non-finite value fails."""
+    return bool((np.isfinite(values) & within).all())
+
+
 def choose_example_visit(
     events: pd.DataFrame,
     decode_of: Callable[[pd.DataFrame], VisitDecode],
     animal_of: Callable[[pd.DataFrame], pd.DataFrame],
+    rows_of: Callable[[pd.DataFrame], pd.DataFrame],
     rule: ExampleVisitRule = EXAMPLE_VISIT_RULE,
 ) -> tuple[pd.DataFrame, VisitDecode, dict]:
     """The visit Figure 6a draws (its events, :func:`visit_events`' rows),
     its decode, and a record of the choice: of the visits that pass
     ``rule``'s criteria a to d (:func:`visit_criteria`), those whose every
-    event is clear (e, :func:`clarity_of`) and decoded away from the animal
-    (f, :func:`near_animal_of`), the one with the most events, then of the
-    earliest session and visit. The record holds the rule, the number of
-    visits after each criterion, and the visit with its counts, its events'
-    clarity and share near the animal.
+    event is clear (e, :func:`clarity_of`), decoded away from the animal
+    (f, :func:`near_animal_of`) and drawn (g, the visit whole,
+    :func:`visit_is_whole`), the one with the most events, then of the
+    earliest session and visit. An event whose clarity or share near the
+    animal is not finite (no decoded probability on the track, no distance
+    from the animal) does not pass e or f. The record holds the rule, the
+    number of visits after each criterion, and the visit with its counts,
+    its events' clarity and share near the animal.
 
-    ``decode_of`` gives a visit's decode from its events, and ``animal_of``
-    the animal's place over them (:class:`VisitDecodeReader` and its
-    :meth:`~VisitDecodeReader.animal` for the figure); ``decode_of`` is
-    called only for the visits that pass a to d and ``animal_of`` only for
-    those that pass e, once each, in their sessions' order, so that a reader
-    can keep one epoch's files open at a time and read a decode frame only
-    for criterion f.
+    ``decode_of`` gives a visit's decode from its events, ``animal_of`` the
+    animal's place over them (:class:`VisitDecodeReader` and its
+    :meth:`~VisitDecodeReader.animal` for the figure), and ``rows_of`` the
+    event table's rows of the visit (:func:`read_visit_rows`); ``decode_of``
+    is called only for the visits that pass a to d, ``animal_of`` only for
+    those that pass e and ``rows_of`` only for those that pass f, once each,
+    in their sessions' order, so that a reader can keep one epoch's files
+    open at a time and read a decode frame only for criterion f.
 
     Raises
     ------
@@ -567,7 +605,7 @@ def choose_example_visit(
             visit, decode, partial(clarity_of, clarity_cm=rule.clarity_cm)
         )
         near = None
-        if (clarity >= rule.min_clarity).all():
+        if _every_finite(clarity, clarity >= rule.min_clarity):
             decode = replace(decode, animal=animal_of(visit))
             near = per_event(
                 visit, decode, partial(near_animal_of, near_cm=rule.near_animal_cm)
@@ -576,14 +614,21 @@ def choose_example_visit(
             "visit": visit, "decode": decode, "clarity": clarity, "near_animal": near
         }  # fmt: skip
     clear = [i for i, c in candidates.items() if c["near_animal"] is not None]
-    away = [
-        i for i in clear if (candidates[i]["near_animal"] <= rule.max_near_animal).all()
+    away = []
+    for i in clear:
+        near = candidates[i]["near_animal"]
+        if _every_finite(near, near <= rule.max_near_animal):
+            away.append(i)
+    whole = [
+        i
+        for i in away
+        if visit_is_whole(candidates[i]["visit"], rows_of(candidates[i]["visit"]))
     ]
-    counts |= {"n_after_e": len(clear), "n_after_f": len(away)}
-    if not away:
+    counts |= {"n_after_e": len(clear), "n_after_f": len(away), "n_after_g": len(whole)}
+    if not whole:
         raise ValueError("no visit meets the rule: " + "; ".join(rule.criteria()))
     best = (
-        table.loc[away]
+        table.loc[whole]
         .sort_values(
             ["n_events", *SESSION_COLUMNS[1:], "visit", "animal"],
             ascending=[False, True, True, True, True],
@@ -744,18 +789,53 @@ def decode_inputs(events: pd.DataFrame) -> tuple[list[Path], dict]:
     return [files.data_over_time, files.environment], record
 
 
+def read_visit_rows(events: pd.DataFrame, table: Path) -> pd.DataFrame:
+    """The canonical event table's rows (``table``, read through
+    ``analyzed_time.read_swr_table``) of a visit's session whose
+    ``well_visit_id`` is the visit (``events``, :func:`visit_events`' rows):
+    their ``event_id`` and ``event_end_s``, for criterion g
+    (:func:`visit_is_whole`)."""
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_swr_table,
+    )
+
+    first = events.iloc[0]
+    rows = read_swr_table(
+        table,
+        columns=["session_date", "event_id", "event_end_s"],
+        filters=[
+            ("animal", "==", str(first["animal"])),
+            ("epoch", "==", str(first["epoch"])),
+            ("well_visit_id", "==", int(first["visit"])),
+        ],
+    )
+    return rows[rows["session_date"].astype(str) == str(first["session_date"])]
+
+
 def read_example_visit(
     run_dir: Path, rule: ExampleVisitRule = EXAMPLE_VISIT_RULE
 ) -> tuple[pd.DataFrame, VisitDecode, list[Path], dict]:
     """Figure 6a's visit and its decode: the visit chosen by ``rule``
     (:func:`choose_example_visit`, the decodes read by a
-    :class:`VisitDecodeReader`) among the content series run ``run_dir``'s
+    :class:`VisitDecodeReader`, criterion g from the canonical event table,
+    :func:`read_visit_rows`) among the content series run ``run_dir``'s
     cohort rows of every animal and both kinds; the files read whole (the
-    cohort files, then the visit's decode frame and environment,
-    :func:`decode_inputs`); and the record of the choice, of the decode
-    drawn and of the decode files criteria e and f read (named, not
-    hashed).
+    cohort files, the event table, then the visit's decode frame and
+    environment, :func:`decode_inputs`); and the record of the choice, of
+    the decode drawn and of the decode files criteria e and f read (named,
+    not hashed).
+
+    Raises
+    ------
+    ValueError
+        If the event table was built under other rules than the code's
+        (``cohort_selection.table_staleness``), or as
+        :func:`choose_example_visit`.
     """
+    from continuum_swr_replay import paths
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        table_staleness,
+    )
     from continuum_swr_replay.analysis.replay_models.content.family import (
         read_content_cohort,
     )
@@ -766,17 +846,21 @@ def read_example_visit(
     files = [
         cohort_path(run_dir, a, k) for a in cohort_animals(run_dir) for k in RATE_KINDS
     ]
+    table = paths.table_path("event_table")
+    stale = table_staleness(table)
+    if stale is not None:
+        raise ValueError(stale)
     events = visit_events(read_content_cohort(f)["cohort"] for f in files)
     reader = VisitDecodeReader()
     try:
         visit, decode, record = choose_example_visit(
-            events, reader, reader.animal, rule
+            events, reader, reader.animal, partial(read_visit_rows, table=table), rule
         )
     finally:
         reader.close()
     read, decode_record = decode_inputs(visit)
     record |= {"decode": decode_record, "decode_read": reader.read}
-    return visit, decode, [*files, *read], record
+    return visit, decode, [*files, table, *read], record
 
 
 #: The decode's color map and its upper limit: an event's probability,
