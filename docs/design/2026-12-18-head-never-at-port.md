@@ -49,7 +49,7 @@ such gap: the bouts rule 1 keeps, not filled in, thin out from 6 to 25 cm (188 a
 cm, 81 at 8-10, 28 at 10-12, 22 at 12-15, 15 at 15-20, 3 at 20-25) and the bouts it
 ignores lie at 12 to 45 cm, so a per-bout test would cut a continuous tail.
 
-**What it labels.** 22 visits, 71.1 s, 7 analyzed events (chimi 7 visits, j16 3,
+**What it labels.** 22 visits, 71.1 s (66.4 s inside the analyzed spans), 7 analyzed events (chimi 7 visits, j16 3,
 peanut 5, senor 2, wilbur 5; the events: chimi 4, senor 3). All 22 are LED epochs. The
 7 events are those of the three visits that started the study:
 
@@ -76,6 +76,14 @@ are all filled in (a lost stretch); in chimi20200221_08_r4, visit 3 (13 bouts, 5
 in, its first poke-in 3.7 s before the first position sample) the head is tracked 58 to
 62 cm away; and in peanut20201128_02_r1, visit 180 (1.1 s, 9 s before the epoch's end)
 161 cm away.
+
+**A trial run of the analysis-only intervals** with the rule, on the 238 analyzed epochs
+(2026-12-18, into a scratch folder), gave the same 22 intervals, and every other interval
+of every epoch equal to the pinned run's (`6637f4dcb641`). 17 of the 22 visits overlap a
+`lost_tracking_at_first_poke` interval, which covers only the lost stretch holding the
+first poke-in (in chimi20200221_02_r1, visit 1: 0.03 s of the 11.8 s); the senor visit
+touches only `after_last_poke_out`, and chimi20200221_08_r4 visit 3, chimi20200222_04_r2
+visit 2 and peanut20201128_02_r1 visit 180 touch no other reason.
 
 **What it does not label.** The seven visits where the animal sits 25 to 43 cm down the
 arm mid-visit (their closest bouts are within 2.3 cm of the port point) and every bout
