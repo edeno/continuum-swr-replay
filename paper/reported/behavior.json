@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "86e6200869d7",
+ "commit": "1ccc8701f162",
  "code": {
-  "head": "86e6200869d7b723755371d5911ad9ff8b122ddc",
+  "head": "1ccc8701f1629e3d4d5747758b2589cfff205f6f",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -255,7 +255,7 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/comparison.py": {
-    "sha256": "a578e9dde09789363b64571f4c97ac8bcc4cd7543b854b5cfade5d05362c2b09",
+    "sha256": "6868b8159c4eabdf0c9608e5c6cb3627988b35076954ee0fe0adfd857e326c19",
     "code_sha256": "65e095ebe54acbbca0ccc0e65c001833abdd233442d08bc3cb149e326f4bca2d"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/design.py": {
@@ -303,7 +303,7 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/comparison.py": {
-    "sha256": "740d11faea3c709efc7626bd27f0ce6b477b069e40f9def182a4c76a16a96352",
+    "sha256": "c02fc06152b04129da9fb9e1094cbf97b92c7e178b3090c9223035736c521428",
     "code_sha256": "6cf46206208f870a59ecac6d03db39eb1e472697443edfbaf2a638ca4dd880e9"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/event_history.py": {
@@ -431,7 +431,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "986e07c99433b4682d60a54727bd2819ca76deceb6750dfeb2e580179af0b78d",
+    "sha256": "97d1eccc85c7e938426696f39396e1f581bf1212d7727b88b1f2a82cd3c797f4",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -443,12 +443,12 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "1e868299e30484c21a5072d4fa42096c0c0e7e05500c24f6b79984e44bff3945",
-    "code_sha256": "db390136fee029d44db24aeddc0cee626191ef6c82b656f60b45126247195d8d"
+    "sha256": "6089500504423c28f7a8ab99c48d35b1613ad6bd5e4df2f86f42d9f978107093",
+    "code_sha256": "89071cbded39bfcd74e66e2d2db1f0429b1a9a6abed3cc45b0b32f46616bb419"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "131cd0b53f7b13e7d810dde8893711b8ee85b3a6355c0ad3ab2bff7cdd2b8360",
-    "code_sha256": "4a980500f479c7c18aec6cbb7f889a5ae0d91a4c1f6efabfc1674c7304534139"
+    "sha256": "4ad61ad5f53395876e9dea8e3220924135522a593a962acf3dc6db19e7d69c3c",
+    "code_sha256": "7b78024362da104227c9b7f96599015c3cf35d6e1ea3324b9efd5a2c97074142"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
@@ -2354,7 +2354,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "entries of the held-out panel (S5p), the first-visit step and the previous event's two terms (6f), whose gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before the difference existed): none",
+   "description": "entries of the held-out panel (S5p), the first-visit step and the previous event's two terms (6g), whose gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before the difference existed): none",
    "questions": [
     "3.26"
    ],
@@ -2370,7 +2370,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "entries of the held-out panel (S5p), the first-visit step and the previous event's two terms (6f), whose gain the stored held-out summary does not hold with the series' question: none",
+   "description": "entries of the held-out panel (S5p), the first-visit step and the previous event's two terms (6g), whose gain the stored held-out summary does not hold with the series' question: none",
    "questions": [
     "3.26"
    ],
@@ -3187,7 +3187,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3205,7 +3205,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3223,7 +3223,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3241,7 +3241,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3259,7 +3259,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3277,7 +3277,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3295,7 +3295,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3313,7 +3313,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3331,7 +3331,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3349,7 +3349,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3367,7 +3367,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3384,7 +3384,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3401,7 +3401,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3418,7 +3418,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3435,7 +3435,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3452,7 +3452,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3469,7 +3469,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3486,7 +3486,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3503,7 +3503,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3520,7 +3520,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3537,7 +3537,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3554,7 +3554,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3571,7 +3571,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3588,7 +3588,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3605,7 +3605,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3622,7 +3622,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3639,7 +3639,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3656,7 +3656,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3673,7 +3673,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3690,7 +3690,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3707,7 +3707,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3724,7 +3724,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3741,7 +3741,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3758,7 +3758,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3775,7 +3775,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3792,7 +3792,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3809,7 +3809,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3826,7 +3826,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3843,7 +3843,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3860,7 +3860,7 @@
     "3.26"
    ],
    "figures": [
-    "6f"
+    "6g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
    "function": "content_heldout_values",
@@ -3877,7 +3877,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3895,7 +3895,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3913,7 +3913,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3931,7 +3931,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -3949,7 +3949,7 @@
     "3.26"
    ],
    "figures": [
-    "6f",
+    "6g",
     "S5p"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
@@ -6216,7 +6216,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6232,7 +6232,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6248,7 +6248,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6264,7 +6264,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6280,7 +6280,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6296,7 +6296,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6312,7 +6312,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6328,7 +6328,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6344,7 +6344,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6360,7 +6360,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6376,7 +6376,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6392,7 +6392,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6408,7 +6408,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6424,7 +6424,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6440,7 +6440,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6456,7 +6456,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6472,7 +6472,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6488,7 +6488,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6504,7 +6504,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6520,7 +6520,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6536,7 +6536,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6552,7 +6552,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6568,7 +6568,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6584,7 +6584,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6600,7 +6600,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6616,7 +6616,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6632,7 +6632,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6648,7 +6648,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6664,7 +6664,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -6680,7 +6680,7 @@
     "3.25"
    ],
    "figures": [
-    "6e"
+    "6f"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -11481,7 +11481,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11499,7 +11499,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11517,7 +11517,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11535,7 +11535,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11553,7 +11553,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11571,7 +11571,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11589,7 +11589,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11607,7 +11607,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11625,7 +11625,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11643,7 +11643,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11661,7 +11661,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11679,7 +11679,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11697,7 +11697,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11715,7 +11715,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11733,7 +11733,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -12967,7 +12967,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -12985,7 +12985,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13003,7 +13003,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13021,7 +13021,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13039,7 +13039,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13057,7 +13057,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13075,7 +13075,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13093,7 +13093,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13111,7 +13111,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13129,7 +13129,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13147,7 +13147,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13165,7 +13165,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13183,7 +13183,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13201,7 +13201,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -13219,7 +13219,7 @@
     "3.21"
    ],
    "figures": [
-    "6f",
+    "6d",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/gain_summary.parquet (the held-out gains over the animals)",
