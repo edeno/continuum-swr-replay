@@ -311,9 +311,11 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     assert set(c.HELDOUT_WORDS) == {comp for _, comp in c.READ_ENTRIES}
     words = [k for k in got if k.startswith("content_series_heldout_")]
     assert len(words) == 2 + len(c.READ_ENTRIES) * 3 * 5
-    assert values["content_series_heldout_previous_event_swr"].figures == (
+    # the two previous-event terms together are drawn in S5p only; 6g draws
+    # each term apart
+    assert values["content_series_heldout_previous_event_swr"].figures == ("S5p",)
+    assert values["content_series_heldout_previous_event_same_kind_swr"].figures == (
         "6g",
-        "S5p",
     )
     assert values["content_series_heldout_value_swr"].questions == ("3.26",)
     assert "animal fits" in values["content_series_heldout_value_swr"].description
