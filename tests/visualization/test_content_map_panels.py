@@ -295,3 +295,50 @@ def test_the_strip_refuses_a_missing_column():
             fig, columns, top_in=0.8, right_in=6.7, key_left_in=0.2
         )
     plt.close(fig)
+
+
+def test_the_strip_draws_other_blocks_with_the_dot_at_the_current_well():
+    """Given the recency block (S5s), the strip draws its five columns, No
+    SWR over SWR, at the same size as Figure 5a's maps, the key and the color
+    bar; the page stores no animal mark, so every map's dot is the frame's
+    current well; its width is the block's own."""
+    from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+        FRAME_NODES,
+    )
+
+    block = content_map_panels.RECENCY_BLOCK
+    columns = strip_columns(blocks=(block,))
+    for _, marks in columns.values():
+        marks[:] = np.nan
+    fig = plt.figure(figsize=(6.81, 3))
+    key, bar, *maps = content_map_panels.draw_map_strip(
+        fig, columns, top_in=0.8, right_in=6.7, key_left_in=2.0, blocks=(block,)
+    )
+    assert [ax.get_label() for ax in maps] == [
+        f"recent_visits|{stored}|{kind}"
+        for stored, _ in block.columns
+        for kind in ("No SWR", "SWR")
+    ]
+    for ax in maps:
+        (dot,) = [line for line in ax.lines if line.get_gid() == "animal"]
+        assert dot.get_xydata()[0].tolist() == pytest.approx(
+            FRAME_NODES["well_current"].tolist()
+        )
+    width_in = maps[0].get_position().width * fig.get_figwidth()
+    assert width_in == pytest.approx(content_map_panels.SMALL_MAP_CM / 2.54)
+    left = maps[0].get_position().x0 * fig.get_figwidth()
+    strip_w = content_map_panels.strip_size_cm((block,))[0] / 2.54
+    assert left == pytest.approx(6.7 - strip_w)
+    texts = [t.get_text() for ax in maps for t in ax.texts]
+    assert block.heading in texts
+    assert all(title in texts for _, title in block.columns)
+    assert bar.get_xlabel() == content_map_panels.STRIP_BAR_LABEL
+    plt.close(fig)
+
+
+def test_the_recency_block_names_the_stored_pages_columns(pages):
+    """The block reads the stored page by its columns' titles: each is a
+    title of the recency page."""
+    page = pages["history"][content_map_panels.RECENCY_BLOCK.page]
+    assert isinstance(page, RecencyPage)
+    assert [s for s, _ in content_map_panels.RECENCY_BLOCK.columns] == list(page.titles)

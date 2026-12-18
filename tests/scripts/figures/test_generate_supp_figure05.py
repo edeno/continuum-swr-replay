@@ -139,7 +139,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklmnopqr"
+    assert FIGURES["S5"].panels == "abcdefghijklmnopqrs"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -576,9 +576,21 @@ def third_page(summary_tables):
     runs ``check_placement``."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_curves_figure(summary_tables)
+        fig = figure.generate_curves_figure(summary_tables, _recency_columns())
         yield fig
     plt.close(fig)
+
+
+def _recency_columns():
+    """Made-up stored recency maps (``content_map_panels.RECENCY_BLOCK``),
+    with no animal mark, as the stored page has none."""
+    from continuum_swr_replay.visualization.content_map_panels import RECENCY_BLOCK
+    from tests.support._content_map_events import strip_columns
+
+    columns = strip_columns(n_segments=10, blocks=(RECENCY_BLOCK,))
+    for _, marks in columns.values():
+        marks[:] = np.nan
+    return columns
 
 
 def _curve_cell(fig, name):
@@ -587,7 +599,7 @@ def _curve_cell(fig, name):
     return cell_axes(fig, figure.CURVES_LAYOUT, name)
 
 
-def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
+def test_the_third_page_is_lettered_k_to_q_and_s_inside_the_limits(third_page):
     """k to m in one row, n under k; o (reward, the data by class of arm)
     and p (the held-out gains), Figure 5c and h until the lead regrouped the
     figures (2026-12-04), appended under them, each a row of its own; q,
@@ -597,8 +609,11 @@ def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
         for t in third_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("klmnopq")
+    assert sorted(letters) == list("klmnopqs")
     assert len({letters[k][1] for k in "klm"}) == 1
+    # s, the recency maps, after q, at n's height
+    assert letters["s"][1] == letters["n"][1]
+    assert letters["s"][0] > letters["n"][0]
     tops = [letters[k][1] for k in "knopq"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     assert len({letters[k][0] for k in "knopq"}) == 1
@@ -697,7 +712,7 @@ def test_a_run_without_the_place_curves_or_the_difference_draws_notes(
         over["kind"] != "SWR minus No SWR"
     ]
     with matplotlib.rc_context():
-        fig = figure.generate_curves_figure(old)
+        fig = figure.generate_curves_figure(old, _recency_columns())
     try:
         for cell in (*panels.CURRENT_CELLS, *panels.LEAVING_CELLS, "reward_difference"):
             ax = _curve_cell(fig, cell)
@@ -820,3 +835,37 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
         assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.04)
     assert cells[0].get_ylabel() and not cells[1].get_ylabel()
     assert cells[0].get_ylim() == cells[1].get_ylim()
+
+
+def test_s_draws_the_recency_maps_right_of_n_in_its_row(third_page):
+    """s: the stored recency page's five columns, No SWR over SWR, right of
+    n's cells and within n's row (between the first row's cells and o's),
+    the dot at the current well in every map, the key and the color bar;
+    the page within the journal's height."""
+    from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+        FRAME_NODES,
+    )
+    from continuum_swr_replay.visualization.content_map_panels import RECENCY_BLOCK
+
+    maps = [ax for ax in third_page.axes if ax.get_label().startswith("recent_visits|")]
+    assert [ax.get_label() for ax in maps] == [
+        f"recent_visits|{stored}|{kind}"
+        for stored, _ in RECENCY_BLOCK.columns
+        for kind in ("No SWR", "SWR")
+    ]
+    n_right = _curve_cell(third_page, panels.RECENCY_CELLS[-1]).get_position().x1
+    first_row = _curve_cell(third_page, figure.CURVES_LAYOUT[0][0]).get_position()
+    o_top = _curve_cell(third_page, figure.CURVES_LAYOUT[2][0]).get_position().y1
+    for ax in maps:
+        box = ax.get_position()
+        assert box.x0 > n_right
+        assert o_top < box.y0 and box.y1 < first_row.y0
+        (dot,) = [line for line in ax.lines if line.get_gid() == "animal"]
+        assert dot.get_xydata()[0].tolist() == pytest.approx(
+            FRAME_NODES["well_current"].tolist()
+        )
+    labels = [ax.get_label() for ax in third_page.axes]
+    assert "key" in labels and "color bar" in labels
+    # what the page draws (it is saved cropped to it) stays within 20 cm
+    drawn = third_page.get_tightbbox(third_page.canvas.get_renderer())
+    assert drawn.height * 2.54 < 20.0

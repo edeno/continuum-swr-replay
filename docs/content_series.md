@@ -362,7 +362,7 @@ folder of the other family.
 
 ## The content maps
 
-Working views for the lab, with nothing fitted, and the source of Figure 5a: where the content of the analyzed
+Working views for the lab, with nothing fitted, and the source of Figure 5a and S5s: where the content of the analyzed
 events (`cohort_selection.select_analyzed_events`) lies on the track, drawn on a common frame of the
 track: the page of all visits, then one page per comparison of Figure 5, in the order of its panels,
 with the page across a patch switch after the first-visit page. Each page has the kinds in rows (No SWR,
@@ -427,6 +427,14 @@ from other well visits, from another content-mass run or one made from another e
 file that is not the one written); the decode frames the head positions came from are recorded but not
 hashed again. In the page across a switch (frame by history) the animal's patch keeps its place, so its
 columns carry the animal's mark like the other pages (the strict frame keeps the dots at the wells).
+
+**Figure S5s** draws the page of the visits since each other well was last visited (`recent_visits`, the
+same file, `generate_supp_figure05.py`, `content_map_panels.RECENCY_BLOCK`), its five columns by their stored
+titles, read through `map_outputs.read_content_maps` as Figure 5a reads its columns, with the same strip
+(`draw_map_strip` given that block). On this page each leaf arm of another well is drawn over the events at
+which that arm's own well was last visited the column's number of visits ago, so the arms of one map come
+from different events; the trunk arms and the current well's arm have no such count and are gray, as is an
+arm with no event. The page stores no animal mark; the dot is the frame's current well, as on the lab's page.
 
 ## The run the figures read
 

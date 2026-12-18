@@ -176,9 +176,10 @@ FIGURES: dict[str, Figure] = {
         "over the visit, of the reward effect and of the recency of another "
         "well arm, with SWR over no-SWR; the share on each class of arm by "
         "reward, and the held-out gains; the stacked shares by class of arm "
-        "over the visit clocks",
+        "over the visit clocks; the content maps by the visits since an arm's "
+        "well was last visited",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefghijklmnopqr",
+        "abcdefghijklmnopqrs",
     ),
 }
 """Every figure a value may name, by id: the main figures (``"2"``) and the
@@ -518,8 +519,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.23",
         "Does the content of each kind avoid places the animal visited recently: the arm of the other well of the current patch (the previous well's when the animal stays in its patch), and the arms of wells visited fewer visits ago?",
-        figures=("5d", "5h", "S5n", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The joint model's levels of the other well's arm and the trunk arm of the current patch, each against the same arm in another patch (5d, content_series_near_well_*, content_series_near_trunk_*; the models by place of 2026-12-11 have no level of the previous well's arm, which is the other well's arm when the animal stays in its patch), and its recency curve by the visits since a well's last visit (5d); the observed share by those visits is S5n.",
+        figures=("5d", "5h", "S5n", "S5p", "S5s"),
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's levels of the other well's arm and the trunk arm of the current patch, each against the same arm in another patch (5d, content_series_near_well_*, content_series_near_trunk_*; the models by place of 2026-12-11 have no level of the previous well's arm, which is the other well's arm when the animal stays in its patch), and its recency curve by the visits since a well's last visit (5d); the observed share by those visits is S5n, and where the content lies on the track by those visits, the content maps of each arm over the events of its own count, is S5s.",
     ),
     Question(
         "3.24",

@@ -4,8 +4,8 @@ page's steps in columns, each map the same size.
 
 Working views for the lab: they keep their own style (:data:`MAP_STYLE`),
 applied with ``matplotlib.rc_context`` by the caller. Figure 5a's strip of
-small maps (:func:`draw_map_strip`, :func:`draw_small_map`) is drawn in the
-paper's style.
+small maps (:func:`draw_map_strip`, :func:`draw_small_map`), and S5s's of the
+recency page, are drawn in the paper's style.
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ from continuum_swr_replay.visualization.palettes import COLORS
 
 __all__ = [
     "MAP_STYLE",
+    "RECENCY_BLOCK",
     "STRIP_BLOCKS",
     "StripBlock",
     "draw_animal_page",
@@ -623,13 +624,16 @@ class StripBlock(NamedTuple):
     draws (``map_values.content_map_pages``' names), its columns as (the
     stored column's title, the title drawn), and, for a block of two parts,
     the column the second part starts at (a dashed line before it) and a line
-    over each part."""
+    over each part. With ``current_well_dot`` the magenta dot is the frame's
+    current well (``map_frame.FRAME_NODES["well_current"]``), for a page that
+    stores no animal mark, in place of the animal's median position."""
 
     heading: str
     page: str
     columns: tuple[tuple[str, str], ...]
     split: int | None = None
     notes: tuple[str, ...] = ()
+    current_well_dot: bool = False
 
 
 #: Figure 5a's strip: the time since arrival, the time until leaving, and the
@@ -669,6 +673,28 @@ STRIP_BLOCKS: tuple[StripBlock, ...] = (
         notes=("upper left: patch moved to", "upper left: patch just left"),
     ),
 )
+#: Figure S5s's block: the page of the visits since each other well was last
+#: visited (``map_values.RecencyPage``), each of its five columns by its stored
+#: title. Each leaf arm of another well is its map over the events at which
+#: that arm's own well was last visited the column's number of visits ago, so
+#: the arms of one map come from different events; the current well's arm and
+#: the trunk arms have no such count. The page keeps no animal's mark: the dot
+#: is the current well.
+RECENCY_BLOCK = StripBlock(
+    "Visits since the arm's well was last visited",
+    "recent_visits",
+    tuple(
+        (f"{label} since\nthe arm's well was visited", drawn)
+        for label, drawn in (
+            ("1 visit", "1"),
+            ("2 or 3 visits", "2 or 3"),
+            ("4 to 7 visits", "4 to 7"),
+            ("8 to 15 visits", "8 to 15"),
+            ("16 or more visits", "16 or more"),
+        )
+    ),
+    current_well_dot=True,
+)
 #: The strip's maps' segments per arm (of the stored 20, or 10 across a switch).
 STRIP_SEGMENTS = 5
 #: The strip's spacing (cm): between maps, between blocks, the more at a
@@ -688,16 +714,18 @@ STRIP_BAR_LABEL = "content per cm,\nrelative to even"
 _KINDS_NAMED = ("No SWR", "SWR")
 
 
-def strip_size_cm() -> tuple[float, float]:
-    """The width (cm) of :data:`STRIP_BLOCKS`' maps and their gaps, and the
-    height (cm) of the two rows of maps."""
-    n = sum(len(block.columns) for block in STRIP_BLOCKS)
-    n_gaps = sum(len(block.columns) - 1 for block in STRIP_BLOCKS)
-    n_splits = sum(block.split is not None for block in STRIP_BLOCKS)
+def strip_size_cm(
+    blocks: Sequence[StripBlock] = STRIP_BLOCKS,
+) -> tuple[float, float]:
+    """The width (cm) of ``blocks``' maps and their gaps (by default
+    :data:`STRIP_BLOCKS`'), and the height (cm) of the two rows of maps."""
+    n = sum(len(block.columns) for block in blocks)
+    n_gaps = sum(len(block.columns) - 1 for block in blocks)
+    n_splits = sum(block.split is not None for block in blocks)
     width = (
         n * SMALL_MAP_CM
         + n_gaps * MAP_GAP_CM
-        + (len(STRIP_BLOCKS) - 1) * BLOCK_GAP_CM
+        + (len(blocks) - 1) * BLOCK_GAP_CM
         + n_splits * SPLIT_GAP_CM
     )
     half = small_map_half_extent()
@@ -737,14 +765,17 @@ def draw_map_strip(
     top_in: float,
     right_in: float,
     key_left_in: float,
+    blocks: Sequence[StripBlock] = STRIP_BLOCKS,
 ) -> list[Axes]:
-    """Figure 5a: :data:`STRIP_BLOCKS`' small maps (:func:`draw_small_map`,
+    """Figure 5a (and S5s): ``blocks``' small maps (by default
+    :data:`STRIP_BLOCKS`; :func:`draw_small_map`,
     :data:`STRIP_SEGMENTS` segments an arm, ``map_values.coarser_log``) in
     two rows, No SWR over SWR, named at the left in the kinds' colors; each
     column's title, each block's heading (and a part's line) above; at the
     left the frame drawn larger, its parts named (:func:`label_frame`), and
     the color bar under it. The animal's dot is its median position over the
-    column's events (``map_values.animal_mark``).
+    column's events (``map_values.animal_mark``), or the current well in a
+    block with ``current_well_dot``.
 
     Parameters
     ----------
@@ -759,6 +790,8 @@ def draw_map_strip(
         The last map's right edge, from the figure's left (in).
     key_left_in : float
         The key's left edge, from the figure's left (in).
+    blocks : sequence of StripBlock, optional
+        The blocks drawn, left to right.
 
     Returns
     -------
@@ -775,7 +808,7 @@ def draw_map_strip(
     )
 
     width_in, height_in = fig.get_size_inches()
-    strip_w = strip_size_cm()[0] / 2.54
+    strip_w = strip_size_cm(blocks)[0] / 2.54
     half = small_map_half_extent()
     map_w = SMALL_MAP_CM / 2.54
     map_h = map_w * half[1] / half[0]
@@ -788,7 +821,7 @@ def draw_map_strip(
     maps: list[Axes] = []
     track = None
     x = right_in - strip_w
-    for block in STRIP_BLOCKS:
+    for block in blocks:
         starts = []
         line_x = 0.0
         for c, (stored, _) in enumerate(block.columns):
@@ -813,11 +846,11 @@ def draw_map_strip(
                     label=f"{block.page}|{stored}|{kind}",
                 )
                 median = marks[k][0]
-                track = draw_small_map(
-                    ax,
-                    coarser_log(logs[k], STRIP_SEGMENTS),
-                    median if np.isfinite(median).all() else None,
-                )
+                if block.current_well_dot:
+                    dot = FRAME_NODES["well_current"]
+                else:
+                    dot = median if np.isfinite(median).all() else None
+                track = draw_small_map(ax, coarser_log(logs[k], STRIP_SEGMENTS), dot)
                 maps.append(ax)
             x += map_w + MAP_GAP_CM / 2.54
         first = maps[-2 * len(block.columns)]

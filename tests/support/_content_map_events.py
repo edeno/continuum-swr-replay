@@ -69,15 +69,16 @@ def four_events() -> MapEvents:
     return map_events(four_event_table(), own_arm_content(4), np.zeros((4, 2)))
 
 
-def strip_columns(n_segments: int = 20) -> dict:
-    """Made-up stored maps of every column of Figure 5a's strip
-    (``content_map_panels.STRIP_BLOCKS``), by (page, stored title): each
-    column's value on the current well's arm its place in the strip, k / 10,
-    for both kinds; No SWR's animal at (k, 0), SWR's mark missing."""
+def strip_columns(n_segments: int = 20, blocks=None) -> dict:
+    """Made-up stored maps of every column of a strip's blocks (by default
+    Figure 5a's, ``content_map_panels.STRIP_BLOCKS``), by (page, stored
+    title): each column's value on the current well's arm its place in the
+    strip, k / 10, for both kinds; No SWR's animal at (k, 0), SWR's mark
+    missing."""
     from continuum_swr_replay.visualization.content_map_panels import STRIP_BLOCKS
 
     columns, k = {}, 0
-    for block in STRIP_BLOCKS:
+    for block in STRIP_BLOCKS if blocks is None else blocks:
         for stored, _ in block.columns:
             logs = np.zeros((2, 9, n_segments))
             logs[:, ROLES.index("leaf_current")] = k / 10
