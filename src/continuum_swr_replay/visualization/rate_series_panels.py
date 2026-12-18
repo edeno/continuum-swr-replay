@@ -832,14 +832,18 @@ def draw_heldout(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
     terms: Sequence[tuple[str, str]] = HELDOUT_TERMS,
+    *,
+    title: str = HELDOUT_TITLES["rate"],
+    ticks: Sequence[str] | None = None,
 ) -> None:
     """Each term of ``terms`` (by default :data:`HELDOUT_TERMS`, S4p; a
     figure's subset, ``rate.comparison.FIGURE4_HELDOUT_TERMS``,
     ``FIGURE6_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
     gain per held-out event in the kind's color and the mean over the
     animals with its interval in black (:func:`draw_term_gains`), on the
-    held-out axis every figure shares, under the rate family's title
-    (:data:`HELDOUT_TITLES`).
+    held-out axis every figure shares, under ``title`` (by default the rate
+    family's, :data:`HELDOUT_TITLES`); each term's tick labeled with its
+    label on two lines, or, given ``ticks``, with ``ticks`` as they are.
 
     Raises
     ------
@@ -853,7 +857,9 @@ def draw_heldout(
         terms,
         heldout_animals(tables),
     )
-    set_title(ax, HELDOUT_TITLES["rate"])
+    if ticks is not None:
+        ax.set_xticks(ax.get_xticks(), ticks)
+    set_title(ax, title)
 
 
 # --- The supplement S4's first page: panels b to i ------------------------

@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     models as content_models,
 )
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
-    FIGURE6_HELDOUT_ENTRIES,
+    PREVIOUS_EVENT_TERM_ENTRIES,
 )
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import example_visits
@@ -58,7 +58,7 @@ def tables():
         heldout_scores(), 0, 0, figure.FIGURE6_HELDOUT_TERMS
     )
     content = content_support.summary_tables() | content_support.heldout_tables(
-        tuple((label, ((c, False),)) for label, c in FIGURE6_HELDOUT_ENTRIES)
+        tuple((label, ((c, False),)) for label, c in PREVIOUS_EVENT_TERM_ENTRIES)
     )
     return rate, content
 
@@ -335,7 +335,7 @@ def test_d_and_g_draw_each_familys_held_out_gains_in_its_row(drawn):
         "Clustering, same kind",
         "Other kind's events",
     ]
-    assert [c for _, c in FIGURE6_HELDOUT_ENTRIES] == [
+    assert [c for _, c in PREVIOUS_EVENT_TERM_ENTRIES] == [
         "joint:prev against joint:prev without prev_self_arm",
         "joint:prev against joint:prev without prev_other_arm",
     ]
@@ -349,7 +349,10 @@ def test_d_and_g_draw_each_familys_held_out_gains_in_its_row(drawn):
         ),
         (
             content,
-            [f"{label}|{{kind}}|{c}|animals" for label, c in FIGURE6_HELDOUT_ENTRIES],
+            [
+                f"{label}|{{kind}}|{c}|animals"
+                for label, c in PREVIOUS_EVENT_TERM_ENTRIES
+            ],
         ),
     ):
         for gid in gids:

@@ -739,15 +739,14 @@ def recency_values(run: ContentRun) -> list[Value]:
 #: and the previous event's two terms (:data:`PREVIOUS_EVENT_TERMS`, 6g).
 FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
 #: The previous event's two terms that Figure 6g draws
-#: (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``, labeled there as
-#: Figure 6f names the pairings), each named here in full for its values'
-#: descriptions.
-PREVIOUS_EVENT_TERMS: tuple[tuple[str, str], ...] = tuple(
-    (f"The arms the previous event of the {which} kind represented", comparison)
-    for which, (_, comparison) in zip(
+#: (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``), each entry with its
+#: key word.
+PREVIOUS_EVENT_TERMS: dict[tuple[str, str], str] = {
+    entry: f"previous_event_{which}_kind"
+    for which, entry in zip(
         ("same", "other"), csc.PREVIOUS_EVENT_TERM_ENTRIES, strict=True
     )
-)
+}
 READ_ENTRIES: tuple[tuple[str, str], ...] = (
     *csc.HELDOUT_ENTRIES,
     FIRST_VISIT_ENTRY,
@@ -783,13 +782,8 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     ),
     FIRST_VISIT_ENTRY[1]: ("first_visit", TAGS["content_series_heldout_first_visit"]),
     **{
-        comparison: (
-            f"previous_event_{which}_kind",
-            TAGS["content_series_heldout_previous_event_terms"],
-        )
-        for which, (_, comparison) in zip(
-            ("same", "other"), PREVIOUS_EVENT_TERMS, strict=True
-        )
+        comparison: (word, TAGS["content_series_heldout_previous_event_terms"])
+        for (_, comparison), word in PREVIOUS_EVENT_TERMS.items()
     },
 }
 

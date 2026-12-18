@@ -73,7 +73,7 @@ f and g, its held-out gains), each held-out family in its own panel.
         2026-12-04): the rate models' clustering of a kind and the other
         kind's events (``rate.comparison.FIGURE6_HELDOUT_TERMS``, their
         names in S4p; labeled "Same kind" and "Other kind" here,
-        ``event_to_event_panels.RATE_HELDOUT_TICKS``;
+        ``event_to_event_panels.HELDOUT_TICKS``;
         ``draw_rate_heldout``), on the symmetric log axis every held-out
         panel shares (``series_figure_standards.HELDOUT_AXIS``: linear
         within 0.001 nats per event of zero, log beyond), spanning b's two
@@ -104,7 +104,7 @@ f and g, its held-out gains), each held-out family in its own panel.
     g — prediction of held-out events by f's two terms: the content model's
         arms the previous event of the same kind and of the other kind
         represented, each with the other in both models
-        (``content.comparison.FIGURE6_HELDOUT_ENTRIES``;
+        (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``;
         ``draw_content_heldout``; since 2026-12-17, the lead; the two
         together before, which S5p still draws), labeled "Same kind" and
         "Other kind", on d's held-out axis, under f's row.
@@ -255,7 +255,7 @@ def read_inputs(
     the content run's), and each run's held-out gains of panels d and g
     (``rate.comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
     held-out stage ``rate_heldout``, whose run must have the same fits;
-    ``content.comparison.FIGURE6_HELDOUT_ENTRIES`` from the content
+    ``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES`` from the content
     run's held-out stage ``content_heldout``), as two mappings: both runs
     hold a table named ``values``."""
     rate = read_summaries(rate_run_dir, RATE_TABLES) | read_rate_heldout(

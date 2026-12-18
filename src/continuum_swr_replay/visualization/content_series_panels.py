@@ -1773,13 +1773,18 @@ def draw_heldout_entries(
     entries: Sequence[tuple[str, str]] = HELDOUT_ENTRIES,
     group_ends: Sequence[int] = HELDOUT_GROUP_ENDS,
     difference: bool = False,
+    *,
+    title: str = HELDOUT_TITLES["content"],
+    ticks: Sequence[str] | None = None,
 ) -> None:
     """S5p (and Figures 5h and 6g, a subset: ``entries``, with no groups):
     each entry's held-out gain, No SWR then SWR, a dot per animal and the
     mean over the animals with its interval
     (``series_figure_standards.draw_term_gains``, which refuses an animal unit
     without its value), in its groups, on the held-out axis every figure
-    shares, under the content family's title (``HELDOUT_TITLES``); with
+    shares, under ``title`` (by default the content family's,
+    ``HELDOUT_TITLES``), each entry's tick labeled with its label on two
+    lines or, given ``ticks``, with ``ticks`` as they are; with
     ``difference`` (Figure 5h), a third column, SWR minus No SWR
     (``draw_term_gains``' ``difference``)."""
     gains, summary = (
@@ -1790,4 +1795,6 @@ def draw_heldout_entries(
         ax, gains, summary, heldout_terms(summary, entries), planned_animals(gains),
         group_ends=group_ends, difference=difference,
     )  # fmt: skip
-    set_title(ax, HELDOUT_TITLES["content"])
+    if ticks is not None:
+        ax.set_xticks(ax.get_xticks(), ticks)
+    set_title(ax, title)

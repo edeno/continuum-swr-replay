@@ -141,7 +141,6 @@ __all__ = [
     "PATCH_SWITCH_DROP",
     "REDUCED_FORMS",
     "FIGURE5_HELDOUT_ENTRIES",
-    "FIGURE6_HELDOUT_ENTRIES",
     "HELDOUT_ENTRIES",
     "NOT_VISITED_RECENTLY",
     "NOT_VISITED_RECENTLY_ENTRY",
@@ -731,19 +730,19 @@ draws, those its paragraphs test, in the order the text makes its claims
 (the lead, 2026-12-04). The supplement (S5p) draws the full list."""
 
 PREVIOUS_EVENT_TERM_ENTRIES: tuple[tuple[str, str], ...] = tuple(
-    (label, f"{PREVIOUS_EVENT.name} against {PREVIOUS_EVENT_DROP[column].name}")
-    for label, column in (
-        ("Same kind", content_models.PREV_SELF),
-        ("Other kind", content_models.PREV_OTHER),
+    (
+        f"The arms the previous event of the {which} kind represented",
+        f"{PREVIOUS_EVENT.name} against {PREVIOUS_EVENT_DROP[column].name}",
+    )
+    for which, column in (
+        ("same", content_models.PREV_SELF),
+        ("other", content_models.PREV_OTHER),
     )
 )
 """The two terms of :data:`PREVIOUS_EVENT_ENTRY`, each its adjusted reading
 (``joint:prev`` against ``joint:prev`` without the term, the other term in
 both models): the arms the previous event of the same kind represented, then
-of the other kind, labeled as Figure 6f names the pairings."""
-
-FIGURE6_HELDOUT_ENTRIES = PREVIOUS_EVENT_TERM_ENTRIES
-"""The entries whose held-out gains Figure 6g draws, under the rate models'
-clustering and other kind's events (6d): the previous event's two terms (the
-lead, 2026-12-17; until then the two together, :data:`PREVIOUS_EVENT_ENTRY`,
-which the supplement's S5p still draws with the full list)."""
+of the other kind. Figure 6g draws their held-out gains, under the rate
+models' clustering and other kind's events (6d; the lead, 2026-12-17; until
+then the two together, :data:`PREVIOUS_EVENT_ENTRY`, which the supplement's
+S5p still draws with the full list)."""

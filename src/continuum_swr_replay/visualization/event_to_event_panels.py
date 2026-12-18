@@ -44,12 +44,14 @@ from continuum_swr_replay.analysis.replay_models.content import (
     models as content_models,
 )
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
-    FIGURE6_HELDOUT_ENTRIES,
+    PREVIOUS_EVENT_ENTRY,
+    PREVIOUS_EVENT_TERM_ENTRIES,
 )
 from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     FIGURE6_HELDOUT_TERMS,
 )
 from continuum_swr_replay.visualization.content_series_panels import (
+    at_middle,
     center_label,
     center_ylabel,
     draw_heldout_entries,
@@ -191,8 +193,8 @@ def draw_overlap_pair(
 PREVIOUS_ODDS = (0.4, 2.5, [0.5, 1, 2])
 #: Panel f's title: the term is per arm, the share of the previous event's
 #: content on it, which is often spread over several arms (the lead,
-#: 2026-12-17).
-PREVIOUS_TITLE = "Arms the previous event represented"
+#: 2026-12-17; ``content.comparison.PREVIOUS_EVENT_ENTRY``'s label).
+PREVIOUS_TITLE = PREVIOUS_EVENT_ENTRY[0]
 #: Panel f's x positions: a past kind's group starts every
 #: ``PAIRING_GROUP_STEP``, its drawn kinds ``PAIRING_KIND_STEP`` apart; and
 #: how far (pt) under the axis each group is named, under its tick labels.
@@ -243,48 +245,37 @@ def draw_previous_pairings(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None
     set_title(ax, PREVIOUS_TITLE)
 
 
-#: Panels d's and g's titles: each family's held-out title
-#: (``series_figure_standards.HELDOUT_TITLES``), on two lines to fit the
-#: narrow cells.
-HELDOUT_CELL_TITLES = {
-    family: title.replace(" of ", " of\n", 1)
-    for family, title in HELDOUT_TITLES.items()
-}
-#: Panel d's tick labels of the rate terms (``rate.comparison
-#: .FIGURE6_HELDOUT_TERMS``, by their names in S4p, which the summaries keep),
-#: short to fit the narrow cell and parallel to g's ("Same kind", "Other
-#: kind"); the caption names the terms.
-RATE_HELDOUT_TICKS = {
-    "Clustering, same kind": "Same\nkind",
-    "Other kind's events": "Other\nkind",
-}
+#: Panels d's and g's tick labels: each family's two terms (the rate's
+#: ``FIGURE6_HELDOUT_TERMS``, the content's ``PREVIOUS_EVENT_TERM_ENTRIES``),
+#: the same kind's then the other kind's, short to fit the narrow cells and
+#: drawn on two lines (``content_series_panels.at_middle``); the caption
+#: names the terms.
+HELDOUT_TICKS = ("Same kind", "Other kind")
 
 
 def draw_rate_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel d: the rate models' held-out gains of ``FIGURE6_HELDOUT_TERMS``
     (``rate_series_panels.draw_heldout``), the clustering of a kind and the
-    other kind's events, labeled :data:`RATE_HELDOUT_TICKS`, on the
-    held-out axis every figure shares, under :data:`HELDOUT_CELL_TITLES`.
-
-    Raises
-    ------
-    KeyError
-        If a term of ``FIGURE6_HELDOUT_TERMS`` has no short label.
-    """
-    draw_heldout(ax, tables, FIGURE6_HELDOUT_TERMS)
-    ax.set_xticks(
-        ax.get_xticks(),
-        [RATE_HELDOUT_TICKS[label] for label, _ in FIGURE6_HELDOUT_TERMS],
-    )
-    set_title(ax, HELDOUT_CELL_TITLES["rate"])
+    other kind's events, labeled :data:`HELDOUT_TICKS`, on the held-out axis
+    every figure shares, under the rate family's held-out title on two lines
+    (``content_series_panels.at_middle``, to fit the narrow cell)."""
+    draw_heldout(
+        ax, tables, FIGURE6_HELDOUT_TERMS,
+        title=at_middle(HELDOUT_TITLES["rate"]),
+        ticks=[at_middle(tick) for tick in HELDOUT_TICKS],
+    )  # fmt: skip
 
 
 def draw_content_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel g: the content model's held-out gains of
-    ``FIGURE6_HELDOUT_ENTRIES`` (``content_series_panels
+    ``PREVIOUS_EVENT_TERM_ENTRIES`` (``content_series_panels
     .draw_heldout_entries``), the arms the previous event of the same kind
     and of the other kind represented (f's two terms, each against
-    ``joint:prev`` without it), "Same kind" and "Other kind", on the
-    held-out axis every figure shares, under :data:`HELDOUT_CELL_TITLES`."""
-    draw_heldout_entries(ax, tables, FIGURE6_HELDOUT_ENTRIES, ())
-    set_title(ax, HELDOUT_CELL_TITLES["content"])
+    ``joint:prev`` without it), labeled :data:`HELDOUT_TICKS`, on the
+    held-out axis every figure shares, under the content family's held-out
+    title on two lines."""
+    draw_heldout_entries(
+        ax, tables, PREVIOUS_EVENT_TERM_ENTRIES, (),
+        title=at_middle(HELDOUT_TITLES["content"]),
+        ticks=[at_middle(tick) for tick in HELDOUT_TICKS],
+    )  # fmt: skip

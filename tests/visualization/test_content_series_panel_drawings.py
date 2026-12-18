@@ -735,13 +735,14 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
     assert [label for label, _ in csc.FIGURE5_HELDOUT_ENTRIES] == labels
     assert all(full[label] == c for label, c in csc.FIGURE5_HELDOUT_ENTRIES)
     names = {comparison.name for comparison in csc.COMPARISONS}
-    assert csc.FIGURE6_HELDOUT_ENTRIES == csc.PREVIOUS_EVENT_TERM_ENTRIES
-    assert [label for label, _ in csc.FIGURE6_HELDOUT_ENTRIES] == [
-        "Same kind",
-        "Other kind",
+    assert [label for label, _ in csc.PREVIOUS_EVENT_TERM_ENTRIES] == [
+        "The arms the previous event of the same kind represented",
+        "The arms the previous event of the other kind represented",
     ]
     for (_, c), column in zip(
-        csc.FIGURE6_HELDOUT_ENTRIES, ("prev_self_arm", "prev_other_arm"), strict=True
+        csc.PREVIOUS_EVENT_TERM_ENTRIES,
+        ("prev_self_arm", "prev_other_arm"),
+        strict=True,
     ):
         assert c == f"joint:prev against joint:prev without {column}"
         assert c in names

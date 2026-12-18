@@ -351,7 +351,7 @@ FIGURE6_HELDOUT_TERMS = select_terms(
 """The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 6d draws
 above the content model's previous event (6g; the events that follow a past
 event; the lead, 2026-12-04), labeled there "Same kind" and "Other kind"
-(``visualization.event_to_event_panels.RATE_HELDOUT_TICKS``). The supplement
+(``visualization.event_to_event_panels.HELDOUT_TICKS``). The supplement
 (S4p) draws the full list."""
 
 SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
