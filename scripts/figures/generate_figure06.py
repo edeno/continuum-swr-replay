@@ -114,7 +114,7 @@ The rate run is
 :data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``), the content run
 :data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; its ``rates`` stage's
 tables from ``--rates-dir``, by default the content run's); a's decode is
-the epoch's decode files (``example_visits.read_example_visits``: the
+the epoch's decode files (``example_visits.read_example_visit``: the
 posterior from ``results.nc``, named in the record and not hashed, the
 animal's position from the decode frame, the track from the decode
 environment, over the visit's events; criteria e and f read the
@@ -157,6 +157,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     summary_paths,
 )
 from continuum_swr_replay.runs.io import rel
+from continuum_swr_replay.visualization.content_series_panels import KIND_KEYS
 from continuum_swr_replay.visualization.event_to_event_panels import (
     PREVIOUS_EVENT,
     SUCCESSIVE,
@@ -169,10 +170,9 @@ from continuum_swr_replay.visualization.event_to_event_panels import (
 )
 from continuum_swr_replay.visualization.example_visits import (
     VISIT_ROW_IN,
-    ExampleVisit,
     VisitDecode,
     draw_example_visit,
-    read_example_visits,
+    read_example_visit,
 )
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
@@ -193,17 +193,15 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     values_over_animals,
 )
 
-_KEYS = {"SWR": "swr", "No SWR": "no_swr"}
-
 
 def _after(past: str) -> str:
-    return f"after_{_KEYS[past]}"
+    return f"after_{KIND_KEYS[past]}"
 
 
 #: Panel b's cells, by (the drawn kind, the past kind): its rows the drawn
 #: kind, its columns the past kind (``rate_series_panels.KIND_ORDER``).
 B_CELLS = {
-    (kind, past): f"rate_{_KEYS[kind]}_{_after(past)}"
+    (kind, past): f"rate_{KIND_KEYS[kind]}_{_after(past)}"
     for kind in KIND_ORDER
     for past in KIND_ORDER
 }
@@ -329,10 +327,11 @@ PAIR_GAPS = {
 def generate_figure(
     rate: Mapping[str, pd.DataFrame],
     content: Mapping[str, pd.DataFrame],
-    visits: Sequence[tuple[ExampleVisit, VisitDecode]],
+    visit: pd.DataFrame,
+    decode: VisitDecode,
 ) -> Figure:
     """Draw the figure from :func:`read_inputs`' two mappings and the example
-    visit with its decode (``example_visits.read_example_visits``' one),
+    visit's events with its decode (``example_visits.read_example_visit``),
     laid out by :data:`LAYOUT`, the kinds named above the panels, its
     letters placed and its placement checked.
 
@@ -353,7 +352,6 @@ def generate_figure(
         top=TOP_ROOM,
         spans=dict.fromkeys((*C_CELLS, RATE_HELDOUT), 2),
     )
-    ((visit, decode),) = visits
     draw_example_visit(axes[VISIT_CELL], visit, decode)
     draw_after_grid({key: axes[name] for key, name in B_CELLS.items()}, rate)
     draw_next_kind_pair([axes[name] for name in C_CELLS], rate)
@@ -403,10 +401,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     rate_run, rate_heldout = series_run("rate", args.rate_run_dir)
     content_run, content_heldout = series_run("content", args.content_run_dir)
     rates_dir = args.rates_dir or content_run
-    visits, visit_inputs, visit_details = read_example_visits(content_run)
+    visit, decode, visit_inputs, visit_details = read_example_visit(content_run)
     fig = generate_figure(
         *read_inputs(rate_run, content_run, rates_dir, rate_heldout, content_heldout),
-        visits,
+        visit,
+        decode,
     )
     record = figure_record(
         "figure06",
@@ -431,7 +430,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "run": content_heldout.parents[1].name,
                 "settings": content_heldout.name,
             },
-            "example_visits": visit_details,
+            "example_visit": visit_details,
         },
     )
     save_checked(fig, "figure06", args.output_dir, record)

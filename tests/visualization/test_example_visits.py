@@ -1,6 +1,6 @@
 """Figure 6a's example visit: the rule that chooses it
 (``example_visits.visit_criteria``, ``event_clarity``, ``event_near_animal``,
-``choose_example_visits``) on hand-made events and decodes, the events read
+``choose_example_visit``) on hand-made events and decodes, the events read
 from content cohort rows (``visit_events``), and the
 visit's drawing (``draw_example_visit``) on made-up rows and a made-up decode
 (``tests/support/_example_visits.py``)."""
@@ -11,7 +11,6 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from dataclasses import replace
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -20,6 +19,7 @@ import pytest
 from matplotlib.colors import to_rgba
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.visualization import example_visits as ev
 from continuum_swr_replay.visualization.palettes import COLORS
 from tests.support import _example_visits as support
@@ -36,7 +36,7 @@ def _events(
     long, its content all on its arm of ``arms``, the time from one's end to
     the next's start ``gaps``."""
     starts = np.concatenate([[0.0], np.cumsum(np.add(gaps, duration))])
-    shares = np.eye(len(ev.ARMS))[list(arms)]
+    shares = np.eye(len(ALL_ARMS))[list(arms)]
     return pd.DataFrame(
         {
             "animal": animal,
@@ -163,7 +163,7 @@ def _decoder(blurred=(), near=()):
         return posterior
 
     def decode_of(visit):
-        called.append(visit.events["visit"].iloc[0])
+        called.append(visit["visit"].iloc[0])
         return support.visit_decode(visit, probability)
 
     return decode_of, called
@@ -228,21 +228,19 @@ def _passing_visits():
     )
 
 
-def test_the_rule_draws_the_best_animal_s_best_visit():
+def test_the_rule_draws_the_visit_of_the_most_events():
     """Of the visits that pass, aa's of 10 events is drawn; the decode is
     read once for each visit that passes a to d, and not for one that fails
-    them (dd's, of one SWR pair); the drawn decode is the one
-    read, and the record names the counts and the visit's values."""
+    them (dd's, of one SWR pair); the drawn decode is the one read, and the
+    record names the counts and the visit's values."""
     events = pd.concat(
         [_passing_visits(), _events("dd", "20200101", 5, *FAILING["1 SWR pair"])]
     )
     decode_of, called = _decoder()
-    visits, record = ev.choose_example_visits(events, decode_of)
-    ((visit, decode),) = visits
-    assert ev.EXAMPLE_VISIT_RULE.n_visits == 1
-    assert (visit.events["animal"].iloc[0], visit.events["visit"].iloc[0]) == ("aa", 1)
+    visit, decode, record = ev.choose_example_visit(events, decode_of)
+    assert (visit["animal"].iloc[0], visit["visit"].iloc[0]) == ("aa", 1)
     assert sorted(called) == [1, 2, 3, 4]
-    assert decode.time[0] == visit.events["start"].min()
+    assert decode.time[0] == visit["start"].min()
     assert {k: record[k] for k in record if k.startswith("n_")} == {
         "n_visits": 5,
         "n_after_a": 5,
@@ -252,10 +250,9 @@ def test_the_rule_draws_the_best_animal_s_best_visit():
         "n_after_e": 4,
         "n_after_f": 4,
     }
-    assert record["animals_after_f"] == ["aa", "bb", "cc"]
-    (drawn,) = record["visits"]
+    drawn = record["visit"]
     assert drawn["visit"] == 1
-    assert drawn["event_ids"] == [int(e) for e in visit.events["event_id"]]
+    assert drawn["event_ids"] == [int(e) for e in visit["event_id"]]
     assert drawn["event_clarity"] == [1.0] * 10
     assert drawn["near_animal"] == [0.0] * 10
     assert (drawn["n_repeats"], drawn["n_repeat_pairs"]) == (5, 5)
@@ -274,25 +271,16 @@ def test_visits_of_as_many_events_rank_by_the_earliest_session_then_visit():
             _events("aa", "20200101", 2, *PASSING, epoch="04_r2"),
         ]
     )
-    visits, _ = ev.choose_example_visits(events, _decoder()[0])
-    assert visits[0][0].events["visit"].iloc[0] == 2
-
-
-def test_with_more_visits_each_is_another_animal_s():
-    """Asked for two, the rule draws bb's best second, not aa's second."""
-    rule = replace(ev.EXAMPLE_VISIT_RULE, n_visits=2)
-    visits, record = ev.choose_example_visits(_passing_visits(), _decoder()[0], rule)
-    assert [v.events["animal"].iloc[0] for v, _ in visits] == ["aa", "bb"]
-    assert [v["visit"] for v in record["visits"]] == [1, 3]
-    assert record["rule"] == rule.criteria()
+    visit, _, _ = ev.choose_example_visit(events, _decoder()[0])
+    assert visit["visit"].iloc[0] == 2
 
 
 def test_an_unclear_event_drops_the_visit():
     """aa's best visit with one event blurred: aa's second is drawn."""
     events = _passing_visits()
     blurred = {events["event_id"].iloc[9]}
-    visits, record = ev.choose_example_visits(events, _decoder(blurred)[0])
-    assert visits[0][0].events["visit"].iloc[0] == 2
+    visit, _, record = ev.choose_example_visit(events, _decoder(blurred)[0])
+    assert visit["visit"].iloc[0] == 2
     assert (record["n_after_d"], record["n_after_e"], record["n_after_f"]) == (4, 3, 3)
 
 
@@ -301,21 +289,18 @@ def test_an_event_decoded_at_the_animal_drops_the_visit():
     probability within 30 cm of the animal), clear: aa's second is drawn."""
     events = _passing_visits()
     near = {events["event_id"].iloc[0]}
-    visits, record = ev.choose_example_visits(events, _decoder(near=near)[0])
-    assert visits[0][0].events["visit"].iloc[0] == 2
+    visit, _, record = ev.choose_example_visit(events, _decoder(near=near)[0])
+    assert visit["visit"].iloc[0] == 2
     assert (record["n_after_e"], record["n_after_f"]) == (4, 3)
 
 
-def test_too_few_animals_with_a_visit_is_refused_with_the_rule():
-    """With aa's visits decoded at the animal, only bb and cc have a visit
-    that passes; asked for three, the rule refuses."""
+def test_no_visit_that_passes_is_refused_with_the_rule():
+    """Every event decoded at the animal: no visit passes f, and the rule
+    refuses, naming its criteria."""
     events = _passing_visits()
-    near = set(events.loc[events["animal"] == "aa", "event_id"])
-    rule = replace(ev.EXAMPLE_VISIT_RULE, n_visits=3)
-    with pytest.raises(
-        ValueError, match="2 animals have a visit that meets the rule"
-    ) as error:
-        ev.choose_example_visits(events, _decoder(near=near)[0], rule)
+    near = set(events["event_id"])
+    with pytest.raises(ValueError, match="no visit meets the rule") as error:
+        ev.choose_example_visit(events, _decoder(near=near)[0])
     assert "every event decoded away from the animal: at most 0.15" in str(error.value)
 
 
@@ -356,7 +341,7 @@ def test_visit_events_refuses_an_event_of_two_kinds():
 @pytest.fixture(scope="module")
 def drawn():
     """The visit drawn in a band of the figure's width and height."""
-    ((visit, decode),) = support.example_visits()
+    visit, decode = support.example_visit()
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         height = ev.VISIT_ROW_IN + 1.0
@@ -373,7 +358,7 @@ def drawn():
 def test_the_strip_draws_every_event_of_the_visit_as_a_block(drawn):
     _, _, visit, _, (strip, *_) = drawn
     events = ev.visit_events(support.cohort_rows())
-    assert list(visit.events["event_id"]) == list(events["event_id"])
+    assert list(visit["event_id"]) == list(events["event_id"])
     blocks = [p for p in strip.patches if p.get_gid().endswith(" event")]
     assert len(blocks) == len(support.EVENTS)
     for block, (kind, start, end, _) in zip(blocks, support.EVENTS, strict=True):
@@ -388,7 +373,6 @@ def test_the_strip_draws_every_event_of_the_visit_as_a_block(drawn):
     assert (ground.get_x(), ground.get_width()) == (0, pytest.approx(support.VISIT_S))
     assert ground.get_zorder() < min(b.get_zorder() for b in blocks)
     assert strip.xaxis.get_ticks_position() == "top"
-    assert not [p for p in strip.patches if p.get_gid() == "run"]
 
 
 def test_every_event_has_a_track_in_order_evenly_spaced(drawn):
@@ -402,7 +386,7 @@ def test_every_event_has_a_track_in_order_evenly_spaced(drawn):
     boxes = [t.get_window_extent(renderer) for t in tracks]
     assert all(a.x1 <= b.x0 for a, b in zip(boxes[:-1], boxes[1:], strict=True))
     # the made-up decode holds all of each event's probability on one bin
-    bins = support.content_bins(visit.events)
+    bins = support.content_bins(visit)
     for track, place_bin in zip(tracks, bins, strict=True):
         (arms,) = [c for c in track.collections if c.get_gid() == "track"]
         assert len(arms.get_segments()) == len(decode.edge_order)
@@ -421,7 +405,7 @@ def test_each_track_has_its_kind_s_bar_and_a_leader_from_its_block(drawn):
     assert len(bars) == len(leaders) == len(support.EVENTS)
     to_figure = ax.transAxes + fig.transFigure.inverted()
     strip_box = strip.get_position()
-    arrival = visit.events["arrival"].iloc[0]
+    arrival = visit["arrival"].iloc[0]
     for bar, leader, track, (kind, start, end, _) in zip(
         bars, leaders, tracks, support.EVENTS, strict=True
     ):
@@ -456,9 +440,3 @@ def test_the_key_and_the_animal_s_name_sit_in_the_margin(drawn):
     left = ax.get_window_extent(renderer).x0
     for box in (key.get_tightbbox(renderer), name.get_window_extent(renderer)):
         assert 0 <= box.x0 and box.x1 < left
-
-
-def test_nothing_of_the_former_drawing_is_left(drawn):
-    fig, ax, *_ = drawn
-    gids = {a.get_gid() for a in fig.findobj() if a.get_gid()}
-    assert not gids & {"gap", "run", "arms", "animal's well", "share key", "visit name"}

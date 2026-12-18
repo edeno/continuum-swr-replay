@@ -18,12 +18,12 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.visualization.example_visits import (
     SHARES,
-    ExampleVisit,
     VisitDecode,
     bin_places,
-    choose_example_visits,
+    choose_example_visit,
     visit_events,
 )
 from tests.support._covariate_rows import EDGE_ORDER, NODE_POS, SPACING_CM
@@ -45,39 +45,33 @@ EVENTS = (
 ARRIVAL_S, VISIT_S, WELL_ARM = 1000.0, 6.0, 1
 #: The animal's place in :func:`visit_decode`: well 1, the end of arm 1.
 ANIMAL_XY = NODE_POS[1]
-#: The nine arms of a cohort's rows.
-ARMS = tuple(range(9))
 
 
 def cohort_rows(
-    animal: str = "aa",
-    events=EVENTS,
-    visit: int = 7,
-    arrival: float = ARRIVAL_S,
-    first_id: int = 100,
+    animal: str = "aa", first_id: int = 100
 ) -> list[dict[tuple, pd.DataFrame]]:
-    """Two cohorts (SWR, No SWR) of one session holding one visit's
-    ``events`` (:data:`EVENTS`): nine rows per event, its content on its
-    arm."""
+    """Two cohorts (SWR, No SWR) of one session holding visit 7, its events
+    :data:`EVENTS` from :data:`ARRIVAL_S`, ids from ``first_id`` on: nine
+    rows per event, its content on its arm."""
     key = (animal, "20200101", "02_r1")
     rows: dict[str, list[dict]] = {"SWR": [], "No SWR": []}
-    for i, (kind, start, end, arm_of_content) in enumerate(events):
-        share = np.zeros(len(ARMS))
+    for i, (kind, start, end, arm_of_content) in enumerate(EVENTS):
+        share = np.zeros(len(ALL_ARMS))
         if arm_of_content is None:
             share[6:] = 1 / 3
         else:
             share[arm_of_content] = 1.0
-        for arm in ARMS:
+        for arm in ALL_ARMS:
             rows[kind].append(
                 {
                     cc.UNIT: first_id + i,
-                    cc.VISIT: float(visit),
+                    cc.VISIT: 7.0,
                     cc.KIND: kind,
                     cc.ARM: arm,
                     cc.ROLE: "current" if arm == WELL_ARM else "other_leaf",
                     cc.RESPONSE: share[arm],
-                    cc.EVENT_START: arrival + start,
-                    cc.EVENT_END: arrival + end,
+                    cc.EVENT_START: ARRIVAL_S + start,
+                    cc.EVENT_END: ARRIVAL_S + end,
                     cc.ARRIVAL: start,
                     cc.LEAVING: VISIT_S - start,
                 }
@@ -118,17 +112,18 @@ def write_cohorts(run_dir: Path) -> list[Path]:
     return written
 
 
-def example_visits() -> list[tuple[ExampleVisit, VisitDecode]]:
+def example_visit() -> tuple[pd.DataFrame, VisitDecode]:
     """The visit the rule chooses among :data:`ANIMALS`' cohorts (the first
-    animal's), with its decode (:func:`visit_decode`, every event clear and
-    away from the animal)."""
+    animal's), its events and its decode (:func:`visit_decode`, every event
+    clear and away from the animal)."""
     events = visit_events(
         [
             *cohort_rows(ANIMALS[0], first_id=100),
             *cohort_rows(ANIMALS[1], first_id=200),
         ]
     )
-    return choose_example_visits(events, visit_decode)[0]
+    visit, decode, _ = choose_example_visit(events, visit_decode)
+    return visit, decode
 
 
 @cache
@@ -176,17 +171,16 @@ def content_bins(events: pd.DataFrame) -> np.ndarray:
 
 
 def visit_decode(
-    visit: ExampleVisit,
+    events: pd.DataFrame,
     probability: Callable[[np.ndarray, pd.DataFrame], np.ndarray] | None = None,
     step: float = 0.002,
 ) -> VisitDecode:
-    """A decode over ``visit``'s events on :func:`environment`: time bins of
+    """A decode over a visit's ``events`` on :func:`environment`: time bins of
     ``step`` s from the first event's start to the last event's end, the
     posterior ``probability(time, events)`` (by default all of each event's
     on its :func:`content_bins`, :func:`on_bins`; NaN off the track), the
     bins' places on the track (``example_visits.bin_places``), and the
     animal at one place (:data:`ANIMAL_XY`, well 1)."""
-    events = visit.events
     env = environment()
     time = np.arange(events["start"].min(), events["end"].max() + step, step)
     if probability is None:

@@ -75,7 +75,7 @@ def _write_content_heldout(run_dir, tables):
 @pytest.fixture(scope="module")
 def visits():
     """The made-up example visit with its decode."""
-    return visit_support.example_visits()
+    return visit_support.example_visit()
 
 
 @pytest.fixture(scope="module")
@@ -84,7 +84,7 @@ def drawn(tables, visits):
     ``generate_figure`` runs ``check_placement``."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(*tables, visits)
+        fig = figure.generate_figure(*tables, *visits)
         yield fig
     plt.close(fig)
 
@@ -126,15 +126,15 @@ def test_a_draws_the_visit_in_one_band_a_track_per_event(drawn, visits):
     """a: one band the full width, the visit's VISIT_ROW_IN tall; a track
     per event of the visit, each with its leader, under the strip; the
     decode's key once, in the margin left of the band."""
-    ((visit, _),) = visits
+    visit, _ = visits
     ax = _ax(drawn, figure.VISIT_CELL)
     height = ax.get_position().height * drawn.get_figheight()
     assert height == pytest.approx(example_visits.VISIT_ROW_IN)
-    strip, *tracks = ax.child_axes[: 1 + len(visit.events)]
-    assert len(tracks) == len(visit.events) == len(visit_support.EVENTS)
+    strip, *tracks = ax.child_axes[: 1 + len(visit)]
+    assert len(tracks) == len(visit) == len(visit_support.EVENTS)
     assert all(t.get_position().y1 < strip.get_position().y0 for t in tracks)
     leaders = [line for line in ax.lines if line.get_gid().endswith(" leader")]
-    assert len(leaders) == len(visit.events)
+    assert len(leaders) == len(visit)
     (key,) = [c for c in ax.child_axes if c.get_gid() == "probability key"]
     assert key.get_position().x1 < ax.get_position().x0
 
@@ -414,7 +414,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
             self.read = []
 
         def __call__(self, visit):
-            self.read.append(f"{visit.events['animal'].iloc[0]}_results.nc")
+            self.read.append(f"{visit['animal'].iloc[0]}_results.nc")
             return visit_support.visit_decode(visit)
 
         def close(self):
@@ -422,7 +422,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
 
     def decode_inputs(visit):
         """Two made-up files read for the drawn visit's decode."""
-        name = visit.events["animal"].iloc[0]
+        name = visit["animal"].iloc[0]
         root = paths.processed_data_dir()
         read = [root / f"{name}_data_over_time.pkl", root / f"{name}_environment.pkl"]
         for path in read:
@@ -442,16 +442,16 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert details["content_series_run"] == content.name
     assert details["heldout"]["run"] == heldout.name
     assert details["content_heldout"]["settings"] == "settings"
-    visits = details["example_visits"]
+    visits = details["example_visit"]
     assert visits["n_visits"] == visits["n_after_f"] == 2
     assert visits["decode_read"] == [f"{a}_results.nc" for a in visit_support.ANIMALS]
     rule = example_visits.EXAMPLE_VISIT_RULE
-    (chosen,) = visits["visits"]
+    chosen = visits["visit"]
     assert min(chosen["event_clarity"]) >= rule.min_clarity
     assert max(chosen["near_animal"]) <= rule.max_near_animal
     assert chosen["animal"] == visit_support.ANIMALS[0]
     assert len(chosen["event_ids"]) == len(visit_support.EVENTS)
-    assert visits["decodes"] == [{"decode_results": visit_support.ANIMALS[0]}]
+    assert visits["decode"] == {"decode_results": visit_support.ANIMALS[0]}
     assert visits["rule"] == example_visits.EXAMPLE_VISIT_RULE.criteria()
     read = [entry["path"] for entry in record["inputs"]]
     for path in (*cohorts, *decode_files):
