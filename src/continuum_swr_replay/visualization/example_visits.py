@@ -19,18 +19,20 @@ One visit is drawn in one band (:func:`draw_example_visit`):
 
 The visit is chosen by a stated rule (:class:`ExampleVisitRule`,
 :func:`choose_example_visits`) among the content series run's cohort rows of
-both kinds (:func:`visit_events`): a visit with a run of successive events of
-both kinds, every event of the visit clearly decoded (:func:`event_clarity`,
-read from each candidate's decode); the figure's record names it and the
-numbers of candidates. The decodes are read from the epochs' decode files
-(:func:`read_visit_decode`, :func:`with_animal_position`); no database is
-read.
+both kinds (:func:`visit_events`): a visit that shows what the later panels
+say (bursts of events, No SWR events that repeat the previous No SWR event's
+content, SWR events that do not; :func:`visit_criteria`, read from the cohort
+rows), every event clearly decoded (:func:`event_clarity`) and away from the
+animal (:func:`event_near_animal`), both read from the decode of each visit
+that passes the first criteria; the figure's record names it and the numbers
+of visits after each criterion. The decodes are read from the epochs' decode
+files (:class:`VisitDecodeReader`); no database is read.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -51,85 +53,136 @@ from continuum_swr_replay.visualization.rate_covariate_diagram import arm_ranges
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
 
 __all__ = [
+    "CRITERIA",
     "EXAMPLE_VISIT_RULE",
+    "SHARES",
     "VISIT_ROW_IN",
     "ExampleVisit",
     "ExampleVisitRule",
     "VisitDecode",
     "VisitDecodeReader",
     "choose_example_visits",
+    "decode_inputs",
     "draw_example_visit",
+    "draw_event_on_track",
     "event_clarity",
-    "example_runs",
+    "event_near_animal",
     "read_example_visits",
     "read_visit_decode",
     "track_positions",
     "visit_clarity",
+    "visit_criteria",
     "visit_events",
-    "with_animal_position",
+    "visit_near_animal",
 ]
 
-#: The two kinds, in the order the rule counts them.
+#: The two kinds.
 KINDS: tuple[str, ...] = ("SWR", "No SWR")
+#: The nine arms (the track graph's ``edge_id``): leaf arms 0 to 5, each
+#: its well's, then the trunk arms 6 to 8.
+ARMS: tuple[int, ...] = tuple(range(9))
+#: The columns of :func:`visit_events` that hold an event's share of content
+#: on each arm.
+SHARES: tuple[str, ...] = tuple(f"share_{arm}" for arm in ARMS)
 #: The columns that name a visit: its session and its well visit.
 VISIT_KEY: tuple[str, ...] = (*SESSION_COLUMNS, "visit")
 
 
 @dataclass(frozen=True)
 class ExampleVisitRule:
-    """How the example visit is chosen (:func:`choose_example_visits`); every
-    threshold of the rule is here, so that changing it is one edit.
+    """How the example visit is chosen (:func:`choose_example_visits`): a
+    visit that shows what the later panels say, its events clearly decoded
+    away from the animal. Every threshold of the rule is here, so that
+    changing it is one edit.
 
     Attributes
     ----------
-    max_gap_s : float
-        The longest time (s) from an event's end to the next event's start
-        within a run.
-    max_events : int
-        A run longer than this is cut to its first ``max_events`` events.
-    min_events : int
-        The fewest events of a (cut) run.
+    min_events, max_visit_events : int
+        The fewest and the most events of a visit (a).
     min_each_kind : int
-        The fewest events of each kind in a (cut) run.
-    max_visit_events : int
-        The most events of a candidate's visit (each is drawn).
+        The fewest events of each kind (a).
+    short_gap_s : float
+        The longest gap (s, from an event's end to the next event's start)
+        that counts as short (b).
+    min_short_gaps : int
+        The fewest short gaps (b).
+    repeat_overlap : float
+        The least overlap of a No SWR event with the previous No SWR event
+        that counts as a repeat (c).
+    min_repeats : int
+        The fewest repeats (c).
+    min_repeat_share : float
+        The least share of the No SWR events that follow a No SWR event that
+        repeat it (c).
+    avoid_overlap : float
+        An SWR event's overlap with the previous SWR event below which it
+        avoids it (d).
+    min_avoid_pairs : int
+        The fewest SWR events that follow an SWR event (d).
+    min_avoid_share : float
+        The least share of those that avoid it (d).
     clarity_cm : float
         How far (cm, along the linearized track) from a time bin's most
         likely position its probability counts toward the event's clarity
-        (:func:`event_clarity`).
+        (:func:`event_clarity`, e).
     min_clarity : float
-        The least clarity of every event of a candidate's visit.
+        The least clarity of every event (e).
+    near_animal_cm : float
+        How far (cm, on the track seen from above) from the animal's place a
+        place bin counts as near it (:func:`event_near_animal`, f).
+    max_near_animal : float
+        The most of every event's decoded probability near the animal (f).
     n_visits : int
         How many visits are drawn, each of another animal.
     """
 
-    max_gap_s: float = 0.5
-    max_events: int = 10
     min_events: int = 6
-    min_each_kind: int = 2
     max_visit_events: int = 12
+    min_each_kind: int = 2
+    short_gap_s: float = 0.15
+    min_short_gaps: int = 3
+    repeat_overlap: float = 0.5
+    min_repeats: int = 2
+    min_repeat_share: float = 0.5
+    avoid_overlap: float = 0.1
+    min_avoid_pairs: int = 2
+    min_avoid_share: float = 0.8
     clarity_cm: float = 20.0
-    min_clarity: float = 0.75
+    min_clarity: float = 0.70
+    near_animal_cm: float = 30.0
+    max_near_animal: float = 0.15
     n_visits: int = 1
 
     def criteria(self) -> list[str]:
         """The rule in words, for the figure's record."""
+        overlap = "the overlap of two events: the sum over arms of the product of their shares of content"
         return [
-            "a run: successive events of one visit (both kinds), each starting at "
-            f"most {self.max_gap_s:g} s after the previous one's end",
-            f"a run longer than {self.max_events} events is cut to its first "
-            f"{self.max_events}",
-            f"a candidate: a (cut) run of at least {self.min_events} events, at "
-            f"least {self.min_each_kind} of each kind, in a visit of at most "
-            f"{self.max_visit_events} events",
-            "every event of a candidate's visit clear: at least "
+            f"a: a visit of {self.min_events} to {self.max_visit_events} events, at "
+            f"least {self.min_each_kind} of each kind",
+            f"b: bursts: at least {self.min_short_gaps} gaps of at most "
+            f"{self.short_gap_s:g} s from an event's end to the next event's start",
+            "c: No SWR events repeat: of the No SWR events that follow an earlier "
+            f"No SWR event of the visit, at least {self.min_repeats}, and at least "
+            f"{self.min_repeat_share:g} of them, overlap the most recent one by at "
+            f"least {self.repeat_overlap:g} ({overlap})",
+            "d: SWR events do not: at least "
+            f"{self.min_avoid_pairs} SWR events follow an earlier SWR event of the "
+            f"visit, and at least {self.min_avoid_share:g} of them overlap the most "
+            f"recent one by less than {self.avoid_overlap:g}",
+            "e: every event clear: at least "
             f"{self.min_clarity:g} of the decoded probability over its time bins "
             f"within {self.clarity_cm:g} cm, along the linearized track, of each "
             "bin's most likely position",
-            "candidates ranked by their number of events, then the number of "
-            "changes of kind between successive events (more first), then the "
-            "earliest session, visit and run",
-            f"each animal's best run; the {self.n_visits} best animals in the same "
+            "f: every event decoded away from the animal: at most "
+            f"{self.max_near_animal:g} of its decoded probability (averaged over its "
+            "time bins, over the place bins on the track) within "
+            f"{self.near_animal_cm:g} cm of the animal's place, on the track seen "
+            "from above",
+            "a to d read from the content cohort rows; e and f from the decode, "
+            "read for the visits that pass a to d",
+            "visits ranked by their number of events (more first), then the "
+            "earliest session and visit",
+            f"each animal's best visit; the {self.n_visits} best animals in the same "
             "order",
         ]
 
@@ -150,115 +203,131 @@ def visit_events(cohorts: Iterable[Mapping[tuple, pd.DataFrame]]) -> pd.DataFram
         ``animal``, ``session_date``, ``epoch``, ``visit`` (the well visit),
         ``event_id``, ``kind``, ``start`` and ``end`` (s, the session's
         clock), ``arrival`` and ``visit_end`` (s: the visit's first poke-in
-        and end, from the event's time since arrival and until the end).
+        and end, from the event's time since arrival and until the end), and
+        :data:`SHARES` (the event's share of content on each arm,
+        ``content_cohort.RESPONSE``).
 
     Raises
     ------
     ValueError
-        If an event's rows hold two kinds.
+        If an event has not one row on each of the nine arms, or its rows
+        hold two kinds.
     """
     parts = []
     for cohort in cohorts:
         for key, rows in cohort.items():
+            shares = rows.pivot(index=cc.UNIT, columns=cc.ARM, values=cc.RESPONSE)
+            if list(shares.columns) != list(ARMS) or shares.isna().any().any():
+                raise ValueError(f"{key}: an event has not one row on each arm")
             if (rows.groupby(cc.UNIT)[cc.KIND].nunique() != 1).any():
                 raise ValueError(f"{key}: an event's rows hold two kinds")
-            first = rows.drop_duplicates(cc.UNIT)
+            first = rows.drop_duplicates(cc.UNIT).set_index(cc.UNIT)
             start = first[cc.EVENT_START].to_numpy(float)
-            parts.append(
-                pd.DataFrame(
-                    {
-                        **dict(zip(SESSION_COLUMNS, key, strict=True)),
-                        "visit": first[cc.VISIT].to_numpy(),
-                        "event_id": first[cc.UNIT].to_numpy(),
-                        "kind": first[cc.KIND].to_numpy(),
-                        "start": start,
-                        "end": first[cc.EVENT_END].to_numpy(float),
-                        "arrival": start - first[cc.ARRIVAL].to_numpy(float),
-                        "visit_end": start + first[cc.LEAVING].to_numpy(float),
-                    }
-                )
+            table = pd.DataFrame(
+                {
+                    **dict(zip(SESSION_COLUMNS, key, strict=True)),
+                    "visit": first[cc.VISIT].to_numpy(),
+                    "event_id": first.index.to_numpy(),
+                    "kind": first[cc.KIND].to_numpy(),
+                    "start": start,
+                    "end": first[cc.EVENT_END].to_numpy(float),
+                    "arrival": start - first[cc.ARRIVAL].to_numpy(float),
+                    "visit_end": start + first[cc.LEAVING].to_numpy(float),
+                }
             )
+            table[list(SHARES)] = shares.loc[first.index].to_numpy(float)
+            parts.append(table)
     events = pd.concat(parts, ignore_index=True)
     return events.sort_values([*VISIT_KEY, "start"], kind="stable").reset_index(
         drop=True
     )
 
 
-def example_runs(
+#: :func:`visit_criteria`' columns that say whether a visit passes the rule's
+#: criteria a to d, in order.
+CRITERIA = ("events", "bursts", "no_swr_repeat", "swr_avoid")
+
+
+def visit_criteria(
     events: pd.DataFrame, rule: ExampleVisitRule = EXAMPLE_VISIT_RULE
-) -> tuple[pd.DataFrame, list[pd.DataFrame]]:
-    """Every candidate run of ``rule`` among :func:`visit_events`' rows, best
-    first; a visit of more than ``rule.max_visit_events`` events has none.
+) -> pd.DataFrame:
+    """The rule's criteria a to d, read from the events alone, for every
+    visit of :func:`visit_events`' rows.
+
+    An event's previous event of its kind is the most recent earlier event
+    of that kind in the visit; two events' overlap is the sum over the arms
+    of the product of their shares of content.
 
     Returns
     -------
-    candidates : pd.DataFrame
-        One row per candidate: its visit (:data:`VISIT_KEY`), ``run_start_s``,
-        ``n_events``, ``n_changes`` (changes of kind between successive
-        events), ``n_swr`` and ``n_no_swr``, ranked as ``rule`` states.
-    runs : list of pd.DataFrame
-        Each candidate's events, in the candidates' order.
+    pd.DataFrame
+        One row per visit, in the order of :data:`VISIT_KEY`: its key,
+        ``n_events``, ``n_swr``, ``n_no_swr``, ``n_short_gaps`` (gaps from
+        an event's end to the next's start of at most ``rule.short_gap_s``),
+        ``n_repeat_pairs`` (No SWR events after an earlier No SWR event),
+        ``n_repeats`` (those that overlap it by at least
+        ``rule.repeat_overlap``), ``n_avoid_pairs`` (SWR events after an
+        earlier SWR event), ``n_avoids`` (those that overlap it by less than
+        ``rule.avoid_overlap``), and :data:`CRITERIA`, whether it passes a
+        to d.
     """
-    found, runs = [], []
+    rows = []
     for key, visit in events.groupby(list(VISIT_KEY), sort=True):
-        if len(visit) > rule.max_visit_events:
-            continue
         visit = visit.sort_values("start", kind="stable")
+        kinds = visit["kind"].to_numpy()
+        shares = visit[list(SHARES)].to_numpy(float)
         gap = visit["start"].to_numpy()[1:] - visit["end"].to_numpy()[:-1]
-        for part in np.split(
-            np.arange(len(visit)), np.flatnonzero(gap > rule.max_gap_s) + 1
-        ):
-            run = visit.iloc[part[: rule.max_events]]
-            kinds = run["kind"].to_numpy()
-            counts = {kind: int((kinds == kind).sum()) for kind in KINDS}
-            if len(run) < rule.min_events or min(counts.values()) < rule.min_each_kind:
-                continue
-            found.append(
-                {
-                    **dict(zip(VISIT_KEY, key, strict=True)),
-                    "run_start_s": float(run["start"].iloc[0]),
-                    "n_events": len(run),
-                    "n_changes": int((kinds[1:] != kinds[:-1]).sum()),
-                    "n_swr": counts["SWR"],
-                    "n_no_swr": counts["No SWR"],
-                }
-            )
-            runs.append(run.reset_index(drop=True))
-    columns = [*VISIT_KEY, "run_start_s", "n_events", "n_changes", "n_swr", "n_no_swr"]
-    candidates = pd.DataFrame(found, columns=columns)
-    order = candidates.sort_values(
-        [
-            "n_events",
-            "n_changes",
-            *SESSION_COLUMNS[1:],
-            "visit",
-            "run_start_s",
-            "animal",
-        ],
-        ascending=[False, False, True, True, True, True, True],
-        kind="stable",
-    ).index.to_numpy()
-    return candidates.loc[order].reset_index(drop=True), [runs[i] for i in order]
+        overlaps: dict[str, list[float]] = {kind: [] for kind in KINDS}
+        last: dict[str, int] = {}
+        for i, kind in enumerate(kinds):
+            if kind in last:
+                overlaps[kind].append(float(shares[i] @ shares[last[kind]]))
+            last[kind] = i
+        repeat, avoid = np.array(overlaps["No SWR"]), np.array(overlaps["SWR"])
+        rows.append(
+            {
+                **dict(zip(VISIT_KEY, key, strict=True)),
+                "n_events": len(visit),
+                "n_swr": int((kinds == "SWR").sum()),
+                "n_no_swr": int((kinds == "No SWR").sum()),
+                "n_short_gaps": int((gap <= rule.short_gap_s).sum()),
+                "n_repeat_pairs": len(repeat),
+                "n_repeats": int((repeat >= rule.repeat_overlap).sum()),
+                "n_avoid_pairs": len(avoid),
+                "n_avoids": int((avoid < rule.avoid_overlap).sum()),
+            }
+        )
+    table = pd.DataFrame(rows)
+    events_ok, bursts, repeats, avoids = CRITERIA
+    table[events_ok] = (
+        table["n_events"].between(rule.min_events, rule.max_visit_events)
+        & (table["n_swr"] >= rule.min_each_kind)
+        & (table["n_no_swr"] >= rule.min_each_kind)
+    )
+    table[bursts] = table["n_short_gaps"] >= rule.min_short_gaps
+    table[repeats] = (table["n_repeats"] >= rule.min_repeats) & (
+        table["n_repeats"] >= rule.min_repeat_share * table["n_repeat_pairs"]
+    )
+    table[avoids] = (table["n_avoid_pairs"] >= rule.min_avoid_pairs) & (
+        table["n_avoids"] >= rule.min_avoid_share * table["n_avoid_pairs"]
+    )
+    return table
 
 
 @dataclass(frozen=True)
 class ExampleVisit:
-    """A candidate visit: its run (``run``, the events that make it a
-    candidate and rank it) and every event of the visit (``visit``, the
-    events drawn), both :func:`visit_events`' rows."""
+    """A visit: its events (:func:`visit_events`' rows, in order)."""
 
-    run: pd.DataFrame
-    visit: pd.DataFrame
+    events: pd.DataFrame
 
     def record(self) -> dict:
-        """The visit, its events and its run, for the figure's record."""
-        first = self.visit.iloc[0]
+        """The visit and its events, for the figure's record."""
+        first = self.events.iloc[0]
         return {
             **{k: str(first[k]) for k in SESSION_COLUMNS},
             "visit": int(first["visit"]),
-            "event_ids": [int(e) for e in self.visit["event_id"]],
-            "kinds": list(self.visit["kind"]),
-            "run_event_ids": [int(e) for e in self.run["event_id"]],
+            "event_ids": [int(e) for e in self.events["event_id"]],
+            "kinds": list(self.events["kind"]),
         }
 
 
@@ -268,9 +337,8 @@ class VisitDecode:
     the place bins' centers ``position`` (cm, ``(n_bins,)``),
     ``probability`` (``(n_time, n_bins)``, the posterior summed over the
     states with a position, NaN off the track), the animal's
-    ``linear_position`` (cm, a time-indexed series; empty until
-    :func:`with_animal_position` adds it), and the session's track
-    (``track_graph``, with ``edge_order`` and ``edge_spacing`` of the
+    ``linear_position`` (cm, a time-indexed series), and the session's
+    track (``track_graph``, with ``edge_order`` and ``edge_spacing`` of the
     linearization)."""
 
     time: np.ndarray
@@ -320,10 +388,59 @@ def event_clarity(
     return float((p * near).sum() / total) if total > 0 else np.nan
 
 
+def event_near_animal(
+    probability: np.ndarray, places: np.ndarray, animal: np.ndarray, near_cm: float
+) -> float:
+    """How much of an event's decode lies at the animal: of its probability
+    averaged over its time bins (the quantity its track draws; NaN counts as
+    0), over the place bins with a place on the track, the share within
+    ``near_cm`` of the animal's place, on the track seen from above.
+
+    Parameters
+    ----------
+    probability : np.ndarray, shape (n_time, n_bins)
+        The event's time bins' probability over the place bins.
+    places : np.ndarray, shape (n_bins, 2)
+        Each place bin's place on the track (:func:`track_positions`; NaN
+        for a bin with none).
+    animal : np.ndarray, shape (2,)
+        The animal's place on the track.
+    near_cm : float
+
+    Returns
+    -------
+    float
+        Between 0 and 1; NaN with no animal's place or no probability on
+        the track.
+    """
+    mean = np.nan_to_num(np.asarray(probability, dtype=float)).mean(axis=0)
+    on_track = np.isfinite(places).all(axis=1)
+    total = mean[on_track].sum()
+    if not (total > 0 and np.isfinite(animal).all()):
+        return np.nan
+    distance = np.hypot(*(places[on_track] - animal).T)
+    return float(mean[on_track][distance <= near_cm].sum() / total)
+
+
 def _event_bins(decode: VisitDecode, start: float, end: float) -> np.ndarray:
     """Which of the decode's time bins lie in an event, from its start to
     its end, both included, shape ``(n_time,)``."""
     return (decode.time >= start) & (decode.time <= end)
+
+
+def _animal_place(decode: VisitDecode, start: float, end: float) -> np.ndarray:
+    """The animal's place on the track during an event: its median linear
+    position from the event's start to its end at its nearest place on the
+    track (``track_positions``' ``nearest``), shape ``(2,)``; NaN with no
+    position."""
+    position = decode.linear_position.loc[start:end]
+    if not len(position):
+        return np.full(2, np.nan)
+    (place,), _ = track_positions(
+        [float(position.median())], decode.track_graph, decode.edge_order,
+        decode.edge_spacing, nearest=True,
+    )  # fmt: skip
+    return place
 
 
 def visit_clarity(
@@ -344,60 +461,105 @@ def visit_clarity(
     )
 
 
+def visit_near_animal(
+    events: pd.DataFrame, decode: VisitDecode, near_cm: float
+) -> np.ndarray:
+    """Each event's :func:`event_near_animal` over the decode's time bins
+    from its start to its end, the place bins placed by
+    :func:`track_positions` (a bin in a gap between arms has none), in the
+    order of ``events``, shape ``(n_events,)``."""
+    places, _ = track_positions(
+        decode.position, decode.track_graph, decode.edge_order, decode.edge_spacing
+    )
+    return np.array(
+        [
+            event_near_animal(
+                decode.probability[_event_bins(decode, start, end)],
+                places,
+                _animal_place(decode, start, end),
+                near_cm,
+            )
+            for start, end in zip(events["start"], events["end"], strict=True)
+        ]
+    )
+
+
 def choose_example_visits(
     events: pd.DataFrame,
     decode_of: Callable[[ExampleVisit], VisitDecode],
     rule: ExampleVisitRule = EXAMPLE_VISIT_RULE,
 ) -> tuple[list[tuple[ExampleVisit, VisitDecode]], dict]:
-    """The visits Figure 6a draws, with their decodes: each animal's best
-    candidate run (:func:`example_runs`) whose visit's every event is clear
-    (:func:`visit_clarity` at least ``rule.min_clarity``), the
-    ``rule.n_visits`` best animals, best first; and a record of the choice
-    (the rule, the numbers of candidates and of animals with one before and
-    after the clarity criterion, the visits with their events' clarity).
+    """The visits Figure 6a draws, with their decodes, and a record of the
+    choice: of the visits that pass ``rule``'s criteria a to d
+    (:func:`visit_criteria`), those whose every event is clear
+    (:func:`visit_clarity`, e) and decoded away from the animal
+    (:func:`visit_near_animal`, f), ranked by their number of events, then
+    the earliest session and visit; each animal's best, the
+    ``rule.n_visits`` best animals, best first. The record holds the rule,
+    the number of visits after each criterion, and the chosen visits with
+    their counts, their events' clarity and share near the animal.
 
-    ``decode_of`` gives a candidate's decode (:func:`read_visit_decode` for
-    the figure); it is called once per candidate, the candidates in their
-    sessions' order, so that a reader can keep one epoch's files open at a
-    time.
+    ``decode_of`` gives a visit's decode with the animal's position
+    (:class:`VisitDecodeReader` for the figure); it is called only for the
+    visits that pass a to d, once each, in their sessions' order, so that a
+    reader can keep one epoch's files open at a time.
 
     Raises
     ------
     ValueError
-        If fewer than ``rule.n_visits`` animals have a clear candidate.
+        If fewer than ``rule.n_visits`` animals have a visit that passes.
     """
-    candidates, runs = example_runs(events, rule)
+    table = visit_criteria(events, rule)
+    passing = np.ones(len(table), dtype=bool)
+    counts = {"n_visits": len(table)}
+    for letter, name in zip("abcd", CRITERIA, strict=True):
+        passing &= table[name].to_numpy()
+        counts[f"n_after_{letter}"] = int(passing.sum())
     groups = events.groupby(list(VISIT_KEY))
-    visits = [
-        ExampleVisit(run, groups.get_group(tuple(run.iloc[0][list(VISIT_KEY)])))
-        for run in runs
-    ]
+    visits: dict[int, ExampleVisit] = {}
     decodes: dict[int, VisitDecode] = {}
     clarity: dict[int, np.ndarray] = {}
-    by_session = candidates.sort_values(list(SESSION_COLUMNS), kind="stable").index
-    for i in by_session:
+    near: dict[int, np.ndarray] = {}
+    for i in table.index[passing]:
+        key = tuple(table.loc[i, list(VISIT_KEY)])
+        visits[i] = ExampleVisit(
+            groups.get_group(key).sort_values("start", kind="stable")
+        )
         decodes[i] = decode_of(visits[i])
-        clarity[i] = visit_clarity(visits[i].visit, decodes[i], rule.clarity_cm)
-    least = np.array([np.min(clarity[i]) for i in range(len(visits))])
-    clear = candidates.loc[least >= rule.min_clarity]
-    best = clear.drop_duplicates("animal")
+        clarity[i] = visit_clarity(visits[i].events, decodes[i], rule.clarity_cm)
+        near[i] = visit_near_animal(visits[i].events, decodes[i], rule.near_animal_cm)
+    clear = [i for i in visits if np.all(clarity[i] >= rule.min_clarity)]
+    away = [i for i in clear if np.all(near[i] <= rule.max_near_animal)]
+    counts |= {"n_after_e": len(clear), "n_after_f": len(away)}
+    ranked = table.loc[away].sort_values(
+        ["n_events", *SESSION_COLUMNS[1:], "visit", "animal"],
+        ascending=[False, True, True, True, True],
+        kind="stable",
+    )
+    best = ranked.drop_duplicates("animal")
     if len(best) < rule.n_visits:
         raise ValueError(
             f"{len(best)} animals have a visit that meets the rule, fewer than "
             f"{rule.n_visits}: " + "; ".join(rule.criteria())
         )
     chosen = best.index[: rule.n_visits]
+    columns = [
+        "n_short_gaps",
+        "n_repeats",
+        "n_repeat_pairs",
+        "n_avoids",
+        "n_avoid_pairs",
+    ]
     record = {
         "rule": rule.criteria(),
-        "n_candidates": len(candidates),
-        "n_animals_with_a_candidate": int(candidates["animal"].nunique()),
-        "n_clear_candidates": len(clear),
-        "animals_with_a_clear_candidate": sorted(clear["animal"].unique()),
+        **counts,
+        "animals_after_f": sorted(table.loc[away, "animal"].unique()),
         "visits": [
             {
                 **visits[i].record(),
+                **{c: int(table.loc[i, c]) for c in columns},
                 "event_clarity": [round(float(c), 4) for c in clarity[i]],
-                "least_clarity": round(float(least[i]), 4),
+                "near_animal": [round(float(c), 4) for c in near[i]],
             }
             for i in chosen
         ],
@@ -411,7 +573,7 @@ def _decode_files(visit: ExampleVisit):
     from continuum_swr_replay.decoding.files import decode_paths
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
-    first = visit.visit.iloc[0]
+    first = visit.events.iloc[0]
     animal, date, epoch = (str(first[k]) for k in SESSION_COLUMNS)
     identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
     return decode_paths(identifier, paths.processed_data_dir())
@@ -420,31 +582,39 @@ def _decode_files(visit: ExampleVisit):
 def _window(visit: ExampleVisit) -> tuple[float, float]:
     """The time (s) a visit's decode covers: from its first event's start
     to its last event's end."""
-    return float(visit.visit["start"].min()), float(visit.visit["end"].max())
+    return float(visit.events["start"].min()), float(visit.events["end"].max())
 
 
 class VisitDecodeReader:
-    """Reads candidates' decodes (:meth:`__call__`, ``choose_example_visits``'
-    ``decode_of``), one epoch's environment and ``results.nc`` open at a
-    time, and names every epoch's files it read (:attr:`read`)."""
+    """Reads visits' decodes (:meth:`__call__`, ``choose_example_visits``'
+    ``decode_of``), one epoch's environment, ``results.nc`` and decode frame
+    open at a time, and names every epoch's files it read (:attr:`read`)."""
 
     def __init__(self) -> None:
         self._epoch: tuple | None = None
         self.read: list[str] = []
 
     def __call__(self, visit: ExampleVisit) -> VisitDecode:
-        """``visit``'s decode (:func:`read_visit_decode`, with no animal's
-        position)."""
+        """``visit``'s decode (:func:`read_visit_decode`)."""
+        from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+            read_dot_with_swr_source,
+        )
         from continuum_swr_replay.decoding.results import open_results
 
         files = _decode_files(visit)
         if self._epoch is None or self._epoch[0] != files.results:
             self.close()
-            environment = pd.read_pickle(files.environment)
-            self._epoch = (files.results, environment, open_results(files.results))
-            self.read += [files.results.name, files.environment.name]
-        _, environment, results = self._epoch
-        return read_visit_decode(visit, environment, results)
+            self._epoch = (
+                files.results,
+                pd.read_pickle(files.environment),
+                open_results(files.results),
+                read_dot_with_swr_source(files.data_over_time),
+            )
+            self.read += [
+                files.results.name, files.environment.name, files.data_over_time.name
+            ]  # fmt: skip
+        _, environment, results, frame = self._epoch
+        return read_visit_decode(visit, environment, results, frame)
 
     def close(self) -> None:
         """Close the open ``results.nc``."""
@@ -453,13 +623,16 @@ class VisitDecodeReader:
             self._epoch = None
 
 
-def read_visit_decode(visit: ExampleVisit, environment, results) -> VisitDecode:
+def read_visit_decode(
+    visit: ExampleVisit, environment, results, frame: pd.DataFrame
+) -> VisitDecode:
     """The decode over ``visit``'s events: the posterior of ``results`` (an
     open ``results.nc``; ``acausal_posterior`` summed over Local and the two
     non-local states, ``example_event_panels.summed_posterior``) from the
     visit's first event's start to its last event's end, the place bins and
-    the track of the decode ``environment``; no animal's position
-    (:func:`with_animal_position` adds it)."""
+    the track of the decode ``environment``, and the animal's linear
+    position over that time from the epoch's decode ``frame`` (read through
+    the SWR source, ``read_dot_with_swr_source``)."""
     from continuum_swr_replay.visualization.example_event_panels import (
         summed_posterior,
     )
@@ -470,53 +643,38 @@ def read_visit_decode(visit: ExampleVisit, environment, results) -> VisitDecode:
         time=window.time.to_numpy(),
         position=np.asarray(environment.place_bin_centers_).ravel(),
         probability=summed_posterior(window, environment),
-        linear_position=pd.Series(dtype=float),
+        linear_position=frame.loc[lo:hi, "linear_position"],
         track_graph=environment.track_graph,
         edge_order=environment.edge_order,
         edge_spacing=environment.edge_spacing,
     )
 
 
-def with_animal_position(
-    visit: ExampleVisit, decode: VisitDecode
-) -> tuple[VisitDecode, list[Path], dict]:
-    """``decode`` with the animal's position over ``visit``'s events, from
-    the epoch's decode frame (read through the SWR source,
-    ``read_dot_with_swr_source``); the files whose content the drawing
-    shows (the frame and the environment, the figure's hashed inputs); and a
-    record naming ``results.nc`` (not hashed: several gigabytes) and the
-    window read."""
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_dot_with_swr_source,
-    )
-
+def decode_inputs(visit: ExampleVisit) -> tuple[list[Path], dict]:
+    """The files whose content ``visit``'s drawing shows (its epoch's decode
+    frame and environment, the figure's hashed inputs), and a record naming
+    ``results.nc`` (not hashed: several gigabytes) and the window read."""
     files = _decode_files(visit)
-    lo, hi = _window(visit)
-    frame = read_dot_with_swr_source(files.data_over_time)
     record = {
         "decode_results": {"path": files.results.name},
-        "window_s": [lo, hi],
+        "window_s": list(_window(visit)),
         "posterior": "acausal_posterior summed over Local, Non-Local Continuous "
         "and Non-Local Fragmented",
     }
-    return (
-        replace(decode, linear_position=frame.loc[lo:hi, "linear_position"]),
-        [files.data_over_time, files.environment],
-        record,
-    )
+    return [files.data_over_time, files.environment], record
 
 
 def read_example_visits(
     run_dir: Path, rule: ExampleVisitRule = EXAMPLE_VISIT_RULE
 ) -> tuple[list[tuple[ExampleVisit, VisitDecode]], list[Path], dict]:
     """Figure 6a's visits and their decodes: the visits chosen by ``rule``
-    (:func:`choose_example_visits`, every candidate's decode read by a
+    (:func:`choose_example_visits`, the decodes read by a
     :class:`VisitDecodeReader`) among the content series run ``run_dir``'s
-    cohort rows of every animal and both kinds, each with the animal's
-    position (:func:`with_animal_position`); the files read whole (the
-    cohort files, then each chosen visit's decode frame and environment);
-    and the record of the choice, of the decodes drawn and of the decode
-    files the clarity criterion read (named, not hashed).
+    cohort rows of every animal and both kinds; the files read whole (the
+    cohort files, then each chosen visit's decode frame and environment,
+    :func:`decode_inputs`); and the record of the choice, of the decodes
+    drawn and of the decode files the criteria e and f read (named, not
+    hashed).
     """
     from continuum_swr_replay.analysis.replay_models.content.family import (
         read_content_cohort,
@@ -534,13 +692,12 @@ def read_example_visits(
         visits, record = choose_example_visits(events, reader, rule)
     finally:
         reader.close()
-    drawn, decodes = [], []
-    for visit, decode in visits:
-        decode, read, decode_record = with_animal_position(visit, decode)
-        drawn.append((visit, decode))
+    decodes = []
+    for visit, _ in visits:
+        read, decode_record = decode_inputs(visit)
         files.extend(read)
         decodes.append(decode_record)
-    return drawn, files, {**record, "decodes": decodes, "clarity_read": reader.read}
+    return visits, files, {**record, "decodes": decodes, "decode_read": reader.read}
 
 
 def track_positions(
@@ -692,12 +849,8 @@ def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
         c=plt.get_cmap(POSTERIOR_CMAP)(norm(mean[order])), lw=0, zorder=3,
         gid="decode",
     )  # fmt: skip
-    position = decode.linear_position.loc[event.start : event.end]
-    if len(position):
-        (animal,), _ = track_positions(
-            [float(position.median())], graph, decode.edge_order,
-            decode.edge_spacing, nearest=True,
-        )  # fmt: skip
+    animal = _animal_place(decode, event.start, event.end)
+    if np.isfinite(animal).all():
         ax.plot(
             *animal, "o", color=ANIMAL_POS_COLOR, ms=ANIMAL_DOT_PT, mew=0, zorder=5,
             gid="animal",
@@ -715,10 +868,10 @@ def _draw_strip(ax: Axes, visit: ExampleVisit) -> None:
     patch, so that a transparent save keeps it): every event a block from
     its start to its end in its kind's color (gid ``"<kind> event"``), the
     time since arrival's axis above, named in the margin left of it."""
-    arrival = float(visit.visit["arrival"].iloc[0])
-    end = float(visit.visit["visit_end"].iloc[0]) - arrival
+    arrival = float(visit.events["arrival"].iloc[0])
+    end = float(visit.events["visit_end"].iloc[0]) - arrival
     ax.axvspan(0, end, color=STRIP_COLOR, lw=0, zorder=0, gid="visit")
-    for event in visit.visit.itertuples(index=False):
+    for event in visit.events.itertuples(index=False):
         ax.axvspan(
             event.start - arrival, event.end - arrival, color=COLORS[event.kind],
             lw=0.4, gid=f"{event.kind} event",
@@ -758,7 +911,7 @@ def draw_example_visit(
     width, height = _inches(ax)
     strip = _inset(ax, 0.0, TICKS_IN, width, STRIP_IN)
     _draw_strip(strip, visit)
-    events = visit.visit
+    events = visit.events
     arrival = float(events["arrival"].iloc[0])
     duration = float(events["visit_end"].iloc[0]) - arrival
     pitch = width / len(events)

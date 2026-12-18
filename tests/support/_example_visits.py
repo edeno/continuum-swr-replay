@@ -16,29 +16,32 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.visualization.example_visits import (
+    SHARES,
     ExampleVisit,
     VisitDecode,
     choose_example_visits,
     visit_events,
 )
+from continuum_swr_replay.visualization.rate_covariate_diagram import arm_ranges
 from tests.support._covariate_rows import EDGE_ORDER, SPACING_CM, track_graph
 
-#: One visit's events: kind, start and end (s since arrival), with an
-#: event before the run (a gap over 0.5 s) and after it.
+#: One visit's events: kind, start and end (s since arrival), and the arm
+#: that holds its content (all of it; ``None``: split evenly over the trunk
+#: arms 6 to 8). The No SWR events repeat one another's arm (4), the SWR
+#: events each take another; three gaps are short (0.09 to 0.10 s).
 EVENTS = (
-    ("SWR", 0.40, 0.46),
-    ("No SWR", 2.00, 2.03),
-    ("SWR", 2.20, 2.30),
-    ("No SWR", 2.50, 2.52),
-    ("SWR", 2.90, 2.95),
-    ("No SWR", 3.00, 3.10),
-    ("No SWR", 3.40, 3.43),
-    ("SWR", 4.50, 4.56),
+    ("No SWR", 0.40, 0.46, 4),
+    ("No SWR", 0.55, 0.60, 4),
+    ("SWR", 0.70, 0.80, 0),
+    ("SWR", 2.00, 2.06, 3),
+    ("No SWR", 2.15, 2.20, 4),
+    ("No SWR", 3.00, 3.04, 4),
+    ("SWR", 3.50, 3.58, 5),
+    ("SWR", 4.50, 4.56, None),
 )
-#: The run the rule finds in :data:`EVENTS`: its second to seventh events.
-RUN = slice(1, 7)
-ARRIVAL_S, VISIT_S, WELL_ARM = 1000.0, 6.0, 2
-#: The animal's place on the linearized track (cm) in :func:`visit_decode`.
+ARRIVAL_S, VISIT_S, WELL_ARM = 1000.0, 6.0, 1
+#: The animal's place on the linearized track (cm) in :func:`visit_decode`:
+#: the end of arm 1, at well 1.
 ANIMAL_CM = 180.0
 #: The nine arms of a cohort's rows.
 ARMS = tuple(range(9))
@@ -52,17 +55,16 @@ def cohort_rows(
     first_id: int = 100,
 ) -> list[dict[tuple, pd.DataFrame]]:
     """Two cohorts (SWR, No SWR) of one session holding one visit's
-    ``events``: nine rows per event, its content on arm ``i % 9`` (all of
-    it) for its ``i``-th event but the last, which splits it over the trunk
-    arms."""
+    ``events`` (:data:`EVENTS`): nine rows per event, its content on its
+    arm."""
     key = (animal, "20200101", "02_r1")
     rows: dict[str, list[dict]] = {"SWR": [], "No SWR": []}
-    for i, (kind, start, end) in enumerate(events):
+    for i, (kind, start, end, arm_of_content) in enumerate(events):
         share = np.zeros(len(ARMS))
-        if i == len(events) - 1:
+        if arm_of_content is None:
             share[6:] = 1 / 3
         else:
-            share[i % 9] = 1.0
+            share[arm_of_content] = 1.0
         for arm in ARMS:
             rows[kind].append(
                 {
@@ -116,7 +118,8 @@ def write_cohorts(run_dir: Path) -> list[Path]:
 
 def example_visits() -> list[tuple[ExampleVisit, VisitDecode]]:
     """The visit the rule chooses among :data:`ANIMALS`' cohorts (the first
-    animal's), with its decode (:func:`visit_decode`, every event clear)."""
+    animal's), with its decode (:func:`visit_decode`, every event clear and
+    away from the animal)."""
     events = visit_events(
         [
             *cohort_rows(ANIMALS[0], first_id=100),
@@ -133,12 +136,22 @@ def example_visit() -> ExampleVisit:
 
 def visit_decode(visit: ExampleVisit, step: float = 0.002) -> VisitDecode:
     """A decode over ``visit``'s events on the made-up track: 2 cm place
-    bins, the posterior a bump moving along the track, the animal at a fixed
-    place (:data:`ANIMAL_CM`, the end of arm 1, at well 1)."""
-    time = np.arange(visit.visit["start"].min(), visit.visit["end"].max() + step, step)
+    bins, the posterior over each event's bins (and to the next event) a
+    narrow bump on the bin at the middle of the arm that holds most of its content,
+    away from the animal, which stays at one place (:data:`ANIMAL_CM`, the
+    end of arm 1, at well 1)."""
+    events = visit.events
+    time = np.arange(events["start"].min(), events["end"].max() + step, step)
     position = np.arange(1.0, 600.0, 2.0)
-    center = 100 + 300 * (time - time[0]) / np.ptp(time)
-    probability = np.exp(-0.5 * ((position[None, :] - center[:, None]) / 6) ** 2)
+    ranges = arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM).set_index("arm")
+    middle = (ranges["start_cm"] + ranges["end_cm"]) / 2
+    # on the bin nearest the middle, so that one bin is the likeliest
+    middle[:] = position[np.abs(position - middle.to_numpy()[:, None]).argmin(1)]
+    arm = events[list(SHARES)].to_numpy().argmax(axis=1)
+    center = middle.loc[arm].to_numpy()[
+        np.searchsorted(events["start"].to_numpy(), time, side="right") - 1
+    ]
+    probability = np.exp(-0.5 * ((position[None, :] - center[:, None]) / 3) ** 2)
     probability /= probability.sum(axis=1, keepdims=True)
     return VisitDecode(
         time=time,

@@ -24,15 +24,22 @@ rate's (when: b, c and d, its held-out gains) above the content's (what: e,
 f and g, its held-out gains), each held-out family in its own panel.
 
     a — an example visit, the full width, in one band: the visit chosen by a
-        stated rule (``example_visits.EXAMPLE_VISIT_RULE``: a visit of at most
-        12 events with a run of at least 6 successive events, at least 2 of
-        each kind, at most 0.5 s from one's end to the next's start, cut to
-        its first 10; every event of the visit clearly decoded (at least
-        0.75 of its decoded probability within 20 cm, along the linearized
-        track, of each time bin's most likely position,
-        ``example_visits.event_clarity``, read from every candidate's
-        decode); candidates ranked by the run's events, then its changes of
-        kind, then the earliest session and visit; the best) among the
+        stated rule (``example_visits.EXAMPLE_VISIT_RULE``: a visit of 6 to 12 events, at least 2 of each kind (a), with at least 3
+        gaps of at most 0.15 s from an event's end to the next's start (b),
+        its No SWR events repeating the most recent earlier No SWR event's
+        content (at least 2, and at least half, of those after one overlap it
+        by at least 0.5; c) and its SWR events not (at least 2 after an
+        earlier SWR event, at least 0.8 of them overlapping it by less than
+        0.1; d), the overlap of two events the sum over arms of the product
+        of their shares of content, all read from the cohort rows; then,
+        read from the decode of each visit that passes a to d, every event
+        clearly decoded (at least 0.70 of its decoded probability within 20
+        cm, along the linearized track, of each time bin's most likely
+        position, ``example_visits.event_clarity``; e) and away from the
+        animal (at most 0.15 of its decoded probability, averaged over its
+        time bins, within 30 cm of the animal's place on the track seen
+        from above, ``example_visits.event_near_animal``; f); visits ranked
+        by their events, then the earliest session and visit; the best) among the
         content run's cohort rows of both kinds. A strip over the whole
         visit (time since arrival, every event a block from its start to its
         end in its kind's color) and under it one small track per event of
@@ -43,8 +50,9 @@ f and g, its held-out gains), each held-out family in its own panel.
         the bin), the animal's position as a magenta dot, a bar of the
         event's kind above and a leader from the event's block
         (``example_visits.draw_example_visit``). The visit, the rule, the
-        numbers of candidates before and after the clarity criterion and
-        the events' clarity are in the figure's record, not in the panel.
+        number of visits after each criterion, and the visit's counts of
+        short gaps, repeats and avoided content and its events' clarity and
+        share near the animal are in the figure's record, not in the panel.
     b — the rate after a past event, from the rate series run (the model with
         every term, ``joint``, animal fits; ``docs/rate_series.md``), by the
         time since the past event's end (0 to 0.5 s; the stored curves run to
@@ -109,9 +117,10 @@ tables from ``--rates-dir``, by default the content run's); a's decode is
 the epoch's decode files (``example_visits.read_example_visits``: the
 posterior from ``results.nc``, named in the record and not hashed, the
 animal's position from the decode frame, the track from the decode
-environment, over the visit's events; the clarity criterion reads every
-candidate's epoch's ``results.nc`` and environment, named in the record, and
-the chosen visit's frame and environment are hashed). No database is read. The figure refuses
+environment, over the visit's events; criteria e and f read the
+``results.nc``, environment and decode frame of the epoch of every visit
+that passes a to d, named in the record, and the chosen visit's frame and
+environment are hashed). No database is read. The figure refuses
 a run that was not read whole, or a summary that is not over every animal
 drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read

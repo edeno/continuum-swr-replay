@@ -130,11 +130,11 @@ def test_a_draws_the_visit_in_one_band_a_track_per_event(drawn, visits):
     ax = _ax(drawn, figure.VISIT_CELL)
     height = ax.get_position().height * drawn.get_figheight()
     assert height == pytest.approx(example_visits.VISIT_ROW_IN)
-    strip, *tracks = ax.child_axes[: 1 + len(visit.visit)]
-    assert len(tracks) == len(visit.visit) == len(visit_support.EVENTS)
+    strip, *tracks = ax.child_axes[: 1 + len(visit.events)]
+    assert len(tracks) == len(visit.events) == len(visit_support.EVENTS)
     assert all(t.get_position().y1 < strip.get_position().y0 for t in tracks)
     leaders = [line for line in ax.lines if line.get_gid().endswith(" leader")]
-    assert len(leaders) == len(visit.visit)
+    assert len(leaders) == len(visit.events)
     (key,) = [c for c in ax.child_axes if c.get_gid() == "probability key"]
     assert key.get_position().x1 < ax.get_position().x0
 
@@ -408,30 +408,30 @@ def test_main_reads_both_runs_and_records_what_it_read(
     decode_files = []
 
     class Reader:
-        """Made-up decodes for the clarity criterion, naming what it read."""
+        """Made-up decodes for criteria e and f, naming what it read."""
 
         def __init__(self):
             self.read = []
 
         def __call__(self, visit):
-            self.read.append(f"{visit.visit['animal'].iloc[0]}_results.nc")
+            self.read.append(f"{visit.events['animal'].iloc[0]}_results.nc")
             return visit_support.visit_decode(visit)
 
         def close(self):
             pass
 
-    def with_animal_position(visit, decode):
-        """The decode as it is, and two made-up files read for it."""
-        name = visit.visit["animal"].iloc[0]
+    def decode_inputs(visit):
+        """Two made-up files read for the drawn visit's decode."""
+        name = visit.events["animal"].iloc[0]
         root = paths.processed_data_dir()
         read = [root / f"{name}_data_over_time.pkl", root / f"{name}_environment.pkl"]
         for path in read:
             path.write_text(name)
         decode_files.extend(read)
-        return decode, read, {"decode_results": name}
+        return read, {"decode_results": name}
 
     monkeypatch.setattr(example_visits, "VisitDecodeReader", Reader)
-    monkeypatch.setattr(example_visits, "with_animal_position", with_animal_position)
+    monkeypatch.setattr(example_visits, "decode_inputs", decode_inputs)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure06.png").is_file()
@@ -443,11 +443,12 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert details["heldout"]["run"] == heldout.name
     assert details["content_heldout"]["settings"] == "settings"
     visits = details["example_visits"]
-    assert visits["n_candidates"] == visits["n_clear_candidates"] == 2
-    assert visits["clarity_read"] == [f"{a}_results.nc" for a in visit_support.ANIMALS]
+    assert visits["n_visits"] == visits["n_after_f"] == 2
+    assert visits["decode_read"] == [f"{a}_results.nc" for a in visit_support.ANIMALS]
     rule = example_visits.EXAMPLE_VISIT_RULE
     (chosen,) = visits["visits"]
-    assert chosen["least_clarity"] >= rule.min_clarity
+    assert min(chosen["event_clarity"]) >= rule.min_clarity
+    assert max(chosen["near_animal"]) <= rule.max_near_animal
     assert chosen["animal"] == visit_support.ANIMALS[0]
     assert len(chosen["event_ids"]) == len(visit_support.EVENTS)
     assert visits["decodes"] == [{"decode_results": visit_support.ANIMALS[0]}]
