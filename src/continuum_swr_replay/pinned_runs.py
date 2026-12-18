@@ -164,7 +164,16 @@ checked (``verify_series_fits.py``, its ``verified_fits.json``). Its ``rates``
 stage made the tables the figures read beside the fits (the observed shares,
 the shares by the second, the successive overlap; it also made the previous
 arm's ratio, which no figure reads since 2026-12-13). Its values are reported
-as final, not pending (the lead's decision of 2026-12-13)."""
+as final, not pending (the lead's decision of 2026-12-13). On 2026-12-17 its
+``rates`` stage (all ten pieces) and its ``summarize`` stage were run again at
+commit b6bf0637 (clean; the records of the pieces, ``pieces/rates/``, and of
+the tables), so that the successive overlap
+(``summaries/successive_overlap.parquet`` and its table over the animals)
+holds the four pairings of kinds (its ``past_kind``) that Figure 6e draws;
+``summarize --overwrite`` rewrote every summary table, the others from the
+same fits. The cohorts, the fits, their readings and checks and the held-out
+stage were not remade; the run's ``manifest.json`` (written on 2026-12-13)
+does not list that commit."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
     "rebuild-20261212__response-real",

@@ -447,6 +447,20 @@ python $S/content/fit_content_series.py manifest --run-dir $R
 python $S/verify_series_fits.py --run-dir $R
 ```
 
+On 2026-12-17 the `rates` stage (all ten pieces) and the `summarize` stage were run again at commit b6bf0637 (clean;
+the pieces' and the tables' records), so that the successive overlap (`summaries/successive_overlap.parquet` and its
+table over the animals) holds the four pairings of kinds that Figure 6e draws; `summarize --overwrite` rewrote every
+summary table, the others from the same fits. The cohorts, the fits, their readings and checks and the held-out stage
+were not remade, and the run's `manifest.json` (written on 2026-12-13) does not list that commit. The summarize
+command is the one its tables record; the rates pieces' records hold no command line, so its line is written from the
+script's options (`--overwrite` runs finished pieces again; the pieces' records list the outputs removed before
+they started):
+
+```bash
+python $S/content/read_content_series.py rates --run-dir $R --overwrite --allow-real-response
+python $S/content/read_content_series.py summarize --run-dir $R --overwrite --allow-real-response
+```
+
 The launcher flags are those of the stored launch scripts (`<run>/launch/*.sh`): one worker on each card, with four cores
 and nine tenths of the card's memory, because an animal's fit needs the card (two and four workers per card ran out of
 memory). The first launch ran on two cards; more fit-only workers (`fit_content_series.py fit --run-dir $R
