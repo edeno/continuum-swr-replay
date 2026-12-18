@@ -224,7 +224,7 @@ What the visit rules read on a recorded epoch: its visits and poke bouts, the de
 
 The well-visit and tracking rules: three measurement errors and the task's edges.
 
-`visit_end_rule_constants`, `visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `outside_task_intervals`
+`visit_end_rule_constants`, `visits_from_bouts`, `into_port_angles`, `bout_geometry`, `port_points`, `turned_around_bouts`, `classify_poke_bouts`, `visit_ends`, `track_distance_from_wells`, `excursion_intervals`, `dlc_lost_frames`, `lost_stretches`, `camera_gaps`, `head_distance_at_pokes`, `tracking_intervals`, `head_never_at_port_intervals`, `outside_task_intervals`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
