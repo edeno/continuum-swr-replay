@@ -22,7 +22,8 @@ selects rows and names the values.
   response depends on the content on the current arm or on reward (Figure 7
   b, e and g; ``responding_share__over_animals`` and
   ``__spread_over_days``), and on each other content weight of the joint
-  model (no figure);
+  model (no figure), each with the shares whose rate is only higher and only
+  lower with more of the weight (no figure);
 - :func:`similarity_values`: the units of panel c, the share of the units
   responding to both kinds whose two peaks have one sign, the peaks' rank
   correlation (panel c) and the responding units' median peak time (panel
@@ -94,6 +95,25 @@ KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 """Each kind's kernel by its key word (the models and terms are declared in
 ``summaries``, as Figure 7 reads them)."""
 RESPONDING = "share_responding"
+
+#: The direction of a dependence (no figure): key word, the estimand of the
+#: weighted kernel's responding share (``summaries.responding_share_by_day``),
+#: and what it says. A weighted kernel is the change in the log rate per unit
+#: of its weight, so above zero is a higher rate with more of the weight.
+DEPENDENCE_DIRECTIONS: tuple[tuple[str, str, str], ...] = (
+    (
+        "increase",
+        "share_above_only",
+        "as an increase only (the weighted kernel above zero at some lag, never "
+        "below: a higher rate with more of it)",
+    ),
+    (
+        "decrease",
+        "share_below_only",
+        "as a decrease only (the weighted kernel below zero at some lag, never "
+        "above: a lower rate with more of it)",
+    ),
+)
 
 KERNEL_CURVES, PEAK_TIMES = mrr.KERNEL_CURVES, mrr.PEAK_TIMES
 SHARES_OVER_ANIMALS, SHARES_SPREAD = mrr.SHARES_OVER_ANIMALS, mrr.SHARES_SPREAD
@@ -254,7 +274,8 @@ def share_values(run: SeriesRun) -> list[Value]:
     without a non-local event (``Q-lfp-only``, e, with the lowest and
     highest animal of ``__spread_over_days``) and the weighted kernels of
     ``joint``, one per weight and kind (:data:`DEPENDENCE_WEIGHTS`; g draws
-    the content on the current arm and reward)."""
+    the content on the current arm and reward), each also split by the
+    direction of the change (:data:`DEPENDENCE_DIRECTIONS`; no figure)."""
     make = value_factory(share_values, run.source, TAGS["series_shares"])
     over = run.tables[SHARES_OVER_ANIMALS]
 
@@ -372,6 +393,21 @@ def share_values(run: SeriesRun) -> list[Value]:
                     pending=without_value_note(r, described),
                 )
             )
+            for direction, estimand, how in DEPENDENCE_DIRECTIONS:
+                r = row(JOINT, weighted, estimand)
+                toward = f"{described}, {how}"
+                finite(r, ("estimate",), toward)
+                values.append(
+                    make(
+                        f"series_depends_share_{word}_{kind_word}_{direction}",
+                        r["estimate"],
+                        "fraction",
+                        "pct",
+                        toward,
+                        tags=TAGS["series_dependence_not_drawn"],
+                        pending=without_value_note(r, toward),
+                    )
+                )
     return values
 
 

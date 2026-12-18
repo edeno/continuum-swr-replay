@@ -113,6 +113,15 @@ SHARES = {
     ("joint", "k(E_swr:rec)", "share_responding"): 0.17,
     ("joint", "k(E_noswr:rec)", "share_responding"): 0.18,
 }
+#: The direction of each weighted kernel of the joint model: this part of
+#: its responding share is above zero only, and this part below zero only.
+DIRECTIONS = {"share_above_only": 0.6, "share_below_only": 0.3}
+SHARES |= {
+    (model, term, estimand): share * part
+    for (model, term, _), share in list(SHARES.items())
+    if model == "joint"
+    for estimand, part in DIRECTIONS.items()
+}
 
 
 def _share_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -287,6 +296,26 @@ def test_every_weight_s_share_is_read_and_only_the_drawn_ones_name_figure_7g(
     )
     assert values["series_depends_share_content_swr"].figures == ("7g",)
     assert values["series_depends_share_reward_no_swr"].figures == ("7g",)
+
+
+def test_each_weight_s_share_is_split_by_the_direction_of_the_change(tmp_path):
+    """The units whose weighted kernel is above zero only (a higher rate with
+    more of the weight) and below zero only, for every weight and kind; no
+    figure draws them."""
+    values = build(tmp_path)
+    for word, weight, _, _ in s.DEPENDENCE_WEIGHTS:
+        for kind, event_set in (("swr", "E_swr"), ("no_swr", "E_noswr")):
+            key = f"series_depends_share_{word}_{kind}"
+            share = SHARES[("joint", f"k({event_set}:{weight})", "share_responding")]
+            assert values[f"{key}_increase"].value == pytest.approx(share * 0.6)
+            assert values[f"{key}_decrease"].value == pytest.approx(share * 0.3)
+            for direction in ("increase", "decrease"):
+                assert values[f"{key}_{direction}"].questions == ("4.4",)
+                assert values[f"{key}_{direction}"].figures == ()
+    up = values["series_depends_share_content_swr_increase"].description
+    down = values["series_depends_share_content_swr_decrease"].description
+    assert "above zero" in up and "higher rate" in up
+    assert "below zero" in down and "lower rate" in down
 
 
 def test_the_similarity_and_the_peak_times_are_the_figure_s(tmp_path):
