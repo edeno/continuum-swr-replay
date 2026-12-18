@@ -15,11 +15,11 @@ it calls.
 
 | Summary | Built at | Code record | Values | Values with tag problems |
 |---|---|---|---|---|
-| `survey.json` | `257e9ae71dd8` | yes | 32 | 0 |
-| `detection.json` | `257e9ae71dd8` | yes | 172 | 0 |
-| `events.json` | `257e9ae71dd8` | yes | 1895 | 0 |
-| `behavior.json` | `9baff6e5c37c` | yes | 1665 | 0 |
-| `mpfc.json` | `257e9ae71dd8` | yes | 64 | 0 |
+| `survey.json` | `12811cf7bb91` | yes | 32 | 0 |
+| `detection.json` | `12811cf7bb91` | yes | 172 | 0 |
+| `events.json` | `12811cf7bb91` | yes | 1895 | 0 |
+| `behavior.json` | `12811cf7bb91` | yes | 1665 | 0 |
+| `mpfc.json` | `12811cf7bb91` | yes | 64 | 0 |
 
 ## Part 0: introduction
 
@@ -4148,7 +4148,7 @@ Sources:
 
 Status: computed. Figures: 5a, 5b, 5c, 5h, S5p, S5r. Values: 100.
 
-*Note:* Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead.. Where the content lies on the track over the visit clocks and around a patch switch, maps of the content per cm against an even spread with nothing fitted (5a); the observed shares by class of arm over the visit clocks (5b; the five classes stacked, S5r); and the joint model's odds on the arm of the current well, over the visit and before leaving (5c).
+*Note:* Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead.. Where the content lies on the track over the visit clocks and after a patch switch, maps of the content per cm against an even spread with nothing fitted (5a); the observed shares by class of arm over the visit clocks (5b; the five classes stacked, S5r); and the joint model's odds on the arm of the current well, over the visit and before leaving (5c).
 
 Sources:
 

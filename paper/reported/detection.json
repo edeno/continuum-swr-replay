@@ -3,9 +3,9 @@
  "summary": "detection",
  "title": "the detector: the held-out tetrode test of each decoder state, and the comparison with the Widloski & Foster detector on simulated replays",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "257e9ae71dd8",
+ "commit": "12811cf7bb91",
  "code": {
-  "head": "257e9ae71dd8550a9c114612cb6a0cc22ddf6139",
+  "head": "12811cf7bb918ab3adb7fffef1d642ce09eb6731",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],

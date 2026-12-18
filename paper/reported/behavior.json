@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "9baff6e5c37c",
+ "commit": "12811cf7bb91",
  "code": {
-  "head": "9baff6e5c37c87213e8063864be4cd21fc468b2b",
+  "head": "12811cf7bb918ab3adb7fffef1d642ce09eb6731",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
