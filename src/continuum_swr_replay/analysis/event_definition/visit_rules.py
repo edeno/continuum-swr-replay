@@ -36,7 +36,8 @@ assembly of them:
    none of whose poke bouts has the tracked head within
    :data:`HEAD_AT_PORT_MAX_CM` of the port point is labeled whole
    (:func:`head_never_at_port_intervals`): the beam says the nose was in the
-   port, so the tracked position was wrong for the whole visit.
+   port, so the tracked position and the beam contradict each other for the
+   whole visit.
 4. **The time outside the task** (:func:`outside_task_intervals`): before the
    first poke-in and after the last poke-out. Its own switch.
 
@@ -1016,8 +1017,8 @@ def head_never_at_port_intervals(
     (``distance_from_port_cm``, rule 1's statistic) has a tracked position that
     contradicts the beam for the whole visit, and the whole visit, arrival to
     departure, is labeled. The cause does not matter: a tracker that repeats
-    one frame, or a second bright spot that the tracker takes for the head's
-    LEDs. A bout of unknown geometry (outside the position's grid, its
+    one frame, a second bright spot that the tracker takes for the head's
+    LEDs, or a beam broken by something other than the animal. A bout of unknown geometry (outside the position's grid, its
     distance NaN) says nothing; a visit with none of known geometry is not
     labeled. A bout far from the port in a visit with a bout at it (a
     turned-around animal, a bout whose position is filled in) is left to rules

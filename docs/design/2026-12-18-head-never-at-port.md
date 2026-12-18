@@ -24,7 +24,9 @@ in the port, so the head is at the port point (rule 1's real-poke distance, 12 c
 `TURNED_AROUND_DISTANCE_CM`). A turned-around animal can break the beam with its body,
 with its head up to 45 cm away (the largest distance of a bout rule 1 ignores), but
 every visit starts with a nose poke: rule 1 never ignores a visit's first bout. So in a
-visit whose tracked head is never at the port, the tracked position is wrong.
+visit whose tracked head is never at the port, the tracked position and the beam
+contradict each other: the tracked position is wrong, or the beam was broken by
+something other than the animal (the video check below found both: 21 visits and 1).
 
 ## The rule
 
@@ -98,6 +100,41 @@ runs of 30 frames (1 s) or more: 33, of which only 2 are all accepted (the senor
 long runs are frames the upstream rule already rejects. A test on repeated frames would
 need a length between 30 and 128 frames, fitted to one case.
 
+## The video check
+
+The rule's calls were checked against the run camera's video on 2026-12-18, by the
+coordinating session and not by the rule's author, on a case list fixed before any frame
+was read (seed 20261218): every labeled visit, the 12 kept visits nearest to firing, 12
+kept visits at random, the visits known to be real behavior (sits down the arm,
+turned-around bouts) and the visits a rejected candidate calls otherwise; 92 visits, of
+which 89 have video (three senor epochs have no video record). For each visit, frames
+before the arrival, at up to four beam breaks, at the tracked head's farthest point and
+after the departure, with the port and the tracked head drawn on them. The judgments are
+an assistant's reading of the frames, not a person's.
+
+- **Labeled (22 of 22 seen).** In 21 the animal's head is at the port while the beam is
+  broken and the tracked head is 16 to 99 cm away: a tracking error. In 1
+  (peanut20201128_02_r1, visit 180, one bout of 1.1 s, no analyzed event) the tracked
+  head is on the animal, on the far side of the track, and no animal is at the port: the
+  beam was broken by something else. The label is right in both cases (no visit by the
+  animal with a known position), for different reasons.
+- **Kept, nearest to firing (12).** 11 have the tracked head on the animal at the port.
+  1 is a tracking error the rule misses: chimi20200221_06_r3, visit 2 (5.5 s, no analyzed
+  event), where the tracked head is 49 to 61 cm away for all but the first bout (5.3 s),
+  and no other label covers it.
+- **Kept, known real behavior (11 seen) and at random (11 seen).** The tracked head is on
+  the animal in every frame; a beam break with the head 13 to 25 cm away is a
+  turned-around animal, as rule 1 says.
+- **Kept, a rejected candidate calls otherwise (33 seen).** None is a visit with the
+  position wrong throughout. In 6 the tracked head lags 12 to 68 cm behind an animal
+  already at the port for the first 0.05 to 10 s of the visit; in each the pinned run's
+  `lost_tracking_at_first_poke` already covers that stretch whole, and no analyzed event
+  starts in it. 5 lie before the first position sample (no tracked position, no analyzed
+  time). In one of the six (chimi20200222_08_r4, visit 2) the tracked head also jumps to
+  the second bright spot for a fraction of a second after it first reaches the port;
+  such short jumps inside a visit that is otherwise tracked are covered by no rule and
+  were not counted over the cohort.
+
 ## The alternatives, and why not
 
 | Candidate | Visits | Seconds | Analyzed events | Known cases caught | Known false labels |
@@ -136,3 +173,7 @@ head's true place, the port) would repair them.
 2. Whether an event in a labeled visit stays a past event of the later events
    (`KEPT_IN_HISTORY_REASONS`): as implemented it does not, as with lost tracking.
 3. Whether the next re-decode takes these visits out of the encoding model too.
+4. The one whole-visit tracking error the rule misses (chimi20200221_06_r3, visit 2, no
+   analyzed event): leave it, or add a second clause for it.
+5. Short jumps of the tracked head to a second bright spot inside an otherwise tracked
+   visit (seen on video in chimi20200222_08_r4, visit 2): not measured over the cohort.
