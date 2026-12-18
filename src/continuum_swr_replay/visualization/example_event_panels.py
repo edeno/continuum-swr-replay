@@ -65,6 +65,12 @@ C_NL = COLORS["Non-Local"]
 C_SWR = COLORS["SWR"]
 
 
+POSTERIOR_RECORD = (
+    "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
+)
+"""How a figure's record names :func:`summed_posterior`."""
+
+
 def summed_posterior(window: xr.Dataset, env: Environment) -> np.ndarray:
     """Posterior over position summed over the states with one, (n_time, n_bins)."""
     post = window.acausal_posterior
@@ -75,6 +81,22 @@ def summed_posterior(window: xr.Dataset, env: Environment) -> np.ndarray:
     )
     total[:, ~env.is_track_interior_] = np.nan
     return total
+
+
+def posterior_window(
+    results: xr.Dataset, env: Environment, start: float, end: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The decode's posterior from ``start`` to ``end`` (s, both included):
+    its times, shape ``(n_time,)``, the place bins' centers (cm on the
+    linearized track), shape ``(n_bins,)``, and the posterior summed over
+    the states with a position (:func:`summed_posterior`), shape
+    ``(n_time, n_bins)``."""
+    window = results.sel(time=slice(start, end))
+    return (
+        window.time.to_numpy(),
+        np.asarray(env.place_bin_centers_).ravel(),
+        summed_posterior(window, env),
+    )
 
 
 def draw_posterior(

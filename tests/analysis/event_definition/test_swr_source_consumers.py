@@ -559,6 +559,11 @@ DECODE_FRAME_READERS = {
     "scripts/event_properties/measure_event_speed.py": (
         "reads it through with_swr_source; read_pickle reads the environment"
     ),
+    "src/continuum_swr_replay/visualization/example_visits.py": (
+        "VisitDecodeReader.animal, for Figure 6a: reads it through "
+        "read_dot_with_swr_source (the animal's projected place); read_pickle "
+        "reads the environment"
+    ),
     "src/continuum_swr_replay/visualization/covariate_stretch.py": (
         "read_decode_frame, for Figures S4a and S5a: reads it through "
         "read_dot_with_swr_source (position, speed, non-local probability, ripple "

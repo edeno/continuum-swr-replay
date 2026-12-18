@@ -45,7 +45,6 @@ from matplotlib.collections import LineCollection
 from matplotlib.colors import Normalize
 from matplotlib.patches import Rectangle
 
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -592,15 +591,12 @@ def choose_example_visit(
 
 
 def _decode_files(events: pd.DataFrame):
-    """The decode files of the epoch of a visit's ``events`` (``decode_paths``, under
-    ``paths.processed_data_dir()``)."""
-    from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+    """The decode files of the epoch of a visit's ``events``
+    (``covariate_stretch.decode_files``)."""
+    from continuum_swr_replay.visualization.covariate_stretch import decode_files
 
     first = events.iloc[0]
-    animal, date, epoch = (str(first[k]) for k in SESSION_COLUMNS)
-    identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
-    return decode_paths(identifier, paths.processed_data_dir())
+    return decode_files(*(str(first[k]) for k in SESSION_COLUMNS))
 
 
 def _window(events: pd.DataFrame) -> tuple[float, float]:
@@ -681,16 +677,17 @@ def read_visit_decode(events: pd.DataFrame, environment, results) -> VisitDecode
     their places (:func:`bin_places`) and the track of the decode
     ``environment``; the animal's place is read apart (:func:`read_animal`)."""
     from continuum_swr_replay.visualization.example_event_panels import (
-        summed_posterior,
+        posterior_window,
     )
 
-    lo, hi = _window(events)
-    window = results.sel(time=slice(lo, hi)).load()
+    time, position, probability = posterior_window(
+        results, environment, *_window(events)
+    )
     return VisitDecode(
-        time=window.time.to_numpy(),
-        position=np.asarray(environment.place_bin_centers_).ravel(),
+        time=time,
+        position=position,
         places=bin_places(environment),
-        probability=summed_posterior(window, environment),
+        probability=probability,
         track_graph=environment.track_graph,
         edge_order=environment.edge_order,
     )
@@ -709,12 +706,15 @@ def decode_inputs(events: pd.DataFrame) -> tuple[list[Path], dict]:
     """The files whose content the drawing of a visit's ``events`` shows (its epoch's decode
     frame and environment, the figure's hashed inputs), and a record naming
     ``results.nc`` (not hashed: several gigabytes) and the window read."""
+    from continuum_swr_replay.visualization.example_event_panels import (
+        POSTERIOR_RECORD,
+    )
+
     files = _decode_files(events)
     record = {
         "decode_results": {"path": files.results.name},
         "window_s": list(_window(events)),
-        "posterior": "acausal_posterior summed over Local, Non-Local Continuous "
-        "and Non-Local Fragmented",
+        "posterior": POSTERIOR_RECORD,
     }
     return [files.data_over_time, files.environment], record
 
@@ -735,13 +735,12 @@ def read_example_visit(
         read_content_cohort,
     )
     from continuum_swr_replay.analysis.replay_models.series_runner import RATE_KINDS
-    from continuum_swr_replay.runs.series_pieces import COHORT_HEADER, cohort_path
+    from continuum_swr_replay.runs.series_pieces import cohort_path
+    from continuum_swr_replay.visualization.covariate_stretch import cohort_animals
 
-    end = f"__swr{COHORT_HEADER}"
-    animals = sorted(
-        p.name.removesuffix(end) for p in (Path(run_dir) / "cohorts").glob(f"*{end}")
-    )
-    files = [cohort_path(run_dir, a, k) for a in animals for k in RATE_KINDS]
+    files = [
+        cohort_path(run_dir, a, k) for a in cohort_animals(run_dir) for k in RATE_KINDS
+    ]
     events = visit_events(read_content_cohort(f)["cohort"] for f in files)
     reader = VisitDecodeReader()
     try:

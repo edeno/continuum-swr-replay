@@ -60,7 +60,7 @@ def _cohort(run_dir: Path, animal: str, kind: str) -> Path:
     return cohort_path(run_dir, animal, kind)
 
 
-def _animals(run_dir: Path) -> list[str]:
+def cohort_animals(run_dir: Path) -> list[str]:
     """The animals of the run's cohort rows, in name order."""
     end = f"__swr{COHORT_HEADER}"
     return sorted(
@@ -99,7 +99,7 @@ def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Pat
     """
     if run_dir is None:
         run_dir = paths.rate_series_run_dir()
-    animals = _animals(run_dir)
+    animals = cohort_animals(run_dir)
     if not animals:
         raise FileNotFoundError(f"no cohort rows in {Path(run_dir) / COHORTS}")
     read: list[Path] = []
@@ -150,7 +150,7 @@ def read_content_stretch(
     ValueError
         If no stretch qualifies even with every relaxation.
     """
-    animals = _animals(run_dir)
+    animals = cohort_animals(run_dir)
     if animal not in animals:
         raise FileNotFoundError(f"no cohort rows of {animal} in {run_dir}")
     scopes = [
@@ -226,6 +226,20 @@ def read_content_stretch(
     raise ValueError(f"no stretch qualifies for the content diagram in {run_dir}")
 
 
+def decode_files(animal: str, date: object, epoch: str):
+    """The decode files of a session's epoch, ``(animal, date, epoch)``
+    (``decode_paths`` of its HPC decode, under
+    ``paths.processed_data_dir()``)."""
+    from continuum_swr_replay.decoding.files import decode_paths
+    from continuum_swr_replay.decoding.identifiers import (
+        format_epoch_identifier,
+        nwb_file_name,
+    )
+
+    identifier = format_epoch_identifier(nwb_file_name(animal, date), epoch, "HPC")
+    return decode_paths(identifier, paths.processed_data_dir())
+
+
 def read_decode_frame(stretch: diagram.Stretch) -> tuple:
     """The epoch's decode over the stretch's session: its files
     (``decode_paths``, under ``paths.processed_data_dir()``), the session's
@@ -242,18 +256,21 @@ def read_decode_frame(stretch: diagram.Stretch) -> tuple:
     from continuum_swr_replay.analysis.event_definition.analyzed_time import (
         read_dot_with_swr_source,
     )
-    from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+    from continuum_swr_replay.decoding.identifiers import nwb_file_name
 
     first = stretch.visits.iloc[0]
     animal, date, epoch = (str(first[k]) for k in SESSION_COLUMNS)
-    nwb_file_name = f"{animal}{date}_.nwb"
-    identifier = format_epoch_identifier(nwb_file_name, epoch, "HPC")
-    files = decode_paths(identifier, paths.processed_data_dir())
+    files = decode_files(animal, date, epoch)
     lo, hi = diagram.time_window(stretch)
     frame = read_dot_with_swr_source(files.data_over_time)
     environment = pd.read_pickle(files.environment)
-    return files, nwb_file_name, frame, environment, {"window_s": [lo, hi]}
+    return (
+        files,
+        nwb_file_name(animal, date),
+        frame,
+        environment,
+        {"window_s": [lo, hi]},
+    )
 
 
 def read_behavior_with_dio(
@@ -422,7 +439,8 @@ def read_behavior_with_posterior(
     """
     from continuum_swr_replay.decoding.results import open_results
     from continuum_swr_replay.visualization.example_event_panels import (
-        summed_posterior,
+        POSTERIOR_RECORD,
+        posterior_window,
     )
 
     files, _, frame, environment, record = read_decode_frame(stretch)
@@ -438,18 +456,11 @@ def read_behavior_with_posterior(
         decode=pd.DataFrame(),
     )
     results = open_results(files.results)
-    window = results.sel(time=slice(lo, hi))
-    posterior = ccd.Posterior(
-        time=window.time.to_numpy(),
-        position=np.asarray(environment.place_bin_centers_).ravel(),
-        probability=summed_posterior(window, environment),
-    )
+    time, position, probability = posterior_window(results, environment, lo, hi)
+    posterior = ccd.Posterior(time=time, position=position, probability=probability)
     results.close()
     record["decode_results"] = {"path": files.results.name}
-    record["posterior"] = (
-        "acausal_posterior summed over Local, Non-Local Continuous "
-        "and Non-Local Fragmented"
-    )
+    record["posterior"] = POSTERIOR_RECORD
     return behavior, posterior, record, [files.data_over_time, files.environment]
 
 
