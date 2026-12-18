@@ -1,4 +1,4 @@
-"""Figure 6 (from one event to the next) draws two example visits, the rate
+"""Figure 6 (from one event to the next) draws an example visit, the rate
 series' history panels and the content series' panels of successive events,
 around the four pairings of kinds, on made-up tables
 (``tests/support/_rate_series_summaries.py``,
@@ -73,7 +73,7 @@ def _write_content_heldout(run_dir, tables):
 
 @pytest.fixture(scope="module")
 def visits():
-    """The made-up example visits with their decodes."""
+    """The made-up example visit with its decode."""
     return visit_support.example_visits()
 
 
@@ -101,7 +101,7 @@ def _ax(fig, name):
 
 
 def test_six_letters_in_four_rows_inside_the_limits(drawn):
-    """a, the example visits, the full width; b (a 2 x 2 grid) and c; d and
+    """a, the example visit, the full width; b (a 2 x 2 grid) and c; d and
     e; f, the held-out gains of the terms the text tests: a row's letters at
     one height, a, b, d and f in one column and c and e in another; every
     row fills the width; the figure is within the page (17.2 to 17.4 cm by
@@ -114,28 +114,27 @@ def test_six_letters_in_four_rows_inside_the_limits(drawn):
     assert letters["c"][0] == letters["e"][0]
     first_x0 = _ax(drawn, figure.LAYOUT[0][0]).get_position().x0
     last_x1 = _ax(drawn, figure.LAYOUT[0][-1]).get_position().x1
-    n = len(figure.VISIT_CELLS)
-    for row in (*figure.LAYOUT[: n + 1], figure.LAYOUT[n + 2], figure.LAYOUT[n + 3]):
+    for row in (*figure.LAYOUT[:2], figure.LAYOUT[3], figure.LAYOUT[4]):
         assert _ax(drawn, row[0]).get_position().x0 == pytest.approx(first_x0)
         assert _ax(drawn, row[-1]).get_position().x1 == pytest.approx(last_x1)
     check_full_width(drawn)
 
 
-def test_a_draws_each_visit_in_its_row_full_width(drawn, visits):
-    """a: one row per example visit, named "Visit 1", "Visit 2", the maps'
-    shading key once, beside the last."""
-    assert figure.VISIT_CELLS == ("visit_1", "visit_2")
-    keys = []
-    for k, (name, (visit, _)) in enumerate(
-        zip(figure.VISIT_CELLS, visits, strict=True)
-    ):
-        ax = _ax(drawn, name)
-        (label,) = [t for t in ax.texts if t.get_gid() == "visit name"]
-        assert label.get_text() == f"Visit {k + 1}"
-        gaps = [t for t in ax.texts if t.get_gid() == "gap"]
-        assert len(gaps) == len(visit.run) - 1
-        keys.append([c for c in ax.child_axes if c.get_gid() == "share key"])
-    assert [len(k) for k in keys] == [0, 1]
+def test_a_draws_the_visit_in_one_band_a_track_per_event(drawn, visits):
+    """a: one band the full width, the visit's VISIT_ROW_IN tall; a track
+    per event of the visit, each with its leader, under the strip; the
+    decode's key once, in the margin left of the band."""
+    ((visit, _),) = visits
+    ax = _ax(drawn, figure.VISIT_CELL)
+    height = ax.get_position().height * drawn.get_figheight()
+    assert height == pytest.approx(example_visits.VISIT_ROW_IN)
+    strip, *tracks = ax.child_axes[: 1 + len(visit.visit)]
+    assert len(tracks) == len(visit.visit) == len(visit_support.EVENTS)
+    assert all(t.get_position().y1 < strip.get_position().y0 for t in tracks)
+    leaders = [line for line in ax.lines if line.get_gid().endswith(" leader")]
+    assert len(leaders) == len(visit.visit)
+    (key,) = [c for c in ax.child_axes if c.get_gid() == "probability key"]
+    assert key.get_position().x1 < ax.get_position().x0
 
 
 def test_the_cells_line_up_and_c_spans_as_two_rows(drawn):
@@ -429,7 +428,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
             self.read = []
 
         def __call__(self, visit):
-            self.read.append(f"{visit.run['animal'].iloc[0]}_results.nc")
+            self.read.append(f"{visit.visit['animal'].iloc[0]}_results.nc")
             return visit_support.visit_decode(visit)
 
         def close(self):
@@ -437,7 +436,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
 
     def with_animal_position(visit, decode):
         """The decode as it is, and two made-up files read for it."""
-        name = visit.run["animal"].iloc[0]
+        name = visit.visit["animal"].iloc[0]
         root = paths.processed_data_dir()
         read = [root / f"{name}_data_over_time.pkl", root / f"{name}_environment.pkl"]
         for path in read:
@@ -445,7 +444,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
         decode_files.extend(read)
         return decode, read, {"decode_results": name}
 
-    monkeypatch.setattr(example_visits, "RunDecodeReader", Reader)
+    monkeypatch.setattr(example_visits, "VisitDecodeReader", Reader)
     monkeypatch.setattr(example_visits, "with_animal_position", with_animal_position)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
@@ -461,9 +460,11 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert visits["n_candidates"] == visits["n_clear_candidates"] == 2
     assert visits["clarity_read"] == [f"{a}_results.nc" for a in visit_support.ANIMALS]
     rule = example_visits.EXAMPLE_VISIT_RULE
-    assert all(v["least_clarity"] >= rule.min_clarity for v in visits["visits"])
-    assert [v["animal"] for v in visits["visits"]] == list(visit_support.ANIMALS)
-    assert visits["decodes"] == [{"decode_results": a} for a in visit_support.ANIMALS]
+    (chosen,) = visits["visits"]
+    assert chosen["least_clarity"] >= rule.min_clarity
+    assert chosen["animal"] == visit_support.ANIMALS[0]
+    assert len(chosen["event_ids"]) == len(visit_support.EVENTS)
+    assert visits["decodes"] == [{"decode_results": visit_support.ANIMALS[0]}]
     assert visits["rule"] == example_visits.EXAMPLE_VISIT_RULE.criteria()
     read = [entry["path"] for entry in record["inputs"]]
     for path in (*cohorts, *decode_files):

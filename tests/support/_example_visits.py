@@ -16,7 +16,6 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.visualization.example_visits import (
-    ARMS,
     ExampleVisit,
     VisitDecode,
     choose_example_visits,
@@ -39,6 +38,10 @@ EVENTS = (
 #: The run the rule finds in :data:`EVENTS`: its second to seventh events.
 RUN = slice(1, 7)
 ARRIVAL_S, VISIT_S, WELL_ARM = 1000.0, 6.0, 2
+#: The animal's place on the linearized track (cm) in :func:`visit_decode`.
+ANIMAL_CM = 180.0
+#: The nine arms of a cohort's rows.
+ARMS = tuple(range(9))
 
 
 def cohort_rows(
@@ -112,8 +115,8 @@ def write_cohorts(run_dir: Path) -> list[Path]:
 
 
 def example_visits() -> list[tuple[ExampleVisit, VisitDecode]]:
-    """The two visits the rule chooses among :data:`ANIMALS`' cohorts, with
-    their decodes (:func:`visit_decode`, every event clear)."""
+    """The visit the rule chooses among :data:`ANIMALS`' cohorts (the first
+    animal's), with its decode (:func:`visit_decode`, every event clear)."""
     events = visit_events(
         [
             *cohort_rows(ANIMALS[0], first_id=100),
@@ -129,10 +132,10 @@ def example_visit() -> ExampleVisit:
 
 
 def visit_decode(visit: ExampleVisit, step: float = 0.002) -> VisitDecode:
-    """A decode over ``visit``'s run on the made-up track: 2 cm place bins,
-    each event's posterior a bump moving along the track, the animal at a
-    fixed place."""
-    time = np.arange(visit.run["start"].min(), visit.run["end"].max() + step, step)
+    """A decode over ``visit``'s events on the made-up track: 2 cm place
+    bins, the posterior a bump moving along the track, the animal at a fixed
+    place (:data:`ANIMAL_CM`, the end of arm 1, at well 1)."""
+    time = np.arange(visit.visit["start"].min(), visit.visit["end"].max() + step, step)
     position = np.arange(1.0, 600.0, 2.0)
     center = 100 + 300 * (time - time[0]) / np.ptp(time)
     probability = np.exp(-0.5 * ((position[None, :] - center[:, None]) / 6) ** 2)
@@ -141,7 +144,7 @@ def visit_decode(visit: ExampleVisit, step: float = 0.002) -> VisitDecode:
         time=time,
         position=position,
         probability=probability,
-        linear_position=pd.Series(np.full(len(time), 180.0), index=time),
+        linear_position=pd.Series(np.full(len(time), ANIMAL_CM), index=time),
         track_graph=track_graph(),
         edge_order=EDGE_ORDER,
         edge_spacing=SPACING_CM,

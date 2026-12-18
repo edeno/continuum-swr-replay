@@ -1,8 +1,10 @@
-"""Figure 6a's example visits: the rule that chooses them
+"""Figure 6a's example visit: the rule that chooses it
 (``example_visits.example_runs``, ``event_clarity``,
-``choose_example_visits``) on hand-made events and decodes, the events read from content cohort rows (``visit_events``), and one
-visit's drawing (``draw_example_visit``) on made-up rows and a made-up
-decode (``tests/support/_example_visits.py``)."""
+``choose_example_visits``) on hand-made events and decodes, the events read
+from content cohort rows (``visit_events``), the places of linearized
+positions on the track (``track_positions``) on a hand-made track, and the
+visit's drawing (``draw_example_visit``) on made-up rows and a made-up decode
+(``tests/support/_example_visits.py``)."""
 
 from __future__ import annotations
 
@@ -10,7 +12,10 @@ import matplotlib
 
 matplotlib.use("Agg")
 
+from dataclasses import replace
+
 import matplotlib.pyplot as plt
+import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
@@ -78,6 +83,20 @@ def test_a_long_run_is_cut_to_its_first_ten_before_it_is_judged():
     assert list(runs[0]["event_id"]) == list(long["event_id"].iloc[:10])
 
 
+def test_a_visit_of_more_events_than_the_rule_s_has_no_candidate():
+    """The same run in a visit of 12 events and in one of 13."""
+    rule = ev.EXAMPLE_VISIT_RULE
+    assert rule.max_visit_events == 12
+    twelve = _events(
+        "aa", "20200101", 1, "SNSNSN" + "N" * 6, gaps=[0.1] * 5 + [1.0] * 6
+    )
+    thirteen = _events(
+        "aa", "20200101", 2, "SNSNSN" + "N" * 7, gaps=[0.1] * 5 + [1.0] * 7
+    )
+    candidates, _ = ev.example_runs(pd.concat([twelve, thirteen]))
+    assert candidates["visit"].tolist() == [1]
+
+
 def test_candidates_rank_by_events_then_changes_then_the_earliest_session():
     events = pd.concat(
         [
@@ -94,20 +113,20 @@ def test_candidates_rank_by_events_then_changes_then_the_earliest_session():
 
 
 def _decoder(blurred=()):
-    """A ``decode_of`` of made-up decodes on 2 cm bins: each time bin all its
-    probability on one bin (clarity 1), but over the events of ``blurred``
-    (by ``event_id``), spread evenly over the track (clarity 41/300); and
-    the visits it was called with."""
+    """A ``decode_of`` of made-up decodes on 2 cm bins over each visit's
+    events: each time bin all its probability on one bin (clarity 1), but
+    over the events of ``blurred`` (by ``event_id``), spread evenly over the
+    track (clarity 41/300); and the visits it was called with."""
     called = []
 
     def decode_of(visit):
-        called.append(visit.run["visit"].iloc[0])
-        run = visit.run
-        time = np.arange(run["start"].min(), run["end"].max() + 0.002, 0.002)
+        called.append(visit.visit["visit"].iloc[0])
+        events = visit.visit
+        time = np.arange(events["start"].min(), events["end"].max() + 0.002, 0.002)
         position = np.arange(1.0, 600.0, 2.0)
         probability = np.zeros((len(time), len(position)))
         probability[:, 150] = 1.0
-        for event in run.itertuples():
+        for event in events.itertuples():
             if event.event_id in blurred:
                 inside = (time >= event.start) & (time <= event.end)
                 probability[inside] = 1 / len(position)
@@ -146,49 +165,68 @@ def _clear_events():
     )
 
 
-def test_the_visits_are_the_two_best_animals_best_runs():
-    """aa holds the two best runs; bb's best is drawn second, not aa's
-    second; cc's is third and left out. Each candidate's decode is read
-    once, and the drawn decodes are those read."""
+def test_the_rule_draws_the_best_animal_s_best_visit():
+    """aa holds the two best runs; the rule draws one visit, aa's best.
+    Each candidate's decode is read once, and the drawn decode is the one
+    read."""
     events = _clear_events()
     decode_of, called = _decoder()
     visits, record = ev.choose_example_visits(events, decode_of)
-    assert [v.run["animal"].iloc[0] for v, _ in visits] == ["aa", "bb"]
-    assert [v.run["visit"].iloc[0] for v, _ in visits] == [1, 3]
+    ((visit, decode),) = visits
+    assert ev.EXAMPLE_VISIT_RULE.n_visits == 1
+    assert (visit.visit["animal"].iloc[0], visit.visit["visit"].iloc[0]) == ("aa", 1)
     assert sorted(called) == [1, 2, 3, 4]
-    assert all(d.probability.shape[0] for _, d in visits)
+    assert decode.time[0] == visit.visit["start"].min()
     assert record["n_candidates"] == record["n_clear_candidates"] == 4
     assert record["n_animals_with_a_candidate"] == 3
     assert record["animals_with_a_clear_candidate"] == ["aa", "bb", "cc"]
-    assert [v["visit"] for v in record["visits"]] == [1, 3]
-    assert record["visits"][0]["event_clarity"] == [1.0] * 10
-    assert record["visits"][0]["least_clarity"] == 1.0
+    (drawn,) = record["visits"]
+    assert drawn["visit"] == 1
+    assert drawn["event_ids"] == [int(e) for e in visit.visit["event_id"]]
+    assert drawn["event_clarity"] == [1.0] * 10
+    assert drawn["least_clarity"] == 1.0
     assert record["rule"] == ev.EXAMPLE_VISIT_RULE.criteria()
 
 
-def test_a_run_with_one_unclear_event_gives_way_to_the_next_best():
-    """One blurred event of aa's best run drops it; aa's second run is
-    drawn, and the counts before and after the criterion differ by one."""
+def test_with_more_visits_each_is_another_animal_s():
+    """Asked for two, the rule draws bb's best second, not aa's second."""
+    rule = replace(ev.EXAMPLE_VISIT_RULE, n_visits=2)
+    visits, record = ev.choose_example_visits(_clear_events(), _decoder()[0], rule)
+    assert [v.visit["animal"].iloc[0] for v, _ in visits] == ["aa", "bb"]
+    assert [v["visit"] for v in record["visits"]] == [1, 3]
+    assert record["rule"] == rule.criteria()
+
+
+def test_an_unclear_event_outside_the_run_drops_the_visit():
+    """aa's visit 1 has its run of 10 and, 1 s after it, an 11th event; that
+    event blurred, the visit is not drawn though its run is clear: aa's
+    second visit is drawn, and the counts before and after the criterion
+    differ by one."""
     events = _clear_events()
-    blurred = {events.loc[events["visit"] == 1, "event_id"].iloc[4]}
+    late = _events("aa", "20200101", 1, "SNSNSNSNSNS", gaps=[0.1] * 9 + [1.0])
+    events = pd.concat([late, events.loc[events["visit"] != 1]])
+    blurred = {late["event_id"].iloc[-1]}
     visits, record = ev.choose_example_visits(events, _decoder(blurred)[0])
-    assert [v.run["visit"].iloc[0] for v, _ in visits] == [2, 3]
+    ((visit, _),) = visits
+    assert visit.visit["visit"].iloc[0] == 2
     assert record["n_candidates"] == 4 and record["n_clear_candidates"] == 3
     assert record["visits"][0]["least_clarity"] == 1.0
 
 
-def test_too_few_animals_with_a_clear_run_is_refused_with_the_rule():
-    """With bb's and cc's runs blurred, only aa has a clear one."""
+def test_too_few_animals_with_a_clear_visit_is_refused_with_the_rule():
+    """With aa's visits blurred, no animal but bb and cc has a clear one;
+    asked for three, the rule refuses."""
     events = _clear_events()
-    blurred = set(events.loc[events["animal"] != "aa", "event_id"])
+    blurred = set(events.loc[events["animal"] == "aa", "event_id"])
+    rule = replace(ev.EXAMPLE_VISIT_RULE, n_visits=3)
     with pytest.raises(
-        ValueError, match="1 animals have a run that meets the rule"
+        ValueError, match="2 animals have a visit that meets the rule"
     ) as error:
-        ev.choose_example_visits(events, _decoder(blurred)[0])
-    assert "every event of a candidate clear: at least 0.75" in str(error.value)
+        ev.choose_example_visits(events, _decoder(blurred)[0], rule)
+    assert "every event of a candidate's visit clear: at least 0.75" in str(error.value)
 
 
-def test_visit_events_reads_each_event_once_with_its_shares_and_its_visit():
+def test_visit_events_reads_each_event_once_with_its_visit():
     events = ev.visit_events(support.cohort_rows())
     assert len(events) == len(support.EVENTS)
     assert events["kind"].tolist() == [kind for kind, _, _ in support.EVENTS]
@@ -197,106 +235,164 @@ def test_visit_events_reads_each_event_once_with_its_shares_and_its_visit():
     )
     np.testing.assert_allclose(events["arrival"], support.ARRIVAL_S)
     np.testing.assert_allclose(events["visit_end"], support.ARRIVAL_S + support.VISIT_S)
-    assert (events["well_arm"] == support.WELL_ARM).all()
-    shares = events[list(ev.SHARES)].to_numpy()
-    np.testing.assert_allclose(shares.sum(axis=1), 1)
-    assert shares[0, 0] == 1 and shares[1, 1] == 1
-    np.testing.assert_allclose(shares[-1, 6:], 1 / 3)
+    assert (events["visit"] == 7).all()
 
 
-def test_visit_events_refuses_an_event_without_a_row_on_every_arm():
+def test_visit_events_refuses_an_event_of_two_kinds():
     swr, no_swr = support.cohort_rows()
     (key,) = swr
-    rows = swr[key]
-    with pytest.raises(ValueError, match="one row on each arm"):
-        ev.visit_events([{key: rows[rows[cc.ARM] != 4]}, no_swr])
+    rows = swr[key].copy()
+    rows.loc[rows[cc.ARM] == 4, cc.KIND] = "No SWR"
+    with pytest.raises(ValueError, match="two kinds"):
+        ev.visit_events([{key: rows}, no_swr])
+
+
+def test_track_positions_place_each_arm_s_positions_between_its_nodes():
+    """Three arms laid end to end with 5 cm gaps: (0, 1) from 0 to 10 cm,
+    (1, 2) from 15 to 35 cm, and (3, 1), run from node 3 to node 1, from 40
+    to 70 cm; each arm's ``distance`` is its nodes' distance apart."""
+    graph = nx.Graph()
+    pos = {0: (0.0, 0.0), 1: (10.0, 0.0), 2: (10.0, 20.0), 3: (10.0, -30.0)}
+    for (u, v), arm in zip([(0, 1), (1, 2), (3, 1)], [6, 2, 3], strict=True):
+        graph.add_edge(
+            u, v, distance=float(np.hypot(*np.subtract(pos[u], pos[v]))), edge_id=arm
+        )
+    nx.set_node_attributes(graph, pos, "pos")
+    linear = [4.0, 0.0, 10.0, 12.0, 15.0, 25.0, 50.0, 70.0, 75.0, -1.0]
+    xy, arm = ev.track_positions(linear, graph, [(0, 1), (1, 2), (3, 1)], 5.0)
+    expected = [
+        (4.0, 0.0),  # on the first arm
+        (0.0, 0.0),  # at node 0, its start
+        (10.0, 0.0),  # at node 1, its end
+        (np.nan, np.nan),  # in the gap
+        (10.0, 0.0),  # at node 1 again, the second arm's start
+        (10.0, 10.0),  # half along the second arm
+        (10.0, -20.0),  # a third along the third, from node 3
+        (10.0, 0.0),  # at node 1, the third arm's end
+        (np.nan, np.nan),  # past the last arm
+        (np.nan, np.nan),  # before the first
+    ]
+    np.testing.assert_allclose(xy, expected)
+    assert arm.tolist() == [6, 6, 6, -1, 2, 2, 3, 3, -1, -1]
+    # one gap per pair of arms, 1 then 5 cm: the second arm from 11 to 31 cm
+    _, per_gap = ev.track_positions(
+        [12.0, 33.0], graph, [(0, 1), (1, 2), (3, 1)], [1.0, 5.0]
+    )
+    assert per_gap.tolist() == [2, -1]
 
 
 @pytest.fixture(scope="module")
 def drawn():
-    """One visit drawn in a row of the figure's width and height."""
-    visit = support.example_visit()
-    decode = support.visit_decode(visit)
+    """The visit drawn in a band of the figure's width and height."""
+    ((visit, decode),) = support.example_visits()
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         height = ev.VISIT_ROW_IN + 1.0
         fig = plt.figure(figsize=(7.0, height))
-        ax = fig.add_axes((0.1, 0.5 / height, 0.88, ev.VISIT_ROW_IN / height))
-        drawn = ev.draw_example_visit(ax, visit, decode, name="Visit 1", key=True)
+        ax = fig.add_axes(
+            (0.6 / 7.0, 0.5 / height, 6.3 / 7.0, ev.VISIT_ROW_IN / height)
+        )
+        axes = ev.draw_example_visit(ax, visit, decode)
         fig.canvas.draw()
-        yield fig, ax, visit, decode, drawn
+        yield fig, ax, visit, decode, axes
     plt.close(fig)
 
 
-def test_the_run_is_the_rule_s_and_the_strip_ticks_every_event(drawn):
+def test_the_strip_draws_every_event_of_the_visit_as_a_block(drawn):
     _, _, visit, _, (strip, *_) = drawn
     events = ev.visit_events(support.cohort_rows())
     assert list(visit.run["event_id"]) == list(events["event_id"].iloc[support.RUN])
-    for kind in ("SWR", "No SWR"):
-        (ticks,) = [c for c in strip.collections if c.get_gid() == f"{kind} starts"]
-        starts = [seg[0][0] for seg in ticks.get_segments()]
-        np.testing.assert_allclose(
-            sorted(starts), sorted(s for k, s, _ in support.EVENTS if k == kind)
-        )
-        assert to_rgba(ticks.get_color()[0]) == to_rgba(COLORS[kind])
-    (run,) = [p for p in strip.patches if p.get_gid() == "run"]
-    assert run.get_x() == pytest.approx(support.EVENTS[1][1])
-    assert run.get_x() + run.get_width() == pytest.approx(support.EVENTS[6][2])
+    assert list(visit.visit["event_id"]) == list(events["event_id"])
+    blocks = [p for p in strip.patches if p.get_gid().endswith(" event")]
+    assert len(blocks) == len(support.EVENTS)
+    for block, (kind, start, end) in zip(blocks, support.EVENTS, strict=True):
+        assert block.get_gid() == f"{kind} event"
+        assert block.get_x() == pytest.approx(start)
+        assert block.get_x() + block.get_width() == pytest.approx(end)
+        assert to_rgba(block.get_facecolor()) == to_rgba(COLORS[kind])
     assert strip.get_xlim() == (0, pytest.approx(support.VISIT_S))
+    assert strip.xaxis.get_ticks_position() == "top"
+    assert not [p for p in strip.patches if p.get_gid() == "run"]
 
 
-def test_each_cell_is_as_wide_as_its_event_and_shows_its_decode(drawn):
-    fig, ax, visit, decode, axes = drawn
-    n = len(visit.run)
-    cells, maps = axes[1 : 1 + n], axes[1 + n :]
-    assert len(maps) == n
-    widths = np.array([c.get_position().width for c in cells])
-    durations = (visit.run["end"] - visit.run["start"]).to_numpy()
-    np.testing.assert_allclose(widths / widths.sum(), durations / durations.sum())
-    for cell, event in zip(cells, visit.run.itertuples(), strict=True):
-        (image,) = cell.images
-        inside = (decode.time >= event.start) & (decode.time <= event.end)
-        np.testing.assert_allclose(image.get_array().T, decode.probability[inside])
-        (bar,) = [p for p in cell.patches if p.get_gid() == f"{event.kind} bar"]
-        assert to_rgba(bar.get_facecolor()) == to_rgba(COLORS[event.kind])
-        assert cell.get_ylim()[1] == pytest.approx(decode.position[-1] + 1)
-
-
-def test_the_gaps_are_written_between_the_cells_in_ms(drawn):
-    fig, ax, visit, _, axes = drawn
-    cells = axes[1 : 1 + len(visit.run)]
-    gaps = [t for t in ax.texts if t.get_gid() == "gap"]
-    expected = 1000 * (
-        visit.run["start"].to_numpy()[1:] - visit.run["end"].to_numpy()[:-1]
+def test_every_event_has_a_track_in_order_evenly_spaced(drawn):
+    fig, ax, visit, decode, (_, *tracks) = drawn
+    assert len(tracks) == len(support.EVENTS)
+    centers = np.array(
+        [t.get_position().x0 + t.get_position().width / 2 for t in tracks]
     )
-    assert [t.get_text() for t in gaps] == [f"{g:.0f}" for g in expected]
+    np.testing.assert_allclose(np.diff(centers), np.diff(centers)[0])
     renderer = fig.canvas.get_renderer()
-    for left, text, right in zip(cells[:-1], gaps, cells[1:], strict=True):
-        box = text.get_window_extent(renderer)
-        assert left.get_window_extent().x1 <= box.x0
-        assert box.x1 <= right.get_window_extent().x0
+    boxes = [t.get_window_extent(renderer) for t in tracks]
+    assert all(a.x1 <= b.x0 for a, b in zip(boxes[:-1], boxes[1:], strict=True))
+    graph = decode.track_graph
+    for track, event in zip(tracks, visit.visit.itertuples(), strict=True):
+        (arms,) = [c for c in track.collections if c.get_gid() == "track"]
+        assert len(arms.get_segments()) == len(decode.edge_order)
+        (dots,) = [c for c in track.collections if c.get_gid() == "decode"]
+        inside = (decode.time >= event.start) & (decode.time <= event.end)
+        mean = decode.probability[inside].mean(axis=0)
+        xy, arm = ev.track_positions(
+            decode.position, graph, decode.edge_order, decode.edge_spacing
+        )
+        drawn_bins = (mean >= ev.PROBABILITY_FLOOR) & (arm >= 0)
+        offsets = dots.get_offsets()
+        assert len(offsets) == drawn_bins.sum() > 0
+        # the likeliest bin drawn last, at its place
+        np.testing.assert_allclose(
+            offsets[-1], xy[np.argmax(np.where(drawn_bins, mean, -1))]
+        )
+        (animal,) = [line for line in track.lines if line.get_gid() == "animal"]
+        assert (animal.get_xdata()[0], animal.get_ydata()[0]) == pytest.approx(
+            graph.nodes[1]["pos"]
+        )
 
 
-def test_each_map_shades_the_arms_by_the_event_s_shares_with_the_well(drawn):
-    fig, ax, visit, decode, axes = drawn
-    n = len(visit.run)
-    maps = axes[1 + n :]
-    centers = [m.get_position().x0 + m.get_position().width / 2 for m in maps]
-    assert np.all(np.diff(centers) * fig.get_figwidth() >= ev.MAP_PITCH_IN - 1e-9)
-    for tracks, event in zip(maps, visit.run.itertuples(), strict=True):
-        (arms,) = [c for c in tracks.collections if c.get_gid() == "arms"]
-        shares = np.array([getattr(event, s) for s in ev.SHARES])
-        np.testing.assert_allclose(arms.get_colors(), ev.SHARE_CMAP(shares))
-        (well,) = [line for line in tracks.lines if line.get_gid() == "animal's well"]
-        assert (well.get_xdata()[0], well.get_ydata()[0]) == decode.track_graph.nodes[
-            support.WELL_ARM
-        ]["pos"]
+def test_each_track_has_its_kind_s_bar_and_a_leader_from_its_block(drawn):
+    fig, ax, visit, _, (strip, *tracks) = drawn
+    bars = [p for p in ax.patches if p.get_gid().endswith(" bar")]
+    leaders = [line for line in ax.lines if line.get_gid().endswith(" leader")]
+    assert len(bars) == len(leaders) == len(support.EVENTS)
+    to_figure = ax.transAxes + fig.transFigure.inverted()
+    strip_box = strip.get_position()
+    arrival = visit.visit["arrival"].iloc[0]
+    for bar, leader, track, (kind, start, end) in zip(
+        bars, leaders, tracks, support.EVENTS, strict=True
+    ):
+        assert bar.get_gid() == f"{kind} bar" and leader.get_gid() == f"{kind} leader"
+        assert to_rgba(bar.get_facecolor()) == to_rgba(COLORS[kind])
+        assert to_rgba(leader.get_color()) == to_rgba(COLORS[kind])
+        points = to_figure.transform(np.column_stack(leader.get_data()))
+        # from the block's middle at the strip's bottom ...
+        middle = strip_box.x0 + strip_box.width * ((start + end) / 2) / support.VISIT_S
+        assert points[0] == pytest.approx((middle, strip_box.y0))
+        # ... to the middle of the track's top (its inset's, before the
+        # equal aspect shrinks it), under its bar
+        box = track.get_position(original=True)
+        assert points[-1] == pytest.approx((box.x0 + box.width / 2, box.y1))
+        (x0, _), (x1, _) = to_figure.transform(bar.get_bbox().get_points())
+        assert (x0 + x1) / 2 == pytest.approx(box.x0 + box.width / 2)
+    assert arrival == support.ARRIVAL_S
 
 
-def test_the_row_is_named_and_keyed_in_the_margin(drawn):
+def test_the_key_and_the_animal_s_name_sit_in_the_margin(drawn):
     fig, ax, *_ = drawn
-    (name,) = [t for t in ax.texts if t.get_gid() == "visit name"]
-    assert name.get_text() == "Visit 1"
-    (key,) = [c for c in ax.child_axes if c.get_gid() == "share key"]
+    (key,) = [c for c in ax.child_axes if c.get_gid() == "probability key"]
     assert key.get_position().x1 < ax.get_position().x0
-    assert key.get_title(loc="left") == "Share of\ncontent"
+    assert key.get_title(loc="left") == "Decoded\nprobability"
+    assert [t.get_text() for t in key.get_xticklabels()] == ["0", "≥0.05"]
+    (image,) = key.images
+    assert image.get_cmap().name == ev.POSTERIOR_CMAP
+    assert image.get_extent()[:2] == [0, ev.POSTERIOR_VMAX]
+    (name,) = [t for t in ax.texts if t.get_gid() == "animal name"]
+    assert name.get_text() == "animal"
+    renderer = fig.canvas.get_renderer()
+    left = ax.get_window_extent(renderer).x0
+    for box in (key.get_tightbbox(renderer), name.get_window_extent(renderer)):
+        assert 0 <= box.x0 and box.x1 < left
+
+
+def test_nothing_of_the_former_drawing_is_left(drawn):
+    fig, ax, *_ = drawn
+    gids = {a.get_gid() for a in fig.findobj() if a.get_gid()}
+    assert not gids & {"gap", "run", "arms", "animal's well", "share key", "visit name"}

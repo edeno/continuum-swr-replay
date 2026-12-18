@@ -1,30 +1,29 @@
-"""Figure 6a: example visits, each a run of successive events close in time.
+"""Figure 6a: an example visit, every event of it decoded on the track.
 
-For each example visit, three things are drawn (:func:`draw_example_visit`):
+One visit is drawn in one band (:func:`draw_example_visit`):
 
 1. a thin strip over the whole visit, from its first poke-in to its end, on the
-   time since arrival: a tick at every event's start in its kind's color, the
-   run drawn below shaded gray;
-2. the run's events side by side, each a cell as wide as its duration: the
-   decoded position during the event (the posterior summed over the states
-   with a position, ``example_event_panels.summed_posterior``, as Figure 2a)
-   with the animal's position in magenta, the linearized track as the y key
-   left of the first cell, a bar in the kind's color above each cell and the
-   time from the previous event's end to this event's start between cells, in
-   ms;
-3. under each cell, the event's content on the track: the session's track
-   graph, each arm shaded by the event's share of content on it (the content
-   series' response, ``content_cohort.RESPONSE``: the share of the event's
-   time bins whose most likely position is on the arm), a magenta dot at the
-   animal's well.
+   time since arrival: every event a block from its start to its end in its
+   kind's color, the time axis above the strip;
+2. under the strip, one small track per event of the visit, evenly spaced in
+   the events' order: the session's track seen from above, in light gray, and
+   on it the event's decoded position (the posterior summed over the states
+   with a position, ``example_event_panels.summed_posterior``, as Figure 2a,
+   averaged over the event's time bins), each place bin drawn at its place on
+   the track (:func:`track_positions`) as a dot wider than the bin, with the
+   animal's position as a magenta dot, a bar in the event's kind's color above
+   the track and a thin leader in that color from the event's block on the
+   strip;
+3. in the figure's margin left of the tracks, the decode's color key and the
+   magenta dot's name.
 
-The visits are chosen by a stated rule (:class:`ExampleVisitRule`,
+The visit is chosen by a stated rule (:class:`ExampleVisitRule`,
 :func:`choose_example_visits`) among the content series run's cohort rows of
-both kinds (:func:`visit_events`): runs of successive events of both kinds,
-every event clearly decoded (:func:`event_clarity`, read from each
-candidate's decode); the figure's record names them and the numbers of
-candidates. The decodes are read from the epochs' decode files
-(:func:`read_run_decode`, :func:`with_animal_position`); no database is
+both kinds (:func:`visit_events`): a visit with a run of successive events of
+both kinds, every event of the visit clearly decoded (:func:`event_clarity`,
+read from each candidate's decode); the figure's record names it and the
+numbers of candidates. The decodes are read from the epochs' decode files
+(:func:`read_visit_decode`, :func:`with_animal_position`); no database is
 read.
 """
 
@@ -40,45 +39,36 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.collections import LineCollection
-from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.colors import Normalize
 from matplotlib.patches import Rectangle
 
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-from continuum_swr_replay.visualization.content_covariate_diagram import (
-    spread_columns,
-)
-from continuum_swr_replay.visualization.palettes import COLORS, REFERENCE_COLOR
-from continuum_swr_replay.visualization.plots import plot_linear_track_graph_strip
+from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
+from continuum_swr_replay.visualization.rate_covariate_diagram import arm_ranges
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
 
 __all__ = [
-    "ARMS",
     "EXAMPLE_VISIT_RULE",
-    "SHARE_CMAP",
     "VISIT_ROW_IN",
     "ExampleVisit",
     "ExampleVisitRule",
     "VisitDecode",
+    "VisitDecodeReader",
     "choose_example_visits",
     "draw_example_visit",
     "event_clarity",
     "example_runs",
     "read_example_visits",
-    "RunDecodeReader",
-    "read_run_decode",
-    "run_clarity",
+    "read_visit_decode",
+    "track_positions",
+    "visit_clarity",
     "visit_events",
     "with_animal_position",
 ]
 
-#: The nine arms (the track graph's ``edge_id``): leaf arms 0 to 5, each
-#: its well's, then the trunk arms 6 to 8.
-ARMS: tuple[int, ...] = tuple(range(9))
-#: The columns of :func:`visit_events` that hold an event's share on each arm.
-SHARES: tuple[str, ...] = tuple(f"share_{arm}" for arm in ARMS)
 #: The two kinds, in the order the rule counts them.
 KINDS: tuple[str, ...] = ("SWR", "No SWR")
 #: The columns that name a visit: its session and its well visit.
@@ -87,7 +77,7 @@ VISIT_KEY: tuple[str, ...] = (*SESSION_COLUMNS, "visit")
 
 @dataclass(frozen=True)
 class ExampleVisitRule:
-    """How the example visits are chosen (:func:`choose_example_visits`); every
+    """How the example visit is chosen (:func:`choose_example_visits`); every
     threshold of the rule is here, so that changing it is one edit.
 
     Attributes
@@ -101,12 +91,14 @@ class ExampleVisitRule:
         The fewest events of a (cut) run.
     min_each_kind : int
         The fewest events of each kind in a (cut) run.
+    max_visit_events : int
+        The most events of a candidate's visit (each is drawn).
     clarity_cm : float
         How far (cm, along the linearized track) from a time bin's most
         likely position its probability counts toward the event's clarity
         (:func:`event_clarity`).
     min_clarity : float
-        The least clarity of every event of a (cut) run.
+        The least clarity of every event of a candidate's visit.
     n_visits : int
         How many visits are drawn, each of another animal.
     """
@@ -115,9 +107,10 @@ class ExampleVisitRule:
     max_events: int = 10
     min_events: int = 6
     min_each_kind: int = 2
+    max_visit_events: int = 12
     clarity_cm: float = 20.0
     min_clarity: float = 0.75
-    n_visits: int = 2
+    n_visits: int = 1
 
     def criteria(self) -> list[str]:
         """The rule in words, for the figure's record."""
@@ -127,8 +120,9 @@ class ExampleVisitRule:
             f"a run longer than {self.max_events} events is cut to its first "
             f"{self.max_events}",
             f"a candidate: a (cut) run of at least {self.min_events} events, at "
-            f"least {self.min_each_kind} of each kind",
-            "every event of a candidate clear: at least "
+            f"least {self.min_each_kind} of each kind, in a visit of at most "
+            f"{self.max_visit_events} events",
+            "every event of a candidate's visit clear: at least "
             f"{self.min_clarity:g} of the decoded probability over its time bins "
             f"within {self.clarity_cm:g} cm, along the linearized track, of each "
             "bin's most likely position",
@@ -156,45 +150,34 @@ def visit_events(cohorts: Iterable[Mapping[tuple, pd.DataFrame]]) -> pd.DataFram
         ``animal``, ``session_date``, ``epoch``, ``visit`` (the well visit),
         ``event_id``, ``kind``, ``start`` and ``end`` (s, the session's
         clock), ``arrival`` and ``visit_end`` (s: the visit's first poke-in
-        and end, from the event's time since arrival and until the end),
-        ``well_arm`` (the arm of the animal's well, the row of role
-        ``current``) and :data:`SHARES` (the event's share of content on each
-        arm, ``content_cohort.RESPONSE``).
+        and end, from the event's time since arrival and until the end).
 
     Raises
     ------
     ValueError
-        If an event has not one row on each of the nine arms or not one row
-        of role ``current``, or its rows hold two kinds.
+        If an event's rows hold two kinds.
     """
     parts = []
     for cohort in cohorts:
         for key, rows in cohort.items():
-            shares = rows.pivot(index=cc.UNIT, columns=cc.ARM, values=cc.RESPONSE)
-            if list(shares.columns) != list(ARMS) or shares.isna().any().any():
-                raise ValueError(f"{key}: an event has not one row on each arm")
-            first = rows.drop_duplicates(cc.UNIT).set_index(cc.UNIT)
-            current = rows.loc[rows[cc.ROLE] == "current"].set_index(cc.UNIT)[cc.ARM]
-            if not current.index.is_unique or set(current.index) != set(first.index):
-                raise ValueError(f"{key}: an event has not one arm of its well")
             if (rows.groupby(cc.UNIT)[cc.KIND].nunique() != 1).any():
                 raise ValueError(f"{key}: an event's rows hold two kinds")
+            first = rows.drop_duplicates(cc.UNIT)
             start = first[cc.EVENT_START].to_numpy(float)
-            table = pd.DataFrame(
-                {
-                    **dict(zip(SESSION_COLUMNS, key, strict=True)),
-                    "visit": first[cc.VISIT].to_numpy(),
-                    "event_id": first.index.to_numpy(),
-                    "kind": first[cc.KIND].to_numpy(),
-                    "start": start,
-                    "end": first[cc.EVENT_END].to_numpy(float),
-                    "arrival": start - first[cc.ARRIVAL].to_numpy(float),
-                    "visit_end": start + first[cc.LEAVING].to_numpy(float),
-                    "well_arm": current.loc[first.index].to_numpy(int),
-                }
+            parts.append(
+                pd.DataFrame(
+                    {
+                        **dict(zip(SESSION_COLUMNS, key, strict=True)),
+                        "visit": first[cc.VISIT].to_numpy(),
+                        "event_id": first[cc.UNIT].to_numpy(),
+                        "kind": first[cc.KIND].to_numpy(),
+                        "start": start,
+                        "end": first[cc.EVENT_END].to_numpy(float),
+                        "arrival": start - first[cc.ARRIVAL].to_numpy(float),
+                        "visit_end": start + first[cc.LEAVING].to_numpy(float),
+                    }
+                )
             )
-            table[list(SHARES)] = shares.loc[first.index].to_numpy(float)
-            parts.append(table)
     events = pd.concat(parts, ignore_index=True)
     return events.sort_values([*VISIT_KEY, "start"], kind="stable").reset_index(
         drop=True
@@ -205,7 +188,7 @@ def example_runs(
     events: pd.DataFrame, rule: ExampleVisitRule = EXAMPLE_VISIT_RULE
 ) -> tuple[pd.DataFrame, list[pd.DataFrame]]:
     """Every candidate run of ``rule`` among :func:`visit_events`' rows, best
-    first.
+    first; a visit of more than ``rule.max_visit_events`` events has none.
 
     Returns
     -------
@@ -218,6 +201,8 @@ def example_runs(
     """
     found, runs = [], []
     for key, visit in events.groupby(list(VISIT_KEY), sort=True):
+        if len(visit) > rule.max_visit_events:
+            continue
         visit = visit.sort_values("start", kind="stable")
         gap = visit["start"].to_numpy()[1:] - visit["end"].to_numpy()[:-1]
         for part in np.split(
@@ -258,34 +243,35 @@ def example_runs(
 
 @dataclass(frozen=True)
 class ExampleVisit:
-    """A chosen visit: its run (``run``, the events drawn as cells) and every
-    event of the visit (``visit``, the strip's ticks), both
-    :func:`visit_events`' rows."""
+    """A candidate visit: its run (``run``, the events that make it a
+    candidate and rank it) and every event of the visit (``visit``, the
+    events drawn), both :func:`visit_events`' rows."""
 
     run: pd.DataFrame
     visit: pd.DataFrame
 
     def record(self) -> dict:
-        """The visit and its run, for the figure's record."""
-        first = self.run.iloc[0]
+        """The visit, its events and its run, for the figure's record."""
+        first = self.visit.iloc[0]
         return {
             **{k: str(first[k]) for k in SESSION_COLUMNS},
             "visit": int(first["visit"]),
+            "event_ids": [int(e) for e in self.visit["event_id"]],
+            "kinds": list(self.visit["kind"]),
             "run_event_ids": [int(e) for e in self.run["event_id"]],
-            "run_kinds": list(self.run["kind"]),
-            "visit_events": len(self.visit),
         }
 
 
 @dataclass(frozen=True)
 class VisitDecode:
-    """The decode over a run: ``time`` (s, shape ``(n_time,)``), the place
-    bins' centers ``position`` (cm, ``(n_bins,)``), ``probability``
-    (``(n_time, n_bins)``, the posterior summed over the states with a
-    position, NaN off the track), the animal's ``linear_position`` (cm, a
-    time-indexed series; empty until :func:`with_animal_position` adds it),
-    and the session's track (``track_graph``, with ``edge_order`` and
-    ``edge_spacing`` of the linearization)."""
+    """The decode over a visit's events: ``time`` (s, shape ``(n_time,)``),
+    the place bins' centers ``position`` (cm, ``(n_bins,)``),
+    ``probability`` (``(n_time, n_bins)``, the posterior summed over the
+    states with a position, NaN off the track), the animal's
+    ``linear_position`` (cm, a time-indexed series; empty until
+    :func:`with_animal_position` adds it), and the session's track
+    (``track_graph``, with ``edge_order`` and ``edge_spacing`` of the
+    linearization)."""
 
     time: np.ndarray
     position: np.ndarray
@@ -334,20 +320,26 @@ def event_clarity(
     return float((p * near).sum() / total) if total > 0 else np.nan
 
 
-def run_clarity(
-    run: pd.DataFrame, decode: VisitDecode, clarity_cm: float
+def _event_bins(decode: VisitDecode, start: float, end: float) -> np.ndarray:
+    """Which of the decode's time bins lie in an event, from its start to
+    its end, both included, shape ``(n_time,)``."""
+    return (decode.time >= start) & (decode.time <= end)
+
+
+def visit_clarity(
+    events: pd.DataFrame, decode: VisitDecode, clarity_cm: float
 ) -> np.ndarray:
     """Each event's :func:`event_clarity` over the decode's time bins from
-    its start to its end (both included, the bins its cell draws), in the
-    run's order, shape ``(n_events,)``."""
+    its start to its end (both included, the bins its track draws), in the
+    order of ``events``, shape ``(n_events,)``."""
     return np.array(
         [
             event_clarity(
-                decode.probability[(decode.time >= start) & (decode.time <= end)],
+                decode.probability[_event_bins(decode, start, end)],
                 decode.position,
                 clarity_cm,
             )
-            for start, end in zip(run["start"], run["end"], strict=True)
+            for start, end in zip(events["start"], events["end"], strict=True)
         ]
     )
 
@@ -358,13 +350,13 @@ def choose_example_visits(
     rule: ExampleVisitRule = EXAMPLE_VISIT_RULE,
 ) -> tuple[list[tuple[ExampleVisit, VisitDecode]], dict]:
     """The visits Figure 6a draws, with their decodes: each animal's best
-    candidate run (:func:`example_runs`) whose every event is clear
-    (:func:`run_clarity` at least ``rule.min_clarity``), the
+    candidate run (:func:`example_runs`) whose visit's every event is clear
+    (:func:`visit_clarity` at least ``rule.min_clarity``), the
     ``rule.n_visits`` best animals, best first; and a record of the choice
     (the rule, the numbers of candidates and of animals with one before and
     after the clarity criterion, the visits with their events' clarity).
 
-    ``decode_of`` gives a candidate's decode (:func:`read_run_decode` for
+    ``decode_of`` gives a candidate's decode (:func:`read_visit_decode` for
     the figure); it is called once per candidate, the candidates in their
     sessions' order, so that a reader can keep one epoch's files open at a
     time.
@@ -385,13 +377,13 @@ def choose_example_visits(
     by_session = candidates.sort_values(list(SESSION_COLUMNS), kind="stable").index
     for i in by_session:
         decodes[i] = decode_of(visits[i])
-        clarity[i] = run_clarity(visits[i].run, decodes[i], rule.clarity_cm)
+        clarity[i] = visit_clarity(visits[i].visit, decodes[i], rule.clarity_cm)
     least = np.array([np.min(clarity[i]) for i in range(len(visits))])
     clear = candidates.loc[least >= rule.min_clarity]
     best = clear.drop_duplicates("animal")
     if len(best) < rule.n_visits:
         raise ValueError(
-            f"{len(best)} animals have a run that meets the rule, fewer than "
+            f"{len(best)} animals have a visit that meets the rule, fewer than "
             f"{rule.n_visits}: " + "; ".join(rule.criteria())
         )
     chosen = best.index[: rule.n_visits]
@@ -419,13 +411,19 @@ def _decode_files(visit: ExampleVisit):
     from continuum_swr_replay.decoding.files import decode_paths
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
-    first = visit.run.iloc[0]
+    first = visit.visit.iloc[0]
     animal, date, epoch = (str(first[k]) for k in SESSION_COLUMNS)
     identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
     return decode_paths(identifier, paths.processed_data_dir())
 
 
-class RunDecodeReader:
+def _window(visit: ExampleVisit) -> tuple[float, float]:
+    """The time (s) a visit's decode covers: from its first event's start
+    to its last event's end."""
+    return float(visit.visit["start"].min()), float(visit.visit["end"].max())
+
+
+class VisitDecodeReader:
     """Reads candidates' decodes (:meth:`__call__`, ``choose_example_visits``'
     ``decode_of``), one epoch's environment and ``results.nc`` open at a
     time, and names every epoch's files it read (:attr:`read`)."""
@@ -435,8 +433,8 @@ class RunDecodeReader:
         self.read: list[str] = []
 
     def __call__(self, visit: ExampleVisit) -> VisitDecode:
-        """``visit``'s run's decode (:func:`read_run_decode`, with no
-        animal's position)."""
+        """``visit``'s decode (:func:`read_visit_decode`, with no animal's
+        position)."""
         from continuum_swr_replay.decoding.results import open_results
 
         files = _decode_files(visit)
@@ -446,7 +444,7 @@ class RunDecodeReader:
             self._epoch = (files.results, environment, open_results(files.results))
             self.read += [files.results.name, files.environment.name]
         _, environment, results = self._epoch
-        return read_run_decode(visit, environment, results)
+        return read_visit_decode(visit, environment, results)
 
     def close(self) -> None:
         """Close the open ``results.nc``."""
@@ -455,17 +453,18 @@ class RunDecodeReader:
             self._epoch = None
 
 
-def read_run_decode(visit: ExampleVisit, environment, results) -> VisitDecode:
-    """The decode over ``visit``'s run: the posterior of ``results`` (an
+def read_visit_decode(visit: ExampleVisit, environment, results) -> VisitDecode:
+    """The decode over ``visit``'s events: the posterior of ``results`` (an
     open ``results.nc``; ``acausal_posterior`` summed over Local and the two
-    non-local states, ``example_event_panels.summed_posterior``) over the
-    run's window, the place bins and the track of the decode ``environment``;
-    no animal's position (:func:`with_animal_position` adds it)."""
+    non-local states, ``example_event_panels.summed_posterior``) from the
+    visit's first event's start to its last event's end, the place bins and
+    the track of the decode ``environment``; no animal's position
+    (:func:`with_animal_position` adds it)."""
     from continuum_swr_replay.visualization.example_event_panels import (
         summed_posterior,
     )
 
-    lo, hi = float(visit.run["start"].min()), float(visit.run["end"].max())
+    lo, hi = _window(visit)
     window = results.sel(time=slice(lo, hi)).load()
     return VisitDecode(
         time=window.time.to_numpy(),
@@ -481,8 +480,8 @@ def read_run_decode(visit: ExampleVisit, environment, results) -> VisitDecode:
 def with_animal_position(
     visit: ExampleVisit, decode: VisitDecode
 ) -> tuple[VisitDecode, list[Path], dict]:
-    """``decode`` with the animal's position over ``visit``'s run, from the
-    epoch's decode frame (read through the SWR source,
+    """``decode`` with the animal's position over ``visit``'s events, from
+    the epoch's decode frame (read through the SWR source,
     ``read_dot_with_swr_source``); the files whose content the drawing
     shows (the frame and the environment, the figure's hashed inputs); and a
     record naming ``results.nc`` (not hashed: several gigabytes) and the
@@ -492,7 +491,7 @@ def with_animal_position(
     )
 
     files = _decode_files(visit)
-    lo, hi = float(visit.run["start"].min()), float(visit.run["end"].max())
+    lo, hi = _window(visit)
     frame = read_dot_with_swr_source(files.data_over_time)
     record = {
         "decode_results": {"path": files.results.name},
@@ -512,7 +511,7 @@ def read_example_visits(
 ) -> tuple[list[tuple[ExampleVisit, VisitDecode]], list[Path], dict]:
     """Figure 6a's visits and their decodes: the visits chosen by ``rule``
     (:func:`choose_example_visits`, every candidate's decode read by a
-    :class:`RunDecodeReader`) among the content series run ``run_dir``'s
+    :class:`VisitDecodeReader`) among the content series run ``run_dir``'s
     cohort rows of every animal and both kinds, each with the animal's
     position (:func:`with_animal_position`); the files read whole (the
     cohort files, then each chosen visit's decode frame and environment);
@@ -530,7 +529,7 @@ def read_example_visits(
     )
     files = [cohort_path(run_dir, a, k) for a in animals for k in ("swr", "no_swr")]
     events = visit_events(read_content_cohort(f)["cohort"] for f in files)
-    reader = RunDecodeReader()
+    reader = VisitDecodeReader()
     try:
         visits, record = choose_example_visits(events, reader, rule)
     finally:
@@ -544,30 +543,81 @@ def read_example_visits(
     return drawn, files, {**record, "decodes": decodes, "clarity_read": reader.read}
 
 
-#: The shading of an arm by the event's share of content on it: light gray
-#: (none) to black (all).
-SHARE_CMAP = LinearSegmentedColormap.from_list("arm_share", ["#e3e3e3", "#000000"])
-#: The decode's color map and its upper limit, as Figure 2a's.
-POSTERIOR_CMAP, POSTERIOR_VMAX = "bone_r", 0.1
+def track_positions(
+    linear_position: np.ndarray,
+    track_graph: nx.Graph,
+    edge_order: Sequence,
+    edge_spacing: float | Sequence[float],
+) -> tuple[np.ndarray, np.ndarray]:
+    """The places on the track seen from above of positions on the
+    linearized track.
 
-#: The parts of one visit's row, top to bottom (in): the strip, the room
-#: under it for its time axis, the kinds' bars (and the room above them), the
-#: decode cells, the room between the cells and the track maps, the maps
-#: (square).
-STRIP_IN, STRIP_AXIS_IN, BAR_IN = 0.08, 0.27, 0.04
-DECODE_IN, MAP_GAP_IN, MAP_IN = 0.34, 0.03, 0.34
-VISIT_ROW_IN = STRIP_IN + STRIP_AXIS_IN + 1.5 * BAR_IN + DECODE_IN + MAP_GAP_IN + MAP_IN
-"""One visit's row height (in): the axes height the figure gives it."""
-#: The room left of the cells (in): the linearized track, the decode's y key.
-KEY_IN = 0.13
-#: The time (in) between two cells, where the gap is written in ms.
-CELL_GAP_IN = 0.14
-#: The least distance (in) between two maps' centers.
-MAP_PITCH_IN = MAP_IN + 0.03
-#: How far (in) the row's name and the maps' shading key reach left of the
-#: row's axes, into the figure's left margin
+    The linearization lays the arms of ``edge_order`` end to end from 0,
+    each its edge's ``distance`` long, ``edge_spacing`` cm between successive
+    arms (``rate_covariate_diagram.arm_ranges``); an edge ``(u, v)`` runs from
+    node ``u`` at its start to ``v`` at its end. A position on an arm is
+    placed on the straight line between its nodes' ``pos``, as far along it
+    as it is along the arm; a position in a gap between arms, or off the
+    linearized track, has no place.
+
+    Parameters
+    ----------
+    linear_position : np.ndarray, shape (n_positions,)
+        Positions on the linearized track (cm).
+    track_graph : nx.Graph
+        The track, with ``pos`` on each node and ``distance`` and
+        ``edge_id`` on each edge.
+    edge_order : sequence of 2-tuples
+    edge_spacing : float or sequence of float
+        One gap for all, or one per pair of successive arms.
+
+    Returns
+    -------
+    xy : np.ndarray, shape (n_positions, 2)
+        Each position's place (the nodes' coordinates); NaN with no place.
+    arm : np.ndarray, shape (n_positions,)
+        The ``edge_id`` of each position's arm; -1 with no place.
+    """
+    linear = np.asarray(linear_position, dtype=float)
+    xy = np.full((linear.size, 2), np.nan)
+    arm = np.full(linear.size, -1)
+    ranges = arm_ranges(track_graph, list(edge_order), edge_spacing)
+    for (u, v), row in zip(edge_order, ranges.itertuples(index=False), strict=True):
+        on = (linear >= row.start_cm) & (linear <= row.end_cm)
+        along = (linear[on] - row.start_cm) / (row.end_cm - row.start_cm)
+        start, end = (np.asarray(track_graph.nodes[n]["pos"], float) for n in (u, v))
+        xy[on] = start + along[:, None] * (end - start)
+        arm[on] = row.arm
+    return xy, arm
+
+
+#: The decode's color map and its upper limit: an event's probability,
+#: averaged over its time bins, spreads over more place bins than one time
+#: bin's (Figure 2a's limit is 0.1).
+POSTERIOR_CMAP, POSTERIOR_VMAX = "bone_r", 0.05
+#: The least averaged probability of a place bin that is drawn.
+PROBABILITY_FLOOR = 0.004
+#: The track's color, under the decode.
+TRACK_COLOR = "#e6e6e6"
+#: The area (pt^2) of a place bin's dot: wider than the bin (a bin of a few
+#: cm is under a point long at a track's size), and the size (pt) of the
+#: animal's dot.
+BIN_DOT_PT2, ANIMAL_DOT_PT = 11.0, 2.6
+
+#: The band's parts, top to bottom (in): the time axis's tick labels, the
+#: strip, the leaders from each event to its track, the tracks (square at
+#: most).
+TICKS_IN, STRIP_IN, LEAD_IN, TRACK_IN = 0.14, 0.07, 0.17, 0.56
+VISIT_ROW_IN = TICKS_IN + STRIP_IN + LEAD_IN + TRACK_IN
+"""The band's height (in): the axes height the figure gives it."""
+#: The least room (in) between two tracks.
+TRACK_GAP_IN = 0.04
+#: The kind's bar above a track: its width and height (in).
+BAR_W_IN, BAR_H_IN = 0.22, 0.022
+#: How far (in) the axis name, the color key and the animal's dot's name
+#: reach left of the band's axes, into the figure's left margin
 #: (``series_figure_standards.LEFT_IN``).
-MARGIN_IN = 0.58
+MARGIN_IN = 0.56
 
 
 def _inches(ax: Axes) -> tuple[float, float]:
@@ -584,200 +634,170 @@ def _inset(ax: Axes, x: float, top: float, w: float, h: float) -> Axes:
     return ax.inset_axes([x / width, 1 - (top + h) / height, w / width, h / height])
 
 
-def _at(ax: Axes, x: float, top: float) -> tuple[float, float]:
-    """The axes fraction of a point ``x`` (in from ``ax``'s left), ``top``
+def _at(ax: Axes, x, top) -> tuple:
+    """The axes fraction of points ``x`` (in from ``ax``'s left), ``top``
     (in from its top)."""
     width, height = _inches(ax)
-    return x / width, 1 - top / height
+    return np.divide(x, width), 1 - np.divide(top, height)
 
 
-def _arm_segments(track_graph: nx.Graph) -> tuple[np.ndarray, dict[int, int]]:
-    """Each arm's two ends (``(9, 2, 2)``, in :data:`ARMS`' order) and each
-    leaf arm's well node (degree 1)."""
-    pos = nx.get_node_attributes(track_graph, "pos")
-    ends, wells = {}, {}
-    for u, v, arm in track_graph.edges(data="edge_id"):
-        ends[int(arm)] = (pos[u], pos[v])
-        for node in (u, v):
-            if track_graph.degree[node] == 1:
-                wells[int(arm)] = node
-    if sorted(ends) != list(ARMS):
-        raise ValueError(f"the track graph's arms are {sorted(ends)}, not 0 to 8")
-    return np.array([ends[arm] for arm in ARMS], dtype=float), wells
-
-
-def draw_track_map(
-    ax: Axes, track_graph: nx.Graph, shares: np.ndarray, well_arm: int
-) -> None:
-    """The track seen from above, each arm shaded by ``shares`` (one per arm
-    of :data:`ARMS`, 0 to 1, :data:`SHARE_CMAP`), a magenta dot at the well
-    of ``well_arm``."""
-    segments, wells = _arm_segments(track_graph)
+def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
+    """One event's decode on the track seen from above: the track's arms in
+    light gray; each place bin whose probability, averaged over the event's
+    time bins, is at least :data:`PROBABILITY_FLOOR` a dot at its place
+    (:func:`track_positions`; a bin in a gap between arms has none), colored
+    by that probability (:data:`POSTERIOR_CMAP`, 0 to
+    :data:`POSTERIOR_VMAX`), the likeliest drawn last (gid ``"decode"``);
+    the animal's median position over the event, a magenta dot (gid
+    ``"animal"``)."""
+    graph = decode.track_graph
+    arms = np.array(
+        [[graph.nodes[u]["pos"], graph.nodes[v]["pos"]] for u, v in decode.edge_order],
+        dtype=float,
+    )
     ax.add_collection(
         LineCollection(
-            segments, colors=SHARE_CMAP(np.clip(shares, 0, 1)), linewidths=1.5,
-            capstyle="round", gid="arms",
+            arms, colors=TRACK_COLOR, linewidths=1.5, capstyle="round", gid="track"
         )
+    )
+    inside = _event_bins(decode, event.start, event.end)
+    probability = decode.probability[inside]
+    mean = np.nan_to_num(probability).mean(axis=0)
+    xy, arm = track_positions(
+        decode.position, graph, decode.edge_order, decode.edge_spacing
+    )
+    keep = np.isfinite(probability).any(axis=0) & (arm >= 0)
+    keep &= mean >= PROBABILITY_FLOOR
+    order = np.flatnonzero(keep)[np.argsort(mean[keep], kind="stable")]
+    norm = Normalize(0, POSTERIOR_VMAX, clip=True)
+    ax.scatter(
+        xy[order, 0], xy[order, 1], s=BIN_DOT_PT2,
+        c=plt.get_cmap(POSTERIOR_CMAP)(norm(mean[order])), lw=0, zorder=3,
+        gid="decode",
     )  # fmt: skip
-    x, y = track_graph.nodes[wells[well_arm]]["pos"]
-    ax.plot(x, y, "o", color=ANIMAL_POS_COLOR, ms=2.2, mew=0, gid="animal's well")
-    xy = segments.reshape(-1, 2)
-    pad = 0.06 * np.ptp(xy, axis=0).max()
-    ax.set_xlim(xy[:, 0].min() - pad, xy[:, 0].max() + pad)
-    ax.set_ylim(xy[:, 1].min() - pad, xy[:, 1].max() + pad)
+    position = decode.linear_position.loc[event.start : event.end]
+    if len(position):
+        (animal,), _ = track_positions(
+            [float(position.median())], graph, decode.edge_order, decode.edge_spacing
+        )
+        ax.plot(
+            *animal, "o", color=ANIMAL_POS_COLOR, ms=ANIMAL_DOT_PT, mew=0, zorder=5,
+            gid="animal",
+        )  # fmt: skip
+    ends = arms.reshape(-1, 2)
+    pad = 0.07 * np.ptp(ends, axis=0).max()
+    ax.set_xlim(ends[:, 0].min() - pad, ends[:, 0].max() + pad)
+    ax.set_ylim(ends[:, 1].min() - pad, ends[:, 1].max() + pad)
     ax.set_aspect("equal", adjustable="box")
     ax.axis("off")
 
 
 def _draw_strip(ax: Axes, visit: ExampleVisit) -> None:
-    """The strip over the whole visit: a tick at each event's start, the run
-    shaded."""
+    """The strip over the whole visit: every event a block from its start to
+    its end in its kind's color (gid ``"<kind> event"``), the time since
+    arrival's axis above, named in the margin left of it."""
     arrival = float(visit.visit["arrival"].iloc[0])
-    for kind, part in visit.visit.groupby("kind"):
-        ax.vlines(
-            part["start"] - arrival, 0, 1, color=COLORS[kind], lw=0.6,
-            gid=f"{kind} starts",
+    for event in visit.visit.itertuples(index=False):
+        ax.axvspan(
+            event.start - arrival, event.end - arrival, color=COLORS[event.kind],
+            lw=0.4, gid=f"{event.kind} event",
         )  # fmt: skip
-    run = visit.run
-    ax.axvspan(
-        run["start"].iloc[0] - arrival, run["end"].iloc[-1] - arrival,
-        color="0.84", lw=0, zorder=0, gid="run",
-    )  # fmt: skip
     ax.set_xlim(0, float(visit.visit["visit_end"].iloc[0]) - arrival)
     ax.set_ylim(0, 1)
     ax.set_yticks([])
-    ax.spines[["left", "top", "right"]].set_visible(False)
+    ax.set_facecolor("0.95")
+    ax.spines[["left", "right", "bottom"]].set_visible(False)
+    ax.xaxis.tick_top()
     ax.tick_params(axis="x", labelsize=SMALL_SIZE, length=2, pad=1)
-    ax.set_xlabel("Time since arrival (s)", fontsize=SMALL_SIZE, labelpad=1)
     ax.grid(False)
-
-
-def _draw_cell(ax: Axes, event, decode: VisitDecode, top: float) -> None:
-    """One event's decode over the place bins' edges, up to ``top`` (cm, the
-    last bin's upper edge), with the animal's position, its kind's bar
-    above."""
-    inside = (decode.time >= event.start) & (decode.time <= event.end)
-    half = (decode.position[-1] - decode.position[-2]) / 2
-    cmap = plt.get_cmap(POSTERIOR_CMAP).copy()
-    cmap.set_bad("#e6e6e6")
-    ax.imshow(
-        decode.probability[inside].T, aspect="auto", origin="lower",
-        extent=[event.start, event.end, decode.position[0] - half, top],
-        cmap=cmap, vmin=0, vmax=POSTERIOR_VMAX, interpolation="none",
-        rasterized=True,
-    )  # fmt: skip
-    position = decode.linear_position.loc[event.start : event.end]
-    ax.scatter(
-        position.index, position.to_numpy(), color=ANIMAL_POS_COLOR, s=0.4, lw=0,
-        rasterized=True, gid="animal's position",
-    )  # fmt: skip
-    ax.set_xlim(event.start, event.end)
-    ax.set_ylim(0, top)
-    ax.set_xticks([])
-    ax.set_yticks([])
-    ax.grid(False)
-    ax.add_patch(
-        Rectangle(
-            (0, 1 + 0.5 * BAR_IN / DECODE_IN), 1, BAR_IN / DECODE_IN,
-            transform=ax.transAxes, color=COLORS[event.kind], clip_on=False,
-            lw=0, gid=f"{event.kind} bar",
-        )
+    ax.text(
+        -0.05 / _inches(ax)[0], 0.5, "Time since\narrival (s)",
+        transform=ax.transAxes, ha="right", va="center", fontsize=SMALL_SIZE,
+        linespacing=0.95, gid="time axis name",
     )  # fmt: skip
 
 
 def draw_example_visit(
-    ax: Axes,
-    visit: ExampleVisit,
-    decode: VisitDecode,
-    name: str | None = None,
-    key: bool = False,
+    ax: Axes, visit: ExampleVisit, decode: VisitDecode
 ) -> list[Axes]:
-    """One visit's row of Figure 6a, drawn in insets of ``ax`` (whose own
-    frame is hidden; its height :data:`VISIT_ROW_IN`): the strip over the
-    visit, the run's decode cells (each as wide as its event, the linearized
-    track left of the first, the time from the previous event's end between
-    them in ms, gid ``"gap"``), and a track map under each cell, the maps at
-    least :data:`MAP_PITCH_IN` apart and as near their cells as can be
-    (``spread_columns``). ``name`` names the row in the figure's margin left
-    of ``ax``; ``key`` adds the maps' shading key there.
+    """Figure 6a, drawn in insets of ``ax`` (whose own frame is hidden; its
+    height :data:`VISIT_ROW_IN`): the strip over the visit, and under it one
+    track per event of the visit (:func:`draw_event_on_track`), evenly
+    spaced over the row in the events' order, each with a bar in its kind's
+    color above it (gid ``"<kind> bar"``) and a leader in that color from
+    the event's block on the strip (gid ``"<kind> leader"``); the decode's
+    color key (gid ``"probability key"``) and the animal's dot's name in the
+    figure's margin left of ``ax``.
 
     Returns
     -------
     list of Axes
-        The strip, the cells, then the maps.
+        The strip, then the tracks.
     """
     ax.axis("off")
-    width, _ = _inches(ax)
-    strip = _inset(ax, KEY_IN, 0.0, width - KEY_IN, STRIP_IN)
+    width, height = _inches(ax)
+    strip = _inset(ax, 0.0, TICKS_IN, width, STRIP_IN)
     _draw_strip(strip, visit)
-    run = visit.run
-    duration = (run["end"] - run["start"]).to_numpy(float)
-    scale = (width - KEY_IN - CELL_GAP_IN * (len(run) - 1)) / duration.sum()
-    top = float(1.5 * decode.position[-1] - 0.5 * decode.position[-2])
-    cell_top = STRIP_IN + STRIP_AXIS_IN + 1.5 * BAR_IN
-    cells, x = [], KEY_IN
-    for i, event in enumerate(run.itertuples(index=False)):
-        w = duration[i] * scale
-        cell = _inset(ax, x, cell_top, w, DECODE_IN)
-        _draw_cell(cell, event, decode, top)
-        if i:
-            gap_ms = 1000 * (event.start - run["end"].iloc[i - 1])
-            ax.text(
-                *_at(ax, x - CELL_GAP_IN / 2, cell_top + DECODE_IN / 2),
-                f"{gap_ms:.0f}", transform=ax.transAxes, rotation=90,
-                ha="center", va="center", fontsize=SMALL_SIZE,
-                color=REFERENCE_COLOR, gid="gap",
-            )  # fmt: skip
-        cells.append(cell)
-        x += w + CELL_GAP_IN
-    track = _inset(ax, 0.02, cell_top, KEY_IN - 0.05, DECODE_IN)
-    plot_linear_track_graph_strip(
-        decode.track_graph, decode.edge_order, decode.edge_spacing, ax=track,
-        max_position=top, edge_linewidth=1.2, node_size=2,
-    )  # fmt: skip
-    track.set_ylabel("")
-    track.set_yticks([])
-    track.spines["left"].set_visible(False)
-    track.set_ylim(0, top)
-    fig_width = ax.figure.get_figwidth()
-    x0 = ax.get_position().x0
-    centers = np.array(
-        [(c.get_position().x0 + c.get_position().width / 2 - x0) for c in cells]
-    )
-    centers = spread_columns(centers * fig_width, MAP_PITCH_IN)
-    centers += max(0.0, KEY_IN + MAP_IN / 2 - centers[0])
-    centers -= max(0.0, centers[-1] - (width - MAP_IN / 2))
-    map_top = cell_top + DECODE_IN + MAP_GAP_IN
-    maps = []
-    for center, event in zip(centers, run.itertuples(index=False), strict=True):
-        tracks = _inset(ax, center - MAP_IN / 2, map_top, MAP_IN, MAP_IN)
-        shares = np.array([getattr(event, column) for column in SHARES])
-        draw_track_map(tracks, decode.track_graph, shares, event.well_arm)
-        maps.append(tracks)
-    if name is not None:
-        ax.text(
-            *_at(ax, -MARGIN_IN, cell_top + DECODE_IN / 2), name,
-            transform=ax.transAxes, ha="left", va="center", fontsize=SMALL_SIZE,
-            gid="visit name",
+    events = visit.visit
+    arrival = float(events["arrival"].iloc[0])
+    duration = float(events["visit_end"].iloc[0]) - arrival
+    pitch = width / len(events)
+    size = min(TRACK_IN, pitch - TRACK_GAP_IN)
+    strip_bottom = TICKS_IN + STRIP_IN
+    top = strip_bottom + LEAD_IN
+    tracks = []
+    for k, event in enumerate(events.itertuples(index=False)):
+        center = (k + 0.5) * pitch
+        track = _inset(ax, center - size / 2, top, size, size)
+        draw_event_on_track(track, event, decode)
+        tracks.append(track)
+        color = COLORS[event.kind]
+        block = ((event.start + event.end) / 2 - arrival) / duration * width
+        ax.plot(
+            *_at(
+                ax, [block, block, center, center],
+                [strip_bottom, strip_bottom + 0.04, top - 0.035, top],
+            ),
+            transform=ax.transAxes, color=color, lw=0.5, clip_on=False,
+            solid_joinstyle="round", gid=f"{event.kind} leader",
         )  # fmt: skip
-    if key:
-        _draw_share_key(ax, map_top + 0.75 * MAP_IN)
-    return [strip, *cells, *maps]
+        ax.add_patch(
+            Rectangle(
+                _at(ax, center - BAR_W_IN / 2, top), BAR_W_IN / width,
+                BAR_H_IN / height, transform=ax.transAxes, color=color, lw=0,
+                clip_on=False, gid=f"{event.kind} bar",
+            )
+        )  # fmt: skip
+    _draw_key(ax, top)
+    return [strip, *tracks]
 
 
-def _draw_share_key(ax: Axes, middle: float) -> None:
-    """The maps' shading key in the figure's margin left of ``ax``, at
-    ``middle`` (in from its top): a bar from none of the event's content
-    (0) to all of it (1), titled "Share of content"."""
-    key = _inset(ax, -MARGIN_IN, middle - 0.025, MARGIN_IN - 0.12, 0.05)
+def _draw_key(ax: Axes, top: float) -> None:
+    """The decode's color key and the animal's dot's name in the figure's
+    margin left of ``ax``, beside the tracks (whose top is ``top`` in from
+    ``ax``'s top)."""
+    key = _inset(ax, -MARGIN_IN, top + 0.255, MARGIN_IN - 0.22, 0.045)
     key.imshow(
-        np.linspace(0, 1, 64)[None, :], aspect="auto", cmap=SHARE_CMAP,
-        extent=(0, 1, 0, 1),
+        np.linspace(0, 1, 64)[None, :], aspect="auto", cmap=POSTERIOR_CMAP,
+        extent=(0, POSTERIOR_VMAX, 0, 1),
     )  # fmt: skip
     key.set_yticks([])
-    key.set_xticks([0, 1], ["0", "1"], fontsize=SMALL_SIZE)
-    key.tick_params(axis="x", length=1.5, pad=1)
+    key.set_xticks([0, POSTERIOR_VMAX], ["0", f"≥{POSTERIOR_VMAX:g}"])
+    key.tick_params(axis="x", labelsize=SMALL_SIZE, length=1.5, pad=1)
     for spine in key.spines.values():
         spine.set_linewidth(0.5)
-    key.set_title("Share of\ncontent", fontsize=SMALL_SIZE, pad=1.5, loc="left")
-    key.set_gid("share key")
+    key.set_title(
+        "Decoded\nprobability", fontsize=SMALL_SIZE, pad=2, linespacing=0.95,
+        loc="left",
+    )  # fmt: skip
+    key.set_gid("probability key")
+    y = top + 0.52
+    ax.plot(
+        *_at(ax, -MARGIN_IN + 0.03, y), "o", transform=ax.transAxes,
+        color=ANIMAL_POS_COLOR, ms=ANIMAL_DOT_PT, mew=0, clip_on=False,
+        gid="animal key",
+    )  # fmt: skip
+    ax.text(
+        *_at(ax, -MARGIN_IN + 0.08, y), "animal", transform=ax.transAxes,
+        fontsize=SMALL_SIZE, va="center", ha="left", gid="animal name",
+    )  # fmt: skip
