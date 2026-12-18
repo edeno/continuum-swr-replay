@@ -283,7 +283,7 @@ database: the beam breaks and pump onsets of its example session).
 | --- | --- | --- |
 | 4 | `generate_figure04.py` | the rate run and its held-out stage (no event input, so no `--draft`) |
 | 5 | `generate_figure05.py` | the content run and its held-out stage |
-| 6 | `generate_figure06.py` | the rate run and the content run, with their held-out stages; for panel a, the content run's cohort files and two epochs' decode files (`results.nc`, the decode frame and environment) |
+| 6 | `generate_figure06.py` | the rate run and the content run, with their held-out stages; for panel a, the content run's cohort files and the decode files of the candidate visits' epochs (`results.nc` and the environment; the decode frame of the two drawn) |
 | S4 | `generate_supp_figure04.py` | the rate run and its held-out stage; the decode frame and environment of its example epoch; database |
 | S5 | `generate_supp_figure05.py` | the content run (with its `checks` summary), the rate run's cohorts, the event arm table and the decode frame of its example epoch |
 | 7 | `generate_figure07.py` | the mPFC run and its held-out stage |

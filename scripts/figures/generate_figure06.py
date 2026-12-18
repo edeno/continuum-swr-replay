@@ -23,10 +23,13 @@ lead), the other panels' letters moving one on.
     a — example visits, one row each, the full width: two visits chosen by a
         stated rule (``example_visits.EXAMPLE_VISIT_RULE``: a visit's run of
         at least 6 successive events, at least 2 of each kind, at most 0.5 s
-        from one's end to the next's start, cut to its first 10; each
-        animal's best run by events, then changes of kind, then the earliest
-        session and visit; the two best animals) among the content run's
-        cohort rows of both kinds. Each row is a strip over the whole visit
+        from one's end to the next's start, cut to its first 10, every event
+        clearly decoded (at least 0.75 of its decoded probability within
+        20 cm, along the linearized track, of each time bin's most likely
+        position, ``example_visits.event_clarity``, read from every
+        candidate's decode); each animal's best run by events, then changes
+        of kind, then the earliest session and visit; the two best animals)
+        among the content run's cohort rows of both kinds. Each row is a strip over the whole visit
         (time since arrival, a tick at each event's start in its kind's
         color, the run shaded), the run's events side by side, each as wide
         as its duration, showing the decoded position (the posterior summed
@@ -36,8 +39,9 @@ lead), the other panels' letters moving one on.
         cell the track seen from above, each arm shaded by the event's share
         of content on it (the content series' response), the animal's well
         marked (``example_visits.draw_example_visit``). The visits, the
-        rule and the number of candidates are in the figure's record, not
-        in the panel.
+        rule, the numbers of candidates before and after the clarity
+        criterion and the chosen runs' clarity are in the figure's record,
+        not in the panel.
     b — the rate after a past event, from the rate series run (the model with
         every term, ``joint``, animal fits; ``docs/rate_series.md``), by the
         time since the past event's end (0 to 0.5 s; the stored curves run to
@@ -96,10 +100,12 @@ The rate run is
 :data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``), the content run
 :data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; its ``rates`` stage's
 tables from ``--rates-dir``, by default the content run's); a's decodes are
-the two epochs' decode files (``example_visits.read_example_visits``: the
+the epochs' decode files (``example_visits.read_example_visits``: the
 posterior from ``results.nc``, named in the record and not hashed, the
 animal's position from the decode frame, the track from the decode
-environment). No database is read. The figure refuses
+environment; the clarity criterion reads every candidate's epoch's
+``results.nc`` and environment, named in the record, and the chosen visits'
+frame and environment are hashed). No database is read. The figure refuses
 a run that was not read whole, or a summary that is not over every animal
 drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read

@@ -18,8 +18,8 @@ Figures it covers (``FIGURE_SCRIPTS``):
 - figure05 (``generate_figure05.py``): how the content changes over a visit
   and with experience (the content series run ``pinned_runs.CONTENT_SERIES_RUN``)
 - figure06 (``generate_figure06.py``): from one event to the next (the rate
-  and the content series runs, and two epochs' decode files for its example
-  visits)
+  and the content series runs, and the decode files of its example visits'
+  candidates)
 - figure07 (``generate_figure07.py``): mPFC units around SWR and no-SWR
   events (the mPFC series run ``pinned_runs.MPFC_SERIES_RUN``)
 
