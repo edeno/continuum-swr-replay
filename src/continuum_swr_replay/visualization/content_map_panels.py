@@ -2,21 +2,24 @@
 the common frame's track colored by a page's values, the kinds in rows and the
 page's steps in columns, each map the same size.
 
-Working views for the lab, not paper figures: they keep their own style
-(:data:`MAP_STYLE`), applied with ``matplotlib.rc_context`` by the caller.
+Working views for the lab: they keep their own style (:data:`MAP_STYLE`),
+applied with ``matplotlib.rc_context`` by the caller. Figure 5a's strip of
+small maps (:func:`draw_map_strip`, :func:`draw_small_map`) is drawn in the
+paper's style.
 """
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import NamedTuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
-from matplotlib.collections import LineCollection
+from matplotlib.collections import LineCollection, PatchCollection, PolyCollection
 from matplotlib.colorbar import Colorbar
-from matplotlib.colors import Colormap, LinearSegmentedColormap
+from matplotlib.colors import Colormap, LinearSegmentedColormap, Normalize
 from matplotlib.figure import Figure
 
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
@@ -31,17 +34,24 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
     MapPage,
     Page,
     RecencyPage,
+    animal_mark,
     animals_with_events,
 )
 from continuum_swr_replay.visualization.palettes import COLORS
 
 __all__ = [
     "MAP_STYLE",
+    "STRIP_BLOCKS",
+    "StripBlock",
     "draw_animal_page",
+    "draw_map_strip",
     "draw_page",
+    "draw_small_map",
     "draw_track",
     "label_frame",
     "mark_animal",
+    "small_map_half_extent",
+    "strip_size_cm",
 ]
 
 #: The maps' style.
@@ -106,27 +116,8 @@ def draw_track(
     )
     ax.add_collection(coll)
     # the junctions, where the butt ends leave a notch: the mean of the ends that meet there
-    joins = {
-        "center": (np.zeros(2), [values[0, 0], values[3, 0], values[6, 0]]),
-        "current": (
-            FRAME_NODES["junction_current"],
-            [values[0, -1], values[1, 0], values[2, 0]],
-        ),
-        "left": (
-            FRAME_NODES["junction_left"],
-            [values[3, -1], values[4, 0], values[5, 0]],
-        ),
-        "third": (
-            FRAME_NODES["junction_third"],
-            [values[6, -1], values[7, 0], values[8, 0]],
-        ),
-    }
-    xy = np.array([p for p, _ in joins.values()])
-    c = np.clip(
-        [np.nanmean(v) if np.isfinite(v).any() else np.nan for _, v in joins.values()],
-        vmin,
-        vmax,
-    )
+    xy, ends = _junction_values(values)
+    c = np.clip(ends, vmin, vmax)
     ax.scatter(
         xy[:, 0],
         xy[:, 1],
@@ -169,8 +160,8 @@ def label_frame(
 def mark_animal(ax: Axes, xy: np.ndarray, size: float = 1.4, lw: float = 0.5) -> None:
     """The animal over the events of ``xy``, shape (n, 2): its median position
     and the middle 95% of its positions in x and in y, as an outline."""
-    lo, hi = np.percentile(xy, [2.5, 97.5], axis=0)
-    ax.plot(*np.median(xy, axis=0), marker="o", ms=size, color="magenta", zorder=4)
+    median, lo, hi = animal_mark(xy)
+    ax.plot(*median, marker="o", ms=size, color="magenta", zorder=4)
     ax.add_patch(
         plt.Rectangle(lo, *(hi - lo), fill=False, ec="magenta", lw=lw, zorder=4)
     )
@@ -486,3 +477,404 @@ def draw_animal_page(
         page.animal_uppers[c],
     )
     return fig
+
+
+def _junction_values(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The frame's four junctions (the center and the three patch junctions),
+    shape (4, 2), and each one's value, shape (4,): the mean of the ends of
+    ``values``, shape (9, n_segments), that meet there (NaN where none is
+    finite)."""
+    joins = (
+        (np.zeros(2), [values[0, 0], values[3, 0], values[6, 0]]),
+        (FRAME_NODES["junction_current"], [values[0, -1], values[1, 0], values[2, 0]]),
+        (FRAME_NODES["junction_left"], [values[3, -1], values[4, 0], values[5, 0]]),
+        (FRAME_NODES["junction_third"], [values[6, -1], values[7, 0], values[8, 0]]),
+    )
+    xy = np.array([p for p, _ in joins])
+    ends = np.array(
+        [np.nanmean(v) if np.isfinite(v).any() else np.nan for _, v in joins]
+    )
+    return xy, ends
+
+
+#: The paper figure's small maps: a map's width (cm), the drawn track's width
+#: (frame cm, drawn to scale as an area, not a line), the gray outline around
+#: it (pt, each side, so that a pale arm stays visible on white) and its gray,
+#: and the animal's dot (pt across) with its white edge (pt).
+SMALL_MAP_CM = 1.25
+TRACK_CM = 11.0
+OUTLINE_PT, OUTLINE_GRAY = 0.3, "0.45"
+ANIMAL_DOT_PT, ANIMAL_EDGE_PT = 3.0, 0.3
+
+
+def small_map_half_extent() -> np.ndarray:
+    """The half-width and half-height (frame cm) of a small map, shape (2,):
+    the drawn track to its edges, so that the map is cropped to the track."""
+    ends = np.array([end for pair in ROLE_ENDS.values() for end in pair])
+    half: np.ndarray = np.abs(ends).max(axis=0) + TRACK_CM / 2
+    return half
+
+
+def _arm_quads(n_segments: int, half_width: float, extend: float) -> np.ndarray:
+    """Each role's arm cut into ``n_segments`` quadrilaterals ``2 *
+    half_width`` wide (frame cm), the arm's two ends pushed out by
+    ``extend``: shape (9 * n_segments, 4, 2), the roles in :data:`ROLES`
+    order, each from its first node."""
+    quads = []
+    for role in ROLES:
+        a, b = ROLE_ENDS[role]
+        along = (b - a) / np.hypot(*(b - a))
+        across = np.array([-along[1], along[0]]) * half_width
+        start, end = a - extend * along, b + extend * along
+        f = np.arange(n_segments + 1) / n_segments
+        pts = start + f[:, None] * (end - start)
+        quads += [
+            [pts[i] + across, pts[i + 1] + across, pts[i + 1] - across, pts[i] - across]
+            for i in range(n_segments)
+        ]
+    return np.array(quads)
+
+
+def draw_small_map(
+    ax: Axes,
+    values: np.ndarray,
+    animal: np.ndarray | None,
+    width_cm: float = SMALL_MAP_CM,
+    cmap: Colormap = LEVEL,
+    lim: float = LIM,
+) -> PolyCollection:
+    """One small map of the paper figure: the frame's track drawn to scale as
+    an area (:data:`TRACK_CM` wide), cropped to it, each segment colored by
+    ``values`` (log2, shape (9, n_segments); clipped to ``-lim`` to ``lim``;
+    a segment without a value in the colormap's color for missing values),
+    the junctions colored as :func:`draw_track` colors them, a gray outline
+    of :data:`OUTLINE_PT` around the track and, at ``animal`` (frame cm,
+    shape (2,); None: no mark), the animal's magenta dot
+    (:data:`ANIMAL_DOT_PT` across, a white edge). ``width_cm`` is the map's
+    width on the page, which sets the outline's width in frame cm. Returns the
+    track's collection (its colors, for a color bar)."""
+    half = small_map_half_extent()
+    outline = OUTLINE_PT / (width_cm / 2.54 * 72) * 2 * half[0]
+    n_segments = values.shape[1]
+    norm = Normalize(-lim, lim)
+    junctions, ends = _junction_values(values)
+    ax.add_collection(
+        PolyCollection(
+            _arm_quads(1, TRACK_CM / 2 + outline, outline),
+            facecolors=OUTLINE_GRAY,
+            linewidths=0,
+            zorder=1,
+            clip_on=False,
+        )
+    )
+    ax.add_collection(
+        PatchCollection(
+            [plt.Circle(xy, TRACK_CM / 2 + outline) for xy in junctions],
+            facecolors=OUTLINE_GRAY,
+            linewidths=0,
+            zorder=1,
+            clip_on=False,
+        )
+    )
+    track = PolyCollection(
+        _arm_quads(n_segments, TRACK_CM / 2, 0.0),
+        array=np.clip(values.ravel(), -lim, lim),
+        cmap=cmap,
+        norm=norm,
+        edgecolors="face",
+        linewidths=0.2,  # the face's own color: no seam between segments
+        zorder=2,
+        clip_on=False,
+    )
+    ax.add_collection(track)
+    ax.add_collection(
+        PatchCollection(
+            [plt.Circle(xy, TRACK_CM / 2) for xy in junctions],
+            array=np.clip(ends, -lim, lim),
+            cmap=cmap,
+            norm=norm,
+            linewidths=0,
+            zorder=2.5,
+            clip_on=False,
+        )
+    )
+    if animal is not None:
+        ax.plot(
+            *animal,
+            marker="o",
+            ms=ANIMAL_DOT_PT,
+            color="magenta",
+            mec="white",
+            mew=ANIMAL_EDGE_PT,
+            ls="none",
+            zorder=4,
+            clip_on=False,
+            gid="animal",
+        )
+    ax.set_xlim(-half[0], half[0])
+    ax.set_ylim(-half[1], half[1])
+    ax.set_aspect("equal")
+    ax.axis("off")
+    return track
+
+
+class StripBlock(NamedTuple):
+    """One block of :func:`draw_map_strip`: its heading, the stored page it
+    draws (``map_values.content_map_pages``' names), its columns as (the
+    stored column's title, the title drawn), and, for a block of two parts,
+    the column the second part starts at (a dashed line before it) and a line
+    over each part."""
+
+    heading: str
+    page: str
+    columns: tuple[tuple[str, str], ...]
+    split: int | None = None
+    notes: tuple[str, ...] = ()
+
+
+#: Figure 5a's strip: the time since arrival, the time until leaving, and the
+#: visits around a patch switch, each column by its stored title. In the page
+#: across a switch (the frame by history) the upper left patch is the other
+#: patch of the move: the one moved to next before it, the one just left after
+#: it (``map_values._across_switch_page``); each part says which.
+STRIP_BLOCKS: tuple[StripBlock, ...] = (
+    StripBlock(
+        "Since arrival",
+        "since_arrival",
+        (
+            ("under 2 s\nafter arrival", "under 2 s"),
+            ("over 5 s\nafter arrival", "over 5 s"),
+        ),
+    ),
+    StripBlock(
+        "Until leaving",
+        "until_leaving",
+        (
+            ("over 3 s\nbefore leaving", "over 3 s"),
+            ("1.5 to 3 s\nbefore leaving", "1.5 to 3 s"),
+            ("0.5 to 1.5 s\nbefore leaving", "0.5 to 1.5 s"),
+            ("under 0.5 s\nbefore leaving", "under 0.5 s"),
+        ),
+    ),
+    StripBlock(
+        "Before a patch switch | after it",
+        "across_switch",
+        (
+            ("3 to 5 visits\nbefore the last", "3 to 5 earlier"),
+            ("last visit\nbefore the move", "last visit"),
+            ("first visit\nafter the move", "first visit"),
+            ("3 to 5 visits\nafter the first", "3 to 5 later"),
+        ),
+        split=2,
+        notes=("upper left: patch moved to", "upper left: patch just left"),
+    ),
+)
+#: The strip's maps' segments per arm (of the stored 20, or 10 across a switch).
+STRIP_SEGMENTS = 5
+#: The strip's spacing (cm): between maps, between blocks, the more at a
+#: block's dashed line, between the two rows of maps; the frame's key's width
+#: and how far its top stands above the maps' (its parts' names clear of the
+#: rows' names).
+MAP_GAP_CM, BLOCK_GAP_CM, SPLIT_GAP_CM, MAP_ROW_GAP_CM = 0.06, 0.34, 0.14, 0.06
+KEY_CM, KEY_RISE_CM = 1.6, 0.5
+#: The strip's texts above the maps (pt from the maps' top to the text's
+#: bottom): the columns' titles, a part's line, the blocks' headings; a
+#: part's line ends (or starts) this far (pt) from the dashed line.
+TITLE_RISE_PT, NOTE_RISE_PT, HEADING_RISE_PT, NOTE_GAP_PT = 1.5, 9.0, 16.5, 2.5
+#: The color bar under the key: its height (cm), its gap below the key's
+#: drawing (cm), its label.
+BAR_HEIGHT_CM, BAR_DROP_CM = 0.12, 0.38
+STRIP_BAR_LABEL = "content per cm,\nrelative to even"
+_KINDS_NAMED = ("No SWR", "SWR")
+
+
+def strip_size_cm() -> tuple[float, float]:
+    """The width (cm) of :data:`STRIP_BLOCKS`' maps and their gaps, and the
+    height (cm) of the two rows of maps."""
+    n = sum(len(block.columns) for block in STRIP_BLOCKS)
+    n_gaps = sum(len(block.columns) - 1 for block in STRIP_BLOCKS)
+    n_splits = sum(block.split is not None for block in STRIP_BLOCKS)
+    width = (
+        n * SMALL_MAP_CM
+        + n_gaps * MAP_GAP_CM
+        + (len(STRIP_BLOCKS) - 1) * BLOCK_GAP_CM
+        + n_splits * SPLIT_GAP_CM
+    )
+    half = small_map_half_extent()
+    height = 2 * SMALL_MAP_CM * half[1] / half[0] + MAP_ROW_GAP_CM
+    return width, height
+
+
+def _above(
+    ax: Axes,
+    x: float,
+    rise_pt: float,
+    text: str,
+    dx_pt: float = 0.0,
+    ha: str = "center",
+    **style: object,
+) -> None:
+    """``text`` at figure fraction ``x`` (``dx_pt`` from it, aligned by
+    ``ha``), its bottom ``rise_pt`` above ``ax``'s top: a text of the strip,
+    held by a map's axes."""
+    ax.annotate(
+        text,
+        xy=(x, 1.0),
+        xycoords=("figure fraction", "axes fraction"),
+        xytext=(dx_pt, rise_pt),
+        textcoords="offset points",
+        ha=ha,
+        va="bottom",
+        linespacing=1.0,
+        annotation_clip=False,
+        **style,  # type: ignore[arg-type]
+    )
+
+
+def draw_map_strip(
+    fig: Figure,
+    columns: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]],
+    top_in: float,
+    right_in: float,
+    key_left_in: float,
+) -> list[Axes]:
+    """Figure 5a: :data:`STRIP_BLOCKS`' small maps (:func:`draw_small_map`,
+    :data:`STRIP_SEGMENTS` segments an arm, ``map_values.coarser_log``) in
+    two rows, No SWR over SWR, named at the left in the kinds' colors; each
+    column's title, each block's heading (and a part's line) above; at the
+    left the frame drawn larger, its parts named (:func:`label_frame`), and
+    the color bar under it. The animal's dot is its median position over the
+    column's events (``map_values.animal_mark``).
+
+    Parameters
+    ----------
+    fig : Figure
+    columns : mapping of (str, str) to (np.ndarray, np.ndarray)
+        By (page, stored title), the column's maps, shape (2, 9,
+        n_segments), log2 against even, and its animal marks, shape (2, 3,
+        2) (``map_outputs.StoredMaps.column``).
+    top_in : float
+        The maps' top, below the figure's top (in).
+    right_in : float
+        The last map's right edge, from the figure's left (in).
+    key_left_in : float
+        The key's left edge, from the figure's left (in).
+
+    Returns
+    -------
+    list of Axes
+        The key's, the color bar's and every map's (labeled
+        ``<page>|<stored title>|<kind>``), in that order.
+    """
+    from continuum_swr_replay.analysis.replay_models.content.map_values import (
+        coarser_log,
+    )
+    from continuum_swr_replay.visualization.publication_style import (
+        LABEL_SIZE,
+        SMALL_SIZE,
+    )
+
+    width_in, height_in = fig.get_size_inches()
+    strip_w = strip_size_cm()[0] / 2.54
+    half = small_map_half_extent()
+    map_w = SMALL_MAP_CM / 2.54
+    map_h = map_w * half[1] / half[0]
+    row_gap = MAP_ROW_GAP_CM / 2.54
+
+    def box(left: float, top: float, w: float, h: float) -> tuple[float, ...]:
+        """A box (in from the left and from the top) in figure fractions."""
+        return (left / width_in, 1 - (top + h) / height_in, w / width_in, h / height_in)
+
+    maps: list[Axes] = []
+    track = None
+    x = right_in - strip_w
+    for block in STRIP_BLOCKS:
+        starts = []
+        line_x = 0.0
+        for c, (stored, _) in enumerate(block.columns):
+            if c and c == block.split:
+                line_x = (x + SPLIT_GAP_CM / 2.54 / 2) / width_in
+                fig.add_artist(
+                    plt.Line2D(
+                        [line_x, line_x],
+                        [1 - (top_in + 2 * map_h + row_gap) / height_in,
+                         1 - top_in / height_in],
+                        color="0.4",
+                        lw=0.5,
+                        ls=(0, (3, 2)),
+                    )
+                )  # fmt: skip
+                x += SPLIT_GAP_CM / 2.54
+            starts.append(x)
+            logs, marks = columns[block.page, stored]
+            for k, kind in enumerate(_KINDS_NAMED):
+                ax = fig.add_axes(
+                    box(x, top_in + k * (map_h + row_gap), map_w, map_h),
+                    label=f"{block.page}|{stored}|{kind}",
+                )
+                median = marks[k][0]
+                track = draw_small_map(
+                    ax,
+                    coarser_log(logs[k], STRIP_SEGMENTS),
+                    median if np.isfinite(median).all() else None,
+                )
+                maps.append(ax)
+            x += map_w + MAP_GAP_CM / 2.54
+        first = maps[-2 * len(block.columns)]
+        centers = [(s + map_w / 2) / width_in for s in starts]
+        for c, (_, title) in enumerate(block.columns):
+            _above(first, centers[c], TITLE_RISE_PT, title, fontsize=SMALL_SIZE)
+        # a part's line beside the dashed line: the first ends there, the
+        # second starts there, each free to reach past its part's maps
+        for note, dx, ha in zip(
+            block.notes, (-NOTE_GAP_PT, NOTE_GAP_PT), ("right", "left"), strict=False
+        ):
+            _above(
+                first, line_x, NOTE_RISE_PT, note, dx, ha,
+                fontsize=SMALL_SIZE, color="0.25",
+            )  # fmt: skip
+        _above(
+            first,
+            (centers[0] + centers[-1]) / 2,
+            HEADING_RISE_PT,
+            block.heading,
+            fontsize=LABEL_SIZE,
+        )
+        x += BLOCK_GAP_CM / 2.54 - MAP_GAP_CM / 2.54
+    for k, kind in enumerate(_KINDS_NAMED):
+        maps[k].annotate(
+            kind,
+            xy=(0.0, 0.5),
+            xycoords="axes fraction",
+            xytext=(-2, 0),
+            textcoords="offset points",
+            rotation=90,
+            ha="right",
+            va="center",
+            fontsize=LABEL_SIZE,
+            color=COLORS[kind],
+            annotation_clip=False,
+        )
+    key_w = KEY_CM / 2.54
+    key_h = key_w * half[1] / half[0]
+    key_top = top_in - KEY_RISE_CM / 2.54
+    key = fig.add_axes(box(key_left_in, key_top, key_w, key_h), label="key")
+    draw_small_map(
+        key, np.full((len(ROLES), 1), np.nan), FRAME_NODES["well_current"], KEY_CM
+    )
+    label_frame(key, size=SMALL_SIZE, lower_right="other\nwell of\nthe patch")
+    bar_top = key_top + key_h + BAR_DROP_CM / 2.54
+    bar = fig.add_axes(
+        box(key_left_in + 0.1 * key_w, bar_top, 0.8 * key_w, BAR_HEIGHT_CM / 2.54),
+        label="color bar",
+    )
+    if track is None:
+        raise ValueError("the strip has no map")
+    cb = fig.colorbar(
+        track, cax=bar, orientation="horizontal", ticks=[-LIM, 0, LIM], extend="both"
+    )
+    cb.ax.set_xticklabels([f"1/{2 ** int(LIM)}", "1", f"{2 ** int(LIM)}"])
+    cb.set_label(STRIP_BAR_LABEL, fontsize=SMALL_SIZE, labelpad=1)
+    cb.ax.tick_params(labelsize=SMALL_SIZE, length=2, width=0.5, pad=1)
+    cb.outline.set_linewidth(0.5)
+    return [key, bar, *maps]
