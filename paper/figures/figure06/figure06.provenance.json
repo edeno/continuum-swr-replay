@@ -1,7 +1,7 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "b35082b010c8",
+  "git_commit": "dd49476ae81e",
   "draft": false,
   "inputs": [
     {
@@ -70,55 +70,15 @@
       "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/j16__swr.cohort.json",
-      "sha256": "29f39bb7bef98e6521818c3716e1992a8714bca62a3d0ac903f3951ad6dc6a76",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/j16__no_swr.cohort.json",
-      "sha256": "d172de2ffdac6ca32e0d1eccee9cebba1e89067024c16d2c0491ddc4899d752a",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/peanut__swr.cohort.json",
-      "sha256": "c50096b60b05b91d61d39f94360aec5d57af7c49c41b98d8590a53f97ca6f66e",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/peanut__no_swr.cohort.json",
-      "sha256": "501cbc92f05176ccbc70868b7d3164a835b5934dfc0bbbabed76ce613541f46a",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/senor__swr.cohort.json",
-      "sha256": "485b8215cd2217f6f585d3ce902b647aeeda94af85c23fee896853a008ff1a9a",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/senor__no_swr.cohort.json",
-      "sha256": "b0ab9bd8a4df33150654770f08792c43257bf612a8c0c58b22a090542314913b",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/wilbur__swr.cohort.json",
-      "sha256": "50716485447f26856b3199cd583d13b8426753904cbdd5b0c24d0cad18e68728",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/wilbur__no_swr.cohort.json",
-      "sha256": "87138e8dbc851838c5825cba64baa8e7a8b6da4b80d1e74d178890c533888cd2",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
-    },
-    {
       "path": "Processed-Data/replay_content/event_table.parquet",
       "sha256": "4ce8aaa9aec62cee651531660e92eb25879015e8d9f89a3f650c9d731ab866c3"
     },
     {
-      "path": "Processed-Data/chimi20200213_06_r3_HPC_80_data_over_time.pkl",
-      "sha256": "9fb20d1fb4df825be38f8398417594ebcc4253f25f5b889cf878da80d0d45965"
+      "path": "Processed-Data/chimi20200213_02_r1_HPC_80_data_over_time.pkl",
+      "sha256": "d353f8cfb1bba360eac5466bf14b7dcea2d4e536a6c069bfd9634290ea03882b"
     },
     {
-      "path": "Processed-Data/chimi20200213_06_r3_HPC_environment.pkl",
+      "path": "Processed-Data/chimi20200213_02_r1_HPC_environment.pkl",
       "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
     }
   ],
@@ -143,102 +103,83 @@
         "e: every event clear: at least 0.7 of the decoded probability over its time bins within 20 cm, along the track graph, of each bin's most likely position",
         "f: every event decoded away from the animal: at most 0.15 of its decoded probability (averaged over its time bins, over the place bins on the track) within 30 cm, along the track graph, of the animal's linearized position",
         "the distances along the track graph are the decode environment's (get_distances_to_interior_bins, from the place bin of a position)",
-        "g: the visit is whole: the cohort holds every event of the visit in the event table (the same event ids among the rows of its session whose well_visit_id is the visit), and every event ends by the visit's end",
         "a non-finite clarity or share near the animal does not pass e or f",
-        "a to d read from the content cohort rows; e from the decode, read for the visits that pass a to d; f also from the decode frame (the animal's position), read for the visits that pass e; g from the event table, read for the visits that pass f",
-        "the visit drawn: of those that pass, the one with the most events, then of the earliest session and visit"
+        "a to d read from the content cohort rows; e from the decode; f also from the decode frame (the animal's position)"
       ],
-      "n_visits": 19715,
-      "n_after_a": 1505,
-      "n_after_b": 430,
-      "n_after_c": 44,
-      "n_after_d": 12,
-      "n_after_e": 4,
-      "n_after_f": 1,
-      "n_after_g": 1,
       "visit": {
         "animal": "chimi",
         "session_date": "20200213",
-        "epoch": "06_r3",
-        "visit": 122,
+        "epoch": "02_r1",
+        "visit": 223,
         "event_ids": [
-          4455935613170926379,
-          2498499533676262206,
-          9128194486710472415,
-          1095198832283120695,
-          7193570825899405095,
-          8796261029117778533,
-          8442013086382313836,
-          1862263809721115597
+          783070796849461819,
+          4367836687089424400,
+          5757609592688989848,
+          4998190629845518127,
+          422625785182555734,
+          4588916774596718736,
+          1722162505169570053,
+          8362739167243129585
         ],
         "kinds": [
           "No SWR",
-          "No SWR",
           "SWR",
           "SWR",
           "No SWR",
+          "SWR",
           "No SWR",
           "SWR",
-          "SWR"
+          "No SWR"
         ],
-        "n_short_gaps": 4,
-        "n_repeats": 3,
+        "n_events": 8,
+        "n_swr": 4,
+        "n_no_swr": 4,
+        "n_short_gaps": 3,
+        "n_repeats": 1,
         "n_repeat_pairs": 3,
         "n_avoids": 3,
         "n_avoid_pairs": 3,
         "event_clarity": [
-          0.9899,
-          0.8803,
-          0.7981,
-          0.8798,
-          0.9614,
-          0.9827,
-          0.8398,
-          0.8752
+          0.9821,
+          0.9944,
+          0.9849,
+          0.9874,
+          0.9901,
+          0.992,
+          0.9986,
+          0.96
         ],
         "near_animal": [
-          0.0092,
-          0.0541,
-          0.0308,
-          0.0303,
-          0.0372,
-          0.0049,
-          0.0298,
-          0.0085
-        ]
+          0.4321,
+          0.0033,
+          0.0101,
+          0.5503,
+          0.5001,
+          0.0067,
+          0.0011,
+          0.339
+        ],
+        "visit_end_s": 6.0769,
+        "strip_end_s": 6.0904
+      },
+      "passes": {
+        "a": true,
+        "b": true,
+        "c": false,
+        "d": true,
+        "e": true,
+        "f": false
       },
       "decode": {
         "decode_results": {
-          "path": "chimi20200213_06_r3_HPC_results.nc"
+          "path": "chimi20200213_02_r1_HPC_results.nc"
         },
         "window_s": [
-          1581653323.5896986,
-          1581653326.7756982
+          1581638637.11922,
+          1581638641.5912178
         ],
         "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
-      },
-      "decode_read": [
-        "chimi20200213_04_r2_HPC_results.nc",
-        "chimi20200213_04_r2_HPC_environment.pkl",
-        "chimi20200213_04_r2_HPC_80_data_over_time.pkl",
-        "chimi20200213_06_r3_HPC_results.nc",
-        "chimi20200213_06_r3_HPC_environment.pkl",
-        "chimi20200213_06_r3_HPC_80_data_over_time.pkl",
-        "chimi20200216_06_r3_HPC_results.nc",
-        "chimi20200216_06_r3_HPC_environment.pkl",
-        "peanut20201125_04_r2_HPC_results.nc",
-        "peanut20201125_04_r2_HPC_environment.pkl",
-        "peanut20201129_02_r1_HPC_results.nc",
-        "peanut20201129_02_r1_HPC_environment.pkl",
-        "peanut20201201_04_r2_HPC_results.nc",
-        "peanut20201201_04_r2_HPC_environment.pkl",
-        "peanut20201202_02_r1_HPC_results.nc",
-        "peanut20201202_02_r1_HPC_environment.pkl",
-        "senor20201104_14_r7_HPC_results.nc",
-        "senor20201104_14_r7_HPC_environment.pkl",
-        "senor20201106_10_r5_HPC_results.nc",
-        "senor20201106_10_r5_HPC_environment.pkl"
-      ]
+      }
     }
   }
 }
