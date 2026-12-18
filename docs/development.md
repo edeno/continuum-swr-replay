@@ -365,7 +365,8 @@ artifact run configured, the rule changes nothing.
 **Analysis exclusions** are labels, not drops (the lead, 2026-12-07). A run of
 analysis-only intervals (`pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`; None until one
 is pinned, and then nothing changes) holds per analyzed epoch lost tracking, camera
-gaps, time away from the well (`analysis/event_definition/visit_rules.py`), the
+gaps, time away from the well, the visits whose tracked head is never at the port
+the beam says it pokes (`analysis/event_definition/visit_rules.py`), the
 noise rule N2 (`analysis/event_definition/noise_rules.py`) and the epoch's tails,
 each interval with its reason and the statistic values that made it fire (made by
 `scripts/detection/run_analysis_only_intervals.py`). Every event, event x arm,
@@ -375,7 +376,9 @@ mask, the others not); the selection of analyzed events
 (`cohort_selection.select_analyzed_events`) and of analyzed visit time
 (`well_visits.in_analyzed_visit_time`, whose `exclusions` keyword every caller
 passes) leaves out the active reasons (`analysis_exclusions.DEFAULT_ACTIVE_REASONS`:
-every approved one; the tails are labeled but not active). The decodes, the decode
+every approved one; the tails are labeled but not active, and so is
+`head_never_at_port` until the lead approves its definition,
+[design/2026-12-18-head-never-at-port.md](design/2026-12-18-head-never-at-port.md)). The decodes, the decode
 masks, the SWR inventory and the other inputs never read them
 (`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`). With a run
 pinned, a table without the labels is refused until the tables are rebuilt.

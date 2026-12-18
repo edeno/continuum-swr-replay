@@ -528,11 +528,13 @@ rows.
 - `analysis_exclusions` — the reasons whose intervals the row's window touches
   (an event's `[event_start_s, event_end_s]`, a stop's `[stop_start, stop_end]`;
   an event's arm and patch rows carry its label), joined by `+` in the fixed order
-  `lost_tracking_at_first_poke`, `lost_tracking_moved`, `camera_gap`, `time_away`,
-  `noise_n2`, `before_first_poke_in`, `after_last_poke_out`; `""` for none. N2's
+  `lost_tracking_at_first_poke`, `lost_tracking_moved`, `camera_gap`,
+  `head_never_at_port`, `time_away`, `noise_n2`, `before_first_poke_in`,
+  `after_last_poke_out`; `""` for none. N2's
   intervals are widened by 0.3 s, the others not. No row is dropped for its
   label: `cohort_selection.select_analyzed_events` leaves out the rows that carry
-  an active reason (`DEFAULT_ACTIVE_REASONS`, all but the two tails), and the visit
+  an active reason (`DEFAULT_ACTIVE_REASONS`, all but the two tails and
+  `head_never_at_port`, which awaits the lead's approval), and the visit
   time bins touching an active interval are left out after the cap
   (`visit_cohort.cohort_rows`). A stop's seconds (`immobility_duration_s`,
   `in_visit_immobile_s`) do not subtract labeled time.
