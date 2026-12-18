@@ -24,6 +24,7 @@ from matplotlib.colors import to_rgba
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.visualization import example_visits as ev
 from continuum_swr_replay.visualization.palettes import COLORS
+from tests.support import _covariate_rows as track_support
 from tests.support import _example_visits as support
 
 
@@ -247,17 +248,27 @@ def test_visit_events_refuses_an_event_of_two_kinds():
         ev.visit_events([{key: rows}, no_swr])
 
 
-def test_track_positions_place_each_arm_s_positions_between_its_nodes():
+#: The hand-made track's arms, in their linear order.
+HAND_ORDER = [(0, 1), (1, 2), (3, 1)]
+
+
+def _hand_track():
     """Three arms laid end to end with 5 cm gaps: (0, 1) from 0 to 10 cm,
     (1, 2) from 15 to 35 cm, and (3, 1), run from node 3 to node 1, from 40
     to 70 cm; each arm's ``distance`` is its nodes' distance apart."""
     graph = nx.Graph()
     pos = {0: (0.0, 0.0), 1: (10.0, 0.0), 2: (10.0, 20.0), 3: (10.0, -30.0)}
-    for (u, v), arm in zip([(0, 1), (1, 2), (3, 1)], [6, 2, 3], strict=True):
+    for (u, v), arm in zip(HAND_ORDER, [6, 2, 3], strict=True):
         graph.add_edge(
             u, v, distance=float(np.hypot(*np.subtract(pos[u], pos[v]))), edge_id=arm
         )
     nx.set_node_attributes(graph, pos, "pos")
+    return graph
+
+
+def test_track_positions_place_each_arm_s_positions_between_its_nodes():
+    """The hand-made track (:func:`_hand_track`)."""
+    graph = _hand_track()
     linear = [4.0, 0.0, 10.0, 12.0, 15.0, 25.0, 50.0, 70.0, 75.0, -1.0]
     xy, arm = ev.track_positions(linear, graph, [(0, 1), (1, 2), (3, 1)], 5.0)
     expected = [
@@ -279,6 +290,44 @@ def test_track_positions_place_each_arm_s_positions_between_its_nodes():
         [12.0, 33.0], graph, [(0, 1), (1, 2), (3, 1)], [1.0, 5.0]
     )
     assert per_gap.tolist() == [2, -1]
+
+
+def test_the_animal_takes_the_nearest_place_on_the_track():
+    """The animal is always on the track: with ``nearest``, a position at
+    the last arm's end, a hair beyond it (the linearization's rounding put
+    an animal at a well 1e-13 cm past the arm's summed end), at the first
+    arm's start and a hair before it are placed at the nodes there; a
+    position in a gap takes the nearer arm's end; without ``nearest`` a
+    position in a gap or past the ends has no place, as a decode bin."""
+    graph = _hand_track()
+    linear = [70.0, 70.0 + 1e-9, 0.0, -1e-9, 11.0, 14.0]
+    xy, arm = ev.track_positions(linear, graph, HAND_ORDER, 5.0, nearest=True)
+    np.testing.assert_allclose(
+        xy, [(10.0, 0.0), (10.0, 0.0), (0.0, 0.0), (0.0, 0.0), (10.0, 0.0), (10.0, 0.0)]
+    )
+    assert arm.tolist() == [3, 3, 6, 6, 6, 2]
+    _, strict_arm = ev.track_positions(linear, graph, HAND_ORDER, 5.0)
+    assert strict_arm.tolist() == [3, -1, 6, -1, -1, -1]
+
+
+def test_the_animal_s_dot_is_drawn_a_hair_past_the_track_s_end():
+    """The animal at the last well, its linear position a hair past the
+    last arm's summed end: its dot is drawn at that well."""
+    ((visit, decode),) = support.example_visits()
+    end = 8 * (track_support.ARM_CM + track_support.SPACING_CM) + track_support.ARM_CM
+    at_end = replace(
+        decode,
+        linear_position=pd.Series(end + 1e-9, index=decode.linear_position.index),
+    )
+    with matplotlib.rc_context():
+        fig, ax = plt.subplots()
+        ev.draw_event_on_track(ax, next(visit.visit.itertuples()), at_end)
+    (animal,) = [line for line in ax.lines if line.get_gid() == "animal"]
+    well = at_end.edge_order[-1][1]
+    assert (animal.get_xdata()[0], animal.get_ydata()[0]) == pytest.approx(
+        at_end.track_graph.nodes[well]["pos"]
+    )
+    plt.close(fig)
 
 
 @pytest.fixture(scope="module")

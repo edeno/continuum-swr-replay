@@ -548,6 +548,7 @@ def track_positions(
     track_graph: nx.Graph,
     edge_order: Sequence,
     edge_spacing: float | Sequence[float],
+    nearest: bool = False,
 ) -> tuple[np.ndarray, np.ndarray]:
     """The places on the track seen from above of positions on the
     linearized track.
@@ -558,7 +559,12 @@ def track_positions(
     node ``u`` at its start to ``v`` at its end. A position on an arm is
     placed on the straight line between its nodes' ``pos``, as far along it
     as it is along the arm; a position in a gap between arms, or off the
-    linearized track, has no place.
+    linearized track, has no place (a decode's place bin there is not on the
+    track). With ``nearest``, such a position takes the nearest place on the
+    arms instead, the nearer arm end along the linearized track: the
+    animal's position, which is always on the track, but which the
+    linearization can put past an arm's end by its rounding (1e-13 cm past
+    the summed ends at the last wells).
 
     Parameters
     ----------
@@ -570,6 +576,9 @@ def track_positions(
     edge_order : sequence of 2-tuples
     edge_spacing : float or sequence of float
         One gap for all, or one per pair of successive arms.
+    nearest : bool, optional
+        Place a position off the arms at the nearest arm end (default: no
+        place).
 
     Returns
     -------
@@ -582,6 +591,13 @@ def track_positions(
     xy = np.full((linear.size, 2), np.nan)
     arm = np.full(linear.size, -1)
     ranges = arm_ranges(track_graph, list(edge_order), edge_spacing)
+    if nearest:
+        starts, ends = ranges["start_cm"].to_numpy(), ranges["end_cm"].to_numpy()
+        off = np.maximum(starts - linear[:, None], 0) + np.maximum(
+            linear[:, None] - ends, 0
+        )
+        closest = off.argmin(axis=1)
+        linear = np.clip(linear, starts[closest], ends[closest])
     for (u, v), row in zip(edge_order, ranges.itertuples(index=False), strict=True):
         on = (linear >= row.start_cm) & (linear <= row.end_cm)
         along = (linear[on] - row.start_cm) / (row.end_cm - row.start_cm)
@@ -648,7 +664,8 @@ def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
     (:func:`track_positions`; a bin in a gap between arms has none), colored
     by that probability (:data:`POSTERIOR_CMAP`, 0 to
     :data:`POSTERIOR_VMAX`), the likeliest drawn last (gid ``"decode"``);
-    the animal's median position over the event, a magenta dot (gid
+    the animal's median position over the event, a magenta dot at its
+    nearest place on the track (``track_positions``' ``nearest``; gid
     ``"animal"``)."""
     graph = decode.track_graph
     arms = np.array(
@@ -678,8 +695,9 @@ def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
     position = decode.linear_position.loc[event.start : event.end]
     if len(position):
         (animal,), _ = track_positions(
-            [float(position.median())], graph, decode.edge_order, decode.edge_spacing
-        )
+            [float(position.median())], graph, decode.edge_order,
+            decode.edge_spacing, nearest=True,
+        )  # fmt: skip
         ax.plot(
             *animal, "o", color=ANIMAL_POS_COLOR, ms=ANIMAL_DOT_PT, mew=0, zorder=5,
             gid="animal",
