@@ -20,6 +20,16 @@ Work that is deferred on purpose. Each item says when it should be done.
   four by hand; `test_each_panels_values_carry_its_letter` catches a tag that
   disagrees, the prose has no check.
   *When:* the next time a figure's panels are reordered.
+- [ ] **A panel spanning rows is aligned by hand.** `series_figure_standards.grid_figure`
+  lays out each row on its own, so a panel that spans rows (`spans`, Figure 6's c and
+  d) has its columns aligned with the rows it spans in the figure script
+  (`generate_figure06.py`: a width written as a sum of others, a filler cell), guarded
+  by `test_generate_figure06.py`'s alignment test
+  (`test_the_cells_line_up_and_c_and_d_span_b_s_two_rows`). The general change is a block of
+  rows on shared columns in `grid_figure`, which Figures 4, 5, 6, S4 and S5 share, so
+  each would be re-rendered and checked. Deferred by the lead on 2026-12-18.
+  *When:* the next time a figure needs a panel spanning rows, or `grid_figure`'s
+  layout changes.
 
 ## Reproduction
 
