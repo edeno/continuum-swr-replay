@@ -1,9 +1,10 @@
-"""Figure 6a's example visit: the rule that chooses it
+"""Figure 6a's example visit: the criteria its record describes it by
 (``example_visits.visit_criteria``, ``event_clarity``, ``event_near_animal``,
-``choose_example_visit``) on hand-made events and decodes, the events read
-from content cohort rows (``visit_events``), and the
-visit's drawing (``draw_example_visit``) on made-up rows and a made-up decode
-(``tests/support/_example_visits.py``)."""
+``describe_visit``) on hand-made events and decodes, the named visit's read
+(``read_example_visit``: ``named_visit``, ``require_whole_visit``) from
+made-up cohort files and event table, the events read from content cohort
+rows (``visit_events``), and the visit's drawing (``draw_example_visit``) on
+made-up rows and a made-up decode (``tests/support/_example_visits.py``)."""
 
 from __future__ import annotations
 
@@ -136,54 +137,13 @@ def test_a_shared_content_is_the_sum_over_arms_of_the_shares_products():
     assert (row["n_avoids"], row["n_avoid_pairs"]) == (1, 2)
 
 
-#: The bins of the made-up decodes: one far from the animal (the middle of
-#: arm 2) and the animal's (the bin with a place nearest well 1).
-FAR_BIN = support.arm_bin(2)
+#: The animal's bin in the made-up decodes: the bin with a place nearest
+#: well 1.
 NEAR_BIN = int(
     np.nanargmin(
         np.hypot(*(ev.bin_places(support.environment()) - support.ANIMAL_XY).T)
     )
 )
-
-
-def _decoder(blurred=(), near=(), missing=()):
-    """A ``decode_of`` of made-up decodes (``support.visit_decode``): each
-    time bin all its probability on :data:`FAR_BIN`, but over the events of
-    ``blurred`` (by ``event_id``) spread evenly over the bins, and over
-    those of ``near`` on :data:`NEAR_BIN`; an ``animal_of``
-    (``support.visit_animal``); a ``rows_of`` (``support.visit_rows``), the
-    event table holding one more event of the visits of ``missing`` than
-    the cohort; and the visits each was called with."""
-    called: dict[str, list] = {"decode": [], "animal": [], "rows": []}
-
-    def probability(time, events):
-        posterior = support.on_bins(time, events, [FAR_BIN] * len(events))
-        for event in events.itertuples():
-            inside = (time >= event.start) & (time <= event.end)
-            if event.event_id in blurred:
-                posterior[inside] = 1 / posterior.shape[1]
-            if event.event_id in near:
-                posterior[inside] = 0.0
-                posterior[inside, NEAR_BIN] = 1.0
-        return posterior
-
-    def decode_of(visit):
-        called["decode"].append(visit["visit"].iloc[0])
-        return support.visit_decode(visit, probability)
-
-    def animal_of(visit):
-        called["animal"].append(visit["visit"].iloc[0])
-        return support.visit_animal(visit)
-
-    def rows_of(visit):
-        called["rows"].append(visit["visit"].iloc[0])
-        rows = support.visit_rows(visit)
-        if visit["visit"].iloc[0] in missing:
-            extra = {"event_id": -1, "event_end_s": visit["end"].max()}
-            rows = pd.concat([rows, pd.DataFrame([extra])], ignore_index=True)
-        return rows
-
-    return decode_of, animal_of, rows_of, called
 
 
 def test_clarity_is_the_share_of_probability_near_each_bin_s_peak_on_the_graph():
@@ -260,153 +220,139 @@ def test_the_probability_on_the_track_is_the_event_s_mean_off_gaps():
     np.testing.assert_allclose(ev.track_probability(decode, 1.0, 2.0), [0.3, 0.1, 0.0])
 
 
-def _passing_visits():
-    """Four visits that pass a to d, of three animals: aa's of 10 and 8
-    events, bb's of 8 and cc's of 6."""
-    ten = ("NNSSNNSSNN", [4, 4, 0, 3, 4, 4, 5, 1, 4, 4], PASSING[2] + [1.0] * 2)
-    six = ("NNSSNS", [4, 4, 0, 3, 4, 5], [0.1, 0.1, 0.1, 1.0, 1.0])
-    return pd.concat(
-        [
-            _events("aa", "20200102", 1, *ten),
-            _events("aa", "20200101", 2, *PASSING),
-            _events("bb", "20200101", 3, *PASSING),
-            _events("cc", "20200101", 4, *six),
-        ]
-    )
+def _with_animal(events, probability=None):
+    """The made-up decode of ``events`` (``support.visit_decode``) with the
+    animal's place (``support.visit_animal``)."""
+    decode = support.visit_decode(events, probability)
+    return replace(decode, animal=support.visit_animal(events))
 
 
-def test_the_rule_draws_the_visit_of_the_most_events():
-    """Of the visits that pass, aa's of 10 events is drawn; the decode is
-    read once for each visit that passes a to d, and not for one that fails
-    them (dd's, of one SWR pair); the drawn decode is the one read, and the
-    record names the counts and the visit's values."""
-    events = pd.concat(
-        [_passing_visits(), _events("dd", "20200101", 5, *FAILING["1 SWR pair"])]
-    )
-    decode_of, animal_of, rows_of, called = _decoder()
-    visit, decode, record = ev.choose_example_visit(
-        events, decode_of, animal_of, rows_of
-    )
-    assert (visit["animal"].iloc[0], visit["visit"].iloc[0]) == ("aa", 1)
-    assert sorted(called["decode"]) == sorted(called["animal"]) == [1, 2, 3, 4]
-    assert sorted(called["rows"]) == [1, 2, 3, 4]
-    assert decode.time[0] == visit["start"].min()
-    assert {k: record[k] for k in record if k.startswith("n_")} == {
-        "n_visits": 5,
-        "n_after_a": 5,
-        "n_after_b": 5,
-        "n_after_c": 5,
-        "n_after_d": 4,
-        "n_after_e": 4,
-        "n_after_f": 4,
-        "n_after_g": 4,
-    }
-    drawn = record["visit"]
-    assert drawn["visit"] == 1
-    assert drawn["event_ids"] == [int(e) for e in visit["event_id"]]
-    assert drawn["event_clarity"] == [1.0] * 10
-    assert drawn["near_animal"] == [0.0] * 10
-    assert (drawn["n_repeats"], drawn["n_repeat_pairs"]) == (5, 5)
-    assert (drawn["n_avoids"], drawn["n_avoid_pairs"]) == (3, 3)
-    assert drawn["n_short_gaps"] == 3
+def _on_bin_over(events, event_index, place_bin):
+    """A ``probability`` for ``support.visit_decode``: each event's content
+    bin, but over the event ``event_index`` all of it on ``place_bin`` (or,
+    with ``None``, NaN: no probability on the track)."""
+
+    def probability(time, rows):
+        posterior = support.on_bins(time, rows, support.content_bins(rows))
+        event = rows.iloc[event_index]
+        inside = (time >= event["start"]) & (time <= event["end"])
+        posterior[inside] = np.nan if place_bin is None else 0.0
+        if place_bin is not None:
+            posterior[inside, place_bin] = 1.0
+        return posterior
+
+    return probability
+
+
+def test_the_record_describes_the_visit_by_the_criteria():
+    """The support's visit passes a to f: 8 events, 4 of each kind, 3 short
+    gaps, 3 of 3 No SWR repeats, 3 of 3 SWR avoids, every event clear
+    (1.0) and away from the animal (0.0); the visit's end and the strip's are
+    the same, 6 s after arrival."""
+    events = ev.visit_events(support.cohort_rows())
+    record = ev.describe_visit(events, _with_animal(events))
+    visit = record["visit"]
+    assert visit["event_ids"] == [int(e) for e in events["event_id"]]
+    assert (visit["n_events"], visit["n_swr"], visit["n_no_swr"]) == (8, 4, 4)
+    assert visit["n_short_gaps"] == 3
+    assert (visit["n_repeats"], visit["n_repeat_pairs"]) == (3, 3)
+    assert (visit["n_avoids"], visit["n_avoid_pairs"]) == (3, 3)
+    assert visit["event_clarity"] == [1.0] * 8
+    assert visit["near_animal"] == [0.0] * 8
+    assert visit["visit_end_s"] == visit["strip_end_s"] == support.VISIT_S
+    assert record["passes"] == dict.fromkeys("abcdef", True)
     assert record["rule"] == ev.EXAMPLE_VISIT_RULE.criteria()
 
 
-def test_visits_of_as_many_events_rank_by_the_earliest_session_then_visit():
-    """Three visits of 8 events: the earlier day's first, then of one
-    session the earlier visit."""
-    events = pd.concat(
+@pytest.mark.parametrize(
+    ("place_bin", "fails"),
+    [(NEAR_BIN, {"f"}), (None, {"e", "f"})],
+    ids=["decoded at the animal", "no probability"],
+)
+def test_the_record_says_which_criterion_an_event_fails(place_bin, fails):
+    """One event decoded on the animal's bin (clear, all of it within 30 cm
+    of the animal) fails f; one with no probability on the track fails e
+    (clarity NaN) and f (its share near the animal NaN too)."""
+    events = ev.visit_events(support.cohort_rows())
+    decode = _with_animal(events, _on_bin_over(events, 0, place_bin))
+    record = ev.describe_visit(events, decode)
+    assert {c for c, ok in record["passes"].items() if not ok} == fails
+
+
+def test_the_strip_runs_to_the_last_event_s_end_past_the_visit_s_end():
+    """The visit's last event (4.50 to 4.56 s) ends after a visit end of
+    4.5 s: the strip's axis runs to 4.56 s, its ground to 4.5 s."""
+    events = ev.visit_events(support.cohort_rows())
+    events["visit_end"] = support.ARRIVAL_S + 4.5
+    assert ev.strip_end_s(events) == pytest.approx(4.56)
+    record = ev.describe_visit(events, _with_animal(events))
+    assert (record["visit"]["visit_end_s"], record["visit"]["strip_end_s"]) == (
+        pytest.approx(4.5),
+        pytest.approx(4.56),
+    )
+    with matplotlib.rc_context():
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = plt.figure(figsize=(7.0, ev.VISIT_ROW_IN + 1.0))
+        ax = fig.add_axes((0.1, 0.1, 0.85, 0.6))
+        strip, *_ = ev.draw_example_visit(ax, events, _with_animal(events))
+        assert strip.get_xlim() == (0, pytest.approx(4.56))
+        (ground,) = [p for p in strip.patches if p.get_gid() == "visit"]
+        assert ground.get_width() == pytest.approx(4.5)
+        plt.close(fig)
+
+
+@pytest.fixture
+def stored_visits(processed_data_root, tmp_path, monkeypatch):
+    """The support's cohorts of both animals stored in a made-up content run,
+    the event table of their visits under the data root, the decode read
+    made up (``support.visit_decode``, ``support.visit_animal``) and the
+    named visit the first animal's."""
+    run_dir = tmp_path / "run"
+    cohorts = support.write_cohorts(run_dir)
+    events = ev.visit_events(
         [
-            _events("aa", "20200102", 1, *PASSING),
-            _events("aa", "20200101", 3, *PASSING, epoch="04_r2"),
-            _events("aa", "20200101", 2, *PASSING, epoch="04_r2"),
+            *support.cohort_rows(support.ANIMALS[0], first_id=100),
+            *support.cohort_rows(support.ANIMALS[1], first_id=200),
         ]
     )
-    visit, _, _ = ev.choose_example_visit(events, *_decoder()[:3])
-    assert visit["visit"].iloc[0] == 2
-
-
-def test_an_unclear_event_drops_the_visit():
-    """aa's best visit with one event blurred: aa's second is drawn, and the
-    animal's place is not read for the unclear visit."""
-    events = _passing_visits()
-    blurred = {events["event_id"].iloc[9]}
-    decode_of, animal_of, rows_of, called = _decoder(blurred)
-    visit, _, record = ev.choose_example_visit(events, decode_of, animal_of, rows_of)
-    assert sorted(called["animal"]) == sorted(called["rows"]) == [2, 3, 4]
-    assert visit["visit"].iloc[0] == 2
-    assert (record["n_after_d"], record["n_after_e"], record["n_after_f"]) == (4, 3, 3)
-
-
-def test_an_event_decoded_at_the_animal_drops_the_visit():
-    """aa's best visit with one event decoded on the animal's bin (all its
-    probability within 30 cm of the animal), clear: aa's second is drawn."""
-    events = _passing_visits()
-    near = {events["event_id"].iloc[0]}
-    visit, _, record = ev.choose_example_visit(events, *_decoder(near=near)[:3])
-    assert visit["visit"].iloc[0] == 2
-    assert (record["n_after_e"], record["n_after_f"]) == (4, 3)
-
-
-def test_a_visit_is_whole_with_every_event_of_the_table_ending_in_it():
-    """Criterion g: the support's visit, whose cohort holds every event of
-    the table, all ending by the visit's end, is whole; with one more event
-    in the table than in the cohort, or an event ending after the visit's
-    end, it is not."""
-    events = ev.visit_events(support.cohort_rows())
-    rows = support.visit_rows(events)
-    assert ev.visit_is_whole(events, rows)
-    extra = pd.DataFrame([{"event_id": -1, "event_end_s": events["end"].min()}])
-    assert not ev.visit_is_whole(events, pd.concat([rows, extra], ignore_index=True))
-    late = events.assign(visit_end=events["end"].max() - 0.01)
-    assert not ev.visit_is_whole(late, support.visit_rows(late))
-
-
-def test_a_visit_missing_an_event_of_the_table_drops_it():
-    """aa's best visit with one more event in the event table than in the
-    cohort fails g: aa's second is drawn; the table is read only for the
-    visits that pass f."""
-    events = _passing_visits()
-    decode_of, animal_of, rows_of, called = _decoder(missing={1})
-    visit, _, record = ev.choose_example_visit(events, decode_of, animal_of, rows_of)
-    assert visit["visit"].iloc[0] == 2
-    assert sorted(called["rows"]) == [1, 2, 3, 4]
-    assert (record["n_after_f"], record["n_after_g"]) == (4, 3)
-
-
-def test_a_non_finite_clarity_does_not_pass_e():
-    """An event with no decoded probability on the track (clarity NaN) fails
-    e: aa's best visit is dropped and the animal's place is not read for
-    it."""
-    events = _passing_visits()
-    empty = events["event_id"].iloc[0]
-    decode_of, animal_of, rows_of, called = _decoder()
-
-    def decode_without(visit):
-        decode = decode_of(visit)
-        inside = (decode.time >= visit["start"].iloc[0]) & (
-            decode.time <= visit["end"].iloc[0]
-        )
-        if visit["event_id"].iloc[0] == empty:
-            decode.probability[inside] = np.nan
-        return decode
-
-    visit, _, record = ev.choose_example_visit(
-        events, decode_without, animal_of, rows_of
+    table = support.write_event_table(events)
+    monkeypatch.setattr(ev, "read_decode", _with_animal)
+    monkeypatch.setattr(
+        ev, "decode_inputs", lambda visit: ([], {"decode_results": "made up"})
     )
-    assert visit["visit"].iloc[0] == 2
-    assert 1 not in called["animal"]
-    assert record["n_after_e"] == 3
+    monkeypatch.setattr(ev, "EXAMPLE_VISIT", support.VISIT)
+    return run_dir, cohorts, table, events
 
 
-def test_no_visit_that_passes_is_refused_with_the_rule():
-    """Every event decoded at the animal: no visit passes f, and the rule
-    refuses, naming its criteria."""
-    events = _passing_visits()
-    near = set(events["event_id"])
-    with pytest.raises(ValueError, match="no visit meets the rule") as error:
-        ev.choose_example_visit(events, *_decoder(near=near)[:3])
-    assert "every event decoded away from the animal: at most 0.15" in str(error.value)
+def test_the_named_visit_is_read_from_its_animal_s_cohorts(stored_visits):
+    """:data:`EXAMPLE_VISIT` read when called: the first animal's visit 7,
+    every event of it in order, from its two cohort files and the event
+    table, with its record."""
+    run_dir, cohorts, table, _ = stored_visits
+    visit, decode, read, record = ev.read_example_visit(run_dir)
+    assert visit["animal"].unique().tolist() == [support.ANIMALS[0]]
+    assert visit["kind"].tolist() == [e[0] for e in support.EVENTS]
+    assert decode.animal is not None
+    mine = [c for c in cohorts if f"{support.ANIMALS[0]}_" in c.name]
+    assert len(mine) == 2 and sorted(read) == sorted([*mine, table])
+    assert record["visit"]["visit"] == 7
+    assert record["decode"] == {"decode_results": "made up"}
+
+
+def test_a_visit_the_cohort_does_not_hold_is_refused(stored_visits):
+    run_dir, *_ = stored_visits
+    with pytest.raises(ValueError, match="no event of the visit"):
+        ev.read_example_visit(run_dir, ("aa", "20200101", "02_r1", 8))
+
+
+def test_a_visit_whose_events_are_not_the_event_table_s_is_refused(stored_visits):
+    """The event table holds one more event of the visit than the cohort:
+    the panel would not draw every event of the visit."""
+    run_dir, _, _, events = stored_visits
+    extra = events.iloc[[0]].assign(event_id=999)
+    support.write_event_table(pd.concat([events, extra], ignore_index=True))
+    with pytest.raises(ValueError, match=r"only in the event table \[999\]"):
+        ev.read_example_visit(run_dir)
 
 
 def test_visit_events_reads_each_event_once_with_its_visit():

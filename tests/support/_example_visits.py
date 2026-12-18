@@ -10,6 +10,7 @@ test.
 from __future__ import annotations
 
 from collections.abc import Callable
+from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
@@ -23,7 +24,6 @@ from continuum_swr_replay.visualization.example_visits import (
     SHARES,
     VisitDecode,
     bin_places,
-    choose_example_visit,
     visit_events,
 )
 from tests.support._covariate_rows import EDGE_ORDER, NODE_POS, SPACING_CM
@@ -112,36 +112,30 @@ def write_cohorts(run_dir: Path) -> list[Path]:
     return written
 
 
+#: The key of the visit of :func:`cohort_rows` (animal, session date, epoch,
+#: well visit), the first animal's.
+VISIT = (ANIMALS[0], "20200101", "02_r1", 7)
+
+
 def example_visit() -> tuple[pd.DataFrame, VisitDecode]:
-    """The visit the rule chooses among :data:`ANIMALS`' cohorts (the first
-    animal's), its events and its decode (:func:`visit_decode`, every event
-    clear and away from the animal)."""
-    events = visit_events(
-        [
-            *cohort_rows(ANIMALS[0], first_id=100),
-            *cohort_rows(ANIMALS[1], first_id=200),
-        ]
-    )
-    visit, decode, _ = choose_example_visit(
-        events, visit_decode, visit_animal, visit_rows
-    )
-    return visit, decode
+    """The first animal's visit of :func:`cohort_rows`, its events and its
+    decode (:func:`visit_decode`, every event clear and away from the
+    animal) with the animal's place (:func:`visit_animal`)."""
+    events = visit_events(cohort_rows(ANIMALS[0], first_id=100))
+    return events, replace(visit_decode(events), animal=visit_animal(events))
 
 
 def visit_rows(events: pd.DataFrame) -> pd.DataFrame:
-    """The event table's rows of a visit (``choose_example_visit``'
-    ``rows_of``): its events, each ``event_id`` with its ``event_end_s``,
-    the visit whole."""
-    return pd.DataFrame(
-        {"event_id": events["event_id"].to_numpy(), "event_end_s": events["end"]}
-    )
+    """The event table's rows of a visit (``example_visits.read_visit_rows``):
+    its events' ``event_id``s, the visit whole."""
+    return pd.DataFrame({"event_id": events["event_id"].to_numpy()})
 
 
 def write_event_table(events: pd.DataFrame) -> Path:
     """A canonical event table under the data root
     (``paths.table_path("event_table")``) holding ``events``
-    (``example_visits.visit_events``' rows) with the columns criterion g
-    reads, stamped with the SWR source and the code's rules, as the table
+    (``example_visits.visit_events``' rows) with the columns
+    ``example_visits.read_visit_rows`` reads, stamped with the SWR source and the code's rules, as the table
     build writes it (``tables.io.write_table``)."""
     from continuum_swr_replay import paths
     from continuum_swr_replay.analysis.event_definition.analysis_rules import (
@@ -253,7 +247,7 @@ def visit_animal(
     events: pd.DataFrame, step: float = 0.002, linear: float | None = None
 ) -> pd.DataFrame:
     """The animal's position over a visit's ``events``
-    (``choose_example_visit``' ``animal_of``): at one place, well 1 (its
+    (``example_visits.read_animal``'s frame): at one place, well 1 (its
     linearized position ``linear``, by default :func:`animal_linear`, and
     :data:`ANIMAL_XY` on the track seen from above), on the time bins of
     :func:`visit_decode`."""

@@ -10,6 +10,7 @@ without Arial."""
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 
 import matplotlib
 
@@ -418,23 +419,10 @@ def test_main_reads_both_runs_and_records_what_it_read(
     )
     decode_files = []
 
-    class Reader:
-        """Made-up decodes and places of the animal for criteria e and f,
-        naming what it read."""
-
-        def __init__(self):
-            self.read = []
-
-        def __call__(self, visit):
-            self.read.append(f"{visit['animal'].iloc[0]}_results.nc")
-            return visit_support.visit_decode(visit)
-
-        def animal(self, visit):
-            self.read.append(f"{visit['animal'].iloc[0]}_data_over_time.pkl")
-            return visit_support.visit_animal(visit)
-
-        def close(self):
-            pass
+    def read_decode(visit):
+        """The made-up decode and place of the animal of the drawn visit."""
+        decode = visit_support.visit_decode(visit)
+        return replace(decode, animal=visit_support.visit_animal(visit))
 
     def decode_inputs(visit):
         """Two made-up files read for the drawn visit's decode."""
@@ -446,8 +434,9 @@ def test_main_reads_both_runs_and_records_what_it_read(
         decode_files.extend(read)
         return read, {"decode_results": name}
 
-    monkeypatch.setattr(example_visits, "VisitDecodeReader", Reader)
+    monkeypatch.setattr(example_visits, "read_decode", read_decode)
     monkeypatch.setattr(example_visits, "decode_inputs", decode_inputs)
+    monkeypatch.setattr(example_visits, "EXAMPLE_VISIT", visit_support.VISIT)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure06.png").is_file()
@@ -459,22 +448,19 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert details["heldout"]["run"] == heldout.name
     assert details["content_heldout"]["settings"] == "settings"
     visits = details["example_visit"]
-    assert visits["n_visits"] == visits["n_after_f"] == visits["n_after_g"] == 2
-    assert visits["decode_read"] == [
-        f"{a}_{name}" for a in visit_support.ANIMALS
-        for name in ("results.nc", "data_over_time.pkl")
-    ]  # fmt: skip
-    rule = example_visits.EXAMPLE_VISIT_RULE
     chosen = visits["visit"]
-    assert min(chosen["event_clarity"]) >= rule.min_clarity
-    assert max(chosen["near_animal"]) <= rule.max_near_animal
-    assert chosen["animal"] == visit_support.ANIMALS[0]
+    assert (chosen["animal"], chosen["visit"]) == (visit_support.ANIMALS[0], 7)
     assert len(chosen["event_ids"]) == len(visit_support.EVENTS)
+    assert chosen["strip_end_s"] == chosen["visit_end_s"] == visit_support.VISIT_S
+    assert visits["passes"] == dict.fromkeys("abcdef", True)
     assert visits["decode"] == {"decode_results": visit_support.ANIMALS[0]}
     assert visits["rule"] == example_visits.EXAMPLE_VISIT_RULE.criteria()
     read = [entry["path"] for entry in record["inputs"]]
-    for path in (*cohorts, event_table, *decode_files):
+    drawn = [c for c in cohorts if f"{visit_support.ANIMALS[0]}_" in c.name]
+    for path in (*drawn, event_table, *decode_files):
         assert any(p.endswith(path.name) for p in read), path.name
+    other = [c for c in cohorts if c not in drawn]
+    assert other and not any(p.endswith(c.name) for c in other for p in read)
     for run, names in (
         (rate, figure.RATE_TABLES),
         (content, (*figure.CONTENT_TABLES, *figure.CONTENT_RATE_TABLES)),

@@ -560,7 +560,7 @@ DECODE_FRAME_READERS = {
         "reads it through with_swr_source; read_pickle reads the environment"
     ),
     "src/continuum_swr_replay/visualization/example_visits.py": (
-        "VisitDecodeReader.animal, for Figure 6a: reads it through "
+        "read_decode, for Figure 6a: reads it through "
         "read_dot_with_swr_source (the animal's projected place); read_pickle "
         "reads the environment"
     ),
