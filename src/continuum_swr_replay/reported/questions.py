@@ -528,9 +528,9 @@ QUESTIONS: tuple[Question, ...] = (
     ),
     Question(
         "3.25",
-        "Does an event represent the arm that the event before it represented, and does that depend on the kinds of the two events?",
+        "Does an event represent the arms that the event before it represented, and does that depend on the kinds of the two events?",
         figures=("6c", "6d", "6e", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The model with the previous event's arm (joint:prev): the odds on the arm the previous event of the same kind, and of the other kind, represented (6d); the overlap of successive events (6c).",
+        note=f"{_CONTENT_SERIES_NOTE}. The model with the arms the previous event represented (joint:prev): the odds on the arms the previous event of the same kind, and of the other kind, represented (6d); the overlap of successive events (6c).",
     ),
     Question(
         "3.26",

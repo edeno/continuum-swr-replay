@@ -285,18 +285,20 @@ ESTIMANDS: tuple[Estimand, ...] = (
         PREVIOUS_EVENT,
         "prev_self_arm",
         TAGS["content_series_successive"],
-        "the odds that content is on the arm the previous event of the same kind "
-        "represented (prev_self_arm, in the model with the previous event's arm, "
-        "joint:prev)",
+        "the odds that content is on the arms the previous event of the same kind "
+        "represented (prev_self_arm: an arm that held all of its content against "
+        "one that held none, in the model with the arms the previous event "
+        "represented, joint:prev)",
     ),
     Estimand(
         "previous_event_other_kind",
         PREVIOUS_EVENT,
         "prev_other_arm",
         TAGS["content_series_successive"],
-        "the odds that content is on the arm the previous event of the other kind "
-        "represented (prev_other_arm, in the model with the previous event's arm, "
-        "joint:prev)",
+        "the odds that content is on the arms the previous event of the other "
+        "kind represented (prev_other_arm: an arm that held all of its content "
+        "against one that held none, in the model with the arms the previous "
+        "event represented, joint:prev)",
     ),
     Estimand(
         "value_alone",
