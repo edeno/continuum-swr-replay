@@ -89,6 +89,7 @@ __all__ = [
     "frame_note",
     "frame_view",
     "map_events",
+    "strict_roles",
 ]
 
 #: The kinds, ``is_swr``, in the order of the rows.
@@ -433,6 +434,28 @@ class FrameView:
     cases: Sequence[tuple[str, str, np.ndarray, tuple[str, ...]]]
 
 
+def strict_roles(has_left: np.ndarray, beside: np.ndarray) -> np.ndarray:
+    """The role of the frame by history that each role of the strict frame
+    takes, for each event: the two other patches exchanged
+    (``map_frame.SWAPPED_ROLES``) where the patch just left is not the one
+    next to the current well.
+
+    Parameters
+    ----------
+    has_left, beside : np.ndarray of bool, shape (n_events,)
+        The event has a patch just left; that patch is the one next to the
+        current well (``left_patch_beside_well``).
+
+    Returns
+    -------
+    np.ndarray of int, shape (n_events, 9)
+        Indices into ``map_frame.ROLES``.
+    """
+    swap = np.asarray(has_left, bool) & ~np.asarray(beside, bool)
+    roles: np.ndarray = np.where(swap[:, None], SWAPPED_ROLES, np.arange(_N_ROLES))
+    return roles
+
+
 def frame_view(data: MapEvents, frame: str) -> FrameView:
     """The events in ``frame`` (:data:`FRAMES`): by history as stored; strict,
     the two other patches exchanged where the patch just left is not the one
@@ -454,7 +477,7 @@ def frame_view(data: MapEvents, frame: str) -> FrameView:
     if frame != "strict":
         raise ValueError(f"frame must be one of {FRAMES}: {frame!r}")
     swap = (data.has_left & ~data.beside)[:, None]
-    roles = np.where(swap, SWAPPED_ROLES, np.arange(_N_ROLES))
+    roles = strict_roles(data.has_left, data.beside)
     content = np.take_along_axis(data.content, roles[:, :, None], axis=1)
     arm_of_role = np.take_along_axis(data.arm_of_role, roles, axis=1)
     since = np.take_along_axis(

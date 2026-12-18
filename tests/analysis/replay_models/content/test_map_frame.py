@@ -30,6 +30,7 @@ from continuum_swr_replay.analysis.replay_models.content.map_frame import (
 from continuum_swr_replay.analysis.replay_models.content.map_values import (
     frame_view,
     map_events,
+    strict_roles,
 )
 from tests.support._content_map_epoch import (
     epoch_events,
@@ -121,6 +122,14 @@ def test_the_strict_frame_is_a_mirror_of_the_track_whatever_was_left():
     assert strict.since.tolist() == [[11, 15, 14, 12, 13]] * 2
     # the strict frame's cases: the side each event came from
     assert [case[2].tolist() for case in strict.cases] == [[True, False], [False, True]]
+
+
+def test_the_strict_frame_exchanges_the_other_patches_only_where_the_side_differs():
+    # a patch just left next to the current well, one next to the other well,
+    # and no patch just left
+    roles = strict_roles(np.array([True, True, False]), np.array([True, False, False]))
+    same = list(range(9))
+    assert roles.tolist() == [same, [0, 1, 2, 6, 7, 8, 3, 4, 5], same]
 
 
 def test_visits_since_a_well_was_visited_count_from_the_visit_before():

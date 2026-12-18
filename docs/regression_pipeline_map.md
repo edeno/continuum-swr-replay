@@ -1488,7 +1488,7 @@ Readings of the content maps, animal by animal.
 
 The values of the content maps: where the events' content lies in the common frame (``map_frame``), for each kind, at each step of a page's comparison.
 
-`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`
+`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `strict_roles`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/models.py`
 
