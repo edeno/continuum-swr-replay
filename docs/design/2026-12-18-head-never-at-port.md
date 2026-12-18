@@ -205,8 +205,49 @@ this branch's code:
   read (their stored settings name the five reasons they used); a new stage added to one
   of these runs would be made under other rules than its plan's.
 
+## The brief errors inside tracked visits
+
+Asked for by the lead on 2026-12-18 after the video check: how often does the tracked
+head go to a false place for a short time, in a visit that is otherwise tracked? Measured
+in a scratch study on all 238 epochs (not in the repository; the numbers below are
+diagnostics of that study, not reported values).
+
+**The mechanism.** On chimi's days there are places fixed in the camera image where the
+tracker reads an LED that is not on the animal: one about 47 cm from port 1, found on
+four days, and one about 49 cm from port 4, found on two. The tracked head jumps there
+and back, or sits there, or (where the frames between are filled in) glides between the
+animal and the place. No other animal has such a place.
+
+**The measure.** Each camera frame of the tracked head is called wrong when it is 15 cm
+or more from both LED readings of the frame, when it is at a false place in a frame whose
+LEDs are 20 cm or more apart or that is filled in, or when a beam is broken at a port and
+the head is 15 cm or more from it in a stretch entered or left by a step of 200 cm/s or
+more. A wrong stretch is a run of wrong frames with the filled-in frames that touch it.
+A first measure by excursions ("leaves a place and returns within 3 s") was dropped: the
+video showed that 17 of 27 such excursions were the tracker's return to the animal.
+
+**The video check** (the coordinating session, 44 fixed cases, an assistant's reading of
+frames): every sampled wrong run of chimi's shows the tracked head off the animal; the one
+sampled run of peanut's does not (the head is on the animal); 8 of 8 runs called correct
+are; of 12 undecided runs next to a wrong one, 6 are wrong on video (filled-in frames
+between the animal and a false place), which is why the stretch takes the filled-in frames
+that touch it.
+
+**The size.** 28 wrong stretches, 53 s in all, 45 s of them chimi's (33 s of wrong frames,
+20 s of filled-in frames beside them). In analyzed visit time: 25 s, of which 7 s remain
+once `head_never_at_port` is active, 5 s of those in the one visit the rule misses
+(chimi20200221_06_r3, visit 2). Four analyzed events overlap a wrong stretch, all in
+visits the rule labels: with the rule active, no analyzed event overlaps one. No poke bout
+that rule 1 ignores holds a wrong frame, so no visit's end moves.
+
+**What it does not cover.** A stretch with no wrong frame at all (a long filled-in or
+frozen stretch far from any false place) is not found by this measure; inside visits the
+lost-tracking rule labels the long ones. The epochs tracked by DeepLabCut can be called
+wrong only by the beam.
+
 ## Open points for the lead
 
-1. Short jumps of the tracked head to a second bright spot inside an otherwise tracked
-   visit (seen on video in chimi20200222_08_r4, visit 2): measured over the cohort on
-   2026-12-18 in a scratch study; no rule yet.
+1. Whether the brief errors need a rule. As measured, none of the analyzed events and 7 s
+   of the analyzed visit time are left after `head_never_at_port`.
+2. Whether the next re-decode also leaves the wrong stretches outside analyzed time out
+   of the encoding model (about 45 s of chimi's, on six days).
