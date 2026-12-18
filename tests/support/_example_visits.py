@@ -9,6 +9,8 @@ test.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -76,12 +78,53 @@ def cohort_rows(
     return [{key: pd.DataFrame(rows[kind])} for kind in ("SWR", "No SWR")]
 
 
+ANIMALS = ("aa", "bb")
+"""The animals of :func:`write_cohorts`, each with the visit of
+:func:`cohort_rows`."""
+
+
+def write_cohorts(run_dir: Path) -> list[Path]:
+    """Store :data:`ANIMALS`' cohorts of both kinds in ``run_dir`` as the
+    content series stores them (``content.family.save_content_cohort``)."""
+    from continuum_swr_replay.analysis.event_definition.analysis_rules import (
+        analysis_rules,
+    )
+    from continuum_swr_replay.analysis.replay_models.content.family import (
+        save_content_cohort,
+    )
+    from continuum_swr_replay.runs.series_pieces import cohort_path
+
+    written = []
+    for k, animal in enumerate(ANIMALS):
+        for kind, rows in zip(
+            ("swr", "no_swr"), cohort_rows(animal, first_id=100 * (k + 1)), strict=True
+        ):
+            path = cohort_path(run_dir, animal, kind)
+            stored = {
+                "cohort": rows,
+                "counts": {},
+                "reference_log_duration": 0.0,
+                cc.NOT_AT_RISK_LEFT_OUT: {},
+                "sessions_without_events": [],
+            }
+            written.append(save_content_cohort(path, analysis_rules(), stored))
+    return written
+
+
+def example_visits() -> list[ExampleVisit]:
+    """The two visits the rule chooses among :data:`ANIMALS`' cohorts."""
+    events = visit_events(
+        [
+            *cohort_rows(ANIMALS[0], first_id=100),
+            *cohort_rows(ANIMALS[1], first_id=200),
+        ]
+    )
+    return choose_example_visits(events)[0]
+
+
 def example_visit() -> ExampleVisit:
-    """The visit of :func:`cohort_rows` with a second animal's copy, chosen
-    by the rule: the first animal's."""
-    events = visit_events([*cohort_rows(), *cohort_rows("bb", first_id=200)])
-    (first, _), _ = choose_example_visits(events)
-    return first
+    """The first of :func:`example_visits`."""
+    return example_visits()[0]
 
 
 def visit_decode(visit: ExampleVisit, step: float = 0.002) -> VisitDecode:

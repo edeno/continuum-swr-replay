@@ -782,7 +782,7 @@ NEXT_KIND_COLOR = "#222222"
 #: y label.
 NEXT_KIND_ODDS = (0.4, 7, [0.5, 1, 2, 4])
 NEXT_KIND_STEP = 0.25
-NEXT_KIND_LABEL = "Odds that the next event\nis a SWR event (vs no past event)"
+NEXT_KIND_LABEL = "Odds that the next\nevent is a SWR event\n(vs no past event)"
 
 
 def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:

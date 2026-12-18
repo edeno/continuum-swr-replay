@@ -134,7 +134,7 @@ def draw_next_kind_pair(
 
 #: Panel c's y label: the overlap above chance, the reference line at 0
 #: named "chance" (the lead, 2026-12-04).
-SUCCESSIVE_LABEL = "Overlap with the previous\nevent, above chance"
+SUCCESSIVE_LABEL = "Overlap with the\nprevious event,\nabove chance"
 
 #: Panel c's x axis: its end (s), tick step and label. Past 2 s each animal has
 #: 15 to 45 pairs in a cell.
