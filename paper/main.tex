@@ -618,13 +618,13 @@ of the patch only for SWR events.
 
 \subsubsection{Successive SWR events tend to represent different places; successive no-SWR events do not}
 
-SWRs often occur in bursts \cite{DavidsonHippocampalReplayExtended2009}. We found the same for both kinds: an event
+SWRs often occur in bursts \cite{DavidsonHippocampalReplayExtended2009}. We found the same for both kinds (an example visit, Fig.~\ref{fig:figure06}a): an event
 increased the rate of further events of its kind within tens of milliseconds
 (\BehaviorRateRatioAfterSwrSwrPeak{}-fold; simultaneous 95\% band, \BehaviorRateRatioAfterSwrSwrPeakLow--\BehaviorRateRatioAfterSwrSwrPeakHigh, for SWR events and \BehaviorRateRatioAfterNoSwrNoSwrPeak{}-fold; \BehaviorRateRatioAfterNoSwrNoSwrPeakLow--\BehaviorRateRatioAfterNoSwrNoSwrPeakHigh, for no-SWR
-events; Fig.~\ref{fig:figure06}b). Events of one kind also tended to be followed
+events; Fig.~\ref{fig:figure06}b). Here and below, an event's past or previous event is an earlier event of the same visit. Events of one kind also tended to be followed
 by events of the other kind (about \BehaviorRateRatioAfterSwrNoSwrPeak{}-fold for no-SWR events after an SWR event and \BehaviorRateRatioAfterNoSwrSwrPeak{}-fold for SWR events after a no-SWR event;
 Fig.~\ref{fig:figure06}b), although the simultaneous bands of these two curves
-include no change (\BehaviorRateRatioAfterSwrNoSwrPeakLow--\BehaviorRateRatioAfterSwrNoSwrPeakHigh and \BehaviorRateRatioAfterNoSwrSwrPeakLow--\BehaviorRateRatioAfterNoSwrSwrPeakHigh). An SWR event raised the rate
+include no change (\BehaviorRateRatioAfterSwrNoSwrPeakLow--\BehaviorRateRatioAfterSwrNoSwrPeakHigh and \BehaviorRateRatioAfterNoSwrSwrPeakLow--\BehaviorRateRatioAfterNoSwrSwrPeakHigh). After the rise, the rates of both kinds fell below their rates with no past event after an SWR event (lowest \BehaviorRateRatioAfterSwrSwrTrough{}-fold for SWR events, about \BehaviorRateRatioAfterSwrSwrTroughLag{} ms after its end; simultaneous 95\% band, \BehaviorRateRatioAfterSwrSwrTroughLow--\BehaviorRateRatioAfterSwrSwrTroughHigh; and \BehaviorRateRatioAfterSwrNoSwrTrough{}-fold for no-SWR events, about \BehaviorRateRatioAfterSwrNoSwrTroughLag{} ms; \BehaviorRateRatioAfterSwrNoSwrTroughLow--\BehaviorRateRatioAfterSwrNoSwrTroughHigh), but not reliably after a no-SWR event, where the band at the lowest point included no change (\BehaviorRateRatioAfterNoSwrSwrTrough{}-fold; \BehaviorRateRatioAfterNoSwrSwrTroughLow--\BehaviorRateRatioAfterNoSwrSwrTroughHigh, for SWR events, and \BehaviorRateRatioAfterNoSwrNoSwrTrough{}-fold; \BehaviorRateRatioAfterNoSwrNoSwrTroughLow--\BehaviorRateRatioAfterNoSwrNoSwrTroughHigh, for no-SWR events; Fig.~\ref{fig:figure06}b). An SWR event raised the rate
 of SWR events more than the rate of no-SWR events, so that the next event after
 an SWR event was more often an SWR event: the odds were \BehaviorRateRatioNextKindAfterSwrFirst{} times
 higher just after an SWR event (simultaneous 95\% band, \BehaviorRateRatioNextKindAfterSwrFirstLow--\BehaviorRateRatioNextKindAfterSwrFirstHigh). After a no-SWR event the two
@@ -638,13 +638,17 @@ Fig.~\ref{fig:figure06}d). The prediction of held-out visits thus supports an ef
 of each kind's events on the other kind's rate, which the curves' bands alone
 leave uncertain.
 
-What do the events in a burst represent? Replays that follow one another within
+What do successive events of a visit represent? Replays that follow one another within
 about 1 s have been reported to represent different paths
-\cite{Mallorytimecourseorganization2025}. SWR events did the same: the content of
-an SWR event overlapped with that of the preceding SWR event less than expected
-by chance. No-SWR events did not: within a quarter of a second of the preceding
-no-SWR event, the content of a no-SWR event overlapped with it slightly more than
-expected by chance, and not reliably after that (Fig.~\ref{fig:figure06}e). Accordingly, an SWR event was less likely to
+\cite{Mallorytimecourseorganization2025}. SWR events did the same (an example visit, Fig.~\ref{fig:figure06}a): within
+\BehaviorContentSeriesSuccessiveFirstCellSwrAfterSwrEnd{} s of the previous SWR event, the content of an SWR event overlapped with it
+less than expected by chance (difference from chance, \BehaviorContentSeriesSuccessiveFirstCellSwrAfterSwr; 95\% confidence interval,
+\BehaviorContentSeriesSuccessiveFirstCellSwrAfterSwrLow{} to \BehaviorContentSeriesSuccessiveFirstCellSwrAfterSwrHigh; chance, \BehaviorContentSeriesSuccessiveChanceSwrAfterSwr), and the interval lay below chance in
+\BehaviorContentSeriesSuccessiveCellsSwrAfterSwrBelow{} of the \BehaviorContentSeriesSuccessiveCellsSwrAfterSwr{} quarter-second cells up to 2 s. No-SWR events did not: within
+\BehaviorContentSeriesSuccessiveFirstCellNoSwrAfterNoSwrEnd{} s of the previous no-SWR event, the content of a no-SWR event overlapped with it
+slightly more than expected by chance (\BehaviorContentSeriesSuccessiveFirstCellNoSwrAfterNoSwr; \BehaviorContentSeriesSuccessiveFirstCellNoSwrAfterNoSwrLow{} to \BehaviorContentSeriesSuccessiveFirstCellNoSwrAfterNoSwrHigh; chance,
+\BehaviorContentSeriesSuccessiveChanceNoSwrAfterNoSwr), and the interval lay above chance in \BehaviorContentSeriesSuccessiveCellsNoSwrAfterNoSwrAbove{} of the
+\BehaviorContentSeriesSuccessiveCellsNoSwrAfterNoSwr{} cells up to 2 s, that first one, and below it in \BehaviorContentSeriesSuccessiveCellsNoSwrAfterNoSwrBelow{} (Fig.~\ref{fig:figure06}e). Accordingly, an SWR event was less likely to
 represent the arms that the preceding SWR event had represented (odds \BehaviorContentSeriesPreviousEventSameKindSwr; 95\% confidence interval,
 \BehaviorContentSeriesPreviousEventSameKindSwrLow--\BehaviorContentSeriesPreviousEventSameKindSwrHigh), whereas for a no-SWR event these odds did not differ reliably from 1 (\BehaviorContentSeriesPreviousEventSameKindNoSwr; \BehaviorContentSeriesPreviousEventSameKindNoSwrLow--\BehaviorContentSeriesPreviousEventSameKindNoSwrHigh).
 The odds were lower for SWR events than for no-SWR events in \BehaviorContentSeriesPreviousEventSameKindDifferenceAnimalsSameSign{} of \EventsAnimals{} animals (ratio \BehaviorContentSeriesPreviousEventSameKindDifference; \BehaviorContentSeriesPreviousEventSameKindDifferenceLow--\BehaviorContentSeriesPreviousEventSameKindDifferenceHigh;
@@ -663,7 +667,7 @@ for SWR events and in \BehaviorContentSeriesHeldoutPreviousEventOtherKindNoSwrAn
 its interval included zero (\BehaviorContentSeriesHeldoutPreviousEventOtherKindSwr; \BehaviorContentSeriesHeldoutPreviousEventOtherKindSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventOtherKindSwrHigh, for
 SWR events, and \BehaviorContentSeriesHeldoutPreviousEventOtherKindNoSwr; \BehaviorContentSeriesHeldoutPreviousEventOtherKindNoSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventOtherKindNoSwrHigh, for no-SWR
 events; Fig.~\ref{fig:figure06}g). Thus, on
-average, a burst of SWR events samples several places, as reported for replay,
+average, successive SWR events of a visit sample different places, as reported for replay,
 whereas successive no-SWR events do not avoid one another's places, although this dependence adds little to the prediction
 of the content of a single event.
 
@@ -922,17 +926,17 @@ The code for every analysis and figure is at
   \paperfigure{figures/figure06/figure06.pdf}{scripts/figures/generate_figure06.py}
   % Draft legend. Drawn from the pinned runs of the rate series and of the
   % content series (pinned_runs.RATE_SERIES_RUN, pinned_runs.CONTENT_SERIES_RUN).
-  \caption{\textbf{Events occur in bursts, in which successive SWR events tend to represent different places and successive no-SWR events do not.}
-  SWR and no-SWR events are non-local events that did and did not overlap a detected SWR.
+  \caption{\textbf{Events cluster in time within a visit, and successive SWR events of a visit tend to represent different places while successive no-SWR events do not.}
+  SWR and no-SWR events are non-local events that did and did not overlap a detected SWR. An event's past or previous event is an earlier event of the same visit.
   The top row (b--d) shows when events occur and the bottom row (e--g) what they represent. In b, c and e, the left column follows a past SWR event and the right column a past no-SWR event.
   \textbf{(a)} An example visit to a well. Top, the whole visit, from the animal's arrival to its departure, each SWR event (orange) and no-SWR event (wine) drawn from its start to its end. Below, every event of the visit in order, each joined to its place in the visit by a line in the color of its kind: the decoded position on the track seen from above, the posterior probability summed over the Local and the two non-local states and averaged over the time bins of the event, each place bin drawn at its place on the track as a dot wider than the bin; the magenta dot marks the animal's position.
   \textbf{(b)} Rate of SWR events (top row, orange) and of no-SWR events (bottom row, wine) as a function of the time since the end of the past event, relative to the rate with no past event, in a model of the rate. Each cell is one pairing of kinds, named in it: the diagonal cells show events after a past event of the same kind, the other cells events after a past event of the other kind.
   \textbf{(c)} Odds that an event is an SWR event as a function of the time since the end of the past event, relative to the odds with no past event. Above 1, the next event is more often an SWR event; below 1, more often a no-SWR event.
   \textbf{(d)} Improvement in the prediction of held-out visits in the model of the rate from past events of the same kind (same kind; ``Clustering, same kind'' in Supplementary Fig.~\ref{fig:supp_figure04}p) and from past events of the other kind (other kind; ``Other kind's events''). The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
-  \textbf{(e)} Overlap between the content of an event and the content of the previous event of the column's kind in the visit (the sum over arms of the product of the two events' shares of content), for SWR events (orange) and no-SWR events (wine), minus the overlap expected by chance (the overlap of pairs of an event and an event of the column's kind from different visits to the same well in the same epoch), as a function of the time from the end of the previous event to the start of the event. Dashed line, chance.
+  \textbf{(e)} Overlap between the content of an event and the content of the previous event of the column's kind in the visit (the sum over arms of the product of the two events' shares of content), for SWR events (orange) and no-SWR events (wine), minus the overlap expected by chance (the overlap of pairs of an event and an event of the column's kind from different visits to the same well in the same epoch), as a function of the time from the end of the previous event to the start of the event. Dashed line, chance. The overlap expected by chance (mean across animals; 95\% confidence interval) was \BehaviorContentSeriesSuccessiveChanceSwrAfterSwr{} (\BehaviorContentSeriesSuccessiveChanceSwrAfterSwrLow--\BehaviorContentSeriesSuccessiveChanceSwrAfterSwrHigh) for SWR events after an SWR event, \BehaviorContentSeriesSuccessiveChanceNoSwrAfterNoSwr{} (\BehaviorContentSeriesSuccessiveChanceNoSwrAfterNoSwrLow--\BehaviorContentSeriesSuccessiveChanceNoSwrAfterNoSwrHigh) for no-SWR events after a no-SWR event, and \BehaviorContentSeriesSuccessiveChanceSwrAfterNoSwr{} (\BehaviorContentSeriesSuccessiveChanceSwrAfterNoSwrLow--\BehaviorContentSeriesSuccessiveChanceSwrAfterNoSwrHigh) for an event after an event of the other kind (the same pairs in both directions).
   \textbf{(f)} Arms the previous event represented, in a model of content: the odds of content on an arm that held all of the content of the previous event relative to an arm that held none of it, for SWR events (orange) and no-SWR events (wine), after a previous SWR event (left) and after a previous no-SWR event (right); ``same'' and ``other'' mark whether the previous event was of the event's own kind.
   \textbf{(g)} Improvement in the prediction of held-out events in the model of content from the arms the previous event of the same kind (same kind) and of the other kind (other kind) represented, each term with the other in the model; vertical axis as in d.
-  In b and c, thin lines are individual animals, thick lines the mean across animals and shading its simultaneous 95\% confidence band. In e, thin lines are individual animals and thick lines the mean across animals. In d, f and g, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals; in b, c and d, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
+  In b and c, thin lines are individual animals, thick lines the mean across animals and shading its simultaneous 95\% confidence band. In e, thin lines are individual animals, thick lines the mean across animals and shading its 95\% confidence interval at each time (\textit{t} interval across animals). In d, f and g, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals; in b, c and d, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
   \label{fig:figure06}
 \end{figure}
 
