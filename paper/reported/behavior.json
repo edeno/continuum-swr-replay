@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "a7ec14da04de",
+ "commit": "2b20ea75baeb",
  "code": {
-  "head": "a7ec14da04dee4aa16bad5283d57e2a378f0adbc",
+  "head": "2b20ea75baeb6245747ccf28bd66e64059cece62",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -255,8 +255,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/comparison.py": {
-    "sha256": "0e69412c0ef627d6ca7bb3a2281f1848d91b102940923d27c75af1ea3631dcd7",
-    "code_sha256": "43ef658f8518440dcc3f25ca190a7c1bac33bc4b4a9e026c102fd85c1837b9cf"
+    "sha256": "59ef01df26e80be7555bff942d8575881484f1c4b742a1fb9c9873dc78c275f3",
+    "code_sha256": "65e095ebe54acbbca0ccc0e65c001833abdd233442d08bc3cb149e326f4bca2d"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/design.py": {
     "sha256": "7d7582f9e6c3ad822f4b1f2356275b12b7af21d970a35135eacc578950aae7d9",
@@ -443,12 +443,12 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "59825bc96afd7449343b31440b72ea12c6246ef0dd2f36f96f81a6f1d18b4e45",
-    "code_sha256": "1bd739eb65a88f7d2a1bbdb7c187f6ca1257024bb9a8c0633ba3004cfb58ff27"
+    "sha256": "7b5562a7dd118214bd43fc0c30dc242b34f7547697a06fa8f707ae6216200021",
+    "code_sha256": "4a4392136bdaf0700a3eea46b640760f7051886d809e3d2ffe244e13b056ad85"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "8f704f054c80756f513b9ed0a349d8fe1574c29eb7b4674203b0738f4fc2a17a",
-    "code_sha256": "36e728a439843e5970ef3c4f0bc0c1237ecdf611a3a78dd5ce4545119281be7b"
+    "sha256": "61dfe2d3c01870cd6bc9c9781914d3e9032f22888a70b35690390035fd75f0d1",
+    "code_sha256": "697632347e769e4e71b7feaa56dbca0f3a55bbd24c3f5d10a4a3806d73ad447f"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
@@ -2354,7 +2354,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "entries of the held-out panel (S5p), and the first-visit step, whose gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before the difference existed): none",
+   "description": "entries of the held-out panel (S5p), the first-visit step and the previous event's two terms (6e), whose gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before the difference existed): none",
    "questions": [
     "3.26"
    ],
@@ -2370,7 +2370,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "entries of the held-out panel (S5p), and the first-visit step, whose gain the stored held-out summary does not hold with the series' question: none",
+   "description": "entries of the held-out panel (S5p), the first-visit step and the previous event's two terms (6e), whose gain the stored held-out summary does not hold with the series' question: none",
    "questions": [
     "3.26"
    ],
@@ -3181,7 +3181,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
    "questions": [
     "3.25",
     "3.26"
@@ -3199,7 +3199,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
    "questions": [
     "3.25",
     "3.26"
@@ -3217,7 +3217,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
    "questions": [
     "3.25",
     "3.26"
@@ -3235,7 +3235,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25",
     "3.26"
@@ -3253,7 +3253,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25",
     "3.26"
@@ -3271,7 +3271,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
    "questions": [
     "3.25",
     "3.26"
@@ -3289,7 +3289,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
    "questions": [
     "3.25",
     "3.26"
@@ -3307,7 +3307,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
    "questions": [
     "3.25",
     "3.26"
@@ -3325,7 +3325,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25",
     "3.26"
@@ -3343,7 +3343,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25",
     "3.26"
@@ -3356,12 +3356,522 @@
    "function": "content_heldout_values",
    "pending": null
   },
+  "content_series_heldout_previous_event_other_kind_difference": {
+   "value": -0.00020149257962846187,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_difference_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_difference_high": {
+   "value": 0.0007571792853112113,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_difference_low": {
+   "value": -0.001160164444568135,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_no_swr": {
+   "value": 0.0008827954991150406,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_no_swr_high": {
+   "value": 0.0019270735458406026,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_no_swr_low": {
+   "value": -0.0001614825476105215,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_swr": {
+   "value": 0.0006813029194865786,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_swr_high": {
+   "value": 0.001412221401416657,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_other_kind_swr_low": {
+   "value": -4.961556244349979e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the other kind represented (joint:prev against joint:prev without prev_other_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_difference": {
+   "value": -0.0022048823006501233,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_difference_animals_positive": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_difference_high": {
+   "value": 0.0030560092788329434,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_difference_low": {
+   "value": -0.0074657738801331905,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR less No SWR (each animal's difference in held-out gain, then summarized); the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_no_swr": {
+   "value": 0.003084432279079828,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_no_swr_animals_positive": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_no_swr_high": {
+   "value": 0.008299085249060922,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_no_swr_low": {
+   "value": -0.0021302206909012667,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_swr": {
+   "value": 0.0008795499784297047,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_swr_animals_positive": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_swr_high": {
+   "value": 0.003141198065712377,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
+  "content_series_heldout_previous_event_same_kind_swr_low": {
+   "value": -0.0013820981088529674,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of the arms the previous event of the same kind represented (joint:prev against joint:prev without prev_self_arm, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": null
+  },
   "content_series_heldout_previous_event_swr": {
    "value": 0.0015419036799160396,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
    "questions": [
     "3.25",
     "3.26"
@@ -3379,7 +3889,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
    "questions": [
     "3.25",
     "3.26"
@@ -3397,7 +3907,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
    "questions": [
     "3.25",
     "3.26"
@@ -3415,7 +3925,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25",
     "3.26"
@@ -3433,7 +3943,7 @@
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out event",
-   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "held-out gain of arms the previous event represented (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25",
     "3.26"
@@ -5701,7 +6211,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
    "questions": [
     "3.25"
    ],
@@ -5717,7 +6227,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
    "questions": [
     "3.25"
    ],
@@ -5733,7 +6243,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
    "questions": [
     "3.25"
    ],
@@ -5749,7 +6259,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -5765,7 +6275,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -5781,7 +6291,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
    "questions": [
     "3.25"
    ],
@@ -5797,7 +6307,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
    "questions": [
     "3.25"
    ],
@@ -5813,7 +6323,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
    "questions": [
     "3.25"
    ],
@@ -5829,7 +6339,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -5845,7 +6355,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -5861,7 +6371,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
    "questions": [
     "3.25"
    ],
@@ -5877,7 +6387,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
    "questions": [
     "3.25"
    ],
@@ -5893,7 +6403,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
    "questions": [
     "3.25"
    ],
@@ -5909,7 +6419,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -5925,7 +6435,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the other kind represented (prev_other_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the other kind represented (prev_other_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -5941,7 +6451,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
    "questions": [
     "3.25"
    ],
@@ -5957,7 +6467,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
    "questions": [
     "3.25"
    ],
@@ -5973,7 +6483,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
    "questions": [
     "3.25"
    ],
@@ -5989,7 +6499,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -6005,7 +6515,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -6021,7 +6531,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
    "questions": [
     "3.25"
    ],
@@ -6037,7 +6547,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
    "questions": [
     "3.25"
    ],
@@ -6053,7 +6563,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
    "questions": [
     "3.25"
    ],
@@ -6069,7 +6579,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -6085,7 +6595,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -6101,7 +6611,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
    "questions": [
     "3.25"
    ],
@@ -6117,7 +6627,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
    "questions": [
     "3.25"
    ],
@@ -6133,7 +6643,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
    "questions": [
     "3.25"
    ],
@@ -6149,7 +6659,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
@@ -6165,7 +6675,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the odds that content is on the arm the previous event of the same kind represented (prev_self_arm, in the model with the previous event's arm, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the odds that content is on the arms the previous event of the same kind represented (prev_self_arm: an arm that held all of its content against one that held none, in the model with the arms the previous event represented, joint:prev); SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.25"
    ],
