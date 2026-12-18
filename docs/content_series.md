@@ -288,7 +288,7 @@ pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
-| The content maps (below): the common frame, the values and readings of each page, the drawing | `analysis/replay_models/content/map_frame.py`, `map_values.py`, `map_readings.py`; `visualization/content_map_panels.py`; `scripts/replay_models/content/draw_content_maps.py` |
+| The content maps (below): the common frame, the values and readings of each page, the reader of the stored values, the drawing | `analysis/replay_models/content/map_frame.py`, `map_values.py`, `map_readings.py`, `map_outputs.py`; `visualization/content_map_panels.py`; `scripts/replay_models/content/draw_content_maps.py` |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
 (`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content.readings.fitted_share_tables`): the tables of the
@@ -361,7 +361,7 @@ folder of the other family.
 
 ## The content maps
 
-Working views for the lab, not paper figures, with nothing fitted: where the content of the analyzed
+Working views for the lab, with nothing fitted, and the source of Figure 5a: where the content of the analyzed
 events (`cohort_selection.select_analyzed_events`) lies on the track, drawn on a common frame of the
 track: the page of all visits, then one page per comparison of Figure 5, in the order of its panels,
 with the page across a patch switch after the first-visit page. Each page has the kinds in rows (No SWR,
@@ -399,17 +399,33 @@ manifest counts them. The pages of `map_values.BY_ANIMAL` are also drawn animal 
 `scripts/replay_models/content/draw_content_maps.py` writes to `<data root>/content_maps/` (or
 `--output-dir`): each page as PNG and PDF, the combined PDFs, the events in the frame
 (`events.parquet`, `content.npy`), the values drawn (`drawn_*.npz`, `by_animal_*.npz`: NumPy archives with one array per page and field,
-`<page>.titles`, `<page>.log`, or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
+`<page>.titles`, `<page>.log` and `<page>.mark` (each column's animal: its median position and the 2.5th and
+97.5th percentiles of its positions over the column's events, `map_values.animal_mark`, `drawn_marks`; NaN
+where a page draws none), or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
 no pickle), the readings
 animal by animal, unrounded, one row per reading and animal (`readings_per_animal.csv`,
 `across_switch_per_animal.csv`), and their summaries over the animals with a finite value
 (`readings_summary.csv`, `across_switch_summary.csv`; `map_readings.summarize_readings`). The readings
 are the lab's working statements about the maps, not reported values. Last, a manifest with
 `figure_utilities.figure_record`'s keys (the commit read before anything is computed, the inputs with
-each epoch's decode frame), the record of the rules and the session-cache entries read, and every file
+each epoch's decode frame), the event table's sha256 (`event_table`) and that of the content-mass run's
+manifest (`content_mass_along_arms`), the record of the rules and the session-cache entries read, and every file
 written with its sha256; every page is computed and its data checked before a file is written. A
 content-mass run made from another event table is refused, as the figures refuse it; `--draft` draws
 marked pages from it.
+
+**Figure 5a** draws a strip of these values (`generate_figure05.py`, `content_map_panels.draw_map_strip`,
+the columns in `content_map_panels.STRIP_BLOCKS`): the frame by history with each epoch weighted the
+same (`drawn_means.npz`), the time since arrival, the time until leaving and the page across a patch
+switch, each column read by its stored title, coarsened to five segments an arm (`map_values.coarser_log`:
+the log2 of the mean of the joined segments' ratios, the map five segments would give), and the animal
+as a dot at its median position. It reads them through `map_outputs.read_content_maps`, which refuses a
+folder whose run did not finish (no manifest), a draft, one that does not hold the analyzed epochs, and a
+stale one (`map_outputs.content_maps_staleness`: made from another event table or under other rules,
+from other well visits, from another content-mass run or one made from another event table, or a values
+file that is not the one written); the decode frames the head positions came from are recorded but not
+hashed again. In the page across a switch (frame by history) the animal's patch keeps its place, so its
+columns carry the animal's mark like the other pages (the strict frame keeps the dots at the wells).
 
 ## The run the figures read
 
