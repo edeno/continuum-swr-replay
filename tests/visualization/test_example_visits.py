@@ -12,6 +12,8 @@ import matplotlib
 matplotlib.use("Agg")
 
 
+from dataclasses import replace
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -173,34 +175,66 @@ def _decoder(blurred=(), near=()):
     return decode_of, animal_of, called
 
 
-def test_clarity_is_the_share_of_probability_near_each_bin_s_peak():
-    """Two time bins on bins 10 cm apart: the first's peak at 0 cm holds 0.8
-    within 20 cm (0, 10 and 20 cm) of its 1.0; the second's at 40 cm all of
-    its 0.5, its first bin NaN (off the track). A ratio of the sums, 1.3 /
-    1.5, not the mean of the bins' shares (0.9)."""
-    position = np.arange(0.0, 60.0, 10.0)
+def test_clarity_is_the_share_of_probability_near_each_bin_s_peak_on_the_graph():
+    """Six bins 10 cm apart along the track graph, bins 0 to 4 in a line and
+    bin 5 joined to bin 0 (another arm at a junction: 10 cm from bin 0, 50
+    cm from bin 4). The first time bin's peak at bin 0 holds all of its 1.0
+    within 20 cm (bins 0, 1, 2 and 5); the second's at bin 4, its first bin
+    NaN (off the track), 0.35 of its 0.5 (bins 2 to 4, not bin 5). A ratio
+    of the sums, 1.35 / 1.5, not the mean of the bins' shares."""
+    line = np.abs(np.subtract.outer(np.arange(5), np.arange(5))) * 10.0
+    distance = np.zeros((6, 6))
+    distance[:5, :5] = line
+    distance[5, :5] = distance[:5, 5] = 10.0 + line[0]
     probability = np.array(
         [
             [0.5, 0.2, 0.1, 0.0, 0.0, 0.2],
-            [np.nan, 0.0, 0.0, 0.05, 0.3, 0.15],
+            [np.nan, 0.15, 0.0, 0.05, 0.3, 0.0],
         ]
     )
-    assert ev.event_clarity(probability, position, 20.0) == pytest.approx(1.3 / 1.5)
-    assert ev.event_clarity(probability, position, 9.0) == pytest.approx(0.8 / 1.5)
-    assert np.isnan(ev.event_clarity(np.zeros((2, 6)), position, 20.0))
+    assert ev.event_clarity(probability, distance, 20.0) == pytest.approx(1.35 / 1.5)
+    assert ev.event_clarity(probability, distance, 9.0) == pytest.approx(0.8 / 1.5)
+    assert np.isnan(ev.event_clarity(np.zeros((2, 6)), distance, 20.0))
 
 
-def test_near_animal_is_the_share_of_the_mean_probability_near_its_place():
-    """Four bins, the animal at (0, 0): the first at 10 cm, the second at 40
-    cm, the third without a place (its probability 0 on the track), the
-    fourth at 30 cm (near: at most 30 cm). Of the probability on the track
-    (0.3, 0.2, 0, 0.1), (0.3 + 0.1) / 0.6 is near."""
-    places = np.array([(10.0, 0.0), (0.0, 40.0), (np.nan, np.nan), (0.0, -30.0)])
-    mean = np.array([0.3, 0.2, 0.0, 0.1])
-    near = ev.event_near_animal(mean, places, np.zeros(2), 30.0)
-    assert near == pytest.approx(0.4 / 0.6)
-    assert np.isnan(ev.event_near_animal(mean, places, np.full(2, np.nan), 30.0))
-    assert np.isnan(ev.event_near_animal(np.zeros(4), places, np.zeros(2), 30.0))
+def test_near_animal_is_the_share_of_the_mean_probability_near_its_position():
+    """Three interior bins at 10, 40 and 30 cm from the animal along the
+    track graph (near: at most 30 cm): (0.3 + 0.1) / 0.6 is near; NaN with
+    no distance from the animal or no probability."""
+    mean = np.array([0.3, 0.2, 0.1])
+    distance = np.array([10.0, 40.0, 30.0])
+    assert ev.event_near_animal(mean, distance, 30.0) == pytest.approx(0.4 / 0.6)
+    assert np.isnan(ev.event_near_animal(mean, np.full(3, np.nan), 30.0))
+    assert np.isnan(ev.event_near_animal(np.zeros(3), distance, 30.0))
+
+
+def test_an_animal_past_the_track_s_end_or_in_a_gap_is_on_its_nearest_bin():
+    """The decode environment's distances (``get_distances_to_interior_bins``)
+    take a linearized position past the last arm's end (1e-13, 1e-9 and 1 cm
+    past the last bin's center) to the last bin, so an event decoded there is
+    all near the animal; a position in a gap between arms is taken to an
+    interior bin, its distances finite."""
+    env = support.environment()
+    centers = np.asarray(env.place_bin_centers_).ravel()
+    interior = np.asarray(env.is_track_interior_).ravel()
+    last = int(np.flatnonzero(interior)[centers[interior].argmax()])
+    events = ev.visit_events(support.cohort_rows())
+    on_last = support.visit_decode(
+        events, lambda t, e: support.on_bins(t, e, [last] * len(e))
+    )
+    start, end = events["start"].iloc[0], events["end"].iloc[0]
+    for past in (1e-13, 1e-9, 1.0):
+        animal = support.visit_animal(events, linear=centers[last] + past)
+        decode = replace(on_last, animal=animal)
+        assert ev.near_animal_of(decode, start, end, 30.0) == 1.0
+    gaps = centers[~interior]
+    assert (
+        len(gaps)
+        and np.isfinite(env.get_distances_to_interior_bins(gaps[:, None])).all()
+    )
+    for linear in gaps:
+        decode = replace(on_last, animal=support.visit_animal(events, linear=linear))
+        assert np.isfinite(ev.near_animal_of(decode, start, end, 30.0))
 
 
 def test_the_probability_on_the_track_is_the_event_s_mean_off_gaps():
@@ -211,7 +245,7 @@ def test_the_probability_on_the_track_is_the_event_s_mean_off_gaps():
         [[1.0, 0.0, 0.0]] + [[0.5, np.nan, 0.5], [0.1, 0.2, 0.7]] * 2
     )
     places = np.array([(0.0, 0.0), (1.0, 0.0), (np.nan, np.nan)])
-    decode = ev.VisitDecode(time, np.arange(3.0), places, probability, None, ())
+    decode = ev.VisitDecode(time, places, probability, None, (), None)
     np.testing.assert_allclose(ev.track_probability(decode, 1.0, 2.0), [0.3, 0.1, 0.0])
 
 

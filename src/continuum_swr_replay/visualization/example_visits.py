@@ -35,6 +35,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
+from typing import Any
 
 import matplotlib.pyplot as plt
 import networkx as nx
@@ -47,12 +48,14 @@ from matplotlib.patches import Rectangle
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
+from continuum_swr_replay.decoding.encoding_model import interior_bin_distances_cm
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
 
 __all__ = [
+    "ANIMAL_COLUMNS",
     "CRITERIA",
     "EXAMPLE_VISIT_RULE",
     "ExampleVisitRule",
@@ -120,14 +123,15 @@ class ExampleVisitRule:
     min_avoid_share : float
         The least share of those that avoid it (d).
     clarity_cm : float
-        How far (cm, along the linearized track) from a time bin's most
+        How far (cm, along the decode's track graph) from a time bin's most
         likely position its probability counts toward the event's clarity
         (:func:`event_clarity`, e).
     min_clarity : float
         The least clarity of every event (e).
     near_animal_cm : float
-        How far (cm, on the track seen from above) from the animal's place a
-        place bin counts as near it (:func:`event_near_animal`, f).
+        How far (cm, along the decode's track graph) from the animal's
+        linearized position a place bin counts as near it
+        (:func:`event_near_animal`, f).
     max_near_animal : float
         The most of every event's decoded probability near the animal (f).
     """
@@ -166,15 +170,18 @@ class ExampleVisitRule:
             f"recent one by less than {self.avoid_overlap:g}",
             "e: every event clear: at least "
             f"{self.min_clarity:g} of the decoded probability over its time bins "
-            f"within {self.clarity_cm:g} cm, along the linearized track, of each "
+            f"within {self.clarity_cm:g} cm, along the track graph, of each "
             "bin's most likely position",
             "f: every event decoded away from the animal: at most "
             f"{self.max_near_animal:g} of its decoded probability (averaged over its "
             "time bins, over the place bins on the track) within "
-            f"{self.near_animal_cm:g} cm of the animal's place, on the track seen "
-            "from above",
-            "a to d read from the content cohort rows; e and f from the decode, "
-            "read for the visits that pass a to d",
+            f"{self.near_animal_cm:g} cm, along the track graph, of the animal's "
+            "linearized position",
+            "the distances along the track graph are the decode environment's "
+            "(get_distances_to_interior_bins, from the place bin of a position)",
+            "a to d read from the content cohort rows; e from the decode, read for "
+            "the visits that pass a to d; f also from the decode frame (the "
+            "animal's position), read for the visits that pass e",
             "the visit drawn: of those that pass, the one with the most events, "
             "then of the earliest session and visit",
         ]
@@ -345,45 +352,41 @@ def visit_record(events: pd.DataFrame) -> dict:
 @dataclass(frozen=True)
 class VisitDecode:
     """The decode over a visit's events: ``time`` (s, shape ``(n_time,)``),
-    the place bins' centers ``position`` (cm on the linearized track,
-    ``(n_bins,)``) and their ``places`` on the track seen from above
-    (``(n_bins, 2)``, NaN for a bin in a gap between arms), ``probability``
-    (``(n_time, n_bins)``, the posterior summed over the states with a
-    position, NaN off the track), the session's track (``track_graph``, its
-    arms ``edge_order``), and the ``animal``'s place on the track seen from
-    above (a time-indexed frame, its projected x and y; None until it is
-    read, :func:`read_animal`)."""
+    the place bins' ``places`` on the track seen from above (``(n_bins,
+    2)``, NaN for a bin in a gap between arms), ``probability`` (``(n_time,
+    n_bins)``, the posterior summed over the states with a position, NaN off
+    the track), the session's track (``track_graph``, its arms
+    ``edge_order``), the fitted decode ``environment`` (its place bins and
+    their distances along the track graph), and the ``animal``'s position (a
+    time-indexed frame: its linearized position and its projected x and y
+    on the track seen from above; None until it is read,
+    :func:`read_animal`)."""
 
     time: np.ndarray
-    position: np.ndarray
     places: np.ndarray
     probability: np.ndarray
     track_graph: nx.Graph
     edge_order: Sequence
+    environment: Any
     animal: pd.DataFrame | None = None
 
 
 def event_clarity(
-    probability: np.ndarray, position: np.ndarray, clarity_cm: float
+    probability: np.ndarray, distance: np.ndarray, clarity_cm: float
 ) -> float:
     """How clearly an event's decode names a place: over its time bins, the
-    summed probability within ``clarity_cm`` of each bin's most likely
-    position, over the summed probability (a ratio of sums over the bins;
-    NaN probability, off the track, counts as 0).
-
-    The distance is along the linearized track (``position``), on which the
-    arms are laid end to end with gaps between them (the track's
-    ``edge_spacing``), so a peak near an arm's end counts the next arm in
-    the linear order only beyond the gap: with the decodes' 15 cm gaps and a
-    ``clarity_cm`` of 20 cm, at most about 5 cm of it, which may lie
-    elsewhere in the room; with a gap of at least ``clarity_cm``, none.
+    summed probability within ``clarity_cm``, along the track graph, of each
+    bin's most likely position, over the summed probability (a ratio of sums
+    over the bins; NaN probability counts as 0).
 
     Parameters
     ----------
-    probability : np.ndarray, shape (n_time, n_bins)
-        The event's time bins' probability over the place bins.
-    position : np.ndarray, shape (n_bins,)
-        The place bins' centers (cm, the linearized track).
+    probability : np.ndarray, shape (n_time, n_interior_bins)
+        The event's time bins' probability over the track's interior place
+        bins.
+    distance : np.ndarray, shape (n_interior_bins, n_interior_bins)
+        The distance (cm) along the track graph between every two interior
+        bins (``encoding_model.interior_bin_distances_cm``).
     clarity_cm : float
         How far (cm) from a bin's most likely position its probability
         counts.
@@ -394,42 +397,36 @@ def event_clarity(
         Between 0 and 1; NaN when the bins hold no probability.
     """
     p = np.nan_to_num(np.asarray(probability, dtype=float))
-    position = np.asarray(position, dtype=float)
-    peak = position[p.argmax(axis=1)]
-    near = np.abs(position[None, :] - peak[:, None]) <= clarity_cm
+    near = np.asarray(distance)[p.argmax(axis=1)] <= clarity_cm
     total = p.sum()
     return float((p * near).sum() / total) if total > 0 else np.nan
 
 
-def event_near_animal(
-    mean: np.ndarray, places: np.ndarray, animal: np.ndarray, near_cm: float
-) -> float:
+def event_near_animal(mean: np.ndarray, distance: np.ndarray, near_cm: float) -> float:
     """How much of an event's decode lies at the animal: of its probability
-    on the track (:func:`track_probability`), the share within ``near_cm``
-    of the animal's place, on the track seen from above.
+    on the track (:func:`track_probability`), the share within ``near_cm`` of
+    the animal's position, along the track graph.
 
     Parameters
     ----------
-    mean : np.ndarray, shape (n_bins,)
-        The event's probability on each place bin, 0 for a bin with no
-        place.
-    places : np.ndarray, shape (n_bins, 2)
-        Each place bin's place on the track (NaN for a bin with none).
-    animal : np.ndarray, shape (2,)
-        The animal's place on the track.
+    mean : np.ndarray, shape (n_interior_bins,)
+        The event's probability on each interior place bin.
+    distance : np.ndarray, shape (n_interior_bins,)
+        The distance (cm) along the track graph from the animal's position to
+        each interior bin (the environment's
+        ``get_distances_to_interior_bins``; NaN off the track).
     near_cm : float
 
     Returns
     -------
     float
-        Between 0 and 1; NaN with no animal's place or no probability on
-        the track.
+        Between 0 and 1; NaN with no distance from the animal or no
+        probability on the track.
     """
     total = mean.sum()
-    if not (total > 0 and np.isfinite(animal).all()):
+    if not (total > 0 and np.isfinite(distance).all()):
         return np.nan
-    near = np.hypot(*(places - animal).T) <= near_cm
-    return float(mean[near].sum() / total)
+    return float(mean[distance <= near_cm].sum() / total)
 
 
 def _event_bins(decode: VisitDecode, start: float, end: float) -> np.ndarray:
@@ -449,20 +446,39 @@ def track_probability(decode: VisitDecode, start: float, end: float) -> np.ndarr
     return np.where(np.isfinite(decode.places).all(axis=1), mean, 0.0)
 
 
+#: The decode frame's columns of the animal's position :func:`read_animal`
+#: copies: its linearized position (criterion f) and its place on the track
+#: seen from above (the drawn dot).
+ANIMAL_COLUMNS = ("linear_position", "projected_x_position", "projected_y_position")
+
+
 def _animal_place(decode: VisitDecode, start: float, end: float) -> np.ndarray:
-    """The animal's place on the track during an event: the median of its
-    projected x and of its projected y from the event's start to its end,
-    shape ``(2,)``; NaN with no position."""
-    return decode.animal.loc[start:end].median().to_numpy(float)
+    """The animal's place on the track seen from above during an event: the
+    median of its projected x and of its projected y from the event's start
+    to its end, shape ``(2,)``; NaN with no position."""
+    return (
+        decode.animal.loc[start:end, list(ANIMAL_COLUMNS[1:])].median().to_numpy(float)
+    )
+
+
+def _interior(decode: VisitDecode) -> np.ndarray:
+    """Which place bins are inside the track, shape ``(n_bins,)``: the
+    environment's ``is_track_interior_``, the order of its distances."""
+    return np.asarray(decode.environment.is_track_interior_).ravel()
 
 
 def clarity_of(
     decode: VisitDecode, start: float, end: float, clarity_cm: float
 ) -> float:
     """An event's :func:`event_clarity` over the decode's time bins from its
-    start to its end (both included, the bins its track draws)."""
+    start to its end (both included, the bins its track draws), on the
+    environment's interior bins and their distances along the track graph
+    (``encoding_model.interior_bin_distances_cm``)."""
+    inside = _event_bins(decode, start, end)
     return event_clarity(
-        decode.probability[_event_bins(decode, start, end)], decode.position, clarity_cm
+        decode.probability[inside][:, _interior(decode)],
+        interior_bin_distances_cm(decode.environment),
+        clarity_cm,
     )
 
 
@@ -470,12 +486,19 @@ def near_animal_of(
     decode: VisitDecode, start: float, end: float, near_cm: float
 ) -> float:
     """An event's :func:`event_near_animal`: of its probability on the track
-    (:func:`track_probability`), the share near the animal's place during
-    it."""
+    (:func:`track_probability`), the share within ``near_cm`` of the
+    animal's position during it (the median of its linearized position from
+    the event's start to its end) along the track graph, by the
+    environment's ``get_distances_to_interior_bins`` (from the place bin of
+    the position; a position past a well's end or in a gap between arms is
+    taken to the nearest interior bin). NaN with no position."""
+    animal = decode.animal.loc[start:end, ANIMAL_COLUMNS[0]].median()
+    if not np.isfinite(animal):
+        return np.nan
+    distance = decode.environment.get_distances_to_interior_bins(np.array([[animal]]))
     return event_near_animal(
-        track_probability(decode, start, end),
-        decode.places,
-        _animal_place(decode, start, end),
+        track_probability(decode, start, end)[_interior(decode)],
+        np.asarray(distance, dtype=float)[0],
         near_cm,
     )
 
@@ -680,26 +703,24 @@ def read_visit_decode(events: pd.DataFrame, environment, results) -> VisitDecode
         posterior_window,
     )
 
-    time, position, probability = posterior_window(
-        results, environment, *_window(events)
-    )
+    time, _, probability = posterior_window(results, environment, *_window(events))
     return VisitDecode(
         time=time,
-        position=position,
         places=bin_places(environment),
         probability=probability,
         track_graph=environment.track_graph,
         edge_order=environment.edge_order,
+        environment=environment,
     )
 
 
 def read_animal(events: pd.DataFrame, frame: pd.DataFrame) -> pd.DataFrame:
-    """The animal's projected place on the track (``projected_x_position``,
-    ``projected_y_position``) in an epoch's decode ``frame`` from a visit's
-    first event's start to its last event's end, copied, so that the frame
-    is not kept."""
+    """The animal's position (:data:`ANIMAL_COLUMNS`: its linearized position
+    and its projected place on the track) in an epoch's decode ``frame`` from
+    a visit's first event's start to its last event's end, copied, so that
+    the frame is not kept."""
     lo, hi = _window(events)
-    return frame.loc[lo:hi, ["projected_x_position", "projected_y_position"]].copy()
+    return frame.loc[lo:hi, list(ANIMAL_COLUMNS)].copy()
 
 
 def decode_inputs(events: pd.DataFrame) -> tuple[list[Path], dict]:

@@ -189,20 +189,39 @@ def visit_decode(
     posterior[:, ~np.asarray(env.is_track_interior_).ravel()] = np.nan
     return VisitDecode(
         time=time,
-        position=np.asarray(env.place_bin_centers_).ravel(),
         places=bin_places(env),
         probability=posterior,
         track_graph=env.track_graph,
         edge_order=env.edge_order,
+        environment=env,
     )
 
 
-def visit_animal(events: pd.DataFrame, step: float = 0.002) -> pd.DataFrame:
-    """The animal's place over a visit's ``events`` (``choose_example_visit``'
-    ``animal_of``): at one place, :data:`ANIMAL_XY` (well 1), on the time
-    bins of :func:`visit_decode`."""
+def animal_linear() -> float:
+    """The animal's linearized position in :func:`visit_animal`: the center
+    of arm 1's place bin nearest well 1 (:data:`ANIMAL_XY`)."""
+    env = environment()
+    on_arm = np.flatnonzero(
+        env.place_bin_centers_nodes_df_["edge_id"].to_numpy() == WELL_ARM
+    )
+    nearest = on_arm[np.hypot(*(bin_places(env)[on_arm] - ANIMAL_XY).T).argmin()]
+    return float(np.asarray(env.place_bin_centers_).ravel()[nearest])
+
+
+def visit_animal(
+    events: pd.DataFrame, step: float = 0.002, linear: float | None = None
+) -> pd.DataFrame:
+    """The animal's position over a visit's ``events``
+    (``choose_example_visit``' ``animal_of``): at one place, well 1 (its
+    linearized position ``linear``, by default :func:`animal_linear`, and
+    :data:`ANIMAL_XY` on the track seen from above), on the time bins of
+    :func:`visit_decode`."""
     time = np.arange(events["start"].min(), events["end"].max() + step, step)
     return pd.DataFrame(
-        {"projected_x_position": ANIMAL_XY[0], "projected_y_position": ANIMAL_XY[1]},
+        {
+            "linear_position": animal_linear() if linear is None else linear,
+            "projected_x_position": ANIMAL_XY[0],
+            "projected_y_position": ANIMAL_XY[1],
+        },
         index=time,
     )

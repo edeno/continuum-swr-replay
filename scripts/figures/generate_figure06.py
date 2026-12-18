@@ -32,9 +32,9 @@ f and g, its held-out gains), each held-out family in its own panel.
         short gaps (b), No SWR events repeating the previous No SWR event's
         content (c) and SWR events not (d); from the decode of each visit
         that passes a to d, every event clearly decoded (e) and away from the
-        animal (f); of those that pass, the visit with the most events, then
-        the earliest session and visit. A strip over the whole
-        visit (time since arrival, every event a block from its start to its
+        animal (f), each by distance along the decode's track graph; of
+        those that pass, the visit with the most events, then the earliest
+        session and visit. A strip over the whole visit (time since arrival, every event a block from its start to its
         end in its kind's color) and under it one small track per event of
         the visit, in order: the track seen from above, the event's decoded
         position on it (the posterior summed over Local and the two
