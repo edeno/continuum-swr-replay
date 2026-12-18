@@ -7,8 +7,8 @@ kind of the next event (the rate series), and what successive events
 represent (the content series); it was Figure 5 until the lead split the content figure in two
 (2026-12-04), its letters unchanged. Since 2026-12-17 (the lead's approval of
 the redrawn figure) it is drawn around the four pairings of kinds: the
-earlier event's kind is the column of b, c and d ("After a SWR event",
-"After a No SWR event") and e's group, and color names the kind of the
+earlier event's kind is the column of b, c and e ("After SWR", "After No
+SWR") and f's group, and color names the kind of the
 event whose rate, odds or content is drawn (``palettes.COLORS``; c's odds,
 of the next event's kind, are near black), the kinds named once in the strip
 above the panels with their numbers of events in the rate series' rows
@@ -18,7 +18,10 @@ log axis, with the simultaneous 95 % band over the animals (a curve) or the
 95 % interval over the animals (a coefficient). Nothing is fitted here; the
 drawings are ``visualization/event_to_event_panels.py``'s and, a's,
 ``visualization/example_visits.py``'s. Panel a was added on 2026-12-17 (the
-lead), the other panels' letters moving one on.
+lead), the other panels' letters moving one on; the same day (the lead: "lets
+do two row arrangement") the panels under a became a row per question, the
+rate's (when: b, c and d, its held-out gains) above the content's (what: e,
+f and g, its held-out gains), each held-out family in its own panel.
 
     a — an example visit, the full width, in one band: the visit chosen by a
         stated rule (``example_visits.EXAMPLE_VISIT_RULE``: a visit of at most
@@ -58,7 +61,16 @@ lead), the other panels' letters moving one on.
         cell. The kind model is fit apart from the two rate models, so each
         cell's curve estimates the ratio of the two curves of b's column;
         they agree within their bands, not exactly.
-    d — what successive events represent, the data, from the content series
+    d — prediction of held-out visits by the terms b tests (the lead,
+        2026-12-04): the rate models' clustering of a kind and the other
+        kind's events (``rate.comparison.FIGURE6_HELDOUT_TERMS``, their
+        names in S4p; labeled "Same kind" and "Other kind" here,
+        ``event_to_event_panels.RATE_HELDOUT_TICKS``;
+        ``draw_rate_heldout``), on the symmetric log axis every held-out
+        panel shares (``series_figure_standards.HELDOUT_AXIS``: linear
+        within 0.001 nats per event of zero, log beyond), spanning b's two
+        rows.
+    e — what successive events represent, the data, from the content series
         run (``docs/content_series.md``): the overlap of an event's content
         with the previous event in its visit of the column's kind (the sum
         over arms of the product of the two events' shares; the previous
@@ -71,7 +83,7 @@ lead), the other panels' letters moving one on.
         (``content.checks.successive_overlap``, ``draw_overlap_pair``), both
         drawn kinds in each cell, a thin line per animal and the mean, the
         dashed line at 0 named "chance".
-    e — the model (``joint:prev``): the odds ratio for an arm that held all of
+    f — the model (``joint:prev``): the odds ratio for an arm that held all of
         the previous event's content against an arm that held none of it,
         for the four pairings on one odds axis (``draw_previous_pairings``):
         grouped by the previous event's kind, within a group SWR then No SWR
@@ -81,19 +93,13 @@ lead), the other panels' letters moving one on.
         the mean with its interval, titled "Arms the previous event
         represented". It is not a standard value cell: it has no ratio
         group.
-    f — prediction of held-out data by the terms b to e test (the lead,
-        2026-12-04): the rate models' clustering of a kind and the other
-        kind's events (``rate.comparison.FIGURE6_HELDOUT_TERMS``,
-        held-out visits; ``rate_series_panels.draw_heldout``) and the content
-        model's two terms of e, the arms the previous event of the same kind
-        and of the other kind represented, each with the other in both models
-        (``content.comparison.FIGURE6_HELDOUT_ENTRIES``, held-out events;
-        ``draw_heldout_entries``; since 2026-12-17, the lead; the two together
-        before, which S5p still draws), labeled "Same kind" and "Other kind"
-        and named together under them by e's title, each family in its own
-        cell under its name, the two close on one symmetric log axis
-        (``series_figure_standards.HELDOUT_AXIS``, every held-out panel's: linear
-        within 0.001 nats per event of zero, log beyond), labeled once.
+    g — prediction of held-out events by f's two terms: the content model's
+        arms the previous event of the same kind and of the other kind
+        represented, each with the other in both models
+        (``content.comparison.FIGURE6_HELDOUT_ENTRIES``;
+        ``draw_content_heldout``; since 2026-12-17, the lead; the two
+        together before, which S5p still draws), labeled "Same kind" and
+        "Other kind", on d's held-out axis, under f's row.
         The supplements draw every term (S4p, S5p).
 
 The rate run is
@@ -146,10 +152,11 @@ from continuum_swr_replay.visualization.event_to_event_panels import (
     PREVIOUS_EVENT,
     SUCCESSIVE,
     draw_after_grid,
-    draw_heldout_pair,
+    draw_content_heldout,
     draw_next_kind_pair,
     draw_overlap_pair,
     draw_previous_pairings,
+    draw_rate_heldout,
 )
 from continuum_swr_replay.visualization.example_visits import (
     VISIT_ROW_IN,
@@ -191,10 +198,11 @@ B_CELLS = {
     for kind in KIND_ORDER
     for past in KIND_ORDER
 }
-#: Panels c's and d's cells, one per past kind (b's columns), and f's.
+#: Panels c's and e's cells, one per past kind (b's columns).
 C_CELLS = tuple(f"next_kind_{_after(past)}" for past in KIND_ORDER)
-D_CELLS = tuple(f"overlap_{_after(past)}" for past in KIND_ORDER)
-F_CELLS = ("heldout_rate", "heldout_content")
+E_CELLS = tuple(f"overlap_{_after(past)}" for past in KIND_ORDER)
+#: Panels d's and g's cells: the rate's and the content's held-out gains.
+RATE_HELDOUT, CONTENT_HELDOUT = "heldout_rate", "heldout_content"
 _TOP, _BOTTOM = ([B_CELLS[kind, past] for past in KIND_ORDER] for kind in KIND_ORDER)
 
 #: Panel a's cell, the example visit (``example_visits``).
@@ -202,17 +210,17 @@ VISIT_CELL = "visit"
 
 LAYOUT = (
     (VISIT_CELL,),
-    (*_TOP, *C_CELLS),
+    (*_TOP, *C_CELLS, RATE_HELDOUT),
     (*_BOTTOM, None),
-    (*D_CELLS, "previous_event"),
-    F_CELLS,
+    (*E_CELLS, "previous_event", CONTENT_HELDOUT),
 )
 """The figure's rows, each its cells left to right: a's example visit, the
-full width; b's top row (SWR events) and c, c's cells reaching down over b's
-second row (No SWR events); d and e; f. The panels are lettered in reading
-order."""
+full width; the rate's row (when), b's top row (SWR events), c and d, c's
+and d's cells reaching down over b's second row (No SWR events); the
+content's row (what), e, f and g, each under the panel of the rate's row in
+its column. The panels are lettered in reading order."""
 
-JOINED = (tuple(B_CELLS.values()), C_CELLS, D_CELLS, F_CELLS)
+JOINED = (tuple(B_CELLS.values()), C_CELLS, E_CELLS)
 """The cells that make one lettered panel; neighbors sit close
 (``series_figure_standards.JOINED_GAP``), b's in rows."""
 
@@ -221,7 +229,7 @@ RATE_TABLES = ("plain_rates", "history_curves", over_animals("history_curves"))
 of events in the series' rows, the legend's, and the run's animals)."""
 
 CONTENT_TABLES = ("units", "values", values_over_animals(PREVIOUS_EVENT))
-"""The summary tables of the content run that e reads."""
+"""The summary tables of the content run that f reads."""
 
 CONTENT_RATE_TABLES = (SUCCESSIVE, over_animals(SUCCESSIVE))
 """The content run's ``rates`` stage's tables (``--rates-dir``)."""
@@ -237,7 +245,7 @@ def read_inputs(
     """The rate run's tables :data:`RATE_TABLES` and the content run's
     :data:`CONTENT_TABLES` (``series_run_reader.series_run``) with
     :data:`CONTENT_RATE_TABLES` from ``rates_dir``'s ``summaries/`` (None:
-    the content run's), and each run's held-out gains of panel f
+    the content run's), and each run's held-out gains of panels d and g
     (``rate.comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
     held-out stage ``rate_heldout``, whose run must have the same fits;
     ``content.comparison.FIGURE6_HELDOUT_ENTRIES`` from the content
@@ -259,39 +267,53 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
     return cell_axes(fig, LAYOUT, panel)
 
 
-#: The gap (in) under a: b's and c's titles and their letters.
+#: The gap (in) under a: b's, c's and d's titles and their letters.
 UNDER_A_IN = 0.42
 #: The share of their heights the rows under a keep, all alike, so that the
 #: figure stays within the page's height.
 ROW_SCALE = 0.66
 #: The rows' axes heights (in): a's visit (``example_visits.VISIT_ROW_IN``),
-#: b's two rows (c spans both and the gap between them), d and e, f; the gap
-#: after each row (in): under a, between b's rows (their x tick labels shown
-#: once, under the second), under b and c (their time labels and d's
-#: titles), under d and e (e's two-line tick labels and group names, f's
-#: two-line titles).
+#: b's two rows (c and d span both and the gap between them), e, f and g; the
+#: gap after each row (in): under a, between b's rows (their x tick labels
+#: shown once, under the second), under the rate's row (b's and c's time
+#: labels, d's two-line tick labels, and e's, f's and g's titles).
 ROW_HEIGHTS = {0: VISIT_ROW_IN} | {
-    1 + r: ROW_SCALE * height for r, height in enumerate((0.78, 0.78, 1.15, 1.0))
+    1 + r: ROW_SCALE * height for r, height in enumerate((0.78, 0.78, 1.15))
 }
-ROW_GAPS = {0: UNDER_A_IN, 1: 0.14, 2: 0.75, 3: 0.85}
+ROW_GAPS = {0: UNDER_A_IN, 1: 0.14, 2: 0.75}
 #: The room (in) above the rows: a's letter, and the kinds' legend above it
 #: (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.42
-#: The widths (in) of b's and d's cells and the gap between b and c (and
-#: between d and e: e sits under c): room for c's y label.
-B_CELL_IN, BC_GAP_IN = 1.55, 0.95
-#: Each of c's cells' width (in): the rest of the row.
-C_CELL_IN = (ROW_WIDTH_IN - 2 * B_CELL_IN - 2 * JOINED_GAP - BC_GAP_IN) / 2
-#: The rows' cells' widths: a's visit the whole row; in inches for b, c, d
-#: and e, so that b's, d's and e's cells sit under the cells above them (a
-#: row's cells and gaps sum to ``ROW_WIDTH_IN``; an empty cell under c fills
-#: its two cells and their gap); f's relative.
+#: The widths (in) of b's and e's cells and of each of c's cells (f spans
+#: both and the gap between them); the gap (in) between the first two panels
+#: of a row (c's and f's y labels, and e's "chance" right of its cells) and
+#: between the last two (d's and g's y labels).
+B_CELL_IN, C_CELL_IN = 1.05, 0.70
+BC_GAP_IN, CD_GAP_IN = 0.87, 0.78
+#: The width (in) of d's and g's cells: the rest of the row.
+HELDOUT_CELL_IN = (
+    ROW_WIDTH_IN
+    - 2 * B_CELL_IN
+    - 2 * C_CELL_IN
+    - 2 * JOINED_GAP
+    - BC_GAP_IN
+    - CD_GAP_IN
+)
+#: The rows' cells' widths (in): a's visit the whole row; under it, b's, c's
+#: and d's, then e's, f's and g's, each under the cells above it (a row's
+#: cells and gaps sum to ``ROW_WIDTH_IN``; an empty cell under c and d fills
+#: their place in b's second row).
+_F_IN = 2 * C_CELL_IN + JOINED_GAP
 CELL_WIDTHS = {
     0: (ROW_WIDTH_IN,),
-    1: (B_CELL_IN, B_CELL_IN, C_CELL_IN, C_CELL_IN),
-    2: (B_CELL_IN, B_CELL_IN, 2 * C_CELL_IN + JOINED_GAP),
-    3: (B_CELL_IN, B_CELL_IN, 2 * C_CELL_IN + JOINED_GAP),
-    4: (2.0, 1.0),
+    1: (B_CELL_IN, B_CELL_IN, C_CELL_IN, C_CELL_IN, HELDOUT_CELL_IN),
+    2: (B_CELL_IN, B_CELL_IN, _F_IN + CD_GAP_IN + HELDOUT_CELL_IN),
+    3: (B_CELL_IN, B_CELL_IN, _F_IN, HELDOUT_CELL_IN),
+}
+#: The gaps between the last two panels of the rate's and the content's rows.
+PAIR_GAPS = {
+    (C_CELLS[-1], RATE_HELDOUT): CD_GAP_IN,
+    ("previous_event", CONTENT_HELDOUT): CD_GAP_IN,
 }
 
 
@@ -316,18 +338,20 @@ def generate_figure(
         row_heights=ROW_HEIGHTS,
         row_gaps=ROW_GAPS,
         column_gaps=dict.fromkeys(range(1, 4), BC_GAP_IN),
+        pair_gaps=PAIR_GAPS,
         cell_widths=CELL_WIDTHS,
         joined=JOINED,
         top=TOP_ROOM,
-        spans=dict.fromkeys(C_CELLS, 2),
+        spans=dict.fromkeys((*C_CELLS, RATE_HELDOUT), 2),
     )
     ((visit, decode),) = visits
     draw_example_visit(axes[VISIT_CELL], visit, decode)
     draw_after_grid({key: axes[name] for key, name in B_CELLS.items()}, rate)
     draw_next_kind_pair([axes[name] for name in C_CELLS], rate)
-    draw_overlap_pair([axes[name] for name in D_CELLS], content)
+    draw_rate_heldout(axes[RATE_HELDOUT], rate)
+    draw_overlap_pair([axes[name] for name in E_CELLS], content)
     draw_previous_pairings(axes["previous_event"], content)
-    draw_heldout_pair([axes[name] for name in F_CELLS], rate, content)
+    draw_content_heldout(axes[CONTENT_HELDOUT], content)
     fit_full_width(fig)
     letter_panels(fig, axes, LAYOUT, joined=JOINED)
     draw_kind_legend(fig, events_by_kind(rate["plain_rates"]))
@@ -345,21 +369,21 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--rate-run-dir",
         type=Path,
         default=None,
-        help="The rate series run of panels b, c and f, with its one held-out stage "
+        help="The rate series run of panels b, c and d, with its one held-out stage "
         "(default: pinned_runs.RATE_SERIES_RUN).",
     )
     parser.add_argument(
         "--content-run-dir",
         type=Path,
         default=None,
-        help="The content series run of panels a, d, e and f "
+        help="The content series run of panels a, e, f and g "
         "(default: pinned_runs.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",
         type=Path,
         default=None,
-        help="A folder whose summaries/ hold panel d's table "
+        help="A folder whose summaries/ hold panel e's table "
         "(default: the content run's own).",
     )
     parser.add_argument(

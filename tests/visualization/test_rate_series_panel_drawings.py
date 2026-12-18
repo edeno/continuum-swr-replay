@@ -399,8 +399,8 @@ def test_the_kind_cell_notes_the_reading_of_its_odds(drawn):
     """The direction notes sit at the top and the bottom of the cell."""
     texts = [t for t in _ax(drawn, "next_kind").texts if t.get_gid() == "direction"]
     assert [t.get_text() for t in texts] == [
-        "\u2191 next event\nmore often SWR",
-        "\u2193 next event\nmore often No SWR",
+        "\u2191 more often\nSWR",
+        "\u2193 more often\nNo SWR",
     ]
     assert [t.get_va() for t in texts] == ["top", "bottom"]
 
@@ -591,7 +591,7 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path):
 
 
 def test_each_figures_subset_of_terms_is_in_the_full_list():
-    """Figure 4f's and 6f's terms are terms of ``HELDOUT_TERMS`` (S4p's) or,
+    """Figure 4f's and 6d's terms are terms of ``HELDOUT_TERMS`` (S4p's) or,
     Figure 4f's last, of ``PATCH_SWITCH_HELDOUT_TERMS``, with their
     comparisons, in the text's order; a label the full list does not have is
     refused."""

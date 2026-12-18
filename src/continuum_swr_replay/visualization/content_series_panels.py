@@ -1774,7 +1774,7 @@ def draw_heldout_entries(
     group_ends: Sequence[int] = HELDOUT_GROUP_ENDS,
     difference: bool = False,
 ) -> None:
-    """S5p (and Figures 5h and 6f, a subset: ``entries``, with no groups):
+    """S5p (and Figures 5h and 6g, a subset: ``entries``, with no groups):
     each entry's held-out gain, No SWR then SWR, a dot per animal and the
     mean over the animals with its interval
     (``series_figure_standards.draw_term_gains``, which refuses an animal unit

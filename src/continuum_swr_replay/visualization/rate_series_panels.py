@@ -810,10 +810,12 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> N
 def mark_next_kind_direction(ax: Axes) -> None:
     """The reading of Figure 6c's odds in its cell ``ax``, in small gray
     notes at the right: above 1 the next event is more often a SWR event
-    (at the top), below 1 more often a No SWR event (at the bottom)."""
+    (at the top), below 1 more often a No SWR event (at the bottom). The
+    cell's y label names the next event, so the notes need not, and stay
+    inside the narrow cell."""
     for y, text, va in (
-        (0.98, "↑ next event\nmore often SWR", "top"),
-        (0.02, "↓ next event\nmore often No SWR", "bottom"),
+        (0.98, "↑ more often\nSWR", "top"),
+        (0.02, "↓ more often\nNo SWR", "bottom"),
     ):
         ax.text(
             0.98, y, text, transform=ax.transAxes, ha="right", va=va,

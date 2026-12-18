@@ -262,7 +262,7 @@ NOT_VISITED_RECENTLY_ENTRY = ("Recent visits and patch switch", NOT_VISITED_RECE
 #: comparison. Its terms are per arm, the share of the previous event's
 #: content on the arm, and that content is often spread over several arms:
 #: "Arms the previous event represented" (the lead, 2026-12-17; "Previous
-#: event" before), Figure 6e's title.
+#: event" before), Figure 6f's title.
 PREVIOUS_EVENT_ENTRY = (
     "Arms the previous event represented",
     "joint:prev against joint",
@@ -740,10 +740,10 @@ PREVIOUS_EVENT_TERM_ENTRIES: tuple[tuple[str, str], ...] = tuple(
 """The two terms of :data:`PREVIOUS_EVENT_ENTRY`, each its adjusted reading
 (``joint:prev`` against ``joint:prev`` without the term, the other term in
 both models): the arms the previous event of the same kind represented, then
-of the other kind, labeled as Figure 6e names the pairings."""
+of the other kind, labeled as Figure 6f names the pairings."""
 
 FIGURE6_HELDOUT_ENTRIES = PREVIOUS_EVENT_TERM_ENTRIES
-"""The entries whose held-out gains Figure 6f draws beside the rate models'
-clustering and other kind's events: the previous event's two terms (the
+"""The entries whose held-out gains Figure 6g draws, under the rate models'
+clustering and other kind's events (6d): the previous event's two terms (the
 lead, 2026-12-17; until then the two together, :data:`PREVIOUS_EVENT_ENTRY`,
 which the supplement's S5p still draws with the full list)."""

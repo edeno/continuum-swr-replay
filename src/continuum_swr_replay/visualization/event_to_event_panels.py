@@ -1,25 +1,32 @@
 """The drawings of Figure 6, from one event to the next
 (``scripts/figures/generate_figure06.py``), around the four pairings of
-kinds: the earlier event's kind (the columns of b, c and d, and e's groups:
-after a SWR event, after a No SWR event) and the later event's kind (b's
-rows, the colors of b, d and e). Color always names the kind of the event
-whose rate or content is drawn; c's odds, of the next event's kind, are near
-black. Panel a, the example visits, is ``example_visits``'s.
+kinds: the earlier event's kind (the columns of b, c and e, and f's groups:
+after SWR, after No SWR) and the later event's kind (b's rows, the colors of
+b, e and f). Color always names the kind of the event whose rate or content
+is drawn; c's odds, of the next event's kind, are near black. Panel a, the
+example visit, is ``example_visits``'s. The figure has a row per question:
 
-- b, the rate after a past event (:func:`draw_after_grid`): a 2 x 2 grid of
-  ``rate_series_panels.draw_pairing``, one y axis and one time axis named
-  once;
-- c, the kind of the next event (:func:`draw_next_kind_pair`): the kind
-  model's odds, one cell per past kind (``rate_series_panels.draw_next_kind``);
-- d, what successive events represent (:func:`draw_overlap_pair`, from the
-  content run's ``rates`` stage): the overlap with the previous event of
-  each kind, less chance, one cell per past kind;
-- e, the model's odds ratio for the arms the previous event represented
-  (:func:`draw_previous_pairings`, ``joint:prev``), the four pairings on one
-  axis;
-- f, the held-out gains of the rate and the content models' event-to-event
-  terms side by side, the content model's previous event as its two terms
-  (:func:`draw_heldout_pair`).
+- when (the rate series):
+
+  - b, the rate after a past event (:func:`draw_after_grid`): a 2 x 2 grid of
+    ``rate_series_panels.draw_pairing``, one y axis and one time axis named
+    once;
+  - c, the kind of the next event (:func:`draw_next_kind_pair`): the kind
+    model's odds, one cell per past kind
+    (``rate_series_panels.draw_next_kind``);
+  - d, the rate models' held-out gains of the event-to-event terms
+    (:func:`draw_rate_heldout`);
+
+- what (the content series):
+
+  - e, what successive events represent (:func:`draw_overlap_pair`, from the
+    content run's ``rates`` stage): the overlap with the previous event of
+    each kind, less chance, one cell per past kind;
+  - f, the model's odds ratio for the arms the previous event represented
+    (:func:`draw_previous_pairings`, ``joint:prev``), the four pairings on
+    one axis;
+  - g, the content model's held-out gains of f's two terms
+    (:func:`draw_content_heldout`).
 
 Each drawing takes the figure's tables (a mapping by table name) and the axes
 the script's layout made. :data:`PREVIOUS_EVENT` and :data:`SUCCESSIVE` name the
@@ -61,6 +68,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     pairing,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
+    HELDOUT_TITLES,
     KINDS,
     VALUE_YLABELS,
     draw_value_mark,
@@ -79,8 +87,9 @@ SUCCESSIVE = "successive_overlap"
 
 
 def after_title(past: str) -> str:
-    """A column's title: the past event's kind (b, c and d)."""
-    return f"After a {past} event"
+    """A column's title: the past event's kind (b, c and e), short, to fit
+    c's narrow cells."""
+    return f"After {past}"
 
 
 #: Panel b's y label, written once beside its two rows.
@@ -132,11 +141,11 @@ def draw_next_kind_pair(
     name_time_once(*cells)
 
 
-#: Panel d's y label: the overlap above chance, the reference line at 0
+#: Panel e's y label: the overlap above chance, the reference line at 0
 #: named "chance" (the lead, 2026-12-04).
 SUCCESSIVE_LABEL = "Overlap with the\nprevious event,\nabove chance"
 
-#: Panel d's x axis: its end (s), tick step and label. Past 2 s each animal has
+#: Panel e's x axis: its end (s), tick step and label. Past 2 s each animal has
 #: 15 to 45 pairs in a cell.
 SUCCESSIVE_AXIS = (2.0, 0.5)
 SUCCESSIVE_XLABEL = "Time from the previous event's end (s)"
@@ -145,7 +154,7 @@ SUCCESSIVE_XLABEL = "Time from the previous event's end (s)"
 def draw_overlap_pair(
     cells: Sequence[Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel d: the overlap of an event's content with the previous event in
+    """Panel e: the overlap of an event's content with the previous event in
     its visit of the column's kind (``KIND_ORDER``, b's columns), less
     chance, by the time from that event's end to this event's start
     (``content.checks.successive_overlap``, its ``past_kind``), both drawn
@@ -178,25 +187,25 @@ def draw_overlap_pair(
     name_time_once(*cells)
 
 
-#: Panel e's odds axis: its limits and ticks.
+#: Panel f's odds axis: its limits and ticks.
 PREVIOUS_ODDS = (0.4, 2.5, [0.5, 1, 2])
-#: Panel e's title: the term is per arm, the share of the previous event's
+#: Panel f's title: the term is per arm, the share of the previous event's
 #: content on it, which is often spread over several arms (the lead,
 #: 2026-12-17).
 PREVIOUS_TITLE = "Arms the previous event represented"
-#: Panel e's x positions: a past kind's group starts every
+#: Panel f's x positions: a past kind's group starts every
 #: ``PAIRING_GROUP_STEP``, its drawn kinds ``PAIRING_KIND_STEP`` apart; and
 #: how far (pt) under the axis each group is named, under its tick labels.
-PAIRING_GROUP_STEP, PAIRING_KIND_STEP = 2.6, 1.0
+PAIRING_GROUP_STEP, PAIRING_KIND_STEP = 2.7, 1.15
 PAIRING_GROUP_BELOW_PT = 26.0
 
 
 def draw_previous_pairings(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Panel e: the model's odds ratio for an arm that held all of the
+    """Panel f: the model's odds ratio for an arm that held all of the
     previous event's content against an arm that held none of it
     (``joint:prev``, per raw unit), for the four pairings on one odds axis:
     grouped by the previous event's kind (``KIND_ORDER``, b's columns, named
-    under the tick labels), within a group the event's kind, SWR then No
+    under the tick labels, "after SWR", "after No SWR"), within a group the event's kind, SWR then No
     SWR, in its color (b's rows); the same kind's term
     (``content.models.PREV_SELF``) or the other kind's (``PREV_OTHER``). A
     dot per animal and the mean over the animals with its 95 % interval
@@ -223,7 +232,7 @@ def draw_previous_pairings(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None
             ticks.append(x)
             labels.append(f"{kind}\n({'same' if same else 'other'})")
         ax.annotate(
-            f"after a {past} event",
+            f"after {past}",
             (start + PAIRING_KIND_STEP * (len(KIND_ORDER) - 1) / 2, 0),
             xycoords=ax.get_xaxis_transform(), xytext=(0, -PAIRING_GROUP_BELOW_PT),
             textcoords="offset points", ha="center", va="top", gid="past kind",
@@ -234,37 +243,48 @@ def draw_previous_pairings(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None
     set_title(ax, PREVIOUS_TITLE)
 
 
-#: Panel f's two cells' titles: each family's held-out title
-#: (``series_figure_standards.HELDOUT_TITLES``) under the family's name, since one
-#: panel holds both families and the standard titles alone do not say which.
-FAMILY_TITLES = {
-    "rate": "Rate of events:\nprediction of held-out visits",
-    "content": "Content:\nprediction of held-out events",
+#: Panels d's and g's titles: each family's held-out title
+#: (``series_figure_standards.HELDOUT_TITLES``), on two lines to fit the
+#: narrow cells.
+HELDOUT_CELL_TITLES = {
+    family: title.replace(" of ", " of\n", 1)
+    for family, title in HELDOUT_TITLES.items()
+}
+#: Panel d's tick labels of the rate terms (``rate.comparison
+#: .FIGURE6_HELDOUT_TERMS``, by their names in S4p, which the summaries keep),
+#: short to fit the narrow cell and parallel to g's ("Same kind", "Other
+#: kind"); the caption names the terms.
+RATE_HELDOUT_TICKS = {
+    "Clustering, same kind": "Same\nkind",
+    "Other kind's events": "Other\nkind",
 }
 
 
-def draw_heldout_pair(
-    cells: Sequence[Axes],
-    rate: Mapping[str, pd.DataFrame],
-    content: Mapping[str, pd.DataFrame],
-) -> None:
-    """Panel f: the rate models' held-out gains of
-    ``FIGURE6_HELDOUT_TERMS`` (``rate_series_panels.draw_heldout``) and the
-    content model's of ``FIGURE6_HELDOUT_ENTRIES``
-    (``content_series_panels.draw_heldout_entries``), the previous event's two
-    terms, "Same kind" and "Other kind", named together under their ticks by
-    e's title (:data:`PREVIOUS_TITLE`, gid "previous event's terms"), as e
-    names its groups; two close cells on the held-out axis every figure
-    shares, labeled once, each cell under its family's name and held-out
-    title (:data:`FAMILY_TITLES`)."""
-    rate_cell, content_cell = cells
-    draw_heldout(rate_cell, rate, FIGURE6_HELDOUT_TERMS)
-    draw_heldout_entries(content_cell, content, FIGURE6_HELDOUT_ENTRIES, ())
-    content_cell.annotate(
-        PREVIOUS_TITLE, (0.5, 0), xycoords="axes fraction",
-        xytext=(0, -PAIRING_GROUP_BELOW_PT), textcoords="offset points",
-        ha="center", va="top", gid="previous event's terms",
-    )  # fmt: skip
-    share_left_y_axis(content_cell)
-    for cell, family in zip(cells, FAMILY_TITLES, strict=True):
-        set_title(cell, FAMILY_TITLES[family])
+def draw_rate_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel d: the rate models' held-out gains of ``FIGURE6_HELDOUT_TERMS``
+    (``rate_series_panels.draw_heldout``), the clustering of a kind and the
+    other kind's events, labeled :data:`RATE_HELDOUT_TICKS`, on the
+    held-out axis every figure shares, under :data:`HELDOUT_CELL_TITLES`.
+
+    Raises
+    ------
+    KeyError
+        If a term of ``FIGURE6_HELDOUT_TERMS`` has no short label.
+    """
+    draw_heldout(ax, tables, FIGURE6_HELDOUT_TERMS)
+    ax.set_xticks(
+        ax.get_xticks(),
+        [RATE_HELDOUT_TICKS[label] for label, _ in FIGURE6_HELDOUT_TERMS],
+    )
+    set_title(ax, HELDOUT_CELL_TITLES["rate"])
+
+
+def draw_content_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel g: the content model's held-out gains of
+    ``FIGURE6_HELDOUT_ENTRIES`` (``content_series_panels
+    .draw_heldout_entries``), the arms the previous event of the same kind
+    and of the other kind represented (f's two terms, each against
+    ``joint:prev`` without it), "Same kind" and "Other kind", on the
+    held-out axis every figure shares, under :data:`HELDOUT_CELL_TITLES`."""
+    draw_heldout_entries(ax, tables, FIGURE6_HELDOUT_ENTRIES, ())
+    set_title(ax, HELDOUT_CELL_TITLES["content"])

@@ -348,9 +348,11 @@ it is in :data:`SUPPLEMENT_HELDOUT_TERMS`."""
 FIGURE6_HELDOUT_TERMS = select_terms(
     HELDOUT_TERMS, ("Clustering, same kind", "Other kind's events")
 )
-"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 6f draws
-beside the content model's previous event (the events that follow a past
-event; the lead, 2026-12-04). The supplement (S4p) draws the full list."""
+"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 6d draws
+above the content model's previous event (6g; the events that follow a past
+event; the lead, 2026-12-04), labeled there "Same kind" and "Other kind"
+(``visualization.event_to_event_panels.RATE_HELDOUT_TICKS``). The supplement
+(S4p) draws the full list."""
 
 SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Uncertainty", "joint:unc against joint"),
