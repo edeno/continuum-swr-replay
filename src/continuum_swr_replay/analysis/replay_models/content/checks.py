@@ -940,18 +940,16 @@ def _cross_visit(
     sum_v(b)`` and ``n_g(a) n_g(b) - sum_v n_v(a) n_v(b)``.
     """
 
-    def sums(events: tuple[np.ndarray, np.ndarray, np.ndarray], by: str):
-        values, group, visit = events
-        frame = pd.DataFrame(values).assign(_n=1.0)
-        keys = [group] if by == "group" else [group, visit]
-        return frame.groupby(keys).sum()
+    def sums(values: np.ndarray, *keys: np.ndarray) -> pd.DataFrame:
+        return pd.DataFrame(values).assign(_n=1.0).groupby(list(keys)).sum()
 
     def paired(a: pd.DataFrame, b: pd.DataFrame) -> np.ndarray:
         common = a.index.intersection(b.index)
         return np.sum(a.loc[common].to_numpy() * b.loc[common].to_numpy(), axis=0)
 
-    in_group = paired(sums(first, "group"), sums(second, "group"))
-    in_visit = paired(sums(first, "visit"), sums(second, "visit"))
+    (a, a_group, a_visit), (b, b_group, b_visit) = first, second
+    in_group = paired(sums(a, a_group), sums(b, b_group))
+    in_visit = paired(sums(a, a_group, a_visit), sums(b, b_group, b_visit))
     total = float(in_group[:-1].sum() - in_visit[:-1].sum())
     return total, int(round(in_group[-1] - in_visit[-1]))
 
@@ -1071,13 +1069,6 @@ def event_dependence(rows: pd.DataFrame) -> pd.DataFrame:
 #: beyond.
 SUCCESSIVE_CELLS: tuple[float, float] = (3.0, 0.25)
 
-#: Each past kind's columns of an event's rows, by whether it is the event's
-#: own kind: the previous event's share on the row's arm and its lag.
-_PREVIOUS_COLUMNS = {
-    True: (content_models.PREV_SELF, content_models.PREV_SELF_LAG),
-    False: (content_models.PREV_OTHER, content_models.PREV_OTHER_LAG),
-}
-
 
 def _one_kind(cohort: Mapping[SessionKey, pd.DataFrame], name: str) -> str | None:
     """The one kind of the rows of ``cohort`` (None without rows)."""
@@ -1166,10 +1157,6 @@ def successive_overlap(
         y, prev_self, prev_other = _arm_matrices(
             rows, (cc.RESPONSE, content_models.PREV_SELF, content_models.PREV_OTHER)
         )
-        previous = {
-            content_models.PREV_SELF: prev_self,
-            content_models.PREV_OTHER: prev_other,
-        }
         first = rows.drop_duplicates(EVENT).set_index(EVENT).sort_index()
         current = rows[rows[cc.ROLE] == "current"].set_index(EVENT)[cc.ARM]
         visit = pd.MultiIndex.from_frame(first[["_session", cc.VISIT]]).factorize()[0]
@@ -1179,7 +1166,10 @@ def successive_overlap(
         of_kind = {k: first[cc.KIND].to_numpy() == k for k in dt.KINDS}
         drawn = of_kind[kind]
         for past_kind in dt.KINDS:
-            share_column, lag_column = _PREVIOUS_COLUMNS[past_kind == kind]
+            if past_kind == kind:
+                previous, lag_column = prev_self, content_models.PREV_SELF_LAG
+            else:
+                previous, lag_column = prev_other, content_models.PREV_OTHER_LAG
             past = of_kind[past_kind]
             total, n_reference = _cross_visit(
                 (y[drawn], group[drawn], visit[drawn]),
@@ -1188,7 +1178,7 @@ def successive_overlap(
             reference = total / n_reference if n_reference else np.nan
             lag = first[lag_column].to_numpy(dtype=float)
             pair = drawn & np.isfinite(lag)
-            overlap = np.sum(y[pair] * previous[share_column][pair], axis=1)
+            overlap = np.sum(y[pair] * previous[pair], axis=1)
             cell = np.searchsorted(edges, lag[pair], "right") - 1
             for c, point in enumerate(points):
                 inside = cell == c

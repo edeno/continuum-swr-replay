@@ -722,7 +722,7 @@ history")."""
 
 KIND_ORDER = ("SWR", "No SWR")
 """The kinds in Figure 6's order: the past kinds of its columns (after a SWR
-event, after a No SWR event) and the drawn kinds of panel a's rows."""
+event, after a No SWR event) and the drawn kinds of panel b's rows."""
 
 
 def history_time_axis(ax: Axes, step: float = 0.1) -> None:
@@ -790,7 +790,7 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> N
     event is a SWR event after a past event of the kind ``past``, against no
     past event, in :data:`NEXT_KIND_COLOR`, on :data:`NEXT_KIND_ODDS`
     labeled :data:`NEXT_KIND_LABEL`. The kind model is a separate fit, so
-    its curve estimates the ratio of the two rates of a's column of
+    its curve estimates the ratio of the two rates of b's column of
     ``past`` (:func:`draw_pairing`) and agrees with it within the bands, not
     exactly.
 

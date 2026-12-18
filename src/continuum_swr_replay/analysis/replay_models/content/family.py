@@ -444,14 +444,14 @@ def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pat
     (both made by its cohort piece, each refused unless that piece is ok and
     the file is the one it recorded)."""
     source = sp.Piece("cohort", piece.animal)
-    cohorts = {}
-    for kind in (piece.kind, *(k for k in plan.kinds if k in RATE_KINDS)):
-        if kind in cohorts:
-            continue
+
+    def read(kind: str) -> dict:
         sp.require_source(run_dir, source, sp.cohort_path(run_dir, piece.animal, kind))
-        cohorts[kind] = rs.read_cohort(plan, run_dir, piece.animal, kind)["cohort"]
-    cohort = cohorts.pop(piece.kind)
-    other = next(iter(cohorts.values()), {})
+        return rs.read_cohort(plan, run_dir, piece.animal, kind)["cohort"]
+
+    cohort = read(piece.kind)
+    others = [k for k in plan.kinds if k in RATE_KINDS and k != piece.kind]
+    other = read(others[0]) if others else {}
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}

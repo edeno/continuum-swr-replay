@@ -52,7 +52,6 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
 )
 from continuum_swr_replay.visualization.content_series_panels import (
     at_middle,
-    center_label,
     center_ylabel,
     draw_heldout_entries,
     draw_kinds_over_cells,
@@ -82,9 +81,9 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 PREVIOUS_EVENT = "joint:prev"
-"""The alternative full model with the previous event's columns (d)."""
+"""The alternative full model with the previous event's columns (f)."""
 
-#: Panel d's table (the content run's ``rates`` stage).
+#: Panel e's table (the content run's ``rates`` stage).
 SUCCESSIVE = "successive_overlap"
 
 
@@ -110,20 +109,19 @@ def draw_after_grid(
     for kind in KIND_ORDER:
         for past in KIND_ORDER:
             draw_pairing(cells[kind, past], tables, kind, past)
-    top, bottom = KIND_ORDER
-    first, second = KIND_ORDER
-    for past in KIND_ORDER:
-        set_title(cells[top, past], after_title(past))
-        cells[top, past].tick_params(labelbottom=False)
-        cells[top, past].set_xlabel("")
-    for kind in KIND_ORDER:
-        share_left_y_axis(cells[kind, second])
-    cells[bottom, first].set_ylabel("")
-    cells[top, first].set_ylabel(AFTER_YLABEL)
-    center_ylabel(cells[top, first], cells[top, first], cells[bottom, first])
-    cells[bottom, first].set_xlabel(HISTORY_XLABEL.replace("\n", " "))
-    cells[bottom, second].set_xlabel("")
-    center_label(cells[bottom, first], cells[bottom, first], cells[bottom, second])
+    (top_left, top_right), (bottom_left, bottom_right) = (
+        [cells[kind, past] for past in KIND_ORDER] for kind in KIND_ORDER
+    )
+    for ax, past in zip((top_left, top_right), KIND_ORDER, strict=True):
+        set_title(ax, after_title(past))
+        ax.tick_params(labelbottom=False)
+        ax.set_xlabel("")
+    share_left_y_axis(top_right)
+    share_left_y_axis(bottom_right)
+    top_left.set_ylabel(AFTER_YLABEL)
+    center_ylabel(top_left, top_left, bottom_left)
+    bottom_left.set_xlabel(HISTORY_XLABEL.replace("\n", " "))
+    name_time_once(bottom_left, bottom_right)
 
 
 def draw_next_kind_pair(

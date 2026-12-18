@@ -4,9 +4,10 @@ the wells follow the events before them in the visit.
 
 This figure holds an example visit (a), the rate after a past event and the
 kind of the next event (the rate series), and what successive events
-represent (the content series); it was Figure 5 until the lead split the content figure in two
-(2026-12-04), its letters unchanged. Since 2026-12-17 (the lead's approval of
-the redrawn figure) it is drawn around the four pairings of kinds: the
+represent (the content series); it was Figure 5 until the lead split the
+content figure in two (2026-12-04), its letters unchanged until panel a was
+added (below). Since 2026-12-17 (the lead's approval of the redrawn figure)
+it is drawn around the four pairings of kinds: the
 earlier event's kind is the column of b, c and e ("After SWR", "After No
 SWR") and f's group, and color names the kind of the
 event whose rate, odds or content is drawn (``palettes.COLORS``; c's odds,
@@ -24,23 +25,15 @@ rate's (when: b, c and d, its held-out gains) above the content's (what: e,
 f and g, its held-out gains), each held-out family in its own panel.
 
     a — an example visit, the full width, in one band: the visit chosen by a
-        stated rule (``example_visits.EXAMPLE_VISIT_RULE``: a visit of 6 to 12 events, at least 2 of each kind (a), with at least 3
-        gaps of at most 0.15 s from an event's end to the next's start (b),
-        its No SWR events repeating the most recent earlier No SWR event's
-        content (at least 2, and at least half, of those after one overlap it
-        by at least 0.5; c) and its SWR events not (at least 2 after an
-        earlier SWR event, at least 0.8 of them overlapping it by less than
-        0.1; d), the overlap of two events the sum over arms of the product
-        of their shares of content, all read from the cohort rows; then,
-        read from the decode of each visit that passes a to d, every event
-        clearly decoded (at least 0.70 of its decoded probability within 20
-        cm, along the linearized track, of each time bin's most likely
-        position, ``example_visits.event_clarity``; e) and away from the
-        animal (at most 0.15 of its decoded probability, averaged over its
-        time bins, within 30 cm of the animal's place on the track seen
-        from above, ``example_visits.event_near_animal``; f); visits ranked
-        by their events, then the earliest session and visit; the best) among the
-        content run's cohort rows of both kinds. A strip over the whole
+        stated rule among the content run's cohort rows of both kinds
+        (``example_visits.EXAMPLE_VISIT_RULE``, its thresholds in words in
+        ``ExampleVisitRule.criteria()`` and the figure's record): from the
+        cohort rows, the number of events and of each kind (a), bursts of
+        short gaps (b), No SWR events repeating the previous No SWR event's
+        content (c) and SWR events not (d); from the decode of each visit
+        that passes a to d, every event clearly decoded (e) and away from the
+        animal (f); of those that pass, the visit with the most events, then
+        the earliest session and visit. A strip over the whole
         visit (time since arrival, every event a block from its start to its
         end in its kind's color) and under it one small track per event of
         the visit, in order: the track seen from above, the event's decoded
@@ -117,12 +110,12 @@ tables from ``--rates-dir``, by default the content run's); a's decode is
 the epoch's decode files (``example_visits.read_example_visit``: the
 posterior from ``results.nc``, named in the record and not hashed, the
 animal's position from the decode frame, the track from the decode
-environment, over the visit's events; criteria e and f read the
-``results.nc``, environment and decode frame of the epoch of every visit
-that passes a to d, named in the record, and the chosen visit's frame and
-environment are hashed). No database is read. The figure refuses
-a run that was not read whole, or a summary that is not over every animal
-drawn beside it (``series_run_reader.check_complete``,
+environment, over the visit's events; criterion e reads the
+``results.nc`` and environment of the epoch of every visit that passes a to
+d, and f the decode frame of the epoch of every visit that passes e, named
+in the record, and the chosen visit's frame and environment are hashed). No
+database is read. The figure refuses a run that was not read whole, or a
+summary that is not over every animal drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read
 (``figure06.provenance.json``, ``figure_utilities.figure_record``). The rate's reward history and its drift over
 the session are the supplement S4's.
@@ -276,17 +269,12 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 #: The gap (in) under a: b's, c's and d's titles and their letters.
 UNDER_A_IN = 0.42
-#: The share of their heights the rows under a keep, all alike, so that the
-#: figure stays within the page's height.
-ROW_SCALE = 0.66
 #: The rows' axes heights (in): a's visit (``example_visits.VISIT_ROW_IN``),
 #: b's two rows (c and d span both and the gap between them), e, f and g; the
 #: gap after each row (in): under a, between b's rows (their x tick labels
 #: shown once, under the second), under the rate's row (b's and c's time
 #: labels, d's two-line tick labels, and e's, f's and g's titles).
-ROW_HEIGHTS = {0: VISIT_ROW_IN} | {
-    1 + r: ROW_SCALE * height for r, height in enumerate((0.78, 0.78, 1.15))
-}
+ROW_HEIGHTS = {0: VISIT_ROW_IN, 1: 0.5148, 2: 0.5148, 3: 0.759}
 ROW_GAPS = {0: UNDER_A_IN, 1: 0.14, 2: 0.75}
 #: The room (in) above the rows: a's letter, and the kinds' legend above it
 #: (``series_figure_standards.draw_kind_legend``).
