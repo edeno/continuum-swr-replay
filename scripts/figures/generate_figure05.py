@@ -30,12 +30,13 @@ the track segments; the wells are their end points.
             ``map_values.coarser_log``); No SWR above, SWR below, named at the
             left in the kinds' colors; three blocks (``content_map_panels.STRIP_BLOCKS``):
             the time since arrival (under 2 s, over 5 s), the time until
-            leaving (over 3 s, 1.5 to 3 s, 0.5 to 1.5 s, under 0.5 s) and the
-            visits after a patch switch (the first visit after the move
-            and 3 to 5 visits after the first; the stored page's visits
-            before the move are not drawn, the lead, 2026-12-18:
-            ``map_values._across_switch_page``), so that in every map the
-            upper left patch is the one the animal last left; a magenta
+            leaving (over 3 s, under 0.5 s) and the visits after a patch
+            switch (the first visit after the move, 1, 2 and 3 to 5 visits
+            after the first), each under its heading and a rule, the
+            blocks 1 cm apart; the stored page's visits before the move are
+            not drawn (the lead, 2026-12-18; ``map_values._across_switch_page``),
+            so that in every map the upper left patch is the one the animal
+            last left; a magenta
             dot, the animal's median position over the column's events
             (``map_values.animal_mark``; the outline of the middle 95 % of its
             positions, drawn on the lab's pages, is smaller than the dot at

@@ -417,8 +417,8 @@ marked pages from it.
 
 **Figure 5a** draws a strip of these values (`generate_figure05.py`, `content_map_panels.draw_map_strip`,
 the columns in `content_map_panels.STRIP_BLOCKS`): the frame by history with each epoch weighted the
-same (`drawn_means.npz`), the time since arrival, the time until leaving and, of the page across a patch
-switch, the two columns after the move (the lead, 2026-12-18: the columns before it, where the upper left
+same (`drawn_means.npz`), the time since arrival (its first and last columns), the time until leaving (its first and last) and, of the page across a patch
+switch, the four columns after the move (the lead, 2026-12-18: the columns before it, where the upper left
 patch is the one moved to next, are on the lab's pages only), each column read by its stored title, coarsened to five segments an arm (`map_values.coarser_log`:
 the log2 of the mean of the joined segments' ratios, the map five segments would give), and the animal
 as a dot at its median position. It reads them through `map_outputs.read_content_maps`, which refuses a

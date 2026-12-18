@@ -244,8 +244,8 @@ def test_the_strip_draws_its_maps_in_order_by_name():
     """The strip's maps, No SWR over SWR, in the blocks' order, each
     labeled by its page and stored title, its values coarsened to
     :data:`STRIP_SEGMENTS`; the animal's dot at its stored median, none
-    where the stored mark is missing; the titles and the headings; the key,
-    the color bar; the last map's right edge where asked."""
+    where the stored mark is missing; the titles and the headings, a rule
+    under each heading over its block's maps; the key, the color bar; the last map's right edge where asked."""
     from continuum_swr_replay.analysis.replay_models.content.map_frame import ROLES
 
     fig = plt.figure(figsize=(6.81, 3))
@@ -280,6 +280,14 @@ def test_the_strip_draws_its_maps_in_order_by_name():
         assert block.heading in texts
         assert all(title in texts for _, title in block.columns)
     assert [t.get_text() for t in maps[0].texts if t.get_rotation() == 90] == ["No SWR"]
+    # a rule under each heading, from its block's first map to its last
+    rules = {line.get_gid(): line for line in fig.artists}
+    by_block = iter(maps[::2])
+    for block in content_map_panels.STRIP_BLOCKS:
+        block_maps = [next(by_block) for _ in block.columns]
+        x0, x1 = rules[f"{block.page}|rule"].get_xdata()
+        assert x0 == pytest.approx(block_maps[0].get_position().x0)
+        assert x1 == pytest.approx(block_maps[-1].get_position().x1)
     assert bar.get_xlabel() == content_map_panels.STRIP_BAR_LABEL
     assert [t.get_text() for t in bar.get_xticklabels()] == ["1/8", "1", "8"]
     plt.close(fig)

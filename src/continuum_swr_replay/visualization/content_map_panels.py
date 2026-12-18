@@ -14,6 +14,7 @@ from collections.abc import Mapping, Sequence
 from typing import NamedTuple
 
 import matplotlib.pyplot as plt
+import matplotlib.transforms as mtransforms
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.cm import ScalarMappable
@@ -502,7 +503,7 @@ def _junction_values(values: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 #: (frame cm, drawn to scale as an area, not a line), the gray outline around
 #: it (pt, each side, so that a pale arm stays visible on white) and its gray,
 #: and the animal's dot (pt across) with its white edge (pt).
-SMALL_MAP_CM = 1.37
+SMALL_MAP_CM = 1.33
 TRACK_CM = 11.0
 OUTLINE_PT, OUTLINE_GRAY = 0.3, "0.45"
 ANIMAL_DOT_PT, ANIMAL_EDGE_PT = 3.0, 0.3
@@ -652,8 +653,6 @@ STRIP_BLOCKS: tuple[StripBlock, ...] = (
         "until_leaving",
         (
             ("over 3 s\nbefore leaving", "over 3 s"),
-            ("1.5 to 3 s\nbefore leaving", "1.5 to 3 s"),
-            ("0.5 to 1.5 s\nbefore leaving", "0.5 to 1.5 s"),
             ("under 0.5 s\nbefore leaving", "under 0.5 s"),
         ),
     ),
@@ -662,6 +661,8 @@ STRIP_BLOCKS: tuple[StripBlock, ...] = (
         "across_switch",
         (
             ("first visit\nafter the move", "first visit"),
+            ("1 visit\nafter the first", "1 visit later"),
+            ("2 visits\nafter the first", "2 visits later"),
             ("3 to 5 visits\nafter the first", "3 to 5 later"),
         ),
     ),
@@ -694,11 +695,14 @@ STRIP_SEGMENTS = 5
 #: rows of maps; the frame's key's width
 #: and how far its top stands above the maps' (its parts' names clear of the
 #: rows' names).
-MAP_GAP_CM, BLOCK_GAP_CM, MAP_ROW_GAP_CM = 0.06, 0.34, 0.06
+MAP_GAP_CM, BLOCK_GAP_CM, MAP_ROW_GAP_CM = 0.06, 1.0, 0.06
 KEY_CM, KEY_RISE_CM = 1.6, 0.2
 #: The strip's texts above the maps (pt from the maps' top to the text's
-#: bottom): the columns' titles, the blocks' headings.
-TITLE_RISE_PT, HEADING_RISE_PT = 1.5, 9.0
+#: bottom): the columns' titles, the blocks' headings; between them a rule
+#: over the block's maps (pt above the maps' top; its width, pt, and gray),
+#: so that each block reads as one group.
+TITLE_RISE_PT, HEADING_RISE_PT = 1.5, 10.5
+RULE_RISE_PT, RULE_PT, RULE_GRAY = 9.0, 0.5, "0.4"
 #: The color bar under the key: its height (cm), its gap below the key's
 #: drawing (cm), its label.
 BAR_HEIGHT_CM, BAR_DROP_CM = 0.12, 0.38
@@ -835,6 +839,22 @@ def draw_map_strip(
             HEADING_RISE_PT,
             block.heading,
             fontsize=LABEL_SIZE,
+        )
+        fig.add_artist(
+            plt.Line2D(
+                [starts[0] / width_in, (starts[-1] + map_w) / width_in],
+                [1.0, 1.0],
+                transform=mtransforms.blended_transform_factory(
+                    fig.transFigure,
+                    first.transAxes
+                    + mtransforms.ScaledTranslation(
+                        0, RULE_RISE_PT / 72, fig.dpi_scale_trans
+                    ),
+                ),
+                color=RULE_GRAY,
+                lw=RULE_PT,
+                gid=f"{block.page}|rule",
+            )
         )
         x += BLOCK_GAP_CM / 2.54 - MAP_GAP_CM / 2.54
     for k, kind in enumerate(_KINDS_NAMED):
