@@ -311,6 +311,11 @@ def test_the_strip_draws_every_event_of_the_visit_as_a_block(drawn):
         assert block.get_x() + block.get_width() == pytest.approx(end)
         assert to_rgba(block.get_facecolor()) == to_rgba(COLORS[kind])
     assert strip.get_xlim() == (0, pytest.approx(support.VISIT_S))
+    # the ground a patch over the whole visit, under the blocks (an axes
+    # face color would be lost in the figure's transparent save)
+    (ground,) = [p for p in strip.patches if p.get_gid() == "visit"]
+    assert (ground.get_x(), ground.get_width()) == (0, pytest.approx(support.VISIT_S))
+    assert ground.get_zorder() < min(b.get_zorder() for b in blocks)
     assert strip.xaxis.get_ticks_position() == "top"
     assert not [p for p in strip.patches if p.get_gid() == "run"]
 

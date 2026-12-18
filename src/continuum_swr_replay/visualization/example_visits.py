@@ -597,8 +597,8 @@ def track_positions(
 POSTERIOR_CMAP, POSTERIOR_VMAX = "bone_r", 0.05
 #: The least averaged probability of a place bin that is drawn.
 PROBABILITY_FLOOR = 0.004
-#: The track's color, under the decode.
-TRACK_COLOR = "#e6e6e6"
+#: The track's color, under the decode, and the strip's ground.
+TRACK_COLOR, STRIP_COLOR = "#e6e6e6", "0.95"
 #: The area (pt^2) of a place bin's dot: wider than the bin (a bin of a few
 #: cm is under a point long at a track's size), and the size (pt) of the
 #: animal's dot.
@@ -693,19 +693,21 @@ def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
 
 
 def _draw_strip(ax: Axes, visit: ExampleVisit) -> None:
-    """The strip over the whole visit: every event a block from its start to
-    its end in its kind's color (gid ``"<kind> event"``), the time since
-    arrival's axis above, named in the margin left of it."""
+    """The strip over the whole visit, a light ground (gid ``"visit"``, a
+    patch, so that a transparent save keeps it): every event a block from
+    its start to its end in its kind's color (gid ``"<kind> event"``), the
+    time since arrival's axis above, named in the margin left of it."""
     arrival = float(visit.visit["arrival"].iloc[0])
+    end = float(visit.visit["visit_end"].iloc[0]) - arrival
+    ax.axvspan(0, end, color=STRIP_COLOR, lw=0, zorder=0, gid="visit")
     for event in visit.visit.itertuples(index=False):
         ax.axvspan(
             event.start - arrival, event.end - arrival, color=COLORS[event.kind],
             lw=0.4, gid=f"{event.kind} event",
         )  # fmt: skip
-    ax.set_xlim(0, float(visit.visit["visit_end"].iloc[0]) - arrival)
+    ax.set_xlim(0, end)
     ax.set_ylim(0, 1)
     ax.set_yticks([])
-    ax.set_facecolor("0.95")
     ax.spines[["left", "right", "bottom"]].set_visible(False)
     ax.xaxis.tick_top()
     ax.tick_params(axis="x", labelsize=SMALL_SIZE, length=2, pad=1)
