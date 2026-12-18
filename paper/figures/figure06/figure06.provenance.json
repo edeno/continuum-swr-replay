@@ -1,7 +1,7 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "0b41823b9fba",
+  "git_commit": "47d9ac109bd8",
   "draft": false,
   "inputs": [
     {
@@ -116,14 +116,6 @@
     {
       "path": "Processed-Data/chimi20200213_02_r1_HPC_environment.pkl",
       "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
-    },
-    {
-      "path": "Processed-Data/senor20201105_15_r7_HPC_80_data_over_time.pkl",
-      "sha256": "9e70f4e9a792dafdec7d0d035775171cb87711630c7f294d0128a908d813817e"
-    },
-    {
-      "path": "Processed-Data/senor20201105_15_r7_HPC_environment.pkl",
-      "sha256": "406dcaa13ae399620557e3f2f9f4590e5260cb3706b795e6f277ea9ef9ee362b"
     }
   ],
   "details": {
@@ -142,14 +134,14 @@
       "rule": [
         "a run: successive events of one visit (both kinds), each starting at most 0.5 s after the previous one's end",
         "a run longer than 10 events is cut to its first 10",
-        "a candidate: a (cut) run of at least 6 events, at least 2 of each kind",
-        "every event of a candidate clear: at least 0.75 of the decoded probability over its time bins within 20 cm, along the linearized track, of each bin's most likely position",
+        "a candidate: a (cut) run of at least 6 events, at least 2 of each kind, in a visit of at most 12 events",
+        "every event of a candidate's visit clear: at least 0.75 of the decoded probability over its time bins within 20 cm, along the linearized track, of each bin's most likely position",
         "candidates ranked by their number of events, then the number of changes of kind between successive events (more first), then the earliest session, visit and run",
-        "each animal's best run; the 2 best animals in the same order"
+        "each animal's best run; the 1 best animals in the same order"
       ],
-      "n_candidates": 128,
+      "n_candidates": 92,
       "n_animals_with_a_candidate": 4,
-      "n_clear_candidates": 11,
+      "n_clear_candidates": 6,
       "animals_with_a_clear_candidate": [
         "chimi",
         "senor"
@@ -160,6 +152,32 @@
           "session_date": "20200213",
           "epoch": "02_r1",
           "visit": 97,
+          "event_ids": [
+            4017064278813921367,
+            7070466074981500379,
+            935074800239292870,
+            1857834801392780737,
+            6647291314994120501,
+            921655189524536080,
+            3303703642036520459,
+            80728325973435993,
+            3768194997465532145,
+            2501912108165899072,
+            8553456570705758444
+          ],
+          "kinds": [
+            "SWR",
+            "No SWR",
+            "SWR",
+            "No SWR",
+            "No SWR",
+            "SWR",
+            "No SWR",
+            "SWR",
+            "SWR",
+            "SWR",
+            "SWR"
+          ],
           "run_event_ids": [
             7070466074981500379,
             935074800239292870,
@@ -172,20 +190,8 @@
             2501912108165899072,
             8553456570705758444
           ],
-          "run_kinds": [
-            "No SWR",
-            "SWR",
-            "No SWR",
-            "No SWR",
-            "SWR",
-            "No SWR",
-            "SWR",
-            "SWR",
-            "SWR",
-            "SWR"
-          ],
-          "visit_events": 11,
           "event_clarity": [
+            0.7616,
             0.9976,
             0.8486,
             0.9015,
@@ -197,39 +203,7 @@
             0.9996,
             0.8119
           ],
-          "least_clarity": 0.8119
-        },
-        {
-          "animal": "senor",
-          "session_date": "20201105",
-          "epoch": "15_r7",
-          "visit": 1,
-          "run_event_ids": [
-            7015448289138339853,
-            4864149272435595066,
-            1977550882141394391,
-            4183129646876796164,
-            8933939630000930436,
-            8645620993513806544
-          ],
-          "run_kinds": [
-            "SWR",
-            "No SWR",
-            "No SWR",
-            "SWR",
-            "No SWR",
-            "No SWR"
-          ],
-          "visit_events": 6,
-          "event_clarity": [
-            0.8979,
-            0.9395,
-            0.7922,
-            0.9643,
-            0.8666,
-            0.9194
-          ],
-          "least_clarity": 0.7922
+          "least_clarity": 0.7616
         }
       ],
       "decodes": [
@@ -238,18 +212,8 @@
             "path": "chimi20200213_02_r1_HPC_results.nc"
           },
           "window_s": [
-            1581637053.359961,
+            1581637052.0259616,
             1581637055.1599603
-          ],
-          "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
-        },
-        {
-          "decode_results": {
-            "path": "senor20201105_15_r7_HPC_results.nc"
-          },
-          "window_s": [
-            1604628185.3117907,
-            1604628186.679788
           ],
           "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
         }
@@ -257,8 +221,6 @@
       "clarity_read": [
         "chimi20200213_02_r1_HPC_results.nc",
         "chimi20200213_02_r1_HPC_environment.pkl",
-        "chimi20200213_04_r2_HPC_results.nc",
-        "chimi20200213_04_r2_HPC_environment.pkl",
         "chimi20200213_06_r3_HPC_results.nc",
         "chimi20200213_06_r3_HPC_environment.pkl",
         "chimi20200214_02_r1_HPC_results.nc",
@@ -269,8 +231,6 @@
         "chimi20200214_06_r3_HPC_environment.pkl",
         "chimi20200216_06_r3_HPC_results.nc",
         "chimi20200216_06_r3_HPC_environment.pkl",
-        "chimi20200217_02_r1_HPC_results.nc",
-        "chimi20200217_02_r1_HPC_environment.pkl",
         "chimi20200217_04_r2_HPC_results.nc",
         "chimi20200217_04_r2_HPC_environment.pkl",
         "chimi20200217_06_r3_HPC_results.nc",
@@ -299,14 +259,8 @@
         "j1620210712_04_r2_HPC_environment.pkl",
         "j1620210712_10_r5_HPC_results.nc",
         "j1620210712_10_r5_HPC_environment.pkl",
-        "peanut20201125_02_r1_HPC_results.nc",
-        "peanut20201125_02_r1_HPC_environment.pkl",
         "peanut20201125_04_r2_HPC_results.nc",
         "peanut20201125_04_r2_HPC_environment.pkl",
-        "peanut20201125_08_r4_HPC_results.nc",
-        "peanut20201125_08_r4_HPC_environment.pkl",
-        "peanut20201125_10_r5_HPC_results.nc",
-        "peanut20201125_10_r5_HPC_environment.pkl",
         "peanut20201125_12_r6_HPC_results.nc",
         "peanut20201125_12_r6_HPC_environment.pkl",
         "peanut20201125_14_r7_HPC_results.nc",
@@ -331,8 +285,6 @@
         "peanut20201129_10_r5_HPC_environment.pkl",
         "peanut20201129_14_r7_HPC_results.nc",
         "peanut20201129_14_r7_HPC_environment.pkl",
-        "peanut20201129_16_r8_HPC_results.nc",
-        "peanut20201129_16_r8_HPC_environment.pkl",
         "peanut20201201_02_r1_HPC_results.nc",
         "peanut20201201_02_r1_HPC_environment.pkl",
         "peanut20201201_08_r4_HPC_results.nc",
@@ -369,8 +321,6 @@
         "senor20201104_10_r5_HPC_environment.pkl",
         "senor20201104_12_r6_HPC_results.nc",
         "senor20201104_12_r6_HPC_environment.pkl",
-        "senor20201105_04_r2_HPC_results.nc",
-        "senor20201105_04_r2_HPC_environment.pkl",
         "senor20201105_15_r7_HPC_results.nc",
         "senor20201105_15_r7_HPC_environment.pkl",
         "senor20201106_10_r5_HPC_results.nc",
