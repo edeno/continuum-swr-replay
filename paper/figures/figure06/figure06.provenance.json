@@ -1,7 +1,7 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "77965c7982e5",
+  "git_commit": "f40900e02d87",
   "draft": false,
   "inputs": [
     {
@@ -136,9 +136,10 @@
         "b: bursts: at least 3 gaps of at most 0.15 s from an event's end to the next event's start",
         "c: No SWR events repeat: of the No SWR events that follow an earlier No SWR event of the visit, at least 2, and at least 0.5 of them, overlap the most recent one by at least 0.5 (the overlap of two events: the sum over arms of the product of their shares of content)",
         "d: SWR events do not: at least 2 SWR events follow an earlier SWR event of the visit, and at least 0.8 of them overlap the most recent one by less than 0.1",
-        "e: every event clear: at least 0.7 of the decoded probability over its time bins within 20 cm, along the linearized track, of each bin's most likely position",
-        "f: every event decoded away from the animal: at most 0.15 of its decoded probability (averaged over its time bins, over the place bins on the track) within 30 cm of the animal's place, on the track seen from above",
-        "a to d read from the content cohort rows; e and f from the decode, read for the visits that pass a to d",
+        "e: every event clear: at least 0.7 of the decoded probability over its time bins within 20 cm, along the track graph, of each bin's most likely position",
+        "f: every event decoded away from the animal: at most 0.15 of its decoded probability (averaged over its time bins, over the place bins on the track) within 30 cm, along the track graph, of the animal's linearized position",
+        "the distances along the track graph are the decode environment's (get_distances_to_interior_bins, from the place bin of a position)",
+        "a to d read from the content cohort rows; e from the decode, read for the visits that pass a to d; f also from the decode frame (the animal's position), read for the visits that pass e",
         "the visit drawn: of those that pass, the one with the most events, then of the earliest session and visit"
       ],
       "n_visits": 19715,
@@ -182,21 +183,21 @@
           0.9899,
           0.8803,
           0.7981,
-          0.8756,
+          0.8798,
           0.9614,
           0.9827,
           0.8398,
-          0.7488
+          0.8752
         ],
         "near_animal": [
           0.0092,
           0.0541,
-          0.0304,
-          0.0284,
+          0.0308,
+          0.0303,
           0.0372,
           0.0049,
           0.0298,
-          0.0084
+          0.0085
         ]
       },
       "decode": {
