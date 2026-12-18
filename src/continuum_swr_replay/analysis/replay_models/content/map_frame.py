@@ -540,8 +540,7 @@ def animal_in_well_frame(
         patch junction) and ``v`` (cm across it, negative toward the other
         well of the patch): the mean over the event's samples, NaN ignored.
     """
-    i0 = np.searchsorted(times, starts, "left")
-    i1 = np.searchsorted(times, ends, "right")
+    i0, i1 = _event_samples(times, starts, ends)
     uv = np.full((len(starts), 2), np.nan)
     for i, (a, b, w) in enumerate(zip(i0, i1, well, strict=True)):
         # each coordinate's mean on its own: the same sum whatever the array's
@@ -553,6 +552,15 @@ def animal_in_well_frame(
         )
         uv[i] = (p - positions[int(w)]) @ u_hat, (p - positions[int(w)]) @ v_hat
     return uv
+
+
+def _event_samples(
+    times: np.ndarray, starts: np.ndarray, ends: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each event's decode samples, ``times[i0:i1]``: from its first sample
+    time to its last, both included. Returns ``i0``, ``i1``, each shape
+    (n_events,)."""
+    return np.searchsorted(times, starts, "left"), np.searchsorted(times, ends, "right")
 
 
 def _well_axes(
@@ -625,9 +633,11 @@ def epoch_frame(
     ValueError
         If an event is not inside a visit of its well, its visit id is not
         the visit's, another well's visits since its last visit is 0, its
-        outcome disagrees with the visit's reward, the head position over it
-        is not finite, or the inputs fail :func:`track_roles` or
-        :func:`content_by_role`; naming how many events and the first.
+        outcome disagrees with the visit's reward, its content is not one
+        time bin per decode sample from ``event_start_s`` to ``event_end_s``
+        (to a relative 1e-4), the head position over it is not finite, or
+        the inputs fail :func:`track_roles` or :func:`content_by_role`;
+        naming how many events and the first.
     """
     require_columns(
         events,
@@ -664,15 +674,16 @@ def epoch_frame(
     left = history["left_patch"].to_numpy()[k]
     arm_of_role, beside = arms_by_role(well, left, roles)
     content = content_by_role(mass, events["event_id"].to_numpy(), arm_of_role)
-    uv = animal_in_well_frame(
-        times,
-        head_xy,
-        starts,
-        events["event_end_s"].to_numpy(float),
-        well,
-        positions,
-        roles,
+    ends = events["event_end_s"].to_numpy(float)
+    i0, i1 = _event_samples(times, starts, ends)
+    # each decode sample's content is one time bin; the stored weights are
+    # float32 (a relative rounding of 6e-8 each), so an event's total is its
+    # number of samples to within far less than a relative 1e-4
+    refuse(
+        ~np.isclose(content.sum(axis=(1, 2), dtype=float), i1 - i0, rtol=1e-4, atol=0),
+        "have content of other than one time bin per decode sample",
     )
+    uv = animal_in_well_frame(times, head_xy, starts, ends, well, positions, roles)
     refuse(
         ~np.isfinite(uv).all(axis=1),
         "have no finite head position over them (no animal's mark)",

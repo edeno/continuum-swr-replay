@@ -113,19 +113,19 @@ def test_the_maps_are_drawn_from_the_analyzed_events(inputs):
     assert table["visits_until_patch_switch"].tolist() == [0, 0, 1, 1, 0, 0, -1, -1]
     content = np.load(out / "content.npy")
     assert content.shape == (8, 9, 20)
-    # every event: 1.0 on its own arm, 0.5 on arm 7, which is its patch's
+    # every event: 34 time bins on its own arm, 17 on arm 7, which is its patch's
     # trunk at wells 2 and 3 (visits 2 and 3) and the trunk of the patch just
     # left at well 0 (visit 4); at well 1 (visit 1) no patch is left yet and
     # arm 7 is the trunk of the patch next to the well
     per_role = content.sum(axis=2)
-    np.testing.assert_allclose(per_role[:, ROLES.index("leaf_current")], 1.0, rtol=1e-6)
+    np.testing.assert_allclose(per_role[:, ROLES.index("leaf_current")], 34, rtol=1e-6)
     trunk = {
-        "trunk_current": [0, 0, 0.5, 0.5, 0.5, 0.5, 0, 0],
-        "trunk_left": [0.5, 0.5, 0, 0, 0, 0, 0.5, 0.5],
+        "trunk_current": [0, 0, 17, 17, 17, 17, 0, 0],
+        "trunk_left": [17, 17, 0, 0, 0, 0, 17, 17],
     }
     for role, expected in trunk.items():
-        np.testing.assert_allclose(per_role[:, ROLES.index(role)], expected, atol=1e-7)
-    assert per_role.sum() == pytest.approx(8 * 1.5)
+        np.testing.assert_allclose(per_role[:, ROLES.index(role)], expected, atol=1e-5)
+    assert per_role.sum() == pytest.approx(8 * 51)
     for prefix in ("means", "strict"):
         for suffix in ("", "_by_events"):
             assert (out / f"content_maps_{prefix}{suffix}.pdf").is_file()

@@ -435,9 +435,11 @@ def test_an_epoch_in_the_frame():
     assert table["visit_rewarded"].tolist() == [False, False, True, True] * 2
     # 1.5 and 3 s after arrival, after a pump at 1 s
     assert table["after_reward"].tolist() == table["visit_rewarded"].tolist()
-    np.testing.assert_allclose(content.sum(axis=(1, 2)), 1.5, rtol=1e-6)
+    # each event's 51 samples (0.1 s on the 2 ms grid), 34 on its own arm
+    np.testing.assert_allclose(content.sum(axis=(1, 2)), 51, rtol=1e-6)
+    np.testing.assert_allclose(table["content_time_bins"], 51, rtol=1e-6)
     np.testing.assert_allclose(
-        content[:, ROLES.index("leaf_current")].sum(axis=1), 1.0, rtol=1e-6
+        content[:, ROLES.index("leaf_current")].sum(axis=1), 34, rtol=1e-6
     )
 
 
@@ -470,6 +472,27 @@ def _no_head_over_event_3(time, head):
 def test_an_epoch_that_breaks_a_rule_is_refused(events_change, head_change, message):
     with pytest.raises(ValueError, match=message):
         epoch_frame(*_epoch(events_change, head_change))
+
+
+def _scaled_content(factor):
+    """The epoch with event 1's content time bins multiplied by ``factor``."""
+    events, visits, graph, mass, time, head = _epoch()
+    mass.loc[mass["event_id"] == 1, "weight"] *= factor
+    return events, visits, graph, mass, time, head
+
+
+def test_an_events_content_must_be_one_time_bin_per_decode_sample():
+    """Event 1 runs over 51 decode samples: content of 3 x 51 time bins is
+    refused; a relative difference of 1e-6, below the float32 rounding of the
+    stored weights summed over an event, is not."""
+    with pytest.raises(
+        ValueError,
+        match="1 events have content of other than one time bin per decode "
+        "sample; the first: event 1",
+    ):
+        epoch_frame(*_scaled_content(3.0))
+    table, _ = epoch_frame(*_scaled_content(1 + 1e-6))
+    assert len(table) == 8
 
 
 def test_another_wells_count_of_zero_is_refused(monkeypatch):
