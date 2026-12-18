@@ -1,7 +1,7 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "20907386115b",
+  "git_commit": "9f12a76c7a36",
   "draft": false,
   "inputs": [
     {
@@ -58,6 +58,72 @@
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet",
       "sha256": "6723c4e3ffd58b62a76fee37ec4daa961c6e947497a1f91ff681b8e4d403e7cc",
       "git_hash": "0e07b1420023bbcfe6c74c79f809bc0d00b0b789"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/chimi__swr.cohort.json",
+      "sha256": "759fe8d1059cfee86a27e2370751e82820083919115f4bedafe313fd9e1f2c44",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/chimi__no_swr.cohort.json",
+      "sha256": "333c867c1f3a72789f78cfa4c64a76c99d23b927a4a0378f0c3e3249382eea04",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/j16__swr.cohort.json",
+      "sha256": "29f39bb7bef98e6521818c3716e1992a8714bca62a3d0ac903f3951ad6dc6a76",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/j16__no_swr.cohort.json",
+      "sha256": "d172de2ffdac6ca32e0d1eccee9cebba1e89067024c16d2c0491ddc4899d752a",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/peanut__swr.cohort.json",
+      "sha256": "c50096b60b05b91d61d39f94360aec5d57af7c49c41b98d8590a53f97ca6f66e",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/peanut__no_swr.cohort.json",
+      "sha256": "501cbc92f05176ccbc70868b7d3164a835b5934dfc0bbbabed76ce613541f46a",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/senor__swr.cohort.json",
+      "sha256": "485b8215cd2217f6f585d3ce902b647aeeda94af85c23fee896853a008ff1a9a",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/senor__no_swr.cohort.json",
+      "sha256": "b0ab9bd8a4df33150654770f08792c43257bf612a8c0c58b22a090542314913b",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/wilbur__swr.cohort.json",
+      "sha256": "50716485447f26856b3199cd583d13b8426753904cbdd5b0c24d0cad18e68728",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/wilbur__no_swr.cohort.json",
+      "sha256": "87138e8dbc851838c5825cba64baa8e7a8b6da4b80d1e74d178890c533888cd2",
+      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+    },
+    {
+      "path": "Processed-Data/chimi20200214_04_r2_HPC_80_data_over_time.pkl",
+      "sha256": "cece12c7ec2ef22c4a5cedec2b38b1578ce554470032c1fc19c4f5aff7fc9459"
+    },
+    {
+      "path": "Processed-Data/chimi20200214_04_r2_HPC_environment.pkl",
+      "sha256": "41a9bbf2331aeebc06607a36aa8102251b932372aecb46af543b0c0f114b08ea"
+    },
+    {
+      "path": "Processed-Data/peanut20201125_02_r1_HPC_80_data_over_time.pkl",
+      "sha256": "52ff421329c2a906c3b7990fecfb8d831fcca85286b570d46107ee7f1bef4b7d"
+    },
+    {
+      "path": "Processed-Data/peanut20201125_02_r1_HPC_environment.pkl",
+      "sha256": "10d2bc9e8368775a6970dc2d413eee740741df02c375ab9e0e72699aa749d576"
     }
   ],
   "details": {
@@ -71,6 +137,103 @@
     "content_heldout": {
       "run": "rebuild-20261212__response-real",
       "settings": "folds5_block5_reml_models5ff84635"
+    },
+    "example_visits": {
+      "rule": [
+        "a run: successive events of one visit (both kinds), each starting at most 0.5 s after the previous one's end",
+        "a run longer than 10 events is cut to its first 10",
+        "a candidate: a (cut) run of at least 6 events, at least 2 of each kind",
+        "candidates ranked by their number of events, then the number of changes of kind between successive events (more first), then the earliest session, visit and run",
+        "each animal's best run; the 2 best animals in the same order"
+      ],
+      "n_candidates": 128,
+      "n_animals_with_a_candidate": 4,
+      "visits": [
+        {
+          "animal": "chimi",
+          "session_date": "20200214",
+          "epoch": "04_r2",
+          "visit": 111,
+          "run_event_ids": [
+            5095888945517652957,
+            3344576205050805293,
+            1252639606447043533,
+            6565714465474057432,
+            1463653082153758550,
+            8060423678398520798,
+            5559893046108128724,
+            1737776845195207134,
+            1403625597835746771,
+            2208121920062074487
+          ],
+          "run_kinds": [
+            "No SWR",
+            "SWR",
+            "No SWR",
+            "No SWR",
+            "SWR",
+            "No SWR",
+            "No SWR",
+            "No SWR",
+            "SWR",
+            "No SWR"
+          ],
+          "visit_events": 12
+        },
+        {
+          "animal": "peanut",
+          "session_date": "20201125",
+          "epoch": "02_r1",
+          "visit": 166,
+          "run_event_ids": [
+            8563826113680199884,
+            1506053419095383813,
+            7359894429362558737,
+            9043473397417400778,
+            1930599291819834896,
+            5181624868220923631,
+            4340696203631555642,
+            6295149704588172283,
+            7552609025692927360,
+            3251296169824592585
+          ],
+          "run_kinds": [
+            "No SWR",
+            "No SWR",
+            "No SWR",
+            "SWR",
+            "No SWR",
+            "No SWR",
+            "SWR",
+            "No SWR",
+            "No SWR",
+            "No SWR"
+          ],
+          "visit_events": 20
+        }
+      ],
+      "decodes": [
+        {
+          "decode_results": {
+            "path": "chimi20200214_04_r2_HPC_results.nc"
+          },
+          "window_s": [
+            1581710986.2576509,
+            1581710990.1156497
+          ],
+          "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
+        },
+        {
+          "decode_results": {
+            "path": "peanut20201125_02_r1_HPC_results.nc"
+          },
+          "window_s": [
+            1606328263.1291313,
+            1606328265.3011293
+          ],
+          "posterior": "acausal_posterior summed over Local, Non-Local Continuous and Non-Local Fragmented"
+        }
+      ]
     }
   }
 }
