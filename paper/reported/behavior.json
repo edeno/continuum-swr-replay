@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "3629ecf7b859",
+ "commit": "0bb876ca5a7a",
  "code": {
-  "head": "3629ecf7b85936822176c0eaba89ff3dbb8a8cdb",
+  "head": "0bb876ca5a7a588f928da1f49370c15feec05c94",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -194,6 +194,10 @@
     "sha256": "a47cd2ec394f2d2ae75fe0029e20f4d3e94ade57e27a2706e52df3be0e1abb62",
     "code_sha256": "e52d49f13e14fa797fec0eaa3765d5a7735908fc66d7f9cd3f6707be868764a5"
    },
+   "src/continuum_swr_replay/analysis/regression/influence.py": {
+    "sha256": "f7a3d39b37f331f367a632203a27702fa967c6552722501ddf25444cd8a30b25",
+    "code_sha256": "7f112c8136d58a2f681ffb07481c5d4f8a03f30c686b1a1251b8a434a9eb6dd4"
+   },
    "src/continuum_swr_replay/analysis/regression/likelihoods.py": {
     "sha256": "a615786fc53556d8b007d18954c691eb76e350f18a217613ab33ea7520f0e90e",
     "code_sha256": "efe006c0165151eed0ec40c8f26c9db94dee414e18779e7da372e4969b46870c"
@@ -253,6 +257,10 @@
    "src/continuum_swr_replay/analysis/replay_models/content/__init__.py": {
     "sha256": "9ca542a7bdc19e92bcb14612885f5118dc3c288cdf65e828b225eacb583aa496",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/checks.py": {
+    "sha256": "df4381c9c4720fcd185de41e219e2061d57af3d5f25be6c3ee5636cb3128e786",
+    "code_sha256": "d60ee4ad8eb7769accb28db8436575785d1dd812de8cd1a3fb9facc07a914c94"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/comparison.py": {
     "sha256": "7ff8527f5b4a2d28a6f5eb2e5edb129bb2534d562958d7a5409ebca69ae9978c",
@@ -339,8 +347,8 @@
     "code_sha256": "197aa1cac86c281a49fadff50600696afd6bdc48e8e825ace57d08c9bcbda252"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_readings.py": {
-    "sha256": "90d33f4083dfc36eef18be1d971449ac724cc6b6123dcc7cdf92055c9f9fa1cb",
-    "code_sha256": "b6be584044b6678a032019d5d9ee0803e2cb23c587ca40a2c65ec73c4e4ca713"
+    "sha256": "25ef576de0adc6cd499b2d8636d2f0c9168c08869fd936a7d9a36cbb3291a053",
+    "code_sha256": "d53203d5a8dd9a966801ea99accb5fb0a640baba3d56bfcfb2127b0a860547b0"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_run_reader.py": {
     "sha256": "b5e3a2c18dec9a9e88f7c460c0bd932845ab515e55cf05172d5f207a953ce443",
@@ -361,6 +369,10 @@
    "src/continuum_swr_replay/analysis/replay_models/visit_design.py": {
     "sha256": "735cebef1ab4308dcc46e4a6b450509e514c22f09996153c53318a3920be8c16",
     "code_sha256": "8657e0d310a1ab3d764de67dd5443ecada3f2d37673b58282a7d3dc52d45e596"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/visit_influence.py": {
+    "sha256": "b1f55e5b4a124a58f03952b0369520f9a9a90211456373ed2a7dde6d863214a0",
+    "code_sha256": "e8fe0efe2af4342a745f9e9754f1f2d534a6fd3bbcd408230b9f9e4df1244ba2"
    },
    "src/continuum_swr_replay/analysis/shared_statistics.py": {
     "sha256": "0865b8a23d7da27513ac53551f54ece729c452bbe1ca60219629c8d6ef016bba",
@@ -431,7 +443,7 @@
     "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "97d1eccc85c7e938426696f39396e1f581bf1212d7727b88b1f2a82cd3c797f4",
+    "sha256": "150f241f3445a0ff6f6068f3cbca4a9df1d40f83718b4ed9fbcf2635db99ae3c",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -443,20 +455,20 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "678f9af59aa8b66c64c8faa5e41a7e3597348c49c7ac5dd3a700fa585a882057",
-    "code_sha256": "29a45b5ced071aadfebbeedb00447634430a0d327c74afb76e225495afb31185"
+    "sha256": "344f0007e03e04e13da61452aca3495112ff06dcd80eb0b4929386bea48c2f4e",
+    "code_sha256": "f7309f5a8c133e9a7ebec0b7543d97efa87c678dfd7f3835cfac3e133e7da298"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "85099379f54f0d9abbdbdcf44ce61f181083ba3dbd91001f445723212573c5f0",
-    "code_sha256": "4e49d4cdc20a0f2e7bab2e3720049c26db21e55422f81fc9cb5ad48efe6af608"
+    "sha256": "7fb5c5612c3cf29e86ab3278a9cf8e0adb50cd1f065b7d115db6dec2af3b57f6",
+    "code_sha256": "9b9814a6d9995417d4f383e0a5fced7fec8a6d6f4e54534c303c61b76f93cc18"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
     "code_sha256": "18cf1cb99f19e26496902a3335fc9a2b7b9f3d7dca72508476ba63aa8f25f2a7"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "555ace6246b1b20e94b43c3d5e69e367f620fe4a74b0ee16c6f15b8b5df0015f",
-    "code_sha256": "65b7a1fa437054f6b1bd42b06034469d3dd880d5764fb3ec53bde2b4836398e5"
+    "sha256": "ad357e05f2872c8ded8ac7e3b1edae5041d8c3e66ac04298c781366a1ba56764",
+    "code_sha256": "3bd17ed3cb706a736b66ec60f896d6e8c9dd41f6ff2cfd8a3b24957aa70d6a73"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "1c48e8d0d2f85a5bf1d9d466d980c984df375a46cfa34495a75e207010c2ccab",
@@ -688,6 +700,14 @@
   {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/recency_curves__over_animals__animal.parquet",
    "sha256": "fed5ede74eae1582967ac3c88a281df70b136ecee320a1418a94a9dbc42e07c8"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/successive_overlap.parquet",
+   "sha256": "8ee2cadfe5df415b3a36cc870313b1410f5540077fc127ec1966c25a5d6b8cbb"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/successive_overlap__over_animals__animal.parquet",
+   "sha256": "afa2663225beb8d9b49257916350f7bf8a01c8a1e3d1fc6523f27579b80d9e08"
   },
   {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gains.parquet",
@@ -7613,6 +7633,582 @@
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
+   "pending": null
+  },
+  "content_series_successive_cells_no_swr_after_no_swr": {
+   "value": 8,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the cells of the time from the previous event's end up to 2 s (Figure 6e's axis)",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_cells_no_swr_after_no_swr_above": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the cells of the time from the previous event's end up to 2 s (Figure 6e's axis) whose 95 % interval of the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance lies wholly above 0",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_cells_no_swr_after_no_swr_below": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the cells of the time from the previous event's end up to 2 s (Figure 6e's axis) whose 95 % interval of the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance lies wholly below 0",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_cells_swr_after_swr": {
+   "value": 8,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the cells of the time from the previous event's end up to 2 s (Figure 6e's axis)",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_cells_swr_after_swr_above": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the cells of the time from the previous event's end up to 2 s (Figure 6e's axis) whose 95 % interval of the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance lies wholly above 0",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_cells_swr_after_swr_below": {
+   "value": 6,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the cells of the time from the previous event's end up to 2 s (Figure 6e's axis) whose 95 % interval of the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance lies wholly below 0",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_no_swr": {
+   "value": 0.18369997938034155,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the animals with a chance overlap",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_no_swr_high": {
+   "value": 0.21975501132551745,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: upper bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_no_swr_low": {
+   "value": 0.14764494743516565,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: lower bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_no_swr_pairs": {
+   "value": 1772694,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the chance pairs, summed over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_swr": {
+   "value": 0.14682017064957256,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the animals with a chance overlap",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_swr_high": {
+   "value": 0.16574321475629383,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: upper bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_swr_low": {
+   "value": 0.1278971265428513,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: lower bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_no_swr_after_swr_pairs": {
+   "value": 1205655,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the chance pairs, summed over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_no_swr": {
+   "value": 0.1468201706495726,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the animals with a chance overlap",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_no_swr_high": {
+   "value": 0.16574321475629386,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: upper bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_no_swr_low": {
+   "value": 0.12789712654285132,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: lower bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_no_swr_pairs": {
+   "value": 1205655,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the chance pairs, summed over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_swr": {
+   "value": 0.1614617212618099,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the animals with a chance overlap",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_swr_high": {
+   "value": 0.17467781274381397,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: upper bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_swr_low": {
+   "value": 0.14824562977980585,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: lower bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_chance_swr_after_swr_pairs": {
+   "value": 1038488,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) expected by chance, each animal's mean over the pairs of an event and an event of the past kind from different visits to the same well in the same session, then the mean over the animals: the chance pairs, summed over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_no_swr_after_no_swr": {
+   "value": 0.0564805223827338,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals)",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_no_swr_after_no_swr_end": {
+   "value": 0.25,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): the cell's end",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_no_swr_after_no_swr_high": {
+   "value": 0.09569313975087035,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): upper bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_no_swr_after_no_swr_low": {
+   "value": 0.01726790501459726,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): lower bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_no_swr_after_no_swr_pairs": {
+   "value": 4503,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events after the previous No SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): the pairs, summed over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_swr_after_swr": {
+   "value": -0.041073965032235496,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals)",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_swr_after_swr_end": {
+   "value": 0.25,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): the cell's end",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_swr_after_swr_high": {
+   "value": -0.010384736988242223,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): upper bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_swr_after_swr_low": {
+   "value": -0.07176319307622878,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): lower bound of the 95 % t interval over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
+   "pending": null
+  },
+  "content_series_successive_first_cell_swr_after_swr_pairs": {
+   "value": 3856,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events after the previous SWR event of the visit: the overlap of an event's content with the previous event's (the sum over the arms of the product of their shares) less chance, in the first cell of the time from the previous event's end (the mean over the animals): the pairs, summed over the animals",
+   "questions": [
+    "3.25"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "successive_overlap_values",
    "pending": null
   },
   "content_series_value_alone_difference": {
@@ -19847,6 +20443,70 @@
    "function": "ratio_values",
    "pending": null
   },
+  "rate_ratio_after_no_swr_no_swr_trough": {
+   "value": 0.9694342534379015,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_no_swr_trough_high": {
+   "value": 1.3898425966498162,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: upper bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_no_swr_trough_lag": {
+   "value": 204.71961459711363,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ms",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: its lag after the past event's end",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_no_swr_trough_low": {
+   "value": 0.6761936740204068,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: lower bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
   "rate_ratio_after_no_swr_swr_peak": {
    "value": 2.6201211111460565,
    "kind": "quantity",
@@ -19901,6 +20561,70 @@
    "style": "sig2",
    "unit": "rate ratio",
    "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; SWR events; the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: lower bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_swr_trough": {
+   "value": 0.8482916158303947,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_swr_trough_high": {
+   "value": 1.0380490247472713,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: upper bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_swr_trough_lag": {
+   "value": 250.580527457882,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ms",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: its lag after the past event's end",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_no_swr_swr_trough_low": {
+   "value": 0.6932222354944547,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a No SWR event, by the time since its end (the No SWR model's same-kind history curve, the SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: lower bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
    "questions": [
     "3.15"
    ],
@@ -19975,6 +20699,70 @@
    "function": "ratio_values",
    "pending": null
   },
+  "rate_ratio_after_swr_no_swr_trough": {
+   "value": 0.5770942453684681,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_no_swr_trough_high": {
+   "value": 0.8678642264294553,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: upper bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_no_swr_trough_lag": {
+   "value": 204.71961459711363,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ms",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: its lag after the past event's end",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_no_swr_trough_low": {
+   "value": 0.38374409025657974,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; No SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: lower bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
   "rate_ratio_after_swr_swr_peak": {
    "value": 3.8806174539082217,
    "kind": "quantity",
@@ -20029,6 +20817,70 @@
    "style": "sig2",
    "unit": "rate ratio",
    "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; SWR events; the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: lower bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_swr_trough": {
+   "value": 0.5960543482457537,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_swr_trough_high": {
+   "value": 0.8757357932983377,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: upper bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_swr_trough_lag": {
+   "value": 250.580527457882,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ms",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: its lag after the past event's end",
+   "questions": [
+    "3.15"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": null
+  },
+  "rate_ratio_after_swr_swr_trough_low": {
+   "value": 0.4056940332706446,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the rate after a SWR event, by the time since its end (the SWR model's same-kind history curve, the No SWR model's other-kind curve), against no past event within 5 s; SWR events; the lowest point after the highest point of the mean over the animals of the animal fits' curves (the model with every term), as a rate ratio: lower bound of the simultaneous 95 % band over the animals at that lag (simultaneous over the curve's points, not pointwise)",
    "questions": [
     "3.15"
    ],
