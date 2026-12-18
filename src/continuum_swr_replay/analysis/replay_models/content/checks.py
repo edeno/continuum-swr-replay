@@ -96,6 +96,7 @@ __all__ = [
     "PREDICTED",
     "RESIDUAL",
     "SUCCESSIVE_CELLS",
+    "SUCCESSIVE_DRAWN_END_S",
     "VISIT_KEY",
     "CellAxis",
     "ContentChecks",
@@ -109,7 +110,9 @@ __all__ = [
     "fitted_rows",
     "pair_class",
     "residual_axes",
+    "successive_cells_beside_chance",
     "successive_overlap",
+    "successive_overlap_chance",
     "summarize_successive_overlap",
 ]
 
@@ -1068,6 +1071,10 @@ def event_dependence(rows: pd.DataFrame) -> pd.DataFrame:
 #: end to an event's start (s), its end and the cells' width; one open cell
 #: beyond.
 SUCCESSIVE_CELLS: tuple[float, float] = (3.0, 0.25)
+#: The end (s) of the time between the events that Figure 6e draws, and that
+#: :func:`successive_cells_beside_chance` reads: past it each animal has 15 to
+#: 45 pairs in a cell.
+SUCCESSIVE_DRAWN_END_S = 2.0
 
 
 def _one_kind(cohort: Mapping[SessionKey, pd.DataFrame], name: str) -> str | None:
@@ -1226,6 +1233,105 @@ def summarize_successive_overlap(overlaps: pd.DataFrame) -> pd.DataFrame:
                 **observed_cells.interval_columns(summary, "difference"),
                 "n_animals_with_value": int(np.isfinite(rows["difference"]).sum()),
                 "n_pairs": int(rows["n_pairs"].sum()),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def successive_overlap_chance(overlaps: pd.DataFrame) -> pd.DataFrame:
+    """The overlap expected by chance of :func:`successive_overlap` (its
+    ``reference``) over the animals, at each kind and past kind: the mean of
+    the animals' references, with its t interval
+    (``shared_statistics.animal_mean_interval``), the animals with a
+    reference and the reference pairs summed over them.
+
+    Parameters
+    ----------
+    overlaps : pd.DataFrame
+        :func:`successive_overlap`'s rows of every animal: one per animal,
+        kind, past kind and cell, with ``reference`` and
+        ``n_reference_pairs``, which do not depend on the cell.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind and past kind: ``kind``, ``past_kind``,
+        ``chance``, ``chance_low``, ``chance_high``,
+        ``n_animals_with_value`` and ``n_reference_pairs``.
+
+    Raises
+    ------
+    ValueError
+        If an animal's reference, or its number of reference pairs, differs
+        between the cells of a kind and past kind.
+    """
+    out = []
+    for (kind, past), rows in overlaps.groupby(["kind", "past_kind"], sort=True):
+        by_animal = rows.groupby("animal")[["reference", "n_reference_pairs"]]
+        if (by_animal.nunique(dropna=False) > 1).any(axis=None):
+            raise ValueError(
+                f"An animal's chance overlap differs between cells ({kind} after "
+                f"{past})."
+            )
+        animals = by_animal.first()
+        reference = animals["reference"].astype(float)
+        out.append(
+            {
+                "kind": kind,
+                "past_kind": past,
+                **observed_cells.interval_columns(
+                    animal_mean_interval(reference), "chance"
+                ),
+                "n_animals_with_value": int(np.isfinite(reference).sum()),
+                "n_reference_pairs": int(animals["n_reference_pairs"].sum()),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def successive_cells_beside_chance(
+    summary: pd.DataFrame, upto: float = SUCCESSIVE_DRAWN_END_S
+) -> pd.DataFrame:
+    """How many cells of :func:`summarize_successive_overlap` up to ``upto``
+    have an interval of the difference from chance wholly below or wholly
+    above 0, at each kind and past kind.
+
+    Parameters
+    ----------
+    summary : pd.DataFrame
+        :func:`summarize_successive_overlap`'s rows: ``kind``,
+        ``past_kind``, ``cell_end_s``, ``difference_low`` and
+        ``difference_high``.
+    upto : float
+        The end of the range read (s): the cells that end at or before it.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind and past kind: ``kind``, ``past_kind``, ``n_cells``
+        (the cells read), ``n_below`` (``difference_high < 0``) and
+        ``n_above`` (``difference_low > 0``). A cell without a finite
+        interval is in neither.
+
+    Raises
+    ------
+    ValueError
+        If a kind and past kind has no cell that ends by ``upto``.
+    """
+    out = []
+    for (kind, past), rows in summary.groupby(["kind", "past_kind"], sort=True):
+        rows = rows[rows["cell_end_s"].to_numpy(dtype=float) <= upto]
+        if rows.empty:
+            raise ValueError(f"No cell of {kind} after {past} ends by {upto:g} s.")
+        low = rows["difference_low"].to_numpy(dtype=float)
+        high = rows["difference_high"].to_numpy(dtype=float)
+        out.append(
+            {
+                "kind": kind,
+                "past_kind": past,
+                "n_cells": len(rows),
+                "n_below": int((high < 0).sum()),
+                "n_above": int((low > 0).sum()),
             }
         )
     return pd.DataFrame(out)

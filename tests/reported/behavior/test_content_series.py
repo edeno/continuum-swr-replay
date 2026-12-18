@@ -14,6 +14,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
+from continuum_swr_replay.analysis.replay_models.content import checks
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     only_heldout_dir,
@@ -199,11 +200,60 @@ def write_run(root, found, heldout=None):
     return run_dir
 
 
+#: Figure 6e's difference from chance by pairing (kind, past kind) and cell,
+#: the same for both animals but for -0.01 (a1) and +0.01 (a2): a cell's t
+#: interval is its value +/- t(0.975, 1) * 0.01, so 0.3 lies wholly away from 0.
+_SUCCESSIVE_DIFFERENCE = {
+    ("SWR", "SWR"): {0: -0.3, 1: -0.3, 2: -0.3, 3: -0.3, 9: -0.3},
+    ("No SWR", "No SWR"): {0: 0.3},
+}
+
+
+def _successive() -> dict[str, pd.DataFrame]:
+    """Each animal's overlap of successive events for the four pairings in
+    the cells of 0.25 s to 3 s and the open one, chance 0.2 (a1) and 0.4
+    (a2) with 100 and 300 chance pairs, 10 pairs in each cell; and its
+    summary over the animals."""
+    rows = []
+    for a, (animal, reference, n_reference) in enumerate(
+        (("a1", 0.2, 100), ("a2", 0.4, 300))
+    ):
+        for kind in ("SWR", "No SWR"):
+            for past in ("SWR", "No SWR"):
+                for cell in range(13):
+                    difference = _SUCCESSIVE_DIFFERENCE.get((kind, past), {}).get(
+                        cell, 0.0
+                    ) + (0.02 * a - 0.01)
+                    rows.append(
+                        {
+                            "animal": animal,
+                            "kind": kind,
+                            "past_kind": past,
+                            "cell": cell,
+                            "point": np.nan if cell == 12 else 0.125 + 0.25 * cell,
+                            "cell_start_s": 0.25 * cell,
+                            "cell_end_s": np.inf if cell == 12 else 0.25 * (cell + 1),
+                            "n_pairs": 10,
+                            "n_visits": 5,
+                            "overlap": reference + difference,
+                            "reference": reference,
+                            "n_reference_pairs": n_reference,
+                            "difference": difference,
+                            "fit_by": "animal",
+                            **WHOLE,
+                        }
+                    )
+    animals = pd.DataFrame(rows)
+    summary = checks.summarize_successive_overlap(animals).assign(**WHOLE)
+    return {c.SUCCESSIVE: animals, c.SUCCESSIVE_SUMMARY: summary}
+
+
 def tables():
     return {
         c.OBSERVED_SHARES: _observed_shares(),
         c.RECENCY_TABLE: _recency_curves(),
         **_value_tables(),
+        **_successive(),
     }
 
 
@@ -508,3 +558,35 @@ def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_pat
     assert "joint:first-visit against joint without the patch-switch curves" in (
         values["content_series_heldout_first_visit_swr"].description
     )
+
+
+def test_figure_6e_s_chance_first_cell_and_cells_beside_chance(tmp_path):
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    half = 12.706204736174698 * 0.1  # t(0.975, 1) * SD(0.2, 0.4) / sqrt(2)
+    for word in ("swr_after_swr", "no_swr_after_swr", "swr_after_no_swr"):
+        key = f"content_series_successive_chance_{word}"
+        assert got[key] == pytest.approx(0.3)
+        assert got[f"{key}_low"] == pytest.approx(0.3 - half)
+        assert got[f"{key}_high"] == pytest.approx(0.3 + half)
+        assert got[f"{key}_animals"] == 2 and got[f"{key}_pairs"] == 400
+        assert values[key].figures == ("6e",) and values[key].questions == ("3.25",)
+    # the first cell and the cells beside chance: the two pairings of one kind
+    first = "content_series_successive_first_cell_swr_after_swr"
+    assert got[first] == pytest.approx(-0.3)
+    assert got[f"{first}_high"] == pytest.approx(-0.3 + 12.706204736174698 * 0.01)
+    assert got[f"{first}_end"] == pytest.approx(0.25)
+    assert got[f"{first}_pairs"] == 20
+    # SWR after SWR: four cells below chance up to 2 s (the fifth, 2.25 to 2.5 s,
+    # lies past the drawn end); No SWR after No SWR: one cell above
+    cells = "content_series_successive_cells_"
+    assert got[f"{cells}swr_after_swr"] == 8
+    assert (got[f"{cells}swr_after_swr_below"], got[f"{cells}swr_after_swr_above"]) == (
+        4,
+        0,
+    )
+    assert (
+        got[f"{cells}no_swr_after_no_swr_below"],
+        got[f"{cells}no_swr_after_no_swr_above"],
+    ) == (0, 1)
+    assert f"{first.replace('swr_after_swr', 'swr_after_no_swr')}" not in got

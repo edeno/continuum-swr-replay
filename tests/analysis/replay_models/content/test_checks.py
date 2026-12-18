@@ -645,6 +645,52 @@ def test_successive_overlap_by_hand():
     assert summary.loc[("SWR", 0), "difference"] == pytest.approx(0.75)
 
 
+def test_the_chance_overlap_is_the_mean_of_one_reference_per_animal():
+    """Two animals, one pairing, two cells each: the references 0.2 and 0.4
+    (each the same in both cells) give the mean 0.3 with the t interval of two
+    values, 0.3 +/- t(0.975, 1) * 0.1; the reference pairs are summed once
+    per animal. A reference that differs between cells is refused."""
+    rows = pd.DataFrame(
+        {
+            "animal": ["a", "a", "b", "b"],
+            "kind": "SWR",
+            "past_kind": "SWR",
+            "cell": [0, 1, 0, 1],
+            "reference": [0.2, 0.2, 0.4, 0.4],
+            "n_reference_pairs": [10, 10, 30, 30],
+        }
+    )
+    got = cc.successive_overlap_chance(rows).iloc[0]
+    half = 12.706204736174698 * 0.1
+    assert got["chance"] == pytest.approx(0.3)
+    assert got["chance_low"] == pytest.approx(0.3 - half)
+    assert got["chance_high"] == pytest.approx(0.3 + half)
+    assert got["n_animals_with_value"] == 2 and got["n_reference_pairs"] == 40
+    changed = rows.assign(reference=[0.2, 0.25, 0.4, 0.4])
+    with pytest.raises(ValueError, match="differs between cells"):
+        cc.successive_overlap_chance(changed)
+
+
+def test_the_cells_beside_chance_count_intervals_wholly_below_or_above_zero():
+    """Cells ending at 0.25, 0.5, 0.75 and 1 s: below, above, across 0 and
+    without an interval; read up to 0.75 s, the last cell is left out."""
+    summary = pd.DataFrame(
+        {
+            "kind": "No SWR",
+            "past_kind": "No SWR",
+            "cell_end_s": [0.25, 0.5, 0.75, 1.0],
+            "difference_low": [-0.3, 0.1, -0.1, np.nan],
+            "difference_high": [-0.1, 0.3, 0.1, np.nan],
+        }
+    )
+    got = cc.successive_cells_beside_chance(summary, upto=0.75).iloc[0]
+    assert (got["n_cells"], got["n_below"], got["n_above"]) == (3, 1, 1)
+    whole = cc.successive_cells_beside_chance(summary, upto=1.0).iloc[0]
+    assert (whole["n_cells"], whole["n_below"], whole["n_above"]) == (4, 1, 1)
+    with pytest.raises(ValueError, match="ends by"):
+        cc.successive_cells_beside_chance(summary, upto=0.1)
+
+
 def test_successive_overlap_pairs_each_kind_with_the_previous_event_of_each_kind():
     """Visit 0 at well 0: A (SWR, arm 0) ends 10.1; B (No SWR, half arm 0,
     half arm 1) 10.3 to 10.4; C (SWR, arm 1) starts 10.6. Visit 1 at well 0:

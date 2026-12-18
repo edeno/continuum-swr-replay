@@ -43,6 +43,12 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
   (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
   SWR.
+- :func:`successive_overlap_values`: Figure 6e's overlap of successive
+  events, nothing modeled: the chance overlap of each pairing of kinds
+  (``content.checks.successive_overlap_chance``), and for the pairings of one
+  kind the difference from chance in the first cell and the cells up to the
+  drawn end whose interval lies wholly below or above 0
+  (``content.checks.successive_cells_beside_chance``).
 
 The held-out stage may be partial in one way only: its day units not scored
 (the content series draft 5 scored the animal folds, 50 of 100 pieces). The
@@ -71,6 +77,11 @@ from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.content.checks import (
+    SUCCESSIVE_DRAWN_END_S,
+    successive_cells_beside_chance,
+    successive_overlap_chance,
+)
 from continuum_swr_replay.analysis.replay_models.content.design import (
     RECENCY_DRAWN_END,
     visits_since_last_visit,
@@ -112,6 +123,7 @@ from continuum_swr_replay.reported.behavior.common import (
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.series_values import (
     bounded,
+    finite,
     not_stored_value,
     one_row,
     rows_where,
@@ -137,6 +149,11 @@ VALUE_TABLES = {
 }
 RECENCY_TABLE = f"recency_curves__over_animals__{BY_ANIMAL}"
 """The recency curves over the animals, animal fits (Figure 5d)."""
+SUCCESSIVE = "successive_overlap"
+"""Each animal's overlap of successive events by cell, against chance
+(``content.checks.successive_overlap``, Figure 6e), and its summary over the
+animals (:data:`SUCCESSIVE_SUMMARY`)."""
+SUCCESSIVE_SUMMARY = f"{SUCCESSIVE}__over_animals__{BY_ANIMAL}"
 SCALE = "per_raw_unit"
 """The scale Figures 5c and 6f draw (``draw_values(..., "per_raw_unit")``)."""
 
@@ -390,7 +407,13 @@ class ContentRun:
 
 def content_table_names() -> list[str]:
     """Every summary table the builder reads."""
-    return [OBSERVED_SHARES, *VALUE_TABLES.values(), RECENCY_TABLE]
+    return [
+        OBSERVED_SHARES,
+        *VALUE_TABLES.values(),
+        RECENCY_TABLE,
+        SUCCESSIVE,
+        SUCCESSIVE_SUMMARY,
+    ]
 
 
 PARTIAL_STAGE_NOTE = (
@@ -869,6 +892,137 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     return pend(values, run.heldout_note)
 
 
+_BOUND_SUFFIXES = {"estimate": "", "low": "_low", "high": "_high"}
+"""The suffixes of a summary's interval columns (``observed_cells.interval_columns``)."""
+_PAIRING_TEXT = {
+    (past, kind): f"{TESTED_TEXT[kind]} after the previous "
+    f"{TESTED[past]} event of the visit"
+    for past in KIND_WORDS
+    for kind in KIND_WORDS
+}
+"""Each pairing of kinds of Figure 6e, by its key words (past kind, kind)."""
+
+
+def successive_overlap_values(run: ContentRun) -> list[Value]:
+    """Figure 6e's numbers, nothing modeled: for each pairing of kinds, the
+    overlap expected by chance (``content.checks.successive_overlap_chance``:
+    the mean over the animals of each animal's chance overlap, its t
+    interval, the animals and the chance pairs); for the two pairings of one
+    kind, the difference from chance in the first cell (as stored, with its
+    interval, the cell's end and its pairs), and the cells up to the drawn end
+    (``content.checks.SUCCESSIVE_DRAWN_END_S``) whose interval lies wholly
+    below or above 0 (``content.checks.successive_cells_beside_chance``)."""
+    make = value_factory(
+        successive_overlap_values,
+        run.source,
+        TAGS["content_series_successive_overlap"],
+    )
+    overlaps, summary = run.tables[SUCCESSIVE], run.tables[SUCCESSIVE_SUMMARY]
+    chance = successive_overlap_chance(overlaps)
+    beside = successive_cells_beside_chance(summary, SUCCESSIVE_DRAWN_END_S)
+    overlap_text = (
+        "the overlap of an event's content with the previous event's (the sum "
+        "over the arms of the product of their shares)"
+    )
+    interval = "the 95 % t interval over the animals"
+    values = []
+    for (past, kind), pairing in _PAIRING_TEXT.items():
+        where = {"kind": TESTED[kind], "past_kind": TESTED[past]}
+        word = f"{kind}_after_{past}"
+        row = one_row(chance, "the chance overlap", **where)
+        what = (
+            f"{pairing}: {overlap_text} expected by chance, each animal's mean "
+            "over the pairs of an event and an event of the past kind from "
+            "different visits to the same well in the same session, then the "
+            "mean over the animals"
+        )
+        key = f"content_series_successive_chance_{word}"
+        numbers = {b: row[f"chance{s}"] for b, s in _BOUND_SUFFIXES.items()}
+        values += bounded(
+            make, key, numbers, what, interval, "",
+            TAGS["content_series_successive_overlap"],
+        )  # fmt: skip
+        values += [
+            make(
+                f"{key}_animals",
+                row["n_animals_with_value"],
+                "count",
+                "count",
+                f"{what}: the animals with a chance overlap",
+            ),
+            make(
+                f"{key}_pairs",
+                row["n_reference_pairs"],
+                "count",
+                "count",
+                f"{what}: the chance pairs, summed over the animals",
+            ),
+        ]
+        if past != kind:
+            continue
+        first = one_row(summary, SUCCESSIVE_SUMMARY, cell=0, **where)
+        what = (
+            f"{pairing}: {overlap_text} less chance, in the first cell of the "
+            "time from the previous event's end (the mean over the animals)"
+        )
+        key = f"content_series_successive_first_cell_{word}"
+        finite(first, ("difference", "difference_low", "difference_high"), what)
+        values += [
+            make(key, first["difference"], "quantity", "sig2", what),
+            *(
+                make(
+                    f"{key}_{bound}",
+                    first[f"difference_{bound}"],
+                    "quantity",
+                    "sig2",
+                    f"{what}: {side} bound of {interval}",
+                )
+                for bound, side in (("low", "lower"), ("high", "upper"))
+            ),
+            make(
+                f"{key}_end",
+                first["cell_end_s"],
+                "quantity",
+                "sig2",
+                f"{what}: the cell's end",
+                "s",
+            ),
+            make(
+                f"{key}_pairs",
+                first["n_pairs"],
+                "count",
+                "count",
+                f"{what}: the pairs, summed over the animals",
+            ),
+        ]
+        cells = one_row(beside, "the cells beside chance", **where)
+        what = (
+            f"{pairing}: the cells of the time from the previous event's end "
+            f"up to {SUCCESSIVE_DRAWN_END_S:g} s (Figure 6e's axis)"
+        )
+        key = f"content_series_successive_cells_{word}"
+        values += [
+            make(key, cells["n_cells"], "count", "count", what),
+            make(
+                f"{key}_below",
+                cells["n_below"],
+                "count",
+                "count",
+                f"{what} whose 95 % interval of {overlap_text} less chance "
+                "lies wholly below 0",
+            ),
+            make(
+                f"{key}_above",
+                cells["n_above"],
+                "count",
+                "count",
+                f"{what} whose 95 % interval of {overlap_text} less chance "
+                "lies wholly above 0",
+            ),
+        ]
+    return values
+
+
 def content_series_values(run: ContentRun) -> list[Value]:
     """Every content series value of ``run``, pending for the staleness of the
     tables read."""
@@ -877,6 +1031,7 @@ def content_series_values(run: ContentRun) -> list[Value]:
         *model_values(run),
         *recency_values(run),
         *content_heldout_values(run),
+        *successive_overlap_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
     return pend(values, stale, run.run_note)
