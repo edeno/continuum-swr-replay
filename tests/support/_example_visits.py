@@ -111,20 +111,21 @@ def write_cohorts(run_dir: Path) -> list[Path]:
     return written
 
 
-def example_visits() -> list[ExampleVisit]:
-    """The two visits the rule chooses among :data:`ANIMALS`' cohorts."""
+def example_visits() -> list[tuple[ExampleVisit, VisitDecode]]:
+    """The two visits the rule chooses among :data:`ANIMALS`' cohorts, with
+    their decodes (:func:`visit_decode`, every event clear)."""
     events = visit_events(
         [
             *cohort_rows(ANIMALS[0], first_id=100),
             *cohort_rows(ANIMALS[1], first_id=200),
         ]
     )
-    return choose_example_visits(events)[0]
+    return choose_example_visits(events, visit_decode)[0]
 
 
 def example_visit() -> ExampleVisit:
     """The first of :func:`example_visits`."""
-    return example_visits()[0]
+    return example_visits()[0][0]
 
 
 def visit_decode(visit: ExampleVisit, step: float = 0.002) -> VisitDecode:

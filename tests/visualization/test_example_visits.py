@@ -1,6 +1,6 @@
 """Figure 6a's example visits: the rule that chooses them
-(``example_visits.example_runs``, ``choose_example_visits``) on hand-made
-events, the events read from content cohort rows (``visit_events``), and one
+(``example_visits.example_runs``, ``event_clarity``,
+``choose_example_visits``) on hand-made events and decodes, the events read from content cohort rows (``visit_events``), and one
 visit's drawing (``draw_example_visit``) on made-up rows and a made-up
 decode (``tests/support/_example_visits.py``)."""
 
@@ -93,10 +93,50 @@ def test_candidates_rank_by_events_then_changes_then_the_earliest_session():
     assert [r["visit"].iloc[0] for r in runs] == [3, 2, 5, 1, 4]
 
 
-def test_the_visits_are_the_two_best_animals_best_runs():
-    """aa holds the two best runs; bb's best is drawn second, not aa's
-    second; cc's is third and left out."""
-    events = pd.concat(
+def _decoder(blurred=()):
+    """A ``decode_of`` of made-up decodes on 2 cm bins: each time bin all its
+    probability on one bin (clarity 1), but over the events of ``blurred``
+    (by ``event_id``), spread evenly over the track (clarity 41/300); and
+    the visits it was called with."""
+    called = []
+
+    def decode_of(visit):
+        called.append(visit.run["visit"].iloc[0])
+        run = visit.run
+        time = np.arange(run["start"].min(), run["end"].max() + 0.002, 0.002)
+        position = np.arange(1.0, 600.0, 2.0)
+        probability = np.zeros((len(time), len(position)))
+        probability[:, 150] = 1.0
+        for event in run.itertuples():
+            if event.event_id in blurred:
+                inside = (time >= event.start) & (time <= event.end)
+                probability[inside] = 1 / len(position)
+        return ev.VisitDecode(
+            time, position, probability, pd.Series(dtype=float), None, (), 15.0
+        )
+
+    return decode_of, called
+
+
+def test_clarity_is_the_share_of_probability_near_each_bin_s_peak():
+    """Two time bins on bins 10 cm apart: the first's peak at 0 cm holds 0.8
+    within 20 cm (0, 10 and 20 cm) of its 1.0; the second's at 40 cm all of
+    its 0.5, its first bin NaN (off the track). A ratio of the sums, 1.3 /
+    1.5, not the mean of the bins' shares (0.9)."""
+    position = np.arange(0.0, 60.0, 10.0)
+    probability = np.array(
+        [
+            [0.5, 0.2, 0.1, 0.0, 0.0, 0.2],
+            [np.nan, 0.0, 0.0, 0.05, 0.3, 0.15],
+        ]
+    )
+    assert ev.event_clarity(probability, position, 20.0) == pytest.approx(1.3 / 1.5)
+    assert ev.event_clarity(probability, position, 9.0) == pytest.approx(0.8 / 1.5)
+    assert np.isnan(ev.event_clarity(np.zeros((2, 6)), position, 20.0))
+
+
+def _clear_events():
+    return pd.concat(
         [
             _events("aa", "20200101", 1, "SNSNSNSNSN"),
             _events("aa", "20200101", 2, "SNSNSNSNS"),
@@ -104,15 +144,48 @@ def test_the_visits_are_the_two_best_animals_best_runs():
             _events("cc", "20200101", 4, "SSNNNN"),
         ]
     )
-    visits, record = ev.choose_example_visits(events)
-    assert [v.run["animal"].iloc[0] for v in visits] == ["aa", "bb"]
-    assert [v.run["visit"].iloc[0] for v in visits] == [1, 3]
-    assert record["n_candidates"] == 4
+
+
+def test_the_visits_are_the_two_best_animals_best_runs():
+    """aa holds the two best runs; bb's best is drawn second, not aa's
+    second; cc's is third and left out. Each candidate's decode is read
+    once, and the drawn decodes are those read."""
+    events = _clear_events()
+    decode_of, called = _decoder()
+    visits, record = ev.choose_example_visits(events, decode_of)
+    assert [v.run["animal"].iloc[0] for v, _ in visits] == ["aa", "bb"]
+    assert [v.run["visit"].iloc[0] for v, _ in visits] == [1, 3]
+    assert sorted(called) == [1, 2, 3, 4]
+    assert all(d.probability.shape[0] for _, d in visits)
+    assert record["n_candidates"] == record["n_clear_candidates"] == 4
     assert record["n_animals_with_a_candidate"] == 3
+    assert record["animals_with_a_clear_candidate"] == ["aa", "bb", "cc"]
     assert [v["visit"] for v in record["visits"]] == [1, 3]
+    assert record["visits"][0]["event_clarity"] == [1.0] * 10
+    assert record["visits"][0]["least_clarity"] == 1.0
     assert record["rule"] == ev.EXAMPLE_VISIT_RULE.criteria()
-    with pytest.raises(ValueError, match="1 animals have a run"):
-        ev.choose_example_visits(events[events["animal"] == "aa"])
+
+
+def test_a_run_with_one_unclear_event_gives_way_to_the_next_best():
+    """One blurred event of aa's best run drops it; aa's second run is
+    drawn, and the counts before and after the criterion differ by one."""
+    events = _clear_events()
+    blurred = {events.loc[events["visit"] == 1, "event_id"].iloc[4]}
+    visits, record = ev.choose_example_visits(events, _decoder(blurred)[0])
+    assert [v.run["visit"].iloc[0] for v, _ in visits] == [2, 3]
+    assert record["n_candidates"] == 4 and record["n_clear_candidates"] == 3
+    assert record["visits"][0]["least_clarity"] == 1.0
+
+
+def test_too_few_animals_with_a_clear_run_is_refused_with_the_rule():
+    """With bb's and cc's runs blurred, only aa has a clear one."""
+    events = _clear_events()
+    blurred = set(events.loc[events["animal"] != "aa", "event_id"])
+    with pytest.raises(
+        ValueError, match="1 animals have a run that meets the rule"
+    ) as error:
+        ev.choose_example_visits(events, _decoder(blurred)[0])
+    assert "every event of a candidate clear: at least 0.75" in str(error.value)
 
 
 def test_visit_events_reads_each_event_once_with_its_shares_and_its_visit():

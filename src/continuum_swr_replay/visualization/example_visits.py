@@ -20,15 +20,18 @@ For each example visit, three things are drawn (:func:`draw_example_visit`):
 
 The visits are chosen by a stated rule (:class:`ExampleVisitRule`,
 :func:`choose_example_visits`) among the content series run's cohort rows of
-both kinds (:func:`visit_events`); the figure's record names them and the
-number of candidates. The decode is read from the epoch's decode files
-(:func:`read_visit_decode`); no database is read.
+both kinds (:func:`visit_events`): runs of successive events of both kinds,
+every event clearly decoded (:func:`event_clarity`, read from each
+candidate's decode); the figure's record names them and the numbers of
+candidates. The decodes are read from the epochs' decode files
+(:func:`read_run_decode`, :func:`with_animal_position`); no database is
+read.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -61,10 +64,14 @@ __all__ = [
     "VisitDecode",
     "choose_example_visits",
     "draw_example_visit",
+    "event_clarity",
     "example_runs",
     "read_example_visits",
-    "read_visit_decode",
+    "RunDecodeReader",
+    "read_run_decode",
+    "run_clarity",
     "visit_events",
+    "with_animal_position",
 ]
 
 #: The nine arms (the track graph's ``edge_id``): leaf arms 0 to 5, each
@@ -94,6 +101,12 @@ class ExampleVisitRule:
         The fewest events of a (cut) run.
     min_each_kind : int
         The fewest events of each kind in a (cut) run.
+    clarity_cm : float
+        How far (cm, along the linearized track) from a time bin's most
+        likely position its probability counts toward the event's clarity
+        (:func:`event_clarity`).
+    min_clarity : float
+        The least clarity of every event of a (cut) run.
     n_visits : int
         How many visits are drawn, each of another animal.
     """
@@ -102,6 +115,8 @@ class ExampleVisitRule:
     max_events: int = 10
     min_events: int = 6
     min_each_kind: int = 2
+    clarity_cm: float = 20.0
+    min_clarity: float = 0.75
     n_visits: int = 2
 
     def criteria(self) -> list[str]:
@@ -113,6 +128,10 @@ class ExampleVisitRule:
             f"{self.max_events}",
             f"a candidate: a (cut) run of at least {self.min_events} events, at "
             f"least {self.min_each_kind} of each kind",
+            "every event of a candidate clear: at least "
+            f"{self.min_clarity:g} of the decoded probability over its time bins "
+            f"within {self.clarity_cm:g} cm, along the linearized track, of each "
+            "bin's most likely position",
             "candidates ranked by their number of events, then the number of "
             "changes of kind between successive events (more first), then the "
             "earliest session, visit and run",
@@ -258,49 +277,15 @@ class ExampleVisit:
         }
 
 
-def choose_example_visits(
-    events: pd.DataFrame, rule: ExampleVisitRule = EXAMPLE_VISIT_RULE
-) -> tuple[list[ExampleVisit], dict]:
-    """The visits Figure 6a draws: each animal's best candidate run
-    (:func:`example_runs`), the ``rule.n_visits`` best animals, best first;
-    and a record of the choice (the rule, the number of candidates and of
-    animals with one, the visits).
-
-    Raises
-    ------
-    ValueError
-        If fewer than ``rule.n_visits`` animals have a candidate.
-    """
-    candidates, runs = example_runs(events, rule)
-    best = candidates.drop_duplicates("animal")
-    if len(best) < rule.n_visits:
-        raise ValueError(
-            f"{len(best)} animals have a run that meets the rule, fewer than "
-            f"{rule.n_visits}: " + "; ".join(rule.criteria())
-        )
-    chosen = []
-    for i in best.index[: rule.n_visits]:
-        run = runs[i]
-        key = run.iloc[0][list(VISIT_KEY)]
-        visit = events.groupby(list(VISIT_KEY)).get_group(tuple(key))
-        chosen.append(ExampleVisit(run, visit.reset_index(drop=True)))
-    record = {
-        "rule": rule.criteria(),
-        "n_candidates": len(candidates),
-        "n_animals_with_a_candidate": int(candidates["animal"].nunique()),
-        "visits": [visit.record() for visit in chosen],
-    }
-    return chosen, record
-
-
 @dataclass(frozen=True)
 class VisitDecode:
     """The decode over a run: ``time`` (s, shape ``(n_time,)``), the place
     bins' centers ``position`` (cm, ``(n_bins,)``), ``probability``
     (``(n_time, n_bins)``, the posterior summed over the states with a
     position, NaN off the track), the animal's ``linear_position`` (cm, a
-    time-indexed series), and the session's track (``track_graph``, with
-    ``edge_order`` and ``edge_spacing`` of the linearization)."""
+    time-indexed series; empty until :func:`with_animal_position` adds it),
+    and the session's track (``track_graph``, with ``edge_order`` and
+    ``edge_spacing`` of the linearization)."""
 
     time: np.ndarray
     position: np.ndarray
@@ -311,66 +296,228 @@ class VisitDecode:
     edge_spacing: object
 
 
-def read_visit_decode(visit: ExampleVisit) -> tuple[VisitDecode, list[Path], dict]:
-    """The decode over ``visit``'s run, from its epoch's decode files under
-    ``paths.processed_data_dir()``: the posterior from
-    ``results.nc`` (``acausal_posterior`` summed over Local and the two
-    non-local states, ``example_event_panels.summed_posterior``), the
-    animal's position from the decode frame (read through the SWR source,
-    ``read_dot_with_swr_source``), the track from the decode environment.
-    Returns also the two files read whole (the frame and the environment, the
-    figure's hashed inputs) and a record naming ``results.nc`` (not hashed:
-    several gigabytes) and the window read.
+def event_clarity(
+    probability: np.ndarray, position: np.ndarray, clarity_cm: float
+) -> float:
+    """How clearly an event's decode names a place: over its time bins, the
+    summed probability within ``clarity_cm`` of each bin's most likely
+    position, over the summed probability (a ratio of sums over the bins;
+    NaN probability, off the track, counts as 0).
+
+    The distance is along the linearized track (``position``), on which the
+    arms are laid end to end with gaps between them (the track's
+    ``edge_spacing``), so a peak near an arm's end counts the next arm in
+    the linear order only beyond the gap: with the decodes' 15 cm gaps and a
+    ``clarity_cm`` of 20 cm, at most about 5 cm of it, which may lie
+    elsewhere in the room; with a gap of at least ``clarity_cm``, none.
+
+    Parameters
+    ----------
+    probability : np.ndarray, shape (n_time, n_bins)
+        The event's time bins' probability over the place bins.
+    position : np.ndarray, shape (n_bins,)
+        The place bins' centers (cm, the linearized track).
+    clarity_cm : float
+        How far (cm) from a bin's most likely position its probability
+        counts.
+
+    Returns
+    -------
+    float
+        Between 0 and 1; NaN when the bins hold no probability.
     """
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_dot_with_swr_source,
+    p = np.nan_to_num(np.asarray(probability, dtype=float))
+    position = np.asarray(position, dtype=float)
+    peak = position[p.argmax(axis=1)]
+    near = np.abs(position[None, :] - peak[:, None]) <= clarity_cm
+    total = p.sum()
+    return float((p * near).sum() / total) if total > 0 else np.nan
+
+
+def run_clarity(
+    run: pd.DataFrame, decode: VisitDecode, clarity_cm: float
+) -> np.ndarray:
+    """Each event's :func:`event_clarity` over the decode's time bins from
+    its start to its end (both included, the bins its cell draws), in the
+    run's order, shape ``(n_events,)``."""
+    return np.array(
+        [
+            event_clarity(
+                decode.probability[(decode.time >= start) & (decode.time <= end)],
+                decode.position,
+                clarity_cm,
+            )
+            for start, end in zip(run["start"], run["end"], strict=True)
+        ]
     )
+
+
+def choose_example_visits(
+    events: pd.DataFrame,
+    decode_of: Callable[[ExampleVisit], VisitDecode],
+    rule: ExampleVisitRule = EXAMPLE_VISIT_RULE,
+) -> tuple[list[tuple[ExampleVisit, VisitDecode]], dict]:
+    """The visits Figure 6a draws, with their decodes: each animal's best
+    candidate run (:func:`example_runs`) whose every event is clear
+    (:func:`run_clarity` at least ``rule.min_clarity``), the
+    ``rule.n_visits`` best animals, best first; and a record of the choice
+    (the rule, the numbers of candidates and of animals with one before and
+    after the clarity criterion, the visits with their events' clarity).
+
+    ``decode_of`` gives a candidate's decode (:func:`read_run_decode` for
+    the figure); it is called once per candidate, the candidates in their
+    sessions' order, so that a reader can keep one epoch's files open at a
+    time.
+
+    Raises
+    ------
+    ValueError
+        If fewer than ``rule.n_visits`` animals have a clear candidate.
+    """
+    candidates, runs = example_runs(events, rule)
+    groups = events.groupby(list(VISIT_KEY))
+    visits = [
+        ExampleVisit(run, groups.get_group(tuple(run.iloc[0][list(VISIT_KEY)])))
+        for run in runs
+    ]
+    decodes: dict[int, VisitDecode] = {}
+    clarity: dict[int, np.ndarray] = {}
+    by_session = candidates.sort_values(list(SESSION_COLUMNS), kind="stable").index
+    for i in by_session:
+        decodes[i] = decode_of(visits[i])
+        clarity[i] = run_clarity(visits[i].run, decodes[i], rule.clarity_cm)
+    least = np.array([np.min(clarity[i]) for i in range(len(visits))])
+    clear = candidates.loc[least >= rule.min_clarity]
+    best = clear.drop_duplicates("animal")
+    if len(best) < rule.n_visits:
+        raise ValueError(
+            f"{len(best)} animals have a run that meets the rule, fewer than "
+            f"{rule.n_visits}: " + "; ".join(rule.criteria())
+        )
+    chosen = best.index[: rule.n_visits]
+    record = {
+        "rule": rule.criteria(),
+        "n_candidates": len(candidates),
+        "n_animals_with_a_candidate": int(candidates["animal"].nunique()),
+        "n_clear_candidates": len(clear),
+        "animals_with_a_clear_candidate": sorted(clear["animal"].unique()),
+        "visits": [
+            {
+                **visits[i].record(),
+                "event_clarity": [round(float(c), 4) for c in clarity[i]],
+                "least_clarity": round(float(least[i]), 4),
+            }
+            for i in chosen
+        ],
+    }
+    return [(visits[i], decodes[i]) for i in chosen], record
+
+
+def _decode_files(visit: ExampleVisit):
+    """The decode files of ``visit``'s epoch (``decode_paths``, under
+    ``paths.processed_data_dir()``)."""
     from continuum_swr_replay.decoding.files import decode_paths
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
-    from continuum_swr_replay.decoding.results import open_results
-    from continuum_swr_replay.visualization.example_event_panels import (
-        summed_posterior,
-    )
 
     first = visit.run.iloc[0]
     animal, date, epoch = (str(first[k]) for k in SESSION_COLUMNS)
     identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
-    files = decode_paths(identifier, paths.processed_data_dir())
+    return decode_paths(identifier, paths.processed_data_dir())
+
+
+class RunDecodeReader:
+    """Reads candidates' decodes (:meth:`__call__`, ``choose_example_visits``'
+    ``decode_of``), one epoch's environment and ``results.nc`` open at a
+    time, and names every epoch's files it read (:attr:`read`)."""
+
+    def __init__(self) -> None:
+        self._epoch: tuple | None = None
+        self.read: list[str] = []
+
+    def __call__(self, visit: ExampleVisit) -> VisitDecode:
+        """``visit``'s run's decode (:func:`read_run_decode`, with no
+        animal's position)."""
+        from continuum_swr_replay.decoding.results import open_results
+
+        files = _decode_files(visit)
+        if self._epoch is None or self._epoch[0] != files.results:
+            self.close()
+            environment = pd.read_pickle(files.environment)
+            self._epoch = (files.results, environment, open_results(files.results))
+            self.read += [files.results.name, files.environment.name]
+        _, environment, results = self._epoch
+        return read_run_decode(visit, environment, results)
+
+    def close(self) -> None:
+        """Close the open ``results.nc``."""
+        if self._epoch is not None:
+            self._epoch[2].close()
+            self._epoch = None
+
+
+def read_run_decode(visit: ExampleVisit, environment, results) -> VisitDecode:
+    """The decode over ``visit``'s run: the posterior of ``results`` (an
+    open ``results.nc``; ``acausal_posterior`` summed over Local and the two
+    non-local states, ``example_event_panels.summed_posterior``) over the
+    run's window, the place bins and the track of the decode ``environment``;
+    no animal's position (:func:`with_animal_position` adds it)."""
+    from continuum_swr_replay.visualization.example_event_panels import (
+        summed_posterior,
+    )
+
     lo, hi = float(visit.run["start"].min()), float(visit.run["end"].max())
-    environment = pd.read_pickle(files.environment)
-    frame = read_dot_with_swr_source(files.data_over_time)
-    results = open_results(files.results)
-    try:
-        window = results.sel(time=slice(lo, hi)).load()
-    finally:
-        results.close()
-    decode = VisitDecode(
+    window = results.sel(time=slice(lo, hi)).load()
+    return VisitDecode(
         time=window.time.to_numpy(),
         position=np.asarray(environment.place_bin_centers_).ravel(),
         probability=summed_posterior(window, environment),
-        linear_position=frame.loc[lo:hi, "linear_position"],
+        linear_position=pd.Series(dtype=float),
         track_graph=environment.track_graph,
         edge_order=environment.edge_order,
         edge_spacing=environment.edge_spacing,
     )
+
+
+def with_animal_position(
+    visit: ExampleVisit, decode: VisitDecode
+) -> tuple[VisitDecode, list[Path], dict]:
+    """``decode`` with the animal's position over ``visit``'s run, from the
+    epoch's decode frame (read through the SWR source,
+    ``read_dot_with_swr_source``); the files whose content the drawing
+    shows (the frame and the environment, the figure's hashed inputs); and a
+    record naming ``results.nc`` (not hashed: several gigabytes) and the
+    window read."""
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_dot_with_swr_source,
+    )
+
+    files = _decode_files(visit)
+    lo, hi = float(visit.run["start"].min()), float(visit.run["end"].max())
+    frame = read_dot_with_swr_source(files.data_over_time)
     record = {
         "decode_results": {"path": files.results.name},
         "window_s": [lo, hi],
         "posterior": "acausal_posterior summed over Local, Non-Local Continuous "
         "and Non-Local Fragmented",
     }
-    return decode, [files.data_over_time, files.environment], record
+    return (
+        replace(decode, linear_position=frame.loc[lo:hi, "linear_position"]),
+        [files.data_over_time, files.environment],
+        record,
+    )
 
 
 def read_example_visits(
     run_dir: Path, rule: ExampleVisitRule = EXAMPLE_VISIT_RULE
 ) -> tuple[list[tuple[ExampleVisit, VisitDecode]], list[Path], dict]:
     """Figure 6a's visits and their decodes: the visits chosen by ``rule``
-    (:func:`choose_example_visits`) among the content series run
-    ``run_dir``'s cohort rows of every animal and both kinds, each with
-    :func:`read_visit_decode`; the files read (the cohort files, then each
-    visit's decode frame and environment); and the record of the choice and
-    of the decodes read.
+    (:func:`choose_example_visits`, every candidate's decode read by a
+    :class:`RunDecodeReader`) among the content series run ``run_dir``'s
+    cohort rows of every animal and both kinds, each with the animal's
+    position (:func:`with_animal_position`); the files read whole (the
+    cohort files, then each chosen visit's decode frame and environment);
+    and the record of the choice, of the decodes drawn and of the decode
+    files the clarity criterion read (named, not hashed).
     """
     from continuum_swr_replay.analysis.replay_models.content.family import (
         read_content_cohort,
@@ -383,14 +530,18 @@ def read_example_visits(
     )
     files = [cohort_path(run_dir, a, k) for a in animals for k in ("swr", "no_swr")]
     events = visit_events(read_content_cohort(f)["cohort"] for f in files)
-    visits, record = choose_example_visits(events, rule)
+    reader = RunDecodeReader()
+    try:
+        visits, record = choose_example_visits(events, reader, rule)
+    finally:
+        reader.close()
     drawn, decodes = [], []
-    for visit in visits:
-        decode, read, decode_record = read_visit_decode(visit)
+    for visit, decode in visits:
+        decode, read, decode_record = with_animal_position(visit, decode)
         drawn.append((visit, decode))
         files.extend(read)
         decodes.append(decode_record)
-    return drawn, files, {**record, "decodes": decodes}
+    return drawn, files, {**record, "decodes": decodes, "clarity_read": reader.read}
 
 
 #: The shading of an arm by the event's share of content on it: light gray

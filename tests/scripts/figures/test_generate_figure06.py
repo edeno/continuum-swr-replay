@@ -74,7 +74,7 @@ def _write_content_heldout(run_dir, tables):
 @pytest.fixture(scope="module")
 def visits():
     """The made-up example visits with their decodes."""
-    return [(v, visit_support.visit_decode(v)) for v in visit_support.example_visits()]
+    return visit_support.example_visits()
 
 
 @pytest.fixture(scope="module")
@@ -422,17 +422,31 @@ def test_main_reads_both_runs_and_records_what_it_read(
     cohorts = visit_support.write_cohorts(content)
     decode_files = []
 
-    def read_visit_decode(visit):
-        """The made-up decode, and two made-up files read for it."""
+    class Reader:
+        """Made-up decodes for the clarity criterion, naming what it read."""
+
+        def __init__(self):
+            self.read = []
+
+        def __call__(self, visit):
+            self.read.append(f"{visit.run['animal'].iloc[0]}_results.nc")
+            return visit_support.visit_decode(visit)
+
+        def close(self):
+            pass
+
+    def with_animal_position(visit, decode):
+        """The decode as it is, and two made-up files read for it."""
         name = visit.run["animal"].iloc[0]
         root = paths.processed_data_dir()
         read = [root / f"{name}_data_over_time.pkl", root / f"{name}_environment.pkl"]
         for path in read:
             path.write_text(name)
         decode_files.extend(read)
-        return visit_support.visit_decode(visit), read, {"decode_results": name}
+        return decode, read, {"decode_results": name}
 
-    monkeypatch.setattr(example_visits, "read_visit_decode", read_visit_decode)
+    monkeypatch.setattr(example_visits, "RunDecodeReader", Reader)
+    monkeypatch.setattr(example_visits, "with_animal_position", with_animal_position)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure06.png").is_file()
@@ -444,7 +458,10 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert details["heldout"]["run"] == heldout.name
     assert details["content_heldout"]["settings"] == "settings"
     visits = details["example_visits"]
-    assert visits["n_candidates"] == 2
+    assert visits["n_candidates"] == visits["n_clear_candidates"] == 2
+    assert visits["clarity_read"] == [f"{a}_results.nc" for a in visit_support.ANIMALS]
+    rule = example_visits.EXAMPLE_VISIT_RULE
+    assert all(v["least_clarity"] >= rule.min_clarity for v in visits["visits"])
     assert [v["animal"] for v in visits["visits"]] == list(visit_support.ANIMALS)
     assert visits["decodes"] == [{"decode_results": a} for a in visit_support.ANIMALS]
     assert visits["rule"] == example_visits.EXAMPLE_VISIT_RULE.criteria()
