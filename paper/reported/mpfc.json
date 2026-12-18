@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "282df6060afb",
+ "commit": "81e1c91bd24c",
  "code": {
-  "head": "282df6060afb5f614ea14b302985d8699fcbe04e",
+  "head": "81e1c91bd24cd3ffc1b11ca6850b74b4ca459f59",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -535,8 +535,8 @@
     "code_sha256": "964b1b5deaecfd95d1e0e7b1e7149373c75e5207f6d737760eb6b350809662a4"
    },
    "src/continuum_swr_replay/reported/mpfc/series.py": {
-    "sha256": "095195887fb6ce86b498b646c5a910c98c3f7a937f94ae9a29ac258619a8524d",
-    "code_sha256": "91711d7c4397db5de24748cc4f9e6a9063dabfe51e0340a13fc6e3b693053f94"
+    "sha256": "c10df5732774e774c5fd2e6fbca1b23456bfc835d1cce6c4199f6ee1c5ec16a2",
+    "code_sha256": "d697265bd0190802753ed49e07783279508d0757e83a2f1cb2cfd4701f024625"
    },
    "src/continuum_swr_replay/reported/series_values.py": {
     "sha256": "4a2049ff9a73481ea0f07aeafbbb170d69bdcab57295b0784c92c224f96764d3",
@@ -721,12 +721,68 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_far_trunk_no_swr_decrease": {
+   "value": 0.012514604129063267,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_noswr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_far_trunk_no_swr_increase": {
+   "value": 0.05565205174703343,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_noswr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_content_far_trunk_swr": {
    "value": 0.16231316643381247,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
    "description": "the share of mPFC units whose response to SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_swr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_far_trunk_swr_decrease": {
+   "value": 0.04351620642864541,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_swr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_far_trunk_swr_increase": {
+   "value": 0.1177709919379568,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_swr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
    "questions": [
     "4.4"
    ],
@@ -749,12 +805,68 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_near_trunk_no_swr_decrease": {
+   "value": 0.017993403904207686,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_noswr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_trunk_no_swr_increase": {
+   "value": 0.043987211521524676,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_noswr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_content_near_trunk_swr": {
    "value": 0.1280870260744514,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
    "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_swr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_trunk_swr_decrease": {
+   "value": 0.047836812272052345,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_swr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_trunk_swr_increase": {
+   "value": 0.0765953346667093,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_swr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
    "questions": [
     "4.4"
    ],
@@ -777,12 +889,68 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_near_well_no_swr_decrease": {
+   "value": 0.011066593910545371,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_noswr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_well_no_swr_increase": {
+   "value": 0.01909006169392514,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_noswr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_content_near_well_swr": {
    "value": 0.1120355919069943,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
    "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_swr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_well_swr_decrease": {
+   "value": 0.034832130898545074,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_swr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_well_swr_increase": {
+   "value": 0.07720346100844921,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_swr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
    "questions": [
     "4.4"
    ],
@@ -807,6 +975,34 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_no_swr_decrease": {
+   "value": 0.09134383811827634,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the arm of the current well (joint, k(E_noswr:current); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_no_swr_increase": {
+   "value": 0.07314979656693311,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the arm of the current well (joint, k(E_noswr:current); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_content_not_visited_recently_no_swr": {
    "value": 0.10040504222829574,
    "kind": "fraction",
@@ -821,12 +1017,68 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_not_visited_recently_no_swr_decrease": {
+   "value": 0.05226716310300128,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_noswr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_not_visited_recently_no_swr_increase": {
+   "value": 0.04733761192422564,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_noswr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_content_not_visited_recently_swr": {
    "value": 0.12355712815291107,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
    "description": "the share of mPFC units whose response to SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_swr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_not_visited_recently_swr_decrease": {
+   "value": 0.06926751408243652,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_swr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_not_visited_recently_swr_increase": {
+   "value": 0.05415601353607242,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_swr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
    "questions": [
     "4.4"
    ],
@@ -851,6 +1103,34 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_swr_decrease": {
+   "value": 0.10210271306686107,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the current well (joint, k(E_swr:current); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_swr_increase": {
+   "value": 0.08879732625142751,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the current well (joint, k(E_swr:current); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_reward_no_swr": {
    "value": 0.04455306789954437,
    "kind": "fraction",
@@ -867,6 +1147,34 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_reward_no_swr_decrease": {
+   "value": 0.021003096080479757,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with reward on this visit (joint, k(E_noswr:rew); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_reward_no_swr_increase": {
+   "value": 0.022865040312215288,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with reward on this visit (joint, k(E_noswr:rew); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_reward_swr": {
    "value": 0.03766359333224916,
    "kind": "fraction",
@@ -879,6 +1187,34 @@
    "figures": [
     "7g"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_reward_swr_decrease": {
+   "value": 0.019673333759744133,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with reward on this visit (joint, k(E_swr:rew); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as a decrease only (the weighted kernel below zero at some lag, never above: a lower rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_reward_swr_increase": {
+   "value": 0.017794756151195152,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with reward on this visit (joint, k(E_swr:rew); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values, as an increase only (the weighted kernel above zero at some lag, never below: a higher rate with more of it)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
