@@ -1,7 +1,7 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "f40900e02d87",
+  "git_commit": "70144b947dc1",
   "draft": false,
   "inputs": [
     {
@@ -110,6 +110,10 @@
       "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
     },
     {
+      "path": "Processed-Data/replay_content/event_table.parquet",
+      "sha256": "4ce8aaa9aec62cee651531660e92eb25879015e8d9f89a3f650c9d731ab866c3"
+    },
+    {
       "path": "Processed-Data/chimi20200213_06_r3_HPC_80_data_over_time.pkl",
       "sha256": "9fb20d1fb4df825be38f8398417594ebcc4253f25f5b889cf878da80d0d45965"
     },
@@ -139,7 +143,9 @@
         "e: every event clear: at least 0.7 of the decoded probability over its time bins within 20 cm, along the track graph, of each bin's most likely position",
         "f: every event decoded away from the animal: at most 0.15 of its decoded probability (averaged over its time bins, over the place bins on the track) within 30 cm, along the track graph, of the animal's linearized position",
         "the distances along the track graph are the decode environment's (get_distances_to_interior_bins, from the place bin of a position)",
-        "a to d read from the content cohort rows; e from the decode, read for the visits that pass a to d; f also from the decode frame (the animal's position), read for the visits that pass e",
+        "g: the visit is whole: the cohort holds every event of the visit in the event table (the same event ids among the rows of its session whose well_visit_id is the visit), and every event ends by the visit's end",
+        "a non-finite clarity or share near the animal does not pass e or f",
+        "a to d read from the content cohort rows; e from the decode, read for the visits that pass a to d; f also from the decode frame (the animal's position), read for the visits that pass e; g from the event table, read for the visits that pass f",
         "the visit drawn: of those that pass, the one with the most events, then of the earliest session and visit"
       ],
       "n_visits": 19715,
@@ -149,6 +155,7 @@
       "n_after_d": 12,
       "n_after_e": 4,
       "n_after_f": 1,
+      "n_after_g": 1,
       "visit": {
         "animal": "chimi",
         "session_date": "20200213",
