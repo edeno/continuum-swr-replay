@@ -198,6 +198,28 @@ def test_a_heldout_comparison_is_its_row_and_animals_on_the_full_base():
     assert gains.to_dict() == {"a1": 0.001, "a2": 0.003}
 
 
+def test_a_heldout_region_is_the_region_s_columns_under_the_whole_gain_s_names():
+    tables = _heldout_tables()
+    region = "_event_window"
+    stem = f"gain_per_spike{region}"
+    for suffix, values in (
+        ("_estimate", [0.02, 8.0]),
+        ("_low", [0.01, 7.0]),
+        ("_high", [0.04, 9.0]),
+        ("_n_animals_positive", [2, 1]),
+        ("_n_units", [2, 1]),
+    ):
+        tables["gain_summary"][f"{stem}{suffix}"] = values
+    tables["gain_summary"]["n_folds"] = 5
+    tables["animal_gains"][stem] = [0.01, 0.03, 8.0]
+    row, gains = mio.heldout_region(tables, "Q-kinds", "Q-event", region)
+    assert row["estimate"] == 0.02 and row["low"] == 0.01 and row["high"] == 0.04
+    assert row["n_animals_positive"] == 2 and row["n_animals"] == 2
+    # the settings of the comparison's row are kept
+    assert row["n_folds"] == 5
+    assert gains.to_dict() == {"a1": 0.01, "a2": 0.03}
+
+
 def test_a_heldout_comparison_not_once_or_not_per_spike_is_refused():
     tables = _heldout_tables()
     with pytest.raises(ValueError, match="0 held-out summary rows"):

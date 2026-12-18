@@ -113,6 +113,7 @@ __all__ = [
     "design_table",
     "given_cells",
     "heldout_comparison",
+    "heldout_region",
     "heldout_summary",
     "load_checked_day_fit",
     "load_day_fit",
@@ -1772,9 +1773,49 @@ def heldout_comparison(
             f"The held-out gain of {model} against {against} is "
             f"{row['value'].iloc[0]}, not the gain per held-out spike."
         )
+    return row, _animal_gains(animals, model, against, "gain_per_spike")
+
+
+def _animal_gains(
+    animals: pd.DataFrame, model: str, against: str, column: str
+) -> pd.Series:
+    """``animal_gains``' ``column`` of one comparison on the full base, by
+    animal."""
     mine = animals[
         (animals["model"] == model)
         & (animals["against"] == against)
         & (animals["base"] == HELDOUT_BASE)
     ]
-    return row, mine.set_index("animal")["gain_per_spike"].astype(float)
+    return mine.set_index("animal")[column].astype(float)
+
+
+def heldout_region(
+    tables: Mapping[str, pd.DataFrame], model: str, against: str, region: str
+) -> tuple[pd.Series, pd.Series]:
+    """One comparison of a held-out summary on the full base
+    (:func:`heldout_comparison`), over one region of the held-out rows
+    (``comparison.REGIONS``: the event window, ``comparison.event_window``,
+    or the rows outside it).
+
+    Returns
+    -------
+    row : pd.Series
+        The comparison's row of ``gain_summary`` with the region's summary of
+        the animals' gains per held-out spike there under the whole gain's
+        names: ``estimate``, ``low``, ``high``, ``n_animals_positive`` and
+        ``n_animals`` (the animals with a gain in the region).
+    gains : pd.Series of float
+        ``animal_gains``' gain per held-out spike in the region, by animal.
+    """
+    rows, _ = heldout_comparison(tables, model, against)
+    stem = f"gain_per_spike{region}"
+    row = rows.iloc[0].copy()
+    for name, column in (
+        ("estimate", "estimate"),
+        ("low", "low"),
+        ("high", "high"),
+        ("n_animals_positive", "n_animals_positive"),
+        ("n_animals", "n_units"),
+    ):
+        row[name] = row[f"{stem}_{column}"]
+    return row, _animal_gains(tables["animal_gains"], model, against, stem)

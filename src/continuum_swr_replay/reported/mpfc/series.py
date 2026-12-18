@@ -14,20 +14,23 @@ the figure calls them: ``summaries`` (``responding_cells``,
 ``kind_similarity_by_day``, ``values_over_animals``,
 ``peak_time_histogram``) and the held-out entries of
 ``comparison`` (``HELDOUT_KIND_ENTRIES``,
-``HELDOUT_DEPENDENCE_ENTRIES``). This module selects rows and names the
-values.
+``HELDOUT_DEPENDENCE_ENTRIES``, ``HELDOUT_PLACE_ENTRIES``). This module
+selects rows and names the values.
 
 - :func:`share_values`: the share of units with a response to each kind, to
   the difference of the two, to SWRs without a non-local event, and whose
   response depends on the content on the current arm or on reward (Figure 7
   b, e and g; ``responding_share__over_animals`` and
-  ``__spread_over_days``);
+  ``__spread_over_days``), and on each other content weight of the joint
+  model (no figure);
 - :func:`similarity_values`: the units of panel c, the share of the units
   responding to both kinds whose two peaks have one sign, the peaks' rank
   correlation (panel c) and the responding units' median peak time (panel
   d);
-- :func:`heldout_values`: the held-out gain of each entry of panels f and h,
-  in nats per held-out spike, at the animal unit.
+- :func:`heldout_values`: the held-out gain of each entry of panels f and h
+  and of the place models (no figure), in nats per held-out spike, at the
+  animal unit, over every held-out row and over each region of them (inside
+  and outside the event window; no figure).
 
 A value read from a table made on other tables than the current ones is
 pending (:func:`~continuum_swr_replay.reported.behavior.inputs.fit_staleness`),
@@ -55,6 +58,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.rows import (
+    KERNEL_HALF_WIDTH_S,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
     JOINT,
@@ -97,16 +103,49 @@ TABLE_MODELS: dict[str, list[str] | None] = {
     SHARES_OVER_ANIMALS: None,
     SHARES_SPREAD: None,
 }
-#: What the response of ``joint`` may depend on (Figure 7g): key word, the
-#: weight of the weighted kernels ``k(E_swr:<weight>)``, ``k(E_noswr:<weight>)``,
-#: and what it is.
-DEPENDENCE_WEIGHTS = (
+#: What the response of ``joint`` may depend on, every weight of the series
+#: (``models.WEIGHTS``): key word, the weight of the weighted kernels
+#: ``k(E_swr:<weight>)``, ``k(E_noswr:<weight>)``, what it is, and its tags
+#: (Figure 7g draws the content on the current arm and reward; the other
+#: content weights, ``rows.ARM_WEIGHTS``, are in no figure). A content
+#: share's kernel is the change in the response per unit of content moved
+#: from the far wells' arms to its place.
+DEPENDENCE_WEIGHTS: tuple[tuple[str, str, str, Tags], ...] = (
     (
         "content",
         mss.CONTENT_WEIGHT,
         "the share of the event's content on the arm of the current well",
+        TAGS["series_dependence"],
     ),
-    ("reward", mss.REWARD_WEIGHT, "reward on this visit"),
+    (
+        "content_near_well",
+        "near_well",
+        "the share of the event's content on the arm of the other well of the "
+        "current patch",
+        TAGS["series_dependence_not_drawn"],
+    ),
+    (
+        "content_near_trunk",
+        "near_trunk",
+        "the share of the event's content on the current patch's trunk arm",
+        TAGS["series_dependence_not_drawn"],
+    ),
+    (
+        "content_far_trunk",
+        "far_trunk",
+        "the summed share of the event's content on the trunk arms of the two "
+        "other patches",
+        TAGS["series_dependence_not_drawn"],
+    ),
+    (
+        "content_not_visited_recently",
+        "rec",
+        "the recency of the event's content on the arms of the visited far "
+        "wells (the share-weighted log of the trials since each arm's well was "
+        "last visited, less the day's center: arms not visited recently)",
+        TAGS["series_dependence_not_drawn"],
+    ),
+    ("reward", mss.REWARD_WEIGHT, "reward on this visit", TAGS["series_dependence"]),
 )
 
 _KIND_TEXT = {"swr": "SWR events", "no_swr": "No SWR events"}
@@ -203,7 +242,8 @@ def share_values(run: SeriesRun) -> list[Value]:
     responses that are an increase only and a decrease only (b), the SWRs
     without a non-local event (``Q-lfp-only``, e, with the lowest and
     highest animal of ``__spread_over_days``) and the weighted kernels of
-    ``joint`` (g)."""
+    ``joint``, one per weight and kind (:data:`DEPENDENCE_WEIGHTS`; g draws
+    the content on the current arm and reward)."""
     make = value_factory(share_values, run.source, TAGS["series_shares"])
     over = run.tables[SHARES_OVER_ANIMALS]
 
@@ -300,7 +340,7 @@ def share_values(run: SeriesRun) -> list[Value]:
              f"{described}: the highest animal's value (the mean of its days' "
              f"shares, {SHARES_SPREAD}; Figure 7e's dots)", tags=tags, pending=note),
     ]  # fmt: skip
-    for word, weight, what in DEPENDENCE_WEIGHTS:
+    for word, weight, what, tags in DEPENDENCE_WEIGHTS:
         for kind_word, term in KERNELS.items():
             weighted = mss.weighted_term(term, weight)
             r = row(JOINT, weighted)
@@ -317,7 +357,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                     "fraction",
                     "pct",
                     described,
-                    tags=TAGS["series_dependence"],
+                    tags=tags,
                     pending=without_value_note(r, described),
                 )
             )
@@ -424,64 +464,112 @@ def similarity_values(run: SeriesRun) -> list[Value]:
 
 # --- held-out prediction ------------------------------------------------------------
 
-#: The key word and tags of each held-out entry, by its (model, against).
-HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags]] = {
-    ("Q-event", "B6"): ("events_vs_none", TAGS["series_heldout_kinds"]),
-    ("Q-event", "Q-lfp"): ("events_vs_all_swrs", TAGS["series_heldout_kinds"]),
-    ("Q-control", "Q-lfp"): ("no_swr_beside_all_swrs", TAGS["series_heldout_kinds"]),
-    ("Q-kinds", "Q-event"): ("two_kinds_vs_one", TAGS["series_heldout_kinds"]),
+_KINDS = (TAGS["series_heldout_kinds"], TAGS["series_heldout_kinds_regions"])
+_DEPENDENCE = (
+    TAGS["series_heldout_dependence"],
+    TAGS["series_heldout_dependence_regions"],
+)
+_PLACE = (TAGS["series_heldout_place"], TAGS["series_heldout_place"])
+#: Each held-out entry, by its (model, against): its key word, its tags, and
+#: the tags of its gains over one region of the held-out rows (no figure).
+HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags, Tags]] = {
+    ("Q-event", "B6"): ("events_vs_none", *_KINDS),
+    ("Q-event", "Q-lfp"): ("events_vs_all_swrs", *_KINDS),
+    ("Q-control", "Q-lfp"): ("no_swr_beside_all_swrs", *_KINDS),
+    ("Q-kinds", "Q-event"): ("two_kinds_vs_one", *_KINDS),
     ("Q-lfp-only", "Q-kinds"): (
         "swr_without_nonlocal",
         TAGS["series_heldout_without_nonlocal"],
+        TAGS["series_heldout_without_nonlocal_regions"],
     ),
-    ("Q-content", "Q-kinds"): (
-        "content_current_arm",
-        TAGS["series_heldout_dependence"],
+    ("Q-content", "Q-kinds"): ("content_current_arm", *_DEPENDENCE),
+    ("Q-reward", "Q-kinds"): ("reward", *_DEPENDENCE),
+    ("Q-place", "Q-kinds"): ("place", *_PLACE),
+    ("Q-place-content", "Q-content"): ("place_beyond_relation", *_PLACE),
+}
+_REACH = f"{milliseconds(KERNEL_HALF_WIDTH_S):g} ms"
+#: The two regions of the held-out rows (``comparison.REGIONS``, the suffix
+#: of a region's key and columns): where its rows are.
+REGION_TEXT: dict[str, str] = {
+    "_event_window": (
+        f"in the event window (a row whose center is within {_REACH} of the "
+        "start of an event of any event set, comparison.event_window)"
     ),
-    ("Q-reward", "Q-kinds"): ("reward", TAGS["series_heldout_dependence"]),
+    "_outside_event_window": (
+        f"outside the event window (a row whose center is not within {_REACH} "
+        "of the start of an event of any event set, comparison.event_window)"
+    ),
 }
 
 
 def heldout_values(run: SeriesRun) -> list[Value]:
     """The held-out gain of each entry of Figure 7f and 7h
     (``comparison.HELDOUT_KIND_ENTRIES``,
-    ``HELDOUT_DEPENDENCE_ENTRIES``) on the full base, in nats per held-out
-    spike: the mean over the animals of each animal's gain (its units' summed
-    gain over their summed held-out spikes, every day), its interval, the
-    animals with a positive gain and the animals. Each entry's animals must
-    be every planned animal, each with a finite gain."""
+    ``HELDOUT_DEPENDENCE_ENTRIES``) and of the place models
+    (``HELDOUT_PLACE_ENTRIES``, no figure) on the full base, in nats per
+    held-out spike: the mean over the animals of each animal's gain (its
+    units' summed gain over their summed held-out spikes, every day), its
+    interval, the animals with a positive gain and the animals. Each entry
+    has the same values over each region of the held-out rows
+    (:data:`REGION_TEXT`; no figure), an animal's gain there its units'
+    summed gain on the region's rows over their held-out spikes on them. Each
+    entry's animals must be every planned animal, each with a finite gain,
+    over every row and in each region."""
     make = value_factory(
         heldout_values, run.heldout_source, TAGS["series_heldout_kinds"]
     )
+
+    def every_planned_animal(gains: pd.Series, what: str) -> None:
+        if sorted(gains.index) != sorted(run.planned) or not np.isfinite(gains).all():
+            raise ValueError(
+                f"The held-out gains of {what} are of the animals "
+                f"{sorted(gains.index)}, not every planned animal "
+                f"({sorted(run.planned)}) with a gain."
+            )
+
     values = []
     for label, model, against in (
         *msc.HELDOUT_KIND_ENTRIES,
         *msc.HELDOUT_DEPENDENCE_ENTRIES,
+        *msc.HELDOUT_PLACE_ENTRIES,
     ):
-        word, tags = HELDOUT_WORDS[(model, against)]
+        word, tags, region_tags = HELDOUT_WORDS[(model, against)]
         rows, gains = msio.heldout_comparison(run.heldout, model, against)
         row = rows.iloc[0]
-        if sorted(gains.index) != sorted(run.planned) or not np.isfinite(gains).all():
-            raise ValueError(
-                f"The held-out gains of {model} against {against} are of the "
-                f"animals {sorted(gains.index)}, not every planned animal "
-                f"({sorted(run.planned)}) with a gain."
-            )
-        values += summary_values(
-            make,
-            f"series_heldout_{word}",
-            row,
+        every_planned_animal(gains, f"{model} against {against}")
+        described = (
             f"held-out gain of {label!r} ({model} against {against}, on the full "
             f"base {msio.HELDOUT_BASE}: the first model's held-out log likelihood less the "
             "second's, per held-out spike); the mean over the animals of each "
             "animal's gain (its units' summed gain over their summed held-out "
             f"spikes, every day), {row['n_folds']} folds of blocks of "
-            f"{row['block_visits']} visits in a row, penalties {row['penalties']}",
+            f"{row['block_visits']} visits in a row, penalties {row['penalties']}"
+        )
+        values += summary_values(
+            make,
+            f"series_heldout_{word}",
+            row,
+            described,
             _HELDOUT_INTERVAL,
             "nats per held-out spike",
             tags,
             positive=True,
         )
+        for region in msc.REGIONS:
+            where = REGION_TEXT[region]
+            row, gains = msio.heldout_region(run.heldout, model, against, region)
+            every_planned_animal(gains, f"{model} against {against} {where}")
+            values += summary_values(
+                make,
+                f"series_heldout_{word}{region}",
+                row,
+                f"{described}; here over the held-out rows {where} only, the "
+                "gain and the held-out spikes of those rows",
+                _HELDOUT_INTERVAL,
+                "nats per held-out spike",
+                region_tags,
+                positive=True,
+            )
     return values
 
 

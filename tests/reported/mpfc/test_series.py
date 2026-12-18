@@ -1,9 +1,9 @@
 """The mpfc summary's series values, read from a tiny made-up run of the mPFC
 model series and its cross-validation: each share from its model, term and
 estimand; the similarity and the peak times through the figure's functions;
-each held-out gain from its entry's row; a missing table, a partial table or
-a held-out run of other fits refuses; a value is pending for its tables, not
-as a draft."""
+each held-out gain from its entry's row, whole and in each region of the
+held-out rows; a missing table, a partial table or a held-out run of other fits
+refuses; a value is pending for its tables, not as a draft."""
 
 from __future__ import annotations
 
@@ -15,6 +15,9 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as msc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    models as mpfc_models,
 )
 from continuum_swr_replay.reported.emit import macro_name
 from continuum_swr_replay.reported.formatting import formatted
@@ -100,6 +103,14 @@ SHARES = {
     ("joint", "k(E_noswr:current)", "share_responding"): 0.22,
     ("joint", "k(E_swr:rew)", "share_responding"): 0.05,
     ("joint", "k(E_noswr:rew)", "share_responding"): 0.06,
+    ("joint", "k(E_swr:near_well)", "share_responding"): 0.11,
+    ("joint", "k(E_noswr:near_well)", "share_responding"): 0.12,
+    ("joint", "k(E_swr:near_trunk)", "share_responding"): 0.13,
+    ("joint", "k(E_noswr:near_trunk)", "share_responding"): 0.14,
+    ("joint", "k(E_swr:far_trunk)", "share_responding"): 0.15,
+    ("joint", "k(E_noswr:far_trunk)", "share_responding"): 0.16,
+    ("joint", "k(E_swr:rec)", "share_responding"): 0.17,
+    ("joint", "k(E_noswr:rec)", "share_responding"): 0.18,
 }
 
 
@@ -128,16 +139,35 @@ def _share_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     return over, spread
 
 
-ENTRIES = (*msc.HELDOUT_KIND_ENTRIES, *msc.HELDOUT_DEPENDENCE_ENTRIES)
+ENTRIES = (
+    *msc.HELDOUT_KIND_ENTRIES,
+    *msc.HELDOUT_DEPENDENCE_ENTRIES,
+    *msc.HELDOUT_PLACE_ENTRIES,
+)
+#: Each region's gain is the entry's whole gain plus this.
+REGION_SHIFT = {"_event_window": 0.01, "_outside_event_window": -0.01}
 
 
 def _heldout() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Each entry's summary row (its own estimate, ``0.001 * (k + 1)``; the
-    first 0.00086) with a row of the same models on base B0, and the animals'
-    gains."""
+    first 0.00086) with a row of the same models on base B0, the animals'
+    gains, and the same in each region (the whole gain plus
+    :data:`REGION_SHIFT`, one more animal with a positive gain inside the
+    window and one fewer outside it)."""
     summary, animals = [], []
     for k, (_, model, against) in enumerate(ENTRIES):
         estimate = 0.00086 if k == 0 else 0.001 * (k + 1)
+        regions = {
+            f"gain_per_spike{r}{suffix}": value
+            for r, shift in REGION_SHIFT.items()
+            for suffix, value in (
+                ("_estimate", estimate + shift),
+                ("_low", estimate + shift - 0.0005),
+                ("_high", estimate + shift + 0.0007),
+                ("_n_animals_positive", 1 + k % 3 + (1 if shift > 0 else -1)),
+                ("_n_units", len(ANIMALS)),
+            )
+        }
         for base, x in (("B6", estimate), ("B0", 9.0)):
             summary.append(
                 {
@@ -147,7 +177,7 @@ def _heldout() -> tuple[pd.DataFrame, pd.DataFrame]:
                     "low": x - 0.0005, "high": x + 0.0007,
                     "n_animals": len(ANIMALS), "n_animals_positive": 1 + k % 3,
                     "n_units_without_value": 0, "n_folds": 5, "block_visits": 5,
-                    "penalties": "reml",
+                    "penalties": "reml", **regions,
                 }
             )  # fmt: skip
         animals += [
@@ -155,6 +185,7 @@ def _heldout() -> tuple[pd.DataFrame, pd.DataFrame]:
                 "fit_by": "animal", "model": model, "against": against,
                 "base": "B6", "animal": a, "value": "gain_per_spike",
                 "gain_per_spike": estimate,
+                **{f"gain_per_spike{r}": estimate + x for r, x in REGION_SHIFT.items()},
             }
             for a in ANIMALS
         ]  # fmt: skip
@@ -220,6 +251,35 @@ def test_each_share_is_read_from_its_model_term_and_estimand(tmp_path):
     assert formatted(values["series_responding_share_swr"], latex=True) == "60"
 
 
+def test_every_weight_s_share_is_read_and_only_the_drawn_ones_name_figure_7g(
+    tmp_path,
+):
+    """The joint model's weighted kernels: every weight of the series has its
+    share for each kind; Figure 7g draws the current arm's content and reward
+    only."""
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    assert {weight for _, weight, _, _ in s.DEPENDENCE_WEIGHTS} == set(
+        mpfc_models.WEIGHTS
+    )
+    for word, swr, no_swr in (
+        ("near_well", 0.11, 0.12),
+        ("near_trunk", 0.13, 0.14),
+        ("far_trunk", 0.15, 0.16),
+        ("not_visited_recently", 0.17, 0.18),
+    ):
+        key = f"series_depends_share_content_{word}"
+        assert got[f"{key}_swr"] == pytest.approx(swr)
+        assert got[f"{key}_no_swr"] == pytest.approx(no_swr)
+        assert values[f"{key}_swr"].questions == ("4.4",)
+        assert values[f"{key}_swr"].figures == ()
+    assert "k(E_noswr:rec)" in (
+        values["series_depends_share_content_not_visited_recently_no_swr"].description
+    )
+    assert values["series_depends_share_content_swr"].figures == ("7g",)
+    assert values["series_depends_share_reward_no_swr"].figures == ("7g",)
+
+
 def test_the_similarity_and_the_peak_times_are_the_figure_s(tmp_path):
     got = {k: v.value for k, v in build(tmp_path).items()}
     # four cells with both peaks in each animal (panel c's count)
@@ -251,6 +311,49 @@ def test_each_heldout_gain_is_its_entry_s_row_on_the_full_base(tmp_path):
     assert first.unit == "nats per held-out spike"
     assert values["series_heldout_reward"].figures == ("7h",)
     assert values["series_heldout_swr_without_nonlocal"].questions == ("4.2", "4.3")
+    # the place models' gains are read and are in no figure
+    for word in ("place", "place_beyond_relation"):
+        assert values[f"series_heldout_{word}"].questions == ("4.4",)
+        assert values[f"series_heldout_{word}"].figures == ()
+    assert "Q-place against Q-kinds" in values["series_heldout_place"].description
+    assert "Q-place-content against Q-content" in (
+        values["series_heldout_place_beyond_relation"].description
+    )
+
+
+def test_each_heldout_gain_is_also_read_in_each_region_of_the_held_out_rows(
+    tmp_path,
+):
+    """Inside and outside the event window: the region's own columns of the
+    entry's row, with the entry's questions and no figure."""
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    for k, (_, model, against) in enumerate(ENTRIES):
+        whole = f"series_heldout_{s.HELDOUT_WORDS[(model, against)][0]}"
+        estimate = 0.00086 if k == 0 else 0.001 * (k + 1)
+        for region, shift in REGION_SHIFT.items():
+            key = f"{whole}{region}"
+            assert got[key] == pytest.approx(estimate + shift)
+            assert got[f"{key}_low"] == pytest.approx(estimate + shift - 0.0005)
+            assert got[f"{key}_high"] == pytest.approx(estimate + shift + 0.0007)
+            assert got[f"{key}_animals_positive"] == (
+                1 + k % 3 + (1 if shift > 0 else -1)
+            )
+            assert got[f"{key}_animals"] == len(ANIMALS)
+            assert values[key].questions == values[whole].questions
+            assert values[key].figures == ()
+    inside = values["series_heldout_content_current_arm_event_window"]
+    outside = values["series_heldout_content_current_arm_outside_event_window"]
+    assert "within 250 ms" in inside.description
+    assert "outside" in outside.description and "outside" not in inside.description
+
+
+def test_a_region_without_every_animal_s_gain_refuses(tmp_path):
+    summary, animals = _heldout()
+    reward = (animals["model"] == "Q-reward") & (animals["animal"] == "a2")
+    animals.loc[reward, "gain_per_spike_event_window"] = np.nan
+    with pytest.raises(ValueError, match="Q-reward against Q-kinds.*event window"):
+        build(tmp_path, heldout=(summary, animals))
 
 
 def test_a_series_value_is_pending_for_its_tables_not_as_a_draft(tmp_path):

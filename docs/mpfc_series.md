@@ -1134,7 +1134,7 @@ place in the run folder.
 | Pinned as | Folder | Holds | Read by |
 | --- | --- | --- | --- |
 | `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `rebuild-20261213__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
-| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
+| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values: the gains of f and h, the place models' gains (`comparison.HELDOUT_PLACE_ENTRIES`: `series_heldout_place`, Q-place against Q-kinds, and `series_heldout_place_beyond_relation`, Q-place-content against Q-content), and each gain over the held-out rows inside the event window and outside it (`..._event_window`, `..._outside_event_window`); the place models' and the regions' values are in no figure |
 
 Both are read through one reader, `analysis/replay_models/mpfc/run_reader.py`: `pinned_folders` gives the two
 folders, `read_run` the tables each caller asks for by name, refusing a missing file (every one named), a table

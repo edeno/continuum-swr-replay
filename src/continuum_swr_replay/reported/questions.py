@@ -554,7 +554,7 @@ QUESTIONS: tuple[Question, ...] = (
         "4.2",
         "Does the non-local event or the SWR predict mPFC activity on held-out visits?",
         figures=("7f",),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The held-out gains of panel f (mpfc.comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The held-out gains of panel f (mpfc.comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit; each also over the held-out rows inside the event window and outside it (series_heldout_*_event_window, *_outside_event_window; no figure).",
     ),
     Question(
         "4.3",
@@ -566,7 +566,7 @@ QUESTIONS: tuple[Question, ...] = (
         "4.4",
         "Does the mPFC response to an event depend on what the event represents or on reward on the visit?",
         figures=("7g", "7h"),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The shares of units whose response depends on the content on the current arm or on reward (joint, 7g) and the held-out gains of the two (7h).",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. The shares of units whose response depends on the content on the current arm or on reward (joint, 7g) and the held-out gains of the two (7h; Q-content, the first, holds every content weight, not the current arm's alone). In no figure: the shares for the joint model's other content weights (series_depends_share_content_near_well_*, _near_trunk_*, _far_trunk_*, _not_visited_recently_*), the held-out gains of the place models (mpfc.comparison.HELDOUT_PLACE_ENTRIES: series_heldout_place, Q-place against Q-kinds, and series_heldout_place_beyond_relation, Q-place-content against Q-content), and every gain over the held-out rows inside the event window and outside it (series_heldout_*_event_window, *_outside_event_window).",
     ),
     Question(
         "2b.7",

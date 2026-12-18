@@ -206,6 +206,7 @@ __all__ = [
     "GAIN_COLUMNS",
     "HELDOUT_DEPENDENCE_ENTRIES",
     "HELDOUT_KIND_ENTRIES",
+    "HELDOUT_PLACE_ENTRIES",
     "NO_GAIN_KINDS",
     "NO_GAIN_REASONS",
     "ROLES",
@@ -427,6 +428,18 @@ HELDOUT_KIND_ENTRIES: tuple[tuple[str, str, str], ...] = (
 HELDOUT_DEPENDENCE_ENTRIES: tuple[tuple[str, str, str], ...] = (
     ("+ content on the current arm", "Q-content", "Q-kinds"),
     ("+ reward on this visit", "Q-reward", "Q-kinds"),
+)
+#: The held-out comparisons of the place models, which the mpfc summary reads
+#: and no figure draws (label, model, against, on the full base): the arm an
+#: event represents (Q-place against Q-kinds), and the arm beyond its relation
+#: to the animal (Q-place-content against Q-content, :data:`COMPARISONS`).
+HELDOUT_PLACE_ENTRIES: tuple[tuple[str, str, str], ...] = (
+    ("+ the arm the event represents", "Q-place", "Q-kinds"),
+    (
+        "+ the arm, beyond its relation to the animal",
+        "Q-place-content",
+        "Q-content",
+    ),
 )
 
 
