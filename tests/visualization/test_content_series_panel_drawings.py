@@ -721,7 +721,7 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
 
 def test_each_figures_subset_of_entries_is_in_the_full_list():
     """Figure 5h's entries are entries of ``HELDOUT_ENTRIES`` (S5p's), with
-    their comparisons, in the text's order; Figure 6e's are the two terms of
+    their comparisons, in the text's order; Figure 6f's are the two terms of
     S5p's previous-event entry, each a comparison of the series, against
     ``joint:prev`` without the term."""
     full = dict(P.HELDOUT_ENTRIES)

@@ -25,6 +25,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE6_HELDOUT_ENTRIES,
 )
+from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import example_visits
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -106,7 +107,7 @@ def test_six_letters_in_four_rows_inside_the_limits(drawn):
     row fills the width; the figure is within the page (17.2 to 17.4 cm by
     at most 20 cm)."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdef")
+    assert sorted(letters) == list("abcdef") == list(FIGURES["6"].panels)
     assert letters["a"][1] > letters["b"][1] == letters["c"][1]
     assert letters["c"][1] > letters["d"][1] == letters["e"][1] > letters["f"][1]
     assert letters["a"][0] == letters["b"][0] == letters["d"][0] == letters["f"][0]

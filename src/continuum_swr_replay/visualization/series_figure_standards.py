@@ -193,7 +193,7 @@ ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.12
 
 #: A band's edges (:func:`draw_band`): dotted, the thinnest line the journal
 #: allows, in the band's color, so that two overlaid bands stay apart where
-#: their fills overlap (the lead, 2026-12-04: Figure 6a's two bands merged
+#: their fills overlap (the lead, 2026-12-04: Figure 6b's two bands merged
 #: into one area at the fill's former 0.2).
 BAND_EDGE_LW, BAND_EDGE_STYLE, BAND_EDGE_ALPHA = 0.5, (0, (1, 1.5)), 0.8
 
@@ -1255,7 +1255,7 @@ def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 
 
-#: Every held-out panel's axis (Figures 4d, 5h, 6e, S4i, S4p, S5p; the lead,
+#: Every held-out panel's axis (Figures 4d, 5h, 6f, S4i, S4p, S5p; the lead,
 #: 2026-12-04: one scale), as ``(linear part, limits, ticks)`` in nats per
 #: held-out event: linear within 0.001 of zero (the content gains near zero
 #: are not flattened onto the zero line), log beyond; the limits hold every

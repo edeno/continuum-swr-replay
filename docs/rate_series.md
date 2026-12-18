@@ -1515,7 +1515,7 @@ inside the clock's drawn range (above, "The readings of every curve and coeffici
 last point are those of the drawn range, and a time is read at the nearest grid point inside it; a run
 summarized before 2026-12-10 (no `drawn_end_s`) is refused as an older design. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate.comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
-`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4f and Figure 6e
+`SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 4f and Figure 6f
 (Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE4_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`);
 Figure 4f also draws the curve over the visits since a patch switch in the joint model (`joint` against
 `joint without Q-patch-switch`, the first of `PATCH_SWITCH_HELDOUT_TERMS`), with Figure 4e's step on the first

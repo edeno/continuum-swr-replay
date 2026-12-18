@@ -742,7 +742,7 @@ def pairing(kind: str, past: str) -> str:
 def draw_pairing(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str, past: str
 ) -> None:
-    """Figure 6a's cell of one pairing: the rate of ``kind`` events after a
+    """Figure 6b's cell of one pairing: the rate of ``kind`` events after a
     past event of the kind ``past``, against no past event (``kind``'s
     model's history curve of the same kind or of the other kind), in
     ``kind``'s color, on the history axes (:data:`HISTORY_RATIO`, no y
@@ -773,12 +773,12 @@ def draw_pairing(
     )  # fmt: skip
 
 
-#: Figure 6b's color: its curves are the odds of a SWR event, not one
+#: Figure 6c's color: its curves are the odds of a SWR event, not one
 #: kind's rate, so they are drawn near black, not in a kind's color (the
 #: figures' colors name the kind of the event whose rate a curve draws).
 NEXT_KIND_COLOR = "#222222"
 
-#: Figure 6b's odds axis (limits and ticks), its time ticks' step (s) and its
+#: Figure 6c's odds axis (limits and ticks), its time ticks' step (s) and its
 #: y label.
 NEXT_KIND_ODDS = (0.4, 7, [0.5, 1, 2, 4])
 NEXT_KIND_STEP = 0.25
@@ -786,7 +786,7 @@ NEXT_KIND_LABEL = "Odds that the next\nevent is a SWR event\n(vs no past event)"
 
 
 def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
-    """Figure 6b's cell of one past kind: the kind model's odds that an
+    """Figure 6c's cell of one past kind: the kind model's odds that an
     event is a SWR event after a past event of the kind ``past``, against no
     past event, in :data:`NEXT_KIND_COLOR`, on :data:`NEXT_KIND_ODDS`
     labeled :data:`NEXT_KIND_LABEL`. The kind model is a separate fit, so
@@ -808,7 +808,7 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> N
 
 
 def mark_next_kind_direction(ax: Axes) -> None:
-    """The reading of Figure 6b's odds in its cell ``ax``, in small gray
+    """The reading of Figure 6c's odds in its cell ``ax``, in small gray
     notes at the right: above 1 the next event is more often a SWR event
     (at the top), below 1 more often a No SWR event (at the bottom)."""
     for y, text, va in (

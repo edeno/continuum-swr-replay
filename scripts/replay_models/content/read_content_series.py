@@ -42,7 +42,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   of an event's content with the previous event of each kind in its visit,
   less chance, by the time between them (``successive_overlap``, with
   ``past_kind``; ``checks.successive_overlap``: the piece reads the
-  animal's cohort of the other kind too, Figure 6c); and
+  animal's cohort of the other kind too, Figure 6d); and
   ``observed_count_shares``, the shares by the visits since and until a
   patch switch, over the visits each count applies to
   (``plain_shares.observed_count_shares``, Figure 5e). Every table carries

@@ -52,7 +52,7 @@ from tests.support._rate_series_summaries import (
 
 #: Every rate panel, laid out as the figures lay them out: Figure 4a's two
 #: clocks, 3f's two kinds and 3g; the supplement's waiting panels; a cell of
-#: Figure 6a and one of 6b; the held-out gains across the width.
+#: Figure 6b and one of 6c; the held-out gains across the width.
 GALLERY = (
     ("arrival_rates", "leaving_rates", "no_swr_rates", "swr_rates", "reward_events"),
     ("leaving", "reward_history", "drift"),
@@ -336,7 +336,7 @@ def test_a_curve_panel_draws_both_kinds_of_the_model_with_every_term(
 def test_a_pairing_cell_draws_its_kinds_history_curve_of_the_past_kind(
     tables, kind, past
 ):
-    """Figure 6a's cell of a pairing: ``kind``'s model's history curve of the
+    """Figure 6b's cell of a pairing: ``kind``'s model's history curve of the
     same kind (``kind`` is ``past``) or of the other kind, those rows exactly
     (``assert_curve``), no other curve, in ``kind``'s color, named "<kind>
     after <past>" in that color over "same kind" or "other kind"."""
@@ -376,7 +376,7 @@ def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
 
 @pytest.mark.parametrize("past", ["SWR", "No SWR"])
 def test_the_kind_cell_draws_the_kind_model_after_a_past_kind(tables, past):
-    """Figure 6b's cell of a past kind: the kind model's odds of a SWR event
+    """Figure 6c's cell of a past kind: the kind model's odds of a SWR event
     after a past event of that kind, its mean exactly the stored curve, in
     near black (no kind's color), on its own odds axis and time ticks."""
     fig, ax = plt.subplots()
@@ -591,7 +591,7 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path):
 
 
 def test_each_figures_subset_of_terms_is_in_the_full_list():
-    """Figure 4f's and 6e's terms are terms of ``HELDOUT_TERMS`` (S4p's) or,
+    """Figure 4f's and 6f's terms are terms of ``HELDOUT_TERMS`` (S4p's) or,
     Figure 4f's last, of ``PATCH_SWITCH_HELDOUT_TERMS``, with their
     comparisons, in the text's order; a label the full list does not have is
     refused."""
