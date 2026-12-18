@@ -122,7 +122,7 @@ def example_visit() -> tuple[pd.DataFrame, VisitDecode]:
             *cohort_rows(ANIMALS[1], first_id=200),
         ]
     )
-    visit, decode, _ = choose_example_visit(events, visit_decode)
+    visit, decode, _ = choose_example_visit(events, visit_decode, visit_animal)
     return visit, decode
 
 
@@ -179,8 +179,8 @@ def visit_decode(
     ``step`` s from the first event's start to the last event's end, the
     posterior ``probability(time, events)`` (by default all of each event's
     on its :func:`content_bins`, :func:`on_bins`; NaN off the track), the
-    bins' places on the track (``example_visits.bin_places``), and the
-    animal at one place (:data:`ANIMAL_XY`, well 1)."""
+    bins' places on the track (``example_visits.bin_places``); the animal's
+    place is :func:`visit_animal`'s."""
     env = environment()
     time = np.arange(events["start"].min(), events["end"].max() + step, step)
     if probability is None:
@@ -192,13 +192,17 @@ def visit_decode(
         position=np.asarray(env.place_bin_centers_).ravel(),
         places=bin_places(env),
         probability=posterior,
-        animal=pd.DataFrame(
-            {
-                "projected_x_position": ANIMAL_XY[0],
-                "projected_y_position": ANIMAL_XY[1],
-            },
-            index=time,
-        ),
         track_graph=env.track_graph,
         edge_order=env.edge_order,
+    )
+
+
+def visit_animal(events: pd.DataFrame, step: float = 0.002) -> pd.DataFrame:
+    """The animal's place over a visit's ``events`` (``choose_example_visit``'
+    ``animal_of``): at one place, :data:`ANIMAL_XY` (well 1), on the time
+    bins of :func:`visit_decode`."""
+    time = np.arange(events["start"].min(), events["end"].max() + step, step)
+    return pd.DataFrame(
+        {"projected_x_position": ANIMAL_XY[0], "projected_y_position": ANIMAL_XY[1]},
+        index=time,
     )

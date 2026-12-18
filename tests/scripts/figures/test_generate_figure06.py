@@ -408,7 +408,8 @@ def test_main_reads_both_runs_and_records_what_it_read(
     decode_files = []
 
     class Reader:
-        """Made-up decodes for criteria e and f, naming what it read."""
+        """Made-up decodes and places of the animal for criteria e and f,
+        naming what it read."""
 
         def __init__(self):
             self.read = []
@@ -416,6 +417,10 @@ def test_main_reads_both_runs_and_records_what_it_read(
         def __call__(self, visit):
             self.read.append(f"{visit['animal'].iloc[0]}_results.nc")
             return visit_support.visit_decode(visit)
+
+        def animal(self, visit):
+            self.read.append(f"{visit['animal'].iloc[0]}_data_over_time.pkl")
+            return visit_support.visit_animal(visit)
 
         def close(self):
             pass
@@ -444,7 +449,10 @@ def test_main_reads_both_runs_and_records_what_it_read(
     assert details["content_heldout"]["settings"] == "settings"
     visits = details["example_visit"]
     assert visits["n_visits"] == visits["n_after_f"] == 2
-    assert visits["decode_read"] == [f"{a}_results.nc" for a in visit_support.ANIMALS]
+    assert visits["decode_read"] == [
+        f"{a}_{name}" for a in visit_support.ANIMALS
+        for name in ("results.nc", "data_over_time.pkl")
+    ]  # fmt: skip
     rule = example_visits.EXAMPLE_VISIT_RULE
     chosen = visits["visit"]
     assert min(chosen["event_clarity"]) >= rule.min_clarity

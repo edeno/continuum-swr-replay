@@ -147,9 +147,9 @@ def _decoder(blurred=(), near=()):
     """A ``decode_of`` of made-up decodes (``support.visit_decode``): each
     time bin all its probability on :data:`FAR_BIN`, but over the events of
     ``blurred`` (by ``event_id``) spread evenly over the bins, and over
-    those of ``near`` on :data:`NEAR_BIN`; and the visits it was called
-    with."""
-    called = []
+    those of ``near`` on :data:`NEAR_BIN`; an ``animal_of``
+    (``support.visit_animal``); and the visits each was called with."""
+    called: dict[str, list] = {"decode": [], "animal": []}
 
     def probability(time, events):
         posterior = support.on_bins(time, events, [FAR_BIN] * len(events))
@@ -163,10 +163,14 @@ def _decoder(blurred=(), near=()):
         return posterior
 
     def decode_of(visit):
-        called.append(visit["visit"].iloc[0])
+        called["decode"].append(visit["visit"].iloc[0])
         return support.visit_decode(visit, probability)
 
-    return decode_of, called
+    def animal_of(visit):
+        called["animal"].append(visit["visit"].iloc[0])
+        return support.visit_animal(visit)
+
+    return decode_of, animal_of, called
 
 
 def test_clarity_is_the_share_of_probability_near_each_bin_s_peak():
@@ -207,9 +211,7 @@ def test_the_probability_on_the_track_is_the_event_s_mean_off_gaps():
         [[1.0, 0.0, 0.0]] + [[0.5, np.nan, 0.5], [0.1, 0.2, 0.7]] * 2
     )
     places = np.array([(0.0, 0.0), (1.0, 0.0), (np.nan, np.nan)])
-    decode = ev.VisitDecode(
-        time, np.arange(3.0), places, probability, pd.DataFrame(), None, ()
-    )
+    decode = ev.VisitDecode(time, np.arange(3.0), places, probability, None, ())
     np.testing.assert_allclose(ev.track_probability(decode, 1.0, 2.0), [0.3, 0.1, 0.0])
 
 
@@ -236,10 +238,10 @@ def test_the_rule_draws_the_visit_of_the_most_events():
     events = pd.concat(
         [_passing_visits(), _events("dd", "20200101", 5, *FAILING["1 SWR pair"])]
     )
-    decode_of, called = _decoder()
-    visit, decode, record = ev.choose_example_visit(events, decode_of)
+    decode_of, animal_of, called = _decoder()
+    visit, decode, record = ev.choose_example_visit(events, decode_of, animal_of)
     assert (visit["animal"].iloc[0], visit["visit"].iloc[0]) == ("aa", 1)
-    assert sorted(called) == [1, 2, 3, 4]
+    assert sorted(called["decode"]) == sorted(called["animal"]) == [1, 2, 3, 4]
     assert decode.time[0] == visit["start"].min()
     assert {k: record[k] for k in record if k.startswith("n_")} == {
         "n_visits": 5,
@@ -271,15 +273,18 @@ def test_visits_of_as_many_events_rank_by_the_earliest_session_then_visit():
             _events("aa", "20200101", 2, *PASSING, epoch="04_r2"),
         ]
     )
-    visit, _, _ = ev.choose_example_visit(events, _decoder()[0])
+    visit, _, _ = ev.choose_example_visit(events, *_decoder()[:2])
     assert visit["visit"].iloc[0] == 2
 
 
 def test_an_unclear_event_drops_the_visit():
-    """aa's best visit with one event blurred: aa's second is drawn."""
+    """aa's best visit with one event blurred: aa's second is drawn, and the
+    animal's place is not read for the unclear visit."""
     events = _passing_visits()
     blurred = {events["event_id"].iloc[9]}
-    visit, _, record = ev.choose_example_visit(events, _decoder(blurred)[0])
+    decode_of, animal_of, called = _decoder(blurred)
+    visit, _, record = ev.choose_example_visit(events, decode_of, animal_of)
+    assert sorted(called["animal"]) == [2, 3, 4]
     assert visit["visit"].iloc[0] == 2
     assert (record["n_after_d"], record["n_after_e"], record["n_after_f"]) == (4, 3, 3)
 
@@ -289,7 +294,7 @@ def test_an_event_decoded_at_the_animal_drops_the_visit():
     probability within 30 cm of the animal), clear: aa's second is drawn."""
     events = _passing_visits()
     near = {events["event_id"].iloc[0]}
-    visit, _, record = ev.choose_example_visit(events, _decoder(near=near)[0])
+    visit, _, record = ev.choose_example_visit(events, *_decoder(near=near)[:2])
     assert visit["visit"].iloc[0] == 2
     assert (record["n_after_e"], record["n_after_f"]) == (4, 3)
 
@@ -300,7 +305,7 @@ def test_no_visit_that_passes_is_refused_with_the_rule():
     events = _passing_visits()
     near = set(events["event_id"])
     with pytest.raises(ValueError, match="no visit meets the rule") as error:
-        ev.choose_example_visit(events, _decoder(near=near)[0])
+        ev.choose_example_visit(events, *_decoder(near=near)[:2])
     assert "every event decoded away from the animal: at most 0.15" in str(error.value)
 
 
