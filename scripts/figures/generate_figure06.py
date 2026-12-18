@@ -85,8 +85,10 @@ f and g, its held-out gains), each held-out family in its own panel.
         previous event's end to this event's start in cells of 0.25 s, 0 to
         2 s (past 2 s each animal has 15 to 45 pairs per cell)
         (``content.checks.successive_overlap``, ``draw_overlap_pair``), both
-        drawn kinds in each cell, a thin line per animal and the mean, the
-        dashed line at 0 named "chance".
+        drawn kinds in each cell, a thin line per animal and the mean with
+        its t interval over the animals (the figures' band), the dashed line
+        at 0 named "chance"; chance itself is in the behavior summary
+        (``content_series_successive_chance_*``).
     f — the model (``joint:prev``): the odds ratio for an arm that held all of
         the previous event's content against an arm that held none of it,
         for the four pairings on one odds axis (``draw_previous_pairings``):
