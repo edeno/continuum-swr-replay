@@ -1096,7 +1096,12 @@ def successive_overlap(
     ``sum_k y_ik y_jk``, the two events' shares summed over the nine arms, in
     cells of the time from the earlier event's end (its last sample) to this
     event's start (``series_form.even_cells`` over ``cells``); an event
-    with no earlier event of the past kind in its visit has no pair. Chance
+    with no earlier event of the past kind in its visit has no pair. The
+    pair's previous event is the model's stored one, found among every event
+    of the visit, so it can be an event the cohort leaves out as not at risk
+    (not one with an active analysis exclusion, which is in no history),
+    while the chance reference pairs cohort events only: the two
+    populations of previous events differ by those few events. Chance
     (``reference``) is the same overlap's mean over every ordered pair (an
     event of the kind, an event of the past kind) of different visits of
     the same session at the same well (the current arm), per animal, kind
