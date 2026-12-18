@@ -12,7 +12,8 @@ functions of ``analysis.replay_models.rate`` (``rate.summaries``:
 module selects rows and counts its inputs; what it reads that no stored table
 holds whole is computed at the build by the functions of ``analysis``: the
 observed rates' windows and ratios (``plain_rates``), the highest point of a
-curve (``series_readings.curve_peak``) and the clock contrasts with their
+curve and its lowest point after it (``series_readings.curve_peak``,
+``curve_trough``) and the clock contrasts with their
 bootstrap (``series_readings.summarize_curve_contrasts``).
 
 - :func:`cohort_values`: the cohort of the fits, their health and the plain
@@ -32,7 +33,8 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   ``series_readings.curve_peak``);
 - :func:`ratio_values`: the numbers of the text on the ratio scale
   (``series_readings.as_ratio``): the reward on this visit, the highest
-  point of each history curve and the kind model's first point;
+  point of each history curve and its lowest point after it, and the kind
+  model's first point;
 - :func:`heldout_values`: the held-out gains of Figure S4p's terms
   (``rate.comparison.HELDOUT_TERMS``), the rival reading and the
   gains of the variants of the joint model against it (Figure S4i,
@@ -97,6 +99,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     count_shape_table,
     curve_contrast_units,
     curve_peak,
+    curve_trough,
     nearest_points,
     ratio_from_log,
     summarize_curve_contrasts,
@@ -1485,7 +1488,8 @@ value term, so its value is read in unrewarded and in rewarded time. The step on
 the first visit after a patch switch is Figure 4e's (the lead, 2026-12-13)."""
 
 _HISTORY_PEAKS = ("after_swr", "after_no_swr")
-"""The curves (:data:`CURVES`) whose highest point the text reads."""
+"""The curves (:data:`CURVES`) whose highest point, and lowest point after it,
+the text reads."""
 _BAND = (
     "the simultaneous 95 % band over the animals at that lag (simultaneous over "
     "the curve's points, not pointwise)"
@@ -1508,8 +1512,9 @@ def ratio_values(run: RateRun) -> list[Value]:
     (``series_readings.as_ratio``: ``exp`` of the stored log values and of
     their bounds): the coefficients of :data:`RATIO_COEFFICIENTS` for
     SWR, No SWR and SWR over No SWR; the highest point of each line of the
-    rate after a past event (``series_readings.curve_peak``), its lag and its
-    band; the kind model's odds ratio at the first lag of its curves. A
+    rate after a past event (``series_readings.curve_peak``) and its lowest
+    point after the highest (``series_readings.curve_trough``), each with its
+    lag and its band; the kind model's odds ratio at the first lag of its curves. A
     coefficient of a variant of the joint model whose values the run does not
     hold is left out, as it is counted and named in
     ``rate_coefficients_not_stored`` (:func:`coefficient_values`)."""
@@ -1552,27 +1557,32 @@ def ratio_values(run: RateRun) -> list[Value]:
     for curve_word in _HISTORY_PEAKS:
         curve = curves[curve_word]
         for line_word, where in curve.lines.items():
-            peak = curve_peak(_curve_line(run, curve, where), curve.point)
-            what = (
-                f"{curve.text}; {LINE_TEXT[line_word]}; the highest point of the "
-                "mean over the animals of the animal fits' curves (the model with "
-                "every term), as a rate ratio"
-            )
-            key = f"rate_ratio_{curve_word}_{line_word}_peak"
-            values += bounded(
-                make, key, as_ratio(peak), what, _BAND, "rate ratio", curve.tags
-            )
-            values.append(
-                make(
-                    f"{key}_lag",
-                    milliseconds(peak["point"]),
-                    "quantity",
-                    "sig2",
-                    f"{what}: its lag after the past event's end",
-                    "ms",
-                    tags=curve.tags,
+            line = _curve_line(run, curve, where)
+            for word, read, point_text in (
+                ("peak", curve_peak, "the highest point"),
+                ("trough", curve_trough, "the lowest point after the highest point"),
+            ):
+                at = read(line, curve.point)
+                what = (
+                    f"{curve.text}; {LINE_TEXT[line_word]}; {point_text} of the "
+                    "mean over the animals of the animal fits' curves (the model "
+                    "with every term), as a rate ratio"
                 )
-            )
+                key = f"rate_ratio_{curve_word}_{line_word}_{word}"
+                values += bounded(
+                    make, key, as_ratio(at), what, _BAND, "rate ratio", curve.tags
+                )
+                values.append(
+                    make(
+                        f"{key}_lag",
+                        milliseconds(at["point"]),
+                        "quantity",
+                        "sig2",
+                        f"{what}: its lag after the past event's end",
+                        "ms",
+                        tags=curve.tags,
+                    )
+                )
     curve = curves["next_kind"]
     for line_word, where in curve.lines.items():
         first = _curve_line(run, curve, where).iloc[0]

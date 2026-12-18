@@ -813,6 +813,14 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
         model="joint",
         kind="No SWR",
         past_kind="same",
+        lag_s=0.1,
+    )
+    _set(
+        history,
+        {"estimate": -0.5, "low": -0.9, "high": -0.1},
+        model="joint",
+        kind="No SWR",
+        past_kind="same",
         lag_s=1.0,
     )
     _set(
@@ -835,9 +843,19 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
     assert got["rate_ratio_after_swr_swr_peak"] == pytest.approx(np.exp(2.9))
     assert got["rate_ratio_after_swr_swr_peak_lag"] == pytest.approx(100.0)
     assert values["rate_ratio_after_swr_swr_peak_lag"].unit == "ms"
-    # No SWR after No SWR: its highest point is at 1 s
+    # No SWR after No SWR: its highest point (0.1 s), and its lowest point
+    # after it (1 s), not the first lag's before it
     assert got["rate_ratio_after_no_swr_no_swr_peak"] == pytest.approx(np.exp(3.0))
     assert got["rate_ratio_after_no_swr_no_swr_peak_high"] == pytest.approx(np.exp(4))
+    assert got["rate_ratio_after_no_swr_no_swr_trough"] == pytest.approx(np.exp(-0.5))
+    assert got["rate_ratio_after_no_swr_no_swr_trough_low"] == pytest.approx(
+        np.exp(-0.9)
+    )
+    assert got["rate_ratio_after_no_swr_no_swr_trough_high"] == pytest.approx(
+        np.exp(-0.1)
+    )
+    assert got["rate_ratio_after_no_swr_no_swr_trough_lag"] == pytest.approx(1000.0)
+    assert values["rate_ratio_after_no_swr_no_swr_trough"].figures == ("6b",)
     # the kind model at its first lag
     assert got["rate_ratio_next_kind_after_swr_first"] == pytest.approx(3.0)
     assert got["rate_ratio_next_kind_after_swr_first_high"] == pytest.approx(6.0)

@@ -113,6 +113,31 @@ def test_the_peak_of_a_curve_is_its_highest_mean_point_with_its_band():
         curve_peak(pd.concat([curve, curve]), "lag_s")
 
 
+def test_the_trough_of_a_curve_is_its_lowest_mean_point_after_its_peak():
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        curve_trough,
+    )
+
+    # lower before the peak (0.1) than after it: only the points past the
+    # peak (0.2) are read; the missing estimate (0.5) is skipped
+    curve = pd.DataFrame(
+        {
+            "lag_s": [0.4, 0.1, 0.2, 0.3, 0.5],
+            "estimate": [-0.2, -1.0, 2.0, -0.5, np.nan],
+            "low": [-0.6, -1.5, 0.9, -0.9, 0.0],
+            "high": [0.1, -0.4, 3.1, -0.1, 0.0],
+        }
+    )
+    assert curve_trough(curve, "lag_s") == {
+        "point": 0.3,
+        "estimate": -0.5,
+        "low": -0.9,
+        "high": -0.1,
+    }
+    with pytest.raises(ValueError, match="after its peak"):
+        curve_trough(curve[curve["lag_s"] <= 0.2], "lag_s")
+
+
 #: One line of a log curve over the animals: the simultaneous band excludes
 #: 0 at the points 2 (above) and 32 (below), the pointwise one at 2 and 4.
 _LINE = pd.DataFrame(

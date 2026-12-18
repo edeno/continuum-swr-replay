@@ -113,6 +113,7 @@ __all__ = [
     "curve_name",
     "curve_at",
     "curve_peak",
+    "curve_trough",
     "nearest_points",
     "curve_over_animals",
     "curve_rows",
@@ -1514,6 +1515,45 @@ def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
         "estimate": float(top["estimate"]),
         "low": float(top["low"]),
         "high": float(top["high"]),
+    }
+
+
+def curve_trough(curve: pd.DataFrame, point: str) -> dict[str, float]:
+    """The lowest point of a mean curve after its highest
+    (:func:`curve_peak`): of the rows of ``curve`` past the peak's ``point``,
+    the one with the smallest ``estimate``, its ``point`` and its band there.
+
+    Parameters
+    ----------
+    curve : pd.DataFrame
+        One line of a curve over the animals, as :func:`curve_peak` reads.
+    point : str
+        The column of the curve's grid.
+
+    Returns
+    -------
+    dict
+        ``point``, ``estimate``, ``low`` and ``high`` at the lowest finite
+        ``estimate`` after the peak (the first such point on a tie, in grid
+        order).
+
+    Raises
+    ------
+    ValueError
+        If no point has a finite estimate, a grid point repeats, or no point
+        with a finite estimate follows the peak.
+    """
+    peak = curve_peak(curve, point)["point"]
+    rows = curve[np.isfinite(curve["estimate"].to_numpy(dtype=float))]
+    rows = rows[rows[point].to_numpy(dtype=float) > peak].sort_values(point)
+    if rows.empty:
+        raise ValueError(f"The curve has no point after its peak at {peak:g}.")
+    low = rows.iloc[int(np.argmin(rows["estimate"].to_numpy(dtype=float)))]
+    return {
+        "point": float(low[point]),
+        "estimate": float(low["estimate"]),
+        "low": float(low["low"]),
+        "high": float(low["high"]),
     }
 
 
