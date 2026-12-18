@@ -272,7 +272,11 @@ def visit_criteria(
 
     An event's previous event of its kind is the most recent earlier event
     of that kind in the visit; two events' overlap is the sum over the arms
-    of the product of their shares of content.
+    of the product of their shares of content. The previous event is found
+    among the visit's events in the content cohort, the events the panel
+    draws, so that a repeat the rule counts is one the reader can see; the
+    content model's stored previous event (``prev_self_arm``) also counts
+    events left out of the cohort as not at risk.
 
     Returns
     -------
