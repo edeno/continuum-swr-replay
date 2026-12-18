@@ -715,17 +715,18 @@ def draw_kinds_over_cells(
     name: str,
 ) -> None:
     """Each kind's stored value by cell, the two kinds overlaid in their
-    colors: a thin line per animal over the drawn cells (a gap where it has
-    no value) and the mean over the animals thick, at the cells with a
-    finite point and mean (the open cell is not drawn).
+    colors: the interval of the mean over the animals (:func:`draw_band`,
+    the figures' one band), a thin line per animal over the drawn cells (a
+    gap where it has no value) and the mean over the animals thick, at the
+    cells with a finite point and mean (the open cell is not drawn).
 
     Parameters
     ----------
     ax : Axes
     animals, summary : pd.DataFrame
         A table of one row per animal, kind and cell (``value``), and its
-        summary over the animals (``mean``), both with ``kind``, ``cell``
-        and ``point``.
+        summary over the animals (``mean``, its interval ``<mean>_low`` and
+        ``<mean>_high``), both with ``kind``, ``cell`` and ``point``.
     value, mean : str
     name : str
         The table's name, for errors.
@@ -733,11 +734,13 @@ def draw_kinds_over_cells(
     Raises
     ------
     ValueError
-        If a kind has no cell with a mean.
+        If a kind has no cell with a mean, or a cell with a mean has no
+        finite interval.
 
     Notes
     -----
-    The lines carry ``gid`` ``"<kind>|<animal>"`` and ``"<kind>|mean"``.
+    The lines carry ``gid`` ``"<kind>|<animal>"`` and ``"<kind>|mean"``,
+    the interval ``"<kind>|band"``.
     """
     for kind, color in KINDS.items():
         over = summary[
@@ -747,6 +750,11 @@ def draw_kinds_over_cells(
         ].sort_values("point")
         if over.empty:
             raise ValueError(f"No cell of {name} has a mean ({kind}).")
+        check_finite(over, [f"{mean}_low", f"{mean}_high"], name)
+        draw_band(
+            ax, over["point"], over[f"{mean}_low"], over[f"{mean}_high"], color,
+            f"{kind}|band",
+        )  # fmt: skip
         for animal, rows in animals[animals["kind"] == kind].groupby("animal"):
             rows = over[["cell", "point"]].merge(
                 rows[["cell", value]], on="cell", how="left"

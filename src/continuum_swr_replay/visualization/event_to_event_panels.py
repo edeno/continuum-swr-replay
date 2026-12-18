@@ -43,6 +43,9 @@ from matplotlib.axes import Axes
 from continuum_swr_replay.analysis.replay_models.content import (
     models as content_models,
 )
+from continuum_swr_replay.analysis.replay_models.content.checks import (
+    SUCCESSIVE_DRAWN_END_S,
+)
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
     PREVIOUS_EVENT_ENTRY,
     PREVIOUS_EVENT_TERM_ENTRIES,
@@ -145,9 +148,9 @@ def draw_next_kind_pair(
 #: named "chance" (the lead, 2026-12-04).
 SUCCESSIVE_LABEL = "Overlap with the\nprevious event,\nabove chance"
 
-#: Panel e's x axis: its end (s), tick step and label. Past 2 s each animal has
-#: 15 to 45 pairs in a cell.
-SUCCESSIVE_AXIS = (2.0, 0.5)
+#: Panel e's x axis: its end (s, ``content.checks.SUCCESSIVE_DRAWN_END_S``),
+#: tick step and label.
+SUCCESSIVE_AXIS = (SUCCESSIVE_DRAWN_END_S, 0.5)
 SUCCESSIVE_XLABEL = "Time from the previous event's end (s)"
 
 
@@ -158,8 +161,8 @@ def draw_overlap_pair(
     its visit of the column's kind (``KIND_ORDER``, b's columns), less
     chance, by the time from that event's end to this event's start
     (``content.checks.successive_overlap``, its ``past_kind``), both drawn
-    kinds in each cell, a thin line per animal and the mean
-    (``content_series_panels.draw_kinds_over_cells``); one y axis, as wide
+    kinds in each cell, a thin line per animal and the mean with its
+    interval (``content_series_panels.draw_kinds_over_cells``); one y axis, as wide
     as every animal's line in either cell, labeled once; the dashed line at
     0 named "chance" right of the right cell's end, where no line runs; the
     time named once."""
