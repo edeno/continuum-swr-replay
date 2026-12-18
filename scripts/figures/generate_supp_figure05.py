@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S5, the supplement to Figure 5 (the content
-models), on two pages: panel a, what the content models' outcome and
+models), on three pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
-(``supp_figure05``); panels b to j, read from the stored summaries of the
+(``supp_figure05``) with panel r under it; panels b to j, read from the stored summaries of the
 content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5i since the lead's decision),
 because panel a leaves no room for them within the page height; the
 model's curves by the visit clocks, k to m, moved from Figure 5 by the
@@ -194,6 +194,23 @@ coefficient), a thin line or a dot per animal.
         ``content_series_value_*`` values (``reported/behavior/
         content_series.py``). Its own row at the third page's foot, the only
         page with room; the rate models' value is S4d.
+    r — under a, on the first page (the only page with room; the lead,
+        2026-12-18, "might want to move stacked into supplemental"): the
+        stacked shares by class of arm that Figure 5a drew until then
+        (``content_series_panels.draw_where``): for each kind a pair of
+        cells, the time since arrival (0 to 8 s) and the time until leaving
+        (3 s to 0, no y axis of its own), the five places stacked to one
+        (``plain_shares.stacked_class_shares``: the mean over the animals of
+        each animal's mean share of content on the place over the cell's
+        events, an event without the place counting 0; every event), the
+        ``rates`` stage's observed shares read in merged first cells as
+        Figure 5b's (``content_series_panels.merged_share_tables``) and drawn
+        flat, in the places' colors (``palettes.ARM_CLASS_COLORS``), parted
+        by white lines, the kinds named over their pairs and the places in
+        one key at the right; no animal's line, no model. The text's
+        observed shares (``reported/behavior/content_series.py``,
+        ``observed_share_values``) are read from these shares. Panel a keeps
+        its place from the page's top; the page is lower than 20 cm.
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``, ``figure_utilities.figure_record``).
@@ -212,6 +229,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
@@ -241,8 +259,10 @@ from continuum_swr_replay.visualization.content_series_panels import (
     RECENCY_SHARES,
     REWARD_CURVES,
     REWARD_SHARE_CELLS,
+    STACK_CELLS,
     draw_heldout_entries,
     draw_reward_shares,
+    draw_where,
     events_in_fits,
     merged_share_tables,
     pairs,
@@ -303,12 +323,46 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 WIDTH = 6.5
 TOP_IN, LEFT_IN, ROWS_WIDTH_IN, BOTTOM_IN = 0.2, 1.3, 4.2, 0.8
 GAP_IN = 0.03
-HEIGHT = (
-    TOP_IN
-    + sum(h for _, _, h in ccd.TRACKS)
-    + GAP_IN * (len(ccd.TRACKS) - 1)
-    + BOTTOM_IN
+#: The bottom of panel a's rows, from the figure's top (in).
+A_ROWS_END_IN = (
+    TOP_IN + sum(h for _, _, h in ccd.TRACKS) + GAP_IN * (len(ccd.TRACKS) - 1)
 )
+#: Panel r under a (``content_series_panels.draw_where``), in inches: its
+#: cells' top below a's rows (room for a's time axis and its label, r's kind
+#: titles and its letter), their height, the room under them (the clocks'
+#: two-line labels), their left edge (room for the y label), the width of a
+#: cell since arrival and of one until leaving (8 s and 3 s, as Figure 5b's
+#: pairs), the gap within a pair and between the kinds' pairs. The classes'
+#: legend stands right of the last cell, inside a's drawn width.
+R_TOP_GAP_IN, R_AXES_HEIGHT_IN, R_BOTTOM_IN = 0.62, 0.72, 0.45
+R_LEFT_IN, R_ARRIVAL_IN, R_LEAVING_IN = 0.75, 0.9, 0.62
+R_PAIR_GAP_IN, R_KIND_GAP_IN = 0.14, 0.3
+HEIGHT = A_ROWS_END_IN + R_TOP_GAP_IN + R_AXES_HEIGHT_IN + R_BOTTOM_IN
+
+
+def stacked_axes(fig: Figure) -> dict[str, Axes]:
+    """Panel r's cells (``content_series_panels.STACK_CELLS``: a pair of
+    clocks per kind), placed in inches under panel a's rows; each labeled
+    ``r|<cell>``."""
+    width, height = fig.get_size_inches()
+    top = A_ROWS_END_IN + R_TOP_GAP_IN
+    axes: dict[str, Axes] = {}
+    x = R_LEFT_IN
+    for k, (arrival, leaving) in enumerate(pairs(STACK_CELLS)):
+        if k:
+            x += R_KIND_GAP_IN
+        for name, w in ((arrival, R_ARRIVAL_IN), (leaving, R_LEAVING_IN)):
+            axes[name] = fig.add_axes(
+                (
+                    x / width,
+                    (height - top - R_AXES_HEIGHT_IN) / height,
+                    w / width,
+                    R_AXES_HEIGHT_IN / height,
+                ),
+                label=f"r|{name}",
+            )
+            x += w + (R_PAIR_GAP_IN if name == arrival else 0.0)
+    return axes
 
 
 def generate_figure(
@@ -316,23 +370,31 @@ def generate_figure(
     rows: pd.DataFrame,
     behavior: diagram.Behavior,
     posterior: ccd.Posterior,
+    tables: Mapping[str, pd.DataFrame],
 ) -> Figure:
-    """Draw panel a, place its letter and check its placement.
+    """Draw panel a and, under it, panel r (the stacked shares of
+    ``tables``, :func:`read_summary_inputs`' tables read in merged first
+    cells, ``content_series_panels.merged_share_tables``), place their
+    letters and check their placement. Panel a keeps its place from the
+    figure's top.
 
     Raises
     ------
     ValueError
-        If a text runs into another (``check_placement``), or the rows cannot
-        be drawn (``content_covariate_diagram.draw_content_stretch``).
+        If a text runs into another (``check_placement``), the rows cannot
+        be drawn (``content_covariate_diagram.draw_content_stretch``), or the
+        shares lack a kind's cells (``content_series_panels.draw_where``).
     """
     fig = plt.figure(figsize=(WIDTH, HEIGHT), layout="none")
     axes = diagram.figure_axes(
         fig, TOP_IN, LEFT_IN, ROWS_WIDTH_IN, GAP_IN, tracks=ccd.TRACKS
     )
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
-    panels = {"a": list(axes.values())}
+    stacked = stacked_axes(fig)
+    draw_where(stacked, merged_share_tables(tables))
+    panels = {"a": list(axes.values()), "r": list(stacked.values())}
     fit_full_width(fig)
-    place_letters(fig, panels, ["a"], ["a"])
+    place_letters(fig, panels, ["a", "r"], ["ar"])
     check_placement(fig, panels)
     return fig
 
@@ -670,7 +732,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "page3": {"tables": list(page3_tables)},
         },
     )
-    fig = generate_figure(stretch, rows, behavior, posterior)
+    fig = generate_figure(stretch, rows, behavior, posterior, summary_tables)
     save_checked(fig, "supp_figure05", args.output_dir, record)
     save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
     save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)

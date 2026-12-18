@@ -990,8 +990,8 @@ KIND_KEYS = {"No SWR": "no_swr", "SWR": "swr"}
 #: The visit clocks, in each pair's order: the time since arrival, then the
 #: time until leaving.
 CLOCKS = ("arrival", "leaving")
-#: The cells of the stacked shares (:func:`draw_where`, drawn by no figure;
-#: a pair of clocks per kind), Figure 5b (the
+#: The cells of the stacked shares (:func:`draw_where`, S5r; a pair of
+#: clocks per kind), Figure 5b (the
 #: classes, a pair of clocks per class), S5o (reward, the data, a pair of
 #: kinds per class) and 5c (the model's summaries).
 STACK_CELLS = tuple(
@@ -1203,7 +1203,7 @@ def shade_few_events(ax: Axes, note: bool = False) -> None:
 
 
 def draw_where(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """The stacked shares by class of arm (drawn by no figure): for each
+    """S5r, the stacked shares by class of arm: for each
     kind a pair of cells (the time since arrival, the time until leaving),
     the five classes of arm (the places) stacked to one
     (``plain_shares.stacked_class_shares``: the mean over the animals of each

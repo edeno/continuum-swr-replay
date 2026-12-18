@@ -175,9 +175,10 @@ FIGURES: dict[str, Figure] = {
         "the arm classes by reward, and the model's curves of the current arm "
         "over the visit, of the reward effect and of the recency of another "
         "well arm, with SWR over no-SWR; the share on each class of arm by "
-        "reward, and the held-out gains",
+        "reward, and the held-out gains; the stacked shares by class of arm "
+        "over the visit clocks",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefghijklmnopq",
+        "abcdefghijklmnopqr",
     ),
 }
 """Every figure a value may name, by id: the main figures (``"2"``) and the
@@ -511,8 +512,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.22",
         "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
-        figures=("5a", "5b", "5c", "5h", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. Where the content lies on the track over the visit clocks and around a patch switch, maps of the content per cm against an even spread with nothing fitted (5a); the observed shares by class of arm over the visit clocks (5b); and the joint model's odds on the arm of the current well, over the visit and before leaving (5c).",
+        figures=("5a", "5b", "5c", "5h", "S5p", "S5r"),
+        note=f"{_CONTENT_SERIES_NOTE}. Where the content lies on the track over the visit clocks and around a patch switch, maps of the content per cm against an even spread with nothing fitted (5a); the observed shares by class of arm over the visit clocks (5b; the five classes stacked, S5r); and the joint model's odds on the arm of the current well, over the visit and before leaving (5c).",
     ),
     Question(
         "3.23",

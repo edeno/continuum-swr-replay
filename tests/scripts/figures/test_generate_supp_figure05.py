@@ -28,8 +28,8 @@ from tests.support._covariate_rows import session_behavior, stretch
 
 
 @pytest.fixture(scope="module")
-def drawn():
-    """The figure drawn once in the paper style with DejaVu Sans;
+def drawn(summary_tables):
+    """The first page drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     the_stretch = stretch()
     behavior = session_behavior()
@@ -40,25 +40,83 @@ def drawn():
             content_rows(the_stretch),
             behavior,
             posterior(behavior, the_stretch),
+            summary_tables,
         )
         yield fig
     plt.close(fig)
 
 
-def test_one_panel_lettered_a_at_the_top_left_inside_the_limits(drawn):
-    letters = [
-        t
+def test_panels_a_and_r_lettered_at_one_left_edge_inside_the_limits(drawn):
+    letters = {
+        t.get_text(): t.get_position()
         for t in drawn.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
-    ]
-    assert [t.get_text() for t in letters] == ["a"]
-    x, y = letters[0].get_position()
-    assert x < 0.05 and y > 0.9
+    }
+    assert sorted(letters) == ["a", "r"]
+    assert letters["a"][0] < 0.05 and letters["a"][1] > 0.9
+    assert letters["r"][0] == pytest.approx(letters["a"][0])
+    assert letters["r"][1] < letters["a"][1]
     check_full_width(drawn)
+    assert drawn.get_figheight() * 2.54 <= 20.0
+
+
+def test_panel_a_keeps_its_place_from_the_top_and_r_lies_under_it(drawn):
+    """r is added under a: a's rows stand where they stood before, from the
+    page's top, and every cell of r lies below a's drawn extent."""
+    from continuum_swr_replay.visualization.panel_layout import drawn_extent
+
+    height = drawn.get_figheight()
+    rows = [ax for ax in drawn.axes if ax.get_label().count("|") == 1
+            and ax.get_label().startswith("a|")]  # fmt: skip
+    top = figure.TOP_IN
+    for ax, (_, _, h) in zip(rows, ccd.TRACKS, strict=True):
+        assert (1 - ax.get_position().y1) * height == pytest.approx(top)
+        top += h + figure.GAP_IN
+    cells = [ax for ax in drawn.axes if ax.get_label().startswith("r|")]
+    assert [ax.get_label() for ax in cells] == [
+        f"r|{name}" for name in figure.STACK_CELLS
+    ]
+    assert max(ax.get_position().y1 for ax in cells) < drawn_extent(drawn, rows).y0
+
+
+def test_panel_r_stacks_the_five_places_per_kind_and_clock(drawn, summary_tables):
+    """r draws ``draw_where``'s stack of the merged shares: in each cell the
+    five places in order, the stack's top at the places' summed shares (one
+    on real shares; the made-up ones need not sum to one)."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        plain_shares as ps,
+    )
+    from continuum_swr_replay.visualization.content_series_panels import (
+        ARM_CLASS_COLORS,
+        merged_share_tables,
+    )
+
+    stacked = ps.stacked_class_shares(
+        merged_share_tables(summary_tables)["observed_shares"]
+    )
+    for kind in ("No SWR", "SWR"):
+        for clock in ("arrival", "leaving"):
+            key = "no_swr" if kind == "No SWR" else "swr"
+            (ax,) = [a for a in drawn.axes if a.get_label() == f"r|stack_{key}_{clock}"]
+            gids = [c.get_gid() for c in ax.collections
+                    if (c.get_gid() or "").endswith("|stacked")]  # fmt: skip
+            assert gids == [f"{kind}|{c}|{clock}|stacked" for c in ARM_CLASS_COLORS]
+            rows = stacked[(stacked["kind"] == kind) & (stacked["state"] == "all")
+                           & (stacked["axis"] == clock)
+                           & stacked["point"].notna()]  # fmt: skip
+            total = rows[[f"share_{c}" for c in ARM_CLASS_COLORS]].sum(axis=1)
+            top = [c for c in ax.collections if c.get_gid() == gids[-1]][0]
+            highest = max(p.vertices[:, 1].max() for p in top.get_paths())
+            assert highest == pytest.approx(total.max())
+            assert ax.get_ylim() == (0, 1)
 
 
 def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
-    rows = [ax for ax in drawn.axes if ax.get_label().count("|") == 1]
+    rows = [
+        ax
+        for ax in drawn.axes
+        if ax.get_label().count("|") == 1 and ax.get_label().startswith("a|")
+    ]
     assert [ax.get_label() for ax in rows] == [f"a|{n}" for n, _, _ in ccd.TRACKS]
     tops = [ax.get_position().y1 for ax in rows]
     assert tops == sorted(tops, reverse=True)
@@ -70,15 +128,18 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
     assert not [t for t in texts if "Figure S4a" in t or "no rows" in t]
     bottom = drawn.axes[[ax.get_label() for ax in drawn.axes].index("a|left_patch")]
     label_bottom = bottom.xaxis.label.get_window_extent().y0
+    # panel a's texts end at its time label; r's are under it
+    stacked = [ax for ax in drawn.axes if ax.get_label().startswith("r|")]
     assert not [
         t for t in drawn.findobj(matplotlib.text.Text)
-        if t.get_text().strip() and t.get_visible()
+        if t.get_text().strip() and t.get_visible() and t.get_text() != "r"
         and t.get_window_extent().y1 < label_bottom
+        and not any(t in ax.findobj(matplotlib.text.Text) for ax in stacked)
     ]  # fmt: skip
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklmnopq"
+    assert FIGURES["S5"].panels == "abcdefghijklmnopqr"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 

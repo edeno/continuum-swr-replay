@@ -340,8 +340,8 @@ well is no class of its own here either (the rates stage stored its arm's share 
 2026-12-13; runs made before then still hold the table).
 Figure 5 draws the share on the class (`share_<class>`; the four well arms of the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, 2/9
-for the far trunks, 4/9 for the far wells); the stacked shares (`content_series_panels.draw_where`, which no figure
-draws since 2026-12-18) draw the five classes stacked to one (`stacked_class_shares`: an event without a class
+for the far trunks, 4/9 for the far wells); the stacked shares (`content_series_panels.draw_where`, Figure S5r
+since 2026-12-18) draw the five classes stacked to one (`stacked_class_shares`: an event without a class
 counts 0 for it there). In the figure the cells nearest the
 clock's zero are merged into one until that cell holds 5 % of the kind's events in the drawn range, summed over
 the animals (`first_cell_ends`, `merge_first_cells`, `FIRST_CELL_SHARE`): few events start in the first second

@@ -48,7 +48,7 @@ TAGS = {
     "rate_kind_clock": Tags(("3.14",)),
     "rate_clock_arrival": Tags(("3.14",), ("S4c",)),
     "rate_clock_leaving": Tags(("3.14",), ("S4m",)),
-    "content_series_where": Tags(("3.22",), ("5b",)),
+    "content_series_where": Tags(("3.22",), ("5b", "S5r")),
     "content_series_even": Tags(("3.22",), ("5b",)),
     "content_series_current": Tags(("3.22",), ("5c",)),
     "content_series_near": Tags(("3.23",), ("5d",)),

@@ -172,8 +172,7 @@ line that leaves it is marked at the axis' edge. Every x axis of a to e is
 linear. Nothing is fitted in a, b and e.
 
 The stacked shares by class of arm that panel a drew until 2026-12-18
-(``content_series_panels.draw_where``) are kept in the code and drawn by no
-figure.
+(``content_series_panels.draw_where``) are the supplement's panel S5r.
 
 The reward data by class of arm and every held-out entry are the
 supplement's (S5o, S5p); the overlap of successive events and the previous
