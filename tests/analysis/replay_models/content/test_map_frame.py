@@ -216,6 +216,16 @@ def test_a_mass_row_off_its_arm_or_without_a_weight_is_refused(bad_row, message)
         content_by_role(mass, np.array([1, 2]), np.array([np.arange(9)] * 2))
 
 
+def test_two_rows_of_one_event_at_one_place_are_summed():
+    """Event 1 has 0.25 and 0.5 time bins in place bin 1 of 4 of arm 0, two
+    rows: the place bin's 0.75 is spread over its segments 5 to 9 of 20,
+    0.15 each."""
+    mass = _mass([(1, 0.25, 0, 1, 4), (1, 0.5, 0, 1, 4)])
+    content = content_by_role(mass, np.array([1]), np.array([np.arange(9)]))
+    np.testing.assert_allclose(content[0, 0, 5:10], 0.15, rtol=1e-6)
+    assert content[0].sum() == pytest.approx(0.75)
+
+
 def test_the_rows_must_cover_the_events():
     mass = _mass([(1, 1.0, 0, 0, 4)])
     with pytest.raises(ValueError, match="cover exactly"):
@@ -441,6 +451,80 @@ def test_an_epoch_in_the_frame():
     np.testing.assert_allclose(
         content[:, ROLES.index("leaf_current")].sum(axis=1), 34, rtol=1e-6
     )
+
+
+def test_the_frame_is_in_start_order_whatever_the_order_of_the_input():
+    """The events given in another row order: the rows come out in start
+    order, and each event has the same row, content and position as when
+    given in start order."""
+    sorted_table, sorted_content = epoch_frame(*_epoch())
+    order = [5, 2, 7, 0, 3, 6, 1, 4]
+    table, content = epoch_frame(
+        *_epoch(lambda events: events.iloc[order].reset_index(drop=True))
+    )
+    assert table["event_start_s"].is_monotonic_increasing
+    assert table["event_id"].tolist() == list(range(1, 9))
+    by_id = table.set_index("event_id")
+    pd.testing.assert_frame_equal(by_id, sorted_table.set_index("event_id"))
+    for row, event_id in enumerate(table["event_id"]):
+        expected = sorted_table.index[sorted_table["event_id"] == event_id][0]
+        np.testing.assert_array_equal(content[row], sorted_content[expected])
+
+
+def _starting_at(start):
+    """Event 1 moved to start at ``start`` and last 0.1 s."""
+
+    def change(events):
+        events = events.copy()
+        events.loc[0, ["event_start_s", "event_end_s"]] = start, start + 0.1
+        return events
+
+    return change
+
+
+def test_an_event_starting_at_a_visits_first_poke_in_is_in_that_visit():
+    """Visit 1 (well 1) runs from 10 s, its first poke-in, included."""
+    table, _ = epoch_frame(*_epoch(_starting_at(10.0)))
+    first = table[table["event_id"] == 1].iloc[0]
+    assert (first["well"], first["well_visit_id"]) == (1, 1)
+
+
+def test_an_event_starting_at_a_visits_final_poke_out_is_refused():
+    """Visit 1 ends at 18 s, its final poke-out, not included; the next
+    visit starts at 20 s, so an event starting at 18 s is in no visit."""
+    with pytest.raises(
+        ValueError, match="1 events do not start inside a visit; the first: event 1"
+    ):
+        epoch_frame(*_epoch(_starting_at(18.0)))
+
+
+def test_the_animals_mark_is_its_mean_head_position_over_the_event():
+    """Over event 1 (11.5 to 11.6 s, at well 1) the head is 4 cm past the
+    well until 11.55 s and 10 cm past it after, with its last 5 samples
+    missing: u is the mean over the known samples, (4 n_early + 10 n_late) /
+    (n_early + n_late), and v is 0."""
+    positions, roles = track_roles(spider_graph())
+    w, j = positions[1], positions[roles[1].junction]
+    out = (w - j) / np.hypot(*(w - j))
+    counts = {}
+
+    def moving(time, head):
+        head = head.copy()
+        during = np.flatnonzero((time >= 11.5) & (time <= 11.6))
+        early = during[time[during] < 11.55]
+        late = during[time[during] >= 11.55]
+        head[early] = w + 4 * out
+        head[late] = w + 10 * out
+        head[late[-5:]] = np.nan
+        counts["early"], counts["late"] = early.size, late.size - 5
+        return head
+
+    table, _ = epoch_frame(*_epoch(head_change=moving))
+    first = table[table["event_id"] == 1].iloc[0]
+    expected = (4 * counts["early"] + 10 * counts["late"]) / sum(counts.values())
+    assert counts["early"] > 0 and counts["late"] > 0
+    assert first["animal_u_cm"] == pytest.approx(expected)
+    assert first["animal_v_cm"] == pytest.approx(0.0, abs=1e-9)
 
 
 def _set(column, value):
