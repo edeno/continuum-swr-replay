@@ -1310,6 +1310,12 @@ Assess the stored fits of a content series run: the held-out comparison and the 
 
 `main`
 
+### `scripts/replay_models/content/draw_content_maps.py`
+
+Draw the content maps: where the content of the analyzed events lies on the track, for SWR and No SWR events, in a common frame of the track.
+
+`collect`, `write_values`, `draw_set`, `main`
+
 ### `scripts/replay_models/content/fit_content_series.py`
 
 Fit the models of the content series, and store the fits.
@@ -1357,6 +1363,12 @@ Assess the stored fits of a rate series run: the held-out comparison and the goo
 The collinearity gate of the rate series' covariates, on the analyzed visits.
 
 `input_paths`, `output_paths`, `main`
+
+### `scripts/replay_models/rate/draw_condition_rasters.py`
+
+Draw the event rasters by condition of a rate series run: working views for the lab, not paper figures.
+
+`main`
 
 ### `scripts/replay_models/rate/fit_rate_series.py`
 
@@ -1428,7 +1440,7 @@ Reference cases of the shared regression fitter, and the rule that compares them
 
 The goodness-of-fit checks of a fitted model of the content series.
 
-`fitted_rows`, `clustered_ratio`, `CellAxis`, `residual_axes`, `cell_differences`, `calibration`, `dispersion`, `event_dependence`, `successive_overlap`, `summarize_successive_overlap`, `pair_class`, `arm_dependence`, `ContentChecks`, `content_checks`
+`fitted_rows`, `clustered_ratio`, `CellAxis`, `residual_axes`, `cell_differences`, `calibration`, `dispersion`, `event_dependence`, `successive_overlap`, `summarize_successive_overlap`, `successive_overlap_chance`, `successive_cells_beside_chance`, `pair_class`, `arm_dependence`, `ContentChecks`, `content_checks`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/comparison.py`
 
@@ -1459,6 +1471,24 @@ The content series' part of the series' runner (``series_runner``): its family (
 The content series' fit: one model of one kind in every unit of the fit (:func:`fit_content_series`, :class:`ContentSeriesFit`), by the shared fitter.
 
 `ContentSeriesFit`, `build_unit_design`, `fit_content_series`, `rebuild_designs`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/map_frame.py`
+
+The common frame of the content maps: each analyzed event's content placed by the role each arm has for it.
+
+`WellRoles`, `track_roles`, `visits_since_well_visit`, `visit_history`, `arms_by_role`, `content_by_role`, `animal_in_well_frame`, `frame_animal_xy`, `epoch_frame`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/map_readings.py`
+
+Readings of the content maps, animal by animal.
+
+`readings_per_animal`, `across_switch_per_animal`, `summarize_readings`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/map_values.py`
+
+The values of the content maps: where the events' content lies in the common frame (``map_frame``), for each kind, at each step of a page's comparison.
+
+`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/models.py`
 
@@ -1646,6 +1676,12 @@ The held-out log likelihood of the models of the rate series, and the gains.
 
 `compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`, `heldout_tables`, `read_rate_heldout`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/condition_rasters.py`
+
+Event rasters of the well visits for each question of the rate series, with the observed rates under them: working views of a rate series run for the lab, not a paper figure.
+
+`lag_cells`, `past_event_ends`, `AnimalTables`, `animal_tables`, `join_animals`, `animal_codes`, `within_animal_parts`, `value_steps`, `RasterPage`, `condition_pages`, `sample_visits`, `count_starts`, `ConditionRates`, `condition_rates`, `mean_of_animals`, `sample_past_events`, `after_event_pairs_of`, `AfterEventRates`, `after_event_rates`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
 The event-history terms of the visit rate series (``B5``, ``B6``).
@@ -1764,7 +1800,7 @@ The store of the rate and content series: a cohort and a fit, each a JSON header
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `count_effect_table`, `count_shape_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `curve_at`, `points_band_excludes`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
+`FitOfASeries`, `count_effect_table`, `count_shape_table`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `drawn_range`, `CurveBand`, `band_over`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `curve_trough`, `curve_at`, `points_band_excludes`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `with_days_reaching`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 
