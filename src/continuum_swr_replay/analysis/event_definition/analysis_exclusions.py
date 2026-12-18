@@ -2,7 +2,8 @@
 
 The lead's decisions of 2026-12-07: the new rules (lost tracking, camera gaps,
 time away from the well, same-size-mark noise N2, and the epoch's tails; and
-the visits whose tracked head is never at the port, a rule awaiting approval) do not
+the visits whose tracked head is never at the port, approved by the lead on
+2026-12-18) do not
 join excluded time and drop no row when the tables are built. Every event,
 event x arm, event x patch and stop row and every time bin keeps its place
 and carries the reasons whose intervals its window touches
@@ -17,7 +18,8 @@ The labels are analysis-only: the decodes, the decode masks, the SWR inventory
 and the other detectors never read them
 (``tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py``). The
 next re-decode is to take the lost-tracking and noise intervals out of the
-encoding model too (the lead's note for later).
+encoding model too (the lead's note for later), and the visits whose tracked
+head is never at the port (``head_never_at_port``; the lead, 2026-12-18).
 
 This module holds:
 
@@ -120,16 +122,15 @@ DEFAULT_ACTIVE_REASONS: tuple[str, ...] = (
     "lost_tracking_at_first_poke",
     "lost_tracking_moved",
     "camera_gap",
+    "head_never_at_port",
     "time_away",
     "noise_n2",
 )
 """The reasons that leave the analyses unless a setting says otherwise: every
-approved one. The epoch's tails (``before_first_poke_in``,
+approved one (``head_never_at_port``, ``visit_rules.head_never_at_port_intervals``:
+the lead, 2026-12-18). The epoch's tails (``before_first_poke_in``,
 ``after_last_poke_out``) are stored and labeled but not active (the lead,
-2026-12-07: out this round). ``head_never_at_port``
-(``visit_rules.head_never_at_port_intervals``) is stored and labeled but not
-active until the lead approves its definition; it becomes active by adding it
-to this tuple."""
+2026-12-07: out this round)."""
 
 KEPT_IN_HISTORY_REASONS: tuple[str, ...] = ("time_away",)
 """The reasons that say nothing against an event itself, only that the animal was

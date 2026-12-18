@@ -533,8 +533,8 @@ rows.
   `after_last_poke_out`; `""` for none. N2's
   intervals are widened by 0.3 s, the others not. No row is dropped for its
   label: `cohort_selection.select_analyzed_events` leaves out the rows that carry
-  an active reason (`DEFAULT_ACTIVE_REASONS`, all but the two tails and
-  `head_never_at_port`, which awaits the lead's approval), and the visit
+  an active reason (`DEFAULT_ACTIVE_REASONS`, all but the two tails;
+  `head_never_at_port` is active since the lead's approval of 2026-12-18), and the visit
   time bins touching an active interval are left out after the cap
   (`visit_cohort.cohort_rows`). A stop's seconds (`immobility_duration_s`,
   `in_visit_immobile_s`) do not subtract labeled time.

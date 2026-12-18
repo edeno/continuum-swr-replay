@@ -23,8 +23,7 @@ What it holds, by reason:
   inside the visits, on the decode frame's head position.
 - ``head_never_at_port`` (``visit_rules.head_never_at_port_intervals``): the
   visits none of whose poke bouts has the tracked head at the port, on the
-  session cache's bout statistics (stored and labeled, not active until the
-  lead approves the rule).
+  session cache's bout statistics (active: the lead, 2026-12-18).
 - ``before_first_poke_in``, ``after_last_poke_out``
   (``visit_rules.outside_task_intervals``): the analyzed span before the first
   poke-in and after the last poke-out of the visits (stored and labeled, not

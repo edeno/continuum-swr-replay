@@ -203,7 +203,8 @@ A visit none of whose bouts comes this close is labeled whole
 analyzed epochs with a bout of known geometry, 43,769 have a bout within 6 cm;
 the closest bout of the others is 8.5 and 10.3 cm away (one visit each), then
 15.6 cm or more (22 visits), so any value from 11 to 15 cm labels the same
-visits (diagnostic, position-against-beam study, 2026-12-18)."""
+visits (diagnostic, position-against-beam study, 2026-12-18). The lead
+approved the rule and the value on 2026-12-18."""
 
 DLC_LIKELIHOOD_THRESHOLD = 0.95
 """Below this likelihood (of either LED), or with the likelihood missing, a

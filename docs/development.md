@@ -376,9 +376,9 @@ mask, the others not); the selection of analyzed events
 (`cohort_selection.select_analyzed_events`) and of analyzed visit time
 (`well_visits.in_analyzed_visit_time`, whose `exclusions` keyword every caller
 passes) leaves out the active reasons (`analysis_exclusions.DEFAULT_ACTIVE_REASONS`:
-every approved one; the tails are labeled but not active, and so is
-`head_never_at_port` until the lead approves its definition,
-[design/2026-12-18-head-never-at-port.md](design/2026-12-18-head-never-at-port.md)). The decodes, the decode
+every approved one, `head_never_at_port` among them since the lead's approval of
+2026-12-18, [design/2026-12-18-head-never-at-port.md](design/2026-12-18-head-never-at-port.md);
+the tails are labeled but not active). The decodes, the decode
 masks, the SWR inventory and the other inputs never read them
 (`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`). With a run
 pinned, a table without the labels is refused until the tables are rebuilt.

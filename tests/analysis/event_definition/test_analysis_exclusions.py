@@ -60,14 +60,8 @@ def test_the_reasons_their_order_reach_and_the_default_active_set():
     )
     assert ax.REACH_S["noise_n2"] == 0.3
     assert all(ax.REACH_S[r] == 0.0 for r in ax.REASONS if r != "noise_n2")
-    # the tails and the rule awaiting approval are labeled but not active
-    assert ax.DEFAULT_ACTIVE_REASONS == (
-        "lost_tracking_at_first_poke",
-        "lost_tracking_moved",
-        "camera_gap",
-        "time_away",
-        "noise_n2",
-    )
+    # every reason but the tails is active
+    assert ax.DEFAULT_ACTIVE_REASONS == ax.REASONS[:6]
     assert ax.active_reasons(None) == ax.DEFAULT_ACTIVE_REASONS
     assert ax.active_reasons(["time_away", "camera_gap"]) == ("camera_gap", "time_away")
     assert ax.active_reasons([]) == ()
