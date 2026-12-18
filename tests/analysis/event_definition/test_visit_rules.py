@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition import visit_rules as vr
+from continuum_swr_replay.intervals import contiguous_true_runs
 
 DT = 0.02  # s, the test grid's step
 TIME = np.round(np.arange(0.0, 100.0, DT), 6)
@@ -327,6 +328,113 @@ def test_camera_gap_is_masked():
     out = vr.tracking_intervals(_stretches([]), gaps, np.array([]), np.array([]))
     assert list(out.reason) == ["camera_gap"]
     assert out.iloc[0].duration_s == pytest.approx(5.6 - frames[frames < 5][-1])
+
+
+# ---------------------------------------------------------------- head never at the port
+
+FAR_SPOT = (-47.0, 0.0, 0.0)  # a fixed wrong spot 47 cm down the arm, facing in
+
+
+def _never_at_port(bout_rows, segments, visit_rows, filled=None):
+    """Rule 1's bout statistics on the head of ``segments`` (port points are
+    the well nodes: too few visits for a port point), then the rule on the
+    visits of ``visit_rows``."""
+    bouts = _bouts(bout_rows)
+    x, y, d = _head(segments)
+    filled = np.zeros(TIME.size, bool) if filled is None else filled
+    stretches = _stretches(
+        [
+            (TIME[a], TIME[b - 1] + DT, TIME[b - 1] + DT - TIME[a], 0.0)
+            for a, b in contiguous_true_runs(filled)
+        ]
+    )
+    classified = vr.classify_poke_bouts(
+        bouts,
+        np.zeros(len(vr.visits_from_bouts(bouts)), bool),
+        TIME,
+        x,
+        y,
+        d,
+        stretches,
+        WELL_XY,
+        INTO_PORT,
+    )
+    return vr.head_never_at_port_intervals(classified, _visits(visit_rows))
+
+
+def test_a_visit_whose_head_is_frozen_far_from_the_port_is_labeled_whole():
+    # the tracker repeats one frame 85 cm away: not filled in, speed 0
+    out = _never_at_port(
+        [(10, 12, 0), (12.5, 13, 0)], {(9.0, 14.0): (-85.0, 0.0, 0.0)}, [(0, 10, 13)]
+    )
+    assert out["reason"].tolist() == ["head_never_at_port"]
+    np.testing.assert_allclose(out[["start_s", "end_s"]], [[10, 13]])
+    assert out["visit"].tolist() == [0]
+    assert out["first_poke_in_s"].tolist() == [10.0]
+    assert out["head_distance_cm"].iloc[0] == pytest.approx(85.0)
+
+
+def test_a_visit_tracked_at_a_wrong_spot_through_filled_in_frames_is_labeled():
+    # the head sits at a fixed wrong spot; most samples are filled in, one
+    # bout is not, and none is near the port
+    filled = (TIME >= 10.0) & (TIME < 20.0) & ~((TIME >= 14.0) & (TIME < 15.0))
+    out = _never_at_port(
+        [(10, 11, 0), (14.2, 14.8, 0), (16, 20, 0)],
+        {(9.0, 21.0): FAR_SPOT},
+        [(0, 10, 20)],
+        filled=filled,
+    )
+    assert out["reason"].tolist() == ["head_never_at_port"]
+    assert out["head_distance_cm"].iloc[0] == pytest.approx(47.0)
+
+
+def test_a_visit_whose_first_bout_is_before_the_grid_is_judged_on_the_rest():
+    # the first poke-in is before the first position sample (unknown
+    # geometry); the later bouts are all at the wrong spot
+    out = _never_at_port(
+        [(-1.0, -0.1, 0), (0.5, 2.0, 0), (2.5, 3.5, 0)],
+        {(0.0, 4.0): FAR_SPOT},
+        [(0, -1.0, 3.5)],
+    )
+    np.testing.assert_allclose(out[["start_s", "end_s"]], [[-1.0, 3.5]])
+
+
+def test_a_visit_of_unknown_geometry_only_is_not_labeled():
+    assert _never_at_port([(-3.0, -2.0, 0)], {}, [(0, -3.0, -2.0)]).empty
+
+
+def test_a_real_poke_then_turned_around_bouts_are_not_labeled():
+    bouts = [(10, 11, 0), (15, 16, 0), (17, 18, 0)]
+    head = {(10.0, 11.0): REAL, (11.0, 19.0): TURNED}
+    # the visit ends at its last nose poke, or at its final beam break
+    assert _never_at_port(bouts, head, [(0, 10, 11)]).empty
+    assert _never_at_port(bouts, head, [(0, 10, 18)]).empty
+
+
+def test_a_sit_down_the_arm_between_pokes_is_not_labeled():
+    # at the port, then 35 cm down the arm with the beam off, then a poke again
+    out = _never_at_port(
+        [(10, 11, 0), (20, 21, 0)],
+        {(10.0, 11.0): REAL, (11.0, 20.0): (-35.0, 0.0, 0.0), (20.0, 21.0): REAL},
+        [(0, 10, 21)],
+    )
+    assert out.empty
+
+
+def test_a_still_animal_at_the_port_is_not_labeled():
+    # the head repeats one position at the port for the whole visit
+    assert _never_at_port([(10, 40, 0)], {(9.0, 41.0): REAL}, [(0, 10, 40)]).empty
+
+
+def test_only_the_visits_own_bouts_count():
+    # a real poke at port 0, then a visit at port 1 tracked 50 cm from it
+    out = _never_at_port(
+        [(10, 11, 0), (20, 21, 1)],
+        {(10.0, 11.0): REAL, (19.0, 22.0): (150.0, 0.0, 0.0)},
+        [(0, 10, 11), (1, 20, 21)],
+    )
+    assert out["visit"].tolist() == [1]
+    assert out["head_distance_cm"].iloc[0] == pytest.approx(50.0)
 
 
 def test_dlc_lost_frames():

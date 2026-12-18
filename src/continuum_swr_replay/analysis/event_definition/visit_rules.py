@@ -32,7 +32,11 @@ assembly of them:
    well, or when it lasts :data:`LOST_STRETCH_MIN_DURATION_S` or more and the
    positions at its two ends are :data:`LOST_STRETCH_MIN_DISPLACEMENT_CM` or
    more apart (or one end is not known: a stretch at the recording's edge).
-   Camera gaps of :data:`CAMERA_GAP_MIN_S` or more are masked too.
+   Camera gaps of :data:`CAMERA_GAP_MIN_S` or more are masked too. A visit
+   none of whose poke bouts has the tracked head within
+   :data:`HEAD_AT_PORT_MAX_CM` of the port point is labeled whole
+   (:func:`head_never_at_port_intervals`): the beam says the nose was in the
+   port, so the tracked position was wrong for the whole visit.
 4. **The time outside the task** (:func:`outside_task_intervals`): before the
    first poke-in and after the last poke-out. Its own switch.
 
@@ -76,6 +80,7 @@ __all__ = [
     "EXCURSION_DISTANCE_CM",
     "EXCURSION_MIN_DURATION_S",
     "EXCURSION_RETURN_RADIUS_CM",
+    "HEAD_AT_PORT_MAX_CM",
     "LOST_AT_POKE_MIN_HEAD_DISTANCE_CM",
     "LOST_STRETCH_MIN_DISPLACEMENT_CM",
     "LOST_STRETCH_MIN_DURATION_S",
@@ -91,6 +96,7 @@ __all__ = [
     "dlc_lost_frames",
     "excursion_intervals",
     "head_distance_at_pokes",
+    "head_never_at_port_intervals",
     "into_port_angles",
     "lost_stretches",
     "outside_task_intervals",
@@ -187,6 +193,16 @@ unseen (tracking-quality study, 2026-12-04)."""
 CAMERA_GAP_MIN_S = 0.5
 """The shortest step (s) between camera timestamps that is a camera gap and is
 masked (tracking-quality study, 2026-12-04)."""
+
+HEAD_AT_PORT_MAX_CM = TURNED_AROUND_DISTANCE_CM
+"""How far (cm) a poke bout's median head position may be from the port point
+for the tracked position to agree with the beam: rule 1's real-poke distance.
+A visit none of whose bouts comes this close is labeled whole
+(:func:`head_never_at_port_intervals`). Of the 43,793 visits of the 238
+analyzed epochs with a bout of known geometry, 43,769 have a bout within 6 cm;
+the closest bout of the others is 8.5 and 10.3 cm away (one visit each), then
+15.6 cm or more (22 visits), so any value from 11 to 15 cm labels the same
+visits (diagnostic, position-against-beam study, 2026-12-18)."""
 
 DLC_LIKELIHOOD_THRESHOLD = 0.95
 """Below this likelihood (of either LED), or with the likelihood missing, a
@@ -983,6 +999,74 @@ def tracking_intervals(
                 "end_s": g.end_s,
                 "reason": "camera_gap",
                 "duration_s": g.duration_s,
+            }
+        )
+    return _mask_frame(rows)
+
+
+def head_never_at_port_intervals(
+    bouts: pd.DataFrame, visits: pd.DataFrame
+) -> pd.DataFrame:
+    """The visits whose tracked head is never at the port the beam says it pokes.
+
+    A beam break means something is in the port: during a nose poke the head is
+    at the port point, and every visit starts with one (rule 1 never ignores a
+    visit's first bout). A visit none of whose bouts of known geometry has its
+    median head within :data:`HEAD_AT_PORT_MAX_CM` of the port point
+    (``distance_from_port_cm``, rule 1's statistic) has a tracked position that
+    contradicts the beam for the whole visit, and the whole visit, arrival to
+    departure, is labeled. The cause does not matter: a tracker that repeats
+    one frame, or a second bright spot that the tracker takes for the head's
+    LEDs. A bout of unknown geometry (outside the position's grid, its
+    distance NaN) says nothing; a visit with none of known geometry is not
+    labeled. A bout far from the port in a visit with a bout at it (a
+    turned-around animal, a bout whose position is filled in) is left to rules
+    1 and 3.
+
+    Parameters
+    ----------
+    bouts : pd.DataFrame
+        Every poke bout of the epoch: ``start_time``, ``end_time`` (s),
+        ``port`` and ``distance_from_port_cm`` (the session cache's
+        ``poke_bouts``, ``classify_poke_bouts``).
+    visits : pd.DataFrame
+        ``port``, ``arrival_time``, ``departure_time``: the visits after rule 1,
+        in time order. A visit's bouts are those at its port inside it.
+
+    Returns
+    -------
+    pd.DataFrame
+        The masked-interval columns, reason ``head_never_at_port``: ``visit``
+        (its row in ``visits``), ``first_poke_in_s`` (its arrival) and
+        ``head_distance_cm`` (its bouts' smallest median head distance from
+        the port point).
+    """
+    starts = bouts["start_time"].to_numpy(dtype=float)
+    ends = bouts["end_time"].to_numpy(dtype=float)
+    ports = bouts["port"].to_numpy(dtype=np.int64)
+    distance = bouts["distance_from_port_cm"].to_numpy(dtype=float)
+    known = np.isfinite(distance)
+    rows: list[dict[str, Any]] = []
+    for k, visit in enumerate(visits.itertuples(index=False)):
+        inside = (
+            known
+            & (ports == visit.port)
+            & (starts >= visit.arrival_time)
+            & (ends <= visit.departure_time)
+        )
+        if not inside.any():
+            continue
+        closest = float(distance[inside].min())
+        if closest <= HEAD_AT_PORT_MAX_CM:
+            continue
+        rows.append(
+            {
+                "start_s": float(visit.arrival_time),
+                "end_s": float(visit.departure_time),
+                "reason": "head_never_at_port",
+                "visit": k,
+                "first_poke_in_s": float(visit.arrival_time),
+                "head_distance_cm": closest,
             }
         )
     return _mask_frame(rows)

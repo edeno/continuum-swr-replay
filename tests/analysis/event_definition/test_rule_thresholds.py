@@ -141,6 +141,30 @@ def test_a_first_poke_with_the_head_beyond_10_cm_masks_its_stretch_at_10_cm_not(
     assert list(held["reason"]) == ["lost_tracking_at_first_poke"]
 
 
+def _closest_bout(distance_cm: float) -> pd.DataFrame:
+    """The rule on one visit at port 0 whose closest bout is `distance_cm`
+    from the port point (the other one far)."""
+    bouts = pd.DataFrame(
+        {
+            "start_time": [10.0, 15.0],
+            "end_time": [11.0, 16.0],
+            "port": [0, 0],
+            "distance_from_port_cm": [distance_cm, 47.0],
+        }
+    )
+    visits = pd.DataFrame(
+        {"port": [0], "arrival_time": [10.0], "departure_time": [16.0]}
+    )
+    return vr.head_never_at_port_intervals(bouts, visits)
+
+
+def test_a_visit_whose_closest_bout_is_12_cm_away_is_kept_farther_is_labeled():
+    assert vr.HEAD_AT_PORT_MAX_CM == vr.TURNED_AROUND_DISTANCE_CM == 12.0
+    assert _closest_bout(12.0).empty
+    assert _closest_bout(12.0 - EPS).empty
+    assert list(_closest_bout(12.0 + EPS)["reason"]) == ["head_never_at_port"]
+
+
 def test_a_camera_step_of_0_5_s_is_a_gap_a_shorter_one_is_not():
     assert vr.CAMERA_GAP_MIN_S == 0.5
     assert len(vr.camera_gaps(np.array([100.0, 100.5]))) == 1
