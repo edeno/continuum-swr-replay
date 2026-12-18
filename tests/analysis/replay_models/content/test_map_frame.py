@@ -80,6 +80,21 @@ def test_a_leaf_arm_not_carrying_its_wells_id_is_refused():
         track_roles(graph)
 
 
+def test_a_trunk_arm_not_carrying_its_patchs_id_is_refused():
+    """Arm 7 is patch 2's trunk (wells 2, 3) and arm 8 patch 3's (wells 4,
+    5); a graph with the two exchanged would place patch 2's trunk where
+    patch 3's leaves are."""
+    graph = spider_graph()
+    graph.edges[7, 9]["edge_id"] = 8
+    graph.edges[8, 9]["edge_id"] = 7
+    with pytest.raises(
+        ValueError,
+        match=r"2 trunk arms do not carry the id of their wells' patch; the "
+        r"first: arm 8, joining wells \[2, 3\] to the center",
+    ):
+        track_roles(graph)
+
+
 def test_the_patch_just_left_takes_the_upper_left_whichever_side_it_is_on():
     _, roles = track_roles(spider_graph())
     # at well 0: patch 3 is next to the well, patch 2 next to its other well;

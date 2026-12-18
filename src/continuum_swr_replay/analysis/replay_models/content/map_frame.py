@@ -226,7 +226,9 @@ def track_roles(
     ------
     ValueError
         If the wells are not ``LEAF_ARMS``, a leaf arm does not carry its
-        well's id, or the ring does not alternate patches as the track does.
+        well's id, a trunk arm is not the arm of its wells' patch
+        (``TRACK_SEGMENT_TO_PATCH``; naming how many and the first), or the
+        ring does not alternate patches as the track does.
     """
     pos = {n: np.asarray(graph.nodes[n]["pos"], float) for n in graph.nodes}
     wells = sorted(n for n in graph.nodes if graph.degree(n) == 1)
@@ -242,6 +244,19 @@ def track_roles(
         if edge[frozenset((w, junction[w]))] != w:
             raise ValueError(f"the leaf arm of well {w} does not carry its id")
     trunk = {w: edge[frozenset((junction[w], CENTER_NODE))] for w in wells}
+    # a trunk arm's patch (TRACK_SEGMENT_TO_PATCH) is its wells' patch
+    off = [
+        (w, sibling[w], trunk[w])
+        for w in wells
+        if w < sibling[w]
+        and TRACK_SEGMENT_TO_PATCH.get(trunk[w]) != TRACK_SEGMENT_TO_PATCH[w]
+    ]
+    if off:
+        a, b, arm = off[0]
+        raise ValueError(
+            f"{len(off)} trunk arms do not carry the id of their wells' patch; "
+            f"the first: arm {arm}, joining wells [{a}, {b}] to the center"
+        )
     angle = {w: np.arctan2(*(pos[w] - pos[CENTER_NODE])[::-1]) for w in wells}
     ring = sorted(wells, key=angle.__getitem__)
     out = {}
