@@ -202,6 +202,7 @@ from . import rows as mr
 __all__ = [
     "BASES",
     "COMPARISONS",
+    "COMPARISONS_FROM_SCORES",
     "FOLD_STARTS",
     "GAIN_COLUMNS",
     "HELDOUT_DEPENDENCE_ENTRIES",
@@ -361,14 +362,39 @@ _TABLE = _comparisons()
 #: log likelihood less the second's).
 COMPARISONS: tuple[Comparison, ...] = tuple(c for c, _, _ in _TABLE)
 
+_FROM_SCORES: tuple[tuple[Comparison, str, str], ...] = (
+    (
+        Comparison(
+            f"{mpfc_models.PLACE_CONTENT} against {mpfc_models.PLACE}",
+            "alone",
+            mpfc_models.PLACE_CONTENT,
+            "Does the response depend on the relation to the animal of the arm "
+            "an event represents, beyond the arm itself?",
+            mpfc_models.PLACE_CONTENT,
+            mpfc_models.PLACE,
+        ),
+        "depends on the arm's relation to the animal beyond the arm",
+        mpfc_models.BASE,
+    ),
+)
+
+#: The gains no stage stores, on the full base: a reader makes them from the
+#: stage's stored scores (``io.heldout_summary_from_scores``), whose models
+#: the stage scored for :data:`COMPARISONS`. Q-place-content against Q-place
+#: (nested: every term of Q-place is a term of Q-place-content) is the other
+#: half of Q-place-content against Q-content: what the content weights add
+#: to the arm, as that one is what the arm adds to the content weights.
+COMPARISONS_FROM_SCORES: tuple[Comparison, ...] = tuple(c for c, _, _ in _FROM_SCORES)
+
 #: Each comparison's name -> its role in the reading (``"base step"``,
 #: ``"alone"``, ``"headline rival"``, ``"source: ..."``, ``"two kinds against
 #: one kernel"``, ``"second rival"``, ``"depends on, alone"``, ``"depends on
 #: the arm, alone"``, ``"depends on the arm beyond its relation to the
-#: animal"``).
-ROLES: dict[str, str] = {c.name: role for c, role, _ in _TABLE}
+#: animal"``; of :data:`COMPARISONS_FROM_SCORES`, ``"depends on the arm's
+#: relation to the animal beyond the arm"``).
+ROLES: dict[str, str] = {c.name: role for c, role, _ in (*_TABLE, *_FROM_SCORES)}
 
-_BASE_OF: dict[str, str] = {c.name: base for c, _, base in _TABLE}
+_BASE_OF: dict[str, str] = {c.name: base for c, _, base in (*_TABLE, *_FROM_SCORES)}
 
 
 def comparison_table() -> pd.DataFrame:
@@ -431,14 +457,21 @@ HELDOUT_DEPENDENCE_ENTRIES: tuple[tuple[str, str, str], ...] = (
 )
 #: The held-out comparisons of the place models, which the mpfc summary reads
 #: and no figure draws (label, model, against, on the full base): the arm an
-#: event represents (Q-place against Q-kinds), and the arm beyond its relation
-#: to the animal (Q-place-content against Q-content, :data:`COMPARISONS`).
+#: event represents (Q-place against Q-kinds), the arm beyond its relation
+#: to the animal (Q-place-content against Q-content, :data:`COMPARISONS`), and
+#: that relation beyond the arm (Q-place-content against Q-place,
+#: :data:`COMPARISONS_FROM_SCORES`).
 HELDOUT_PLACE_ENTRIES: tuple[tuple[str, str, str], ...] = (
     ("+ the arm the event represents", "Q-place", "Q-kinds"),
     (
         "+ the arm, beyond its relation to the animal",
         "Q-place-content",
         "Q-content",
+    ),
+    (
+        "+ the arm's relation to the animal, beyond the arm",
+        "Q-place-content",
+        "Q-place",
     ),
 )
 

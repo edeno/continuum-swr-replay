@@ -87,6 +87,9 @@ from continuum_swr_replay.tables.io import read_table, write_table
 
 from .. import series_form as sf
 from .. import series_io as sio
+from ..series_comparison import Comparison
+from ..series_run_reader import COMPLETENESS
+from . import comparison as cmp
 from . import design as mpfc_design
 from . import fit as mpfc_fit
 from . import models as mpfc_models
@@ -115,6 +118,7 @@ __all__ = [
     "heldout_comparison",
     "heldout_region",
     "heldout_summary",
+    "heldout_summary_from_scores",
     "load_checked_day_fit",
     "load_day_fit",
     "own_column_sums",
@@ -1733,6 +1737,65 @@ def heldout_summary(settings_dir: Path) -> dict[str, pd.DataFrame]:
         )
     return {
         name: pd.read_parquet(folder / f"{name}.parquet") for name in HELDOUT_TABLES
+    }
+
+
+def heldout_summary_from_scores(
+    settings_dir: Path, comparisons: Sequence[Comparison]
+) -> dict[str, pd.DataFrame]:
+    """The tables of a held-out summary (:data:`HELDOUT_TABLES`) for
+    comparisons its stage did not make (``comparison.COMPARISONS_FROM_SCORES``),
+    from the stage's stored scores (``summary/scores.parquet``, every scored
+    model's held-out log likelihood per unit and fold) by the functions the
+    stage's own summary is made by: ``comparison.heldout_gains``,
+    ``animal_gains`` and ``gain_summary``, with the stored summary's
+    ``n_draws`` and ``seed``. No model is fitted.
+
+    Returns
+    -------
+    dict of str to pd.DataFrame
+        ``gain_summary`` and ``animal_gains`` of ``comparisons`` only, with
+        the scores' completeness columns (``series_run_reader.COMPLETENESS``)
+        as every table of the stage carries them.
+
+    Raises
+    ------
+    ValueError
+        If the stored summary has not one ``n_draws`` and ``seed``, the
+        scores not one value of a completeness column, or
+        ``comparison.heldout_gains`` refuses a comparison (a model without
+        scores, terms that are not nested).
+    """
+    folder = Path(settings_dir) / "summary"
+    models = sorted({m for c in comparisons for m in (c.model, c.against)})
+    scores = pd.read_parquet(
+        folder / "scores.parquet", filters=[("model", "in", models)]
+    )
+    stored = pd.read_parquet(
+        folder / "gain_summary.parquet", columns=["n_draws", "seed"]
+    ).drop_duplicates()
+    if len(stored) != 1:
+        raise ValueError(
+            f"The held-out summary {folder} has {len(stored)} pairs of n_draws "
+            "and seed; expected one."
+        )
+    whole = {}
+    for column in COMPLETENESS:
+        values = scores[column].unique()
+        if len(values) != 1:
+            raise ValueError(
+                f"The held-out scores {folder / 'scores.parquet'} have "
+                f"{len(values)} values of {column!r}; expected one."
+            )
+        whole[column] = values[0]
+    gains = cmp.heldout_gains(scores, comparisons)
+    return {
+        "gain_summary": cmp.gain_summary(
+            gains,
+            n_draws=int(stored["n_draws"].iloc[0]),
+            seed=int(stored["seed"].iloc[0]),
+        ).assign(**whole),
+        "animal_gains": cmp.animal_gains(gains).assign(**whole),
     }
 
 

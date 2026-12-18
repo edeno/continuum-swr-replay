@@ -28,7 +28,9 @@ selects rows and names the values.
   correlation (panel c) and the responding units' median peak time (panel
   d);
 - :func:`heldout_values`: the held-out gain of each entry of panels f and h
-  and of the place models (no figure), in nats per held-out spike, at the
+  and of the place models (no figure; one of them, Q-place-content against
+  Q-place, is made from the stage's stored scores, no stage made it:
+  ``comparison.COMPARISONS_FROM_SCORES``), in nats per held-out spike, at the
   animal unit, over every held-out row and over each region of them (inside
   and outside the event window; no figure).
 
@@ -167,14 +169,15 @@ class SeriesRun:
     tables : dict of str to pd.DataFrame
         The summary tables read (:data:`TABLE_MODELS`), by name.
     heldout : dict of str to pd.DataFrame
-        The held-out stage's ``gain_summary`` and ``animal_gains``.
+        The held-out stage's ``gain_summary`` and ``animal_gains``, with the
+        rows of ``comparison.COMPARISONS_FROM_SCORES`` made from its scores.
     planned : list of str
         The run's planned animals.
     paths : tuple of Path
         Every file read (``run_reader.RunReading.files``).
-    source, heldout_source : str
-        The run's summaries folder and the held-out summary, for the values'
-        sources.
+    source, heldout_source, heldout_scores_source : str
+        The run's summaries folder, the held-out summary and the held-out
+        stage's stored scores, for the values' sources.
     run_note : str or None
         Why the run's values are pending, or None: stale for the rules of
         the visits, or its fits not verified
@@ -187,6 +190,7 @@ class SeriesRun:
     paths: tuple[Path, ...]
     source: str
     heldout_source: str
+    heldout_scores_source: str
     run_note: str | None = None
 
 
@@ -211,6 +215,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
         heldout_dir,
         {name: mrr.Table(name, models) for name, models in TABLE_MODELS.items()},
         heldout="required",
+        heldout_from_scores=msc.COMPARISONS_FROM_SCORES,
     )
     tables = reading.tables
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
@@ -226,6 +231,12 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
             f"{rel(summary / 'gain_summary.parquet')} and "
             f"{rel(summary / 'animal_gains.parquet')} (the held-out gains at the "
             "animal unit)"
+        ),
+        heldout_scores_source=(
+            f"{rel(summary / 'scores.parquet')} (the held-out scores of each "
+            "model, unit and fold, from which the gains of a comparison the "
+            "stage did not make are made at the animal unit: "
+            "comparison.COMPARISONS_FROM_SCORES, io.heldout_summary_from_scores)"
         ),
     )
 
@@ -486,6 +497,7 @@ HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags, Tags]] = {
     ("Q-reward", "Q-kinds"): ("reward", *_DEPENDENCE),
     ("Q-place", "Q-kinds"): ("place", *_PLACE),
     ("Q-place-content", "Q-content"): ("place_beyond_relation", *_PLACE),
+    ("Q-place-content", "Q-place"): ("relation_beyond_place", *_PLACE),
 }
 _REACH = f"{milliseconds(KERNEL_HALF_WIDTH_S):g} ms"
 #: The two regions of the held-out rows (``comparison.REGIONS``, the suffix
@@ -509,15 +521,22 @@ def heldout_values(run: SeriesRun) -> list[Value]:
     (``HELDOUT_PLACE_ENTRIES``, no figure) on the full base, in nats per
     held-out spike: the mean over the animals of each animal's gain (its
     units' summed gain over their summed held-out spikes, every day), its
-    interval, the animals with a positive gain and the animals. Each entry
-    has the same values over each region of the held-out rows
+    interval, the animals with a positive gain and the animals. An entry
+    whose comparison the stage did not make
+    (``comparison.COMPARISONS_FROM_SCORES``) is read from the rows the run
+    reader made from the stage's stored scores, and names the scores as its
+    source. Each entry has the same values over each region of the held-out rows
     (:data:`REGION_TEXT`; no figure), an animal's gain there its units'
     summed gain on the region's rows over their held-out spikes on them. Each
     entry's animals must be every planned animal, each with a finite gain,
     over every row and in each region."""
-    make = value_factory(
+    stored = value_factory(
         heldout_values, run.heldout_source, TAGS["series_heldout_kinds"]
     )
+    from_scores = value_factory(
+        heldout_values, run.heldout_scores_source, TAGS["series_heldout_place"]
+    )
+    made_from_scores = {(c.model, c.against) for c in msc.COMPARISONS_FROM_SCORES}
 
     def every_planned_animal(gains: pd.Series, what: str) -> None:
         if sorted(gains.index) != sorted(run.planned) or not np.isfinite(gains).all():
@@ -534,6 +553,7 @@ def heldout_values(run: SeriesRun) -> list[Value]:
         *msc.HELDOUT_PLACE_ENTRIES,
     ):
         word, tags, region_tags = HELDOUT_WORDS[(model, against)]
+        make = from_scores if (model, against) in made_from_scores else stored
         rows, gains = msio.heldout_comparison(run.heldout, model, against)
         row = rows.iloc[0]
         every_planned_animal(gains, f"{model} against {against}")

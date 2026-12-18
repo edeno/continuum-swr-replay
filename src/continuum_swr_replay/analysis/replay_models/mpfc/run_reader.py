@@ -42,6 +42,7 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.replay_models.series_comparison import Comparison
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     SUMMARIES,
     check_complete,
@@ -147,7 +148,8 @@ class RunReading:
     files : tuple of Path
         Every file read, once each, in the order read: the plans
         (``run.json``) where the fits were compared, the summary tables, the
-        held-out tables.
+        held-out tables (and the stage's scores, where comparisons were made
+        from them).
     """
 
     run_dir: Path
@@ -209,7 +211,9 @@ def _shown(path: Path, root: Path) -> str:
 
 
 def read_heldout(
-    heldout_dir: Path | None, heldout: str = "required"
+    heldout_dir: Path | None,
+    heldout: str = "required",
+    from_scores: Sequence[Comparison] = (),
 ) -> dict[str, pd.DataFrame] | None:
     """The held-out summary of the stage ``heldout_dir``
     (``<run>/heldout/<settings>``; ``io.heldout_summary``: ``gain_summary``
@@ -221,6 +225,10 @@ def read_heldout(
     heldout : {"required", "optional"}
         With ``"optional"``, None when ``heldout_dir`` is None or has no
         ``gain_summary``.
+    from_scores : sequence of Comparison
+        Comparisons the stage did not make, whose rows are added to both
+        tables from the stage's stored scores
+        (``io.heldout_summary_from_scores``).
 
     Raises
     ------
@@ -234,6 +242,12 @@ def read_heldout(
     if heldout == "optional" and not _has_summary(heldout_dir):
         return None
     tables = msio.heldout_summary(Path(heldout_dir))
+    if from_scores:
+        made = msio.heldout_summary_from_scores(Path(heldout_dir), from_scores)
+        tables = {
+            name: pd.concat([table, made[name]], ignore_index=True)
+            for name, table in tables.items()
+        }
     for name, table in tables.items():
         check_complete(table, name)
     return tables
@@ -245,6 +259,7 @@ def read_run(
     tables: Mapping[str, Table],
     *,
     heldout: str = "required",
+    heldout_from_scores: Sequence[Comparison] = (),
 ) -> RunReading:
     """Read the summary tables ``tables`` of the mPFC series run ``run_dir``
     and the held-out summary of the stage ``heldout_dir``.
@@ -264,6 +279,11 @@ def read_run(
         it is named with the run's (the summary builder). ``"optional"``: no
         stage, or one without ``gain_summary``, reads as no held-out summary
         (Figure 7's placeholders); see :func:`read_heldout`.
+    heldout_from_scores : sequence of Comparison
+        Comparisons the stage did not make, added to the held-out summary's
+        tables from the stage's stored scores (:func:`read_heldout`); the
+        scores are then a file read.
+
     Returns
     -------
     RunReading
@@ -289,7 +309,10 @@ def read_run(
     heldout_files = (
         []
         if stage is None
-        else [stage / _HELDOUT_SUMMARY / f"{name}.parquet" for name in HELDOUT_TABLES]
+        else [
+            stage / _HELDOUT_SUMMARY / f"{name}.parquet"
+            for name in (*HELDOUT_TABLES, *(("scores",) if heldout_from_scores else ()))
+        ]
     )
     plans = (
         [run_dir / "run.json", stage.parents[1] / "run.json"]
@@ -315,7 +338,7 @@ def read_run(
         )
     for name, table in read.items():
         check_complete(table, name)
-    held = None if stage is None else read_heldout(stage, heldout)
+    held = None if stage is None else read_heldout(stage, heldout, heldout_from_scores)
     return RunReading(
         run_dir=run_dir,
         heldout_dir=stage,

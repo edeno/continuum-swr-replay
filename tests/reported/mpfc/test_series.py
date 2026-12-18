@@ -24,6 +24,7 @@ from continuum_swr_replay.reported.formatting import formatted
 from continuum_swr_replay.reported.mpfc import series as s
 from continuum_swr_replay.reported.mpfc.common import TAGS
 from continuum_swr_replay.reported.questions import tag_problems
+from tests.support._mpfc_stored_runs import place_gains, place_scores
 
 ANIMALS = ("a1", "a2", "a3")
 WHOLE = {
@@ -144,6 +145,13 @@ ENTRIES = (
     *msc.HELDOUT_DEPENDENCE_ENTRIES,
     *msc.HELDOUT_PLACE_ENTRIES,
 )
+#: The entries whose rows the stage's summary holds; the others are made from
+#: its stored scores (``comparison.COMPARISONS_FROM_SCORES``).
+FROM_SCORES = {(c.model, c.against) for c in msc.COMPARISONS_FROM_SCORES}
+STORED = tuple(e for e in ENTRIES if (e[1], e[2]) not in FROM_SCORES)
+#: Q-place-content's held-out log likelihood less Q-place's in every unit and
+#: fold of the stored scores, by animal (``place_scores``).
+STEPS = {"a1": 0.5, "a2": 0.25, "a3": -0.125}
 #: Each region's gain is the entry's whole gain plus this.
 REGION_SHIFT = {"_event_window": 0.01, "_outside_event_window": -0.01}
 
@@ -155,7 +163,7 @@ def _heldout() -> tuple[pd.DataFrame, pd.DataFrame]:
     :data:`REGION_SHIFT`, one more animal with a positive gain inside the
     window and one fewer outside it)."""
     summary, animals = [], []
-    for k, (_, model, against) in enumerate(ENTRIES):
+    for k, (_, model, against) in enumerate(STORED):
         estimate = 0.00086 if k == 0 else 0.001 * (k + 1)
         regions = {
             f"gain_per_spike{r}{suffix}": value
@@ -177,7 +185,7 @@ def _heldout() -> tuple[pd.DataFrame, pd.DataFrame]:
                     "low": x - 0.0005, "high": x + 0.0007,
                     "n_animals": len(ANIMALS), "n_animals_positive": 1 + k % 3,
                     "n_units_without_value": 0, "n_folds": 5, "block_visits": 5,
-                    "penalties": "reml", **regions,
+                    "penalties": "reml", "n_draws": 2000, "seed": 0, **regions,
                 }
             )  # fmt: skip
         animals += [
@@ -217,6 +225,7 @@ def write_runs(root, found=None, heldout=None, heldout_plan=None):
     summary, animals = _heldout() if heldout is None else heldout
     summary.to_parquet(stage / "summary" / "gain_summary.parquet")
     animals.to_parquet(stage / "summary" / "animal_gains.parquet")
+    place_scores(STEPS, WHOLE).to_parquet(stage / "summary" / "scores.parquet")
     return run_dir, stage
 
 
@@ -299,7 +308,7 @@ def test_each_heldout_gain_is_its_entry_s_row_on_the_full_base(tmp_path):
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
     assert set(s.HELDOUT_WORDS) == {(m, a) for _, m, a in ENTRIES}
-    for k, (_, model, against) in enumerate(ENTRIES):
+    for k, (_, model, against) in enumerate(STORED):
         key = f"series_heldout_{s.HELDOUT_WORDS[(model, against)][0]}"
         estimate = 0.00086 if k == 0 else 0.001 * (k + 1)
         assert got[key] == pytest.approx(estimate)
@@ -328,7 +337,7 @@ def test_each_heldout_gain_is_also_read_in_each_region_of_the_held_out_rows(
     entry's row, with the entry's questions and no figure."""
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
-    for k, (_, model, against) in enumerate(ENTRIES):
+    for k, (_, model, against) in enumerate(STORED):
         whole = f"series_heldout_{s.HELDOUT_WORDS[(model, against)][0]}"
         estimate = 0.00086 if k == 0 else 0.001 * (k + 1)
         for region, shift in REGION_SHIFT.items():
@@ -346,6 +355,40 @@ def test_each_heldout_gain_is_also_read_in_each_region_of_the_held_out_rows(
     outside = values["series_heldout_content_current_arm_outside_event_window"]
     assert "within 250 ms" in inside.description
     assert "outside" in outside.description and "outside" not in inside.description
+
+
+def test_the_gain_the_stage_did_not_make_is_made_from_its_stored_scores(tmp_path):
+    """Q-place-content against Q-place: the mean over the animals of each
+    animal's summed difference of the two models' stored held-out log
+    likelihoods over its held-out spikes, whole and in each region."""
+    assert FROM_SCORES == {("Q-place-content", "Q-place")}
+    values = build(tmp_path)
+    key = "series_heldout_relation_beyond_place"
+    for region, positive in (
+        ("", 2),
+        ("_event_window", 2),
+        ("_outside_event_window", 0),
+    ):
+        gains = (
+            dict.fromkeys(STEPS, 0.0)
+            if region == "_outside_event_window"
+            else place_gains(STEPS, region)
+        )
+        estimate = np.mean(list(gains.values()))
+        assert values[f"{key}{region}"].value == pytest.approx(estimate)
+        assert values[f"{key}{region}_animals_positive"].value == positive
+        assert values[f"{key}{region}_animals"].value == len(ANIMALS)
+        if region != "_outside_event_window":
+            assert (
+                values[f"{key}{region}_low"].value
+                < estimate
+                < values[f"{key}{region}_high"].value
+            )
+        assert values[f"{key}{region}"].questions == ("4.4",)
+        assert values[f"{key}{region}"].figures == ()
+    assert "Q-place-content against Q-place" in values[key].description
+    assert "scores.parquet" in values[key].source
+    assert "scores.parquet" not in values["series_heldout_place"].source
 
 
 def test_a_region_without_every_animal_s_gain_refuses(tmp_path):

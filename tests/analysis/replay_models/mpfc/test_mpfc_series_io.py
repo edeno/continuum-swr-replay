@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as mpfc_days,
 )
+from tests.support import _mpfc_stored_runs as stored
 
 
 def _day(log_rates):
@@ -239,6 +240,62 @@ def test_a_heldout_summary_is_read_and_one_without_animals_refused(tmp_path):
     (folder / "animal_gains.parquet").unlink()
     with pytest.raises(ValueError, match="no animal_gains"):
         mio.heldout_summary(tmp_path)
+
+
+def test_a_comparison_the_stage_did_not_make_is_made_from_its_stored_scores(
+    tmp_path,
+):
+    """Q-place-content against Q-place (``COMPARISONS_FROM_SCORES``): an
+    animal's gain per held-out spike is the summed difference of the two
+    models' stored held-out log likelihoods over its held-out spikes, the
+    summary is the animals' mean with the stored summary's settings, and
+    both tables carry the full base and the scores' completeness."""
+    steps = {"a1": 0.5, "a2": -0.25}
+    _, stage = stored.write_runs(
+        tmp_path, scores=stored.place_scores(steps, stored.WHOLE)
+    )
+    tables = mio.heldout_summary_from_scores(stage, mc.COMPARISONS_FROM_SCORES)
+    assert list(tables) == list(mio.HELDOUT_TABLES)
+    for table in tables.values():
+        assert (table["base"] == mio.HELDOUT_BASE).all()
+        assert table[list(stored.WHOLE)].drop_duplicates().to_dict("records") == [
+            stored.WHOLE
+        ]
+    row, gains = mio.heldout_comparison(tables, "Q-place-content", "Q-place")
+    expected = stored.place_gains(steps)
+    assert gains.to_dict() == pytest.approx(expected)
+    assert expected["a1"] > 0 > expected["a2"]
+    row = row.iloc[0]
+    assert row["estimate"] == pytest.approx(np.mean(list(expected.values())))
+    assert row["n_animals_positive"] == 1 and row["n_animals"] == 2
+    assert (row["n_draws"], row["seed"]) == (2000, 0)
+    # all of the gain is on the event window's rows
+    inside, inside_gains = mio.heldout_region(
+        tables, "Q-place-content", "Q-place", "_event_window"
+    )
+    assert inside_gains.to_dict() == pytest.approx(
+        stored.place_gains(steps, "_event_window")
+    )
+    assert inside["n_animals"] == 2
+    _, outside_gains = mio.heldout_region(
+        tables, "Q-place-content", "Q-place", "_outside_event_window"
+    )
+    assert outside_gains.to_dict() == pytest.approx({"a1": 0.0, "a2": 0.0})
+
+
+def test_scores_without_one_completeness_or_a_scored_model_are_refused(tmp_path):
+    steps = {"a1": 0.5, "a2": -0.25}
+    scores = stored.place_scores(steps, stored.WHOLE)
+    mixed = scores.assign(
+        animals_read=np.where(scores["animal"] == "a1", "a1", "a1,a2")
+    )
+    _, stage = stored.write_runs(tmp_path / "a", scores=mixed)
+    with pytest.raises(ValueError, match="2 values of 'animals_read'"):
+        mio.heldout_summary_from_scores(stage, mc.COMPARISONS_FROM_SCORES)
+    only = scores[scores["model"] == "Q-place"]
+    _, stage = stored.write_runs(tmp_path / "b", scores=only)
+    with pytest.raises(ValueError, match="no scores of the model 'Q-place-content'"):
+        mio.heldout_summary_from_scores(stage, mc.COMPARISONS_FROM_SCORES)
 
 
 # --- A firing-rate setting of the summaries ------------------------------------------

@@ -10,11 +10,15 @@ from __future__ import annotations
 import pytest
 
 from continuum_swr_replay import paths, pinned_runs
+from continuum_swr_replay.analysis.replay_models.mpfc import comparison as mc
 from continuum_swr_replay.analysis.replay_models.mpfc import run_reader as mrr
 from tests.support._mpfc_stored_runs import (
+    ANIMALS,
     PLAN,
     SETTINGS,
+    WHOLE,
     heldout_tables,
+    place_scores,
     summary_table,
     write_runs,
 )
@@ -75,6 +79,31 @@ def test_the_record_names_the_run_the_stage_and_every_file_read(tmp_path):
         "fit__response-real/summaries/cells.parquet",
         "fit__response-real/summaries/kernel_curves.parquet",
     ]
+
+
+def test_comparisons_made_from_the_scores_are_added_and_the_scores_are_a_file_read(
+    tmp_path,
+):
+    steps = dict.fromkeys(ANIMALS, 0.5)
+    run_dir, stage = write_runs(tmp_path, scores=place_scores(steps, WHOLE))
+    reading = mrr.read_run(
+        run_dir, stage, REQUEST, heldout_from_scores=mc.COMPARISONS_FROM_SCORES
+    )
+    for name in mrr.HELDOUT_TABLES:
+        table = reading.heldout[name]
+        pairs = set(zip(table["model"], table["against"], strict=True))
+        assert pairs == {("Q-kinds", "Q-event"), ("Q-place-content", "Q-place")}
+    assert reading.files[-1] == stage / "summary" / "scores.parquet"
+    # the stage's own tables are read as before without them
+    assert mrr.read_run(run_dir, stage, REQUEST).files[-1].name == (
+        "animal_gains.parquet"
+    )
+    # a stage without stored scores is named as a missing file
+    (stage / "summary" / "scores.parquet").unlink()
+    with pytest.raises(FileNotFoundError, match="scores.parquet"):
+        mrr.read_run(
+            run_dir, stage, REQUEST, heldout_from_scores=mc.COMPARISONS_FROM_SCORES
+        )
 
 
 def test_every_missing_file_is_named_in_one_error(tmp_path):

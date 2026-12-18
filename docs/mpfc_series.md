@@ -853,6 +853,12 @@ reference; in short:
   training fit has no gain, with the reason (`heldout_gains`). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.
+  One gain is not in the stage's tables: Q-place-content against Q-place on the full base
+  (`COMPARISONS_FROM_SCORES`; nested, every term of Q-place is a term of Q-place-content), what the content
+  weights add to the arm, the other half of Q-place-content against Q-content. The stage scored both
+  models, so a reader makes the gain from the stored scores with the same functions
+  (`io.heldout_summary_from_scores`, through `run_reader.read_run(heldout_from_scores=...)`); no model is
+  fitted. The mpfc summary reads it (`series_heldout_relation_beyond_place`); no figure draws it.
 - **The reduction** (`animal_gains`, `gain_summary`), at the animal unit of the rate and content series'
   held-out summaries (the lead, 2026-12-04: "For the held out gain, can we use what we've been doing for the
   other figures?" and "are we computing those intervals the same way as the rest of the paper?"): an animal's
@@ -1134,7 +1140,7 @@ place in the run folder.
 | Pinned as | Folder | Holds | Read by |
 | --- | --- | --- | --- |
 | `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `rebuild-20261213__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
-| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values: the gains of f and h, the place models' gains (`comparison.HELDOUT_PLACE_ENTRIES`: `series_heldout_place`, Q-place against Q-kinds, and `series_heldout_place_beyond_relation`, Q-place-content against Q-content), and each gain over the held-out rows inside the event window and outside it (`..._event_window`, `..._outside_event_window`); the place models' and the regions' values are in no figure |
+| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values: the gains of f and h, the place models' gains (`comparison.HELDOUT_PLACE_ENTRIES`: `series_heldout_place`, Q-place against Q-kinds; `series_heldout_place_beyond_relation`, Q-place-content against Q-content; and `series_heldout_relation_beyond_place`, Q-place-content against Q-place, which the stage did not make and the summary makes from the stage's stored scores, `comparison.COMPARISONS_FROM_SCORES`), and each gain over the held-out rows inside the event window and outside it (`..._event_window`, `..._outside_event_window`); the place models' and the regions' values are in no figure |
 
 Both are read through one reader, `analysis/replay_models/mpfc/run_reader.py`: `pinned_folders` gives the two
 folders, `read_run` the tables each caller asks for by name, refusing a missing file (every one named), a table
