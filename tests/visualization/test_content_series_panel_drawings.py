@@ -720,24 +720,31 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
 
 
 def test_each_figures_subset_of_entries_is_in_the_full_list():
-    """Figure 5h's and 6e's entries are entries of ``HELDOUT_ENTRIES``
-    (S5p's), with their comparisons, in the text's order."""
+    """Figure 5h's entries are entries of ``HELDOUT_ENTRIES`` (S5p's), with
+    their comparisons, in the text's order; Figure 6e's are the two terms of
+    S5p's previous-event entry, each a comparison of the series, against
+    ``joint:prev`` without the term."""
     full = dict(P.HELDOUT_ENTRIES)
-    for subset, labels in (
-        (
-            csc.FIGURE5_HELDOUT_ENTRIES,
-            [
-                "Place",
-                "Since arrival",
-                "Until leaving",
-                P.NOT_VISITED_RECENTLY[0],
-                "Reward on this visit",
-            ],
-        ),
-        (csc.FIGURE6_HELDOUT_ENTRIES, ["Arms the previous event represented"]),
+    labels = [
+        "Place",
+        "Since arrival",
+        "Until leaving",
+        P.NOT_VISITED_RECENTLY[0],
+        "Reward on this visit",
+    ]
+    assert [label for label, _ in csc.FIGURE5_HELDOUT_ENTRIES] == labels
+    assert all(full[label] == c for label, c in csc.FIGURE5_HELDOUT_ENTRIES)
+    names = {comparison.name for comparison in csc.COMPARISONS}
+    assert csc.FIGURE6_HELDOUT_ENTRIES == csc.PREVIOUS_EVENT_TERM_ENTRIES
+    assert [label for label, _ in csc.FIGURE6_HELDOUT_ENTRIES] == [
+        "Same kind",
+        "Other kind",
+    ]
+    for (_, c), column in zip(
+        csc.FIGURE6_HELDOUT_ENTRIES, ("prev_self_arm", "prev_other_arm"), strict=True
     ):
-        assert [label for label, _ in subset] == labels
-        assert all(full[label] == comparison for label, comparison in subset)
+        assert c == f"joint:prev against joint:prev without {column}"
+        assert c in names
 
 
 def test_e_draws_each_class_share_by_the_visits_around_a_patch_switch(drawn, tables):

@@ -146,6 +146,7 @@ __all__ = [
     "NOT_VISITED_RECENTLY",
     "NOT_VISITED_RECENTLY_ENTRY",
     "PREVIOUS_EVENT_ENTRY",
+    "PREVIOUS_EVENT_TERM_ENTRIES",
     "NOT_VISITED_RECENTLY_MODEL",
     "NOT_VISITED_RECENTLY_TERMS",
     "PREVIOUS_EVENT",
@@ -729,7 +730,20 @@ FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
 draws, those its paragraphs test, in the order the text makes its claims
 (the lead, 2026-12-04). The supplement (S5p) draws the full list."""
 
-FIGURE6_HELDOUT_ENTRIES = sc.select_terms(HELDOUT_ENTRIES, (PREVIOUS_EVENT_ENTRY[0],))
-"""The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 6e draws
-beside the rate models' clustering and other kind's events (the lead,
-2026-12-04). The supplement (S5p) draws the full list."""
+PREVIOUS_EVENT_TERM_ENTRIES: tuple[tuple[str, str], ...] = tuple(
+    (label, f"{PREVIOUS_EVENT.name} against {PREVIOUS_EVENT_DROP[column].name}")
+    for label, column in (
+        ("Same kind", content_models.PREV_SELF),
+        ("Other kind", content_models.PREV_OTHER),
+    )
+)
+"""The two terms of :data:`PREVIOUS_EVENT_ENTRY`, each its adjusted reading
+(``joint:prev`` against ``joint:prev`` without the term, the other term in
+both models): the arms the previous event of the same kind represented, then
+of the other kind, labeled as Figure 6d names the pairings."""
+
+FIGURE6_HELDOUT_ENTRIES = PREVIOUS_EVENT_TERM_ENTRIES
+"""The entries whose held-out gains Figure 6e draws beside the rate models'
+clustering and other kind's events: the previous event's two terms (the
+lead, 2026-12-17; until then the two together, :data:`PREVIOUS_EVENT_ENTRY`,
+which the supplement's S5p still draws with the full list)."""

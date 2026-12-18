@@ -61,8 +61,12 @@ drawings are ``visualization/event_to_event_panels.py``'s.
         2026-12-04): the rate models' clustering of a kind and the other
         kind's events (``rate.comparison.FIGURE6_HELDOUT_TERMS``,
         held-out visits; ``rate_series_panels.draw_heldout``) and the content
-        model's previous event (``content.comparison.FIGURE6_HELDOUT_ENTRIES``,
-        held-out events; ``draw_heldout_entries``), each family in its own
+        model's two terms of d, the arms the previous event of the same kind
+        and of the other kind represented, each with the other in both models
+        (``content.comparison.FIGURE6_HELDOUT_ENTRIES``, held-out events;
+        ``draw_heldout_entries``; since 2026-12-17, the lead; the two together
+        before, which S5p still draws), labeled "Same kind" and "Other kind"
+        and named together under them by d's title, each family in its own
         cell under its name, the two close on one symmetric log axis
         (``series_figure_standards.HELDOUT_AXIS``, every held-out panel's: linear
         within 0.001 nats per event of zero, log beyond), labeled once.

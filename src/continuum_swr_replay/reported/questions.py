@@ -530,13 +530,13 @@ QUESTIONS: tuple[Question, ...] = (
         "3.25",
         "Does an event represent the arms that the event before it represented, and does that depend on the kinds of the two events?",
         figures=("6c", "6d", "6e", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The model with the arms the previous event represented (joint:prev): the odds on the arms the previous event of the same kind, and of the other kind, represented (6d); the overlap of successive events (6c).",
+        note=f"{_CONTENT_SERIES_NOTE}. The model with the arms the previous event represented (joint:prev): the odds on the arms the previous event of the same kind, and of the other kind, represented (6d); the held-out gain of each of those two terms (6e); the overlap of successive events (6c).",
     ),
     Question(
         "3.26",
         "Which terms of the content series improve the prediction of held-out events?",
         figures=("5h", "6e", "S5p", "S5q"),
-        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 5h and the previous event in Figure 6e.",
+        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 5h; Figure 6e draws the previous event's two terms (the same kind's and the other kind's), each with the other in both models.",
     ),
     Question(
         "3.27",

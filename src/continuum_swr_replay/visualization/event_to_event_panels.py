@@ -18,7 +18,8 @@ black.
   (:func:`draw_previous_pairings`, ``joint:prev``), the four pairings on one
   axis;
 - e, the held-out gains of the rate and the content models' event-to-event
-  terms side by side (:func:`draw_heldout_pair`).
+  terms side by side, the content model's previous event as its two terms
+  (:func:`draw_heldout_pair`).
 
 Each drawing takes the figure's tables (a mapping by table name) and the axes
 the script's layout made. :data:`PREVIOUS_EVENT` and :data:`SUCCESSIVE` name the
@@ -250,12 +251,20 @@ def draw_heldout_pair(
     """Panel e: the rate models' held-out gains of
     ``FIGURE6_HELDOUT_TERMS`` (``rate_series_panels.draw_heldout``) and the
     content model's of ``FIGURE6_HELDOUT_ENTRIES``
-    (``content_series_panels.draw_heldout_entries``), two close cells on the
-    held-out axis every figure shares, labeled once, each cell under its
-    family's name and held-out title (:data:`FAMILY_TITLES`)."""
+    (``content_series_panels.draw_heldout_entries``), the previous event's two
+    terms, "Same kind" and "Other kind", named together under their ticks by
+    d's title (:data:`PREVIOUS_TITLE`, gid "previous event's terms"), as d
+    names its groups; two close cells on the held-out axis every figure
+    shares, labeled once, each cell under its family's name and held-out
+    title (:data:`FAMILY_TITLES`)."""
     rate_cell, content_cell = cells
     draw_heldout(rate_cell, rate, FIGURE6_HELDOUT_TERMS)
     draw_heldout_entries(content_cell, content, FIGURE6_HELDOUT_ENTRIES, ())
+    content_cell.annotate(
+        PREVIOUS_TITLE, (0.5, 0), xycoords="axes fraction",
+        xytext=(0, -PAIRING_GROUP_BELOW_PT), textcoords="offset points",
+        ha="center", va="top", gid="previous event's terms",
+    )  # fmt: skip
     share_left_y_axis(content_cell)
     for cell, family in zip(cells, FAMILY_TITLES, strict=True):
         set_title(cell, FAMILY_TITLES[family])

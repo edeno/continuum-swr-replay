@@ -141,7 +141,8 @@ def _gains(
     partial: bool = False, difference: bool = True
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The held-out stage's gains and summary: every entry read
-    (``READ_ENTRIES``: those of ``HELDOUT_ENTRIES`` and the first-visit step)
+    (``READ_ENTRIES``: those of ``HELDOUT_ENTRIES``, the first-visit step and
+    the previous event's two terms)
     and one comparison the builder does not read, the
     animal fits' rows, each with its own number, and in the summary SWR less
     No SWR (without ``difference``, as a summary made before it existed);
@@ -454,6 +455,40 @@ def test_the_left_patch_step_is_also_read_from_the_model_without_recency(tmp_pat
         # the joint model's step keeps its own table's value
         joint = values[f"content_series_first_visit_left_patch_{kind}"]
         assert joint.value == pytest.approx(np.exp(0.1))
+
+
+def test_the_previous_events_two_terms_are_read_with_their_differences(tmp_path):
+    """Figure 6e's two terms, the arms the previous event of the same kind and
+    of the other kind represented (joint:prev against joint:prev without the
+    term), each its own row with SWR less No SWR, tagged with 6e only (S5p
+    draws the two together); the two together keep their own values."""
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    order = [comp for _, comp in c.READ_ENTRIES]
+    for which, column in (("same", "prev_self_arm"), ("other", "prev_other_arm")):
+        i = order.index(f"joint:prev against joint:prev without {column}")
+        for k, word in enumerate(("swr", "no_swr", "difference")):
+            key = f"content_series_heldout_previous_event_{which}_kind_{word}"
+            assert got[key] == pytest.approx(0.001 * (i + 1) + 0.0001 * k)
+            assert got[f"{key}_low"] == pytest.approx(got[key] - 0.0005)
+            assert got[f"{key}_high"] == pytest.approx(got[key] + 0.0007)
+            assert got[f"{key}_animals_positive"] == 1 + k
+            assert values[key].questions == ("3.25", "3.26")
+            assert values[key].figures == ("6e",)
+        description = values[
+            f"content_series_heldout_previous_event_{which}_kind_swr"
+        ].description
+        assert description.startswith(
+            f"held-out gain of the arms the previous event of the {which} kind "
+            f"represented (joint:prev against joint:prev without {column}"
+        )
+    i = order.index("joint:prev against joint")
+    assert got["content_series_heldout_previous_event_swr"] == pytest.approx(
+        0.001 * (i + 1)
+    )
+    assert values["content_series_heldout_previous_event_swr"].description.startswith(
+        "held-out gain of arms the previous event represented (joint:prev against joint"
+    )
 
 
 def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_path):

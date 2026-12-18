@@ -278,17 +278,32 @@ def test_d_draws_the_four_pairings_on_one_axis(drawn, tables):
 
 def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
     """e: the rate models' clustering and other kind's events (held-out
-    visits) and the content model's previous event (held-out events), two
-    close cells on one symmetric log axis, labeled once, each family named in
-    its cell's title; a dot per animal and kind."""
+    visits) and the content model's two terms of d, the arms the previous
+    event of the same kind and of the other kind represented (held-out
+    events; each term's adjusted reading), named together under their ticks
+    by d's title; two close cells on one symmetric log axis, labeled once,
+    each family named in its cell's title; a dot per animal and kind."""
     rate, content = (figure.panel_axes(drawn, n) for n in figure.E_CELLS)
     assert [t.get_text().replace("\n", " ") for t in rate.get_xticklabels()] == [
         "Clustering, same kind",
         "Other kind's events",
     ]
     assert [t.get_text().replace("\n", " ") for t in content.get_xticklabels()] == [
-        "Arms the previous event represented"
+        "Same kind",
+        "Other kind",
     ]
+    assert [c for _, c in FIGURE6_HELDOUT_ENTRIES] == [
+        "joint:prev against joint:prev without prev_self_arm",
+        "joint:prev against joint:prev without prev_other_arm",
+    ]
+    (group,) = [t for t in content.texts if t.get_gid() == "previous event's terms"]
+    assert group.get_text() == "Arms the previous event represented"
+    renderer = drawn.canvas.get_renderer()
+    ticks = [t.get_window_extent(renderer) for t in content.get_xticklabels()]
+    box = group.get_window_extent(renderer)
+    # under both tick labels, centered between them
+    assert box.y1 < min(t.y0 for t in ticks)
+    assert box.x0 < ticks[0].x1 and box.x1 > ticks[1].x0
     from continuum_swr_replay.visualization.series_figure_standards import (
         HELDOUT_AXIS,
         HELDOUT_TITLES,

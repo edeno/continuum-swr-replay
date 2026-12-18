@@ -732,12 +732,27 @@ def recency_values(run: ContentRun) -> list[Value]:
     return values
 
 
-#: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p) and the
+#: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p), the
 #: first-visit step, the joint model with the steps against the joint model
 #: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
-#: as the rate series'; no figure draws its gain, Figure 5f draws the step).
+#: as the rate series'; no figure draws its gain, Figure 5f draws the step),
+#: and the previous event's two terms (:data:`PREVIOUS_EVENT_TERMS`, 6e).
 FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
-READ_ENTRIES: tuple[tuple[str, str], ...] = (*csc.HELDOUT_ENTRIES, FIRST_VISIT_ENTRY)
+#: The previous event's two terms that Figure 6e draws
+#: (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``, labeled there as
+#: Figure 6d names the pairings), each named here in full for its values'
+#: descriptions.
+PREVIOUS_EVENT_TERMS: tuple[tuple[str, str], ...] = tuple(
+    (f"The arms the previous event of the {which} kind represented", comparison)
+    for which, (_, comparison) in zip(
+        ("same", "other"), csc.PREVIOUS_EVENT_TERM_ENTRIES, strict=True
+    )
+)
+READ_ENTRIES: tuple[tuple[str, str], ...] = (
+    *csc.HELDOUT_ENTRIES,
+    FIRST_VISIT_ENTRY,
+    *PREVIOUS_EVENT_TERMS,
+)
 
 #: The key word and tags of each entry of :data:`READ_ENTRIES`, by its
 #: comparison.
@@ -767,6 +782,15 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         TAGS["content_series_heldout_previous_event"],
     ),
     FIRST_VISIT_ENTRY[1]: ("first_visit", TAGS["content_series_heldout_first_visit"]),
+    **{
+        comparison: (
+            f"previous_event_{which}_kind",
+            TAGS["content_series_heldout_previous_event_terms"],
+        )
+        for which, (_, comparison) in zip(
+            ("same", "other"), PREVIOUS_EVENT_TERMS, strict=True
+        )
+    },
 }
 
 _QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
@@ -774,7 +798,8 @@ _QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARI
 
 def content_heldout_values(run: ContentRun) -> list[Value]:
     """The held-out gain of each entry of :data:`READ_ENTRIES` (those of
-    ``HELDOUT_ENTRIES`` and the first-visit step), for each kind:
+    ``HELDOUT_ENTRIES``, the first-visit step and the previous event's two
+    terms), for each kind:
     the mean over the animals of the animal fits' gains, its interval, the
     animals with a positive gain and the animals. Each comparison's row is
     read where the stored summary holds it with the question the series
@@ -802,9 +827,9 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
         not_stored_value(
             make,
             "content_series_heldout_entries_not_stored",
-            "entries of the held-out panel (S5p), and the first-visit step, whose "
-            "gain the stored held-out summary does not hold with the series' "
-            "question",
+            "entries of the held-out panel (S5p), the first-visit step and the "
+            "previous event's two terms (6e), whose gain the stored held-out "
+            "summary does not hold with the series' question",
             [
                 f"{label} ({c})"
                 for label, c in READ_ENTRIES
@@ -814,8 +839,9 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
         not_stored_value(
             make,
             "content_series_heldout_differences_not_stored",
-            "entries of the held-out panel (S5p), and the first-visit step, whose "
-            "gain of SWR less No SWR the stored held-out summary does not hold (none in a summary made before "
+            "entries of the held-out panel (S5p), the first-visit step and the "
+            "previous event's two terms (6e), whose gain of SWR less No SWR the "
+            "stored held-out summary does not hold (none in a summary made before "
             "the difference existed)",
             [f"{label} ({c})" for label, c in entries if c not in differences],
         ),
