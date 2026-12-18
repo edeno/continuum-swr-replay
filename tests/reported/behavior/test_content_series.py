@@ -11,10 +11,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models.content import checks
 from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
-from continuum_swr_replay.analysis.replay_models.content import checks
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     only_heldout_dir,
