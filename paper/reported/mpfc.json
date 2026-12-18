@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "a7ec14da04de",
+ "commit": "6f22154796b4",
  "code": {
-  "head": "a7ec14da04dee4aa16bad5283d57e2a378f0adbc",
+  "head": "6f22154796b4000e901a0ee042a088f31d279195",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -319,8 +319,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/comparison.py": {
-    "sha256": "15b3212244b581502b4f45b23f78a9b9a7204e488919c1bf311c3fe4cf9ad3e7",
-    "code_sha256": "122312711e33251b6d1de9014407bdcb6f97afc4f22f724125f155fb7667550f"
+    "sha256": "21a7b82a65bb5e3e0825714281aa3f7d1bd102afc795ee427850cb585be5be2e",
+    "code_sha256": "1904bb6d6c3ec5c371132c6b07cfd2f11bcd9aea46ad84268555c04ab184edc3"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/design.py": {
     "sha256": "b7d15dda56be007cbc4bd4de73907deb57a8a53744e2a61854445276b1a91551",
@@ -331,8 +331,8 @@
     "code_sha256": "caea783947b005322c42fa8956009837b892eec7550dea89f804cafe9155f356"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/io.py": {
-    "sha256": "3c47db0b6c4725a31ec0775bf8701c9c1f349a015e495a91d9b2598b3658c77b",
-    "code_sha256": "0d7545095973bfc451556c6bcaf0c9e3288ca519e90571c57532503f02f25516"
+    "sha256": "b38ef4d3205944a9cec20edd68e40cfec79b2a1a03620966bc35324fea76ddf9",
+    "code_sha256": "6dcb7013d5ac82160847dc3d924a6d2e810008d94ddfb4bf9d02112ecc3bbe21"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/models.py": {
     "sha256": "1ecc44a127e2abf0a677baa2ce7ce3d5cbc0a6753b54be9e2fc79a8293853810",
@@ -527,16 +527,16 @@
     "code_sha256": "e53c45eea0bc611c3880763424ff4757d435135cc84e2374c087e804530588d0"
    },
    "src/continuum_swr_replay/reported/mpfc/common.py": {
-    "sha256": "333d25514c8fb9d01974d8209c6d56ab1834d986a20e963f1bb2e2709c8dc752",
-    "code_sha256": "e6fb9d5cb792aa5a0baaae98da7ecbe6a46713b7242121b3ba98860c7958c866"
+    "sha256": "44c526e88efd05234905b04e16af1573e0809974d57995c5c923f5c07b38c6e8",
+    "code_sha256": "8209ac1d0b1dd2408ac6678750c75dcc2add243c4efeecd614290d3a6549f8fd"
    },
    "src/continuum_swr_replay/reported/mpfc/inputs.py": {
     "sha256": "ffb1954bf3606da2041360ba8a3ea607c7c8e3d39524ac7f4001947557dc3e7f",
     "code_sha256": "964b1b5deaecfd95d1e0e7b1e7149373c75e5207f6d737760eb6b350809662a4"
    },
    "src/continuum_swr_replay/reported/mpfc/series.py": {
-    "sha256": "0ac13b83f5dd2e6eb0efafd38298b2631e210ef4a99d78ba1c2835d2ff394d37",
-    "code_sha256": "e9df90f3cbb2c38d81a7ac32d9fbdc7c5c25e41faee84e899fcdc9f2792f3dfe"
+    "sha256": "bcdcf4fbefb8cd21f0ad2f80fd5f3ee25f84a2e361d6bbd64913e9771ed7887b",
+    "code_sha256": "ebb9bb6b0bfdf42a45982abb859a474905fa4da98669c140758a8d3f2931a711"
    },
    "src/continuum_swr_replay/reported/series_values.py": {
     "sha256": "4a2049ff9a73481ea0f07aeafbbb170d69bdcab57295b0784c92c224f96764d3",
@@ -703,6 +703,90 @@
    "function": "share_values",
    "pending": null
   },
+  "series_depends_share_content_far_trunk_no_swr": {
+   "value": 0.0681666558760967,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_noswr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_far_trunk_swr": {
+   "value": 0.16231316643381247,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the summed share of the event's content on the trunk arms of the two other patches (joint, k(E_swr:far_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_trunk_no_swr": {
+   "value": 0.06254376590586574,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_noswr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_trunk_swr": {
+   "value": 0.1280870260744514,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the current patch's trunk arm (joint, k(E_swr:near_trunk); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_well_no_swr": {
+   "value": 0.030156655604470513,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_noswr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_near_well_swr": {
+   "value": 0.1120355919069943,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the other well of the current patch (joint, k(E_swr:near_well); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
   "series_depends_share_content_no_swr": {
    "value": 0.21203359501755825,
    "kind": "fraction",
@@ -715,6 +799,34 @@
    "figures": [
     "7g"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_not_visited_recently_no_swr": {
+   "value": 0.10040504222829574,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_noswr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": null
+  },
+  "series_depends_share_content_not_visited_recently_swr": {
+   "value": 0.12355712815291107,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the recency of the event's content on the arms of the visited far wells (the share-weighted log of the trials since each arm's well was last visited, less the day's center: arms not visited recently) (joint, k(E_swr:rec); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
@@ -815,6 +927,76 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_content_current_arm_event_window": {
+   "value": 0.001683544157112618,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_event_window_high": {
+   "value": 0.002822451710799716,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_event_window_low": {
+   "value": 0.0005446366034255197,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_content_current_arm_high": {
    "value": 0.0007005641104936924,
    "kind": "quantity",
@@ -843,6 +1025,76 @@
    "figures": [
     "7h"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_outside_event_window": {
+   "value": -0.00012129192916638331,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_outside_event_window_animals_positive": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_outside_event_window_high": {
+   "value": 0.00020861057716687676,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_content_current_arm_outside_event_window_low": {
+   "value": -0.0004511944354996434,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
@@ -895,6 +1147,76 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_events_vs_all_swrs_event_window": {
+   "value": 0.003974769685186012,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_event_window_high": {
+   "value": 0.005503172006426509,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_event_window_low": {
+   "value": 0.002446367363945514,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_events_vs_all_swrs_high": {
    "value": 0.0011942200904266037,
    "kind": "quantity",
@@ -923,6 +1245,76 @@
    "figures": [
     "7f"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_outside_event_window": {
+   "value": 7.499109447085001e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_outside_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_outside_event_window_high": {
+   "value": 0.00019567211644491023,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_all_swrs_outside_event_window_low": {
+   "value": -4.56899275032102e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
@@ -975,6 +1367,76 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_events_vs_none_event_window": {
+   "value": 0.009758253451574845,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_event_window_high": {
+   "value": 0.011183250044772114,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_event_window_low": {
+   "value": 0.008333256858377576,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_events_vs_none_high": {
    "value": 0.002821167341271274,
    "kind": "quantity",
@@ -1003,6 +1465,76 @@
    "figures": [
     "7f"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_outside_event_window": {
+   "value": 0.00026023353642002836,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_outside_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_outside_event_window_high": {
+   "value": 0.0004090334986401223,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_events_vs_none_outside_event_window_low": {
+   "value": 0.00011143357419993446,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
@@ -1055,6 +1587,76 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_no_swr_beside_all_swrs_event_window": {
+   "value": 0.0035810094373578565,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_event_window_high": {
+   "value": 0.00443943706887051,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_event_window_low": {
+   "value": 0.002722581805845203,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_no_swr_beside_all_swrs_high": {
    "value": 0.0011330754577835959,
    "kind": "quantity",
@@ -1083,6 +1685,496 @@
    "figures": [
     "7f"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_outside_event_window": {
+   "value": 1.8083442713157677e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_outside_event_window_animals_positive": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_outside_event_window_high": {
+   "value": 0.00010778119470427765,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_no_swr_beside_all_swrs_outside_event_window_low": {
+   "value": -7.16143092779623e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place": {
+   "value": 0.00011551599685798045,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation": {
+   "value": 9.375367866838031e-06,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_event_window": {
+   "value": -8.197896657502205e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_event_window_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_event_window_high": {
+   "value": 0.00021541765372961601,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_event_window_low": {
+   "value": -0.00037937558687966015,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_high": {
+   "value": 0.0001222097104348548,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_low": {
+   "value": -0.00010345897470117872,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_outside_event_window": {
+   "value": 4.347570232605183e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_outside_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_outside_event_window_high": {
+   "value": 0.00012066349320858006,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_beyond_relation_outside_event_window_low": {
+   "value": -3.3712088556476414e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm, beyond its relation to the animal' (Q-place-content against Q-content, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_event_window": {
+   "value": 0.00043813352347218314,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_event_window_high": {
+   "value": 0.0007381265880220338,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_event_window_low": {
+   "value": 0.0001381404589223324,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_high": {
+   "value": 0.0002131701846273676,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_low": {
+   "value": 1.7861809088593307e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_outside_event_window": {
+   "value": 1.8767104528285812e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_outside_event_window_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_outside_event_window_high": {
+   "value": 5.146784130336198e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_place_outside_event_window_low": {
+   "value": -1.3933632246790353e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ the arm the event represents' (Q-place against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
@@ -1135,6 +2227,76 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_reward_event_window": {
+   "value": -0.0002760595116416668,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_event_window_animals_positive": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_event_window_high": {
+   "value": -0.00014235768821357848,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_event_window_low": {
+   "value": -0.0004097613350697551,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_reward_high": {
    "value": -1.0743506717185229e-05,
    "kind": "quantity",
@@ -1163,6 +2325,76 @@
    "figures": [
     "7h"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_outside_event_window": {
+   "value": 1.2937868031892077e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_outside_event_window_animals_positive": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_outside_event_window_high": {
+   "value": 4.1115795908748123e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_reward_outside_event_window_low": {
+   "value": -1.5240059844963969e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
@@ -1218,6 +2450,81 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_swr_without_nonlocal_event_window": {
+   "value": 0.00039816054143562636,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_event_window_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_event_window_high": {
+   "value": 0.0015517659936538843,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_event_window_low": {
+   "value": -0.0007554449107826315,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_swr_without_nonlocal_high": {
    "value": 0.0004049001522105376,
    "kind": "quantity",
@@ -1248,6 +2555,81 @@
    "figures": [
     "7f"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_outside_event_window": {
+   "value": -4.760644921468096e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_outside_event_window_animals_positive": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_outside_event_window_high": {
+   "value": 7.728798895104465e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_swr_without_nonlocal_outside_event_window_low": {
+   "value": -0.0001725008873804066,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2",
+    "4.3"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
@@ -1300,6 +2682,76 @@
    "function": "heldout_values",
    "pending": null
   },
+  "series_heldout_two_kinds_vs_one_event_window": {
+   "value": 0.0004351746093134353,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_event_window_animals_positive": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_event_window_high": {
+   "value": 0.0013441349946920226,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_event_window_low": {
+   "value": -0.00047378577606515214,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows in the event window (a row whose center is within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
   "series_heldout_two_kinds_vs_one_high": {
    "value": 0.00032452952894349994,
    "kind": "quantity",
@@ -1328,6 +2780,76 @@
    "figures": [
     "7f"
    ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_outside_event_window": {
+   "value": -2.338178060547527e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_outside_event_window_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a value",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_outside_event_window_animals_positive": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_outside_event_window_high": {
+   "value": 4.353434626260877e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": null
+  },
+  "series_heldout_two_kinds_vs_one_outside_event_window_low": {
+   "value": -9.02979074735593e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml; here over the held-out rows outside the event window (a row whose center is not within 250 ms of the start of an event of any event set, comparison.event_window) only, the gain and the held-out spikes of those rows: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
