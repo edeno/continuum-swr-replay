@@ -3,9 +3,9 @@
  "summary": "detection",
  "title": "the detector: the held-out tetrode test of each decoder state, and the comparison with the Widloski & Foster detector on simulated replays",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "e0edc068bb4f",
+ "commit": "257e9ae71dd8",
  "code": {
-  "head": "e0edc068bb4f9af331b12129f91e97fc04740706",
+  "head": "257e9ae71dd8550a9c114612cb6a0cc22ddf6139",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -199,11 +199,11 @@
     "code_sha256": "4b1b97cf08443bab22cb501a7f79ac7f7c9d155cc7ec1aee8ab7795826975669"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "2dfd969a723e90981c7a2cc8072e1e5b9155482a6447d5e07bf5859f5ce85d04",
-    "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
+    "sha256": "7b118c5cff76b8b744f5b1667e3e55ab5fd0e6b4df634d9c5badad0ef7680993",
+    "code_sha256": "bfd149f1845bab7950b0cc3c30d0856fe986cbf53b98e9ea00b2564400760561"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "ef6f13205a6d80c068dc6e8399aaab039290c10af7aa9e548abfa5bdbce0e399",
+    "sha256": "150f241f3445a0ff6f6068f3cbca4a9df1d40f83718b4ed9fbcf2635db99ae3c",
     "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
    },
    "src/continuum_swr_replay/reported/__init__.py": {

@@ -2,7 +2,7 @@
 % Every value is read from a summary file, paper/reported/<summary>.json;
 % each macro's comment names its key and what it is.
 
-% --- survey (commit e0edc068bb4f)
+% --- survey (commit 257e9ae71dd8)
 \newcommand{\SurveyBandHighMax}{300}  % survey.band_high_max: Largest upper edge of the ripple band, over the 38 numeric cells of SWR High Band (Hz)
 \newcommand{\SurveyBandHighMin}{200}  % survey.band_high_min: Smallest upper edge of the ripple band, over the 38 numeric cells of SWR High Band (Hz)
 \newcommand{\SurveyBandHighMode}{250}  % survey.band_high_mode: Most common upper edge of the ripple band, over the 38 numeric cells of SWR High Band (Hz)
@@ -36,7 +36,7 @@
 \newcommand{\SurveyTimeBinMin}{2}  % survey.time_bin_min: Smallest decoding time bin, over the 46 numeric cells of Time bin (ms)
 \newcommand{\SurveyTimeBinMode}{20}  % survey.time_bin_mode: Most common decoding time bin, over the 46 numeric cells of Time bin (ms)
 
-% --- detection (commit e0edc068bb4f)
+% --- detection (commit 257e9ae71dd8)
 \newcommand{\DetectionControlsContinuingOursOnePerPartLongestFraction}{96}  % detection.controls_continuing_ours_one_per_part_longest_fraction: the same for our detector
 \newcommand{\DetectionControlsContinuingOursSpanningShortestFraction}{96}  % detection.controls_continuing_ours_spanning_shortest_fraction: the same for our detector
 \newcommand{\DetectionControlsContinuingSlidingOnePerPartLongestFraction}{50}  % detection.controls_continuing_sliding_one_per_part_longest_fraction: continuing chains at the longest gap: share of trials the sliding window reports as one event per part
@@ -210,7 +210,7 @@
 \newcommand{\DetectionSweepTimingStateSpaceOnsetMinMs}{\ensuremath{-}20}  % detection.sweep_timing_state_space_onset_min_ms: smallest onset error of the state-space detector against the replay's first spike, over the replays both detectors report
 \newcommand{\DetectionSweepTimingStateSpaceOnsetUpperQuartileMs}{\ensuremath{-}2}  % detection.sweep_timing_state_space_onset_upper_quartile_ms: upper quartile of the onset error of the state-space detector against the replay's first spike, over the replays both detectors report
 
-% --- events (commit 47259554769d)
+% --- events (commit 257e9ae71dd8)
 \newcommand{\EventsAnimals}{5}  % events.animals: animals in the event table; over the immobile non-local events that start inside a well visit (from the first poke-in at a well to the final poke-out; visit_context in_visit or spans_visit_end)
 \newcommand{\EventsAnimalsNonSwrMajority}{3}  % events.animals_non_swr_majority: animals whose share of non-SWR events (the mean over their epochs) is above one half; over the immobile non-local events that start inside a well visit (from the first poke-in at a well to the final poke-out; visit_context in_visit or spans_visit_end)
 \newcommand{\EventsAnimalsNonSwrMoreAtWell}{5}  % events.animals_non_swr_more_at_well: animals whose non-SWR content is at a well more often than their SWR content, each share the mean over the animal's epochs; over the immobile non-local events that start inside a well visit (from the first poke-in at a well to the final poke-out; visit_context in_visit or spans_visit_end)
@@ -3774,7 +3774,7 @@
 \newcommand{\BehaviorRateWellSdNoiseFloorAnimalSwrHigh}{+0.041}  % behavior.rate_well_sd_noise_floor_animal_swr_high: the noise floor of the wells' SD within a unit (sqrt of the mean variance of the wells' levels) in the model with every term (joint); SWR events; the mean over the animals of the animal fits' values: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))
 \newcommand{\BehaviorRateWellSdNoiseFloorAnimalSwrLow}{+0.028}  % behavior.rate_well_sd_noise_floor_animal_swr_low: the noise floor of the wells' SD within a unit (sqrt of the mean variance of the wells' levels) in the model with every term (joint); SWR events; the mean over the animals of the animal fits' values: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))
 
-% --- mpfc (commit 0bb876ca5a7a)
+% --- mpfc (commit 257e9ae71dd8)
 \newcommand{\MpfcSeriesAnimals}{5}  % mpfc.series_animals: animals with mPFC units of Q-kinds' fits with a peak for both SWR and No SWR events
 \newcommand{\MpfcSeriesDays}{11}  % mpfc.series_days: recording days with mPFC units of Q-kinds' fits with a peak for both SWR and No SWR events
 \newcommand{\MpfcSeriesDecreaseShareSwr}{24}  % mpfc.series_decrease_share_swr: the share of mPFC units whose response to SWR events is a decrease only (below zero, never above) (Q-kinds, k(E_swr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values
