@@ -199,6 +199,23 @@ def test_content_on_a_junction_bin_is_refused():
         content_by_role(mass, np.array([1]), np.array([np.arange(9)]))
 
 
+@pytest.mark.parametrize(
+    ("bad_row", "message"),
+    [
+        ((2, 1.0, 0, -1, 4), "1 content-mass rows have a place bin outside 0 to n_place_bins - 1"),
+        ((2, 1.0, 0, 4, 4), "1 content-mass rows have a place bin outside 0 to n_place_bins - 1"),
+        ((2, np.nan, 0, 1, 4), "1 content-mass rows have a weight that is not finite or is negative"),
+        ((2, np.inf, 0, 1, 4), "1 content-mass rows have a weight that is not finite or is negative"),
+        ((2, -0.5, 0, 1, 4), "1 content-mass rows have a weight that is not finite or is negative"),
+    ],
+    ids=["place_bin_below", "place_bin_above", "nan_weight", "inf_weight", "negative_weight"],
+)  # fmt: skip
+def test_a_mass_row_off_its_arm_or_without_a_weight_is_refused(bad_row, message):
+    mass = _mass([(1, 1.0, 0, 0, 4), bad_row])
+    with pytest.raises(ValueError, match=f"{message}; the first: event 2"):
+        content_by_role(mass, np.array([1, 2]), np.array([np.arange(9)] * 2))
+
+
 def test_the_rows_must_cover_the_events():
     mass = _mass([(1, 1.0, 0, 0, 4)])
     with pytest.raises(ValueError, match="cover exactly"):

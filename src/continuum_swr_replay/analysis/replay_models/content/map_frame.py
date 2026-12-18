@@ -442,8 +442,10 @@ def content_by_role(
     ------
     ValueError
         If a row's arm is not one of the nine arms (a junction place bin is
-        no arm), an arm's rows disagree on its number of place bins, or the
-        rows do not cover exactly the events.
+        no arm), a row's place bin is outside 0 to ``n_place_bins`` - 1, its
+        weight is not finite or is negative (naming how many rows and the
+        first's event), an arm's rows disagree on its number of place bins, or
+        the rows do not cover exactly the events.
     """
     require_columns(mass, list(MASS_COLUMNS), "the content-mass rows")
     row = pd.Series(np.arange(len(event_ids)), index=np.asarray(event_ids))
@@ -463,6 +465,23 @@ def content_by_role(
             f"(the nine are {ALL_ARMS}); the first: event "
             f"{mass['event_id'].to_numpy()[np.argmax(off)]}"
         )
+    place_bin = mass["place_bin"].to_numpy()
+    weight = mass["weight"].to_numpy(float)
+    for bad, what in (
+        (
+            (place_bin < 0) | (place_bin >= mass["n_place_bins"].to_numpy()),
+            "a place bin outside 0 to n_place_bins - 1",
+        ),
+        (
+            ~np.isfinite(weight) | (weight < 0),
+            "a weight that is not finite or is negative",
+        ),
+    ):
+        if bad.any():
+            raise ValueError(
+                f"{int(bad.sum())} content-mass rows have {what}; the first: "
+                f"event {mass['event_id'].to_numpy()[np.argmax(bad)]}"
+            )
     by_arm = np.zeros((len(event_ids), len(ALL_ARMS), n_segments))
     edges = np.arange(n_segments + 1) / n_segments
     for arm, g in mass.groupby("arm"):
