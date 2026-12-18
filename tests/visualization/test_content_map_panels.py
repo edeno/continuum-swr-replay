@@ -14,6 +14,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
     FRAME_NODES,
+    ROLES,
     track_roles,
 )
 from continuum_swr_replay.analysis.replay_models.content.map_values import (
@@ -32,6 +33,7 @@ from continuum_swr_replay.visualization.content_map_panels import (
     draw_animal_page,
     draw_frame_diagram,
     draw_page,
+    draw_track,
     frame_examples,
 )
 from tests.support._content_map_events import four_events
@@ -166,6 +168,41 @@ def test_an_unknown_layout_is_refused(pages):
     ):
         draw_page(page, "", n_animals=1)
     plt.close("all")
+
+
+def test_a_roles_first_segment_is_drawn_at_the_arms_inner_end():
+    """Content only in segment 0 of 4 of each role: a trunk arm's colored
+    segment touches the center (0, 0) and reaches a quarter of the 54 cm to
+    its junction; a leaf arm's touches its patch junction (54 cm out) and
+    reaches a quarter of the way to its well (95 cm out)."""
+    values = np.full((9, 4), np.nan)
+    values[:, 0] = np.arange(9)  # each role's own value, to find its segment
+    fig, ax = plt.subplots()
+    try:
+        coll = draw_track(ax, values, plt.get_cmap("viridis"), 0.0, 8.0)
+        colored = {
+            int(value): segment
+            for segment, value in zip(
+                coll.get_segments(), coll.get_array(), strict=True
+            )
+            if np.isfinite(value)
+        }
+        assert sorted(colored) == list(range(9))
+        for r, role in enumerate(ROLES):
+            inner, outer = colored[r]
+            if role.startswith("trunk"):
+                np.testing.assert_allclose(inner, [0, 0], atol=1e-9)
+                assert np.hypot(*outer) == pytest.approx(54.0 / 4)
+            else:
+                assert np.hypot(*inner) == pytest.approx(54.0)
+                token = role.split("_")[1]  # current, sibling, left or third
+                patch = "current" if token == "sibling" else token
+                junction = FRAME_NODES[f"junction_{patch}"]
+                np.testing.assert_allclose(inner, junction)
+                well = FRAME_NODES[role.replace("leaf", "well")]
+                np.testing.assert_allclose(outer, junction + (well - junction) / 4)
+    finally:
+        plt.close(fig)
 
 
 def _well_drawn_at(ax, node: str) -> str:

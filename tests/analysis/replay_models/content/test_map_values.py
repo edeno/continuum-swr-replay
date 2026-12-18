@@ -311,6 +311,58 @@ def test_the_page_across_a_switch_places_an_event_that_came_from_the_other_side(
         _across_switch(table, frame)  # its patches are where the page says
 
 
+def test_the_page_across_a_switch_by_history_draws_the_patch_moved_to_near_by_near():
+    """Three events at well 0 or 2, each with content 0.75 on the near well's
+    arm and 0.25 on the far well's arm of the patch the page puts at the upper
+    left, in segment 3 of 20 (drawn segment 1 of 10). Around the track the
+    wells run 5, 0, 1, 2, 3, 4.
+
+    - No SWR, at well 0 having left patch 3, last visit before a move to
+      patch 2 (the third patch of the stored frame): patch 2's well 2 is next
+      to well 1, the other well of the current patch, so arm 2 is drawn on
+      the upper left's near arm and arm 3 on its far arm.
+    - SWR, at well 0 having left patch 3, last visit before a move back to
+      patch 3 (the stored frame's upper left): well 5 is next to well 0, so
+      arm 5 near, arm 4 far.
+    - SWR, at well 2 on the first visit after the move from patch 1: well 1
+      is next to well 2, so arm 1 near, arm 0 far.
+
+    The near arm's value is log2 3 above the far arm's (the two drawn arms
+    are of one length), and no other arm has content."""
+    table = pd.concat(
+        [
+            _one_more(ARMS_AT_WELL_0, 0, 3, False, next_patch=2, visits_since_patch_switch=6),
+            _one_more(ARMS_AT_WELL_0, 0, 3, True, next_patch=3, visits_since_patch_switch=6),
+            _one_more(
+                ARMS_AT_WELL_2, 2, 1, True, patch=2, next_patch=-1,
+                visits_until_patch_switch=-1, visits_since_patch_switch=0,
+            ),
+        ],
+        ignore_index=True,
+    ).assign(event_id=np.arange(1, 4))  # fmt: skip
+    near_far = [(2, 3), (5, 4), (1, 0)]  # each event's physical arms, by hand
+    content = np.zeros((3, 9, 20), dtype=np.float32)
+    for e, (near, far) in enumerate(near_far):
+        stored = table.loc[e, [f"arm_{role}" for role in ROLES]].to_numpy(int)
+        content[e, list(stored).index(near), 3] = 0.75
+        content[e, list(stored).index(far), 3] = 0.25
+    page = next(
+        p
+        for p in content_map_pages(_data(table, content), "history", "epochs")
+        if p.name == "across_switch"
+    )
+    assert isinstance(page, MapPage)
+    last = page.titles.index("last visit\nbefore the move")
+    first = page.titles.index("first visit\nafter the move")
+    near_role, far_role = ROLES.index("leaf_left_near"), ROLES.index("leaf_left_far")
+    for column, swr in ((last, False), (last, True), (first, True)):
+        log = page.columns[column][swr].log
+        assert page.columns[column][swr].counts.tolist() == [1]
+        finite = np.argwhere(np.isfinite(log)).tolist()
+        assert finite == [[near_role, 1], [far_role, 1]]
+        assert log[near_role, 1] - log[far_role, 1] == pytest.approx(np.log2(3))
+
+
 def test_an_event_whose_patches_disagree_with_its_arms_is_refused():
     """The page across a switch checks each event's patches against its arms:
     a next patch that is the patch it is in, and (with no next switch) a

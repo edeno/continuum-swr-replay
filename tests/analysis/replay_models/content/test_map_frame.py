@@ -16,7 +16,9 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
 from continuum_swr_replay.analysis.replay_models.content import map_frame
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
     FRAME_NODES,
+    NEIGHBOR_ROLES,
     OTHER_LEAF_ROLES,
+    ROLE_ENDS,
     ROLES,
     animal_in_well_frame,
     arms_by_role,
@@ -258,6 +260,123 @@ def test_the_animal_is_placed_in_the_frame_of_its_well():
     )
     assert np.hypot(*(drawn[1] - j)) == pytest.approx(np.hypot(*(w - j)) + 10)
     assert np.hypot(*(drawn[2] - s)) < np.hypot(*(w - s))
+
+
+@pytest.mark.parametrize("well", range(6))
+def test_the_cross_arm_axis_points_away_from_the_other_well_at_every_well(well):
+    """At each well, whichever side of its arm the other well of its patch
+    lies on: 10 cm past the well is u = 10, v = 0; 5 cm straight toward the
+    other well is u = 5 cos(a), v = -5 sin(a), and 5 cm straight away from it
+    u = -5 cos(a), v = +5 sin(a), where a is the angle between the arm
+    (junction to well) and the line from the well to its other well. In the
+    drawn frame, a point toward the other well is nearer the drawn other well
+    than the drawn current well is, and a point away from it farther."""
+    positions, roles = track_roles(spider_graph())
+    r = roles[well]
+    w, j, s = positions[well], positions[r.junction], positions[r.sibling]
+    out = (w - j) / np.hypot(*(w - j))
+    toward = (s - w) / np.hypot(*(s - w))
+    cos_a = out @ toward
+    sin_a = np.sqrt(1 - cos_a**2)
+    head = np.array([w + 10 * out, w + 5 * toward, w - 5 * toward])
+    t = np.arange(3.0)
+    uv = animal_in_well_frame(t, head, t, t, np.full(3, well), positions, roles)
+    expected = [[10, 0], [5 * cos_a, -5 * sin_a], [-5 * cos_a, 5 * sin_a]]
+    np.testing.assert_allclose(uv, expected, atol=1e-9)
+    assert sin_a > 0.1  # the other well is well off the arm's line
+    drawn = frame_animal_xy(uv)
+    dw, ds = FRAME_NODES["well_current"], FRAME_NODES["well_sibling"]
+    assert np.hypot(*(drawn[1] - ds)) < np.hypot(*(dw - ds))
+    assert np.hypot(*(drawn[2] - ds)) > np.hypot(*(dw - ds))
+    # past the well: farther from the drawn junction than the drawn well
+    dj = FRAME_NODES["junction_current"]
+    assert np.hypot(*(drawn[0] - dj)) == pytest.approx(np.hypot(*(dw - dj)) + 10)
+
+
+def _turned(graph, matrix):
+    graph = graph.copy()
+    for node, xy in graph.nodes(data="pos"):
+        graph.nodes[node]["pos"] = tuple(matrix @ np.asarray(xy))
+    return graph
+
+
+@pytest.mark.parametrize(
+    "matrix",
+    [
+        np.array([[np.cos(1.1), -np.sin(1.1)], [np.sin(1.1), np.cos(1.1)]]),
+        np.array([[-1.0, 0.0], [0.0, 1.0]]),
+    ],
+    ids=["rotated", "mirrored"],
+)
+def test_the_roles_do_not_depend_on_how_the_track_is_turned(matrix):
+    """The roles come from which wells are neighbors around the track, which
+    a rotation or a mirror image of the track does not change."""
+    _, roles = track_roles(_turned(spider_graph(), matrix))
+    for well, (beside_well, beside_sibling) in EXPECTED.items():
+        assert roles[well].beside_well == beside_well
+        assert roles[well].beside_sibling == beside_sibling
+        assert (roles[well].sibling, roles[well].trunk) == (well ^ 1, 6 + well // 2)
+
+
+#: Each drawn leaf role's well: the second end of its drawn arm.
+_DRAWN_WELL = {role: ROLE_ENDS[role][1] for role in ROLES if role.startswith("leaf")}
+
+
+def _drawn_neighbors(role: str) -> set[str]:
+    """The two drawn wells nearest the drawn well of ``role``."""
+    gap = {
+        other: np.hypot(*(xy - _DRAWN_WELL[role]))
+        for other, xy in _DRAWN_WELL.items()
+        if other != role
+    }
+    return set(sorted(gap, key=gap.__getitem__)[:2])
+
+
+def test_the_drawn_near_wells_are_next_to_the_current_patchs_wells():
+    """Around the drawn ring of six wells, the near well of the patch just
+    left is next to the current well, the third patch's near well next to the
+    other well of the current patch, and the two far wells next to each
+    other; a well's two nearest drawn wells are its neighbors around the ring.
+    These are the neighbors across patches the strict frame keeps."""
+    assert _drawn_neighbors("leaf_current") == {"leaf_sibling", "leaf_left_near"}
+    assert _drawn_neighbors("leaf_sibling") == {"leaf_current", "leaf_third_near"}
+    assert _drawn_neighbors("leaf_left_near") == {"leaf_current", "leaf_left_far"}
+    assert _drawn_neighbors("leaf_left_far") == {"leaf_left_near", "leaf_third_far"}
+    assert _drawn_neighbors("leaf_third_far") == {"leaf_left_far", "leaf_third_near"}
+    assert _drawn_neighbors("leaf_third_near") == {"leaf_third_far", "leaf_sibling"}
+    pairs = {frozenset(pair) for pair in NEIGHBOR_ROLES}
+    assert pairs == {
+        frozenset(("leaf_current", "leaf_left_near")),
+        frozenset(("leaf_left_far", "leaf_third_far")),
+        frozenset(("leaf_third_near", "leaf_sibling")),
+    }
+    for a, b in NEIGHBOR_ROLES:
+        assert b in _drawn_neighbors(a) and a in _drawn_neighbors(b)
+    # the role indices the strict frame's check reads
+    assert [tuple(ROLES.index(r) for r in pair) for pair in NEIGHBOR_ROLES] == [
+        (1, 4),
+        (5, 8),
+        (7, 2),
+    ]
+
+
+def test_each_drawn_arm_runs_from_the_center_outward():
+    """A trunk arm is drawn from the center (0, 0) to its patch junction,
+    54 cm out; a leaf arm from that junction (its trunk's second end) to its
+    well, 95 cm out: the content's segment 0 is at the first end."""
+    for patch in ("current", "left", "third"):
+        center, junction = ROLE_ENDS[f"trunk_{patch}"]
+        np.testing.assert_allclose(center, [0, 0])
+        assert np.hypot(*junction) == pytest.approx(54.0)
+        leaves = (
+            ("leaf_current", "leaf_sibling")
+            if patch == "current"
+            else (f"leaf_{patch}_near", f"leaf_{patch}_far")
+        )
+        for leaf in leaves:
+            first, well = ROLE_ENDS[leaf]
+            np.testing.assert_array_equal(first, junction)
+            assert np.hypot(*well) == pytest.approx(95.0)
 
 
 def _epoch(events_change=None, head_change=None):

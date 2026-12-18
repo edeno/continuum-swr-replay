@@ -70,6 +70,7 @@ __all__ = [
     "FRAME_NODES",
     "JUNCTION_CM",
     "MASS_COLUMNS",
+    "NEIGHBOR_ROLES",
     "OTHER_LEAF_ROLES",
     "PATCH_OF_ARM",
     "ROLES",
@@ -152,6 +153,15 @@ ROLE_ENDS: dict[str, tuple[np.ndarray, np.ndarray]] = {
     "leaf_third_near": (FRAME_NODES["junction_third"], FRAME_NODES["well_third_near"]),
     "leaf_third_far": (FRAME_NODES["junction_third"], FRAME_NODES["well_third_far"]),
 }
+#: The leaf roles whose drawn wells are neighbors around the drawn ring of
+#: wells though in different patches: the current well and the near well of
+#: the patch just left, the two far wells, the third patch's near well and
+#: the other well of the current patch.
+NEIGHBOR_ROLES: tuple[tuple[str, str], ...] = (
+    ("leaf_current", "leaf_left_near"),
+    ("leaf_left_far", "leaf_third_far"),
+    ("leaf_third_near", "leaf_sibling"),
+)
 #: Each role's drawn arm length (cm), shape (9,), in :data:`ROLES` order.
 ROLE_ARM_CM: np.ndarray = np.array(
     [np.hypot(*(b - a)) for a, b in (ROLE_ENDS[r] for r in ROLES)]

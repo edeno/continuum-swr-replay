@@ -49,6 +49,7 @@ from continuum_swr_replay.columns import require_columns
 
 from .. import series_form as sf
 from .map_frame import (
+    NEIGHBOR_ROLES,
     OTHER_LEAF_ROLES,
     PATCH_OF_ARM,
     ROLE_ARM_CM,
@@ -943,7 +944,7 @@ def _across_switch_page(
             )
         if frame == "strict":
             # the wells that are neighbors on the track are neighbors on the page
-            pairs = ((1, 4), (5, 8), (7, 2))
+            pairs = [(ROLES.index(a), ROLES.index(b)) for a, b in NEIGHBOR_ROLES]
             neighbors = {frozenset(pair) for pair in pairs}
             for roles in np.unique(frames[column][rows], axis=0):
                 if {frozenset((roles[a], roles[b])) for a, b in pairs} != neighbors:
