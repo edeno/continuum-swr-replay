@@ -16,10 +16,12 @@ import matplotlib
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pytest
 
 from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.publication_style import (
     MAX_FIGURE_SIZE_CM,
     check_full_width,
@@ -29,6 +31,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     LEFT,
     RIGHT,
 )
+from tests.support._content_map_events import strip_columns
 from tests.support._content_series_summaries import (
     heldout_tables,
     summary_tables,
@@ -84,7 +87,7 @@ def drawn(figure):
     ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(_content(figure))
+        fig = figure.generate_figure(_content(figure), strip_columns())
         yield fig
     plt.close(fig)
 
@@ -98,7 +101,7 @@ def _letters(fig):
 
 
 def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
-    """a, the stack; b, the classes; c, the current well's arm, d, the arms
+    """a, the strip of content maps; b, the classes; c, the current well's arm, d, the arms
     visited recently; e, the shares around a patch switch; f, the
     first-visit step; g, reward, h, the held-out gains of the terms the text
     tests (the lead, 2026-12-13: the panels after a patch switch before
@@ -112,13 +115,13 @@ def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
     assert letters["c"][1] == letters["d"][1] and letters["g"][1] == letters["h"][1]
     tops = [letters[k][1] for k in "abcefg"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 6
-    assert len({letters[k][0] for k in "abcefg"}) == 1
-    for row in figure.LAYOUT[2:]:
+    assert len({letters[k][0] for k in "bcefg"}) == 1
+    for row in figure.LAYOUT[1:]:
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
         assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
     for name in (
-        figure.STACK_CELLS[0],
+        figure.CLASS_CELLS[0],
         *figure.SUMMARY_CELLS,
         "heldout",
         figure.SWITCH_CELLS[0],
@@ -277,7 +280,6 @@ def test_the_kinds_are_named_with_the_content_fits_numbers(figure, drawn):
 
 def test_the_rows_are_the_content_figures_panels(figure):
     assert figure.LAYOUT == (
-        (*figure.STACK_CELLS, None),
         figure.CLASS_CELLS,
         (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
         figure.SWITCH_CELLS,
@@ -398,8 +400,20 @@ def test_main_records_the_content_run_it_read(
     )
     monkeypatch.setattr(pinned_runs, "CONTENT_SERIES_RUN", run.name)
     monkeypatch.setattr(pinned_runs, "CONTENT_SERIES_HELDOUT", (run.name, "settings"))
+    maps_dir = paths.processed_data_dir() / paths.CONTENT_MAPS_DIR
+    maps_dir.mkdir()
+    (maps_dir / "manifest.json").write_text("{}")
+    (maps_dir / "drawn_means.npz").write_bytes(b"maps")
+    read = []
+
+    def read_maps(folder, event_table):
+        read.append(folder)
+        return _stored(strip_columns())
+
+    monkeypatch.setattr(figure, "read_content_maps", read_maps)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
+    assert read == [maps_dir]
     assert (tmp_path / "out" / "figure05.png").is_file()
     record = json.loads((tmp_path / "out" / "figure05.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure05.py"
@@ -407,4 +421,62 @@ def test_main_records_the_content_run_it_read(
     assert record["details"]["heldout"]["settings"] == "settings"
     read = {entry["path"].rsplit("/", 1)[1] for entry in record["inputs"]}
     names = {*figure.TABLES, *figure.RATE_TABLES, "gains", "gain_summary"}
-    assert read == {f"{name}.parquet" for name in names}
+    assert read == {f"{name}.parquet" for name in names} | {
+        "content_maps",
+        "drawn_means.npz",
+    }
+    (folder,) = [e for e in record["inputs"] if e["path"].endswith("content_maps")]
+    assert folder["manifest_sha256"] == sha256_file(maps_dir / "manifest.json")
+
+
+def _stored(columns):
+    """``columns`` (by page and stored title) as the reader returns them."""
+    from continuum_swr_replay.analysis.replay_models.content.map_outputs import (
+        StoredMaps,
+    )
+
+    pages: dict = {}
+    for (page, title), value in columns.items():
+        pages.setdefault(page, []).append((title, value))
+    return StoredMaps(
+        titles={p: tuple(t for t, _ in v) for p, v in pages.items()},
+        logs={p: np.array([x[0] for _, x in v]) for p, v in pages.items()},
+        marks={p: np.array([x[1] for _, x in v]) for p, v in pages.items()},
+    )
+
+
+def test_a_is_the_strip_of_content_maps_above_b(figure, drawn):
+    """a: the strip's maps in the blocks' order, by name (each column's page
+    and stored title, No SWR then SWR), above b's titles, the last map's
+    right edge at the rows' right edge; every strip column the reader is
+    asked for is one the content maps store."""
+    from continuum_swr_replay.analysis.replay_models.content import map_values
+    from continuum_swr_replay.visualization.content_map_panels import STRIP_BLOCKS
+
+    maps = [ax for ax in drawn.axes if ax.get_label().count("|") == 2]
+    assert [ax.get_label() for ax in maps] == [
+        f"{block.page}|{stored}|{kind}"
+        for block in STRIP_BLOCKS
+        for stored, _ in block.columns
+        for kind in ("No SWR", "SWR")
+    ]
+    b = figure.panel_axes(drawn, figure.CLASS_CELLS[0])
+    assert min(ax.get_position().y0 for ax in maps) > b.get_position().y1
+    assert maps[-1].get_position().x1 == pytest.approx(RIGHT, abs=1e-3)
+    stored = {
+        "since_arrival": [t for *_, t in map_values.SINCE_ARRIVAL[1]],
+        "until_leaving": [t for *_, t in map_values.UNTIL_LEAVING[1]],
+        "across_switch": [t for *_, t in map_values.ACROSS_SWITCH],
+    }
+    for block in STRIP_BLOCKS:
+        assert {title for title, _ in block.columns} <= set(stored[block.page])
+    assert set(figure.strip_columns(_stored(strip_columns()))) == set(strip_columns())
+    # a's letter sits at the key's height (1 pt above it), beside the headings
+    from continuum_swr_replay.visualization.panel_layout import LETTER_GAP_PT
+    from continuum_swr_replay.visualization.publication_style import drawn_extent
+
+    (key,) = [ax for ax in drawn.axes if ax.get_label() == "key"]
+    key_top = drawn_extent(drawn, [key]).y1
+    a_y = _letters(drawn)["a"][1]
+    assert a_y == pytest.approx(key_top + LETTER_GAP_PT / 72 / drawn.get_figheight())
+    assert a_y < drawn_extent(drawn, maps).y1

@@ -19,21 +19,40 @@ the track segments; the wells are their end points.
 
     What the content is at the wells over a visit (the content series run,
     ``docs/content_series.md``)
-        a — where the content is: for each kind a pair of cells, the time
-            since arrival (0 to 8 s) and the time until leaving (3 s to 0, no
-            y axis of its own), the five classes of arm, the model's places
-            (``plain_shares.ARM_CLASSES``: the arm of the current well, the
-            other well's arm and the trunk arm of this patch, the trunk arms
-            and the well arms of the other patches), stacked to one: the mean over
-            the animals of each animal's mean share of content on the class
-            over the cell's events, an event without the class counting 0
-            (``plain_shares.stacked_class_shares``; every event, rewarded or
-            not); no animal's line, no model, no chance line; the classes
-            named in one legend at the right, the top band first.
+        a — where the content is on the track, a strip of small maps
+            (the lead, 2026-12-18, in place of the stacked shares by class
+            of arm): the track in the content maps' common frame
+            (``content.map_frame``; the frame by history, each epoch weighted
+            the same), each segment colored by the content per cm against
+            content spread evenly over the track, log2 (``map_values.against_even``:
+            the mean over the animals of each animal's share; the color bar
+            from 1/8 to 8), five segments an arm (the stored 20 or 10 joined,
+            ``map_values.coarser_log``); No SWR above, SWR below, named at the
+            left in the kinds' colors; three blocks (``content_map_panels.STRIP_BLOCKS``):
+            the time since arrival (under 2 s, over 5 s), the time until
+            leaving (over 3 s, 1.5 to 3 s, 0.5 to 1.5 s, under 0.5 s) and the
+            visits around a patch switch (3 to 5 visits before the last
+            before the move, the last, the first after it, 3 to 5 visits
+            after the first; a dashed line at the switch), where the upper
+            left patch is the other patch of the move, the one moved to next
+            before the switch and the one just left after it, each half's
+            line says which (``map_values._across_switch_page``); a magenta
+            dot, the animal's median position over the column's events
+            (``map_values.animal_mark``; the outline of the middle 95 % of its
+            positions, drawn on the lab's pages, is smaller than the dot at
+            this size and left out); at the left the frame drawn larger in
+            gray with its parts named and the color bar under it. Read from
+            the stored content maps (``--content-maps-dir``, by default
+            ``content_maps/`` under the data root;
+            ``scripts/replay_models/content/draw_content_maps.py``) through
+            ``map_outputs.read_content_maps``, which refuses them unless they
+            are complete and current; the maps are not computed here.
         b — each class with every animal and the even share, the data alone
             (no model line: the lead, 2026-12-04): three groups (the arm of
             the current well, the other well's arm of this patch, the four
-            well arms of the other patches), each a pair of cells as a's; the
+            well arms of the other patches), each a pair of cells, the time
+            since arrival (0 to 8 s) and the time until leaving (3 s to 0, no
+            y axis of its own); the
             share of content on the class (``share_<class>``: the mean over
             the cell's events; the other patches' well arms together), a
             thin line per animal and the mean over the animals thick, both
@@ -42,8 +61,8 @@ the track segments; the wells are their end points.
             each new level (right of the first group's cell until leaving,
             on the line; in the last group's cell since arrival, above the
             line at its right end); the first second after arrival shaded ("few
-            events", named once); each group's title in the class's color of
-            a; one y axis from 0 to at least 0.75.
+            events", named once); each group's title in the class's color
+            (``palettes.ARM_CLASS_COLORS``); one y axis from 0 to at least 0.75.
         c — the current well's arm, the model (``joint``, animal fits): two
             cells on one odds axis labeled once ("Odds ratio of content";
             0.25 to 16, the leaving curve's range), each title the contrast in
@@ -141,7 +160,7 @@ the track segments; the wells are their end points.
             the gains being in nats; named in h's key ("SWR minus No SWR",
             ``draw_term_gains``' ``difference``).
 
-In a and b the cells nearest a clock's zero are merged, for each kind, until
+In b the cells nearest a clock's zero are merged, for each kind, until
 they hold ``plain_shares.FIRST_CELL_SHARE`` (5 %) of the line's events in the
 drawn range (``content_series_panels.merged_share_tables``; nothing is
 excluded) and drawn flat over their span. The classes of arm
@@ -152,18 +171,23 @@ axis spans the mean lines (``series_figure_standards.observed_axis``); an animal
 line that leaves it is marked at the axis' edge. Every x axis of a to e is
 linear. Nothing is fitted in a, b and e.
 
+The stacked shares by class of arm that panel a drew until 2026-12-18
+(``content_series_panels.draw_where``) are kept in the code and drawn by no
+figure.
+
 The reward data by class of arm and every held-out entry are the
 supplement's (S5o, S5p); the overlap of successive events and the previous
 event's arm are Figure 6's. The content run is
 :data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
 tables from ``--rates-dir``, by default the run's). The figure saves beside
-itself the content run's tables it read (``figure05.provenance.json``,
-``figure_utilities.figure_record``).
+itself the content run's tables and the content maps it read
+(``figure05.provenance.json``, ``figure_utilities.figure_record``).
 
 Usage
 -----
     python scripts/figures/generate_figure05.py
     python scripts/figures/generate_figure05.py --content-run-dir <a content series run>
+    python scripts/figures/generate_figure05.py --content-maps-dir <a content maps folder>
 """
 
 from __future__ import annotations
@@ -173,6 +197,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -180,6 +205,11 @@ from matplotlib.figure import Figure
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE5_HELDOUT_ENTRIES,
+)
+from continuum_swr_replay.analysis.replay_models.content.map_outputs import (
+    StoredMaps,
+    drawn_values_file,
+    read_content_maps,
 )
 from continuum_swr_replay.analysis.replay_models.content.models import (
     FIRST_VISIT_MODEL,
@@ -191,7 +221,18 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     series_run,
     summary_paths,
 )
+from continuum_swr_replay.paths import (
+    CONTENT_MAPS_DIR,
+    processed_data_dir,
+    replay_content_dir,
+    table_path,
+)
 from continuum_swr_replay.runs.io import rel
+from continuum_swr_replay.visualization.content_map_panels import (
+    STRIP_BLOCKS,
+    draw_map_strip,
+    strip_size_cm,
+)
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
     COUNT_SHARES,
@@ -202,7 +243,6 @@ from continuum_swr_replay.visualization.content_series_panels import (
     RECENCY_CURVES,
     RECENT_CELLS,
     REWARD_MODEL_CELL,
-    STACK_CELLS,
     SUMMARY_CELLS,
     SWITCH_CELLS,
     draw_classes,
@@ -213,7 +253,6 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_recency_model,
     draw_reward_model,
     draw_switch_shares,
-    draw_where,
     events_in_fits,
     merged_share_tables,
     pairs,
@@ -225,6 +264,7 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
+    RIGHT,
     ROW_WIDTH_IN,
     VALUE_CELL_WIDTH_IN,
     draw_kind_legend,
@@ -273,17 +313,15 @@ def read_content_inputs(
 
 
 LAYOUT = (
-    (*STACK_CELLS, None),
     CLASS_CELLS,
     (*SUMMARY_CELLS, *RECENT_CELLS),
     SWITCH_CELLS,
     FIRST_VISIT_CELLS,
     (REWARD_MODEL_CELL, "heldout"),
 )
-"""The rows, each its cells left to right (the lead, 2026-12-13: the panels
-after a patch switch before reward and the held-out gains): a, a pair of
-clocks per kind (the empty cell at the row's end holds the classes' legend);
-b, a pair of clocks per class; c, the current well's arm (two cells), then
+"""The rows under panel a's strip of maps (:func:`draw_strip`), each its cells
+left to right (the lead, 2026-12-13: the panels after a patch switch before
+reward and the held-out gains): b, a pair of clocks per class; c, the current well's arm (two cells), then
 d, the places visited recently (three cells); e, a pair of visit counts
 around a patch switch per class, as b; f, the first-visit step on each of
 its five places, filling the row; g, reward (one cell), then h, the
@@ -291,7 +329,6 @@ held-out gains of the terms the text tests, filling the row (as Figure 4's
 model row)."""
 
 CLOSE = (
-    *pairs(STACK_CELLS),
     *pairs(CLASS_CELLS),
     SUMMARY_CELLS,
     NEAR_CELLS,
@@ -302,9 +339,8 @@ CLOSE = (
 c's two and d's two value cells, e's pairs and f's five value cells; d's
 recency curve has its own y axis (:data:`D_INNER_GAP`)."""
 
-#: The axes height (in) of every row, and the gaps after the rows (after a,
-#: its two-line clock labels and b's class titles; after b, its labels and
-#: c's and d's two-line titles; after c and d, their two-line x labels and
+#: The axes height (in) of every row, and the gaps after the rows (after b,
+#: its labels and c's and d's two-line titles; after c and d, their two-line x labels and
 #: e's class titles; after e, its two-line count labels and f's title above
 #: its cells' two-line titles; after f, its value cells' three-line labels
 #: and g's two-line title). Each gap is the text it holds and about 0.15 in
@@ -313,22 +349,30 @@ recency curve has its own y axis (:data:`D_INNER_GAP`)."""
 #: panels in one figure; the rows were 0.95 in, as Figures 4 and 6 have them,
 #: before e and f were added).
 AXES_HEIGHT = 0.515
-ROW_GAPS = {0: 0.70, 1: 0.77, 2: 0.70, 3: 0.95, 4: 0.70}
-#: The room (in) above the first row: its titles and letters, and the kinds'
-#: legend above them (``series_figure_standards.draw_kind_legend``).
-TOP_ROOM = 0.62
+ROW_GAPS = {0: 0.77, 1: 0.70, 2: 0.95, 3: 0.70}
+#: Panel a's strip of maps (``content_map_panels.draw_map_strip``), from the
+#: figure's top (in): the room for the kinds' legend above the strip's
+#: headings (``series_figure_standards.draw_kind_legend``), the strip's texts
+#: above its maps (its headings, a part's line, the columns' titles), then
+#: the maps (``content_map_panels.strip_size_cm``), and the gap from the maps
+#: to b's axes (b's class titles, b's letter above them). The key's left edge
+#: (in): its parts' names reach about as far left as b's y label, so that a's
+#: letter stands over b's and the strip does not widen the figure.
+LEGEND_ROOM_IN, STRIP_TEXT_IN, STRIP_TO_B_IN, KEY_LEFT_IN = 0.24, 0.36, 0.26, 0.26
+MAPS_TOP_IN = LEGEND_ROOM_IN + STRIP_TEXT_IN
+STRIP_ROOM_IN = MAPS_TOP_IN + strip_size_cm()[1] / 2.54 + STRIP_TO_B_IN
 #: The rows' cells' relative widths: a clock since arrival (8 s) wider than
-#: until leaving (3 s); a's legend in the empty cell at its end. The model
+#: until leaving (3 s). The model
 #: rows' widths and gaps are in inches (each row is 5.8175 in wide), so that
 #: the value cells are ``series_figure_standards.VALUE_CELL_WIDTH_IN`` wide.
 _CLOCK_WIDTHS = (1.45, 1.0)
-#: The gaps between groups of cells (shares of a cell's width in rows a, b
-#: and e; inches in the model rows): a's two kinds; b's and e's classes;
+#: The gaps between groups of cells (shares of a cell's width in rows b and
+#: e; inches in the model rows): b's and e's classes;
 #: between c and d (d's first cell has tick labels and no y label); d's value
 #: cells and its recency curve (room for the curve's own y label); c's two
 #: cells and d's two value cells (one y axis each: room between their
 #: titles); between g and h (room for h's y label).
-A_GAP, B_GAP = 0.45, 0.4
+B_GAP = 0.4
 C_D_GAP, D_INNER_GAP, C_INNER_GAP, NEAR_INNER_GAP, G_H_GAP = (
     0.42,
     0.56,
@@ -339,9 +383,8 @@ C_D_GAP, D_INNER_GAP, C_INNER_GAP, NEAR_INNER_GAP, G_H_GAP = (
 #: c's leaving curve's width (in); d's recency curve takes the row's rest.
 LEAVING_WIDTH_IN = 0.8
 ROW_WIDTHS = {
-    0: _CLOCK_WIDTHS * 2 + (1.75,),
-    1: _CLOCK_WIDTHS * 3,
-    2: (
+    0: _CLOCK_WIDTHS * 3,
+    1: (
         VALUE_CELL_WIDTH_IN,
         LEAVING_WIDTH_IN,
         VALUE_CELL_WIDTH_IN,
@@ -354,47 +397,79 @@ ROW_WIDTHS = {
         - NEAR_INNER_GAP
         - D_INNER_GAP,
     ),
-    3: (1.0,) * len(SWITCH_CELLS),
-    4: (VALUE_CELL_WIDTH_IN,) * len(FIRST_VISIT_CELLS),
-    5: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - G_H_GAP),
+    2: (1.0,) * len(SWITCH_CELLS),
+    3: (VALUE_CELL_WIDTH_IN,) * len(FIRST_VISIT_CELLS),
+    4: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - G_H_GAP),
 }
 #: The gap (in) between f's value cells: its five cells fill the row.
 F_INNER_GAP = (ROW_WIDTH_IN - len(FIRST_VISIT_CELLS) * VALUE_CELL_WIDTH_IN) / (
     len(FIRST_VISIT_CELLS) - 1
 )
-#: The gap between the two cells of a's and b's pairs of clocks (a share of
-#: a cell's width): room between one cell's last tick label and the next's
+#: The gap between the two cells of b's pairs of clocks (a share of a cell's
+#: width): room between one cell's last tick label and the next's
 #: first.
 PAIR_INNER_GAP = 0.22
 
 
-def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+def strip_columns(
+    maps: StoredMaps,
+) -> dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]:
+    """The stored maps a's strip draws, by (page, stored title)
+    (``content_map_panels.STRIP_BLOCKS``), read by name."""
+    return {
+        (block.page, stored): maps.column(block.page, stored)
+        for block in STRIP_BLOCKS
+        for stored, _ in block.columns
+    }
+
+
+def draw_strip(
+    fig: Figure, columns: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]]
+) -> list[Axes]:
+    """Panel a in the room above the rows: the strip of maps, its maps' top
+    :data:`MAPS_TOP_IN` below the figure's top, its last map's right edge at
+    the rows' right edge; its axes."""
+    return draw_map_strip(
+        fig,
+        columns,
+        top_in=MAPS_TOP_IN,
+        right_in=RIGHT * fig.get_figwidth(),
+        key_left_in=KEY_LEFT_IN,
+    )
+
+
+def generate_figure(
+    tables: Mapping[str, pd.DataFrame],
+    columns: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]],
+) -> Figure:
     """Draw the figure from :func:`read_content_inputs`' tables (the shares
-    read in merged first cells, ``content_series_panels.merged_share_tables``):
-    the rows laid out by :data:`LAYOUT`, its letters placed, its placement
-    checked and the kinds named above the panels.
+    read in merged first cells, ``content_series_panels.merged_share_tables``)
+    and a's stored maps (:func:`strip_columns`): a's strip above the rows laid
+    out by :data:`LAYOUT`, its letters placed, its placement checked and the
+    kinds named above the panels.
 
     Raises
     ------
     ValueError
         If a text runs into another or a panel into another
-        (``check_placement``), or a table lacks a line a panel draws.
+        (``check_placement``), a table lacks a line a panel draws, or a map
+        of the strip is missing.
     """
     tables = merged_share_tables(tables)
     fig, axes = grid_figure(
         LAYOUT,
+        above=STRIP_ROOM_IN,
         axes_height=AXES_HEIGHT,
-        column_gaps={0: A_GAP, 1: B_GAP, 3: B_GAP},
+        column_gaps={0: B_GAP, 2: B_GAP},
         row_gaps=ROW_GAPS,
         pair_gaps={
-            (STACK_CELLS[-1], None): A_GAP,
             (SUMMARY_CELLS[-1], RECENT_CELLS[0]): C_D_GAP,
             NEAR_CELLS: NEAR_INNER_GAP,
             RECENT_CELLS[1:]: D_INNER_GAP,
             SUMMARY_CELLS: C_INNER_GAP,
             (REWARD_MODEL_CELL, "heldout"): G_H_GAP,
             **dict.fromkeys(
-                (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), *pairs(SWITCH_CELLS)),
+                (*pairs(CLASS_CELLS), *pairs(SWITCH_CELLS)),
                 PAIR_INNER_GAP,
             ),
             **dict.fromkeys(
@@ -404,9 +479,8 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         },
         cell_widths=ROW_WIDTHS,
         joined=CLOSE,
-        top=TOP_ROOM,
+        top=0.0,
     )
-    draw_where(axes, tables)
     draw_classes(axes, tables)
     draw_places(axes, tables)
     draw_leaving_curve(axes["leaving_curve"], tables)
@@ -417,13 +491,16 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     )
     draw_switch_shares(axes, tables)
     draw_first_visit_places(axes, tables)
+    strip = draw_strip(fig, columns)
     fit_full_width(fig)
     letter_panels(
         fig,
         axes,
         LAYOUT,
+        first=[strip],
+        # a's letter beside the strip's headings, at the key's height
+        heights={"a": strip[:1]},
         joined=(
-            STACK_CELLS,
             CLASS_CELLS,
             SUMMARY_CELLS,
             RECENT_CELLS,
@@ -436,8 +513,8 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
 
 
 def panel_axes(fig: Figure, panel: str) -> Axes:
-    """A lower-row cell's axes of a figure :func:`generate_figure` made, by
-    its name in :data:`LAYOUT` (``grid_figure`` adds them first)."""
+    """A cell's axes of a figure :func:`generate_figure` made, by its name in
+    :data:`LAYOUT` (``grid_figure`` adds them first, before a's strip)."""
     names = [name for row in LAYOUT for name in row if name is not None]
     return fig.axes[names.index(panel)]
 
@@ -464,13 +541,25 @@ def main(argv: Sequence[str] | None = None) -> None:
         "(default: the content run's own).",
     )
     parser.add_argument(
+        "--content-maps-dir",
+        type=Path,
+        default=None,
+        help="The content maps of panel a "
+        "(default: content_maps/ under the data root; "
+        "scripts/replay_models/content/draw_content_maps.py).",
+    )
+    parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure05")
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     run_dir, heldout = series_run("content", args.content_run_dir)
     rates_dir = args.rates_dir or run_dir
-    fig = generate_figure(read_content_inputs(run_dir, rates_dir, heldout))
+    maps_dir = args.content_maps_dir or processed_data_dir() / CONTENT_MAPS_DIR
+    maps = read_content_maps(maps_dir, table_path("event_table", replay_content_dir()))
+    fig = generate_figure(
+        read_content_inputs(run_dir, rates_dir, heldout), strip_columns(maps)
+    )
     record = figure_utilities.figure_record(
         "figure05",
         __file__,
@@ -478,11 +567,14 @@ def main(argv: Sequence[str] | None = None) -> None:
             *summary_paths(run_dir, TABLES, require_provenance=True),
             *summary_paths(rates_dir, RATE_TABLES),
             *heldout_paths(heldout, ["gains", "gain_summary"]),
+            maps_dir,
+            maps_dir / drawn_values_file("history", "epochs"),
         ],
         details={
             "content_series_run": run_dir.name,
             "rates": rel(rates_dir),
             "heldout": {"run": heldout.parents[1].name, "settings": heldout.name},
+            "content_maps": rel(maps_dir),
         },
     )
     save_checked(fig, "figure05", args.output_dir, record)
