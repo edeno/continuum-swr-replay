@@ -1,7 +1,7 @@
 {
   "figure": "supp_figure05",
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "6181608347f0",
+  "git_commit": "6059fb434188",
   "draft": false,
   "inputs": [
     {
@@ -227,6 +227,14 @@
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/fitted_recency_shares__over_animals__animal.parquet",
       "sha256": "43d80122ab74b8f3f415f912f079f5a61416520b025d68e954b3255212995228",
       "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+    },
+    {
+      "path": "Processed-Data/content_maps",
+      "manifest_sha256": "14fde964e315e829945f08ca432bb3cd33a3645e0c576ffdae805dacdd4d4fdf"
+    },
+    {
+      "path": "Processed-Data/content_maps/drawn_means.npz",
+      "sha256": "2292d16d19db9cedaa44e58e92e6645d2458c2b8ee22aa189f71c96c0781d3a9"
     }
   ],
   "details": {
@@ -413,6 +421,7 @@
         "fitted_recency_shares",
         "fitted_recency_shares__over_animals__animal"
       ]
-    }
+    },
+    "content_maps": "Processed-Data/content_maps"
   }
 }
