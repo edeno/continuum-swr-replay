@@ -1,14 +1,14 @@
 # A visit whose tracked head is never at the port it pokes (2026-12-18)
 
-Status: implemented as a labeled reason that is **not active**; the rule's definition
-and its threshold await the lead's approval. Asked for by the lead on 2026-12-18, to be
-applied at the next rebuild of the tables.
+Status: implemented and **active**: the lead approved the rule and its 12 cm on
+2026-12-18 ("Decided" below). Asked for by the lead on 2026-12-18, to be applied at the
+next rebuild of the tables; the branch waits for that rebuild ("Before the rebuild").
 
 The code is `visit_rules.head_never_at_port_intervals` (the constant
 `visit_rules.HEAD_AT_PORT_MAX_CM`), assembled in
 `detection.artifacts.analysis_only_run.visit_rule_intervals` and stored by the run of
-analysis-only intervals with the reason `head_never_at_port`. Making it active is one
-line: add `"head_never_at_port"` to `analysis_exclusions.DEFAULT_ACTIVE_REASONS`.
+analysis-only intervals with the reason `head_never_at_port`, which is one of
+`analysis_exclusions.DEFAULT_ACTIVE_REASONS`.
 
 **Where the numbers come from.** Every number below is a dated measurement of
 2026-12-18 on the 238 analyzed epochs (43,836 visits, 190,102 poke bouts, 60,903
@@ -166,14 +166,47 @@ immobility rule) and jumped where the spot came and went; and the encoding model
 fitted with these seconds. Only a re-decode with a corrected position (the beam gives the
 head's true place, the port) would repair them.
 
+## Decided (the lead, 2026-12-18)
+
+1. **The rule and its 12 cm are approved**, and the reason is active
+   (`analysis_exclusions.DEFAULT_ACTIVE_REASONS`).
+2. **An event in a labeled visit is in no event history**: it does not stay a past event
+   of the later events of its visit (`head_never_at_port` is not one of
+   `analysis_exclusions.KEPT_IN_HISTORY_REASONS`), as with lost tracking.
+3. **These visits are left out of the encoding model at the next re-decode.** No code does
+   this today for any analysis-only reason: the decode's encoding mask
+   (`event_definition/decode_masks.py`, `is_training`) leaves out the artifact mask and,
+   for the no-ripple decode, the SWR inventory only, and the decodes never read the
+   analysis-only intervals (`tests/repository/test_analysis_only_intervals_stay_out_of_inputs.py`).
+   It is a planned item, beside the lead's note for lost tracking and noise
+   (`analysis_exclusions`' module docstring and
+   [2026-10-09-artifact-detection.md](2026-10-09-artifact-detection.md), "The lead's
+   decisions": "the next re-decode is to take the lost-tracking and noise intervals out
+   of the encoding model as well"). How the decoder learns of these intervals is the
+   lead's design decision for that re-decode.
+4. **The one missed visit is left unlabeled** (chimi20200221_06_r3, visit 2, no analyzed
+   event): no second clause.
+
+## Before the rebuild
+
+The branch is not to be merged before the tables and runs are rebuilt with a new run of
+analysis-only intervals pinned. Checked on 2026-12-18 against the stored outputs, with
+this branch's code:
+
+- the pinned intervals run (`6637f4dcb641`) reads as stale: its record holds no
+  `visit_rules.head_at_port_max_cm`, and it holds no `head_never_at_port` interval;
+- every canonical table reads as stale (its record holds no
+  `exclusion_reach_s.head_never_at_port`), and its `analysis_exclusions` labels lack the
+  reason, so the 7 events of the labeled visits would stay selected until the tables are
+  rebuilt;
+- the pinned rate, content and mPFC series runs read as stale (also
+  `selection.active_reasons` now names the reason), so their values read as pending and
+  `make release-check` fails while the manuscript cites them. Their fit headers are still
+  read (their stored settings name the five reasons they used); a new stage added to one
+  of these runs would be made under other rules than its plan's.
+
 ## Open points for the lead
 
-1. Approve the rule and the 12 cm (rule 1's value), or another value in 11 to 15 cm
-   (the same visits).
-2. Whether an event in a labeled visit stays a past event of the later events
-   (`KEPT_IN_HISTORY_REASONS`): as implemented it does not, as with lost tracking.
-3. Whether the next re-decode takes these visits out of the encoding model too.
-4. The one whole-visit tracking error the rule misses (chimi20200221_06_r3, visit 2, no
-   analyzed event): leave it, or add a second clause for it.
-5. Short jumps of the tracked head to a second bright spot inside an otherwise tracked
-   visit (seen on video in chimi20200222_08_r4, visit 2): not measured over the cohort.
+1. Short jumps of the tracked head to a second bright spot inside an otherwise tracked
+   visit (seen on video in chimi20200222_08_r4, visit 2): measured over the cohort on
+   2026-12-18 in a scratch study; no rule yet.
