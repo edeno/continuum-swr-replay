@@ -245,9 +245,9 @@ frozen stretch far from any false place) is not found by this measure; inside vi
 lost-tracking rule labels the long ones. The epochs tracked by DeepLabCut can be called
 wrong only by the beam.
 
-## Open points for the lead
+## Decided on the brief errors (the lead, 2026-12-18)
 
-1. Whether the brief errors need a rule. As measured, none of the analyzed events and 7 s
-   of the analyzed visit time are left after `head_never_at_port`.
-2. Whether the next re-decode also leaves the wrong stretches outside analyzed time out
-   of the encoding model (about 45 s of chimi's, on six days).
+1. **No rule for the brief errors.** They stay unlabeled.
+2. **The next re-decode leaves the wrong stretches out of the encoding model too**, with
+   the visits `head_never_at_port` labels ("Decided" above, item 3): the same planned item
+   and the same open design question, how the decoder learns of them.
