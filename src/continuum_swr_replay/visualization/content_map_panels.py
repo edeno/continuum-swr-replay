@@ -1,6 +1,7 @@
 """The drawing of the content maps (``analysis.replay_models.content.map_values``):
 the common frame's track colored by a page's values, the kinds in rows and the
-page's steps in columns, each map the same size.
+page's steps in columns, each map the same size; and the diagram of the frame
+itself (:func:`draw_frame_diagram`), which leads the pages.
 
 Working views for the lab, not paper figures: they keep their own style
 (:data:`MAP_STYLE`), applied with ``matplotlib.rc_context`` by the caller.
@@ -8,7 +9,8 @@ Working views for the lab, not paper figures: they keep their own style
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -19,11 +21,19 @@ from matplotlib.colorbar import Colorbar
 from matplotlib.colors import Colormap, LinearSegmentedColormap
 from matplotlib.figure import Figure
 
+from continuum_swr_replay.analysis.event_properties.content_along_arms import (
+    CENTER_NODE,
+)
 from continuum_swr_replay.analysis.replay_models.content.map_frame import (
     FRAME_NODES,
     OTHER_LEAF_ROLES,
+    PATCH_OF_ARM,
     ROLE_ENDS,
     ROLES,
+    WELL_CM,
+    WellRoles,
+    arms_by_role,
+    track_roles,
 )
 from continuum_swr_replay.analysis.replay_models.content.map_values import (
     KINDS,
@@ -32,13 +42,20 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
     Page,
     RecencyPage,
     animals_with_events,
+    strict_roles,
 )
+from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
 from continuum_swr_replay.visualization.palettes import COLORS
+
+if TYPE_CHECKING:
+    import networkx as nx
 
 __all__ = [
     "MAP_STYLE",
     "draw_animal_page",
+    "draw_frame_diagram",
     "draw_page",
+    "frame_examples",
     "draw_track",
     "label_frame",
     "mark_animal",
@@ -484,5 +501,276 @@ def draw_animal_page(
         [*animals, "mean of\nanimals"],
         [(level, lim, label), (kinds, DLIM, KIND_BAR)],
         page.animal_uppers[c],
+    )
+    return fig
+
+
+#: The frame diagram: each physical patch's color, and the color of a pair of
+#: neighboring wells that a frame draws apart.
+PATCH_COLORS: dict[int, str] = {1: "#0072B2", 2: "#E69F00", 3: "#009E73"}
+APART_COLOR = "#D55E00"
+DIAGRAM_CM = (17.3, 17.5)
+_NEIGHBOR = {"color": "0.45", "lw": 0.8, "ls": (0, (2, 2))}
+_NOT_AN_IMAGE = "not an image of the track:\nthe two other patches are exchanged"
+
+
+def frame_examples(roles: Mapping[int, WellRoles]) -> list[tuple[int, int]]:
+    """The diagram's three events, each (current well, patch just left): at
+    the first well, having left the patch next to it; at the same well, having
+    left the patch next to the other well of its patch; and at that other
+    well, having left the patch next to it (``roles``:
+    ``map_frame.track_roles``' second output)."""
+    well = LEAF_ARMS[0]
+    sibling = roles[well].sibling
+    return [
+        (well, int(PATCH_OF_ARM[roles[well].beside_well[0]])),
+        (well, int(PATCH_OF_ARM[roles[well].beside_sibling[0]])),
+        (sibling, int(PATCH_OF_ARM[roles[sibling].beside_well[0]])),
+    ]
+
+
+def _name_arms(
+    ax: Axes, center: np.ndarray, arms: Mapping[int, tuple[np.ndarray, np.ndarray]]
+) -> None:
+    """Draw each arm (its id to its first and second node's place) in its
+    patch's color, a leaf arm's id past its well and a trunk arm's beside it."""
+    for arm, (first, second) in arms.items():
+        color = PATCH_COLORS[int(PATCH_OF_ARM[arm])]
+        ax.plot(*np.array([first, second]).T, color=color, lw=5, solid_capstyle="butt")
+        if arm in LEAF_ARMS:
+            out = (second - center) / np.hypot(*(second - center))
+            at, size, weight = second + 17 * out, 9.0, "bold"
+        else:
+            along = (second - first) / np.hypot(*(second - first))
+            at = (first + second) / 2 + 16 * np.array([-along[1], along[0]])
+            size, weight = 7.5, "normal"
+        ax.text(
+            *at,
+            str(arm),
+            ha="center",
+            va="center",
+            fontsize=size,
+            fontweight=weight,
+            color=color,
+        )
+    ax.set_aspect("equal")
+    ax.axis("off")
+
+
+def _draw_real_track(
+    ax: Axes,
+    positions: Mapping[int, np.ndarray],
+    arms: Mapping[int, tuple[int, int]],
+    neighbors: Sequence[tuple[int, int]],
+    well: int,
+    left_patch: int,
+) -> None:
+    """The track as its graph has it, the animal at ``well`` and the patch
+    just left named."""
+    center = positions[CENTER_NODE]
+    _name_arms(
+        ax, center, {a: (positions[i], positions[j]) for a, (i, j) in arms.items()}
+    )
+    for a, b in neighbors:
+        ax.plot(*np.array([positions[a], positions[b]]).T, **_NEIGHBOR)
+    ax.plot(*positions[well], "o", color="magenta", ms=5, zorder=5)
+    junction = next(
+        j
+        for a, (_, j) in arms.items()
+        if a not in LEAF_ARMS and PATCH_OF_ARM[a] == left_patch
+    )
+    out = (positions[junction] - center) / np.hypot(*(positions[junction] - center))
+    ax.text(
+        *(positions[junction] + 62 * out),
+        "patch\njust left",
+        ha="center",
+        va="center",
+        fontsize=7,
+        color=PATCH_COLORS[left_patch],
+        linespacing=1.0,
+    )
+    ax.set_xlim(center[0] - 150, center[0] + 150)
+    ax.set_ylim(center[1] - 150, center[1] + 150)
+
+
+def _draw_placed_track(
+    ax: Axes,
+    arm_of_role: np.ndarray,
+    positions: Mapping[int, np.ndarray],
+    neighbors: Sequence[tuple[int, int]],
+    upper: tuple[str, str],
+    name_roles: bool,
+) -> str:
+    """The frame's track with the arm of each role (``arm_of_role``, shape
+    (9,)); returns what the drawing is of the real track: a rotation of it, a
+    rotation and a mirror image, or neither."""
+    _name_arms(
+        ax,
+        np.zeros(2),
+        {
+            int(arm): ROLE_ENDS[role]
+            for arm, role in zip(arm_of_role, ROLES, strict=True)
+        },
+    )
+    placed = {
+        int(arm): ROLE_ENDS[role][1]
+        for arm, role in zip(arm_of_role, ROLES, strict=True)
+        if arm in LEAF_ARMS
+    }
+    image = True
+    for a, b in neighbors:
+        # the drawn wells are WELL_CM from the center and 60 degrees apart:
+        # neighbors on the drawn ring are WELL_CM apart
+        together = bool(np.hypot(*(placed[a] - placed[b])) < 1.01 * WELL_CM)
+        image &= together
+        style = (
+            _NEIGHBOR if together else {**_NEIGHBOR, "color": APART_COLOR, "lw": 1.1}
+        )
+        ax.plot(*np.array([placed[a], placed[b]]).T, zorder=3, **style)
+    ax.plot(*FRAME_NODES["well_current"], "o", color="magenta", ms=5, zorder=5)
+    if name_roles:
+        for node, text in (
+            ("well_current", "current\nwell"),
+            ("well_sibling", "other well\nof the patch"),
+            ("well_left_near", "near"),
+            ("well_left_far", "far"),
+            ("well_third_near", "near"),
+            ("well_third_far", "far"),
+        ):
+            p = FRAME_NODES[node]
+            if text == "near":  # below the well's id, clear of it
+                at = p * (1 + 17 / np.hypot(*p)) + (0, -20)
+            else:
+                at = p * (1 + (44 if "\n" in text else 38) / np.hypot(*p))
+            ax.text(
+                *at,
+                text,
+                ha="center",
+                va="center",
+                fontsize=6,
+                color="0.3",
+                linespacing=1.0,
+            )
+    for x, text in zip((-135, 135), upper, strict=True):
+        ax.text(
+            x,
+            132,
+            text,
+            ha="center",
+            va="center",
+            fontsize=6.5,
+            color="0.2",
+            linespacing=1.0,
+        )
+    ax.set_xlim(-180, 180)
+    ax.set_ylim(-160, 160)
+    if not image:
+        return _NOT_AN_IMAGE
+    real = np.array([positions[w] - positions[CENTER_NODE] for w in LEAF_ARMS])
+    drawn = np.array([placed[w] for w in LEAF_ARMS])
+    fit, *_ = np.linalg.lstsq(real, drawn, rcond=None)
+    return (
+        "the track, rotated"
+        if np.linalg.det(fit) > 0
+        else "the track, rotated and mirrored"
+    )
+
+
+def draw_frame_diagram(graph: nx.Graph, track_name: str) -> Figure:
+    """Draw how the two frames place the arms: three events
+    (:func:`frame_examples`) in rows, each on the track itself, in the frame
+    by history and in the strict frame, the arms in their physical patch's
+    color and named by their ids.
+
+    The wells of different patches that are neighbors around the track are
+    joined by a dashed line, in :data:`APART_COLOR` where a frame draws them
+    apart; under each frame, whether its drawing is the track rotated, the
+    track rotated and mirrored, or no image of it.
+
+    Parameters
+    ----------
+    graph : networkx.Graph
+        A track graph (``map_frame.track_roles``).
+    track_name : str
+        The name of the track drawn, for the first column's heading.
+
+    Returns
+    -------
+    Figure
+    """
+    positions, roles = track_roles(graph)
+    arms = {
+        int(arm): (a, b) if b in LEAF_ARMS or a == CENTER_NODE else (b, a)
+        for a, b, arm in graph.edges(data="edge_id")
+    }
+    # each well's neighbor around the track in another patch
+    neighbors = sorted({tuple(sorted((w, roles[w].beside_well[1]))) for w in LEAF_ARMS})
+    fig, axes = plt.subplots(3, 3, figsize=(DIAGRAM_CM[0] / 2.54, DIAGRAM_CM[1] / 2.54))
+    fig.subplots_adjust(
+        left=0.02, right=0.98, top=0.86, bottom=0.07, wspace=0.05, hspace=0.32
+    )
+    headings = (
+        f"The track\n({track_name})",
+        "Frame by history\n(the patch just left at the upper left)",
+        "Strict frame\n(the patch next to the current well there)",
+    )
+    for ax, heading in zip(axes[0], headings, strict=True):
+        ax.set_title(heading, fontsize=8.5, fontweight="bold", pad=24)
+    for row, (well, left_patch) in enumerate(frame_examples(roles)):
+        by_history, beside = arms_by_role(
+            np.array([well]), np.array([left_patch]), roles
+        )
+        strict = by_history[0, strict_roles(np.array([True]), beside)[0]]
+        _draw_real_track(axes[row, 0], positions, arms, neighbors, well, left_patch)
+        axes[row, 0].text(
+            0.5,
+            1.02,
+            f"Animal at well {well}, just left patch {left_patch}\n(the patch next "
+            f"to its {'current well' if beside[0] else 'other well'})",
+            transform=axes[row, 0].transAxes,
+            ha="center",
+            va="bottom",
+            fontsize=7.5,
+        )
+        frames = (
+            (by_history[0], ("patch\njust left", "third\npatch")),
+            (strict, ("next to\ncurrent well", "next to\nother well")),
+        )
+        for ax, (arm_of_role, upper) in zip(axes[row, 1:], frames, strict=True):
+            note = _draw_placed_track(
+                ax, arm_of_role, positions, neighbors, upper, name_roles=row == 0
+            )
+            ax.text(
+                0.5,
+                -0.02,
+                note,
+                transform=ax.transAxes,
+                ha="center",
+                va="top",
+                fontsize=7,
+                color=APART_COLOR if note == _NOT_AN_IMAGE else "0.2",
+                linespacing=1.1,
+            )
+    fig.text(
+        0.5,
+        0.985,
+        "The content maps' common frame: each arm is placed by its role for the event",
+        ha="center",
+        va="top",
+        fontsize=10,
+        fontweight="bold",
+    )
+    fig.text(
+        0.5,
+        0.012,
+        "Colors: the physical patches (1 blue, 2 orange, 3 green). Bold numbers: wells "
+        "(a leaf arm has its well's id); small numbers: trunk arms.\nMagenta: the animal. "
+        "Dashed: wells of different patches that are neighbors around the track (gray: "
+        "still neighbors in the drawing; red: drawn apart).",
+        ha="center",
+        va="bottom",
+        fontsize=6.5,
+        color="0.2",
+        linespacing=1.2,
     )
     return fig
