@@ -1,7 +1,8 @@
 """Analysis exclusions: labels, not drops, for the rules the analyses apply.
 
 The lead's decisions of 2026-12-07: the new rules (lost tracking, camera gaps,
-time away from the well, same-size-mark noise N2, and the epoch's tails) do not
+time away from the well, same-size-mark noise N2, and the epoch's tails; and
+the visits whose tracked head is never at the port, a rule awaiting approval) do not
 join excluded time and drop no row when the tables are built. Every event,
 event x arm, event x patch and stop row and every time bin keeps its place
 and carries the reasons whose intervals its window touches
@@ -98,6 +99,7 @@ REACH_S: Mapping[str, float] = {
     "lost_tracking_at_first_poke": 0.0,
     "lost_tracking_moved": 0.0,
     "camera_gap": 0.0,
+    "head_never_at_port": 0.0,
     "time_away": 0.0,
     "noise_n2": ARTIFACT_REACH_S,
     "before_first_poke_in": 0.0,
@@ -124,7 +126,10 @@ DEFAULT_ACTIVE_REASONS: tuple[str, ...] = (
 """The reasons that leave the analyses unless a setting says otherwise: every
 approved one. The epoch's tails (``before_first_poke_in``,
 ``after_last_poke_out``) are stored and labeled but not active (the lead,
-2026-12-07: out this round)."""
+2026-12-07: out this round). ``head_never_at_port``
+(``visit_rules.head_never_at_port_intervals``) is stored and labeled but not
+active until the lead approves its definition; it becomes active by adding it
+to this tuple."""
 
 KEPT_IN_HISTORY_REASONS: tuple[str, ...] = ("time_away",)
 """The reasons that say nothing against an event itself, only that the animal was
@@ -540,6 +545,10 @@ INTERVAL_COLUMNS: Mapping[str, str] = {
     ``duration_s`` (as measured, before clipping), ``displacement_cm``,
     ``first_poke_in_s`` and ``head_distance_cm`` (the poke and the head's
     distance from its well there);
+  - the head never at the port (``head_never_at_port``,
+    ``visit_rules.head_never_at_port_intervals``): ``visit``,
+    ``first_poke_in_s`` (its arrival) and ``head_distance_cm`` (its bouts'
+    smallest median head distance from the port point);
   - the tails (``visit_rules.outside_task_intervals``): none;
   - the noise rule N2 (``noise_n2``, ``noise_rules.same_size_mark_blocks``):
     ``block_start``, ``block_end`` (the block before the rule's own widening),

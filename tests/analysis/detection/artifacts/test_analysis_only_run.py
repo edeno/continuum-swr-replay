@@ -84,8 +84,12 @@ def _experiences(rows):
     return pd.DataFrame(rows, columns=["port", "arrival_time", "departure_time"])
 
 
-def _bouts(rows):
-    return pd.DataFrame(rows, columns=["start_time", "end_time", "port"])
+def _bouts(rows, distance_from_port_cm=1.0):
+    """Poke bouts with rule 1's head distance from the port point (cm; one
+    value, or one per bout): by default real pokes."""
+    return pd.DataFrame(rows, columns=["start_time", "end_time", "port"]).assign(
+        distance_from_port_cm=distance_from_port_cm
+    )
 
 
 def test_the_present_visits_are_the_caches_and_its_bouts_make_them():
@@ -165,6 +169,35 @@ def test_the_visit_rules_on_the_present_visits():
     assert by_reason["lost_tracking_at_first_poke"] == (139.5, 140.5)
     assert by_reason["before_first_poke_in"] == (100.0, 120.0)
     assert by_reason["after_last_poke_out"] == pytest.approx((150.0, time[-1]))
+
+
+def test_a_visit_whose_head_is_never_at_the_port_is_labeled_whole_with_its_evidence():
+    # two visits at port 0; the second one's bouts are all 47 cm from the port
+    # point (the tracked head at a wrong spot), the first one's at the port
+    time = np.round(np.arange(100.0, 200.0, 0.02), 6)
+    position = _position(time, np.zeros(time.size), np.zeros(time.size))
+    visits = _experiences([(0, 120.0, 125.0), (0, 140.0, 150.0)])
+    bouts = _bouts(
+        [(120.0, 121.0, 0), (124.0, 125.0, 0), (140.0, 141.0, 0), (149.0, 150.0, 0)],
+        distance_from_port_cm=[1.0, 30.0, 47.5, 47.0],
+    )
+    no_gaps = run.camera_gap_rows([np.arange(90, 210, 0.033)], position.span)
+    no_stretches = pd.DataFrame(
+        columns=["start_s", "end_s", "duration_s", "displacement_cm"]
+    )
+
+    out = run.visit_rule_intervals(
+        position, visits, bouts, no_stretches, no_gaps, is_poke=np.ones(4, bool)
+    )
+    table = run.epoch_table([out], position.span)
+
+    labeled = table[table["reason"] == "head_never_at_port"]
+    assert len(labeled) == 1
+    row = labeled.iloc[0]
+    assert (row["start_s"], row["end_s"]) == (140.0, 150.0)
+    assert row["visit"] == 1
+    assert row["first_poke_in_s"] == 140.0
+    assert row["head_distance_cm"] == 47.0
 
 
 def test_the_noise_window_grid_starts_at_the_origin_and_holds_whole_windows():
