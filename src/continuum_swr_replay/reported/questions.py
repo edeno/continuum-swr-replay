@@ -512,7 +512,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.22",
         "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
         figures=("5a", "5b", "5c", "5h", "S5p"),
-        note=f"{_CONTENT_SERIES_NOTE}. The observed shares by class of arm over the visit clocks (5a, 5b) and the joint model's odds on the arm of the current well, over the visit and before leaving (5c).",
+        note=f"{_CONTENT_SERIES_NOTE}. Where the content lies on the track over the visit clocks and around a patch switch, maps of the content per cm against an even spread with nothing fitted (5a); the observed shares by class of arm over the visit clocks (5b); and the joint model's odds on the arm of the current well, over the visit and before leaving (5c).",
     ),
     Question(
         "3.23",

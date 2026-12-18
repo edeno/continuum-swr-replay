@@ -12,7 +12,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 ``class_share_in_cell``, ``even_class_share``) and ``series_readings``
 (``as_ratio``). This module selects rows and names the values.
 
-- :func:`observed_share_values`: Figure 5a's shares of content by class of
+- :func:`observed_share_values`: Figure 5b's shares of content by class of
   arm (the model's places, ``plain_shares.ARM_CLASSES``) at the cells the
   text reads, every event, the first cells merged as the figure merges them;
   the even share of the four well arms of the other patches (Figure 5b);
@@ -508,13 +508,17 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
 
 
 def observed_share_values(run: ContentRun) -> list[Value]:
-    """The observed shares the text reads off Figure 5a, every event: each
+    """The observed shares the text reads off Figure 5b, every event: each
     kind's share of content on the arms of wells in the other patches and on
     the arm of the current well in the cell :data:`EARLY_CELL`, and on the arm
     of the current well in :data:`LATER_CELL`, each read in the cell that
     holds it once the first cells are merged as the figure merges them (the
     cell read is a value too); and the even share of the four well arms of the
-    other patches (Figure 5b's dashed line)."""
+    other patches (Figure 5b's dashed line). The shares are read as
+    ``plain_shares.stacked_class_shares`` (an event without the class counting
+    0); every event has the arm of a current well and the four well arms of
+    the other patches, so for these two classes they are the shares 5b draws
+    (``share_<class>``, the mean over the events that have the class)."""
     make = value_factory(
         observed_share_values, run.source, TAGS["content_series_where"]
     )
@@ -539,7 +543,7 @@ def observed_share_values(run: ContentRun) -> list[Value]:
                 f"{kind} events: the share of content on {_CLASS_TEXT[klass]} "
                 f"(the mean over the animals of each animal's mean share over the "
                 f"cell's events; every event) in the cell after arrival that holds "
-                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5a "
+                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5b "
                 f"merges them (until they hold "
                 f"{ps.FIRST_CELL_SHARE:.0%} of the events drawn)"
             )
