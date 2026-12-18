@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "0bb876ca5a7a",
+ "commit": "9baff6e5c37c",
  "code": {
-  "head": "0bb876ca5a7a588f928da1f49370c15feec05c94",
+  "head": "9baff6e5c37c87213e8063864be4cd21fc468b2b",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -439,8 +439,8 @@
     "code_sha256": "4b1b97cf08443bab22cb501a7f79ac7f7c9d155cc7ec1aee8ab7795826975669"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "2dfd969a723e90981c7a2cc8072e1e5b9155482a6447d5e07bf5859f5ce85d04",
-    "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
+    "sha256": "7b118c5cff76b8b744f5b1667e3e55ab5fd0e6b4df634d9c5badad0ef7680993",
+    "code_sha256": "bfd149f1845bab7950b0cc3c30d0856fe986cbf53b98e9ea00b2564400760561"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
     "sha256": "150f241f3445a0ff6f6068f3cbca4a9df1d40f83718b4ed9fbcf2635db99ae3c",
@@ -455,12 +455,12 @@
     "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "344f0007e03e04e13da61452aca3495112ff06dcd80eb0b4929386bea48c2f4e",
-    "code_sha256": "f7309f5a8c133e9a7ebec0b7543d97efa87c678dfd7f3835cfac3e133e7da298"
+    "sha256": "d1f9ef812d59250a71062f9e0d3ec6b7ca2ff1d4f4566dbada9db61abb8723f5",
+    "code_sha256": "ed0c0b680c3ecedaa8908f926ed088cd4139de3ae78bd00feaf0430f165b7def"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "7fb5c5612c3cf29e86ab3278a9cf8e0adb50cd1f065b7d115db6dec2af3b57f6",
-    "code_sha256": "9b9814a6d9995417d4f383e0a5fced7fec8a6d6f4e54534c303c61b76f93cc18"
+    "sha256": "e575fe97256e6a8e6f36346d36af8da4ae0ff46d639a99b20497c69bb6647573",
+    "code_sha256": "4de351c47c421fe3d6002a585243f683ef348046a7f8d5ffdd09c84419236d2d"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
@@ -7240,12 +7240,13 @@
    "kind": "fraction",
    "style": "pct",
    "unit": "",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn)",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn)",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7256,12 +7257,13 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): animals with an event in the cell",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): animals with an event in the cell",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7272,12 +7274,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the end of the cell read",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the end of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7288,12 +7291,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the start of the cell read",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the start of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7304,12 +7308,13 @@
    "kind": "fraction",
    "style": "pct",
    "unit": "",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn)",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn)",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7320,12 +7325,13 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): animals with an event in the cell",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): animals with an event in the cell",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7336,12 +7342,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the end of the cell read",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the end of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7352,12 +7359,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the start of the cell read",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the start of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7368,12 +7376,13 @@
    "kind": "fraction",
    "style": "pct",
    "unit": "",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn)",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn)",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7384,12 +7393,13 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): animals with an event in the cell",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): animals with an event in the cell",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7400,12 +7410,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the end of the cell read",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the end of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7416,12 +7427,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the start of the cell read",
+   "description": "No SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the start of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7432,12 +7444,13 @@
    "kind": "fraction",
    "style": "pct",
    "unit": "",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn)",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn)",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7448,12 +7461,13 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): animals with an event in the cell",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): animals with an event in the cell",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7464,12 +7478,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the end of the cell read",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the end of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7480,12 +7495,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the start of the cell read",
+   "description": "SWR events: the share of content on the arm of the current well (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 5.5 to 6 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the start of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7496,12 +7512,13 @@
    "kind": "fraction",
    "style": "pct",
    "unit": "",
-   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn)",
+   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn)",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7512,12 +7529,13 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): animals with an event in the cell",
+   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): animals with an event in the cell",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7528,12 +7546,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the end of the cell read",
+   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the end of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7544,12 +7563,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the start of the cell read",
+   "description": "No SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the start of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7560,12 +7580,13 @@
    "kind": "fraction",
    "style": "pct",
    "unit": "",
-   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn)",
+   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn)",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7576,12 +7597,13 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): animals with an event in the cell",
+   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): animals with an event in the cell",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7592,12 +7614,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the end of the cell read",
+   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the end of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
@@ -7608,12 +7631,13 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "s",
-   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5a merges them (until they hold 5% of the events drawn): the start of the cell read",
+   "description": "SWR events: the share of content on the four well arms of the other patches (the place far_well, the previous well's arm among them on the first visit after a patch switch) (the mean over the animals of each animal's mean share over the cell's events; every event) in the cell after arrival that holds 1.5 to 2 s, the first cells merged as Figure 5b merges them (until they hold 5% of the events drawn): the start of the cell read",
    "questions": [
     "3.22"
    ],
    "figures": [
-    "5a"
+    "5b",
+    "S5r"
    ],
    "source": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
