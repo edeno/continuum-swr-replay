@@ -108,7 +108,7 @@ def reading_tables(
 
 #: The fit whose predicted shares the ``read`` stage makes into the observed
 #: shares' cells (:func:`fitted_share_tables`): the model with every term,
-#: fit per animal (Figure 5a and c draw it beside the data).
+#: fit per animal (S5n and S5o draw it beside the data).
 FITTED_MODEL, FITTED_FIT_BY = "joint", "animal"
 
 

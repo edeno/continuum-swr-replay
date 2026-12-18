@@ -637,7 +637,7 @@ def test_the_shares_of_another_column_are_made_as_the_observed_ones():
     np.testing.assert_allclose(per_arm[np.isfinite(per_arm)], 1 / 9)
 
 
-# --- the merged first cell and the stacked shares (Figure 5a to c, the lead,
+# --- the merged first cell (Figure 5b) and the stacked shares (the lead,
 # 2026-12-04) ---------------------------------------------------------------------
 
 

@@ -990,7 +990,8 @@ KIND_KEYS = {"No SWR": "no_swr", "SWR": "swr"}
 #: The visit clocks, in each pair's order: the time since arrival, then the
 #: time until leaving.
 CLOCKS = ("arrival", "leaving")
-#: The cells of Figure 5a (the stack, a pair of clocks per kind), 5b (the
+#: The cells of the stacked shares (:func:`draw_where`, drawn by no figure;
+#: a pair of clocks per kind), Figure 5b (the
 #: classes, a pair of clocks per class), S5o (reward, the data, a pair of
 #: kinds per class) and 5c (the model's summaries).
 STACK_CELLS = tuple(
@@ -1029,7 +1030,7 @@ BY_SECOND = "observed_shares_by_second"
 
 #: Each class's name (``plain_shares.ARM_CLASSES``, the model's places), the
 #: one definition of a place's words in Figures 5 and 6 and S5 (the lead,
-#: 2026-12-13: one name per place): Figure 5a's legend, S5b's labels and every
+#: 2026-12-13: one name per place): the stacked shares' legend, S5b's labels and every
 #: title that names a place, read from here (on two lines in a narrow cell,
 #: :func:`on_two_lines`; inside a sentence, :func:`in_sentence`). Content is on
 #: arms, the track segments to the wells.
@@ -1151,7 +1152,7 @@ def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.Data
     return out
 
 
-#: The share Figure 5a's and 5b's cells draw: the class's summed share
+#: The share Figure 5b's cells draw: the class's summed share
 #: (``plain_shares.observed_shares``' ``share_<class>``).
 SHARE = "share"
 #: The y label of a class's share.
@@ -1160,7 +1161,8 @@ SHARE_LABEL = "Share of content"
 #: patches hold about half of the content near arrival).
 B_TOP = 0.75
 FEW_EVENTS_COLOR = "#e8e8e8"
-#: How far (pt) above its cells' tops a group title of Figure 5a and 5b sits.
+#: How far (pt) above its cells' tops a group title of the stacked shares
+#: (:func:`draw_where`) and of Figure 5b and 5e sits.
 GROUP_TITLE_PT = 3.0
 
 
@@ -1176,10 +1178,10 @@ def even_class_share(tables: Mapping[str, pd.DataFrame], klass: str) -> float:
 
 
 def clock_cell(ax: Axes, clock: str, joined_left: bool) -> None:
-    """A cell of a pair of clocks (Figure 5a, b): the clock's linear axis
-    (``series_figure_standards.visit_time_axis``) labeled on two lines; the time
-    until leaving, joined to the time since arrival at its left, without a
-    y axis of its own."""
+    """A cell of a pair of clocks (the stacked shares, Figure 5b): the
+    clock's linear axis (``series_figure_standards.visit_time_axis``) labeled
+    on two lines; the time until leaving, joined to the time since arrival at
+    its left, without a y axis of its own."""
     visit_time_axis(ax, clock)
     ax.set_xlabel(CLOCK_LABELS[clock])
     if joined_left:
@@ -1201,8 +1203,9 @@ def shade_few_events(ax: Axes, note: bool = False) -> None:
 
 
 def draw_where(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 5a: for each kind a pair of cells (the time since arrival, the
-    time until leaving), the five classes of arm (the places) stacked to one
+    """The stacked shares by class of arm (drawn by no figure): for each
+    kind a pair of cells (the time since arrival, the time until leaving),
+    the five classes of arm (the places) stacked to one
     (``plain_shares.stacked_class_shares``: the mean over the animals of each
     animal's mean share of content on the class over the cell's events, an
     event without the class counting 0; every event, merged first cells drawn
@@ -1265,8 +1268,9 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     cells drawn flat; the even share of the class dashed in every cell
     (:func:`even_class_share`), named "even" once, right of the first group's
     cell until leaving, on the line; the first second after arrival shaded, "few events" named
-    once; the group's title in the class's color of Figure 5a; one y axis from 0
-    to at least :data:`B_TOP`, labeled once."""
+    once; the group's title in the class's color
+    (:data:`palettes.ARM_CLASS_COLORS`); one y axis from 0 to at least
+    :data:`B_TOP`, labeled once."""
     every = []
     for g, (klass, stem, title) in enumerate(B_GROUPS):
         cells = [axes[f"class_{stem}_{clock}"] for clock in CLOCKS]
@@ -1748,7 +1752,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     both kinds overlaid, each animal thin, the mean and its simultaneous
     band, on the row's one odds axis (:data:`SUMMARY_ODDS`, the same odds
     ratio as the first cell's level), its x label as the "Until leaving"
-    cells of Figure 5a and b. The reported
+    cells of Figure 5b. The reported
     ``leaving_quarter_s_vs_2_s:current`` is this curve at 0.25 s over its
     value at 2 s."""
     draw_place_curve(ax, tables, "leaving", SUMMARY_ODDS)

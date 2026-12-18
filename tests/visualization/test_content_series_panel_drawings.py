@@ -628,7 +628,7 @@ def test_c_names_the_reward_states_once_off_the_data(drawn):
 
 
 def test_the_pairs_of_clocks_sit_close(drawn):
-    """Figure 5a's and 5b's pairs of clocks: the time since arrival wider than
+    """The stacked shares' and Figure 5b's pairs of clocks: the time since arrival wider than
     until leaving, the two close (the leaving cell without a y axis of its
     own)."""
     for row in (figure.LAYOUT[0][:4], figure.LAYOUT[1]):

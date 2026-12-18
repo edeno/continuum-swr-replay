@@ -493,7 +493,7 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
     arrival, then by the time until leaving, on one linear y axis from 0 to
     just above the means of both (``observed_axis``: an animal's line that
     leaves it marked), labeled once; the leaving cell has no y axis of its
-    own, as Figure 5a's pairs of clocks."""
+    own, as Figure 5b's pairs of clocks."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for ax, axis in zip(axes, VISIT_RATE_CELLS, strict=True):

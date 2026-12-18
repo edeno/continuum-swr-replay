@@ -71,7 +71,8 @@ ARM_CLASS_COLORS: dict[str, str] = {
     "far_trunk": "#8c5500",
 }
 """The five classes of arm of an event's content, the content series' places
-(``plain_shares.ARM_CLASSES``), in the order Figure 5a stacks them: the
+(``plain_shares.ARM_CLASSES``), in the order the stacked shares by class
+of arm (``content_series_panels.draw_where``) stack them: the
 current patch's three places (the arm of the current well, the other well's
 arm and the trunk arm of its patch) in one blue-teal family, the far places
 apart (a green, a brown), none near the kinds' wine and orange

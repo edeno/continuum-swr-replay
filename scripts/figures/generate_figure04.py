@@ -208,7 +208,7 @@ JOINED = (
     ("until_switch_rates", "since_switch_rates"),
 )
 #: The data row's cells' widths: a clock since arrival (8 s) wider than
-#: until leaving (3 s), as Figure 5a's pairs; b's two cells; c's two counts,
+#: until leaving (3 s), as Figure 5b's pairs; b's two cells; c's two counts,
 #: each to 20 visits (``series_figure_standards.PATCH_COUNT_END``). The model
 #: row's widths and its gaps are in inches: d and e the value cells' width
 #: (``series_figure_standards.VALUE_CELL_WIDTH_IN``), each gap room for the
@@ -221,7 +221,7 @@ MODEL_WIDTHS = (
     ROW_WIDTH_IN - 2 * VALUE_CELL_WIDTH_IN - 2 * MODEL_CELL_GAP,
 )
 #: The gap between a's (and c's) two cells (a share of a cell's width): room
-#: between one cell's last tick label and the next's first, as Figure 5a's
+#: between one cell's last tick label and the next's first, as Figure 5b's
 #: pairs.
 CLOCK_PAIR_GAP = 0.15
 #: The gap between b's two cells: room between the last tick label of one and
