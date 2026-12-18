@@ -1,8 +1,7 @@
 """Figure 6a's example visit: the rule that chooses it
 (``example_visits.visit_criteria``, ``event_clarity``, ``event_near_animal``,
 ``choose_example_visits``) on hand-made events and decodes, the events read
-from content cohort rows (``visit_events``), the places of linearized
-positions on the track (``track_positions``) on a hand-made track, and the
+from content cohort rows (``visit_events``), and the
 visit's drawing (``draw_example_visit``) on made-up rows and a made-up decode
 (``tests/support/_example_visits.py``)."""
 
@@ -15,7 +14,6 @@ matplotlib.use("Agg")
 from dataclasses import replace
 
 import matplotlib.pyplot as plt
-import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
@@ -24,7 +22,6 @@ from matplotlib.colors import to_rgba
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.visualization import example_visits as ev
 from continuum_swr_replay.visualization.palettes import COLORS
-from tests.support import _covariate_rows as track_support
 from tests.support import _example_visits as support
 
 #: A visit that passes criteria a to d: its kinds in order, the arm that
@@ -136,39 +133,38 @@ def test_a_shared_content_is_the_sum_over_arms_of_the_shares_products():
     assert (row["n_avoids"], row["n_avoid_pairs"]) == (1, 2)
 
 
+#: The bins of the made-up decodes: one far from the animal (the middle of
+#: arm 2) and the animal's (the bin with a place nearest well 1).
+FAR_BIN = support.arm_bin(2)
+NEAR_BIN = int(
+    np.nanargmin(
+        np.hypot(*(ev.bin_places(support.environment()) - support.ANIMAL_XY).T)
+    )
+)
+
+
 def _decoder(blurred=(), near=()):
-    """A ``decode_of`` of made-up decodes on the made-up track
-    (``tests/support/_covariate_rows.py``), 2 cm bins over each visit's
-    events, the animal at well 1 (180 cm): each time bin all its probability
-    on one bin far from the animal (301 cm, on arm 2), but over the events
-    of ``blurred`` (by ``event_id``) spread evenly over the track (clarity
-    41/300), and over those of ``near`` on the animal's bin (179 cm); and
-    the visits it was called with."""
+    """A ``decode_of`` of made-up decodes (``support.visit_decode``): each
+    time bin all its probability on :data:`FAR_BIN`, but over the events of
+    ``blurred`` (by ``event_id``) spread evenly over the bins, and over
+    those of ``near`` on :data:`NEAR_BIN`; and the visits it was called
+    with."""
     called = []
 
-    def decode_of(visit):
-        called.append(visit.events["visit"].iloc[0])
-        events = visit.events
-        time = np.arange(events["start"].min(), events["end"].max() + 0.002, 0.002)
-        position = np.arange(1.0, 600.0, 2.0)
-        probability = np.zeros((len(time), len(position)))
-        probability[:, 150] = 1.0
+    def probability(time, events):
+        posterior = support.on_bins(time, events, [FAR_BIN] * len(events))
         for event in events.itertuples():
             inside = (time >= event.start) & (time <= event.end)
             if event.event_id in blurred:
-                probability[inside] = 1 / len(position)
+                posterior[inside] = 1 / posterior.shape[1]
             if event.event_id in near:
-                probability[inside] = 0.0
-                probability[inside, 89] = 1.0
-        return ev.VisitDecode(
-            time,
-            position,
-            probability,
-            pd.Series(support.ANIMAL_CM, index=time),
-            track_support.track_graph(),
-            track_support.EDGE_ORDER,
-            track_support.SPACING_CM,
-        )
+                posterior[inside] = 0.0
+                posterior[inside, NEAR_BIN] = 1.0
+        return posterior
+
+    def decode_of(visit):
+        called.append(visit.events["visit"].iloc[0])
+        return support.visit_decode(visit, probability)
 
     return decode_of, called
 
@@ -192,14 +188,29 @@ def test_clarity_is_the_share_of_probability_near_each_bin_s_peak():
 
 def test_near_animal_is_the_share_of_the_mean_probability_near_its_place():
     """Four bins, the animal at (0, 0): the first at 10 cm, the second at 40
-    cm, the third without a place (its probability left out), the fourth at
-    30 cm (near: at most 30 cm). Two time bins, the mean (0.3, 0.2, 0.4,
-    0.1): (0.3 + 0.1) / 0.6 near; a NaN counts as 0."""
+    cm, the third without a place (its probability 0 on the track), the
+    fourth at 30 cm (near: at most 30 cm). Of the probability on the track
+    (0.3, 0.2, 0, 0.1), (0.3 + 0.1) / 0.6 is near."""
     places = np.array([(10.0, 0.0), (0.0, 40.0), (np.nan, np.nan), (0.0, -30.0)])
-    probability = np.array([[0.6, 0.0, 0.4, np.nan], [0.0, 0.4, 0.4, 0.2]])
-    near = ev.event_near_animal(probability, places, np.zeros(2), 30.0)
+    mean = np.array([0.3, 0.2, 0.0, 0.1])
+    near = ev.event_near_animal(mean, places, np.zeros(2), 30.0)
     assert near == pytest.approx(0.4 / 0.6)
-    assert np.isnan(ev.event_near_animal(probability, places, np.full(2, np.nan), 30.0))
+    assert np.isnan(ev.event_near_animal(mean, places, np.full(2, np.nan), 30.0))
+    assert np.isnan(ev.event_near_animal(np.zeros(4), places, np.zeros(2), 30.0))
+
+
+def test_the_probability_on_the_track_is_the_event_s_mean_off_gaps():
+    """Over an event's time bins (its start and end included), the mean of
+    the probability, NaN as 0, and 0 at a bin with no place."""
+    time = np.arange(5.0)
+    probability = np.array(
+        [[1.0, 0.0, 0.0]] + [[0.5, np.nan, 0.5], [0.1, 0.2, 0.7]] * 2
+    )
+    places = np.array([(0.0, 0.0), (1.0, 0.0), (np.nan, np.nan)])
+    decode = ev.VisitDecode(
+        time, np.arange(3.0), places, probability, pd.DataFrame(), None, ()
+    )
+    np.testing.assert_allclose(ev.track_probability(decode, 1.0, 2.0), [0.3, 0.1, 0.0])
 
 
 def _passing_visits():
@@ -342,88 +353,6 @@ def test_visit_events_refuses_an_event_of_two_kinds():
         ev.visit_events([{key: rows}, no_swr])
 
 
-#: The hand-made track's arms, in their linear order.
-HAND_ORDER = [(0, 1), (1, 2), (3, 1)]
-
-
-def _hand_track():
-    """Three arms laid end to end with 5 cm gaps: (0, 1) from 0 to 10 cm,
-    (1, 2) from 15 to 35 cm, and (3, 1), run from node 3 to node 1, from 40
-    to 70 cm; each arm's ``distance`` is its nodes' distance apart."""
-    graph = nx.Graph()
-    pos = {0: (0.0, 0.0), 1: (10.0, 0.0), 2: (10.0, 20.0), 3: (10.0, -30.0)}
-    for (u, v), arm in zip(HAND_ORDER, [6, 2, 3], strict=True):
-        graph.add_edge(
-            u, v, distance=float(np.hypot(*np.subtract(pos[u], pos[v]))), edge_id=arm
-        )
-    nx.set_node_attributes(graph, pos, "pos")
-    return graph
-
-
-def test_track_positions_place_each_arm_s_positions_between_its_nodes():
-    """The hand-made track (:func:`_hand_track`)."""
-    graph = _hand_track()
-    linear = [4.0, 0.0, 10.0, 12.0, 15.0, 25.0, 50.0, 70.0, 75.0, -1.0]
-    xy, arm = ev.track_positions(linear, graph, [(0, 1), (1, 2), (3, 1)], 5.0)
-    expected = [
-        (4.0, 0.0),  # on the first arm
-        (0.0, 0.0),  # at node 0, its start
-        (10.0, 0.0),  # at node 1, its end
-        (np.nan, np.nan),  # in the gap
-        (10.0, 0.0),  # at node 1 again, the second arm's start
-        (10.0, 10.0),  # half along the second arm
-        (10.0, -20.0),  # a third along the third, from node 3
-        (10.0, 0.0),  # at node 1, the third arm's end
-        (np.nan, np.nan),  # past the last arm
-        (np.nan, np.nan),  # before the first
-    ]
-    np.testing.assert_allclose(xy, expected)
-    assert arm.tolist() == [6, 6, 6, -1, 2, 2, 3, 3, -1, -1]
-    # one gap per pair of arms, 1 then 5 cm: the second arm from 11 to 31 cm
-    _, per_gap = ev.track_positions(
-        [12.0, 33.0], graph, [(0, 1), (1, 2), (3, 1)], [1.0, 5.0]
-    )
-    assert per_gap.tolist() == [2, -1]
-
-
-def test_the_animal_takes_the_nearest_place_on_the_track():
-    """The animal is always on the track: with ``nearest``, a position at
-    the last arm's end, a hair beyond it (the linearization's rounding put
-    an animal at a well 1e-13 cm past the arm's summed end), at the first
-    arm's start and a hair before it are placed at the nodes there; a
-    position in a gap takes the nearer arm's end; without ``nearest`` a
-    position in a gap or past the ends has no place, as a decode bin."""
-    graph = _hand_track()
-    linear = [70.0, 70.0 + 1e-9, 0.0, -1e-9, 11.0, 14.0]
-    xy, arm = ev.track_positions(linear, graph, HAND_ORDER, 5.0, nearest=True)
-    np.testing.assert_allclose(
-        xy, [(10.0, 0.0), (10.0, 0.0), (0.0, 0.0), (0.0, 0.0), (10.0, 0.0), (10.0, 0.0)]
-    )
-    assert arm.tolist() == [3, 3, 6, 6, 6, 2]
-    _, strict_arm = ev.track_positions(linear, graph, HAND_ORDER, 5.0)
-    assert strict_arm.tolist() == [3, -1, 6, -1, -1, -1]
-
-
-def test_the_animal_s_dot_is_drawn_a_hair_past_the_track_s_end():
-    """The animal at the last well, its linear position a hair past the
-    last arm's summed end: its dot is drawn at that well."""
-    ((visit, decode),) = support.example_visits()
-    end = 8 * (track_support.ARM_CM + track_support.SPACING_CM) + track_support.ARM_CM
-    at_end = replace(
-        decode,
-        linear_position=pd.Series(end + 1e-9, index=decode.linear_position.index),
-    )
-    with matplotlib.rc_context():
-        fig, ax = plt.subplots()
-        ev.draw_event_on_track(ax, next(visit.events.itertuples()), at_end)
-    (animal,) = [line for line in ax.lines if line.get_gid() == "animal"]
-    well = at_end.edge_order[-1][1]
-    assert (animal.get_xdata()[0], animal.get_ydata()[0]) == pytest.approx(
-        at_end.track_graph.nodes[well]["pos"]
-    )
-    plt.close(fig)
-
-
 @pytest.fixture(scope="module")
 def drawn():
     """The visit drawn in a band of the figure's width and height."""
@@ -472,26 +401,16 @@ def test_every_event_has_a_track_in_order_evenly_spaced(drawn):
     renderer = fig.canvas.get_renderer()
     boxes = [t.get_window_extent(renderer) for t in tracks]
     assert all(a.x1 <= b.x0 for a, b in zip(boxes[:-1], boxes[1:], strict=True))
-    graph = decode.track_graph
-    for track, event in zip(tracks, visit.events.itertuples(), strict=True):
+    # the made-up decode holds all of each event's probability on one bin
+    bins = support.content_bins(visit.events)
+    for track, place_bin in zip(tracks, bins, strict=True):
         (arms,) = [c for c in track.collections if c.get_gid() == "track"]
         assert len(arms.get_segments()) == len(decode.edge_order)
         (dots,) = [c for c in track.collections if c.get_gid() == "decode"]
-        inside = (decode.time >= event.start) & (decode.time <= event.end)
-        mean = decode.probability[inside].mean(axis=0)
-        xy, arm = ev.track_positions(
-            decode.position, graph, decode.edge_order, decode.edge_spacing
-        )
-        drawn_bins = (mean >= ev.PROBABILITY_FLOOR) & (arm >= 0)
-        offsets = dots.get_offsets()
-        assert len(offsets) == drawn_bins.sum() > 0
-        # the likeliest bin drawn last, at its place
-        np.testing.assert_allclose(
-            offsets[-1], xy[np.argmax(np.where(drawn_bins, mean, -1))]
-        )
+        np.testing.assert_allclose(dots.get_offsets(), [decode.places[place_bin]])
         (animal,) = [line for line in track.lines if line.get_gid() == "animal"]
         assert (animal.get_xdata()[0], animal.get_ydata()[0]) == pytest.approx(
-            graph.nodes[1]["pos"]
+            support.ANIMAL_XY
         )
 
 

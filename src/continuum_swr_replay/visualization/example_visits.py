@@ -10,10 +10,10 @@ One visit is drawn in one band (:func:`draw_example_visit`):
    on it the event's decoded position (the posterior summed over the states
    with a position, ``example_event_panels.summed_posterior``, as Figure 2a,
    averaged over the event's time bins), each place bin drawn at its place on
-   the track (:func:`track_positions`) as a dot wider than the bin, with the
-   animal's position as a magenta dot, a bar in the event's kind's color above
-   the track and a thin leader in that color from the event's block on the
-   strip;
+   the track (the decode environment's, :func:`bin_places`) as a dot wider
+   than the bin, with the animal's place as a magenta dot, a bar in the
+   event's kind's color above the track and a thin leader in that color from
+   the event's block on the strip;
 3. in the figure's margin left of the tracks, the decode's color key and the
    magenta dot's name.
 
@@ -49,7 +49,6 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
-from continuum_swr_replay.visualization.rate_covariate_diagram import arm_ranges
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
 
 __all__ = [
@@ -61,19 +60,19 @@ __all__ = [
     "ExampleVisitRule",
     "VisitDecode",
     "VisitDecodeReader",
+    "bin_places",
     "choose_example_visits",
     "decode_inputs",
     "draw_example_visit",
     "draw_event_on_track",
     "event_clarity",
     "event_near_animal",
+    "event_values",
     "read_example_visits",
     "read_visit_decode",
-    "track_positions",
-    "visit_clarity",
+    "track_probability",
     "visit_criteria",
     "visit_events",
-    "visit_near_animal",
 ]
 
 #: The two kinds.
@@ -334,20 +333,21 @@ class ExampleVisit:
 @dataclass(frozen=True)
 class VisitDecode:
     """The decode over a visit's events: ``time`` (s, shape ``(n_time,)``),
-    the place bins' centers ``position`` (cm, ``(n_bins,)``),
-    ``probability`` (``(n_time, n_bins)``, the posterior summed over the
-    states with a position, NaN off the track), the animal's
-    ``linear_position`` (cm, a time-indexed series), and the session's
-    track (``track_graph``, with ``edge_order`` and ``edge_spacing`` of the
-    linearization)."""
+    the place bins' centers ``position`` (cm on the linearized track,
+    ``(n_bins,)``) and their ``places`` on the track seen from above
+    (``(n_bins, 2)``, NaN for a bin in a gap between arms), ``probability``
+    (``(n_time, n_bins)``, the posterior summed over the states with a
+    position, NaN off the track), the ``animal``'s place on the track seen
+    from above (a time-indexed frame, its projected x and y), and the
+    session's track (``track_graph``, its arms ``edge_order``)."""
 
     time: np.ndarray
     position: np.ndarray
+    places: np.ndarray
     probability: np.ndarray
-    linear_position: pd.Series
+    animal: pd.DataFrame
     track_graph: nx.Graph
     edge_order: Sequence
-    edge_spacing: object
 
 
 def event_clarity(
@@ -389,20 +389,19 @@ def event_clarity(
 
 
 def event_near_animal(
-    probability: np.ndarray, places: np.ndarray, animal: np.ndarray, near_cm: float
+    mean: np.ndarray, places: np.ndarray, animal: np.ndarray, near_cm: float
 ) -> float:
     """How much of an event's decode lies at the animal: of its probability
-    averaged over its time bins (the quantity its track draws; NaN counts as
-    0), over the place bins with a place on the track, the share within
-    ``near_cm`` of the animal's place, on the track seen from above.
+    on the track (:func:`track_probability`), the share within ``near_cm``
+    of the animal's place, on the track seen from above.
 
     Parameters
     ----------
-    probability : np.ndarray, shape (n_time, n_bins)
-        The event's time bins' probability over the place bins.
+    mean : np.ndarray, shape (n_bins,)
+        The event's probability on each place bin, 0 for a bin with no
+        place.
     places : np.ndarray, shape (n_bins, 2)
-        Each place bin's place on the track (:func:`track_positions`; NaN
-        for a bin with none).
+        Each place bin's place on the track (NaN for a bin with none).
     animal : np.ndarray, shape (2,)
         The animal's place on the track.
     near_cm : float
@@ -413,13 +412,11 @@ def event_near_animal(
         Between 0 and 1; NaN with no animal's place or no probability on
         the track.
     """
-    mean = np.nan_to_num(np.asarray(probability, dtype=float)).mean(axis=0)
-    on_track = np.isfinite(places).all(axis=1)
-    total = mean[on_track].sum()
+    total = mean.sum()
     if not (total > 0 and np.isfinite(animal).all()):
         return np.nan
-    distance = np.hypot(*(places[on_track] - animal).T)
-    return float(mean[on_track][distance <= near_cm].sum() / total)
+    near = np.hypot(*(places - animal).T) <= near_cm
+    return float(mean[near].sum() / total)
 
 
 def _event_bins(decode: VisitDecode, start: float, end: float) -> np.ndarray:
@@ -428,60 +425,48 @@ def _event_bins(decode: VisitDecode, start: float, end: float) -> np.ndarray:
     return (decode.time >= start) & (decode.time <= end)
 
 
+def track_probability(decode: VisitDecode, start: float, end: float) -> np.ndarray:
+    """An event's decoded probability on the track, the quantity its track
+    draws: the probability averaged in double precision over the event's
+    time bins, from its start to its end (both included; NaN counts as 0;
+    the stored posterior is single precision), and 0 at a place bin
+    with no place on the track, shape ``(n_bins,)``."""
+    inside = _event_bins(decode, start, end)
+    mean = np.nan_to_num(decode.probability[inside].astype(float)).mean(axis=0)
+    return np.where(np.isfinite(decode.places).all(axis=1), mean, 0.0)
+
+
 def _animal_place(decode: VisitDecode, start: float, end: float) -> np.ndarray:
-    """The animal's place on the track during an event: its median linear
-    position from the event's start to its end at its nearest place on the
-    track (``track_positions``' ``nearest``), shape ``(2,)``; NaN with no
-    position."""
-    position = decode.linear_position.loc[start:end]
-    if not len(position):
-        return np.full(2, np.nan)
-    (place,), _ = track_positions(
-        [float(position.median())], decode.track_graph, decode.edge_order,
-        decode.edge_spacing, nearest=True,
-    )  # fmt: skip
-    return place
+    """The animal's place on the track during an event: the median of its
+    projected x and of its projected y from the event's start to its end,
+    shape ``(2,)``; NaN with no position."""
+    return decode.animal.loc[start:end].median().to_numpy(float)
 
 
-def visit_clarity(
-    events: pd.DataFrame, decode: VisitDecode, clarity_cm: float
-) -> np.ndarray:
-    """Each event's :func:`event_clarity` over the decode's time bins from
-    its start to its end (both included, the bins its track draws), in the
-    order of ``events``, shape ``(n_events,)``."""
-    return np.array(
-        [
-            event_clarity(
-                decode.probability[_event_bins(decode, start, end)],
-                decode.position,
-                clarity_cm,
-            )
-            for start, end in zip(events["start"], events["end"], strict=True)
-        ]
-    )
-
-
-def visit_near_animal(
-    events: pd.DataFrame, decode: VisitDecode, near_cm: float
-) -> np.ndarray:
-    """Each event's :func:`event_near_animal` over the decode's time bins
-    from its start to its end, the place bins placed by
-    :func:`track_positions` (a bin in a gap between arms has none), in the
-    order of ``events``, shape ``(n_events,)``."""
-    places, _ = track_positions(
-        decode.position, decode.track_graph, decode.edge_order, decode.edge_spacing
-    )
-    return np.array(
-        [
-            event_near_animal(
-                decode.probability[_event_bins(decode, start, end)],
-                places,
-                _animal_place(decode, start, end),
-                near_cm,
-            )
-            for start, end in zip(events["start"], events["end"], strict=True)
-        ]
-    )
+def event_values(
+    events: pd.DataFrame, decode: VisitDecode, rule: ExampleVisitRule
+) -> pd.DataFrame:
+    """Each event's clarity (:func:`event_clarity`, over its time bins) and
+    share near the animal (:func:`event_near_animal`), in the order of
+    ``events``: columns ``clarity`` and ``near_animal``."""
+    rows = []
+    for start, end in zip(events["start"], events["end"], strict=True):
+        rows.append(
+            {
+                "clarity": event_clarity(
+                    decode.probability[_event_bins(decode, start, end)],
+                    decode.position,
+                    rule.clarity_cm,
+                ),
+                "near_animal": event_near_animal(
+                    track_probability(decode, start, end),
+                    decode.places,
+                    _animal_place(decode, start, end),
+                    rule.near_animal_cm,
+                ),
+            }
+        )
+    return pd.DataFrame(rows, columns=["clarity", "near_animal"])
 
 
 def choose_example_visits(
@@ -491,13 +476,13 @@ def choose_example_visits(
 ) -> tuple[list[tuple[ExampleVisit, VisitDecode]], dict]:
     """The visits Figure 6a draws, with their decodes, and a record of the
     choice: of the visits that pass ``rule``'s criteria a to d
-    (:func:`visit_criteria`), those whose every event is clear
-    (:func:`visit_clarity`, e) and decoded away from the animal
-    (:func:`visit_near_animal`, f), ranked by their number of events, then
-    the earliest session and visit; each animal's best, the
-    ``rule.n_visits`` best animals, best first. The record holds the rule,
-    the number of visits after each criterion, and the chosen visits with
-    their counts, their events' clarity and share near the animal.
+    (:func:`visit_criteria`), those whose every event is clear (e) and
+    decoded away from the animal (f; :func:`event_values`), ranked by their
+    number of events, then the earliest session and visit; each animal's
+    best, the ``rule.n_visits`` best animals, best first. The record holds
+    the rule, the number of visits after each criterion, and the chosen
+    visits with their counts, their events' clarity and share near the
+    animal.
 
     ``decode_of`` gives a visit's decode with the animal's position
     (:class:`VisitDecodeReader` for the figure); it is called only for the
@@ -516,20 +501,23 @@ def choose_example_visits(
         passing &= table[name].to_numpy()
         counts[f"n_after_{letter}"] = int(passing.sum())
     groups = events.groupby(list(VISIT_KEY))
-    visits: dict[int, ExampleVisit] = {}
-    decodes: dict[int, VisitDecode] = {}
-    clarity: dict[int, np.ndarray] = {}
-    near: dict[int, np.ndarray] = {}
+    candidates = {}
     for i in table.index[passing]:
-        key = tuple(table.loc[i, list(VISIT_KEY)])
-        visits[i] = ExampleVisit(
-            groups.get_group(key).sort_values("start", kind="stable")
+        visit = ExampleVisit(
+            groups.get_group(tuple(table.loc[i, list(VISIT_KEY)])).sort_values(
+                "start", kind="stable"
+            )
         )
-        decodes[i] = decode_of(visits[i])
-        clarity[i] = visit_clarity(visits[i].events, decodes[i], rule.clarity_cm)
-        near[i] = visit_near_animal(visits[i].events, decodes[i], rule.near_animal_cm)
-    clear = [i for i in visits if np.all(clarity[i] >= rule.min_clarity)]
-    away = [i for i in clear if np.all(near[i] <= rule.max_near_animal)]
+        decode = decode_of(visit)
+        candidates[i] = (visit, decode, event_values(visit.events, decode, rule))
+    clear = [
+        i for i, c in candidates.items() if (c[2]["clarity"] >= rule.min_clarity).all()
+    ]
+    away = [
+        i
+        for i in clear
+        if (candidates[i][2]["near_animal"] <= rule.max_near_animal).all()
+    ]
     counts |= {"n_after_e": len(clear), "n_after_f": len(away)}
     ranked = table.loc[away].sort_values(
         ["n_events", *SESSION_COLUMNS[1:], "visit", "animal"],
@@ -556,15 +544,19 @@ def choose_example_visits(
         "animals_after_f": sorted(table.loc[away, "animal"].unique()),
         "visits": [
             {
-                **visits[i].record(),
+                **candidates[i][0].record(),
                 **{c: int(table.loc[i, c]) for c in columns},
-                "event_clarity": [round(float(c), 4) for c in clarity[i]],
-                "near_animal": [round(float(c), 4) for c in near[i]],
+                "event_clarity": [
+                    round(float(c), 4) for c in candidates[i][2]["clarity"]
+                ],
+                "near_animal": [
+                    round(float(c), 4) for c in candidates[i][2]["near_animal"]
+                ],
             }
             for i in chosen
         ],
     }
-    return [(visits[i], decodes[i]) for i in chosen], record
+    return [candidates[i][:2] for i in chosen], record
 
 
 def _decode_files(visit: ExampleVisit):
@@ -623,16 +615,27 @@ class VisitDecodeReader:
             self._epoch = None
 
 
+def bin_places(environment) -> np.ndarray:
+    """Each place bin's place on the track seen from above, from the decode
+    ``environment``'s ``place_bin_centers_nodes_df_``, shape ``(n_bins, 2)``:
+    NaN for a bin in a gap between arms (``edge_id`` -1)."""
+    nodes = environment.place_bin_centers_nodes_df_
+    places = nodes[["x_position", "y_position"]].to_numpy(float)
+    places[nodes["edge_id"].to_numpy() < 0] = np.nan
+    return places
+
+
 def read_visit_decode(
     visit: ExampleVisit, environment, results, frame: pd.DataFrame
 ) -> VisitDecode:
     """The decode over ``visit``'s events: the posterior of ``results`` (an
     open ``results.nc``; ``acausal_posterior`` summed over Local and the two
     non-local states, ``example_event_panels.summed_posterior``) from the
-    visit's first event's start to its last event's end, the place bins and
-    the track of the decode ``environment``, and the animal's linear
-    position over that time from the epoch's decode ``frame`` (read through
-    the SWR source, ``read_dot_with_swr_source``)."""
+    visit's first event's start to its last event's end, the place bins,
+    their places (``place_bin_centers_nodes_df_``) and the track of the
+    decode ``environment``, and the animal's projected place over that time
+    from the epoch's decode ``frame`` (read through the SWR source,
+    ``read_dot_with_swr_source``; copied, so that the frame is not kept)."""
     from continuum_swr_replay.visualization.example_event_panels import (
         summed_posterior,
     )
@@ -642,11 +645,13 @@ def read_visit_decode(
     return VisitDecode(
         time=window.time.to_numpy(),
         position=np.asarray(environment.place_bin_centers_).ravel(),
+        places=bin_places(environment),
         probability=summed_posterior(window, environment),
-        linear_position=frame.loc[lo:hi, "linear_position"],
+        animal=frame.loc[
+            lo:hi, ["projected_x_position", "projected_y_position"]
+        ].copy(),
         track_graph=environment.track_graph,
         edge_order=environment.edge_order,
-        edge_spacing=environment.edge_spacing,
     )
 
 
@@ -698,70 +703,6 @@ def read_example_visits(
         files.extend(read)
         decodes.append(decode_record)
     return visits, files, {**record, "decodes": decodes, "decode_read": reader.read}
-
-
-def track_positions(
-    linear_position: np.ndarray,
-    track_graph: nx.Graph,
-    edge_order: Sequence,
-    edge_spacing: float | Sequence[float],
-    nearest: bool = False,
-) -> tuple[np.ndarray, np.ndarray]:
-    """The places on the track seen from above of positions on the
-    linearized track.
-
-    The linearization lays the arms of ``edge_order`` end to end from 0,
-    each its edge's ``distance`` long, ``edge_spacing`` cm between successive
-    arms (``rate_covariate_diagram.arm_ranges``); an edge ``(u, v)`` runs from
-    node ``u`` at its start to ``v`` at its end. A position on an arm is
-    placed on the straight line between its nodes' ``pos``, as far along it
-    as it is along the arm; a position in a gap between arms, or off the
-    linearized track, has no place (a decode's place bin there is not on the
-    track). With ``nearest``, such a position takes the nearest place on the
-    arms instead, the nearer arm end along the linearized track: the
-    animal's position, which is always on the track, but which the
-    linearization can put past an arm's end by its rounding (1e-13 cm past
-    the summed ends at the last wells).
-
-    Parameters
-    ----------
-    linear_position : np.ndarray, shape (n_positions,)
-        Positions on the linearized track (cm).
-    track_graph : nx.Graph
-        The track, with ``pos`` on each node and ``distance`` and
-        ``edge_id`` on each edge.
-    edge_order : sequence of 2-tuples
-    edge_spacing : float or sequence of float
-        One gap for all, or one per pair of successive arms.
-    nearest : bool, optional
-        Place a position off the arms at the nearest arm end (default: no
-        place).
-
-    Returns
-    -------
-    xy : np.ndarray, shape (n_positions, 2)
-        Each position's place (the nodes' coordinates); NaN with no place.
-    arm : np.ndarray, shape (n_positions,)
-        The ``edge_id`` of each position's arm; -1 with no place.
-    """
-    linear = np.asarray(linear_position, dtype=float)
-    xy = np.full((linear.size, 2), np.nan)
-    arm = np.full(linear.size, -1)
-    ranges = arm_ranges(track_graph, list(edge_order), edge_spacing)
-    if nearest:
-        starts, ends = ranges["start_cm"].to_numpy(), ranges["end_cm"].to_numpy()
-        off = np.maximum(starts - linear[:, None], 0) + np.maximum(
-            linear[:, None] - ends, 0
-        )
-        closest = off.argmin(axis=1)
-        linear = np.clip(linear, starts[closest], ends[closest])
-    for (u, v), row in zip(edge_order, ranges.itertuples(index=False), strict=True):
-        on = (linear >= row.start_cm) & (linear <= row.end_cm)
-        along = (linear[on] - row.start_cm) / (row.end_cm - row.start_cm)
-        start, end = (np.asarray(track_graph.nodes[n]["pos"], float) for n in (u, v))
-        xy[on] = start + along[:, None] * (end - start)
-        arm[on] = row.arm
-    return xy, arm
 
 
 #: The decode's color map and its upper limit: an event's probability,
@@ -817,13 +758,12 @@ def _at(ax: Axes, x, top) -> tuple:
 def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
     """One event's decode on the track seen from above: the track's arms in
     light gray; each place bin whose probability, averaged over the event's
-    time bins, is at least :data:`PROBABILITY_FLOOR` a dot at its place
-    (:func:`track_positions`; a bin in a gap between arms has none), colored
-    by that probability (:data:`POSTERIOR_CMAP`, 0 to
-    :data:`POSTERIOR_VMAX`), the likeliest drawn last (gid ``"decode"``);
-    the animal's median position over the event, a magenta dot at its
-    nearest place on the track (``track_positions``' ``nearest``; gid
-    ``"animal"``)."""
+    time bins (:func:`track_probability`), is at least
+    :data:`PROBABILITY_FLOOR` a dot at its place (a bin in a gap between
+    arms has none), colored by that probability (:data:`POSTERIOR_CMAP`, 0
+    to :data:`POSTERIOR_VMAX`), the likeliest drawn last (gid
+    ``"decode"``); the animal's median place over the event, a magenta dot
+    (gid ``"animal"``)."""
     graph = decode.track_graph
     arms = np.array(
         [[graph.nodes[u]["pos"], graph.nodes[v]["pos"]] for u, v in decode.edge_order],
@@ -834,18 +774,12 @@ def draw_event_on_track(ax: Axes, event, decode: VisitDecode) -> None:
             arms, colors=TRACK_COLOR, linewidths=1.5, capstyle="round", gid="track"
         )
     )
-    inside = _event_bins(decode, event.start, event.end)
-    probability = decode.probability[inside]
-    mean = np.nan_to_num(probability).mean(axis=0)
-    xy, arm = track_positions(
-        decode.position, graph, decode.edge_order, decode.edge_spacing
-    )
-    keep = np.isfinite(probability).any(axis=0) & (arm >= 0)
-    keep &= mean >= PROBABILITY_FLOOR
+    mean = track_probability(decode, event.start, event.end)
+    keep = np.isfinite(decode.places).all(axis=1) & (mean >= PROBABILITY_FLOOR)
     order = np.flatnonzero(keep)[np.argsort(mean[keep], kind="stable")]
     norm = Normalize(0, POSTERIOR_VMAX, clip=True)
     ax.scatter(
-        xy[order, 0], xy[order, 1], s=BIN_DOT_PT2,
+        decode.places[order, 0], decode.places[order, 1], s=BIN_DOT_PT2,
         c=plt.get_cmap(POSTERIOR_CMAP)(norm(mean[order])), lw=0, zorder=3,
         gid="decode",
     )  # fmt: skip

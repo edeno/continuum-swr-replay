@@ -9,8 +9,11 @@ test.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from functools import cache
 from pathlib import Path
 
+import networkx as nx
 import numpy as np
 import pandas as pd
 
@@ -19,11 +22,11 @@ from continuum_swr_replay.visualization.example_visits import (
     SHARES,
     ExampleVisit,
     VisitDecode,
+    bin_places,
     choose_example_visits,
     visit_events,
 )
-from continuum_swr_replay.visualization.rate_covariate_diagram import arm_ranges
-from tests.support._covariate_rows import EDGE_ORDER, SPACING_CM, track_graph
+from tests.support._covariate_rows import EDGE_ORDER, NODE_POS, SPACING_CM
 
 #: One visit's events: kind, start and end (s since arrival), and the arm
 #: that holds its content (all of it; ``None``: split evenly over the trunk
@@ -40,9 +43,8 @@ EVENTS = (
     ("SWR", 4.50, 4.56, None),
 )
 ARRIVAL_S, VISIT_S, WELL_ARM = 1000.0, 6.0, 1
-#: The animal's place on the linearized track (cm) in :func:`visit_decode`:
-#: the end of arm 1, at well 1.
-ANIMAL_CM = 180.0
+#: The animal's place in :func:`visit_decode`: well 1, the end of arm 1.
+ANIMAL_XY = NODE_POS[1]
 #: The nine arms of a cohort's rows.
 ARMS = tuple(range(9))
 
@@ -129,36 +131,80 @@ def example_visits() -> list[tuple[ExampleVisit, VisitDecode]]:
     return choose_example_visits(events, visit_decode)[0]
 
 
-def example_visit() -> ExampleVisit:
-    """The first of :func:`example_visits`."""
-    return example_visits()[0][0]
+@cache
+def environment():
+    """A fitted decode environment (``non_local_detector.Environment``, 2 cm
+    bins) on the made-up track of ``_covariate_rows``: its nodes and arms,
+    each arm as long as its nodes are apart, 15 cm between arms."""
+    from non_local_detector import Environment
+
+    graph = nx.Graph()
+    graph.add_nodes_from(sorted(NODE_POS))  # the library indexes nodes by id
+    for u, v in EDGE_ORDER:
+        distance = float(np.hypot(*np.subtract(NODE_POS[u], NODE_POS[v])))
+        graph.add_edge(u, v, distance=distance, edge_id=v)
+    nx.set_node_attributes(graph, NODE_POS, "pos")
+    return Environment(
+        track_graph=graph, edge_order=EDGE_ORDER, edge_spacing=SPACING_CM,
+        place_bin_size=2.0,
+    ).fit_place_grid()  # fmt: skip
 
 
-def visit_decode(visit: ExampleVisit, step: float = 0.002) -> VisitDecode:
-    """A decode over ``visit``'s events on the made-up track: 2 cm place
-    bins, the posterior over each event's bins (and to the next event) a
-    narrow bump on the bin at the middle of the arm that holds most of its content,
-    away from the animal, which stays at one place (:data:`ANIMAL_CM`, the
-    end of arm 1, at well 1)."""
+def arm_bin(arm: int) -> int:
+    """The place bin at the middle of ``arm`` of :func:`environment`."""
+    edge = environment().place_bin_centers_nodes_df_["edge_id"].to_numpy()
+    bins = np.flatnonzero(edge == arm)
+    return int(bins[len(bins) // 2])
+
+
+def on_bins(time: np.ndarray, events: pd.DataFrame, bins) -> np.ndarray:
+    """A posterior over :func:`environment`'s bins, shape ``(n_time,
+    n_bins)``: from each event's start to the next event's start, all of a
+    time bin's probability on the event's bin of ``bins``."""
+    n_bins = len(np.asarray(environment().place_bin_centers_).ravel())
+    event = np.searchsorted(events["start"].to_numpy(), time, side="right") - 1
+    probability = np.zeros((len(time), n_bins))
+    probability[np.arange(len(time)), np.asarray(bins)[np.maximum(event, 0)]] = 1.0
+    return probability
+
+
+def content_bins(events: pd.DataFrame) -> np.ndarray:
+    """Each event's :func:`arm_bin` of the arm that holds most of its
+    content, shape ``(n_events,)``: away from the animal (at well 1)."""
+    arms = events[list(SHARES)].to_numpy().argmax(axis=1)
+    return np.array([arm_bin(arm) for arm in arms])
+
+
+def visit_decode(
+    visit: ExampleVisit,
+    probability: Callable[[np.ndarray, pd.DataFrame], np.ndarray] | None = None,
+    step: float = 0.002,
+) -> VisitDecode:
+    """A decode over ``visit``'s events on :func:`environment`: time bins of
+    ``step`` s from the first event's start to the last event's end, the
+    posterior ``probability(time, events)`` (by default all of each event's
+    on its :func:`content_bins`, :func:`on_bins`; NaN off the track), the
+    bins' places on the track (``example_visits.bin_places``), and the
+    animal at one place (:data:`ANIMAL_XY`, well 1)."""
     events = visit.events
+    env = environment()
     time = np.arange(events["start"].min(), events["end"].max() + step, step)
-    position = np.arange(1.0, 600.0, 2.0)
-    ranges = arm_ranges(track_graph(), EDGE_ORDER, SPACING_CM).set_index("arm")
-    middle = (ranges["start_cm"] + ranges["end_cm"]) / 2
-    # on the bin nearest the middle, so that one bin is the likeliest
-    middle[:] = position[np.abs(position - middle.to_numpy()[:, None]).argmin(1)]
-    arm = events[list(SHARES)].to_numpy().argmax(axis=1)
-    center = middle.loc[arm].to_numpy()[
-        np.searchsorted(events["start"].to_numpy(), time, side="right") - 1
-    ]
-    probability = np.exp(-0.5 * ((position[None, :] - center[:, None]) / 3) ** 2)
-    probability /= probability.sum(axis=1, keepdims=True)
+    if probability is None:
+        probability = lambda t, e: on_bins(t, e, content_bins(e))  # noqa: E731
+    posterior = np.asarray(probability(time, events), dtype=float)
+    posterior[:, ~np.asarray(env.is_track_interior_).ravel()] = np.nan
     return VisitDecode(
         time=time,
-        position=position,
-        probability=probability,
-        linear_position=pd.Series(np.full(len(time), ANIMAL_CM), index=time),
-        track_graph=track_graph(),
-        edge_order=EDGE_ORDER,
-        edge_spacing=SPACING_CM,
+        position=np.asarray(env.place_bin_centers_).ravel(),
+        places=bin_places(env),
+        probability=posterior,
+        animal=pd.DataFrame(
+            {
+                "projected_x_position": ANIMAL_XY[0],
+                "projected_y_position": ANIMAL_XY[1],
+            },
+            index=time,
+        ),
+        track_graph=env.track_graph,
+        edge_order=env.edge_order,
     )
