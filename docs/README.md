@@ -272,7 +272,7 @@ Three tiers:
    | `replay_detection_comparison/carey/<run_id>/` | `carey_root()` | `scripts/detection/run_carey_detection.py` | the Carey detector's events |
    | `replay_detection_comparison/inventory/<run_id>/` | `inventory_comparison_root()` | `scripts/detector_comparison/run_inventory_comparison.py` | the detectors' inventories compared |
    | `replay_detection_comparison/event_features/<run_id>/` | `event_features_root()` | `scripts/detector_comparison/run_event_features.py` | per-event features for the comparison |
-   | `content_maps/` | `processed_data_dir()` (the script's `CONTENT_MAPS_DIR`) | `scripts/replay_models/content/draw_content_maps.py` | the content maps, working views for the lab: the pages, the events in the frame, the values drawn, the readings and a manifest ([content_series.md](content_series.md#the-content-maps)) |
+   | `content_maps/` | `processed_data_dir()` (`paths.CONTENT_MAPS_DIR`) | `scripts/replay_models/content/draw_content_maps.py` | the content maps, working views for the lab and the source of Figure 5a: the pages, the events in the frame, the values drawn, the readings and a manifest ([content_series.md](content_series.md#the-content-maps)) |
 
 2. **Results**: the reported values (`paper/reported/<summary>.json`, listed in
    `paper/reported/questions.md`).

@@ -135,11 +135,15 @@ def test_the_maps_are_drawn_from_the_analyzed_events(inputs):
                     key.removesuffix(".log") for key in drawn if key.endswith(".log")
                 ]
                 assert sorted(drawn) == sorted(
-                    f"{n}.{f}" for n in names for f in ("titles", "log")
+                    f"{n}.{f}" for n in names for f in ("titles", "log", "mark")
                 )
                 # the kinds by the roles by the 20 segments, one map per column
                 assert drawn["all_visits.log"].shape == (
                     len(drawn["all_visits.titles"]), 2, 9, 20,
+                )  # fmt: skip
+                # each map's animal: its median, 2.5th and 97.5th percentiles
+                assert drawn["all_visits.mark"].shape == (
+                    len(drawn["all_visits.titles"]), 2, 3, 2,
                 )  # fmt: skip
             # the strict frame draws the four pages about history once per side
             assert len(names) == {"means": 11, "strict": 15}[prefix]
@@ -245,3 +249,113 @@ def test_a_run_that_fails_while_writing_leaves_no_manifest(inputs, monkeypatch):
     with pytest.raises(RuntimeError, match="drawing failed"):
         script.main(["--output-dir", str(out)])
     assert not (out / "manifest.json").exists()
+
+
+def _read(out):
+    from continuum_swr_replay.analysis.replay_models.content.map_outputs import (
+        read_content_maps,
+    )
+
+    return read_content_maps(out, table_path("event_table", replay_content_dir()))
+
+
+def test_a_figure_reads_the_stored_maps_by_name(inputs):
+    """The drawn values of the frame by history, each page's columns by their
+    titles, with each column's animal marks; the manifest names the event
+    table and the content-mass run the maps were made from."""
+    out = processed_data_dir() / script.CONTENT_MAPS_DIR
+    script.main([])
+    maps = _read(out)
+    assert maps.titles["since_arrival"][0] == "under 2 s\nafter arrival"
+    logs, marks = maps.column("since_arrival", "under 2 s\nafter arrival")
+    assert logs.shape == (2, 9, 20) and marks.shape == (2, 3, 2)
+    with np.load(out / "drawn_means.npz", allow_pickle=False) as drawn:
+        c = drawn["across_switch.titles"].tolist().index("last visit\nbefore the move")
+        np.testing.assert_array_equal(
+            maps.column("across_switch", "last visit\nbefore the move")[1],
+            drawn["across_switch.mark"][c],
+        )
+    with pytest.raises(KeyError, match="has no column 'in a minute'"):
+        maps.column("since_arrival", "in a minute")
+    manifest = json.loads((out / "manifest.json").read_text())
+    event_table = table_path("event_table", replay_content_dir())
+    assert manifest["event_table"]["sha256"] == sha256_file(event_table)
+    mass = processed_data_dir() / CONTENT_MASS_ALONG_ARMS_DIR
+    assert manifest[CONTENT_MASS_ALONG_ARMS_DIR]["sha256"] == sha256_file(
+        mass / "manifest.json"
+    )
+
+
+def _edit_manifest(out, change):
+    manifest = json.loads((out / "manifest.json").read_text())
+    change(manifest)
+    (out / "manifest.json").write_text(json.dumps(manifest))
+
+
+@pytest.mark.parametrize(
+    ("spoil", "message"),
+    [
+        (lambda out: (out / "manifest.json").unlink(), "has no manifest.json"),
+        (
+            lambda out: _edit_manifest(out, lambda m: m.update(draft=True)),
+            "is a draft",
+        ),
+        (
+            lambda out: _edit_manifest(
+                out, lambda m: m["details"].update(epochs=[EPOCH, "other_02_r1_HPC"])
+            ),
+            "other_02_r1_HPC",
+        ),
+        (
+            lambda out: _edit_manifest(
+                out, lambda m: m["rules"].update(visit_end="final_beam_break")
+            ),
+            "visit_end",
+        ),
+        (
+            lambda out: _edit_manifest(out, lambda m: m.pop("event_table")),
+            "records no event_table",
+        ),
+        (
+            lambda out: _edit_manifest(
+                out, lambda m: m["event_table"].update(sha256="other")
+            ),
+            "another event table",
+        ),
+        (
+            lambda out: (
+                processed_data_dir() / CONTENT_MASS_ALONG_ARMS_DIR / "manifest.json"
+            ).write_text(json.dumps({"event_table": {"sha256": "other"}})),
+            "content-mass run",
+        ),
+        (
+            lambda out: np.savez(out / "drawn_means.npz", x=np.zeros(1)),
+            "drawn_means.npz is not the file its run wrote",
+        ),
+    ],
+)
+def test_stale_or_incomplete_maps_are_refused(inputs, spoil, message):
+    out = processed_data_dir() / script.CONTENT_MAPS_DIR
+    script.main([])
+    _read(out)  # current: read
+    spoil(out)
+    with pytest.raises(ValueError, match=message):
+        _read(out)
+
+
+def test_maps_without_animal_marks_are_refused(inputs):
+    """A values file of maps alone (stored before the marks were) is refused,
+    even when its manifest records it."""
+    out = processed_data_dir() / script.CONTENT_MAPS_DIR
+    script.main([])
+    with np.load(out / "drawn_means.npz", allow_pickle=False) as drawn:
+        kept = {k: drawn[k] for k in drawn if not k.endswith(".mark")}
+    np.savez(out / "drawn_means.npz", **kept)
+    _edit_manifest(
+        out,
+        lambda m: m["outputs"].update(
+            {"drawn_means.npz": sha256_file(out / "drawn_means.npz")}
+        ),
+    )
+    with pytest.raises(ValueError, match="holds no animal marks"):
+        _read(out)

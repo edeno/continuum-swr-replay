@@ -1,7 +1,8 @@
 """Draw the content maps: where the content of the analyzed events lies on the
 track, for SWR and No SWR events, in a common frame of the track.
 
-Working views for the lab, not paper figures. The pages
+Working views for the lab; Figure 5a draws a strip of the drawn values
+(``generate_figure05.py``). The pages
 (``analysis/replay_models/content/map_values.py``): the page of all visits,
 then Figure 5's comparisons in the order of its panels; each has the kinds in
 rows (No SWR, SWR, SWR minus No SWR in log2) and time in columns, in two frames
@@ -24,11 +25,15 @@ computed, and its data checked, before a file is written.
 Writes, to ``<data root>/content_maps/`` or ``--output-dir``: each page as PNG
 and PDF, the combined PDFs ``content_maps_{means,strict}[_by_events].pdf`` and
 their ``_by_animal`` versions, the events in the frame (``events.parquet``,
-``content.npy``), the drawn values (``drawn_*.npz``, ``by_animal_*.npz``:
-:func:`write_values`), the readings animal by animal and their summaries
+``content.npy``), the drawn values (``drawn_*.npz``: each page's titles,
+maps and animal marks, ``map_values.drawn_values`` and
+``map_values.drawn_marks``, which Figure 5a reads through
+``map_outputs.read_content_maps``; ``by_animal_*.npz``: :func:`write_values`),
+the readings animal by animal and their summaries
 (``readings_per_animal.csv``, ``readings_summary.csv``,
 ``across_switch_per_animal.csv``, ``across_switch_summary.csv``), and last
-``manifest.json`` (``figure_utilities.figure_record``'s keys, the rules, the
+``manifest.json`` (``figure_utilities.figure_record``'s keys, the event
+table's and the content-mass run's manifest's sha256, the rules, the
 session-cache record and every file written with its sha256).
 
 Usage::
@@ -68,6 +73,10 @@ from continuum_swr_replay.analysis.replay_models.content.map_frame import (
     epoch_frame,
     frame_animal_xy,
 )
+from continuum_swr_replay.analysis.replay_models.content.map_outputs import (
+    FRAME_PREFIX,
+    WEIGHTING_SUFFIX,
+)
 from continuum_swr_replay.analysis.replay_models.content.map_readings import (
     across_switch_per_animal,
     readings_per_animal,
@@ -81,30 +90,27 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
     Page,
     by_animal_values,
     content_map_pages,
+    drawn_marks,
     drawn_values,
     frame_note,
     map_events,
 )
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
+    CONTENT_MAPS_DIR,
     CONTENT_MASS_ALONG_ARMS_DIR,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import rel, sha256_file, write_json
 from continuum_swr_replay.session_cache import cached_entry, session_cache_record
 from continuum_swr_replay.tables.io import write_parquet_atomically
 from continuum_swr_replay.visualization.draft_inputs import DRAFT_HELP, DraftReading
 from continuum_swr_replay.visualization.figure_utilities import figure_record
 
-CONTENT_MAPS_DIR = "content_maps"
-"""The default folder under the data root."""
-
-#: Each frame's file prefix.
-PREFIX = {"history": "means", "strict": "strict"}
-#: Each weighting's file suffix.
-SUFFIX = {"epochs": "", "events": "_by_events"}
+#: Each frame's file prefix and each weighting's file suffix.
+PREFIX, SUFFIX = FRAME_PREFIX, WEIGHTING_SUFFIX
 
 
 def collect(
@@ -270,8 +276,14 @@ def main(argv: Sequence[str] | None = None) -> None:
             written += draw_set(set_pages, data, frame, weighting, out, reading)
             name = f"{PREFIX[frame]}{SUFFIX[weighting]}"
             by_animal = by_animal_values(set_pages)
+            marks = drawn_marks(set_pages)
             write_values(
-                out / f"drawn_{name}.npz", drawn_values(set_pages), ("titles", "log")
+                out / f"drawn_{name}.npz",
+                {
+                    page: (*v, marks[page])
+                    for page, v in drawn_values(set_pages).items()
+                },
+                ("titles", "log", "mark"),
             )
             write_values(
                 out / f"by_animal_{name}.npz",
@@ -289,6 +301,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         values.to_csv(out / f"{name}_per_animal.csv", index=False)
         summarize_readings(values).to_csv(out / f"{name}_summary.csv", index=False)
         written += [out / f"{name}_per_animal.csv", out / f"{name}_summary.csv"]
+    # the two inputs a reader checks are current (map_outputs.content_maps_staleness)
+    record["event_table"] = {
+        "path": rel(event_table),
+        "sha256": sha256_file(event_table),
+    }
+    record[CONTENT_MASS_ALONG_ARMS_DIR] = {
+        "path": rel(mass_folder),
+        "sha256": sha256_file(mass_folder / "manifest.json"),
+    }
     record["rules"] = analysis_rules(visits_of=epochs)
     record["session_cache"] = session_cache_record(epochs)
     record["details"].update(

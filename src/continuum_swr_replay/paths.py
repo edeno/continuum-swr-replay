@@ -67,6 +67,7 @@ __all__ = [
     "EVENT_SPEED_DIR",
     "CONTENT_ALONG_ARMS_DIR",
     "CONTENT_MASS_ALONG_ARMS_DIR",
+    "CONTENT_MAPS_DIR",
     "EVENT_PROPERTY_BOOTSTRAP_DIR",
     "DECODER_QUALITY_DIR",
     "STATE_EVIDENCE_DIR",
@@ -392,6 +393,9 @@ CONTENT_ALONG_ARMS_DIR = "content_along_arms"
 CONTENT_MASS_ALONG_ARMS_DIR = "content_mass_along_arms"
 """Each event's posterior mass at each place along the arms
 (``scripts/event_properties/measure_content_mass_along_arms.py``)."""
+CONTENT_MAPS_DIR = "content_maps"
+"""The content maps: their pages and the values drawn
+(``scripts/replay_models/content/draw_content_maps.py``)."""
 EVENT_PROPERTY_BOOTSTRAP_DIR = "event_property_bootstrap"
 """The event properties' bootstrap intervals
 (``scripts/event_properties/bootstrap_event_properties.py``)."""

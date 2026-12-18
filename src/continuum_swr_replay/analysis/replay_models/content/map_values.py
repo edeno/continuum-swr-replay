@@ -79,12 +79,15 @@ __all__ = [
     "RecencyPage",
     "against_even",
     "against_same_arm",
+    "animal_mark",
     "animals_with_events",
     "check_reward_onset",
+    "coarser_log",
     "by_animal_values",
     "content_map_pages",
     "content_shares",
     "drawn_values",
+    "drawn_marks",
     "even_share",
     "frame_note",
     "frame_view",
@@ -584,8 +587,10 @@ class MapPage:
     corner : str, optional
         The page's own corner note (else the frame's).
     dots : list, optional
-        The page across a switch: each column's (role slots, shares) of each
-        kind, the share of the column's events at each well.
+        The page across a switch in the strict frame: each column's (role
+        slots, shares) of each kind, the share of the column's events at each
+        well (in the frame by history the animal's well is held in place, and
+        ``marks`` place the animal).
     upper_after : tuple of str, optional
         The page across a switch: ``upper`` after the move.
     """
@@ -872,7 +877,7 @@ def _across_switch_page(
         where = "the animal's well held in place"
         upper = ("patch\nmoved to\nnext", "third\npatch")
         upper_after = ("patch\njust left", "third\npatch")
-        detail = "Magenta: the animal's well. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
+        detail = "Magenta: the animal over the column's events. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
         corner = "frame: the animal's patch at the bottom, the other patch of the move at the upper left"
     else:  # the well of the patch left that is next to the patch moved to at the bottom left
         before = (same, [0, 2, 1, 6, 7, 8, 3, 4, 5])
@@ -933,6 +938,7 @@ def _across_switch_page(
     titles = [title for *_, title in ACROSS_SWITCH]
     columns: list[dict[bool, Cell]] = []
     dots: list[dict[bool, tuple[np.ndarray, np.ndarray]]] = []
+    marks: list[dict[bool, np.ndarray] | None] = []
     uppers: list[tuple[str, ...]] = []
     for column, low, high, _ in ACROSS_SWITCH:
         t = events[column].to_numpy()
@@ -952,11 +958,15 @@ def _across_switch_page(
             slots, n = np.unique(at[column][masks[swr]], return_counts=True)
             spots[swr] = (slots, n / n.sum())
         dots.append(spots)
+        # by history the animal's patch keeps its place: its position is the frame's
+        marks.append(
+            {swr: data.xy[masks[swr]] for swr in KINDS} if frame == "history" else None
+        )
         uppers.append(upper if column == "visits_until_patch_switch" else upper_after)
     return MapPage(
         "across_switch", heading, titles, columns, ["level"] * len(ACROSS_SWITCH), "across_switch", upper,
-        [None] * len(ACROSS_SWITCH), animal_heading=heading.splitlines()[0],
-        animal_uppers=uppers, corner=corner, dots=dots, upper_after=upper_after,
+        marks, animal_heading=heading.splitlines()[0], animal_uppers=uppers,
+        corner=corner, dots=dots if frame == "strict" else None, upper_after=upper_after,
     )  # fmt: skip
 
 
@@ -1022,3 +1032,59 @@ def by_animal_values(
         for page in pages
         if isinstance(page, MapPage)
     }
+
+
+def animal_mark(xy: np.ndarray) -> np.ndarray:
+    """The animal over a set of events, from its positions ``xy``, shape (n,
+    2) (cm, the drawn frame): its median position and the 2.5th and 97.5th
+    percentiles of its positions in x and in y, shape (3, 2), in that order;
+    NaN with no event."""
+    if not len(xy):
+        return np.full((3, 2), np.nan)
+    mark: np.ndarray = np.vstack(
+        [np.median(xy, axis=0), np.percentile(xy, [2.5, 97.5], axis=0)]
+    )
+    return mark
+
+
+def drawn_marks(pages: Sequence[Page]) -> dict[str, np.ndarray]:
+    """Each page's animal marks (:func:`animal_mark`), shape (n_columns, 2
+    kinds, 3, 2), NaN for a column that draws none (a contrast's change, the
+    recency pages, the page across a switch in the strict frame), in the
+    order of :func:`drawn_values`' maps."""
+    marks: dict[str, np.ndarray] = {}
+    for page in pages:
+        page_marks = (
+            page.marks if isinstance(page, MapPage) else [None] * len(page.titles)
+        )
+        marks[page.name] = np.array(
+            [
+                [
+                    animal_mark(np.empty((0, 2)) if of_kinds is None else of_kinds[swr])
+                    for swr in KINDS
+                ]
+                for of_kinds in page_marks
+            ]
+        )
+    return marks
+
+
+def coarser_log(log: np.ndarray, n_segments: int) -> np.ndarray:
+    """A map of fewer segments per arm, from log2 values against even (or
+    against any reference spread evenly along an arm), shape (..., 9,
+    n_stored): each coarser segment is the log2 of the mean of the ratios
+    (not of their logs) of the ``n_stored / n_segments`` equal segments it
+    joins, which is the ratio a map of ``n_segments`` would have.
+
+    Raises
+    ------
+    ValueError
+        If ``n_segments`` does not divide the stored segments.
+    """
+    n_stored = log.shape[-1]
+    if n_segments < 1 or n_stored % n_segments:
+        raise ValueError(
+            f"{n_segments} segments do not divide the map's {n_stored} segments"
+        )
+    joined = (2.0**log).reshape(*log.shape[:-1], n_segments, n_stored // n_segments)
+    return _log2(joined.mean(axis=-1))
