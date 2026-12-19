@@ -251,7 +251,12 @@ def test_the_strip_draws_its_maps_in_order_by_name():
     fig = plt.figure(figsize=(6.81, 3))
     columns = strip_columns()
     axes = content_map_panels.draw_map_strip(
-        fig, columns, top_in=0.8, right_in=6.7, key_left_in=0.2
+        fig,
+        columns,
+        top_in=0.8,
+        right_in=6.7,
+        key_left_in=0.2,
+        blocks=content_map_panels.STRIP_BLOCKS,
     )
     key, bar, *maps = axes
     assert key.get_label() == "key" and bar.get_label() == "color bar"
@@ -299,14 +304,61 @@ def test_the_strip_refuses_a_missing_column():
     fig = plt.figure(figsize=(6.81, 3))
     with pytest.raises(KeyError):
         content_map_panels.draw_map_strip(
-            fig, columns, top_in=0.8, right_in=6.7, key_left_in=0.2
+            fig,
+            columns,
+            top_in=0.8,
+            right_in=6.7,
+            key_left_in=0.2,
+            blocks=content_map_panels.STRIP_BLOCKS,
         )
+    plt.close(fig)
+
+
+def test_a_block_of_maps_is_drawn_at_the_size_and_place_asked():
+    """A block alone (Figure 5's bands): its columns side by side from the
+    left edge asked, No SWR over SWR, each map the width asked; the titles
+    and the kinds' names only when given; the key and its color bar beside
+    it, at the size asked."""
+    block = content_map_panels.STRIP_BLOCKS[-1]
+    columns = strip_columns(blocks=(block,))
+    fig = plt.figure(figsize=(6.81, 3))
+    maps, track = content_map_panels.draw_map_block(
+        fig, columns, block, left_in=1.5, top_in=0.8, map_cm=1.0
+    )
+    assert [ax.get_label() for ax in maps] == [
+        f"{block.page}|{stored}|{kind}"
+        for stored, _ in block.columns
+        for kind in ("No SWR", "SWR")
+    ]
+    assert not [t for ax in maps for t in ax.texts]
+    box = maps[0].get_position()
+    assert box.x0 * fig.get_figwidth() == pytest.approx(1.5)
+    assert (1 - box.y1) * fig.get_figheight() == pytest.approx(0.8)
+    assert box.width * fig.get_figwidth() == pytest.approx(1.0 / 2.54)
+    assert maps[2].get_position().x0 > box.x1
+    assert maps[1].get_position().y1 < box.y0
+    plt.close(fig)
+
+    fig = plt.figure(figsize=(6.81, 3))
+    titles = [title for _, title in block.columns]
+    maps, track = content_map_panels.draw_map_block(
+        fig, columns, block, 1.5, 0.8, titles=titles, kinds_size=6
+    )
+    assert [t.get_text() for ax in maps[2::2] for t in ax.texts] == titles[1:]
+    assert [t.get_text() for t in maps[0].texts] == [titles[0], "No SWR"]
+    assert [t.get_text() for t in maps[1].texts] == ["SWR"]
+    key, bar = content_map_panels.draw_frame_key(fig, track, 0.3, 0.8, key_cm=1.2)
+    assert key.get_label() == "key" and bar.get_label() == "color bar"
+    assert key.get_position().width * fig.get_figwidth() == pytest.approx(1.2 / 2.54)
+    assert bar.get_position().y1 < key.get_position().y0
+    assert bar.get_xlabel() == content_map_panels.STRIP_BAR_LABEL
+    assert [t.get_text() for t in bar.get_xticklabels()] == ["1/8", "1", "8"]
     plt.close(fig)
 
 
 def test_the_strip_draws_other_blocks_with_the_dot_at_the_current_well():
     """Given the recency block (S5s), the strip draws its five columns, No
-    SWR over SWR, at the same size as Figure 5a's maps, the key and the color
+    SWR over SWR, at the strip's size (``SMALL_MAP_CM``), the key and the color
     bar; the page stores no animal mark, so every map's dot is the frame's
     current well; its width is the block's own."""
     from continuum_swr_replay.analysis.replay_models.content.map_frame import (

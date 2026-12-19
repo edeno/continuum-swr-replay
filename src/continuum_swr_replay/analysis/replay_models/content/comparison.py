@@ -141,6 +141,7 @@ __all__ = [
     "PATCH_SWITCH_DROP",
     "REDUCED_FORMS",
     "FIGURE5_HELDOUT_ENTRIES",
+    "FIRST_VISIT_ENTRY",
     "HELDOUT_ENTRIES",
     "NOT_VISITED_RECENTLY",
     "NOT_VISITED_RECENTLY_ENTRY",
@@ -715,19 +716,21 @@ HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
     PREVIOUS_EVENT_ENTRY,
 )
 
-FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
-    HELDOUT_ENTRIES,
-    (
-        "Place",
-        "Since arrival",
-        "Until leaving",
-        NOT_VISITED_RECENTLY_ENTRY[0],
-        "Reward on this visit",
-    ),
+#: The first-visit step's entry (:data:`FIRST_VISIT_STEP`): its label and
+#: comparison. It is not among :data:`HELDOUT_ENTRIES` (S5p's): Figure 5a
+#: draws it, and the behavior summary reports it.
+FIRST_VISIT_ENTRY = ("First visit in a new patch", FIRST_VISIT_STEP.name)
+
+FIGURE5_HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
+    FIRST_VISIT_ENTRY,
+    *sc.select_terms(HELDOUT_ENTRIES, ("Until leaving", "Since arrival")),
+    NOT_VISITED_RECENTLY_ENTRY,
 )
-"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5h
-draws, those its paragraphs test, in the order the text makes its claims
-(the lead, 2026-12-04). The supplement (S5p) draws the full list."""
+"""The entries whose held-out gains Figure 5 draws, one in each of its
+panels a to d (the lead, 2026-12-19: one panel for each effect): the
+first-visit step, the time until leaving, the time since arrival, and the
+recent visits with the patch switch. The supplement (S5p) draws the full list
+of :data:`HELDOUT_ENTRIES`."""
 
 PREVIOUS_EVENT_TERM_ENTRIES: tuple[tuple[str, str], ...] = tuple(
     (

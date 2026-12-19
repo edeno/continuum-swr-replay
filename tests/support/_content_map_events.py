@@ -70,8 +70,8 @@ def four_events() -> MapEvents:
 
 
 def strip_columns(n_segments: int = 20, blocks=None) -> dict:
-    """Made-up stored maps of every column of a strip's blocks (by default
-    Figure 5a's, ``content_map_panels.STRIP_BLOCKS``), by (page, stored
+    """Made-up stored maps of every column of some blocks of maps (by default
+    ``content_map_panels.STRIP_BLOCKS``), by (page, stored
     title): each column's value on the current well's arm its place in the
     strip, k / 10, for both kinds; No SWR's animal at (k, 0), SWR's mark
     missing."""

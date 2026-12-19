@@ -139,7 +139,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklmnopqrs"
+    assert FIGURES["S5"].panels == "abcdefghijklmnopqrstuv"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -869,3 +869,83 @@ def test_s_draws_the_recency_maps_right_of_n_in_its_row(third_page):
     # what the page draws (it is saved cropped to it) stays within 20 cm
     drawn = third_page.get_tightbbox(third_page.canvas.get_renderer())
     assert drawn.height * 2.54 < 20.0
+
+
+# --- the fourth page: the panels that left Figure 5 when it became one panel
+# for each effect (the lead, 2026-12-19) ------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def fourth_page(summary_tables):
+    """The fourth page drawn once, as the others; ``generate_moved_figure``
+    runs ``check_placement``."""
+    with matplotlib.rc_context():
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_moved_figure(summary_tables)
+        yield fig
+    plt.close(fig)
+
+
+def test_the_fourth_page_draws_t_to_v_inside_the_limits(fourth_page, summary_tables):
+    """t, the shares around a patch switch, a row of its own: for each of
+    three classes the visits until the next switch (20 to 0) and since the
+    last one (0 to 20), each kind's mean at the stored values; under it u,
+    the levels of the three places of the current patch, value cells on one
+    odds axis labeled once, and v, the reward effect on the current well's
+    arm, on its own labeled axis; the value cells the standard width; the
+    kinds named above."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        PLACE_CELLS,
+        REWARD_MODEL_CELL,
+        SUMMARY_ODDS,
+        SWITCH_CELLS,
+    )
+    from continuum_swr_replay.visualization.series_figure_standards import (
+        VALUE_CELL_WIDTH_IN,
+        cell_axes,
+    )
+
+    def cell(name):
+        return cell_axes(fourth_page, figure.MOVED_LAYOUT, name)
+
+    letters = {
+        t.get_text(): t.get_position()
+        for t in fourth_page.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+    assert sorted(letters) == list("tuv")
+    assert letters["t"][1] > letters["u"][1] == letters["v"][1]
+    assert letters["t"][0] == letters["u"][0] < letters["v"][0]
+
+    over = summary_tables["observed_count_shares__over_animals__animal"]
+    assert len(SWITCH_CELLS) == 6
+    for name in SWITCH_CELLS:
+        ax = cell(name)
+        until = "until" in name
+        assert ax.get_xlim() == ((20, 0) if until else (0, 20))
+        means = [line for line in ax.lines if (line.get_gid() or "").endswith("|mean")]
+        assert len(means) == 2
+        for line in means:
+            kind, klass, count, _ = line.get_gid().split("|")
+            rows = over[(over["kind"] == kind) & (over["count"] == count)]
+            np.testing.assert_allclose(
+                line.get_ydata(), rows.sort_values("n")[f"share_{klass}"]
+            )
+    places = [cell(name) for name in PLACE_CELLS]
+    reward = cell(REWARD_MODEL_CELL)
+    for ax in places:
+        assert ax.get_ylim() == SUMMARY_ODDS[:2]
+        for tested in ("No SWR", "SWR", "SWR minus No SWR"):
+            assert [c for c in ax.collections if c.get_gid() == f"{tested}|animals"]
+    assert places[0].get_ylabel() and reward.get_ylabel()
+    assert not places[1].get_ylabel() and not places[2].get_ylabel()
+    for ax in (*places, reward):
+        width = ax.get_position().width * fourth_page.get_figwidth()
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.04)
+        assert ax.get_position().y1 < cell(SWITCH_CELLS[0]).get_position().y0
+    (legend,) = fourth_page.legends
+    assert [t.get_text().split(" (")[0] for t in legend.get_texts()] == [
+        "No SWR",
+        "SWR",
+    ]
+    check_full_width(fourth_page)

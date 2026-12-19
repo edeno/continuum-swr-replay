@@ -48,6 +48,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
+from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis
 from matplotlib.figure import Figure
@@ -930,7 +931,7 @@ def linear_axis(
 
 
 #: The cells of an observed panel by the visits around a patch switch
-#: (Figures 4c and 5e), in reading order: the visits until the switch out of a
+#: (Figures 4c, 5a and S5t), in reading order: the visits until the switch out of a
 #: patch (counting down to 0, the last visit before it, at the right), then
 #: the visits since the switch into the next (0 its first visit); each count
 #: -> its axis' label (the lead, 2026-12-13).
@@ -1010,7 +1011,10 @@ KIND_LEGEND_GAP_PT = 6.0
 
 
 def draw_kind_legend(
-    fig: Figure, events: Mapping[str, int], colors: Mapping[str, str] | None = None
+    fig: Figure,
+    events: Mapping[str, int],
+    colors: Mapping[str, str] | None = None,
+    also: Sequence[tuple[Artist, str]] = (),
 ) -> Legend:
     """The kinds, No SWR then SWR, named once in one strip at the top of the
     figure with each kind's number of events (``"No SWR (n = 37,735
@@ -1031,6 +1035,10 @@ def draw_kind_legend(
         The entries and their colors, in the order drawn, for a figure with
         other entries than the two kinds (Figure 7's SWRs without a non-local
         event); by default :data:`KINDS`.
+    also : sequence of (Artist, str), optional
+        More entries after the kinds, each its handle and its label as
+        written (Figure 5's "Diff.", the third column of its held-out
+        cells).
 
     Raises
     ------
@@ -1046,10 +1054,12 @@ def draw_kind_legend(
     colors = KINDS if colors is None else colors
     handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in colors.values()]
     labels = [f"{kind} (n = {events[kind]:,} events)" for kind in colors]
+    handles += [handle for handle, _ in also]
+    labels += [label for _, label in also]
     legend = fig.legend(
         handles, labels, frameon=False, loc="lower center",
         bbox_to_anchor=(0.5, top + KIND_LEGEND_GAP_PT / 72 / fig.get_figheight()),
-        ncol=len(colors), handlelength=0.8, columnspacing=1.5, borderpad=0,
+        ncol=len(handles), handlelength=0.8, columnspacing=1.5, borderpad=0,
         borderaxespad=0,
     )  # fmt: skip
     fig.draw_without_rendering()
@@ -1267,12 +1277,12 @@ def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 
 
-#: Every held-out panel's axis (Figures 4d, 5h, 6d, 6g, S4i, S4p, S5p; the lead,
+#: Every held-out panel's axis (Figures 4d, 5, 6d, 6g, S4i, S4p, S5p; the lead,
 #: 2026-12-04: one scale), as ``(linear part, limits, ticks)`` in nats per
 #: held-out event: linear within 0.001 of zero (the content gains near zero
 #: are not flattened onto the zero line), log beyond; the limits hold every
 #: gain and interval of both series (the rate series' lowest is about -0.016,
-#: its highest about 0.4) and Figure 5h's differences of SWR less No SWR
+#: its highest about 0.4) and the differences of SWR less No SWR (Figure 5's held-out cells)
 #: (the place's interval reaches about -0.04, 2026-12-13: the lower limit
 #: -0.1, was -0.04); the ticks at the linear range's edges and the decades.
 HELDOUT_AXIS = (0.001, (-0.1, 0.5), (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1))

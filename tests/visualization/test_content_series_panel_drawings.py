@@ -2,10 +2,14 @@
 (``content_series_panels``) draw what the content series run's summary tables
 hold, on made-up tables (``tests/support/_content_series_summaries.py``),
 in the paper style and the font of a machine without Arial. The panels are
-drawn on a gallery laid out as Figure 5 laid them out (``GALLERY``): Figure
-4d (the stack), 4e (the classes), S5o (reward, the data), 4f (the model's
-summaries), 4g (recency), S5p (the held-out gains), and Figure 5e (the
-shares around a patch switch) and 5f (the first-visit step)."""
+drawn on a gallery (``GALLERY``), a row each: the stack (S5r), the classes
+by each visit clock (Figure 5b and 5c, the data), S5o (reward, the data), the
+places' levels and reward (S5u, S5v) with the current arm's leaving curve
+(Figure 5b, the model), the recency data (S5n), S5p (the held-out gains), the
+shares around a patch switch (S5t) and the first-visit step (Figure 5a, the
+model). Figure 5's own cells (the shares since a switch, a band's held-out
+entry) are tested with its layout
+(``tests/scripts/figures/test_generate_figure05.py``)."""
 
 from __future__ import annotations
 
@@ -47,33 +51,39 @@ from tests.support._rate_series_summaries import (
 P = content_series_panels
 SFS = series_figure_standards
 
+#: The classes' cells, the three by the time since arrival, then the three
+#: by the time until leaving.
+CLASS_CELLS = tuple(
+    f"class_{stem}_{clock}" for clock in P.CLOCKS for stem in P.SHARE_STEMS
+)
+
 GALLERY = (
     (*P.STACK_CELLS, None),
-    P.CLASS_CELLS,
+    CLASS_CELLS,
     P.REWARD_SHARE_CELLS,
-    (*P.SUMMARY_CELLS, *P.NEAR_CELLS, P.REWARD_MODEL_CELL),
+    (*P.PLACE_CELLS, P.REWARD_MODEL_CELL, "leaving_curve"),
     ("recency",),
     ("heldout",),
     P.SWITCH_CELLS,
     P.FIRST_VISIT_CELLS,
 )
-"""Every moved content panel, one row each, in Figure 5's old order."""
+"""Every content panel of the gallery, one row each."""
 
 JOINED = (
     P.STACK_CELLS,
-    P.CLASS_CELLS,
+    CLASS_CELLS[:3],
+    CLASS_CELLS[3:],
     P.REWARD_SHARE_CELLS,
-    P.SUMMARY_CELLS,
-    P.NEAR_CELLS,
+    P.PLACE_CELLS,
     P.SWITCH_CELLS,
     P.FIRST_VISIT_CELLS,
 )
 CLOSE = (
     *P.pairs(P.STACK_CELLS),
-    *P.pairs(P.CLASS_CELLS),
+    CLASS_CELLS[:3],
+    CLASS_CELLS[3:],
     *P.pairs(P.REWARD_SHARE_CELLS),
-    P.SUMMARY_CELLS,
-    P.NEAR_CELLS,
+    P.PLACE_CELLS,
     *P.pairs(P.SWITCH_CELLS),
     P.FIRST_VISIT_CELLS,
 )
@@ -90,20 +100,21 @@ def generate_gallery(tables):
         pair_gaps=dict.fromkeys(
             (
                 *P.pairs(P.STACK_CELLS),
-                *P.pairs(P.CLASS_CELLS),
                 *P.pairs(P.REWARD_SHARE_CELLS),
                 *P.pairs(P.SWITCH_CELLS),
             ),
             0.22,
         ),
-        cell_widths={0: (1.45, 1.0, 1.45, 1.0, 1.75), 1: (1.45, 1.0) * 3},
+        cell_widths={0: (1.45, 1.0, 1.45, 1.0, 1.75)},
         joined=CLOSE,
     )
     P.draw_where(axes, tables)
-    P.draw_classes(axes, tables)
+    for k, clock in enumerate(P.CLOCKS):
+        cells = [axes[name] for name in CLASS_CELLS[3 * k : 3 * k + 3]]
+        P.draw_class_shares(cells, tables, clock)
     P.draw_reward_shares(axes, tables)
     P.draw_places(axes, tables)
-    P.draw_leaving_curve(axes["leaving_curve"], tables)
+    P.draw_clock_model(axes["leaving_curve"], tables, "leaving")
     P.draw_reward_model(axes, tables)
     P.draw_recency(axes["recency"], tables)
     P.draw_heldout_entries(axes["heldout"], tables)
@@ -149,34 +160,35 @@ def drawn(tables):
 
 
 def test_f_is_one_row_of_the_models_summaries(drawn, tables):
-    """Figure 5c: the current well's arm, its level against a well arm of
-    another patch and its curve by the time until leaving on one odds axis
-    (0.25 to 16, the leaving curve's) labeled once; 5d's first two cells, the
-    levels of the other well's arm and of the trunk arm of the current patch
-    against a well arm of another patch (the lead, 2026-12-13), on c's limits
-    and one y axis without a label; 5g, the reward effect on the current arm
-    at the events' times, on its own labeled odds axis (0.25 to 4); each
-    title the contrast in plain words; the value cells' third group "Ratio,
-    SWR to No SWR". Each place's own rows are drawn."""
+    """S5u: the levels of the three places of the current patch (the current
+    well's arm, the other well's arm, the trunk arm), each against the same
+    arm in another patch (the lead, 2026-12-13), close on one odds axis
+    (0.25 to 16) labeled once; S5v, the reward effect on the current arm at
+    the events' times, on its own labeled odds axis (0.25 to 4); each title
+    the contrast in plain words; the value cells' third group "Ratio, SWR to
+    No SWR". Each place's own rows are drawn. Figure 5b's model cell: the
+    current arm's curve by the time until leaving on the levels' odds axis,
+    labeled as a value cell, the clock on one line."""
     from tests.support._rate_series_summaries import assert_curve
 
-    assert figure.SUMMARY_CELLS == ("place_current", "leaving_curve")
-    assert figure.NEAR_CELLS == ("place_near_well", "place_near_trunk")
-    assert figure.RECENT_CELLS == ("place_near_well", "place_near_trunk", "recency")
+    assert figure.PLACE_CELLS == (
+        "place_current",
+        "place_near_well",
+        "place_near_trunk",
+    )
     assert figure.REWARD_MODEL_CELL == "reward_level"
-    assert figure.SUMMARY_CELLS in figure.CLOSE
-    assert figure.NEAR_CELLS in figure.CLOSE
-    cells = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
-    near = [figure.panel_axes(drawn, n) for n in figure.NEAR_CELLS]
+    assert figure.PLACE_CELLS in figure.CLOSE
+    cells = [figure.panel_axes(drawn, n) for n in figure.PLACE_CELLS]
     reward = figure.panel_axes(drawn, "reward_level")
-    for ax in (*cells, *near):
+    for ax in cells:
         assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
     assert reward.get_ylim() == (0.25, 4)
     assert cells[0].get_ylabel() == reward.get_ylabel() == "Odds ratio\nof content"
-    assert not near[0].get_ylabel() and not near[1].get_ylabel()
-    for ax in (near[0], reward):
+    assert not cells[1].get_ylabel() and not cells[2].get_ylabel()
+    for ax in (cells[0], reward):
         assert ax.yaxis.get_tick_params()["labelleft"]
-    assert not near[1].yaxis.get_tick_params()["labelleft"]
+    for ax in cells[1:]:
+        assert not ax.yaxis.get_tick_params()["labelleft"]
     for name, estimand in (
         ("place_current", "place_current"),
         ("place_near_well", "place_near_well"),
@@ -196,14 +208,14 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
             **{figure.CLOCK: figure.MODEL_CLOCKS["leaving"], "place": "current"},
         )  # fmt: skip
     assert curve.get_xlim() == (3, 0)
-    assert curve.get_xlabel() == figure.CLOCK_LABELS["leaving"]
+    assert curve.get_ylim() == figure.SUMMARY_ODDS[:2]
+    assert curve.get_xlabel() == "Until leaving (s)"
+    assert curve.get_ylabel() == SFS.VALUE_YLABELS["content"]
+    assert curve.get_title() == "Model: arm of\nthe current well"
     assert cells[0].get_ylabel() == SFS.VALUE_YLABELS["content"]
-    assert cells[1].get_ylabel() == ""
-    assert not cells[1].yaxis.get_tick_params()["labelleft"]
     # one name per place (the lead, 2026-12-13): the classes' names of b
-    assert [ax.get_title() for ax in (*cells, *near, reward)] == [
+    assert [ax.get_title() for ax in (*cells, reward)] == [
         "Arm of the current well\nvs same arm, other patch",
-        "Arm of the current well,\nby time until leaving",
         "Other well's arm, this patch\nvs same arm, other patch",
         "Trunk arm, this patch vs\nsame arm, other patch",
         "Arm of the current well:\nreward vs no reward",
@@ -217,27 +229,30 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
 
 
 def test_the_class_titles_are_the_same_in_b_c_and_d(drawn):
-    """Figure 5b's group titles and S5o's pair titles name the classes in the
-    same words (:data:`SHARE_CLASSES`; 5b's on one line, the other patches');
-    each group's title in the class's color. (4f's titles state its
-    contrasts, ``SUMMARY_TITLES``.)"""
+    """The cells' titles of Figure 5b and 5c and S5o's pair titles name the
+    classes in the same words (:data:`SHARE_CLASSES`, on two lines), each in
+    the class's color. (S5u's titles state its contrasts,
+    ``SUMMARY_TITLES``.)"""
     names = {k: v.replace("\n", " ") for k, v in figure.SHARE_CLASSES.items()}
     texts = {t.get_text().replace("\n", " ") for ax in drawn.axes for t in ax.texts}
     assert set(names.values()) <= texts
     for klass, stem, title in figure.B_GROUPS:
         assert title.startswith(names[klass])
-        assert title in texts
-        for cell, gid in (
-            (f"class_{stem}_arrival", f"{stem}|group title"),
-            (f"share_no_swr_{stem}", f"{stem}|pair title"),
-        ):
-            (text,) = [
-                t for t in figure.panel_axes(drawn, cell).texts if t.get_gid() == gid
-            ]
+        for clock in ("arrival", "leaving"):
+            cell = figure.panel_axes(drawn, f"class_{stem}_{clock}")
+            assert cell.get_title() == figure.SHARE_CLASSES[klass]
             assert (
-                matplotlib.colors.to_hex(text.get_color())
+                matplotlib.colors.to_hex(cell.title.get_color())
                 == figure.ARM_CLASS_COLORS[klass]
             )
+        (text,) = [
+            t
+            for t in figure.panel_axes(drawn, f"share_no_swr_{stem}").texts
+            if t.get_gid() == f"{stem}|pair title"
+        ]
+        assert (
+            matplotlib.colors.to_hex(text.get_color()) == figure.ARM_CLASS_COLORS[klass]
+        )
 
 
 def _merged(tables):
@@ -357,8 +372,9 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
 def test_b_and_c_draw_each_classs_even_share(drawn):
     """b's and c's cells: the dashed even share of the class, its mean
     number of arms over nine (four arms for the other patches' wells in the
-    made-up tables: 4/9) in every cell; "even" named once, right of the
-    first group's leaving cell; one y axis for b from 0 to at least 0.75, labeled once."""
+    made-up tables: 4/9) in every cell, not named in these cells (the
+    caption names it; S5t names it once); one y axis for each clock's three
+    cells, from 0 to at least 0.75, labeled once."""
     level = {"current": 1 / 9, "near_well": 1 / 9, "far_well": 4 / 9}
     named = []
     for _, stem, _ in figure.B_GROUPS:
@@ -370,12 +386,13 @@ def test_b_and_c_draw_each_classs_even_share(drawn):
             assert line.get_linestyle() == "--"
             np.testing.assert_allclose(line.get_ydata(), [level[stem]] * 2)
             named += [ax for t in ax.texts if t.get_gid() == "even share|label"]
-    assert named == [figure.panel_axes(drawn, "class_current_leaving")]
-    b = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[1]]
-    assert {ax.get_ylim() for ax in b} == {b[0].get_ylim()}
-    assert b[0].get_ylim()[0] == 0 and b[0].get_ylim()[1] >= figure.B_TOP
-    assert b[0].get_ylabel() == "Share of content"
-    assert all(not ax.get_ylabel() for ax in b[1:])
+    assert named == []
+    for cells in (CLASS_CELLS[:3], CLASS_CELLS[3:]):
+        b = [figure.panel_axes(drawn, n) for n in cells]
+        assert {ax.get_ylim() for ax in b} == {b[0].get_ylim()}
+        assert b[0].get_ylim()[0] == 0 and b[0].get_ylim()[1] >= figure.B_TOP
+        assert b[0].get_ylabel() == "Share of content"
+        assert all(not ax.get_ylabel() for ax in b[1:])
 
 
 def test_b_and_c_shade_the_first_second_named_once(drawn):
@@ -590,7 +607,7 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(tables
             }
         )
     try:
-        b = [figure.panel_axes(fig, n) for n in figure.LAYOUT[1]]
+        b = [figure.panel_axes(fig, n) for n in CLASS_CELLS[:3]]
         c = [figure.panel_axes(fig, n) for n in figure.LAYOUT[2]]
         for cells, name, state, top in (
             (
@@ -628,10 +645,10 @@ def test_c_names_the_reward_states_once_off_the_data(drawn):
 
 
 def test_the_pairs_of_clocks_sit_close(drawn):
-    """The stacked shares' and Figure 5b's pairs of clocks: the time since arrival wider than
+    """The stacked shares' pairs of clocks: the time since arrival wider than
     until leaving, the two close (the leaving cell without a y axis of its
     own)."""
-    for row in (figure.LAYOUT[0][:4], figure.LAYOUT[1]):
+    for row in (figure.LAYOUT[0][:4],):
         for arrival, leaving in zip(row[::2], row[1::2], strict=True):
             pa, pl = (
                 figure.panel_axes(drawn, n).get_position() for n in (arrival, leaving)
@@ -720,21 +737,25 @@ def test_g_draws_the_model_s_fitted_recency_share_beside_the_data(drawn, tables)
 
 
 def test_each_figures_subset_of_entries_is_in_the_full_list():
-    """Figure 5h's entries are entries of ``HELDOUT_ENTRIES`` (S5p's), with
-    their comparisons, in the text's order; Figure 6g's are the two terms of
-    S5p's previous-event entry, each a comparison of the series, against
+    """Figure 5's entries, one in each of its panels a to d: the first-visit
+    step (not one of S5p's), then three entries of ``HELDOUT_ENTRIES``
+    (S5p's) with their comparisons; Figure 6g's are the two terms of S5p's
+    previous-event entry, each a comparison of the series, against
     ``joint:prev`` without the term."""
     full = dict(P.HELDOUT_ENTRIES)
     labels = [
-        "Place",
-        "Since arrival",
+        "First visit in a new patch",
         "Until leaving",
+        "Since arrival",
         P.NOT_VISITED_RECENTLY[0],
-        "Reward on this visit",
     ]
     assert [label for label, _ in csc.FIGURE5_HELDOUT_ENTRIES] == labels
-    assert all(full[label] == c for label, c in csc.FIGURE5_HELDOUT_ENTRIES)
+    assert csc.FIGURE5_HELDOUT_ENTRIES[0] == csc.FIRST_VISIT_ENTRY
+    assert csc.FIRST_VISIT_ENTRY[1] == csc.FIRST_VISIT_STEP.name
+    assert csc.FIRST_VISIT_ENTRY[0] not in full
+    assert all(full[label] == c for label, c in csc.FIGURE5_HELDOUT_ENTRIES[1:])
     names = {comparison.name for comparison in csc.COMPARISONS}
+    assert all(c in names for _, c in csc.FIGURE5_HELDOUT_ENTRIES)
     assert [label for label, _ in csc.PREVIOUS_EVENT_TERM_ENTRIES] == [
         "The arms the previous event of the same kind represented",
         "The arms the previous event of the other kind represented",

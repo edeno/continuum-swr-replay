@@ -12,19 +12,19 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 ``class_share_in_cell``, ``even_class_share``) and ``series_readings``
 (``as_ratio``). This module selects rows and names the values.
 
-- :func:`observed_share_values`: Figure 5b's shares of content by class of
+- :func:`observed_share_values`: Figure 5b's and 5c's shares of content by class of
   arm (the model's places, ``plain_shares.ARM_CLASSES``) at the cells the
   text reads, every event, the first cells merged as the figure merges them;
-  the even share of the four well arms of the other patches (Figure 5b);
+  the even share of the four well arms of the other patches (Figure 5b and 5c);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
-  unit (the scale Figures 5c, 5d and 6f draw), for SWR, No SWR and SWR over
+  unit (the scale S5u and Figures 5d and 6f draw), for SWR, No SWR and SWR over
   No SWR; the models by place (the lead, 2026-12-11): the odds of the
-  current arm (5c), and of the other well's arm and the trunk arm of the
-  current patch (5d), each against the same arm when it lies in another
+  current arm, and of the other well's arm and the trunk arm of the
+  current patch (S5u), each against the same arm when it lies in another
   patch (the model gives each arm its own level, ``arm:session``, so a
   place's level compares an arm in that place with the arm as a well, or a
   trunk, of another patch); and the step on the first visit after a patch
-  switch on each place (Figure 5f), from the model with the steps in place of
+  switch on each place (Figure 5a), from the model with the steps in place of
   the patch-switch curves (``joint:first-visit``), and the step on the arms of
   the patch just left from the model with the steps alone on the base
   (``Q-first-visit``), which has no recency curve: the curve's first point
@@ -39,7 +39,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
   (``series_readings.points_band_excludes``);
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5h and 6g) and of the
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figure 5's held-out cells and 6g) and of the
   first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
   (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
   SWR.
@@ -155,7 +155,7 @@ SUCCESSIVE = "successive_overlap"
 animals (:data:`SUCCESSIVE_SUMMARY`)."""
 SUCCESSIVE_SUMMARY = f"{SUCCESSIVE}__over_animals__{BY_ANIMAL}"
 SCALE = "per_raw_unit"
-"""The scale Figures 5c and 6f draw (``draw_values(..., "per_raw_unit")``)."""
+"""The scale S5u and Figure 6f draw (``draw_values(..., "per_raw_unit")``)."""
 
 STATE = "all"
 """Every event, rewarded or not (``plain_shares.STATES``)."""
@@ -232,7 +232,7 @@ _FIRST_VISIT_PLACE_TEXT = {
 
 
 def _first_visit_estimands() -> tuple[Estimand, ...]:
-    """The first-visit step on each place (Figure 5f): the model with the
+    """The first-visit step on each place (Figure 5a): the model with the
     steps in place of the patch-switch curves (``joint:first-visit``)."""
     return tuple(
         Estimand(
@@ -255,7 +255,7 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "current_arm",
         JOINT,
         "place_current",
-        TAGS["content_series_current"],
+        TAGS["content_series_current_level"],
         "the odds that content is on the arm of the current well against the same "
         "arm when its well lies in another patch, for the unit's typical event "
         "(place_current)",
@@ -508,16 +508,16 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
 
 
 def observed_share_values(run: ContentRun) -> list[Value]:
-    """The observed shares the text reads off Figure 5b, every event: each
+    """The observed shares the text reads off Figure 5b and 5c, every event: each
     kind's share of content on the arms of wells in the other patches and on
     the arm of the current well in the cell :data:`EARLY_CELL`, and on the arm
     of the current well in :data:`LATER_CELL`, each read in the cell that
     holds it once the first cells are merged as the figure merges them (the
     cell read is a value too); and the even share of the four well arms of the
-    other patches (Figure 5b's dashed line). The shares are read as
+    other patches (Figure 5b's and 5c's dashed line). The shares are read as
     ``plain_shares.stacked_class_shares`` (an event without the class counting
     0); every event has the arm of a current well and the four well arms of
-    the other patches, so for these two classes they are the shares 5b draws
+    the other patches, so for these two classes they are the shares 5b and 5c draw
     (``share_<class>``, the mean over the events that have the class)."""
     make = value_factory(
         observed_share_values, run.source, TAGS["content_series_where"]
@@ -543,7 +543,7 @@ def observed_share_values(run: ContentRun) -> list[Value]:
                 f"{kind} events: the share of content on {_CLASS_TEXT[klass]} "
                 f"(the mean over the animals of each animal's mean share over the "
                 f"cell's events; every event) in the cell after arrival that holds "
-                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5b "
+                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5c "
                 f"merges them (until they hold "
                 f"{ps.FIRST_CELL_SHARE:.0%} of the events drawn)"
             )
@@ -762,9 +762,9 @@ def recency_values(run: ContentRun) -> list[Value]:
 #: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p), the
 #: first-visit step, the joint model with the steps against the joint model
 #: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
-#: as the rate series'; no figure draws its gain, Figure 5f draws the step),
+#: as the rate series'; ``content.comparison.FIRST_VISIT_ENTRY``, Figure 5a),
 #: and the previous event's two terms (:data:`PREVIOUS_EVENT_TERMS`, 6g).
-FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
+FIRST_VISIT_ENTRY = csc.FIRST_VISIT_ENTRY
 #: The previous event's two terms that Figure 6g draws
 #: (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``), each entry with its
 #: key word.
@@ -784,8 +784,8 @@ READ_ENTRIES: tuple[tuple[str, str], ...] = (
 #: comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "C1 against C0": ("place", TAGS["content_series_heldout_place"]),
-    "C2 against C1": ("since_arrival", TAGS["content_series_heldout_visit_time"]),
-    "C5 against C4": ("until_leaving", TAGS["content_series_heldout_visit_time"]),
+    "C2 against C1": ("since_arrival", TAGS["content_series_heldout_since_arrival"]),
+    "C5 against C4": ("until_leaving", TAGS["content_series_heldout_until_leaving"]),
     "C4 against C2": ("reward", TAGS["content_series_heldout_reward"]),
     csc.NOT_VISITED_RECENTLY: (
         "not_visited_recently",

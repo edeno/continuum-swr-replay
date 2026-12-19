@@ -3,9 +3,11 @@ the common frame's track colored by a page's values, the kinds in rows and the
 page's steps in columns, each map the same size.
 
 Working views for the lab: they keep their own style (:data:`MAP_STYLE`),
-applied with ``matplotlib.rc_context`` by the caller. Figure 5a's strip of
-small maps (:func:`draw_map_strip`, :func:`draw_small_map`), and S5s's of the
-recency page, are drawn in the paper's style.
+applied with ``matplotlib.rc_context`` by the caller. Figure 5's blocks of
+small maps, one in each of its panels (:func:`draw_map_block`,
+:func:`draw_small_map`, with the frame's key, :func:`draw_frame_key`), and
+S5s's strip of the recency page (:func:`draw_map_strip`), are drawn in the
+paper's style.
 """
 
 from __future__ import annotations
@@ -621,7 +623,8 @@ def draw_small_map(
 
 
 class StripBlock(NamedTuple):
-    """One block of :func:`draw_map_strip`: its heading, the stored page it
+    """One block of small maps (:func:`draw_map_block`; a strip's,
+    :func:`draw_map_strip`): its heading, the stored page it
     draws (``map_values.content_map_pages``' names), its columns as (the
     stored column's title, the title drawn). With ``current_well_dot`` the magenta dot is the frame's
     current well (``map_frame.FRAME_NODES["well_current"]``), for a page that
@@ -633,12 +636,13 @@ class StripBlock(NamedTuple):
     current_well_dot: bool = False
 
 
-#: Figure 5a's strip: the time since arrival, the time until leaving, and the
+#: The blocks of Figure 5c, 5b and 5a (one strip above the panels, Figure 5a,
+#: until 2026-12-19): the time since arrival, the time until leaving, and the
 #: visits after a patch switch, each column by its stored title. The page
 #: across a switch (``map_values._across_switch_page``) also holds the visits
-#: before the move, which the strip leaves out (the lead, 2026-12-18): in them
+#: before the move, which the block leaves out (the lead, 2026-12-18): in them
 #: the frame's upper left patch is the one moved to next, not the one just
-#: left, so every map of the strip is in the frame the key names.
+#: left, so every map is in the frame the key names.
 STRIP_BLOCKS: tuple[StripBlock, ...] = (
     StripBlock(
         "Since arrival",
@@ -661,13 +665,13 @@ STRIP_BLOCKS: tuple[StripBlock, ...] = (
         "across_switch",
         (
             ("first visit\nafter the move", "first visit"),
-            ("1 visit\nafter the first", "1 visit later"),
-            ("2 visits\nafter the first", "2 visits later"),
+            ("1 visit\nafter the first", "1 later"),
+            ("2 visits\nafter the first", "2 later"),
             ("3 to 5 visits\nafter the first", "3 to 5 later"),
         ),
     ),
 )
-#: Figure S5s's block: the page of the visits since each other well was last
+#: Figure 5d's and S5s's block: the page of the visits since each other well was last
 #: visited (``map_values.RecencyPage``), each of its five columns by its stored
 #: title. Each leaf arm of another well is its map over the events at which
 #: that arm's own well was last visited the column's number of visits ago, so
@@ -710,11 +714,9 @@ STRIP_BAR_LABEL = "content per cm,\nrelative to even"
 _KINDS_NAMED = ("No SWR", "SWR")
 
 
-def strip_size_cm(
-    blocks: Sequence[StripBlock] = STRIP_BLOCKS,
-) -> tuple[float, float]:
-    """The width (cm) of ``blocks``' maps and their gaps (by default
-    :data:`STRIP_BLOCKS`'), and the height (cm) of the two rows of maps."""
+def strip_size_cm(blocks: Sequence[StripBlock]) -> tuple[float, float]:
+    """The width (cm) of ``blocks``' maps and their gaps in a strip
+    (:func:`draw_map_strip`), and the height (cm) of the two rows of maps."""
     n = sum(len(block.columns) for block in blocks)
     n_gaps = sum(len(block.columns) - 1 for block in blocks)
     width = n * SMALL_MAP_CM + n_gaps * MAP_GAP_CM + (len(blocks) - 1) * BLOCK_GAP_CM
@@ -749,23 +751,22 @@ def _above(
     )
 
 
-def draw_map_strip(
+def draw_map_block(
     fig: Figure,
     columns: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]],
+    block: StripBlock,
+    left_in: float,
     top_in: float,
-    right_in: float,
-    key_left_in: float,
-    blocks: Sequence[StripBlock] = STRIP_BLOCKS,
-) -> list[Axes]:
-    """Figure 5a (and S5s): ``blocks``' small maps (by default
-    :data:`STRIP_BLOCKS`; :func:`draw_small_map`,
-    :data:`STRIP_SEGMENTS` segments an arm, ``map_values.coarser_log``) in
-    two rows, No SWR over SWR, named at the left in the kinds' colors; each
-    column's title, each block's heading above; at the
-    left the frame drawn larger, its parts named (:func:`label_frame`), and
-    the color bar under it. The animal's dot is its median position over the
-    column's events (``map_values.animal_mark``), or the current well in a
-    block with ``current_well_dot``.
+    map_cm: float = SMALL_MAP_CM,
+    titles: Sequence[str] | None = None,
+    kinds_size: float | None = None,
+) -> tuple[list[Axes], PolyCollection]:
+    """One block of small maps (:func:`draw_small_map`,
+    :data:`STRIP_SEGMENTS` segments an arm, ``map_values.coarser_log``): its
+    columns side by side :data:`MAP_GAP_CM` apart, each two maps, No SWR over
+    SWR (:data:`MAP_ROW_GAP_CM` apart). The animal's dot is its median
+    position over the column's events (``map_values.animal_mark``), or the
+    current well in a block with ``current_well_dot``.
 
     Parameters
     ----------
@@ -774,13 +775,167 @@ def draw_map_strip(
         By (page, stored title), the column's maps, shape (2, 9,
         n_segments), log2 against even, and its animal marks, shape (2, 3,
         2) (``map_outputs.StoredMaps.column``).
+    block : StripBlock
+    left_in, top_in : float
+        The first map's left edge from the figure's left, and the maps' top
+        below the figure's top (in).
+    map_cm : float, optional
+        A map's width (cm).
+    titles : sequence of str, optional
+        Each column's title, written above its No SWR map
+        (:data:`TITLE_RISE_PT`); none by default.
+    kinds_size : float, optional
+        Name the kinds left of the first column, in their colors, at this
+        font size (pt); not named by default.
+
+    Returns
+    -------
+    maps : list of Axes
+        Every map's axes (labeled ``<page>|<stored title>|<kind>``), a column
+        after the other, No SWR then SWR.
+    track : PolyCollection
+        A map's colored track, for the color bar.
+    """
+    from continuum_swr_replay.analysis.replay_models.content.map_values import (
+        coarser_log,
+    )
+    from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
+
+    width_in, height_in = fig.get_size_inches()
+    half = small_map_half_extent()
+    map_w = map_cm / 2.54
+    map_h = map_w * half[1] / half[0]
+    maps: list[Axes] = []
+    track = None
+    for c, (stored, _) in enumerate(block.columns):
+        logs, marks = columns[block.page, stored]
+        x = left_in + c * (map_w + MAP_GAP_CM / 2.54)
+        for k, kind in enumerate(_KINDS_NAMED):
+            top = top_in + k * (map_h + MAP_ROW_GAP_CM / 2.54)
+            ax = fig.add_axes(
+                (
+                    x / width_in,
+                    1 - (top + map_h) / height_in,
+                    map_w / width_in,
+                    map_h / height_in,
+                ),
+                label=f"{block.page}|{stored}|{kind}",
+            )
+            median = marks[k][0]
+            if block.current_well_dot:
+                dot = FRAME_NODES["well_current"]
+            else:
+                dot = median if np.isfinite(median).all() else None
+            track = draw_small_map(
+                ax, coarser_log(logs[k], STRIP_SEGMENTS), dot, map_cm
+            )
+            maps.append(ax)
+        if titles is not None:
+            maps[-2].annotate(
+                titles[c],
+                xy=(0.5, 1.0),
+                xycoords="axes fraction",
+                xytext=(0, TITLE_RISE_PT),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                linespacing=1.0,
+                fontsize=SMALL_SIZE,
+                annotation_clip=False,
+            )
+    if track is None:
+        raise ValueError("the block has no map")
+    if kinds_size is not None:
+        for k, kind in enumerate(_KINDS_NAMED):
+            maps[k].annotate(
+                kind,
+                xy=(0.0, 0.5),
+                xycoords="axes fraction",
+                xytext=(-2, 0),
+                textcoords="offset points",
+                rotation=90,
+                ha="right",
+                va="center",
+                fontsize=kinds_size,
+                color=COLORS[kind],
+                annotation_clip=False,
+            )
+    return maps, track
+
+
+def draw_frame_key(
+    fig: Figure,
+    track: PolyCollection,
+    left_in: float,
+    top_in: float,
+    key_cm: float = KEY_CM,
+    lower_right: str = "other\nwell of\nthe patch",
+) -> list[Axes]:
+    """The maps' key: the frame drawn larger in gray (``key_cm`` wide, its
+    left edge ``left_in`` from the figure's left, its top ``top_in`` below
+    the figure's top), its parts named (:func:`label_frame`; ``lower_right``
+    the name of the patch's other well), and under it
+    (:data:`BAR_DROP_CM`) the color bar of ``track`` (a map's colored track),
+    from 1/8 to 8 of the even share. Returns the key's axes and the color
+    bar's."""
+    from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
+
+    width_in, height_in = fig.get_size_inches()
+    half = small_map_half_extent()
+    key_w = key_cm / 2.54
+    key_h = key_w * half[1] / half[0]
+
+    def box(left: float, top: float, w: float, h: float) -> tuple[float, ...]:
+        """A box (in from the left and from the top) in figure fractions."""
+        return (left / width_in, 1 - (top + h) / height_in, w / width_in, h / height_in)
+
+    key = fig.add_axes(box(left_in, top_in, key_w, key_h), label="key")
+    draw_small_map(
+        key, np.full((len(ROLES), 1), np.nan), FRAME_NODES["well_current"], key_cm
+    )
+    label_frame(key, size=SMALL_SIZE, lower_right=lower_right)
+    bar_top = top_in + key_h + BAR_DROP_CM / 2.54
+    bar = fig.add_axes(
+        box(left_in + 0.1 * key_w, bar_top, 0.8 * key_w, BAR_HEIGHT_CM / 2.54),
+        label="color bar",
+    )
+    cb = fig.colorbar(
+        track, cax=bar, orientation="horizontal", ticks=[-LIM, 0, LIM], extend="both"
+    )
+    cb.ax.set_xticklabels([f"1/{2 ** int(LIM)}", "1", f"{2 ** int(LIM)}"])
+    cb.set_label(STRIP_BAR_LABEL, fontsize=SMALL_SIZE, labelpad=1)
+    cb.ax.tick_params(labelsize=SMALL_SIZE, length=2, width=0.5, pad=1)
+    cb.outline.set_linewidth(0.5)
+    return [key, bar]
+
+
+def draw_map_strip(
+    fig: Figure,
+    columns: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]],
+    top_in: float,
+    right_in: float,
+    key_left_in: float,
+    blocks: Sequence[StripBlock],
+) -> list[Axes]:
+    """S5s: ``blocks``' small maps (:func:`draw_map_block`) in two rows, No
+    SWR over SWR, named at the left in the kinds' colors; each column's
+    title, each block's heading above a rule over its maps; at the left the
+    frame drawn larger, its parts named, and the color bar under it
+    (:func:`draw_frame_key`).
+
+    Parameters
+    ----------
+    fig : Figure
+    columns : mapping of (str, str) to (np.ndarray, np.ndarray)
+        By (page, stored title), the column's maps and its animal marks
+        (:func:`draw_map_block`).
     top_in : float
         The maps' top, below the figure's top (in).
     right_in : float
         The last map's right edge, from the figure's left (in).
     key_left_in : float
         The key's left edge, from the figure's left (in).
-    blocks : sequence of StripBlock, optional
+    blocks : sequence of StripBlock
         The blocks drawn, left to right.
 
     Returns
@@ -789,60 +944,36 @@ def draw_map_strip(
         The key's, the color bar's and every map's (labeled
         ``<page>|<stored title>|<kind>``), in that order.
     """
-    from continuum_swr_replay.analysis.replay_models.content.map_values import (
-        coarser_log,
-    )
-    from continuum_swr_replay.visualization.publication_style import (
-        LABEL_SIZE,
-        SMALL_SIZE,
-    )
+    from continuum_swr_replay.visualization.publication_style import LABEL_SIZE
 
-    width_in, height_in = fig.get_size_inches()
-    strip_w = strip_size_cm(blocks)[0] / 2.54
-    half = small_map_half_extent()
+    width_in = fig.get_figwidth()
     map_w = SMALL_MAP_CM / 2.54
-    map_h = map_w * half[1] / half[0]
-    row_gap = MAP_ROW_GAP_CM / 2.54
-
-    def box(left: float, top: float, w: float, h: float) -> tuple[float, ...]:
-        """A box (in from the left and from the top) in figure fractions."""
-        return (left / width_in, 1 - (top + h) / height_in, w / width_in, h / height_in)
-
     maps: list[Axes] = []
     track = None
-    x = right_in - strip_w
-    for block in blocks:
-        starts = []
-        for stored, _ in block.columns:
-            starts.append(x)
-            logs, marks = columns[block.page, stored]
-            for k, kind in enumerate(_KINDS_NAMED):
-                ax = fig.add_axes(
-                    box(x, top_in + k * (map_h + row_gap), map_w, map_h),
-                    label=f"{block.page}|{stored}|{kind}",
-                )
-                median = marks[k][0]
-                if block.current_well_dot:
-                    dot = FRAME_NODES["well_current"]
-                else:
-                    dot = median if np.isfinite(median).all() else None
-                track = draw_small_map(ax, coarser_log(logs[k], STRIP_SEGMENTS), dot)
-                maps.append(ax)
-            x += map_w + MAP_GAP_CM / 2.54
-        first = maps[-2 * len(block.columns)]
-        centers = [(s + map_w / 2) / width_in for s in starts]
-        for c, (_, title) in enumerate(block.columns):
-            _above(first, centers[c], TITLE_RISE_PT, title, fontsize=SMALL_SIZE)
+    x = right_in - strip_size_cm(blocks)[0] / 2.54
+    for b, block in enumerate(blocks):
+        drawn, track = draw_map_block(
+            fig,
+            columns,
+            block,
+            x,
+            top_in,
+            titles=[title for _, title in block.columns],
+            kinds_size=None if b else LABEL_SIZE,
+        )
+        maps += drawn
+        first = drawn[0]
+        last_left = x + (len(block.columns) - 1) * (map_w + MAP_GAP_CM / 2.54)
         _above(
             first,
-            (centers[0] + centers[-1]) / 2,
+            (x + last_left + map_w) / 2 / width_in,
             HEADING_RISE_PT,
             block.heading,
             fontsize=LABEL_SIZE,
         )
         fig.add_artist(
             plt.Line2D(
-                [starts[0] / width_in, (starts[-1] + map_w) / width_in],
+                [x / width_in, (last_left + map_w) / width_in],
                 [1.0, 1.0],
                 transform=mtransforms.blended_transform_factory(
                     fig.transFigure,
@@ -856,41 +987,8 @@ def draw_map_strip(
                 gid=f"{block.page}|rule",
             )
         )
-        x += BLOCK_GAP_CM / 2.54 - MAP_GAP_CM / 2.54
-    for k, kind in enumerate(_KINDS_NAMED):
-        maps[k].annotate(
-            kind,
-            xy=(0.0, 0.5),
-            xycoords="axes fraction",
-            xytext=(-2, 0),
-            textcoords="offset points",
-            rotation=90,
-            ha="right",
-            va="center",
-            fontsize=LABEL_SIZE,
-            color=COLORS[kind],
-            annotation_clip=False,
-        )
-    key_w = KEY_CM / 2.54
-    key_h = key_w * half[1] / half[0]
-    key_top = top_in - KEY_RISE_CM / 2.54
-    key = fig.add_axes(box(key_left_in, key_top, key_w, key_h), label="key")
-    draw_small_map(
-        key, np.full((len(ROLES), 1), np.nan), FRAME_NODES["well_current"], KEY_CM
-    )
-    label_frame(key, size=SMALL_SIZE, lower_right="other\nwell of\nthe patch")
-    bar_top = key_top + key_h + BAR_DROP_CM / 2.54
-    bar = fig.add_axes(
-        box(key_left_in + 0.1 * key_w, bar_top, 0.8 * key_w, BAR_HEIGHT_CM / 2.54),
-        label="color bar",
-    )
+        x = last_left + map_w + BLOCK_GAP_CM / 2.54
     if track is None:
         raise ValueError("the strip has no map")
-    cb = fig.colorbar(
-        track, cax=bar, orientation="horizontal", ticks=[-LIM, 0, LIM], extend="both"
-    )
-    cb.ax.set_xticklabels([f"1/{2 ** int(LIM)}", "1", f"{2 ** int(LIM)}"])
-    cb.set_label(STRIP_BAR_LABEL, fontsize=SMALL_SIZE, labelpad=1)
-    cb.ax.tick_params(labelsize=SMALL_SIZE, length=2, width=0.5, pad=1)
-    cb.outline.set_linewidth(0.5)
-    return [key, bar, *maps]
+    key = draw_frame_key(fig, track, key_left_in, top_in - KEY_RISE_CM / 2.54)
+    return [*key, *maps]

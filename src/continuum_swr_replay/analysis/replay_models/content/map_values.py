@@ -31,7 +31,7 @@ evenly over the frame's track. Against the same arm in another patch, on the
 pages by place (:func:`against_same_arm`): the mean over the animals of each
 animal's log2 ratio of the share of content on a physical arm in the events in
 which it has a role over its share in the events in which its patch is not the
-animal's (the comparison of Figure 5c and 5d's models), averaged over the
+animal's (the comparison of S5u's models), averaged over the
 arms. A contrast's third column is the difference of its first two (log2).
 """
 
@@ -804,17 +804,17 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
 
     # where content lies, over all visits (the measure of Figure 3e, f in the common frame)
     steps_page("all_visits", "All visits: where content lies", *ALL_VISITS)
-    # Figure 5a, b: the time within a visit
-    steps_page("since_arrival", "Figure 5a, b: time since arrival", *SINCE_ARRIVAL)
-    steps_page("until_leaving", "Figure 5a, b: time until leaving", *UNTIL_LEAVING)
-    # Figure 5c, d (left): each place against the same arm in another patch; 5c (right): by the time until leaving
+    # Figure 5c and 5b: the time within a visit
+    steps_page("since_arrival", "Figure 5c: time since arrival", *SINCE_ARRIVAL)
+    steps_page("until_leaving", "Figure 5b: time until leaving", *UNTIL_LEAVING)
+    # S5u (left): each place against the same arm in another patch; Figure 5b, c (right): by the time until leaving
     steps_page(
         "place",
-        "Figure 5c, d: each place against\nthe same arm in another patch",
+        "Figure S5u: each place against\nthe same arm in another patch",
         *ALL_VISITS,
         reference="same arm",
     )
-    heading = "Figure 5c: each place against the same arm in another patch,\nby the time until leaving"
+    heading = "Figure 5b: each place against the same arm in another patch,\nby the time until leaving"
     steps_page("place_until_leaving", heading, *UNTIL_LEAVING, reference="same arm")
     # the pages about history, once for each side the animal came from in the strict frame
     first = (events["visits_since_patch_switch"] == 0).to_numpy()
@@ -827,20 +827,20 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
             + tail
         )
         recency_page(f"recent_visits{tag}", heading, case, upper)
-        # Figure 5e: the visits until the next patch switch and since the last one
-        steps_page(f"until_patch_switch{tag}", "Figure 5e: visits until the next patch switch" + tail,
+        # Figure 5a and S5t: the visits until the next patch switch and since the last one
+        steps_page(f"until_patch_switch{tag}", "Figure S5t: visits until the next patch switch" + tail,
                    *UNTIL_SWITCH, values=coarse, case=case, upper=upper)  # fmt: skip
-        steps_page(f"since_patch_switch{tag}", "Figure 5e: visits since the last patch switch" + tail,
+        steps_page(f"since_patch_switch{tag}", "Figure 5a, S5t: visits since the last patch switch" + tail,
                    *SINCE_SWITCH, values=coarse, case=case, upper=upper)  # fmt: skip
-        # Figure 5f: the first visit in a new patch against the later visits there
-        contrast_page(f"first_visit{tag}", "Figure 5f: the first visit in a new patch" + tail,
+        # Figure 5a: the first visit in a new patch against the later visits there
+        contrast_page(f"first_visit{tag}", "Figure 5a: the first visit in a new patch" + tail,
                       first, FIRST_VISIT_TITLES, "first visit over\nlater visits", case, upper)  # fmt: skip
-    # Figure 5e: one page across the switch (in the frame by history the
+    # Figure 5a: one page across the switch (in the frame by history the
     # animal's patch at the bottom, in the strict frame the patch left)
     pages.append(_across_switch_page(data, frame, weighting, arm_of_role, coarse))
-    # Figure 5g: rewarded visits against unrewarded visits, with no account of the time within the visit
+    # S5v: rewarded visits against unrewarded visits, with no account of the time within the visit
     rewarded = events["after_reward"].to_numpy()
-    contrast_page("reward", "Figure 5g: rewarded visits against\nunrewarded visits", rewarded,
+    contrast_page("reward", "Figure S5v: rewarded visits against\nunrewarded visits", rewarded,
                   REWARD_TITLES, "rewarded over\nunrewarded visits")  # fmt: skip
     return pages
 
@@ -933,7 +933,7 @@ def _across_switch_page(
                         "the strict frame does not keep the track's neighbors: "
                         f"roles {roles.tolist()} on the {column} page"
                     )
-    heading = f"Figure 5e: across a patch switch, {where}\n{detail}"
+    heading = f"Figure 5a: across a patch switch, {where}\n{detail}"
     corner = f"{corner}\n{frame_note(frame, weighting).splitlines()[1]}"
     titles = [title for *_, title in ACROSS_SWITCH]
     columns: list[dict[bool, Cell]] = []

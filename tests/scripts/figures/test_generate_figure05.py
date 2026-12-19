@@ -27,10 +27,6 @@ from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     saved_size_cm,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (
-    LEFT,
-    RIGHT,
-)
 from tests.support._content_map_events import strip_columns
 from tests.support._content_series_summaries import (
     heldout_tables,
@@ -66,10 +62,15 @@ def _content(figure):
 
 
 def _heldout(figure):
-    """The made-up held-out gains of f's entries (as stored)."""
+    """The made-up held-out gains of the bands' entries (as stored)."""
     return heldout_tables(
         tuple((label, ((c, False),)) for label, c in figure.FIGURE5_HELDOUT_ENTRIES)
     )
+
+
+def _columns(figure):
+    """Made-up stored maps of every column of the bands' blocks."""
+    return strip_columns(blocks=[band.block for band in figure.BANDS.values()])
 
 
 def _write_heldout(run_dir, tables):
@@ -87,7 +88,7 @@ def drawn(figure):
     ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(_content(figure), strip_columns())
+        fig = figure.generate_figure(_content(figure), _columns(figure))
         yield fig
     plt.close(fig)
 
@@ -100,141 +101,183 @@ def _letters(fig):
     }
 
 
-def test_eight_letters_in_six_rows_inside_the_limits(figure, drawn):
-    """a, the strip of content maps; b, the classes; c, the current well's arm, d, the arms
-    visited recently; e, the shares around a patch switch; f, the
-    first-visit step; g, reward, h, the held-out gains of the terms the text
-    tests (the lead, 2026-12-13: the panels after a patch switch before
-    reward and the held-out gains): a row's letters at one height, the rows'
-    first letters in one column; the model rows fill the width; every row's
-    axes ``AXES_HEIGHT`` tall (0.515 in since the lead kept all eight panels,
-    2026-12-13); within the journal's width and its 20 cm height
-    (``check_full_width``)."""
+def test_four_letters_one_band_each_inside_the_limits(figure, drawn):
+    """a, after a patch switch; b, until leaving; c, since arrival; d, the
+    visits since an arm's well was last visited (the lead, 2026-12-19: one
+    panel for each effect, in the order of how much the kinds differ): each
+    letter at the left of its band's rule, 1 pt above it, the letters in one
+    column; each band's heading beside its letter; the model cells and the
+    held-out cells each in one column; within the journal's width and its
+    20 cm height (``check_full_width``)."""
+    from continuum_swr_replay.visualization.panel_layout import LETTER_GAP_PT
+    from continuum_swr_replay.visualization.publication_style import drawn_extent
+
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefgh") == list(FIGURES["5"].panels)
-    assert letters["c"][1] == letters["d"][1] and letters["g"][1] == letters["h"][1]
-    tops = [letters[k][1] for k in "abcefg"]
-    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 6
-    assert len({letters[k][0] for k in "bcefg"}) == 1
-    for row in figure.LAYOUT[1:]:
-        first = figure.panel_axes(drawn, row[0]).get_position()
-        last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
-    for name in (
-        figure.CLASS_CELLS[0],
-        *figure.SUMMARY_CELLS,
-        "heldout",
-        figure.SWITCH_CELLS[0],
-        figure.FIRST_VISIT_CELLS[0],
-    ):
-        height = figure.panel_axes(drawn, name).get_position().height
-        assert height * drawn.get_figheight() == pytest.approx(figure.AXES_HEIGHT)
+    assert sorted(letters) == list("abcd") == list(FIGURES["5"].panels)
+    assert list(figure.BANDS) == ["switch", "leaving", "arrival", "recency"]
+    assert len({x for x, _ in letters.values()}) == 1
+    tops = [letters[k][1] for k in "abcd"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 4
+    gap = LETTER_GAP_PT / 72 / drawn.get_figheight()
+    for letter, (name, band) in zip("abcd", figure.BANDS.items(), strict=True):
+        rule = figure.panel_axes(drawn, f"{name}|rule")
+        assert letters[letter][1] == pytest.approx(drawn_extent(drawn, [rule]).y1 + gap)
+        (heading,) = rule.texts
+        assert heading.get_text() == band.heading
+        assert heading.get_fontweight() == "bold"
+        box = heading.get_window_extent().transformed(drawn.transFigure.inverted())
+        assert box.x0 > letters[letter][0] and box.y0 > rule.get_position().y1
+        # everything of the band lies under its rule
+        for ax in drawn.axes:
+            label = ax.get_label()
+            if label.startswith(band.block.page + "|") or label in (
+                *figure.DATA_CELLS[name],
+                figure.HELDOUT_CELLS[name],
+            ):
+                assert ax.get_position().y1 < rule.get_position().y0
+    for cells in (figure.MODEL_CELLS, figure.HELDOUT_CELLS):
+        boxes = [figure.panel_axes(drawn, c).get_position() for c in cells.values()]
+        assert len({round(b.x0, 6) for b in boxes}) == 1
+        assert len({round(b.width, 6) for b in boxes}) == 1
     check_full_width(drawn)
     assert saved_size_cm(drawn)[1] <= MAX_FIGURE_SIZE_CM[1]
 
 
-def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
-    """h: the subset of the content series' entries, in the text's order,
-    one dot per animal and kind, as S5p draws them."""
-    ax = figure.panel_axes(drawn, "heldout")
-    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
-    assert labels == [
-        "Place",
-        "Since arrival",
-        "Until leaving",
-        "Recent visits and patch switch",
-        "Reward on this visit",
-    ]
-    for label, comparison in figure.FIGURE5_HELDOUT_ENTRIES:
-        for kind in ("No SWR", "SWR"):
-            (dots,) = [
-                c for c in ax.collections
-                if c.get_gid() == f"{label}|{kind}|{comparison}|animals"
-            ]  # fmt: skip
-            assert len(dots.get_offsets()) == 3
-    assert ax.get_title() == "Prediction of held-out events"
-
-
-def test_h_draws_swr_minus_no_swr_after_swr(figure, drawn):
-    """h's third column (the lead, 2026-12-13): each entry's SWR gain less its
-    No SWR gain, a dark gray dot per animal right of SWR and the summary's
-    row of SWR minus No SWR, named in h's key; on the shared held-out axis."""
+def test_each_band_draws_its_held_out_entry_with_the_difference(figure, drawn):
+    """Each band's held-out cell: its one entry
+    (``content.comparison.FIGURE5_HELDOUT_ENTRIES``: the first-visit step,
+    until leaving, since arrival, the recent visits and the patch switch), a
+    dot per animal for No SWR, SWR and SWR minus No SWR in dark gray, the
+    summary's row of each, on the shared held-out axis; its three columns
+    named under the axis, the quantity in its title, no y label and no key
+    in the cell."""
     from matplotlib.colors import to_rgba
 
+    from continuum_swr_replay.analysis.replay_models.content import comparison as csc
     from continuum_swr_replay.visualization.series_figure_standards import (
         DIFFERENCE_COLOR,
-        DIFFERENCE_KEY,
         HELDOUT_AXIS,
+        HELDOUT_YLABEL,
     )
 
-    ax = figure.panel_axes(drawn, "heldout")
-    for label, comparison in figure.FIGURE5_HELDOUT_ENTRIES:
-        gid = f"{label}|SWR minus No SWR|{comparison}"
-        (dots,) = [c for c in ax.collections if c.get_gid() == f"{gid}|animals"]
-        assert len(dots.get_offsets()) == 3
+    assert [band.heldout for band in figure.BANDS.values()] == [
+        csc.FIRST_VISIT_ENTRY,
+        ("Until leaving", "C5 against C4"),
+        ("Since arrival", "C2 against C1"),
+        csc.NOT_VISITED_RECENTLY_ENTRY,
+    ]
+    for name, band in figure.BANDS.items():
+        ax = figure.panel_axes(drawn, figure.HELDOUT_CELLS[name])
+        label, comparison = band.heldout
+        x = []
+        for kind in ("No SWR", "SWR", "SWR minus No SWR"):
+            gid = f"{label}|{kind}|{comparison}"
+            (dots,) = [c for c in ax.collections if c.get_gid() == f"{gid}|animals"]
+            assert len(dots.get_offsets()) == 3
+            assert [
+                line for line in ax.lines if line.get_gid() == f"{gid}|over animals"
+            ]
+            x.append(dots.get_offsets()[:, 0].mean())
         assert tuple(dots.get_facecolors()[0]) == to_rgba(DIFFERENCE_COLOR)
-        (swr,) = [
-            c for c in ax.collections
-            if c.get_gid() == f"{label}|SWR|{comparison}|animals"
-        ]  # fmt: skip
-        assert dots.get_offsets()[:, 0].min() > swr.get_offsets()[:, 0].max()
-        assert [line for line in ax.lines if line.get_gid() == f"{gid}|over animals"]
-    assert [t.get_text() for t in ax.get_legend().get_texts()] == [DIFFERENCE_KEY]
-    assert ax.get_ylim() == HELDOUT_AXIS[1]
+        assert x == sorted(x)
+        ticks = ax.get_xticks()
+        assert [t.get_text() for t in ax.get_xticklabels()] == [
+            "No\nSWR",
+            "SWR",
+            "Diff.",
+        ]
+        assert all(dot < tick for dot, tick in zip(x, ticks, strict=True))
+        assert ax.get_title() == HELDOUT_YLABEL and not ax.get_ylabel()
+        assert ax.get_legend() is None
+        assert ax.get_ylim() == HELDOUT_AXIS[1]
 
 
-def test_c_is_the_current_arm_d_the_places_visited_recently_g_reward(figure, drawn):
-    """c: the current well's arm, two close cells on one y axis; d: the
-    levels of the other well's arm and the trunk arm of the current patch
-    against a well arm of another patch, two close value cells on one y axis
-    with c's limits and no y label (the same quantity; the lead, 2026-12-13),
-    then the recency curve on its own labeled axis; g: the reward cell on its
-    own labeled odds axis, 0.25 to 4; each place named as in b (the lead,
-    2026-12-13); the value cells all
-    ``VALUE_CELL_WIDTH_IN`` wide; no panel or text runs into another."""
+def test_b_and_c_draw_the_classes_and_the_current_arms_curve(figure, drawn):
+    """b and c: for each of the three classes a cell of the share by the
+    band's clock (b: until leaving, 3 s to 0; c: since arrival, 0 to 8 s,
+    the first second shaded), each kind's animals and mean, the class's even
+    share dashed, titled in the class's color, one y axis labeled once, the
+    clock named once on one line; then the model's curve of the current
+    well's arm by the same clock, on one odds axis in both bands, labeled as
+    a value cell."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        B_GROUPS,
+        CLOCK,
+        MODEL_CLOCKS,
+        PLACE_CURVES,
+        SHARE_CLASSES,
+        SHARE_LABEL,
+        SUMMARY_ODDS,
+    )
+    from continuum_swr_replay.visualization.palettes import ARM_CLASS_COLORS
     from continuum_swr_replay.visualization.series_figure_standards import (
-        VALUE_CELL_WIDTH_IN,
         VALUE_YLABELS,
     )
+    from tests.support._rate_series_summaries import assert_curve
 
-    assert figure.RECENT_CELLS == (*figure.NEAR_CELLS, "recency")
-    assert figure.NEAR_CELLS in figure.CLOSE
-    c = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
-    d = [figure.panel_axes(drawn, n) for n in figure.RECENT_CELLS]
-    g = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL)
-    inner_c = c[1].get_position().x0 - c[0].get_position().x1
-    inner_d = d[1].get_position().x0 - d[0].get_position().x1
-    assert d[0].get_position().x0 - c[-1].get_position().x1 > 2 * inner_c
-    assert d[2].get_position().x0 - d[1].get_position().x1 > 2 * inner_d
-    assert c[0].get_ylabel() == g.get_ylabel() == VALUE_YLABELS["content"]
-    assert not c[1].get_ylabel() and not d[0].get_ylabel() and not d[1].get_ylabel()
-    assert d[2].get_ylabel()
-    assert d[0].get_ylim() == d[1].get_ylim() == c[0].get_ylim()
-    assert d[0].yaxis.get_tick_params()["labelleft"]
-    assert not d[1].yaxis.get_tick_params()["labelleft"]
-    assert [ax.get_title() for ax in (*c, *d[:2])] == [
-        "Arm of the current well\nvs same arm, other patch",
-        "Arm of the current well,\nby time until leaving",
-        "Other well's arm, this patch\nvs same arm, other patch",
-        "Trunk arm, this patch vs\nsame arm, other patch",
+    limits = {"leaving": (3, 0), "arrival": (0, 8)}
+    labels = {"leaving": "Until leaving (s)", "arrival": "Since arrival (s)"}
+    for clock in ("leaving", "arrival"):
+        cells = [figure.panel_axes(drawn, c) for c in figure.DATA_CELLS[clock]]
+        assert len(cells) == len(B_GROUPS)
+        for ax, (klass, _, _) in zip(cells, B_GROUPS, strict=True):
+            assert ax.get_xlim() == limits[clock]
+            assert ax.get_title() == SHARE_CLASSES[klass]
+            assert (
+                matplotlib.colors.to_hex(ax.title.get_color())
+                == (ARM_CLASS_COLORS[klass])
+            )
+            gids = {line.get_gid() for line in ax.lines}
+            assert "even share" in gids
+            for kind in ("No SWR", "SWR"):
+                assert {
+                    f"{kind}|{klass}|all|{a}" for a in ("mean", "a1", "a2", "a3")
+                } <= gids
+            shaded = [p for p in ax.patches if p.get_gid() == "few events"]
+            assert len(shaded) == (clock == "arrival")
+        assert [ax.get_ylabel() for ax in cells] == [SHARE_LABEL, "", ""]
+        assert [ax.get_xlabel() for ax in cells] == ["", labels[clock], ""]
+        assert len({ax.get_ylim() for ax in cells}) == 1
+        model = figure.panel_axes(drawn, figure.MODEL_CELLS[clock])
+        for kind in ("No SWR", "SWR"):
+            assert_curve(
+                model, _content(figure), PLACE_CURVES, "point", kind,
+                **{CLOCK: MODEL_CLOCKS[clock], "place": "current"},
+            )  # fmt: skip
+        assert model.get_xlim() == limits[clock]
+        assert model.get_ylim() == SUMMARY_ODDS[:2]
+        assert model.get_xlabel() == labels[clock]
+        assert model.get_ylabel() == VALUE_YLABELS["content"]
+        assert model.get_title() == "Model: arm of\nthe current well"
+        assert model.get_position().x0 > cells[-1].get_position().x1
+    notes = [
+        t for ax in drawn.axes for t in ax.texts if t.get_gid() == "few events|label"
     ]
-    assert g.get_ylim() == (0.25, 4)
-    assert g.get_title() == "Arm of the current well:\nreward vs no reward"
-    for ax in (c[0], d[0], d[1], g):
-        width = ax.get_position().width * drawn.get_figwidth()
-        # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent)
-        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
+    assert len(notes) == 1
 
 
-def test_d_draws_the_models_recency_curve(figure, drawn):
-    """d: the model's recency curve (``recency_curves``, ``joint``), each
-    kind's animals, mean and band, odds against the visited arms' mean, 0 to
-    20 visits since the arm's last visit (the model's count less 1; one per
-    well visit, as e's counts:
-    "visits" in both labels, the lead, 2026-12-13), on its own log axis 0.4 to
-    2.5 (the lead, 2026-12-04: to 20); the data are S5n."""
+def test_d_draws_the_recency_data_and_the_models_recency_curve(figure, drawn):
+    """d: the observed share on a visited well arm of another patch by the
+    visits since its last visit, each kind's animals and mean, no fitted
+    line; then the model's recency curve (``recency_curves``, ``joint``),
+    each kind's animals, mean and band, odds against the visited arms' mean;
+    both 0 to 20 visits (the model's count less 1), the curve on its own log
+    axis 0.4 to 2.5 (the lead, 2026-12-04: to 20)."""
     from tests.support._content_series_summaries import summary_tables as made_up
     from tests.support._rate_series_summaries import assert_curve
+
+    data = figure.panel_axes(drawn, "recency_data")
+    assert data.get_xlim() == (0, 20)
+    assert data.get_title() == "Visited well arm,\nother patch"
+    assert data.get_ylabel() == "Share of content\non the arm"
+    assert data.get_xlabel() == "Visits since the\narm's last visit"
+    assert not [
+        line for line in data.lines if (line.get_gid() or "").endswith("|model")
+    ]
+    assert (
+        len([line for line in data.lines if (line.get_gid() or "").endswith("|mean")])
+        == 2
+    )
 
     ax = figure.panel_axes(drawn, "recency")
     # the curve is drawn only where the model has rows: the grid's first
@@ -259,14 +302,14 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
         assert_curve(ax, supported, "recency_curves", "point", kind)
     assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
     assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
-    assert ax.get_title() == "Well arm, other patch,\nby visits since its last"
+    assert ax.get_title() == "Model: well arm,\nother patch"
     assert ax.get_xlabel() == "Visits since the\narm's last visit"
-    assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
 
 
 def test_the_kinds_are_named_with_the_content_fits_numbers(figure, drawn):
     """The legend counts each kind's events in the joint model's animal fits,
-    the content run's ``units`` table (``events_in_fits``)."""
+    the content run's ``units`` table (``events_in_fits``), and names the
+    held-out cells' third column after the kinds."""
     from continuum_swr_replay.visualization.content_series_panels import (
         events_in_fits,
     )
@@ -274,79 +317,59 @@ def test_the_kinds_are_named_with_the_content_fits_numbers(figure, drawn):
     n = events_in_fits(_content(figure)["units"], figure.JOINT)
     (legend,) = drawn.legends
     assert [t.get_text() for t in legend.get_texts()] == [
-        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+        *(f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")),
+        "Diff.: SWR minus No SWR",
     ]
 
 
-def test_the_rows_are_the_content_figures_panels(figure):
-    assert figure.LAYOUT == (
-        figure.CLASS_CELLS,
-        (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
-        figure.SWITCH_CELLS,
-        figure.FIRST_VISIT_CELLS,
-        (figure.REWARD_MODEL_CELL, "heldout"),
-    )
-    assert "successive" not in {c for row in figure.LAYOUT for c in row}
-
-
-def test_e_draws_the_shares_around_a_patch_switch(figure, drawn):
-    """e: for each class of b, the visits until a patch switch (counting down
-    to 0) then the visits since, 0 to 20 visits, each kind's animals and mean
-    (the stored ``observed_count_shares`` and its summary) and a point on the
-    mean at the first visit after the switch, the class's even share dashed,
-    b's titles in the classes' colors, one y axis of its own (not b's)
-    labeled once (the lead, 2026-12-13)."""
+def test_a_draws_the_shares_since_a_patch_switch(figure, drawn):
+    """a's data: for each of the three classes one cell, the visits since a
+    patch switch, 0 to 20, each kind's animals and mean (the stored
+    ``observed_count_shares`` and its summary) and a point on the mean at
+    the first visit after the switch, the class's even share dashed, titled
+    in the class's color, one y axis labeled once, the count named once on
+    one line; the visits until the next switch are not drawn (S5t)."""
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         SINCE_PATCH_SWITCH,
         UNTIL_PATCH_SWITCH,
     )
     from continuum_swr_replay.visualization.content_series_panels import (
         B_GROUPS,
+        SHARE_CLASSES,
         SHARE_LABEL,
     )
 
     summary = _content(figure)["observed_count_shares__over_animals__animal"]
-    cells = [figure.panel_axes(drawn, name) for name in figure.SWITCH_CELLS]
-    assert len(cells) == 2 * len(B_GROUPS)
-    for g, (klass, stem, _) in enumerate(B_GROUPS):
-        until, since = cells[2 * g : 2 * g + 2]
-        assert until.get_xlim() == (20, 0) and since.get_xlim() == (0, 20)
-        assert until.get_xlabel() == "Visits until\na patch switch"
-        for ax, count in ((until, UNTIL_PATCH_SWITCH), (since, SINCE_PATCH_SWITCH)):
-            gids = {line.get_gid() for line in ax.lines}
-            assert "even share" in gids
-            for kind in ("No SWR", "SWR"):
-                (mean,) = [
-                    line for line in ax.lines
-                    if line.get_gid() == f"{kind}|{klass}|{count}|mean"
-                ]  # fmt: skip
-                first = [
-                    line for line in ax.lines
-                    if line.get_gid() == f"{kind}|{klass}|{count}|first visit"
-                ]  # fmt: skip
-                assert len(first) == (count == SINCE_PATCH_SWITCH)
-                rows = summary[
-                    (summary["kind"] == kind) & (summary["count"] == count)
-                ].sort_values("n")
-                assert list(mean.get_ydata()) == pytest.approx(
-                    list(rows[f"share_{klass}"])
-                )
-                assert {
-                    f"{kind}|{klass}|{count}|{a}" for a in ("a1", "a2", "a3")
-                } <= gids
-        texts = [
-            t.get_text() for t in until.texts if t.get_gid() == f"{stem}|switch title"
-        ]
-        assert texts == [B_GROUPS[g][2]]
-    assert cells[0].get_ylabel() == SHARE_LABEL
-    assert all(not ax.get_ylabel() for ax in cells[1:])
+    cells = [figure.panel_axes(drawn, name) for name in figure.DATA_CELLS["switch"]]
+    assert len(cells) == len(B_GROUPS)
+    for ax, (klass, _, _) in zip(cells, B_GROUPS, strict=True):
+        assert ax.get_xlim() == (0, 20)
+        assert ax.get_title() == SHARE_CLASSES[klass]
+        gids = {line.get_gid() for line in ax.lines}
+        assert "even share" in gids
+        assert not [g for g in gids if g and UNTIL_PATCH_SWITCH in g]
+        for kind in ("No SWR", "SWR"):
+            stem = f"{kind}|{klass}|{SINCE_PATCH_SWITCH}"
+            (mean,) = [line for line in ax.lines if line.get_gid() == f"{stem}|mean"]
+            assert [
+                line for line in ax.lines if line.get_gid() == f"{stem}|first visit"
+            ]
+            rows = summary[
+                (summary["kind"] == kind) & (summary["count"] == SINCE_PATCH_SWITCH)
+            ].sort_values("n")
+            assert list(mean.get_ydata()) == pytest.approx(list(rows[f"share_{klass}"]))
+            assert {f"{stem}|{a}" for a in ("a1", "a2", "a3")} <= gids
+    assert [ax.get_ylabel() for ax in cells] == [SHARE_LABEL, "", ""]
+    assert [ax.get_xlabel() for ax in cells] == ["", "Visits since a patch switch", ""]
     assert len({ax.get_ylim() for ax in cells}) == 1
 
 
-def test_f_draws_the_first_visit_step_by_place(figure, drawn):
-    """f: the step on the first visit after a patch switch on each of its five
-    places, value cells close on one odds axis labeled once, the panel's
-    title over them (the lead, 2026-12-13)."""
+def test_a_draws_the_first_visit_step_by_place(figure, drawn):
+    """a's model: the step on the first visit after a patch switch on each of
+    its five places, value cells close on one odds axis labeled once, the
+    step named over them (the lead, 2026-12-13), under a's maps and data;
+    the cells ``STEP_CELL_IN`` wide, narrower than the other figures' value
+    cells, beside a's held-out cell."""
     from continuum_swr_replay.analysis.replay_models.content.models import (
         FIRST_VISIT_KEYS,
     )
@@ -364,15 +387,22 @@ def test_f_draws_the_first_visit_step_by_place(figure, drawn):
     assert [ax.get_title() for ax in cells] == [
         FIRST_VISIT_TITLES[place] for place in FIRST_VISIT_KEYS
     ]
+    assert figure.STEP_CELL_IN < VALUE_CELL_WIDTH_IN
     for ax in cells:
         assert ax.get_ylim() == pytest.approx(FIRST_VISIT_ODDS[:2])
         for tested in ("No SWR", "SWR", "SWR minus No SWR"):
             assert [c for c in ax.collections if c.get_gid() == f"{tested}|animals"]
         width = ax.get_position().width * drawn.get_figwidth()
-        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
+        # laid out at STEP_CELL_IN, then the width's fit (a few percent)
+        assert width == pytest.approx(figure.STEP_CELL_IN, rel=0.03)
     assert cells[0].get_ylabel() == VALUE_YLABELS["content"]
     assert all(not ax.get_ylabel() for ax in cells[1:])
     assert [t.get_text() for t in cells[0].texts] == [FIRST_VISIT_TITLE]
+    data = figure.panel_axes(drawn, figure.DATA_CELLS["switch"][0])
+    heldout = figure.panel_axes(drawn, figure.HELDOUT_CELLS["switch"])
+    assert cells[0].get_position().y1 < data.get_position().y0
+    assert heldout.get_position().x0 > cells[-1].get_position().x1
+    assert heldout.get_position().y0 == pytest.approx(cells[0].get_position().y0)
 
 
 def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
@@ -408,7 +438,7 @@ def test_main_records_the_content_run_it_read(
 
     def read_maps(folder, event_table):
         read.append(folder)
-        return _stored(strip_columns())
+        return _stored(_columns(figure))
 
     monkeypatch.setattr(figure, "read_content_maps", read_maps)
     with matplotlib.rc_context():
@@ -445,38 +475,47 @@ def _stored(columns):
     )
 
 
-def test_a_is_the_strip_of_content_maps_above_b(figure, drawn):
-    """a: the strip's maps in the blocks' order, by name (each column's page
-    and stored title, No SWR then SWR), above b's titles, the last map's
-    right edge at the rows' right edge; every strip column the reader is
-    asked for is one the content maps store."""
+def test_each_band_draws_its_block_of_content_maps(figure, drawn):
+    """Each band's maps, by name (each column's page and stored title, No
+    SWR then SWR), in the bands' order, at the band's left, left of its data
+    cells, at the cells' height; a's stand right of the frame's key, with
+    the color bar under the key; every column the reader is asked for is one
+    the content maps store."""
     from continuum_swr_replay.analysis.replay_models.content import map_values
-    from continuum_swr_replay.visualization.content_map_panels import STRIP_BLOCKS
 
     maps = [ax for ax in drawn.axes if ax.get_label().count("|") == 2]
     assert [ax.get_label() for ax in maps] == [
-        f"{block.page}|{stored}|{kind}"
-        for block in STRIP_BLOCKS
-        for stored, _ in block.columns
+        f"{band.block.page}|{stored}|{kind}"
+        for band in figure.BANDS.values()
+        for stored, _ in band.block.columns
         for kind in ("No SWR", "SWR")
     ]
-    b = figure.panel_axes(drawn, figure.CLASS_CELLS[0])
-    assert min(ax.get_position().y0 for ax in maps) > b.get_position().y1
-    assert maps[-1].get_position().x1 == pytest.approx(RIGHT, abs=1e-3)
+    assert [len(band.block.columns) for band in figure.BANDS.values()] == [4, 2, 2, 5]
+    for name, band in figure.BANDS.items():
+        mine = [ax for ax in maps if ax.get_label().startswith(band.block.page + "|")]
+        data = figure.panel_axes(drawn, figure.DATA_CELLS[name][0]).get_position()
+        assert max(ax.get_position().x1 for ax in mine) < data.x0
+        assert max(ax.get_position().y1 for ax in mine) == pytest.approx(
+            data.y1, abs=2e-3
+        )
+        assert min(ax.get_position().y0 for ax in mine) == pytest.approx(
+            data.y0, abs=2e-3
+        )
+        width = mine[0].get_position().width * drawn.get_figwidth()
+        assert width == pytest.approx(figure.MAP_CM / 2.54, rel=0.03)
+    key = figure.panel_axes(drawn, "key")
+    bar = figure.panel_axes(drawn, "color bar")
+    first = figure.panel_axes(drawn, maps[0].get_label())
+    assert key.get_position().x1 < first.get_position().x0
+    assert bar.get_position().y1 < key.get_position().y0
     stored = {
         "since_arrival": [t for *_, t in map_values.SINCE_ARRIVAL[1]],
         "until_leaving": [t for *_, t in map_values.UNTIL_LEAVING[1]],
         "across_switch": [t for *_, t in map_values.ACROSS_SWITCH],
     }
-    for block in STRIP_BLOCKS:
-        assert {title for title, _ in block.columns} <= set(stored[block.page])
-    assert set(figure.strip_columns(_stored(strip_columns()))) == set(strip_columns())
-    # a's letter sits at the key's height (1 pt above it), beside the headings
-    from continuum_swr_replay.visualization.panel_layout import LETTER_GAP_PT
-    from continuum_swr_replay.visualization.publication_style import drawn_extent
-
-    (key,) = [ax for ax in drawn.axes if ax.get_label() == "key"]
-    key_top = drawn_extent(drawn, [key]).y1
-    a_y = _letters(drawn)["a"][1]
-    assert a_y == pytest.approx(key_top + LETTER_GAP_PT / 72 / drawn.get_figheight())
-    assert a_y < drawn_extent(drawn, maps).y1
+    for band in figure.BANDS.values():
+        if band.block.page in stored:
+            titles = {title for title, _ in band.block.columns}
+            assert titles <= set(stored[band.block.page])
+    columns = _columns(figure)
+    assert set(figure.strip_columns(_stored(columns))) == set(columns)
