@@ -370,7 +370,7 @@ def rate_tables(
         ``successive_overlap`` (``checks.successive_overlap``: the overlap
         with the previous event of each kind) and
         ``observed_count_shares`` (``plain_shares.observed_count_shares``,
-        by each count of ``series_form.PATCH_COUNTS``: Figure 5e), with
+        by each count of ``series_form.PATCH_COUNTS``: Figure 5a, S5t), with
         ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}

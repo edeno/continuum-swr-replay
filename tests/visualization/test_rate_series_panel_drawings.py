@@ -146,7 +146,7 @@ def test_the_reward_model_draws_the_reward_effect_at_the_events_times(drawn, tab
 def test_the_visit_rates_share_one_y_axis_labeled_once(drawn):
     """Figure 4a's two clocks: one y axis from 0 to the headroom over the
     means of both cells, labeled at the first; the leaving cell has no y axis
-    of its own (its spine and ticks hidden), as Figure 5b's pairs."""
+    of its own (its spine and ticks hidden), as S5r's pairs."""
     arrival, leaving = drawn["arrival_rates"], drawn["leaving_rates"]
     assert arrival.get_ylim() == leaving.get_ylim()
     low, high = arrival.get_ylim()

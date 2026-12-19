@@ -231,7 +231,7 @@ def test_a_log_floor_is_kept_and_a_zero_or_a_dip_below_it_is_not_marked(ax):
     assert mark.get_xdata()[0] == 3.0
 
 
-# --- The held-out gains' difference column (Figure 5h) ------------------------
+# --- The held-out gains' difference column (Figure 5's held-out cells) ---------
 
 
 def _held_out_gains():

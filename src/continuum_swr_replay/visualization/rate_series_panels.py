@@ -493,7 +493,7 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
     arrival, then by the time until leaving, on one linear y axis from 0 to
     just above the means of both (``observed_axis``: an animal's line that
     leaves it marked), labeled once; the leaving cell has no y axis of its
-    own, as Figure 5b's pairs of clocks."""
+    own, as S5r's pairs of clocks."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for ax, axis in zip(axes, VISIT_RATE_CELLS, strict=True):
@@ -612,7 +612,7 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     the reported ``rate_reward_at_events_joint_animal_*`` values are read
     from): a dot per animal, the mean and its 95 % interval, for No SWR, SWR
     and SWR over No SWR, as a rate ratio on a log axis
-    (``series_figure_standards.draw_values``, as Figure 5c's level panels)."""
+    (``series_figure_standards.draw_values``, as S5u's level panels)."""
     draw_value_cell(
         ax, tables, REWARD_AT_EVENT_TIMES, JOINT, REWARD_RATE_RATIO, "rate",
         "Rewarded vs\nunrewarded visits",

@@ -118,7 +118,8 @@ def _place_level(place: str) -> str:
     return f"{content_cohort.PLACE}[{place}]"
 
 
-#: The leaving contrast (Figure 5c; the lead, 2026-12-03), by place: a
+#: The leaving contrast (no figure; its curve is Figure 5b's model cell; the
+#: lead, 2026-12-03), by place: a
 #: place's odds against a far well's in the last 0.25 s before leaving over
 #: the same odds 2 s before leaving, the two times (s before the poke-out)
 #: named here once.

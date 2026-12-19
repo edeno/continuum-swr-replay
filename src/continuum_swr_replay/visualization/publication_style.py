@@ -584,7 +584,7 @@ def check_placement(
     (:func:`texts_on_lines`). The figure is left drawn.
 
     A line through a label is warned of, not refused: a label inside dense
-    data (Figure 5b's "even") may have no place off every line, and moving it
+    data (Figure 5b's and 5c's "even") may have no place off every line, and moving it
     out of the data is a choice of design, not of spacing.
 
     Parameters

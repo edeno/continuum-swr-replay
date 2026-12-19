@@ -1,8 +1,8 @@
 """Draw the content maps: where the content of the analyzed events lies on the
 track, for SWR and No SWR events, in a common frame of the track.
 
-Working views for the lab; Figure 5a draws a strip of the drawn values
-(``generate_figure05.py``). The pages
+Working views for the lab; Figure 5's panels draw the maps from the drawn
+values (``generate_figure05.py``). The pages
 (``analysis/replay_models/content/map_values.py``): the page of all visits,
 then Figure 5's comparisons in the order of its panels; each has the kinds in
 rows (No SWR, SWR, SWR minus No SWR in log2) and time in columns, in two frames
@@ -27,7 +27,7 @@ and PDF, the combined PDFs ``content_maps_{means,strict}[_by_events].pdf`` and
 their ``_by_animal`` versions, the events in the frame (``events.parquet``,
 ``content.npy``), the drawn values (``drawn_*.npz``: each page's titles,
 maps and animal marks, ``map_values.drawn_values`` and
-``map_values.drawn_marks``, which Figure 5a reads through
+``map_values.drawn_marks``, which Figure 5 reads through
 ``map_outputs.read_content_maps``; ``by_animal_*.npz``: :func:`write_values`),
 the readings animal by animal and their summaries
 (``readings_per_animal.csv``, ``readings_summary.csv``,
