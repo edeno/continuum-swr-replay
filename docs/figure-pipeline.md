@@ -222,10 +222,7 @@ A figure takes both from `series_run_reader.series_run`.
   draws each family as its own panel, d and g, the title on two lines). Owner:
   `draw_term_gains`.
 - The value cells: No SWR, SWR and "Ratio, SWR to No SWR"; a dot per animal,
-  the mean and its interval; the dashed line at 1; an asterisk over the ratio
-  when its interval excludes 1 (the lead, 2026-12-18: the figures highlight
-  where the kinds differ; `mark_kind_difference`, the interval of the one
-  coefficient, not adjusted for the number of ratios); the y label of the family
+  the mean and its interval; the dashed line at 1; the y label of the family
   (`VALUE_YLABELS`: "Rate ratio of events" or "Odds ratio of content"); the
   contrast in the title. Owner: `draw_value_cell`. Each figure lays a value
   cell out `VALUE_CELL_WIDTH_IN` wide (before the width's fit, which changes

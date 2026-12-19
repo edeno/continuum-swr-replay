@@ -97,53 +97,6 @@ def test_the_complete_made_up_values_are_drawn(ax, tables):
     sfs.draw_values(ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
 
 
-def _with_difference_interval(tables, low, high):
-    """The made-up tables with the interval (as ratios) of the kinds' ratio
-    of the uncertainty coefficient set."""
-    name = sfs.values_over_animals("joint")
-    over = tables[name].copy()
-    row = (
-        (over["estimand_id"] == rate_models.UNCERTAINTY)
-        & (over["scale"] == "per_visit_sd")
-        & (over["tested"] == sfs.DIFFERENCE)
-    )
-    assert row.sum() == 1
-    over.loc[row, ["estimate", "low", "high"]] = np.log(
-        [np.sqrt(low * high), low, high]
-    )
-    return {**tables, name: over}
-
-
-@pytest.mark.parametrize(
-    ("low", "high", "marked"),
-    [(0.5, 0.9, True), (1.1, 40.0, True), (0.9, 1.1, False), (1.0, 2.0, False)],
-)
-def test_a_ratio_of_the_kinds_is_marked_when_its_interval_excludes_1(
-    ax, tables, low, high, marked
-):
-    """The mark stands over the ratio group, at its highest point (the
-    interval's upper end, or an animal's ratio above it), and only when 1 is
-    outside the interval; an interval that ends at 1 includes it."""
-    changed = _with_difference_interval(tables, low, high)
-    sfs.draw_values(ax, changed, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
-    marks = [t for t in ax.texts if t.get_gid() == sfs.DIFFERENCE_MARK_GID]
-    assert len(marks) == int(marked)
-    if marked:
-        (mark,) = marks
-        animals = sfs.ratio_from_log(
-            sfs.animal_values(
-                changed["values"],
-                rate_models.UNCERTAINTY,
-                "per_visit_sd",
-                "joint",
-                sfs.DIFFERENCE,
-            )
-        )
-        assert mark.get_text() == sfs.DIFFERENCE_MARK
-        assert mark.xy[0] == len(sfs.VALUE_GROUPS) - 1
-        assert mark.xy[1] == pytest.approx(max(high, float(np.max(animals))))
-
-
 def test_values_with_an_animal_dropped_are_refused(ax, tables):
     values = tables["values"]
     tables["values"] = values[
@@ -386,23 +339,3 @@ def test_the_held_out_axis_labels_its_decades_and_zero_only(ax):
         "0.01",
         "0.1",
     ]
-
-
-@pytest.mark.parametrize(
-    ("low", "high", "axis", "at", "va"),
-    [
-        (5.0, 40.0, (0.25, 4.0), 4.0, "top"),
-        (0.5, 0.9, (50.0, 100.0), 50.0, "bottom"),
-    ],
-)
-def test_the_mark_of_a_ratio_off_the_axis_stays_at_the_axis_edge(
-    ax, tables, low, high, axis, at, va
-):
-    """A ratio group that ends above the axis has its mark at the axis' top,
-    inside the cell; one wholly below the axis, at its bottom."""
-    changed = _with_difference_interval(tables, low, high)
-    sfs.draw_values(ax, changed, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
-    sfs.ratio_axis(ax, *axis, axis)
-    (mark,) = [t for t in ax.texts if t.get_gid() == sfs.DIFFERENCE_MARK_GID]
-    assert mark.xy[1] == at
-    assert mark.get_va() == va
