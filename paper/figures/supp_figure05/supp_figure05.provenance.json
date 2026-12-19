@@ -1,7 +1,7 @@
 {
   "figure": "supp_figure05",
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "d2a0d3f31eee",
+  "git_commit": "294a94f36afe",
   "draft": false,
   "inputs": [
     {
@@ -181,6 +181,16 @@
     {
       "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/observed_recency_shares__over_animals__animal.parquet",
       "sha256": "c0a37d156d4ef45db7b4198dfe64229728f13ce586a1cbcf9d47736e2d57f20e",
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/observed_count_shares.parquet",
+      "sha256": "c3a56bf3f17ae7297747e306b1c5ff142b24d04ac2af233f69fc216c8bb4418f",
+      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+    },
+    {
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/observed_count_shares__over_animals__animal.parquet",
+      "sha256": "4c99d14d160ec9fdc5b2a51436e80df7b1abee3e0d8bcf605107dfe73005c758",
       "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
     },
     {
