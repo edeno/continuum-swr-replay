@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "6d54d467f990",
+ "commit": "81ac9429997e",
  "code": {
-  "head": "6d54d467f9909e41482f35e7bc137df88b7a6c37",
+  "head": "81ac9429997e6e62d005c1ffd8ef6e14910dab2e",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -279,15 +279,15 @@
     "code_sha256": "34668250a70692a2fba345ae5bdf3490735dca6b5c584e1e4b19915dc637164d"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py": {
-    "sha256": "3f4b4641ad4a990f4705e0fd9a48629f96dcec94a6f8fafc516abf2ae20fd73c",
-    "code_sha256": "cd9fa51892ad5db0f60331c810099623c832272a612a5dce87468db986653c9e"
+    "sha256": "43bffe6978dc0d411f61aec71d420b74aab88a3956fa4d0711312f38877eb75f",
+    "code_sha256": "ddbcc4b65f47d51118ebfb6fe86b555e2a39ea8ec64e5a6620d9805df0c1a785"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/summaries.py": {
     "sha256": "25454a3cae73c78b4eb63e7807df80e4ed6334760f600a4be7ec68da7e634a0c",
     "code_sha256": "bd1077696fa178f8e56a179ae0f61dded1106d0ff96d270f455179f8572e8957"
    },
    "src/continuum_swr_replay/analysis/replay_models/content_cohort.py": {
-    "sha256": "5bf8ab1efafaaf4e5a5a8449afe34945e33e9fc984c90cd5a4d652a01de2a057",
+    "sha256": "1462076639448c7d6a6b4c40fc6082ee2c7b43fb3a2eb36cda0936eb47230aa2",
     "code_sha256": "81580648723a7d0b5ed10a3765788c59a5fecba006d8ebc95968f6fac0ed9428"
    },
    "src/continuum_swr_replay/analysis/replay_models/covariate_timing.py": {
@@ -459,8 +459,8 @@
     "code_sha256": "12a8235fbdc71d6699dbad4066c5ac2e48a5204e2382cce4f817f3eccd4c9c10"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "6952b98011f28b2ed07c4dc346c126309c9790af0647537b4e0c63524a2a1926",
-    "code_sha256": "bcfd62eaefa459b5d2f156e4f5758642fe4a295fd212c11578e0fa47a251c875"
+    "sha256": "038835ff8534f74fdc89b461c08e3dbd558dad82e9bd87fc982ccd9935f278c5",
+    "code_sha256": "7fc2311d6e1164581cd6d1699064ef902ae505725ef2d7fbf4b0da7514ee1026"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
@@ -6696,7 +6696,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points at which the band excludes 1 (no change)",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points at which the band excludes 1 (no change)",
    "questions": [
     "3.23"
    ],
@@ -6712,7 +6712,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points at which the band excludes 1 (no change)",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points at which the band excludes 1 (no change)",
    "questions": [
     "3.23"
    ],
@@ -6728,7 +6728,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; No SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points read",
    "questions": [
     "3.23"
    ],
@@ -6744,7 +6744,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; SWR events; the mean over the animals of the animal fits' curves with its simultaneous 95 % band, at the grid's points from 1 to 15 visits since (the range Figure 5d draws, to 20 visits): the points read",
    "questions": [
     "3.23"
    ],
@@ -6760,7 +6760,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
    "questions": [
     "3.23"
    ],
@@ -6776,7 +6776,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
    "questions": [
     "3.23"
    ],
@@ -6792,7 +6792,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -6808,7 +6808,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -6824,7 +6824,7 @@
    "kind": "quantity",
    "style": "int",
    "unit": "visits",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
    "questions": [
     "3.23"
    ],
@@ -6840,7 +6840,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
    "questions": [
     "3.23"
    ],
@@ -6856,7 +6856,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
    "questions": [
     "3.23"
    ],
@@ -6872,7 +6872,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -6888,7 +6888,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -6904,7 +6904,7 @@
    "kind": "quantity",
    "style": "int",
    "unit": "visits",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; No SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
    "questions": [
     "3.23"
    ],
@@ -6920,7 +6920,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio",
    "questions": [
     "3.23"
    ],
@@ -6936,7 +6936,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: animals whose own curve is on the estimate's side of 1",
    "questions": [
     "3.23"
    ],
@@ -6952,7 +6952,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: upper bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -6968,7 +6968,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "odds ratio",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: lower bound of the pointwise 95 % interval over the animals at the point (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
    "questions": [
     "3.23"
    ],
@@ -6984,7 +6984,7 @@
    "kind": "quantity",
    "style": "int",
    "unit": "visits",
-   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
+   "description": "the joint model's recency curve on the visited well arms of the other patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): the odds that content is on such an arm by the visits since its last visit (the model's count of port experiences less 1: 1 on the arm of the well visited just before the current one, a well of another patch only on the first visit after a patch switch), against the curve's mean over the unit's visited far-well rows; at 1 visits since, the grid's first point; SWR events; the mean over the animals of the animal fits' curves, exponentiated: an odds ratio: the point read",
    "questions": [
     "3.23"
    ],
