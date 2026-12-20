@@ -134,6 +134,7 @@ from continuum_swr_replay.reported.values import Tags, Value, pend, value_factor
 from continuum_swr_replay.runs.io import rel
 
 OBSERVED_SHARES = "observed_shares"
+OBSERVED_COUNT_SHARES = "observed_count_shares"
 PREVIOUS_EVENT = "joint:prev"
 FIRST_VISIT_ALONE = "Q-first-visit"
 """The model with the first-visit steps alone on the base: no recency curve."""
@@ -409,6 +410,7 @@ def content_table_names() -> list[str]:
     """Every summary table the builder reads."""
     return [
         OBSERVED_SHARES,
+        OBSERVED_COUNT_SHARES,
         *VALUE_TABLES.values(),
         RECENCY_TABLE,
         SUCCESSIVE,

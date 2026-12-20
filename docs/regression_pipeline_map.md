@@ -1538,6 +1538,12 @@ The content series' cohort step: the rows of the non-local events, one per event
 
 `session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `assign_places`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `next_patch_of`, `first_visit`, `content_rows`
 
+### `src/continuum_swr_replay/analysis/replay_models/content_rates.py`
+
+The observed rate of content by place: how much content of each kind falls on each place per at-risk second.
+
+`observed_content_rates`, `observed_count_content_rates`, `count_rate_ratios`
+
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 
 The two kinds of non-local event and their difference.

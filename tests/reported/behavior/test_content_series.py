@@ -248,9 +248,26 @@ def _successive() -> dict[str, pd.DataFrame]:
     return {c.SUCCESSIVE: animals, c.SUCCESSIVE_SUMMARY: summary}
 
 
+def _observed_count_shares() -> pd.DataFrame:
+    """Each animal's shares on the first three visits since a patch switch
+    (read with the rate series' count rates, ``test_content_rates.py``)."""
+    rows = []
+    for animal in ("a1", "a2"):
+        for kind in ("SWR", "No SWR"):
+            for n in range(3):
+                row = {"animal": animal, "kind": kind, "events": 2.0, "visits": 2,
+                       "count": "visits_since_patch_entry", "n": float(n)}  # fmt: skip
+                for klass in ps.ARM_CLASSES:
+                    row[f"share_{klass}"] = 1 / len(ps.ARM_CLASSES)
+                    row[f"events_with_{klass}"] = 2.0
+                rows.append(row)
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 def tables():
     return {
         c.OBSERVED_SHARES: _observed_shares(),
+        c.OBSERVED_COUNT_SHARES: _observed_count_shares(),
         c.RECENCY_TABLE: _recency_curves(),
         **_value_tables(),
         **_successive(),

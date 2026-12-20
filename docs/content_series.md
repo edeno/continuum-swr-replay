@@ -281,7 +281,7 @@ pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No
 | The fit | `analysis/replay_models/content/fit.py` |
 | The read stage's tables of one fit | `analysis/replay_models/content/readings.py` |
 | Readings (levels, slopes, curves with simultaneous bands; over animals; spread over days) | `analysis/replay_models/content/summaries.py` |
-| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `observed_cells.py` (the observed cells of the visit clocks), `visit_covariates.py` |
+| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `observed_cells.py` (the observed cells of the visit clocks), `visit_covariates.py`, `content_rates.py` (the observed rate of content by place: the content series' observed shares times its events, over the rate series' at-risk seconds) |
 | The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/noise.py` |
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/checks.py` |
