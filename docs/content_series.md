@@ -261,7 +261,8 @@ visit, as the visits around a patch switch of Figure 5a and S5t: the figures lab
 count is 1 on the arm of the current well and 2 on the well visited just before, so the figures (5d, S5n and
 the strip of S5a) and the behavior summary draw and report it less 1, as the visits since the arm's last
 visit (`content.design.visits_since_last_visit`; the lead, 2026-12-13; the model is unchanged): 1 is the well
-visited just before the current one. Its stored band is over the whole grid (the model's count 2 to 200, 1 to
+visited just before the current one, which is a far well only on the first visit after a patch switch (the
+well just left; every row at the curve's first point is such a row). Its stored band is over the whole grid (the model's count 2 to 200, 1 to
 199 visits since). The behavior summary reads it with
 `series_readings.curve_at` and `points_band_excludes` (`reported/behavior/content_series.py`,
 `recency_values`; question 3.23, Figure 5d): at the grid's first point, 1 visit since, the odds ratio with its

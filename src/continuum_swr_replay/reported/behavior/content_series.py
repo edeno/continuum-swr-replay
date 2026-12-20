@@ -650,7 +650,8 @@ _RECENCY_TEXT = (
     "patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): "
     "the odds that content is on such an arm by the visits since its last "
     "visit (the model's count of port experiences less 1: 1 on the arm of the "
-    "well visited just before the current one), against the curve's mean over "
+    "well visited just before the current one, a well of another patch only "
+    "on the first visit after a patch switch), against the curve's mean over "
     "the unit's visited far-well rows"
 )
 
