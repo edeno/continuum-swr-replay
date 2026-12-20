@@ -245,10 +245,11 @@ def _means(ax) -> float:
     )
 
 
-def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(tables):
+def test_an_observed_axis_follows_the_means_and_marks_no_excursion(tables):
     """Figure 4a and b: an animal's rate far above the means in one cell does not
-    raise the axis (the means' largest value times the headroom); its line is
-    kept and marked once where it leaves the axis (the lead, 2026-12-03)."""
+    raise the axis (the means' largest value times the headroom; the lead,
+    2026-12-03); its line is kept, cut by the axis, with no mark (the lead,
+    2026-12-20)."""
     rates = tables["observed_rates"].copy()
     where = (
         (rates["animal"] == "a2")
@@ -270,12 +271,10 @@ def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(table
             )
             top = max(_means(axes[p]) for p in cells)
             assert ax.get_ylim()[1] == pytest.approx(figure.RATE_HEADROOM * top)
-            marks = [
-                line.get_gid()
-                for line in ax.lines
-                if (line.get_gid() or "").endswith("|off axis")
-            ]
-            assert marks.count(f"SWR|{state}|a2|off axis") == 1, panel
+            gids = [line.get_gid() or "" for line in ax.lines]
+            assert not any(gid.endswith("|off axis") for gid in gids), panel
+            (line,) = (li for li in ax.lines if li.get_gid() == f"SWR|{state}|a2")
+            assert np.nanmax(line.get_ydata()) > ax.get_ylim()[1], panel
     finally:
         plt.close(fig)
 

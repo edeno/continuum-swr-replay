@@ -489,7 +489,8 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
             for ax in axes:
                 assert ax.get_ylim() == (low, pytest.approx(headroom * top)), letter
         gids = [line.get_gid() or "" for line in _cell(fig, "length").lines]
-        assert gids.count("SWR|current|all|a2|off axis") == 1
+        assert not any(gid.endswith("|off axis") for gid in gids)
+        assert "SWR|current|all|a2" in gids
     finally:
         plt.close(fig)
 

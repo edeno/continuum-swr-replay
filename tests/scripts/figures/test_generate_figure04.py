@@ -159,24 +159,24 @@ def test_c_draws_each_kind_by_the_visits_until_and_since_a_patch_switch(figure, 
             animals = [
                 line for gid, line in gids.items()
                 if gid.startswith(f"{kind}|{count}|")
-                and gid.split("|")[2] not in ("mean", "off axis")
-                and not gid.endswith("off axis")
+                and gid.split("|")[2] != "mean"
             ]  # fmt: skip
             assert len(animals) >= 2
             assert all(line.get_linewidth() == ANIMAL_LW for line in animals)
 
 
-def test_the_off_axis_marks_are_keyed_once(figure, drawn):
-    """The review's fix (2026-12-04): the marks of an animal's line above
-    an observed panel's axis keyed once, above a."""
-    from continuum_swr_replay.visualization.rate_series_panels import OFF_AXIS_KEY
-
-    keys = [
-        ax.get_legend() for ax in drawn.axes
-        if ax.get_legend() is not None and ax.get_legend().get_gid() == "off axis key"
-    ]  # fmt: skip
-    assert len(keys) == 1 and keys[0].axes is figure.panel_axes(drawn, "arrival_rates")
-    assert [t.get_text() for t in keys[0].get_texts()] == [OFF_AXIS_KEY]
+def test_no_animal_line_is_marked_above_an_observed_axis(figure, drawn):
+    """The lead, 2026-12-20: an animal's line above an observed panel's axis
+    is cut at its edge; no triangle marks it and no key names one. The only
+    marks left are a mean curve's (``mark_off_axis``, ``"<kind>|off axis"``)."""
+    for ax in drawn.axes:
+        marks = [
+            gid for line in ax.lines
+            if (gid := line.get_gid() or "").endswith("off axis")
+        ]  # fmt: skip
+        assert all(len(gid.split("|")) == 2 for gid in marks), ax.get_label()
+        legend = ax.get_legend()
+        assert legend is None or legend.get_gid() != "off axis key"
 
 
 def test_b_draws_each_animals_line_of_both_states(figure, drawn):
@@ -191,7 +191,7 @@ def test_b_draws_each_animals_line_of_both_states(figure, drawn):
         lines = {
             line.get_gid(): line
             for line in figure.panel_axes(drawn, name).lines
-            if line.get_gid() and not line.get_gid().endswith("off axis")
+            if line.get_gid()
         }
         for state, style in (("rewarded", "-"), ("unrewarded", "--")):
             animals = [

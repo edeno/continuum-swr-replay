@@ -112,7 +112,7 @@ excluded) and drawn flat over their span. The classes of arm
 (``plain_shares.ARM_CLASSES``, the content model's places,
 ``content_cohort.assign_places``) hold the nine arms, one arm in one class.
 In the observed cells the y axis spans the mean lines; an animal's line that
-leaves it is marked at the axis' edge. Every x axis of the data is linear.
+leaves it is cut at the axis' edge, with no mark. Every x axis of the data is linear.
 Nothing is fitted in the maps or the data.
 
 Three standards differ in this figure, each for the bands' room: the five

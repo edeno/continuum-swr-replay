@@ -197,11 +197,10 @@ def _observed(ax, mean, animals):
     ax.set_xlim(0, len(mean) - 1)
 
 
-def test_the_observed_axis_spans_the_means_and_marks_each_animal_excursion(ax):
+def test_the_observed_axis_spans_the_means_and_marks_no_animal_excursion(ax):
     """The axis runs from 0 to the headroom above the largest mean, not to an
-    animal's outlier; each stretch of an animal's line above it gets one
-    small mark at its highest point, in the line's color; a line inside it
-    none; the line is kept whole."""
+    animal's outlier; an animal's line above it is cut by the axis, with no
+    mark (the lead, 2026-12-20); the line is kept whole and clipped."""
     mean = np.array([0.1, 0.2, 0.5, 0.4, 0.3, 0.2])
     spiky = np.array([1.0, 0.2, 0.3, 0.9, 0.95, 0.1])  # two excursions
     _observed(ax, mean, {"a1": spiky, "a2": mean * 0.9})
@@ -210,25 +209,21 @@ def test_the_observed_axis_spans_the_means_and_marks_each_animal_excursion(ax):
     low, high = sfs.observed_axis([ax, other], 1.08)
     assert (low, high) == (0.0, pytest.approx(1.08 * 0.5))
     assert ax.get_ylim() == other.get_ylim() == (0.0, pytest.approx(0.54))
-    marks = _marks(ax)
-    assert sorted(m.get_xdata()[0] for m in marks) == [0.0, 4.0]
-    assert {m.get_gid() for m in marks} == {"SWR|all|a1|off axis"}
-    assert all(m.get_marker() == "^" and m.get_ydata()[0] == high for m in marks)
-    assert all(m.get_markersize() < sfs.OFF_AXIS_MARKER_SIZE for m in marks)
-    assert _marks(other) == []
+    assert _marks(ax) == [] and _marks(other) == []
+    assert len(ax.lines) == 3  # the two animals' lines and the mean, no more
     line = next(li for li in ax.lines if li.get_gid() == "SWR|all|a1")
     np.testing.assert_allclose(line.get_ydata(), spiky)
+    assert line.get_clip_on()
     plt.close(other.figure)
 
 
-def test_a_log_floor_is_kept_and_a_zero_or_a_dip_below_it_is_not_marked(ax):
+def test_a_log_floor_is_kept_and_no_animal_line_is_marked(ax):
     mean = np.array([0.01, 0.1, 0.2, 0.2])
     _observed(ax, mean, {"a1": np.array([0.0, 0.001, 0.1, 0.9])})
     ax.set_yscale("log")
     low, high = sfs.observed_axis([ax], 3.0, low=0.005)
     assert (low, high) == (0.005, pytest.approx(0.6))
-    (mark,) = _marks(ax)
-    assert mark.get_xdata()[0] == 3.0
+    assert _marks(ax) == []
 
 
 # --- The held-out gains' difference column (Figure 5's held-out cells) ---------

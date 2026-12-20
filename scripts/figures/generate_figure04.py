@@ -18,15 +18,13 @@ content lies, is Figure 3 (``generate_figure03.py``).
             cells on one y axis labeled once, without titles (the x labels
             name the clocks): by the time since arrival (cells of 0.5 s, 0 to
             8 s) and by the time until leaving (cells of 0.25 s, 3 s to 0)
-            (``rate_series_panels.draw_visit_rates``); the marks of an
-            animal's line above the axis keyed once, above a
-            (``rate_series_panels.off_axis_key``).
+            (``rate_series_panels.draw_visit_rates``).
         b — reward, the data: two cells close on one y axis (No SWR, SWR),
             rewarded (a rewarded visit from its pump onset on) solid and
             unrewarded (an omission) dashed, a thin line per animal of each
             state (dashed for the unrewarded visits; the project's standard,
             the lead, 2026-12-05) and the mean over the animals that have a
-            rate, an animal's line above the axis marked at its edge; the
+            rate, an animal's line above the axis cut at its edge; the
             time of a rewarded
             visit before its pump onset is not drawn. After about 2 s the
             unrewarded lines rest on the few unrewarded visits that last that
@@ -75,7 +73,7 @@ at-risk seconds in each cell of a visit clock, nothing adjusted, as the run's
 ``rates`` stage stores them (``plain_rates.observed_rates``; no threshold, a
 cell with at-risk time and no event a rate of 0; the lead's decision D51); the
 y axis spans the mean lines (``series_figure_standards.observed_axis``), an
-animal's line that leaves it marked at the axis' edge. The model's leaving
+animal's line that leaves it cut at the axis' edge, with no mark. The model's leaving
 curve, the reward on earlier visits, the drift over the session and the
 held-out gains of every term are the supplement's
 (``generate_supp_figure04.py``); the rate after a past event and the kind of
@@ -136,7 +134,6 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    KEY_ABOVE_PT,
     OBSERVED_TABLES,
     draw_first_visit,
     draw_heldout,
@@ -144,7 +141,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_rates,
     draw_reward_events,
     draw_visit_rates,
-    off_axis_key,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
@@ -262,8 +258,6 @@ def generate_figure(rates: Mapping[str, pd.DataFrame]):
     )  # fmt: skip
     visit = [axes[name] for name in JOINED[0]]
     draw_visit_rates(visit, rates)
-    # the off-axis marks' key once, above a, at the height of b's key
-    off_axis_key(visit[0], KEY_ABOVE_PT)
     draw_rates(axes, rates)
     name_time_once(*(axes[name] for name in JOINED[1]))
     draw_patch_count_rates([axes[name] for name in JOINED[2]], rates)

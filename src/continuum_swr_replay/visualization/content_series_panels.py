@@ -1391,7 +1391,7 @@ def draw_switch_shares(
     second cell; the group's title in the class's color, as Figure 5b's; one
     y axis of its own (the lead, 2026-12-13: not b's), labeled once, from 0
     to just above the mean lines (``series_figure_standards.observed_axis``),
-    an animal's line above it marked at its edge."""
+    an animal's line above it cut at its edge."""
     every = []
     for g, (klass, stem, title) in enumerate(B_GROUPS):
         cells = [axes[f"switch_{stem}_{count}"] for count in PATCH_COUNT_CELLS]
@@ -1517,7 +1517,7 @@ def draw_reward_shares(
     (a gap where it has no share) and the mean thick, both states alike; the
     first second shaded as Figure 5b's; one y axis from 0 for the six cells that
     holds the means drawn within the time axis (an animal's line that leaves
-    it marked), labeled at the first cell only; the time axis named once,
+    it is cut at its edge), labeled at the first cell only; the time axis named once,
     under the panel's middle, and the states named once, under the axis at
     the panel's right end, off the data."""
     cells = []
@@ -1542,7 +1542,7 @@ def draw_reward_shares(
             shade_few_events(ax)
         cells += pair
     # one scale for the cells, to just above their means within the time
-    # axis; an animal's line that leaves it is marked
+    # axis; an animal's line that leaves it is cut at its edge
     observed_axis(cells, HEADROOM)
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
