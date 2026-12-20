@@ -91,8 +91,8 @@ held-out stage.
         (``map_values.RecencyPage``), so the arms of one map come from
         different events; the trunk arms and the current well's arm have no
         such count and are gray. The data: the observed share of an event's
-        content on one other leaf arm whose well was visited before
-        (decision C11), by the visits since that well's last visit (one per
+        content on one well arm of another patch whose well was visited
+        before (decision C11; the rows the recency curve acts on), by the visits since that well's last visit (one per
         well visit; the model's count less 1, so 1 is the well visited just
         before the current one, ``content.design.visits_since_last_visit``),
         in cells of 5 to 20 visits (``plain_shares.observed_recency_shares``).

@@ -587,8 +587,8 @@ def draw_content_rates(
 def draw_recency_shares(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str
 ) -> tuple[float, float]:
-    """One kind's observed share on a visited other well arm, per arm, by the
-    visits since its last visit (``plain_shares.observed_recency_shares``,
+    """One kind's observed share on a visited well arm of another patch, per
+    arm, by the visits since its last visit (``plain_shares.observed_recency_shares``,
     its cells drawn at :func:`in_visits_since`): each animal's mean thin and
     the mean over the animals thick, in the kind's color, each animal over
     its cells with a value and the mean over the cells where at least one
@@ -638,16 +638,16 @@ def draw_recency_shares(
     return float(over["cell_start"].iloc[0]), float(end)
 
 
-#: The model's fitted share on another well arm in the recency cells (the
-#: ``read`` stage's, ``read_content_series.fitted_share_tables``).
+#: The model's fitted share on a well arm of another patch in the recency
+#: cells (the ``read`` stage's, ``read_content_series.fitted_share_tables``).
 FITTED_RECENCY = "fitted_recency_shares"
 
 
 def draw_fitted_recency_shares(
     ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str, color: str
 ) -> None:
-    """One kind's fitted share on a visited other well arm, per arm, over the
-    animals (:data:`FITTED_RECENCY`, the model's predicted share made in the
+    """One kind's fitted share on a visited well arm of another patch, per
+    arm, over the animals (:data:`FITTED_RECENCY`, the model's predicted share made in the
     observed recency cells), at the cells with a point and a mean, a thin
     line in ``color`` on top of the data (as :func:`draw_fitted_shares`),
     by the visits since the arm's last visit (:func:`in_visits_since`).
@@ -1658,9 +1658,10 @@ def draw_recency(
     title: str = "Visited well arm,\nthe data",
 ) -> None:
     """S5n's first cell and Figure 5d's data (Figure 4g until the lead made
-    4g the model's curve, 2026-12-04): the observed share on a visited other
-    well arm, per arm, by the visits since its last visit
-    (:func:`in_visits_since`; the ``rates`` stage's other leaf arms), both
+    4g the model's curve, 2026-12-04): the observed share on a visited well
+    arm of another patch, per arm, by the visits since its last visit
+    (:func:`in_visits_since`; the ``rates`` stage's rows of the recency
+    curve, the visited far wells' arms), both
     kinds overlaid, on a linear axis (``axis``: its end and tick step; S5n to
     50 visits, Figure 5d to 20 as its model cell), and the model's fitted
     share in the same cells, thin in a darker shade of each kind (the lead,

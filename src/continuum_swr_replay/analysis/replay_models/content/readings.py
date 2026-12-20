@@ -124,7 +124,8 @@ def fitted_share_tables(
     ``fitted_shares_by_second`` (the time since arrival in cells of
     ``plain_shares.WIDE_ARRIVAL_CELL_S``), every class of arm, and
     ``fitted_recency_shares`` (``plain_shares.observed_recency_shares``' cells
-    of the trials since another well arm's last visit), ``fit_by``
+    of the trials since the last visit of a well arm of another patch),
+    ``fit_by``
     ``"animal"``. The events are those of the fit's rows; none without them.
     An arm the fit left out of an epoch because no event there has share on it
     counts with the predicted share 0 (``checks.fitted_rows``,

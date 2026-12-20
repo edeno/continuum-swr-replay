@@ -72,12 +72,15 @@ patch). An event whose count does not apply is in no value and is counted
 visit: on the first visit after a switch, the patch just left is among the
 far wells.
 
-:func:`observed_recency_shares` reads another well arm per arm, not by class:
-each event's row for one other leaf arm whose well was visited before
-(``oth`` 1, ``never_visited_x_oth`` 0; the lead's decision C11: visited arms
-only), its share, by the trials since that well's last visit, in equal
-cells on a linear axis (:func:`recency_cells`). The model-free
-companion of the recency curve. Over the animals
+:func:`observed_recency_shares` reads a well arm of another patch per arm,
+not by class: each event's row for one far well's arm whose well was visited
+before (``far_well_visited`` 1, the rows the recency curve acts on; the
+lead's decision C11: visited arms only, and of 2026-12-20: the curve's own
+rows, with the well just left on the first visit after a patch switch and
+without the other well of the current patch), its share, by the trials since
+that well's last visit, in equal cells on a linear axis
+(:func:`recency_cells`). The model-free companion of the recency curve. Over
+the animals
 (:func:`summarize_observed_shares`, :func:`summarize_observed_recency_shares`)
 the mean of the means of the animals that have one, with the t interval over
 them and their number.
@@ -1059,15 +1062,16 @@ def observed_recency_shares(
     min_events: int = MIN_EVENTS,
     share: str = cc.RESPONSE,
 ) -> pd.DataFrame:
-    """Each animal's observed mean share of an event's content on another
-    well arm, per arm, by the trials since that arm's last visit
+    """Each animal's observed mean share of an event's content on a well arm
+    of another patch, per arm, by the trials since that arm's last visit
     (:func:`recency_cells`), by kind. Nothing is modeled.
 
-    The rows read are the other leaf arms' (``oth`` 1) whose well was
-    visited before (``never_visited_x_oth`` 0), each an event and one arm;
-    an animal's mean in a cell is given only with at least ``min_events`` of
-    them (:data:`MIN_EVENTS`), else NaN with the reason; the never-visited
-    arms' rows are counted (``rows_never_visited``), not read.
+    The rows read are the rows the model's recency curve acts on: the far
+    wells' arms whose well was visited before (``far_well_visited`` 1), each
+    an event and one arm; an animal's mean in a cell is given only with at
+    least ``min_events`` of them (:data:`MIN_EVENTS`), else NaN with the
+    reason; the far wells' rows of an arm never visited are counted
+    (``rows_never_visited``), not read.
 
     Parameters
     ----------
@@ -1100,8 +1104,8 @@ def observed_recency_shares(
             cc.UNIT,
             cc.VISIT,
             cc.KIND,
-            cc.OTH,
-            cc.NEVER_X_OTH,
+            cc.FAR_WELL,
+            cc.FAR_VISITED,
             cc.SINCE_VISIT,
             share,
         ],
@@ -1110,17 +1114,17 @@ def observed_recency_shares(
     points, edges = recency_cells()
     parts = []
     for key, rows in cohort.items():
-        other = rows[rows[cc.OTH] == 1]
+        far = rows[rows[cc.FAR_WELL] == 1]
         parts.append(
             pd.DataFrame(
                 {
                     "animal": key[0],
-                    "kind": other[cc.KIND].astype(str).to_numpy(),
-                    "event": [(*key, e) for e in other[cc.UNIT]],
-                    "visit": [(*key, v) for v in other[cc.VISIT]],
-                    "never": other[cc.NEVER_X_OTH].to_numpy(dtype=float) == 1,
-                    "trials": np.exp(other[cc.SINCE_VISIT].to_numpy(dtype=float)),
-                    "share": other[share].to_numpy(dtype=float),
+                    "kind": far[cc.KIND].astype(str).to_numpy(),
+                    "event": [(*key, e) for e in far[cc.UNIT]],
+                    "visit": [(*key, v) for v in far[cc.VISIT]],
+                    "never": far[cc.FAR_VISITED].to_numpy(dtype=float) != 1,
+                    "trials": np.exp(far[cc.SINCE_VISIT].to_numpy(dtype=float)),
+                    "share": far[share].to_numpy(dtype=float),
                 }
             )
         )

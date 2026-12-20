@@ -191,7 +191,7 @@ def _content_rates() -> pd.DataFrame:
 
 
 def _recency() -> pd.DataFrame:
-    """Each animal's share on a visited other well arm by the trials since
+    """Each animal's share on a visited far well's arm by the trials since
     its last visit: animal ``i`` has ``0.05 + 0.01 (i + j)`` in cell ``j``,
     with 30 rows, but 5 in the first cell (no value)."""
     points, edges = ps.recency_cells()

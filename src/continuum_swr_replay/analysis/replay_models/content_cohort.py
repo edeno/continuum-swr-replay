@@ -235,8 +235,9 @@ EVIDENCE_ARM = "log1p_evidence_count_candidate_arm"
 #: experiences so far plus one), a stand-in the recency curve does not read
 #: (its ``by``, :data:`FAR_VISITED`, is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
-#: Never visited so far in the session, on the other-leaf rows (the plain
-#: shares read it; no model term does).
+#: Never visited so far in the session, on the other-leaf rows (a stored
+#: column that nothing reads: no model term, and the plain shares read
+#: :data:`FAR_VISITED`).
 NEVER_X_OTH = "never_visited_x_oth"
 #: 1 on the far-well rows of an arm visited before in the session: the rows
 #: the recency curve acts on (decision C11, on the far wells since the lead's

@@ -299,8 +299,10 @@ so that Figure 5 and S5 draw the data and the model in the same cells (the lead,
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figures 5 and 6 and S5 draw with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
-for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
-since its last visit (`plain_shares.observed_recency_shares`), the overlap of an event's content with the
+for the comparison of rewarded and unrewarded visits), the share on a visited well arm of another patch by the trials
+since its last visit (`plain_shares.observed_recency_shares`: the rows the recency curve acts on,
+`far_well_visited`, so the well just left is among them on the first visit after a patch switch and the
+other well of the current patch is not; the lead, 2026-12-20), the overlap of an event's content with the
 previous event of each kind in the visit (`past_kind`), less chance (`content.checks.successive_overlap`: the
 previous event is the model's, the visit's most recent earlier event of that kind, whose share and lag the cohort
 rows store as `prev_self_arm`, `prev_other_arm` and their lags, which can be an event the cohort leaves out as not

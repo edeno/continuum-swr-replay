@@ -172,8 +172,9 @@ coefficient), a thin line or a dot per animal.
         as k. Figure 5d's first two cells until the same move.
     n — under k: the data of Figure 5d's model curve (Figure 4g until the
         lead made 4g the model's recency curve, 2026-12-04): the observed
-        share of an event's content on one other leaf arm whose well was
-        visited before (decision C11), by the visits since that well's last
+        share of an event's content on one well arm of another patch whose
+        well was visited before (decision C11; the rows the recency curve
+        acts on), by the visits since that well's last
         visit (the model's count less 1, as Figure 5d,
         ``content.design.visits_since_last_visit``), in cells of 5
         (``plain_shares.observed_recency_shares``),

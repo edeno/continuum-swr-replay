@@ -35,8 +35,8 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   table is not the bytes the plan recorded (``content.family.bins_source``); every
   event of the
   cohort must match a start the bins count. And ``observed_recency_shares``,
-  each visited other well arm's share per arm by the trials since its last
-  visit (``plain_shares.observed_recency_shares``). And
+  the share on each visited well arm of another patch, per arm, by the
+  trials since its last visit (``plain_shares.observed_recency_shares``). And
   ``observed_shares_by_second``, the shares by the time since arrival in
   cells of ``plain_shares.WIDE_ARRIVAL_CELL_S`` (Figure 5c); the overlap
   of an event's content with the previous event of each kind in its visit,

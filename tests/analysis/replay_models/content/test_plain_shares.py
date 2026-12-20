@@ -349,33 +349,36 @@ def test_a_length_on_a_cell_edge_is_in_the_cell_that_starts_there(n_samples, cel
 
 
 def _recency_rows(animal_shift=0.0):
-    """Hand rows: an event's other-leaf rows (``oth`` 1), visited (with their
-    log trials since the arm's last visit) or never visited, and a
-    current-arm row that the table must not read."""
+    """Hand rows: an event's far-well rows (``far_well_arm`` 1), visited
+    (``far_well_visited`` 1, with their log trials since the arm's last
+    visit) or never visited, and two rows the table must not read: the
+    current arm's and the other well's of the current patch (visited, but
+    no far well)."""
     rows = []
-    for event, visit, oth, never, trials, share in (
-        (0, 0, 1, 0, 3.0, 0.2),
-        (0, 0, 1, 0, 50.0, 0.1),
-        (0, 0, 1, 1, 2.0, 0.9),  # never visited: left out, counted
-        (0, 0, 0, 0, 1.0, 0.5),  # the current arm: not an other-leaf row
-        (1, 1, 1, 0, 3.0, 0.4 + animal_shift),
-        (1, 1, 1, 0, 400.0, 0.3),  # clipped to 200: the open cell
+    for event, visit, far, visited, trials, share in (
+        (0, 0, 1, 1, 3.0, 0.2),
+        (0, 0, 1, 1, 50.0, 0.1),
+        (0, 0, 1, 0, 2.0, 0.9),  # never visited: left out, counted
+        (0, 0, 0, 0, 1.0, 0.5),  # the current arm: no far well
+        (0, 0, 0, 0, 4.0, 0.7),  # the patch's other well, visited: no far well
+        (1, 1, 1, 1, 2.0, 0.4 + animal_shift),  # the well just left
+        (1, 1, 1, 1, 400.0, 0.3),  # clipped to 200: the open cell
     ):
         rows.append(
             {
                 cc.UNIT: event,
                 cc.VISIT: float(visit),
                 cc.KIND: "SWR",
-                cc.OTH: float(oth),
-                cc.NEVER_X_OTH: float(never) if oth else 0.0,
-                cc.SINCE_VISIT: np.log(min(trials, 200.0)) if oth else 0.0,
+                cc.FAR_WELL: float(far),
+                cc.FAR_VISITED: float(visited),
+                cc.SINCE_VISIT: np.log(min(trials, 200.0)),
                 cc.RESPONSE: share,
             }
         )
     return pd.DataFrame(rows)
 
 
-def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
+def test_the_recency_shares_read_each_visited_far_well_arm_per_arm():
     key = ("a1", "20200101", "02_r1")
     table = ps.observed_recency_shares({key: _recency_rows()}, min_events=2)
     points, edges = ps.recency_cells()
@@ -385,7 +388,8 @@ def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
     assert np.isinf(edges[-1]) and np.isnan(points[-1])
     assert len(table) == len(points)  # every cell kept, one kind
     by_cell = table.set_index("cell")
-    # 3 trials (0 to 5): two rows of two events, the mean of their shares
+    # 3 and 2 trials (0 to 5): two rows of two events, the mean of their
+    # shares; the patch's other well (4 trials) is not among them
     np.testing.assert_allclose(by_cell.loc[0, "share"], 0.3)
     assert by_cell.loc[0, "rows"] == 2 and by_cell.loc[0, "events"] == 2
     assert by_cell.loc[0, "why_no_value"] == ""
