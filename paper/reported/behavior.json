@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "81ac9429997e",
+ "commit": "57cb99d57c70",
  "code": {
-  "head": "81ac9429997e6e62d005c1ffd8ef6e14910dab2e",
+  "head": "57cb99d57c707e3dae04ddd9f44785214ceb53c2",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -290,6 +290,10 @@
     "sha256": "1462076639448c7d6a6b4c40fc6082ee2c7b43fb3a2eb36cda0936eb47230aa2",
     "code_sha256": "81580648723a7d0b5ed10a3765788c59a5fecba006d8ebc95968f6fac0ed9428"
    },
+   "src/continuum_swr_replay/analysis/replay_models/content_rates.py": {
+    "sha256": "5b4a5326b83c0d2c93a3085fe206fd79a2277d93a9e35df74d11b80db7e2f53c",
+    "code_sha256": "4354651e3cd1ff5a66e668c7b644f5a6132bf1118058505d6da228a661810493"
+   },
    "src/continuum_swr_replay/analysis/replay_models/covariate_timing.py": {
     "sha256": "724c4772f1829decca8a13394808d8d1c1460b94489d492137a0c33ffb19cea6",
     "code_sha256": "12fe187349c0edb8d53c4dc88b05bdd0381f593c00b055f901420d047059c009"
@@ -451,24 +455,28 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/reported/behavior/__init__.py": {
-    "sha256": "55149d98fccf4bfc7827bad7541fe575da7102bcf2e9ae70ea917bb47e4eb36f",
-    "code_sha256": "aead3751fea456daa3644cab0300ca91c0d6557aee9461915a5c1694bc74c622"
+    "sha256": "f7b3378bbb4b11a68e1208049714eddc387c26b1937b33af0a66c79990a82370",
+    "code_sha256": "d07a6d2a0bce64ae6afd0e243a6a22f9b1043d13f22dc1d8bc362384a8cd0ee7"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "6672cb91f1c2a94a7587d1e07199df372f9b6346d587ac0feb3d5edb724430e2",
-    "code_sha256": "12a8235fbdc71d6699dbad4066c5ac2e48a5204e2382cce4f817f3eccd4c9c10"
+    "sha256": "7ade287befcfe6349f8824eccb07c127a5b4d6a8f440907b7ed2cd142840dbb6",
+    "code_sha256": "a096bb459c372c9ab91d45908f1e541a92b0a9daa863bc5f7f9acc464088044b"
+   },
+   "src/continuum_swr_replay/reported/behavior/content_rates.py": {
+    "sha256": "c5a2c5ed31cf79de018e551ab1c35d76b9456e699500a1f76dd7d4246247d16f",
+    "code_sha256": "a919a9e3f4439b75e3ca61ff9d50f35a0158e44b04b75f4f3a32d7bbfd6cd619"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "038835ff8534f74fdc89b461c08e3dbd558dad82e9bd87fc982ccd9935f278c5",
-    "code_sha256": "7fc2311d6e1164581cd6d1699064ef902ae505725ef2d7fbf4b0da7514ee1026"
+    "sha256": "323e455305bbe33fcd7798cc10562462d4c12748eac5babd4e5e04df91ce911c",
+    "code_sha256": "b22531502ce2b71ee4521757cfcb5f139b2831ae009aa61535e01c7a17f22b43"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
     "code_sha256": "18cf1cb99f19e26496902a3335fc9a2b7b9f3d7dca72508476ba63aa8f25f2a7"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "ad357e05f2872c8ded8ac7e3b1edae5041d8c3e66ac04298c781366a1ba56764",
-    "code_sha256": "3bd17ed3cb706a736b66ec60f896d6e8c9dd41f6ff2cfd8a3b24957aa70d6a73"
+    "sha256": "08879fd2bee0802c889e08705bb719f0ed365ea9ae5d661846a260ed1e3b6592",
+    "code_sha256": "ed2d3d6cf19402f2deb281c4d555f313b95738624ad142b12931780ddaf66368"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "1c48e8d0d2f85a5bf1d9d466d980c984df375a46cfa34495a75e207010c2ccab",
@@ -586,6 +594,10 @@
    "sha256": "948198fc99124a7a235c1937ae6c219ab209cfac65d7963fd197711368d839b7"
   },
   {
+   "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/observed_count_rates.parquet",
+   "sha256": "7281518d77ad816e8800b449c7ee239d24f078e5bdad58dc3b3c0bef71cc44d7"
+  },
+  {
    "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/clock_curves.parquet",
    "sha256": "e82679179ff153c7f5cfbf4b82807941c50c5be75a8498d3fa94355b236c0c2d"
   },
@@ -678,6 +690,10 @@
    "sha256": "5efcf531cfc90c8beb9acf684c3692d6cc4f6a602195bf0bba58f56a146c0565"
   },
   {
+   "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/observed_count_shares.parquet",
+   "sha256": "c3a56bf3f17ae7297747e306b1c5ff142b24d04ac2af233f69fc216c8bb4418f"
+  },
+  {
    "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint.parquet",
    "sha256": "568783b6a604e988e9a0df5313cf40af5a73a0627b6d6296b15379e0e3bef2ec"
   },
@@ -719,6 +735,1326 @@
   }
  ],
  "values": {
+  "content_rate_observed_first_visit_ratio_all_events_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_no_swr_animals_below_one": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_no_swr_highest": {
+   "value": 1.6977004053241216,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (wilbur)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_no_swr_lowest": {
+   "value": 1.2509568136285543,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (j16)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_swr_highest": {
+   "value": 0.9728466146859467,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (peanut)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_all_events_swr_lowest": {
+   "value": 0.5860598382527998,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_no_swr_animals_below_one": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_no_swr_highest": {
+   "value": 3.1143003904177404,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (wilbur)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_no_swr_lowest": {
+   "value": 1.282982532227207,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_swr_animals_below_one": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_swr_highest": {
+   "value": 2.0373825491846005,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (wilbur)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_current_swr_lowest": {
+   "value": 0.8657189694412263,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_no_swr_animals_below_one": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_no_swr_highest": {
+   "value": 1.5313487505351682,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (senor)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_no_swr_lowest": {
+   "value": 1.016906002379586,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_swr_highest": {
+   "value": 0.6013973798553809,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (peanut)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_trunk_swr_lowest": {
+   "value": 0.47131455547820283,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_no_swr_animals_below_one": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_no_swr_highest": {
+   "value": 1.1165092965393775,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_no_swr_lowest": {
+   "value": 0.841341849409703,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (senor)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_swr_highest": {
+   "value": 0.5691923074087525,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (wilbur)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_far_well_swr_lowest": {
+   "value": 0.3365373858652168,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_no_swr_animals_below_one": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_no_swr_highest": {
+   "value": 1.7773753383764184,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (peanut)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_no_swr_lowest": {
+   "value": 0.8278097075411922,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (senor)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_swr_highest": {
+   "value": 0.8784707739093522,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (wilbur)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_trunk_swr_lowest": {
+   "value": 0.5814758596670615,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_no_swr_animals_below_one": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_no_swr_highest": {
+   "value": 5.709229438222505,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (wilbur)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_no_swr_lowest": {
+   "value": 2.660569086421366,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_swr_animals_below_one": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: animals whose ratio is below 1",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_swr_highest": {
+   "value": 4.421876557507553,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the highest animal's (senor)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_first_visit_ratio_near_well_swr_lowest": {
+   "value": 1.575434749337448,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate on the first visit after a patch switch over its rate on the later visits of the stay in the patch (every other value of the visits since the switch, their amounts and at-risk seconds summed), over the visits the patch-switch curve is about: the lowest animal's (chimi)",
+   "questions": [
+    "3.17",
+    "3.27"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_first_visit_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_no_swr_animals_below_one": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_no_swr_highest": {
+   "value": 1.64341181452682,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (peanut)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_no_swr_lowest": {
+   "value": 0.7749817891204499,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_swr_highest": {
+   "value": 0.4289375528462509,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (j16)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_current_swr_lowest": {
+   "value": 0.2216394981598602,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the current well (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (chimi)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_no_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_no_swr_highest": {
+   "value": 0.5971700354941587,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (j16)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_no_swr_lowest": {
+   "value": 0.2280165595510158,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_swr_highest": {
+   "value": 0.14955373912915504,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (j16)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_trunk_swr_lowest": {
+   "value": 0.0064556600557815905,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arms of the other two patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_no_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_no_swr_highest": {
+   "value": 0.42240447940832593,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (peanut)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_no_swr_lowest": {
+   "value": 0.1580734270424376,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_swr_highest": {
+   "value": 0.07651875080650752,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (chimi)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_far_well_swr_lowest": {
+   "value": 0.01807481159101971,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the four well arms of the other patches (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_no_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_no_swr_highest": {
+   "value": 0.489963299827613,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (peanut)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_no_swr_lowest": {
+   "value": 0.10164981642635047,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_swr_highest": {
+   "value": 0.22414593710986952,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (j16)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_trunk_swr_lowest": {
+   "value": 0.0439136242051086,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the trunk arm of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_no_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_no_swr_highest": {
+   "value": 0.5565149135290333,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (peanut)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_no_swr_lowest": {
+   "value": 0.23549940789706075,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "No SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals with a ratio (a rate in both, positive in the second)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_swr_animals_below_one": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): animals whose ratio is below 1",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_swr_highest": {
+   "value": 0.43965233904024903,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the highest animal's (j16)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
+  "content_rate_observed_leaving_ratio_near_well_swr_lowest": {
+   "value": 0.01743886838371058,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio",
+   "description": "SWR events: observed rate of content on the arm of the other well of the current patch (the summed shares on the place of the events of each kind per at-risk second: the content series' observed shares times its events, over the rate series' at-risk seconds; every visit together; nothing modeled; the places' rates sum to the rate of events): each animal's rate in the last cell before leaving (0 to 0.25 s before the final poke-out) over its rate in the cell 2 s before leaving (2 to 1.75 s before): the lowest animal's (wilbur)",
+   "questions": [
+    "3.14",
+    "3.22"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries (the rate series run's summaries) and Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries (the content series run's summaries)",
+   "function": "content_rate_leaving_values",
+   "pending": null
+  },
   "content_series_current_arm_difference": {
    "value": 0.9297909847772485,
    "kind": "quantity",
