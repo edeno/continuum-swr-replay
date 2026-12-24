@@ -223,6 +223,28 @@ def _location_contract_session():
     return with_trajectory_inputs(dot), _EnvStub(), trials, graph
 
 
+def _session_at_two_wells():
+    """:func:`_location_contract_session` with an event at a second well.
+
+    Event 2 (an SWR event) is at well 1 and event 4 (a MUA event, 8.5-8.8 s) at
+    well 2, so their current, previous and nearest arms differ. The stop at
+    5.0-5.4 s holds no event.
+    """
+    dot, env, trials, graph = _location_contract_session()
+    event_2 = dot["non_local_event"] == 2
+    dot.loc[event_2, "SWR_event"] = 1
+    event_4 = (dot.index >= 8.45) & (dot.index <= 8.85)
+    dot.loc[event_4, "non_local_event"] = 4
+    dot.loc[event_4, "MUA_event"] = 1
+    dot.loc[event_4, "Non-Local_Continuous_prob"] = 0.9
+    dot.loc[event_4, "map_estimate"] = 2.0
+    dot.loc[event_4, "track_segment_id"] = 2
+    no_event = (dot.index >= 4.95) & (dot.index <= 5.45)
+    dot.loc[no_event, "track_segment_id"] = 1
+    dot.loc[event_4 | no_event, "head_speed"] = 1.0
+    return dot, env, trials, graph
+
+
 def test_event_and_stop_tables_label_location_without_filtering_events():
     dot, env, trials, graph = _location_contract_session()
 
@@ -412,7 +434,7 @@ def test_physical_trunk_is_kept_separate_from_at_well_location_arm():
     assert (et["modal_observed_track_segment_id"] == 7).all()
 
 
-def test_event_arm_table_respects_non_default_event_table_index(tiny_session):
+def test_event_arm_table_respects_non_default_event_table_index():
     """``build_event_arm_table`` must tolerate any index on ``event_table``.
 
     Regression for a bug where the builder used the DataFrame's index
@@ -421,9 +443,8 @@ def test_event_arm_table_respects_non_default_event_table_index(tiny_session):
     output for any frame produced by ``pd.concat`` across sessions
     (whose index is no longer zero-based).
     """
-    dot, env, trials, graph = tiny_session
+    dot, env, trials, graph = _session_at_two_wells()
     et = build_event_table(dot, env, trials, graph)
-    assert len(et) == 2
 
     # Shift the index to simulate concat of a prior session.
     shifted = et.copy()
@@ -432,18 +453,9 @@ def test_event_arm_table_respects_non_default_event_table_index(tiny_session):
     eat_shifted = build_event_arm_table(shifted, dot, env, trials, graph)
     eat_baseline = build_event_arm_table(et, dot, env, trials, graph)
 
-    # Output must have 9 rows per event regardless of index.
-    assert len(eat_shifted) == 2 * 9
-
-    # Per-event per-arm predictor columns populated for every event.
-    # Before the fix these were NaN (or IndexError) for everything
-    # past the first session's rows.
-    for col in ("distance_to_candidate_arm_cm", "candidate_arm_distance_rank"):
-        # ``dist_to_arm`` is NaN when current_arm is NaN — accept that,
-        # but require the number of non-NaN rows to match the baseline.
-        assert eat_shifted[col].notna().sum() == eat_baseline[col].notna().sum(), (
-            f"column {col} lost values when event_table had a non-zero-based index"
-        )
+    # The two events at a well have a distance to each of the nine arms.
+    assert eat_baseline["distance_to_candidate_arm_cm"].notna().sum() == 2 * 9
+    pd.testing.assert_frame_equal(eat_shifted, eat_baseline)
 
 
 def test_event_arm_table_emits_time_local_novelty_and_swr_interaction(tiny_session):
@@ -1192,23 +1204,31 @@ class TestEventArmTableInvariants:
                 assert g["swr_x_is_current_arm"].isna().all()
         assert seen == {"in_transit", "at_well", "mixed"}
 
-    def test_dist_to_arm_nonnegative_and_rank_1_is_min(self, tiny_session):
-        dot, env, trials, graph = tiny_session
+    def test_distance_and_rank_of_each_arm_from_the_events_well(self):
+        """By hand on a track whose nine edges have length 1: the distance to
+        an arm is that to its nearer end, equal distances share the lowest rank,
+        and an event at no well has neither."""
+        dot, env, trials, graph = _session_at_two_wells()
         et = build_event_table(dot, env, trials, graph)
         eat = build_event_arm_table(et, dot, env, trials, graph)
-        for _, g in eat.groupby("event_id"):
-            finite = g.dropna(subset=["distance_to_candidate_arm_cm"])
-            if finite.empty:
-                continue
-            assert (finite["distance_to_candidate_arm_cm"] >= 0).all()
-            rank_1 = finite[finite["candidate_arm_distance_rank"] == 1]
-            assert (
-                rank_1["distance_to_candidate_arm_cm"].min()
-                == finite["distance_to_candidate_arm_cm"].min()
+        missing = [np.nan] * 9
+        expected = {  # event: (distances, ranks) of arms 0 to 8
+            1: (missing, missing),
+            2: ([1, 0, 3, 3, 3, 3, 1, 2, 2], [2, 1, 6, 6, 6, 6, 2, 4, 4]),
+            3: (missing, missing),
+            4: ([3, 3, 0, 1, 3, 3, 2, 1, 2], [6, 6, 1, 2, 6, 6, 4, 2, 4]),
+        }
+        assert set(eat["non_local_event"]) == set(expected)
+        for event, rows in eat.groupby("non_local_event"):
+            rows = rows.sort_values("candidate_arm")
+            distances, ranks = expected[event]
+            np.testing.assert_array_equal(
+                rows["distance_to_candidate_arm_cm"], distances
             )
+            np.testing.assert_array_equal(rows["candidate_arm_distance_rank"], ranks)
 
-    def test_interactions_zero_where_indicator_zero(self, tiny_session):
-        dot, env, trials, graph = tiny_session
+    def test_interactions_zero_where_indicator_zero(self):
+        dot, env, trials, graph = _session_at_two_wells()
         et = build_event_table(dot, env, trials, graph)
         eat = build_event_arm_table(et, dot, env, trials, graph)
         # For each interaction term the right-hand factor is a 0/1
@@ -1231,6 +1251,7 @@ class TestEventArmTableInvariants:
             )
             finite = ~np.isnan(p)
             nz_mask = finite & (p != 0)
+            assert nz_mask.any(), f"no event has a nonzero {prod}"
             assert (ind[nz_mask] == 1).all(), (
                 f"{prod} nonzero with {indicator_col} == 0"
             )
@@ -1246,20 +1267,15 @@ class TestCrossTable:
         st = build_stop_table(dot, trials, graph)
         assert set(et["stop_id"]).issubset(set(st["stop_id"]))
 
-    def test_stop_table_selected_event_count_matches_event_table_groupby(
-        self, tiny_session
-    ):
-        dot, env, trials, graph = tiny_session
+    def test_stop_table_selected_event_count_matches_event_table_groupby(self):
+        """Every stop's selected-event count equals the number of event_table
+        rows for that stop_id, 0 for the stop without an event."""
+        dot, env, trials, graph = _session_at_two_wells()
         et = build_event_table(dot, env, trials, graph)
-        st = build_stop_table(dot, trials, graph)
-        # Every stop's selected-event count equals the number of event_table
-        # rows for that stop_id.
-        from_events = et.groupby("stop_id").size()
-        from_stops = st.set_index("stop_id")["n_selected_events"]
-        joined = from_events.align(from_stops, join="left")[0].fillna(0).astype(int)
-        for stop_id, n in joined.items():
-            if stop_id in from_stops.index:
-                assert from_stops[stop_id] == n
+        st = build_stop_table(dot, trials, graph).sort_values("stop_start")
+        from_events = et.groupby("stop_id").size().reindex(st["stop_id"], fill_value=0)
+        assert st["n_selected_events"].tolist() == [1, 1, 0, 1, 1]
+        assert from_events.tolist() == st["n_selected_events"].tolist()
 
     def test_sum_selected_events_equals_event_table_length(self, tiny_session):
         dot, env, trials, graph = tiny_session
@@ -1428,27 +1444,22 @@ class TestMutationSurvivorGuards:
     column or the *inverted* polarity. These pin identity and direction.
     """
 
-    def test_is_stay_is_same_patch_not_different_patch(self):
-        """``is_stay`` polarity, unpinned until now.
+    @pytest.mark.parametrize(("next_well", "is_stay"), [(0, 1.0), (2, 0.0)])
+    def test_is_stay_is_same_patch_not_different_patch(self, next_well, is_stay):
+        """``is_stay`` polarity: from well 1, going on to well 0 stays in the
+        patch and going on to well 2 leaves it.
 
         It is the response variable of the stay/leave analysis, so an inverted
         definition flips a scientific conclusion while every range and NaN
         check still passes.
         """
         dot, env, trials, graph = _location_contract_session()
+        trials["to_well"] = [1, next_well]
+        trials["is_patch_change"] = [False, next_well == 2]
         stops = build_stop_table(dot, trials, graph)
-        defined = stops["is_stay"].notna()
-        assert defined.any(), "fixture must produce at least one defined is_stay"
-        same_patch = stops.loc[defined, "current_patch"].to_numpy(
-            dtype=float
-        ) == stops.loc[defined, "next_patch"].to_numpy(dtype=float)
-        np.testing.assert_array_equal(
-            stops.loc[defined, "is_stay"].to_numpy(dtype=float),
-            same_patch.astype(float),
-        )
-        # The trials fixture crosses patches (well 1 -> well 2), so a leave
-        # exists; a constant column would pass the equality above vacuously.
-        assert stops.loc[defined, "is_stay"].nunique() >= 1
+        at_well = stops[stops["at_well"].eq(True)]
+        assert at_well["occupancy_well_arm"].tolist() == [1.0]
+        assert at_well["is_stay"].tolist() == [is_stay]
 
     def test_is_prev_references_prev_arm_not_next_arm(self, tiny_session):
         """``prev_arm == next_arm`` on ~81% of real events, so swapping the
