@@ -681,6 +681,10 @@ def prepare_model_values(vals: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     (DeltaV, value updates, belief entropy, etc.) and RPE/q_chosen/arm are
     derived.
 
+    The pipeline takes a trial's neighbors within one ``daysessionnum``. A number
+    that starts again on each day would join sessions of two days, so the
+    sessions are numbered here over all files, in file and session order.
+
     Parameters
     ----------
     vals : pd.DataFrame
@@ -695,6 +699,9 @@ def prepare_model_values(vals: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
         The curated model covariate columns present in ``vals``.
     """
     _validate_trial_keys(vals, source="model", require_consecutive=False)
+    vals = vals.assign(
+        daysessionnum=vals.groupby(["nwb_file_name", "daysessionnum"]).ngroup()
+    )
     with warnings.catch_warnings():
         # the vendored DV pipeline inserts many columns one-by-one (Alison's style)
         warnings.simplefilter("ignore", category=pd.errors.PerformanceWarning)
