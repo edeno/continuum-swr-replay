@@ -1,4 +1,4 @@
-"""The fits of the base steps B0 to B6 are pinned, to the bit.
+"""The fits of the base steps B0 to B6 are pinned, to rounding.
 
 A model that the base's later steps do not change must give the numbers it
 gave before them: B0 to B6 of the rate (at the animal, and at the day holding
@@ -7,9 +7,10 @@ cohort whose events are drawn forward. Each record's fitted numbers (the
 coefficients, their covariance, the penalties, the edf, what the fitter left
 out and why, the support counts, the collinearity, the standardizations, the
 Newton status) are compared with the stored numbers themselves: each float
-within ``rtol=1e-10, atol=1e-12`` (the fits differ by about 1e-14 between
-machines and BLAS builds, so a comparison to the bit is not portable), each
-integer and string exactly. Of the covariance the diagonal and the first
+within ``rtol=1e-8, atol=1e-10``, each integer and string exactly. The fits
+differ between machines and BLAS builds: by up to 2.3e-11 (a coefficient of
+0.05) between the stored file and an Apple M-series Mac, and by 2.6e-12 on one
+of GitHub's Linux runners. Of the covariance the diagonal and the first
 off-diagonal are stored (``vcov_diagonal``, ``vcov_off_diagonal``), to keep
 the file small. The stored file was made with the base's well step in the
 code (2026-12-01, D46), which leaves B0 to B6 unchanged:
@@ -37,7 +38,7 @@ PINNED = Path(__file__).parent / "data" / "base_steps_pinned.json"
 #: The models pinned: the base's steps before the well step.
 MODELS = ("B0", "B1", "B2", "B3", "B4", "B5", "B6")
 #: The tolerances of a float.
-RTOL, ATOL = 1e-10, 1e-12
+RTOL, ATOL = 1e-8, 1e-10
 #: The record's fitted fields compared (the covariance by its diagonal and
 #: first off-diagonal, :func:`_record`).
 FIELDS = (
