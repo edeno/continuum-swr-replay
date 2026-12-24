@@ -48,14 +48,34 @@ jobs:
     strategy:
       fail-fast: false
       # Every push runs the whole suite: the fast tests on both Pythons, and
-      # the slow ones (Monte Carlo and end-to-end, `@pytest.mark.slow`) once,
-      # in parallel, since they take about half the time on the 2-CPU runner.
+      # the slow ones (Monte Carlo and end-to-end, `@pytest.mark.slow`) once.
+      # Each is split by folder into jobs that run at the same time, to stay
+      # under the time limit; the last job of a split takes everything the
+      # others leave out, so a new test folder is always in one of them.
       matrix:
         python-version: ["3.11", "3.12"]
         tests: ["not slow"]
+        part: ["replay models", "the rest"]
         include:
+          - part: "replay models"
+            paths: "tests/analysis/replay_models"
+          - part: "the rest"
+            paths: "tests --ignore=tests/analysis/replay_models"
           - python-version: "3.11"
             tests: "slow"
+            part: "rate series"
+            paths: "tests/analysis/replay_models/rate"
+          - python-version: "3.11"
+            tests: "slow"
+            part: "mPFC series"
+            paths: "tests/analysis/replay_models/mpfc"
+          - python-version: "3.11"
+            tests: "slow"
+            part: "all but the rate and mPFC series"
+            paths: >-
+              tests
+              --ignore=tests/analysis/replay_models/rate
+              --ignore=tests/analysis/replay_models/mpfc
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
@@ -75,9 +95,10 @@ jobs:
 
       # -rs lists each skipped test with its reason: the bit-for-bit fold-fit
       # tests are not run here, because one runner type does not repeat the
-      # library's computation and a job cannot choose its machine.
+      # library's computation and a job cannot choose its machine. --durations
+      # lists the slowest tests, to keep the split even.
       - name: Run tests
-        run: uv run --frozen --python ${{ matrix.python-version }} pytest -q -rs -m "${{ matrix.tests }}"
+        run: uv run --frozen --python ${{ matrix.python-version }} pytest -q -rs --durations=25 -m "${{ matrix.tests }}" ${{ matrix.paths }}
 
   manuscript:
     # Builds paper/main.pdf from the committed sources, figures and macros, as
