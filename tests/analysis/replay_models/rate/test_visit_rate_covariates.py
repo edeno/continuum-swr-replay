@@ -222,8 +222,13 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
         rate_models.REWARD,
         VALUE,
         rate_models.REW_X_VALUE,
-        *rate_models.APPLIES.values(),
+        *(
+            rate_models.APPLIES[count]
+            for key, count in rate_models.COUNT_TERMS.items()
+            if key in rate_models.MODELS["joint"].terms
+        ),
     )
+    assert len(read) == 5
     for column in read:
         j = record.coef_names.index(column)
         b, se = record.coef[j], np.sqrt(record.vcov[j][j])

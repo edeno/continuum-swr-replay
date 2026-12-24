@@ -167,9 +167,11 @@ def test_across_a_switch_each_patch_is_read_over_the_third():
     ]
     bottom = [ROLES.index(r) for r in ("trunk_current", "leaf_current", "leaf_sibling")]
     column = ACROSS_SWITCH[0][-1]
-    # a: twice the content per cm on the patch moved to; b: on the animal's
-    # own patch, at the bottom
+    # a: twice the content per cm on the patch moved to; b: a quarter there (not
+    # even with the third, a tie that rounding would break), and twice on the
+    # animal's own patch, at the bottom
     _across(stores, column)[0, 0, moved_to] = 1.0
+    _across(stores, column)[0, 1, moved_to] = -2.0
     _across(stores, column)[0, 1, bottom] = 1.0
     table = across_switch_per_animal(stores, ANIMALS)
     assert list(table.columns) == [
@@ -181,11 +183,14 @@ def test_across_a_switch_each_patch_is_read_over_the_third():
         & (table["weighting"] == "epochs")
     ]
     by_patch = first.groupby("over the third patch", sort=False)["value"].apply(list)
-    # the third patch and the other two have the same drawn length
-    assert by_patch.to_dict() == {
-        "patch moved to next": [1.0, 0.0],
-        "the animal's patch (about to be left)": [0.0, 1.0],
-    }
+    # the third patch and the other two have the same drawn length; the shares are
+    # sums of weights, whose last digit differs by machine
+    assert list(by_patch.index) == [
+        "patch moved to next", "the animal's patch (about to be left)",
+    ]  # fmt: skip
+    np.testing.assert_allclose(
+        by_patch.tolist(), [[1.0, -2.0], [0.0, 1.0]], rtol=0, atol=1e-12
+    )
     after = table[table["column"] == ACROSS_SWITCH[4][-1].replace("\n", " ")]
     assert after["over the third patch"].unique().tolist() == [
         "the animal's patch (moved to)", "patch just left",
@@ -199,7 +204,8 @@ def test_across_a_switch_each_patch_is_read_over_the_third():
         & (summary["over the third patch"] == "patch moved to next")
         & (summary["weighting"] == "epochs")
     ].iloc[0]
-    assert (row["mean"], row["n_animals"], row["n_agree"]) == (0.5, 2, 1)
+    assert row["mean"] == pytest.approx(-0.5, abs=1e-12)
+    assert (row["n_animals"], row["n_agree"]) == (2, 1)
 
 
 def test_a_patch_with_no_content_is_left_out_of_both_counts():
