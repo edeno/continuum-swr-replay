@@ -789,15 +789,16 @@ def test_the_summarize_stage_needs_the_rates_stage(simulated, tmp_path):
     assert "rates" in status["error"]
 
 
-#: The joint model and every variant of it (content.models.VARIANTS).
-VARIANT_RUN_MODELS = ("joint", *content_models.VARIANTS)
-
-
 @pytest.mark.slow
-def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp_path):
-    """Every stage of a run with the joint model and every variant of it
-    planned ends ok at the animal and the day (the variants' fits on the
-    joint model's terms reach every reading)."""
+@pytest.mark.parametrize("variant", content_models.VARIANTS)
+def test_a_run_of_joint_and_a_variant_goes_through_every_stage(
+    simulated, tmp_path, variant
+):
+    """Every stage of a run with the joint model and a variant of it planned
+    ends ok at the animal and the day (the variant's fits on the joint
+    model's terms reach every reading). One variant a test, so that they can
+    run at the same time."""
+    models = ("joint", variant)
     run_dir = _plan(
         tmp_path,
         "--kinds",
@@ -808,7 +809,7 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         "animal",
         "day",
         response="simulated:every_effect:5",
-        models=VARIANT_RUN_MODELS,
+        models=models,
     )
     for stage in ("cohort", "fit"):
         fit_script.main([stage, "--run-dir", str(run_dir)])
@@ -818,7 +819,7 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         "--run-dir",
         str(run_dir),
         "--models",
-        *VARIANT_RUN_MODELS,
+        *models,
         "--block-visits",
         "2",
         # two folds, not the default five: each fold refits every model with
@@ -843,8 +844,9 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         assert record["planned"] > 0, name
         assert record["ok"] == record["planned"], (name, record)
     readings = run_dir / "readings"
-    smooth = readings / "chimi__no_swr__joint_value-smooth__animal"
-    assert (smooth / "value_curves.parquet").exists()
+    if variant == "joint:value-smooth":
+        smooth = readings / "chimi__no_swr__joint_value-smooth__animal"
+        assert (smooth / "value_curves.parquet").exists()
     # each coded place's level plus each clock's curve, read and summarized
     assert (
         readings / "chimi__no_swr__joint__day" / "place_clock_curves.parquet"
@@ -855,12 +857,11 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         "place_clock_curves__spread_over_days",
     ):
         assert (summaries / f"{name}.parquet").exists(), name
-    evidence = pd.read_parquet(
-        readings / "chimi__no_swr__joint_evidence__animal" / "values.parquet"
-    )
-    assert "evidence_visited_arm" in set(evidence["estimand_id"])
+    if variant == "joint:evidence":
+        evidence = pd.read_parquet(
+            readings / "chimi__no_swr__joint_evidence__animal" / "values.parquet"
+        )
+        assert "evidence_visited_arm" in set(evidence["estimand_id"])
     (folder,) = (run_dir / "heldout").iterdir()
     gains = pd.read_parquet(folder / "summary" / "gains.parquet")
-    assert {f"{name} against joint" for name in content_models.VARIANTS} <= set(
-        gains["comparison"]
-    )
+    assert f"{variant} against joint" in set(gains["comparison"])

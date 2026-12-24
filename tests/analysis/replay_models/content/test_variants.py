@@ -231,25 +231,27 @@ def test_the_comparisons_name_each_variant_against_the_joint_model():
 
 
 @pytest.mark.slow
-def test_each_variant_comparison_gives_a_gain_on_a_small_cohort(staying_cohort):
+@pytest.mark.parametrize("variant", content_models.VARIANTS)
+def test_each_variant_comparison_gives_a_gain_on_a_small_cohort(
+    staying_cohort, variant
+):
     """On :func:`staying_cohort`, the folds with the penalties held at the
-    full fits' (a REML search per model, not per fold)."""
+    full fits' (a REML search per model, not per fold). One variant a test, so
+    that they can run at the same time."""
     sessions = _drawn(staying_cohort)
     scores = csc.heldout_scores(
         sessions,
-        models=["joint", *content_models.VARIANTS],
+        models=["joint", variant],
         kind="No SWR",
         settings=ANIMAL,
         heldout=sc.HeldoutSettings(n_folds=2, penalties="held"),
     )
     comparisons = [
-        c
-        for c in csc.COMPARISONS
-        if c.against == "joint" and c.model in content_models.VARIANTS
+        c for c in csc.COMPARISONS if c.against == "joint" and c.model == variant
     ]
-    assert len(comparisons) == len(content_models.VARIANTS)
+    assert len(comparisons) == 1
     gains = csc.heldout_gains(scores, comparisons)
-    assert len(gains) == len(content_models.VARIANTS)
+    assert len(gains) == 1
     assert (gains["why_no_gain"] == "").all()
     assert np.isfinite(gains["gain_nats"]).all()
 
