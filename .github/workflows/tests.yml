@@ -44,7 +44,7 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # A hung test ends the job here instead of at GitHub's six-hour limit.
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.minutes || 90 }}
     strategy:
       fail-fast: false
       # Every push runs the whole suite: the fast tests on both Pythons, and
@@ -71,11 +71,18 @@ jobs:
             paths: "tests/analysis/replay_models/mpfc"
           - python-version: "3.11"
             tests: "slow"
-            part: "all but the rate and mPFC series"
+            part: "content variants"
+            # one test, which fits every variant of the joint model: 110 minutes
+            paths: "tests/analysis/replay_models/content/test_variants.py"
+            minutes: 180
+          - python-version: "3.11"
+            tests: "slow"
+            part: "the other slow tests"
             paths: >-
               tests
               --ignore=tests/analysis/replay_models/rate
               --ignore=tests/analysis/replay_models/mpfc
+              --ignore=tests/analysis/replay_models/content/test_variants.py
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
