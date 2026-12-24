@@ -60,6 +60,7 @@ from continuum_swr_replay.analysis.event_tables.table_contracts import (
 from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
     classify_session_bouts,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS, port_columns
 from continuum_swr_replay.session_cache import load_behavioral_context
 from continuum_swr_replay.tables.session_keys import present_session_columns
@@ -221,6 +222,12 @@ def _assert_value_block_matches_source(
 ) -> None:
     """Fail if the built value block disagrees with the qvals table it came from.
 
+    The candidate-arm reward-belief mean of every leaf row is compared with its
+    stop's ``qvals_table`` row: the two are equal, or missing in both (a stop
+    outside every modeled trial has no qvals row). A value missing in one of
+    them fails, and so does a table none of whose stops has a qvals row. With no
+    ``qvals_table`` or no events there is nothing to compare.
+
     Candidate-arm reward-belief mean, task probability, and belief variance
     are baked into the event-arm table from ``qvals_table`` at build time, so
     the dependency runs qvals -> tables. Rebuilding the tables *before*
@@ -234,8 +241,7 @@ def _assert_value_block_matches_source(
     if contingency is None or event_arm_table.empty:
         return
     port_cols = port_columns("reward_belief_mean")
-    if not set(port_cols).issubset(contingency.columns):
-        return
+    require_columns(contingency, ["stop_id", *port_cols], "qvals_table")
     if contingency["stop_id"].isna().any() or contingency["stop_id"].duplicated().any():
         raise ValueError(
             "qvals source must contain exactly one nonmissing row per stop_id "
@@ -247,27 +253,27 @@ def _assert_value_block_matches_source(
     ]
     source = contingency.set_index("stop_id")[port_cols]
     joined = leaf.join(source, on="stop_id")
-    port_values = joined[port_cols].to_numpy(dtype=float)
-    comparable = np.isfinite(port_values).all(axis=1) & np.isfinite(
-        joined["reward_belief_mean_candidate_arm_preoutcome"].to_numpy(dtype=float)
-    )
-    if not comparable.any():
-        return
-    expected = port_values[
+    expected = joined[port_cols].to_numpy(dtype=float)[
         np.arange(len(joined)), joined["candidate_arm"].to_numpy(dtype=int)
     ]
-    mismatched = comparable & ~np.isclose(
-        expected,
-        joined["reward_belief_mean_candidate_arm_preoutcome"].to_numpy(dtype=float),
-        rtol=0,
-        atol=1e-9,
-    )
+    built = joined["reward_belief_mean_candidate_arm_preoutcome"].to_numpy(dtype=float)
+    # A stop outside every modeled trial has no qvals row and no built value.
+    missing_in_both = np.isnan(expected) & np.isnan(built)
+    if missing_in_both.all():
+        raise ValueError(
+            "no event's stop has a row in qvals_table, so the event_arm value "
+            "block cannot be checked: the two were built from different stops. "
+            "Rebuild qvals_table first, then rerun this script."
+        )
+    mismatched = ~(missing_in_both | np.isclose(expected, built, rtol=0, atol=1e-9))
     if mismatched.any():
         bad_stops = joined.loc[mismatched, "stop_id"].nunique()
+        one_sided = mismatched & (np.isnan(expected) | np.isnan(built))
         raise ValueError(
             f"event_arm reward_belief_mean_candidate_arm_preoutcome disagrees "
             f"with qvals_table on "
-            f"{int(mismatched.sum())} leaf row(s) across {bad_stops} stop(s). "
+            f"{int(mismatched.sum())} leaf row(s) across {bad_stops} stop(s), "
+            f"{int(one_sided.sum())} of them missing in one of the two. "
             "The value block is stale: rebuild qvals_table first, then "
             "rerun this script."
         )
