@@ -24,6 +24,7 @@ from continuum_swr_replay.analysis.event_tables._common import (
 from continuum_swr_replay.analysis.event_tables.table_contracts import (
     validate_event_arm_table,
     validate_event_patch_table,
+    validate_row_labels,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import (
@@ -102,6 +103,8 @@ def _validate_replay(root: Path, expected_sessions: int) -> dict[str, object]:
     qvals = read_table(table_path("qvals_table", root))
     validate_event_arm_table(arm, event_table=event)
     validate_event_patch_table(patch, event_table=event)
+    validate_row_labels(event, "event")
+    validate_row_labels(stop, "stop")
     # stop_id anchors every stop-level join; a null or a cross-session collision
     # silently mis-joins. (validate_event_arm_table covers event_id.)
     if stop["stop_id"].isna().any() or stop["stop_id"].duplicated().any():

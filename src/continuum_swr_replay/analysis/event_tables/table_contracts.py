@@ -95,6 +95,22 @@ def require_visit_context_labels(frame: pd.DataFrame, table_name: str) -> None:
         )
 
 
+def validate_row_labels(frame: pd.DataFrame, table_name: str) -> None:
+    """Check the two labels every row of the event, event x arm, event x patch
+    and stop tables carries: the well-visit label
+    (:func:`require_visit_context_labels`) and the analysis exclusions
+    (``analysis_exclusions.require_labels_when_pinned``).
+
+    Raises
+    ------
+    ValueError
+        If a label column is missing where it is required, or a label is
+        missing, unknown or malformed.
+    """
+    require_visit_context_labels(frame, table_name)
+    require_labels_when_pinned(frame, table_name)
+
+
 def _require_exact_group_members(
     frame: pd.DataFrame,
     *,
@@ -332,8 +348,7 @@ def validate_event_arm_table(
             "visit_context",
         ),
     )
-    require_visit_context_labels(frame, "event_arm")
-    require_labels_when_pinned(frame, "event_arm")
+    validate_row_labels(frame, "event_arm")
     if event_table is not None:
         _require_event_set_matches(frame, event_table, table_name="event_arm")
     _require_response_conservation(frame)
@@ -359,8 +374,7 @@ def validate_event_patch_table(
         label="event_patch patch set",
     )
     _require_stable_event_context(frame, (*SESSION_COLUMNS, "visit_context"))
-    require_visit_context_labels(frame, "event_patch")
-    require_labels_when_pinned(frame, "event_patch")
+    validate_row_labels(frame, "event_patch")
     if event_table is not None:
         _require_event_set_matches(frame, event_table, table_name="event_patch")
     if "patch_count_hard" in frame:

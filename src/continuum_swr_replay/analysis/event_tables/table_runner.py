@@ -54,6 +54,9 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_epoch_id
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
+from continuum_swr_replay.analysis.event_tables.table_contracts import (
+    validate_row_labels,
+)
 from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
     classify_session_bouts,
 )
@@ -276,6 +279,7 @@ def build_stop_table_scope(
     stop_table = pd.concat(frames, ignore_index=True)
     if stop_table["stop_id"].isna().any() or stop_table["stop_id"].duplicated().any():
         raise ValueError("stop-only build requires globally unique nonmissing stop_id")
+    validate_row_labels(stop_table, "stop")
     observed_sessions = stop_table[list(SESSION_COLUMNS)].drop_duplicates()
     if len(observed_sessions) != len(sessions):
         raise ValueError(

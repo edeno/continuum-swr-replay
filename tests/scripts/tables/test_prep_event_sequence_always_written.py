@@ -67,7 +67,17 @@ def _session_tables() -> tuple[list, list, list, list]:
             "is_candidate_arm_never_visited": np.nan,
         }
     )
-    stops = pd.DataFrame([{**SESSION, "stop_id": 1, "n_selected_events": 1}])
+    stops = pd.DataFrame(
+        [
+            {
+                **SESSION,
+                "stop_id": 1,
+                "occupancy_state": "at_well",
+                "visit_context": "in_visit",
+                "n_selected_events": 1,
+            }
+        ]
+    )
     return [events], [event_arms], [stops], []
 
 

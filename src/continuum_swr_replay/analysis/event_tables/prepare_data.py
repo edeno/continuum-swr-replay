@@ -54,6 +54,9 @@ from continuum_swr_replay.analysis.event_tables.stop_table import (
     add_nonlocal_swr_split,
     build_stop_table,
 )
+from continuum_swr_replay.analysis.event_tables.table_contracts import (
+    validate_row_labels,
+)
 from continuum_swr_replay.analysis.event_tables.visit_end_rule import (
     classify_session_bouts,
 )
@@ -281,11 +284,16 @@ def assemble_canonical_tables(
     Adds the non-local SWR split to the stop table, always materializes a
     schema-complete event-sequence frame (empty if no session produced rows, so
     the retrospective pass never hits a missing file), and projects the
-    deterministic event-patch table. Returns the five concatenated frames.
+    deterministic event-patch table. Refuses event and stop tables whose rows
+    lack a valid label (``table_contracts.validate_row_labels``; the arm and
+    patch tables are checked by their own contracts). Returns the five
+    concatenated frames.
     """
     event_table_all = pd.concat(all_event_tables, ignore_index=True)
     event_arm_table_all = pd.concat(all_event_arm_tables, ignore_index=True)
     stop_table_all = pd.concat(all_stop_tables, ignore_index=True)
+    validate_row_labels(event_table_all, "event")
+    validate_row_labels(stop_table_all, "stop")
     # Add the canonical non-local SWR split
     # (n_nonlocal_swr_events / n_nonlocal_non_swr_events)
     # from event_table.is_swr — an assembly-level join, like the retrospective
