@@ -177,3 +177,12 @@ class TestTheStopsLocation:
         pd.testing.assert_frame_equal(
             tables["masked"][table][columns], tables["all_rows"][table][columns]
         )
+
+    def test_the_stops_seconds_in_the_visit_leave_excluded_time_out(
+        self, tables, table
+    ):
+        """Stop C is in the visit to well 0 from 5.2 s, and analyzed from 5.3 s."""
+        masked, all_rows = tables["masked"][table], tables["all_rows"][table]
+
+        assert masked["in_visit_immobile_s"].iloc[2] == pytest.approx(7.0 - 5.3)
+        assert all_rows["in_visit_immobile_s"].iloc[2] == pytest.approx(7.0 - 5.2)

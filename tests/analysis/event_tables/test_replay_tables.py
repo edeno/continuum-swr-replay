@@ -44,6 +44,10 @@ from tests.support._decode_frame_fixtures import (
 )
 from tests.support._decode_frame_fixtures import with_trajectory_inputs
 from tests.support._port_experience_fixtures import port_experiences_from_trials
+from tests.support._swr_inventory_fixtures import (
+    use_analysis_only_run,
+    write_analysis_only_run,
+)
 
 
 def build_event_table(dot, env, trials, graph, **kwargs):
@@ -304,6 +308,29 @@ def test_event_and_stop_tables_label_location_without_filtering_events():
         states = table.groupby("event_id", sort=False)["occupancy_state"].first()
         expected = events.set_index("event_id")["occupancy_state"].reindex(states.index)
         pd.testing.assert_series_equal(states, expected, check_names=False)
+
+
+@pytest.mark.parametrize(
+    "interval", [(3.8, 4.05), (4.15, 4.25), (4.35, 4.6)], ids=["start", "inside", "end"]
+)
+def test_an_exclusion_labels_the_row_whose_window_it_touches_anywhere(
+    interval, processed_data_root, monkeypatch
+):
+    """Event 2 and its stop last from 4.0 to 4.4 s; the interval reaches the
+    window's start only, neither end, or its end only."""
+    run = write_analysis_only_run(
+        processed_data_root, {"test1_02_r1_HPC": [(*interval, "camera_gap")]}
+    )
+    use_analysis_only_run(monkeypatch, run)
+    dot, env, trials, graph = _location_contract_session()
+
+    events = build_event_table(dot, env, trials, graph).sort_values("event_start_s")
+    stops = build_stop_table(dot, trials, graph).sort_values("stop_start")
+
+    np.testing.assert_allclose(events["event_start_s"], [2.0, 4.0, 7.8])
+    np.testing.assert_allclose(stops["stop_start"], [2.0, 4.0, 7.8])
+    assert events["analysis_exclusions"].tolist() == ["", "camera_gap", ""]
+    assert stops["analysis_exclusions"].tolist() == ["", "camera_gap", ""]
 
 
 def test_stop_table_persists_arrival_and_outcome_clocks():
