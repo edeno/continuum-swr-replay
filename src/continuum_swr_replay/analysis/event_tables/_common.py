@@ -387,7 +387,8 @@ def align_posterior_to_dot(
     if "time" in conditional_posterior.coords:
         post_times = np.asarray(conditional_posterior["time"].values, dtype=float)
         drift = float(np.abs(post_times - dot.index.to_numpy(dtype=float)).max())
-        if drift > 1e-6:
+        # A non-finite time makes the drift NaN, which is not <= 1e-6.
+        if not drift <= 1e-6:
             raise ValueError(
                 f"conditional_posterior time axis drifts from dot.index "
                 f"by up to {drift:.3g}s — the two must share the same "

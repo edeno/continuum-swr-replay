@@ -32,7 +32,8 @@ from continuum_swr_replay.data_loaders.constants import OMISSION_KNOWN_LATENCY_S
 
 
 def _valid_qvals_output() -> pd.DataFrame:
-    chosen_belief = np.array([0.3, 0.7])
+    # arms 0 and 1 of the ports' beliefs 0.1, 0.2, ... and variances 0.01, 0.02, ...
+    chosen_belief = np.array([0.1, 0.2])
     trial_reward = np.array([0.0, 1.0])
     rpe = trial_reward - chosen_belief
     frame = pd.DataFrame(
@@ -41,6 +42,7 @@ def _valid_qvals_output() -> pd.DataFrame:
             "task_reward_probability_chosen_arm": [0.2, 0.8],
             "chosen_arm": [0, 1],
             "reward_belief_mean_chosen_arm_preoutcome": chosen_belief,
+            "reward_belief_variance_chosen_arm_preoutcome": [0.01, 0.02],
             "rpe_postoutcome": rpe,
             "rpe_postoutcome_abs": np.abs(rpe),
             "relative_value_switch_minus_stay_preoutcome": [0.1, -0.1],
@@ -100,6 +102,7 @@ def _model_trials(trial_numbers=(0, 1, 2)) -> pd.DataFrame:
             "reward": reward,
             "chosen_arm": leaf - 1,
             "reward_belief_mean_chosen_arm_preoutcome": chosen_mean,
+            "reward_belief_variance_chosen_arm_preoutcome": 0.01 * leaf,
             "rpe_postoutcome": reward - chosen_mean,
             "rpe_postoutcome_abs": np.abs(reward - chosen_mean),
             "relative_value_switch_minus_stay_preoutcome": np.linspace(-0.1, 0.1, n),
@@ -194,6 +197,9 @@ def test_internal_missing_model_trial_preserves_later_stop_alignment():
     assert np.isnan(joined.loc[2, "relative_value_switch_minus_stay_preoutcome"])
     # Direct current-trial quantities remain valid on trial 2.
     assert joined.loc[2, "rpe_postoutcome"] == pytest.approx(-0.4)
+    assert joined.loc[2, "reward_belief_variance_chosen_arm_preoutcome"] == (
+        pytest.approx(0.03)
+    )
     np.testing.assert_allclose(joined["poke_out_ts"], [10.0, 20.0, 30.0])
     assert joined.attrs["timing_trials_without_model_by_session"] == [
         {
@@ -286,6 +292,39 @@ def test_qvals_output_validates_exact_rpe_identities(column, bad, message):
     frame.loc[0, column] = bad
 
     with pytest.raises(ValueError, match=message):
+        _validate_qvals_output(frame)
+
+
+def test_a_valid_qvals_output_passes():
+    _validate_qvals_output(_valid_qvals_output())
+
+
+@pytest.mark.parametrize("bad", [0.03, np.nan], ids=["another arm's", "missing"])
+def test_qvals_output_refuses_a_chosen_variance_that_is_not_the_chosen_arms(bad):
+    frame = _valid_qvals_output()
+    frame.loc[1, "reward_belief_variance_chosen_arm_preoutcome"] = bad
+
+    with pytest.raises(ValueError, match=r"variance_port_\* value of.*1 row"):
+        _validate_qvals_output(frame)
+
+
+def test_qvals_output_refuses_a_chosen_belief_that_is_not_the_chosen_arms():
+    """The RPE is made from the wrong belief too, so its identity holds."""
+    frame = _valid_qvals_output()
+    frame["reward_belief_mean_chosen_arm_preoutcome"] = [0.1, 0.3]
+    rpe = frame["trial_reward"] - frame["reward_belief_mean_chosen_arm_preoutcome"]
+    frame["rpe_postoutcome"], frame["rpe_postoutcome_abs"] = rpe, rpe.abs()
+
+    with pytest.raises(ValueError, match=r"mean_port_\* value of.*1 row"):
+        _validate_qvals_output(frame)
+
+
+@pytest.mark.parametrize("bad", [6, -1, np.nan, 0.5])
+def test_qvals_output_requires_a_leaf_as_chosen_arm(bad):
+    frame = _valid_qvals_output().astype({"chosen_arm": float})
+    frame.loc[0, "chosen_arm"] = bad
+
+    with pytest.raises(ValueError, match="chosen_arm must be one of the leaf arms"):
         _validate_qvals_output(frame)
 
 
@@ -484,6 +523,14 @@ def test_trials_since_block_change_is_within_block_cumcount():
     a = _toy_times([1, 2, 3], [[50] * 6] * 3, block=0)
     b = _toy_times([4, 5], [[50] * 6] * 2, block=1)
     b["trial_number_by_epoch"] = [3, 4]
+    out = _add_nominal_contingency(pd.concat([a, b], ignore_index=True))
+    assert out["trials_since_block_change"].tolist() == [0, 1, 2, 0, 1]
+
+
+def test_trials_since_block_change_restarts_in_each_epoch():
+    """Two epochs of one file whose blocks carry the same number."""
+    a = _toy_times([1, 2, 3], [[50] * 6] * 3, epoch="02_r1", block=1)
+    b = _toy_times([4, 5], [[50] * 6] * 2, epoch="04_r2", block=1)
     out = _add_nominal_contingency(pd.concat([a, b], ignore_index=True))
     assert out["trials_since_block_change"].tolist() == [0, 1, 2, 0, 1]
 
@@ -819,6 +866,7 @@ def _mapping_case() -> tuple[pd.DataFrame, pd.DataFrame]:
     stops = pd.DataFrame(
         {
             "stop_id": [1, 2, 3, 4, 5],
+            "session_date": 20200101,
             "at_well": [True, True, True, False, True],
             "occupancy_well_arm": [0.0, 1.0, 2.0, np.nan, 3.0],
             "is_rewarded_outcome": [1.0, 1.0, np.nan, 0.0, 1.0],
@@ -845,6 +893,7 @@ def test_stop_mapping_agreement_counts_at_well_stops_only():
     assert agreement["arm_ok"] == pytest.approx(2 / 3)
     assert agreement["rew_ok"] == pytest.approx(1 / 2)
     assert agreement["rew_share"] == pytest.approx(2 / 3)
+    assert agreement["unmapped_days"] == []  # one stop of the day is unmapped
     assert agreement["entropy_cov"] == 1.0
 
 
@@ -864,6 +913,7 @@ _COMPLETE = {
     "arm_ok": 0.95,
     "rew_ok": 0.5,
     "rew_share": 0.8,
+    "unmapped_days": [],
     "entropy_cov": 0.95,
 }
 
@@ -885,3 +935,28 @@ def test_require_complete_mapping_accepts_the_thresholds_themselves():
 def test_require_complete_mapping_refuses_a_partial_animal(change):
     with pytest.raises(ValueError, match="qvals mapping failed for chimi"):
         require_complete_mapping("chimi", {**_COMPLETE, **change})
+
+
+def test_a_recording_day_with_no_mapped_stop_is_refused_by_name():
+    """Twelve days of 20 stops; the model lacks the first day. 220 of the 240
+    stops (92 %) are mapped, more than the coverage the animal needs."""
+    days = np.repeat(np.arange(20200101, 20200113), 20)
+    stops = pd.DataFrame(
+        {
+            "stop_id": np.arange(240),
+            "session_date": days,
+            "at_well": True,
+            "occupancy_well_arm": 0.0,
+            "is_rewarded_outcome": 1.0,
+        }
+    )
+    mapped = pd.DataFrame(
+        {"stop_id": np.arange(20, 240), "chosen_arm": 0.0, "trial_reward": 1.0}
+    )
+    mapped.attrs["entropy_cov"] = 1.0
+
+    agreement = stop_mapping_agreement(mapped, stops)
+
+    assert agreement["unmapped_days"] == [20200101]
+    with pytest.raises(ValueError, match=r"chimi: no stop of .*\[20200101\]"):
+        require_complete_mapping("chimi", agreement)

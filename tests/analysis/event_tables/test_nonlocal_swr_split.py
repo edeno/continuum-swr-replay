@@ -40,3 +40,11 @@ def test_split_refuses_an_event_whose_stop_is_absent():
     stops, events = _tables()
     with pytest.raises(ValueError, match="absent from stop_table"):
         add_nonlocal_swr_split(stops.iloc[:1], events)
+
+
+def test_split_refuses_equal_totals_that_disagree_by_stop():
+    """Two events and two selected events in all, but both events in stop 1."""
+    stops = pd.DataFrame({"stop_id": [1, 2], "n_selected_events": [1, 1]})
+    events = pd.DataFrame({"stop_id": [1, 1], "is_swr": [True, False]})
+    with pytest.raises(ValueError, match=r"2 stop\(s\).*n_selected_events"):
+        add_nonlocal_swr_split(stops, events)

@@ -494,7 +494,7 @@ Canonical stop-grain builder: one row per stopping period.
 
 Scientific table contracts beyond the generic covariate schema stamp.
 
-`require_visit_context_labels`, `event_bin_total_column`, `validate_event_arm_table`, `validate_event_patch_table`
+`require_visit_context_labels`, `validate_row_labels`, `event_bin_total_column`, `validate_event_arm_table`, `validate_event_patch_table`
 
 ### `src/continuum_swr_replay/tables/event_ids.py`
 

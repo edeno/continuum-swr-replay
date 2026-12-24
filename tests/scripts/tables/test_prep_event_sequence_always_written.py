@@ -67,7 +67,17 @@ def _session_tables() -> tuple[list, list, list, list]:
             "is_candidate_arm_never_visited": np.nan,
         }
     )
-    stops = pd.DataFrame([{**SESSION, "stop_id": 1, "n_selected_events": 1}])
+    stops = pd.DataFrame(
+        [
+            {
+                **SESSION,
+                "stop_id": 1,
+                "occupancy_state": "at_well",
+                "visit_context": "in_visit",
+                "n_selected_events": 1,
+            }
+        ]
+    )
     return [events], [event_arms], [stops], []
 
 
@@ -129,11 +139,21 @@ def published(monkeypatch, tmp_path):
     return tmp_path
 
 
-def test_a_count_that_does_not_add_up_fails_the_build(monkeypatch, tmp_path):
-    """The stops must count the events the event table holds; a build whose
+def test_a_stop_count_that_does_not_add_up_fails_the_build(monkeypatch, tmp_path):
+    """Each stop must count the events the event table holds for it; a build whose
     tables disagree raises (a non-zero exit) and publishes nothing."""
     events, event_arms, stops, sequences = _session_tables()
     stops[0]["n_selected_events"] = 2
+    with pytest.raises(ValueError, match="n_selected_events"):
+        _run_prepare(monkeypatch, tmp_path, (events, event_arms, stops, sequences))
+    assert not list(tmp_path.glob("*.parquet"))
+
+
+def test_an_event_of_no_stop_fails_the_build(monkeypatch, tmp_path):
+    """No stop counts the event, so only the totals disagree."""
+    events, event_arms, stops, sequences = _session_tables()
+    events[0]["stop_id"] = np.nan
+    stops[0]["n_selected_events"] = 0
     with pytest.raises(RuntimeError, match="n_selected_events"):
         _run_prepare(monkeypatch, tmp_path, (events, event_arms, stops, sequences))
     assert not list(tmp_path.glob("*.parquet"))

@@ -38,6 +38,7 @@ from continuum_swr_replay.tables.standardization import load_reference
 from tests.analysis.event_tables.test_replay_tables import (
     _bandit_graph,
     _EnvStub,
+    _session_at_two_wells,
     _tiny_dot_with_two_events,
     _tiny_posterior,
 )
@@ -181,23 +182,22 @@ def test_is_swr_and_is_mua_values_are_pinned_not_only_dtype(
     assert et["is_mua"].tolist() == [False, True]
 
 
-def test_swr_interactions_follow_the_is_swr_flag(audit_session):
+def test_swr_interactions_follow_the_is_swr_flag():
     """The canonical current-arm SWR interaction is exact, arm by arm.
 
     Pins the interaction block against an ``is_swr`` inversion propagating
-    silently into the design matrix.
+    silently into the design matrix. Of the two events at a well, only the one at
+    well 1 is an SWR event.
     """
-    dot, env, trials, graph, posterior = audit_session
-    et = build_event_table(dot, env, trials, graph, conditional_posterior=posterior)
-    eat = build_event_arm_table(
-        et, dot, env, trials, graph, conditional_posterior=posterior
-    )
+    dot, env, trials, graph = _session_at_two_wells()
+    et = build_event_table(dot, env, trials, graph)
+    eat = build_event_arm_table(et, dot, env, trials, graph)
 
-    is_swr = eat["event_id"].map(et.set_index("event_id")["is_swr"]).astype(float)
-    np.testing.assert_array_equal(
-        eat["swr_x_is_current_arm"].to_numpy(),
-        (is_swr * eat["is_current_arm"]).to_numpy(),
-    )
+    at_well = eat[eat["is_current_arm"].notna()]
+    assert len(at_well) == 2 * 9
+    marked = at_well[at_well["swr_x_is_current_arm"] != 0]
+    assert marked[["non_local_event", "candidate_arm"]].to_numpy().tolist() == [[2, 1]]
+    assert marked["swr_x_is_current_arm"].tolist() == [1.0]
 
 
 # ── Failing regressions: confirmed covariate-timing defects ──

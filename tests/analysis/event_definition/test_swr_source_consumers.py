@@ -296,6 +296,8 @@ def _stop_frame(stamp: str | None = None) -> pd.DataFrame:
             "session_date": [20210706],
             "epoch": [EPOCH],
             "stop_id": [1],
+            "occupancy_state": ["in_transit"],
+            "visit_context": ["track_center"],
             "n_selected_events": [0],
         }
     )

@@ -14,7 +14,7 @@ from continuum_swr_replay.analysis.event_tables.trajectory import (
 )
 
 
-def test_shared_columns_in_both_table_schemas():
+def test_shared_columns_in_the_event_table_schema():
     nl_cols = set(_EVENT_TABLE_COLUMNS)
     for col in SHARED_TRAJECTORY_COLUMNS:
         assert col in nl_cols, f"shared col {col} missing from Non-Local schema"

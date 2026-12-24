@@ -47,6 +47,21 @@ def _labeled() -> pd.DataFrame:
     return pd.concat([inside, extra], ignore_index=True)
 
 
+def test_every_subset_in_visit_time_names_the_cap_and_the_exclusions():
+    """The selection drops events later than the cap and events the active
+    exclusions reach, so every description of it says both."""
+    assert f"no later than {VISIT_TIME_CAP_S:g} s" in common.ANALYZED_VISIT
+    for reason in ("lost tracking", "camera gap", "time away", "noise"):
+        assert reason in common.ANALYZED_VISIT
+    for subset in (
+        common.EVENTS_SUBSET,
+        common.HELDOUT_EVENTS_SUBSET,
+        common.TIME_SUBSET,
+        common.BOUT_SUBSET,
+    ):
+        assert common.ANALYZED_VISIT in subset
+
+
 def test_the_label_counts_are_count_visit_context():
     table = _labeled()
     values = _by_key(cohort.visit_context_values(table, "s"))
