@@ -10,6 +10,8 @@ columns the same way the posterior rollups in :mod:`uncertainty` do. The
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+
 import networkx as nx
 import numpy as np
 import pandas as pd
@@ -276,69 +278,60 @@ def _is_multimodal(arm_indices: np.ndarray, adjacency: dict[int, set[int]]) -> b
     return seen != arms
 
 
-def _count_ab_reversals(ahead_behind: np.ndarray, delta: float) -> int:
-    """Count direction reversals in a signed ahead/behind distance series.
+def _count_path_reversals(
+    nodes: Sequence[int],
+    distance: Mapping[int, Mapping[int, float]],
+    dead_band_cm: float,
+) -> int:
+    """Count the turns of a decoded path on the track.
 
-    A reversal is a change of travel direction along the track graph, measured
-    on the signed ahead/behind distance (``sign x graph-geodesic-distance`` from
-    the animal to the decoded position; positive ahead, negative behind). This
-    is branch-safe: moving outbound across a track junction does not create a
-    spurious reversal (geodesic distance keeps growing), and a trajectory that
-    passes *through* the animal (behind -> ahead) is monotone in the signed
-    coordinate, not a turn — unlike sign changes of the discontinuous
-    ``linear_position``, which fake a reversal at every branch crossing.
+    A turn is where the path goes back over track it has just covered. With
+    ``p`` the last turn (at first, the path's first place) and ``e`` the
+    farthest place from ``p`` reached since, a new place ``v`` goes back over
 
-    Reversals are counted with a hysteresis dead-band ``delta``: a direction
-    change registers only once the series retraces more than ``delta`` from its
-    running extreme since the last confirmed turn, so bin-to-bin decoder jitter
-    does not inflate the count. The first established direction is not a
-    reversal. ``delta = 0`` reduces to a strict sign-change count of the
-    increments (flat steps ignored).
+        (d(e, v) + d(e, p) - d(v, p)) / 2
+
+    of the track between ``p`` and ``e``, ``d`` the distance along the track
+    (the track has no loops). More than the dead-band is a turn at ``e``. A
+    path that crosses a branch point into another branch covers new track and
+    does not turn. The distance from the animal does not show this: it falls
+    and grows again when content passes the branch point nearest the animal,
+    and stays the same when content jumps between branches.
 
     Parameters
     ----------
-    ahead_behind : np.ndarray, shape (n_time,)
-        Time-ordered signed ahead/behind distance (cm). NaN bins (junctions /
-        undefined) are dropped before counting.
-    delta : float
-        Dead-band amplitude in cm (``>= 0``).
+    nodes : sequence of int, shape (n_time,)
+        The place-bin node of each sample, in time order.
+    distance : mapping of node to mapping of node to float
+        Distance along the track between nodes, in cm
+        (``env.distance_between_nodes_``).
+    dead_band_cm : float
+        A path that goes back over this much or less does not turn.
 
     Returns
     -------
     int
-        Number of direction reversals.
+        The number of turns; 0 with fewer than three samples.
     """
-    x = np.asarray(ahead_behind, dtype=float)
-    x = x[np.isfinite(x)]
-    if x.size < 3:
+    if len(nodes) < 3:
         return 0
-    n_reversals = 0
-    direction = 0  # +1 rising, -1 falling, 0 not yet established
-    ref = float(x[0])  # running extreme since the last confirmed turn
-    for v in x[1:]:
-        v = float(v)
-        if direction == 1:
-            if v > ref:
-                ref = v
-            elif v < ref - delta:
-                n_reversals += 1
-                direction = -1
-                ref = v
-        elif direction == -1:
-            if v < ref:
-                ref = v
-            elif v > ref + delta:
-                n_reversals += 1
-                direction = 1
-                ref = v
-        else:  # direction not yet established
-            if v > ref + delta:
-                direction = 1
-                ref = v
-            elif v < ref - delta:
-                direction = -1
-                ref = v
-    return n_reversals
+    # distances are sums of edge lengths: one bin back is not a turn by rounding
+    dead_band = dead_band_cm + 1e-6
+    n_turns = 0
+    last_turn, farthest = nodes[0], None
+    for node in nodes[1:]:
+        if farthest is None:
+            if distance[last_turn][node] > dead_band:
+                farthest = node
+            continue
+        reached = distance[last_turn][farthest]
+        from_turn = distance[last_turn][node]
+        if 0.5 * (distance[farthest][node] + reached - from_turn) > dead_band:
+            n_turns += 1
+            last_turn, farthest = farthest, node
+        elif from_turn > reached:
+            farthest = node
+    return n_turns
 
 
 def _multimodal_fraction(
@@ -388,7 +381,6 @@ def trajectory_dynamics(
     continuous_prob: np.ndarray,
     fragmented_prob: np.ndarray,
     run_speed_baseline: np.ndarray,
-    ahead_behind_distance: np.ndarray,
     env,
     place_bin_size: float,
     well_radius_cm: float | None = None,
@@ -427,7 +419,6 @@ def trajectory_dynamics(
             "continuous_prob": np.asarray(continuous_prob, float),
             "fragmented_prob": np.asarray(fragmented_prob, float),
             "run_speed_baseline": np.asarray(run_speed_baseline, float),
-            "ahead_behind": np.asarray(ahead_behind_distance, float),
             "node": node_ids,
             "has_valid": has_valid,
         }
@@ -469,13 +460,10 @@ def trajectory_dynamics(
             return 0.0 if nodes else np.nan
         return float(max(dist[a][b] for a in nodes for b in nodes))
 
-    # Direction reversals are counted on the signed ahead/behind distance
-    # (graph-geodesic, branch-safe) rather than the discontinuous
-    # ``linear_position`` (whose branch crossings faked reversals). The
-    # hysteresis dead-band is one place bin — the same spatial scale
-    # ``pause_fraction`` uses — so decoder jitter within a bin is not a turn.
+    # The dead-band is one place bin, the spatial scale ``pause_fraction`` uses,
+    # so decoder jitter to the next bin and back is not a turn.
     def _n_reversals(g):
-        return _count_ab_reversals(g["ahead_behind"].to_numpy(), place_bin_size)
+        return _count_path_reversals(_valid_nodes(g), dist, place_bin_size)
 
     def _n_patches(g):
         arms = g["decoded_arm"][np.isfinite(g["decoded_arm"])]
@@ -624,7 +612,6 @@ def compute_trajectory_rollups(
         continuous_prob=col(continuous_col),
         fragmented_prob=col(fragmented_col),
         run_speed_baseline=col("run_speed_baseline"),
-        ahead_behind_distance=col("ahead_behind_distance"),
         env=env,
         place_bin_size=place_bin_size,
     )

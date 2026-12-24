@@ -10,7 +10,7 @@ import pytest
 from continuum_swr_replay.analysis.event_tables.trajectory import (
     _REQUIRED_DOT_COLUMNS,
     _SIGNAL_COLUMNS,
-    _count_ab_reversals,
+    _count_path_reversals,
     ahead_behind_summary,
     brain_state_means,
     compute_trajectory_rollups,
@@ -25,28 +25,57 @@ _NONLOCAL_STATE_COLS = {
 }
 
 
-def test_count_ab_reversals():
-    """Reversals on signed ahead/behind distance: branch-safe + hysteresis."""
-    # Fewer than 3 finite points -> 0
-    assert _count_ab_reversals(np.array([0.0, 5.0]), delta=0.0) == 0
-    # Monotone outbound (would cross branches, but ab is geodesic) -> 0
-    assert _count_ab_reversals(np.array([0.0, 10.0, 20.0, 35.0]), delta=2.0) == 0
-    # Pass-through the animal (behind -> ahead) is monotone, not a turn -> 0
-    assert _count_ab_reversals(np.array([-6.0, -2.0, 3.0, 7.0]), delta=2.0) == 0
-    # Out-and-back -> 1
-    assert _count_ab_reversals(np.array([0.0, 20.0, 0.0]), delta=2.0) == 1
-    # Up, down, up -> 2
-    assert _count_ab_reversals(np.array([0.0, 8.0, 0.0, 8.0]), delta=2.0) == 2
-    # Hysteresis: a sub-delta dip is not a reversal ...
-    assert _count_ab_reversals(np.array([0.0, 5.0, 4.0, 9.0]), delta=2.0) == 0
-    # ... but at delta=0 the same dip is two strict sign changes
-    assert _count_ab_reversals(np.array([0.0, 5.0, 4.0, 9.0]), delta=0.0) == 2
-    # Flat steps are ignored even at delta=0
-    assert _count_ab_reversals(np.array([0.0, 1.0, 1.0, 0.0]), delta=0.0) == 1
-    # NaN bins are dropped before counting: [0, 5, 0] -> 1
-    assert (
-        _count_ab_reversals(np.array([0.0, np.nan, 5.0, np.nan, 0.0]), delta=1.0) == 1
-    )
+def _line(positions_cm) -> tuple[np.ndarray, dict[int, dict[int, float]]]:
+    """A path along a straight track: its nodes (one per sample) and distances."""
+    x = np.asarray(positions_cm, dtype=float)
+    nodes = np.arange(x.size)
+    return nodes, {int(a): {int(b): abs(x[a] - x[b]) for b in nodes} for a in nodes}
+
+
+@pytest.mark.parametrize(
+    ("positions_cm", "dead_band_cm", "expected"),
+    [
+        ([0.0, 5.0], 0.0, 0),  # fewer than three samples
+        ([0.0, 10.0, 20.0, 35.0], 2.0, 0),  # one way
+        ([0.0, 20.0, 0.0], 2.0, 1),  # out and back
+        ([0.0, 8.0, 0.0, 8.0], 2.0, 2),
+        ([0.0, 5.0, 4.0, 9.0], 2.0, 0),  # a dip inside the dead-band
+        ([0.0, 5.0, 4.0, 9.0], 0.0, 2),  # the same dip without one
+        ([0.0, 5.0, 3.0, 9.0], 2.0, 0),  # a dip of exactly the dead-band
+        ([0.0, 1.0, 1.0, 0.0], 0.0, 1),  # a flat step is not a turn
+        ([9.0, 8.0, 7.0, 6.0, 5.0, 8.0], 2.0, 1),  # small steps add up
+    ],
+)
+def test_reversals_along_a_line(positions_cm, dead_band_cm, expected):
+    nodes, distance = _line(positions_cm)
+    assert _count_path_reversals(nodes, distance, dead_band_cm) == expected
+
+
+#: A Y of three 30 cm branches with nodes every 10 cm: the junction is 0, branch
+#: A is 1 to 3 (outward), B 4 to 6, C 7 to 9.
+_Y_GRAPH = nx.Graph()
+for _branch in ((0, 1, 2, 3), (0, 4, 5, 6), (0, 7, 8, 9)):
+    nx.add_path(_Y_GRAPH, _branch, distance=10.0)
+_Y_DISTANCE = dict(nx.all_pairs_dijkstra_path_length(_Y_GRAPH, weight="distance"))
+
+
+@pytest.mark.parametrize(
+    ("nodes", "expected"),
+    [
+        # One way from the end of A to the end of B. Seen from an animal on C the
+        # distance falls to the junction and grows again, which is not a turn.
+        ([3, 2, 1, 0, 4, 5, 6], 0),
+        # Into A, back to the junction, and on into B: one turn, at A's end.
+        ([0, 1, 2, 3, 2, 1, 0, 4, 5, 6], 1),
+        # A turn at A's end by a jump to B's end, and another there: the distance
+        # from the junction does not change at the jump.
+        ([0, 1, 2, 3, 6, 5, 4], 2),
+        # Into each branch in turn.
+        ([0, 2, 0, 5, 0, 8], 2),
+    ],
+)
+def test_reversals_across_a_branch_point(nodes, expected):
+    assert _count_path_reversals(np.array(nodes), _Y_DISTANCE, 2.0) == expected
 
 
 def test_terminates_at_well_proximity():
@@ -57,7 +86,6 @@ def test_terminates_at_well_proximity():
     event_id = np.array([1, 1, 2, 2])
     map_estimate = np.array([0.0, 40.0, 0.0, 20.0])
     decoded_arm = np.array([0.0, 0.0, 1.0, 1.0])  # leaf arms
-    ahead_behind = np.array([0.0, 40.0, 0.0, 20.0])
     zeros = np.zeros(4)
     cont = np.full(4, 0.9)
     _, out = trajectory_dynamics(
@@ -69,7 +97,6 @@ def test_terminates_at_well_proximity():
         continuous_prob=cont,
         fragmented_prob=1.0 - cont,
         run_speed_baseline=np.full(4, 50.0),
-        ahead_behind_distance=ahead_behind,
         env=env,
         place_bin_size=2.0,
     )
@@ -148,8 +175,6 @@ def test_trajectory_dynamics_forward_and_outback():
     cont = np.array([0.9, 0.9, 0.1, 0.9, 0.9, 0.9])
     frag = 1.0 - cont
     baseline = np.full(6, 50.0)
-    # event 1: monotone outbound; event 2: out-and-back (signed ahead/behind)
-    ahead_behind = np.array([0.0, 10.0, 20.0, 0.0, 20.0, 0.0])
 
     ids, out = trajectory_dynamics(
         event_id=event_id,
@@ -160,7 +185,6 @@ def test_trajectory_dynamics_forward_and_outback():
         continuous_prob=cont,
         fragmented_prob=frag,
         run_speed_baseline=baseline,
-        ahead_behind_distance=ahead_behind,
         env=env,
         place_bin_size=2.0,
     )
