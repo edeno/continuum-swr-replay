@@ -69,14 +69,18 @@ jobs:
             tests: "slow"
             part: "mPFC series"
             paths: "tests/analysis/replay_models/mpfc"
-          # The two long content tests fit the joint model and a variant of it.
-          # Each variant is a job; the last takes what the others do not name.
+          # The long content tests fit the joint model and a variant of it. Each
+          # variant is a job; the last takes what the others do not name. A job
+          # runs two tests at a time, each on its half of the cores
+          # (tests/conftest.py): a test takes up to 4 GB of the machine's 16.
+          # -vv names each test in the log as it ends.
           - python-version: "3.11"
             tests: "slow"
             part: "content, joint:unc-visited"
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
               -k "joint:unc-visited"
             minutes: 120
           - python-version: "3.11"
@@ -85,6 +89,7 @@ jobs:
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
               -k "joint:value-smooth"
             minutes: 120
           - python-version: "3.11"
@@ -93,6 +98,7 @@ jobs:
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
               -k "joint:evidence"
             minutes: 120
           - python-version: "3.11"
@@ -101,6 +107,7 @@ jobs:
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
               -k "joint:first-visit"
             minutes: 120
           - python-version: "3.11"
@@ -109,6 +116,7 @@ jobs:
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
               -k "joint:before-switch"
             minutes: 120
           - python-version: "3.11"
@@ -117,6 +125,7 @@ jobs:
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
               -k "not (joint:unc-visited or joint:value-smooth or joint:evidence or joint:first-visit or joint:before-switch)"
             minutes: 120
           - python-version: "3.11"

@@ -789,60 +789,46 @@ def test_the_summarize_stage_needs_the_rates_stage(simulated, tmp_path):
     assert "rates" in status["error"]
 
 
-@pytest.mark.slow
-@pytest.mark.parametrize("variant", content_models.VARIANTS)
-def test_a_run_of_joint_and_a_variant_goes_through_every_stage(
-    simulated, tmp_path, variant
-):
-    """Every stage of a run with the joint model and a variant of it planned
-    ends ok at the animal and the day (the variant's fits on the joint
-    model's terms reach every reading). One variant a test, so that they can
-    run at the same time."""
-    models = ("joint", variant)
-    run_dir = _plan(
+def _variant_plan(tmp_path, variant, *fit_by):
+    """A run of the joint model and a variant of it: one animal, one kind,
+    every effect drawn."""
+    return _plan(
         tmp_path,
         "--kinds",
         "no_swr",
         "--animals",
         "chimi",
         "--fit-by",
-        "animal",
-        "day",
+        *fit_by,
         response="simulated:every_effect:5",
-        models=models,
+        models=("joint", variant),
     )
-    for stage in ("cohort", "fit"):
-        fit_script.main([stage, "--run-dir", str(run_dir)])
-    for stage in ("read", "rates", "summarize"):
-        read_script.main([stage, "--run-dir", str(run_dir)])
-    common = [
-        "--run-dir",
-        str(run_dir),
-        "--models",
-        *models,
-        "--block-visits",
-        "2",
-        # two folds, not the default five: each fold refits every model with
-        # REML (most of the test's time), and what is asserted, that every
-        # stage ends ok and every variant has a gain, does not depend on the
-        # number of folds
-        "--n-folds",
-        "2",
-    ]
-    assess_script.main(["heldout", *common])
-    assess_script.main(["heldout_summary", *common])
-    assess_script.main(["checks", "--run-dir", str(run_dir)])
-    assess_script.main(["checks_summary", "--run-dir", str(run_dir)])
-    stages = rs.manifest(run_dir)["stages"]
-    # the held-out stages run under their settings' tag; the untagged entry
-    # is the default settings' plan, not run here
-    stages = {
-        n: r for n, r in stages.items() if not n.startswith("heldout") or "__" in n
-    }
-    assert sum(n.startswith("heldout") for n in stages) == 2
+
+
+def _assert_every_piece_ok(stages):
     for name, record in stages.items():
         assert record["planned"] > 0, name
         assert record["ok"] == record["planned"], (name, record)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("variant", content_models.VARIANTS)
+def test_a_run_of_joint_and_a_variant_goes_from_the_fits_to_the_checks(
+    simulated, tmp_path, variant
+):
+    """Every stage but the held-out ones, of a run with the joint model and a
+    variant of it, ends ok at the animal and the day (the variant's fits on
+    the joint model's terms reach every reading). One variant a test, so that
+    they can run at the same time."""
+    run_dir = _variant_plan(tmp_path, variant, "animal", "day")
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "rates", "summarize")
+    _run(run_dir, assess_script, "checks", "checks_summary")
+    stages = rs.manifest(run_dir)["stages"]
+    # the held-out stages are not run here
+    _assert_every_piece_ok(
+        {n: r for n, r in stages.items() if not n.startswith("heldout")}
+    )
     readings = run_dir / "readings"
     if variant == "joint:value-smooth":
         smooth = readings / "chimi__no_swr__joint_value-smooth__animal"
@@ -862,6 +848,49 @@ def test_a_run_of_joint_and_a_variant_goes_through_every_stage(
             readings / "chimi__no_swr__joint_evidence__animal" / "values.parquet"
         )
         assert "evidence_visited_arm" in set(evidence["estimand_id"])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("fit_by", ["animal", "day"])
+@pytest.mark.parametrize("variant", content_models.VARIANTS)
+def test_a_run_of_joint_and_a_variant_has_a_held_out_gain(
+    simulated, tmp_path, variant, fit_by
+):
+    """The held-out stages of a run with the joint model and a variant of it
+    end ok, with a gain for the variant. The folds choose their own penalties
+    and read no stored fit, so the run has no fit stage. One variant and one
+    unit of the fit a test, so that they can run at the same time; both units
+    in one summary are in
+    ``test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary``."""
+    run_dir = _variant_plan(tmp_path, variant, fit_by)
+    _run(run_dir, fit_script, "cohort")
+    common = [
+        "--run-dir",
+        str(run_dir),
+        "--models",
+        "joint",
+        variant,
+        "--block-visits",
+        "2",
+        # two folds, not the default five: each fold refits every model with
+        # REML (most of the test's time), and what is asserted, that both
+        # stages end ok and the variant has a gain, does not depend on the
+        # number of folds
+        "--n-folds",
+        "2",
+    ]
+    assess_script.main(["heldout", *common])
+    assess_script.main(["heldout_summary", *common])
+    # the stages run under their settings' tag; the untagged entry is the
+    # default settings' plan, not run here
+    stages = {
+        n: r
+        for n, r in rs.manifest(run_dir)["stages"].items()
+        if n.startswith("heldout") and "__" in n
+    }
+    assert len(stages) == 2
+    _assert_every_piece_ok(stages)
     (folder,) = (run_dir / "heldout").iterdir()
     gains = pd.read_parquet(folder / "summary" / "gains.parquet")
+    assert set(gains["fit_by"]) == {fit_by}
     assert f"{variant} against joint" in set(gains["comparison"])
