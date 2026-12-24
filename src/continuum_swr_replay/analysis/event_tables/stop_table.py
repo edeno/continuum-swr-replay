@@ -321,7 +321,8 @@ def add_nonlocal_swr_split(
     aggregated on ``stop_id`` — so the split matches ``event_table`` exactly
     rather than introducing a second inclusive-overlap convention. Stops with
     no events get 0/0, and ``n_nonlocal_swr_events +
-    n_nonlocal_non_swr_events`` equals ``n_selected_events`` for every stop.
+    n_nonlocal_non_swr_events`` equals ``n_selected_events`` for every stop;
+    tables where it does not are refused.
 
     This is an assembly-level join (like the retrospective-metrics merge): it
     needs both canonical tables and so lives outside :func:`build_stop_table`,
@@ -376,4 +377,12 @@ def add_nonlocal_swr_split(
         how="left",
     )
     out[split_cols] = out[split_cols].fillna(0).astype(np.int64)
+    unequal = out[split_cols].sum(axis=1) != out["n_selected_events"]
+    if unequal.any():
+        raise ValueError(
+            f"add_nonlocal_swr_split: {int(unequal.sum())} stop(s) have another "
+            "number of events in event_table than their n_selected_events, e.g. "
+            f"stop_id {out.loc[unequal, 'stop_id'].iloc[0]!r}; the two tables "
+            "must be built from the same decodes."
+        )
     return out
