@@ -13,6 +13,7 @@ from continuum_swr_replay.analysis.decode_quality import quality_metrics
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
+    ANALYZED_VISIT,
     TAGS,
     TIME_SUBSET,
     SummaryReads,
@@ -155,8 +156,7 @@ def immobile_state_fraction_values(sessions: pd.DataFrame, source: str) -> list[
     )
     return _state_fraction_values(
         make, sessions, "immobile",
-        "bins at or below 4 cm/s inside a well visit (from the first poke-in at "
-        "a well to the final poke-out)",
+        f"bins at or below 4 cm/s inside {ANALYZED_VISIT}",
     )  # fmt: skip
 
 

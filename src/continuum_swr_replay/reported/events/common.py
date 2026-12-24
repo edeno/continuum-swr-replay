@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     output_staleness,
 )
@@ -91,10 +92,24 @@ TAGS = {
 """Each group of values: the questions it answers and the figures that show it."""
 
 
+_CAP = (
+    ""
+    if VISIT_TIME_CAP_S is None
+    else f" and no later than {VISIT_TIME_CAP_S:g} s after that first poke-in"
+)
+ANALYZED_VISIT = (
+    f"a well visit (from the first poke-in at a well to the final poke-out{_CAP}; "
+    "outside the times excluded for lost tracking, a camera gap, time away from the "
+    "well or recording noise)"
+)
+"""The analyzed visit time (``well_visits.in_analyzed_visit_time``), as every
+description of the values over it says: the visit, the cap on the time since
+arrival and the active analysis exclusions."""
+
+
 EVENTS_SUBSET = (
-    "the immobile non-local events that start inside a well visit (from the first "
-    "poke-in at a well to the final poke-out; visit_context in_visit or "
-    "spans_visit_end)"
+    f"the immobile non-local events that start inside {ANALYZED_VISIT}: "
+    "visit_context in_visit or spans_visit_end"
 )
 """What the values of the events are over, as their descriptions say."""
 
@@ -104,8 +119,7 @@ HELDOUT_EVENTS_SUBSET = (
     "bins under the decoder fit on the other folds, by the canonical event rule; "
     "a small share span two folds, each bin still under a fit that did not see "
     "it) "
-    "that start inside a well visit (their first bin is inside one, from the first "
-    "poke-in at a well to the final poke-out)"
+    f"that start inside {ANALYZED_VISIT}: their first bin is inside one"
 )
 """What the values of the events detected from the held-out decode are over."""
 
@@ -127,9 +141,7 @@ CANONICAL_WINDOWS_SUBSET = (
 (:func:`restriction_window_values`)."""
 
 
-TIME_SUBSET = (
-    "time inside a well visit (from the first poke-in at a well to the final poke-out)"
-)
+TIME_SUBSET = f"time inside {ANALYZED_VISIT}"
 """What the values of time (rest, immobile bins) are over."""
 
 
@@ -159,7 +171,7 @@ SPIKE_EVIDENCE_SUBSET = (
 
 BOUT_SUBSET = (
     "the decoder's immobile Non-Local Continuous bouts whose first sample is inside "
-    "a well visit (from the first poke-in at a well to the final poke-out); the "
+    f"{ANALYZED_VISIT}; the "
     "bouts' matched windows are drawn from all of the epoch's time in the regime, "
     "and the values reported here do not use them"
 )
