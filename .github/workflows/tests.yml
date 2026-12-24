@@ -77,9 +77,15 @@ jobs:
             minutes: 180
           - python-version: "3.11"
             tests: "slow"
+            part: "scripts and integration"
+            paths: "tests/scripts tests/integration"
+          - python-version: "3.11"
+            tests: "slow"
             part: "the other slow tests"
             paths: >-
               tests
+              --ignore=tests/scripts
+              --ignore=tests/integration
               --ignore=tests/analysis/replay_models/rate
               --ignore=tests/analysis/replay_models/mpfc
               --ignore=tests/analysis/replay_models/content/test_variants.py
