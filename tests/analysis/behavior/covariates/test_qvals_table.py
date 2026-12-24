@@ -32,7 +32,8 @@ from continuum_swr_replay.data_loaders.constants import OMISSION_KNOWN_LATENCY_S
 
 
 def _valid_qvals_output() -> pd.DataFrame:
-    chosen_belief = np.array([0.3, 0.7])
+    # arms 0 and 1 of the ports' beliefs 0.1, 0.2, ... and variances 0.01, 0.02, ...
+    chosen_belief = np.array([0.1, 0.2])
     trial_reward = np.array([0.0, 1.0])
     rpe = trial_reward - chosen_belief
     frame = pd.DataFrame(
@@ -41,6 +42,7 @@ def _valid_qvals_output() -> pd.DataFrame:
             "task_reward_probability_chosen_arm": [0.2, 0.8],
             "chosen_arm": [0, 1],
             "reward_belief_mean_chosen_arm_preoutcome": chosen_belief,
+            "reward_belief_variance_chosen_arm_preoutcome": [0.01, 0.02],
             "rpe_postoutcome": rpe,
             "rpe_postoutcome_abs": np.abs(rpe),
             "relative_value_switch_minus_stay_preoutcome": [0.1, -0.1],
@@ -286,6 +288,39 @@ def test_qvals_output_validates_exact_rpe_identities(column, bad, message):
     frame.loc[0, column] = bad
 
     with pytest.raises(ValueError, match=message):
+        _validate_qvals_output(frame)
+
+
+def test_a_valid_qvals_output_passes():
+    _validate_qvals_output(_valid_qvals_output())
+
+
+@pytest.mark.parametrize("bad", [0.03, np.nan], ids=["another arm's", "missing"])
+def test_qvals_output_refuses_a_chosen_variance_that_is_not_the_chosen_arms(bad):
+    frame = _valid_qvals_output()
+    frame.loc[1, "reward_belief_variance_chosen_arm_preoutcome"] = bad
+
+    with pytest.raises(ValueError, match=r"variance_port_\* value of.*1 row"):
+        _validate_qvals_output(frame)
+
+
+def test_qvals_output_refuses_a_chosen_belief_that_is_not_the_chosen_arms():
+    """The RPE is made from the wrong belief too, so its identity holds."""
+    frame = _valid_qvals_output()
+    frame["reward_belief_mean_chosen_arm_preoutcome"] = [0.1, 0.3]
+    rpe = frame["trial_reward"] - frame["reward_belief_mean_chosen_arm_preoutcome"]
+    frame["rpe_postoutcome"], frame["rpe_postoutcome_abs"] = rpe, rpe.abs()
+
+    with pytest.raises(ValueError, match=r"mean_port_\* value of.*1 row"):
+        _validate_qvals_output(frame)
+
+
+@pytest.mark.parametrize("bad", [6, -1, np.nan, 0.5])
+def test_qvals_output_requires_a_leaf_as_chosen_arm(bad):
+    frame = _valid_qvals_output().astype({"chosen_arm": float})
+    frame.loc[0, "chosen_arm"] = bad
+
+    with pytest.raises(ValueError, match="chosen_arm must be one of the leaf arms"):
         _validate_qvals_output(frame)
 
 

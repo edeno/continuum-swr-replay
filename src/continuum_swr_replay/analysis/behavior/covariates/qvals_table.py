@@ -1000,6 +1000,7 @@ def _validate_qvals_output(tab: pd.DataFrame) -> None:
             "task_reward_probability_chosen_arm",
             "chosen_arm",
             "reward_belief_mean_chosen_arm_preoutcome",
+            "reward_belief_variance_chosen_arm_preoutcome",
             "rpe_postoutcome_abs",
             *REQUIRED_FITTED_MODEL_COVARIATES,
             *port_columns("task_reward_probability"),
@@ -1044,6 +1045,23 @@ def _validate_qvals_output(tab: pd.DataFrame) -> None:
         or ((variances < 0.0) | (variances > 0.25)).any()
     ):
         raise ValueError("Beta posterior variances must be finite and lie in [0, 0.25]")
+    # The chosen arm's mean and variance are made from the model's choice columns
+    # and chosen_arm from its leaf: hold them to one arm.
+    chosen_arm = tab["chosen_arm"].to_numpy(dtype=float)
+    if not np.isin(chosen_arm, np.arange(len(variance_cols))).all():
+        raise ValueError("chosen_arm must be one of the leaf arms 0 to 5")
+    for moment in ("mean", "variance"):
+        chosen_column = f"reward_belief_{moment}_chosen_arm_preoutcome"
+        port_values = tab[port_columns(f"reward_belief_{moment}")].to_numpy(dtype=float)
+        expected = port_values[np.arange(len(tab)), chosen_arm.astype(int)]
+        different = ~np.isclose(
+            tab[chosen_column].to_numpy(dtype=float), expected, rtol=0, atol=1e-9
+        )
+        if different.any():
+            raise ValueError(
+                f"{chosen_column} is not the reward_belief_{moment}_port_* value of "
+                f"chosen_arm on {int(different.sum())} row(s)"
+            )
     timing = tab[["qvals_context_time", "outcome_known_time"]].to_numpy(dtype=float)
     if not np.isfinite(timing).all():
         raise ValueError("qvals context and outcome-known times must be finite")
