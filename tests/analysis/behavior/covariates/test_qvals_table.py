@@ -102,6 +102,7 @@ def _model_trials(trial_numbers=(0, 1, 2)) -> pd.DataFrame:
             "reward": reward,
             "chosen_arm": leaf - 1,
             "reward_belief_mean_chosen_arm_preoutcome": chosen_mean,
+            "reward_belief_variance_chosen_arm_preoutcome": 0.01 * leaf,
             "rpe_postoutcome": reward - chosen_mean,
             "rpe_postoutcome_abs": np.abs(reward - chosen_mean),
             "relative_value_switch_minus_stay_preoutcome": np.linspace(-0.1, 0.1, n),
@@ -196,6 +197,9 @@ def test_internal_missing_model_trial_preserves_later_stop_alignment():
     assert np.isnan(joined.loc[2, "relative_value_switch_minus_stay_preoutcome"])
     # Direct current-trial quantities remain valid on trial 2.
     assert joined.loc[2, "rpe_postoutcome"] == pytest.approx(-0.4)
+    assert joined.loc[2, "reward_belief_variance_chosen_arm_preoutcome"] == (
+        pytest.approx(0.03)
+    )
     np.testing.assert_allclose(joined["poke_out_ts"], [10.0, 20.0, 30.0])
     assert joined.attrs["timing_trials_without_model_by_session"] == [
         {
@@ -519,6 +523,14 @@ def test_trials_since_block_change_is_within_block_cumcount():
     a = _toy_times([1, 2, 3], [[50] * 6] * 3, block=0)
     b = _toy_times([4, 5], [[50] * 6] * 2, block=1)
     b["trial_number_by_epoch"] = [3, 4]
+    out = _add_nominal_contingency(pd.concat([a, b], ignore_index=True))
+    assert out["trials_since_block_change"].tolist() == [0, 1, 2, 0, 1]
+
+
+def test_trials_since_block_change_restarts_in_each_epoch():
+    """Two epochs of one file whose blocks carry the same number."""
+    a = _toy_times([1, 2, 3], [[50] * 6] * 3, epoch="02_r1", block=1)
+    b = _toy_times([4, 5], [[50] * 6] * 2, epoch="04_r2", block=1)
     out = _add_nominal_contingency(pd.concat([a, b], ignore_index=True))
     assert out["trials_since_block_change"].tolist() == [0, 1, 2, 0, 1]
 
