@@ -854,6 +854,7 @@ def _mapping_case() -> tuple[pd.DataFrame, pd.DataFrame]:
     stops = pd.DataFrame(
         {
             "stop_id": [1, 2, 3, 4, 5],
+            "session_date": 20200101,
             "at_well": [True, True, True, False, True],
             "occupancy_well_arm": [0.0, 1.0, 2.0, np.nan, 3.0],
             "is_rewarded_outcome": [1.0, 1.0, np.nan, 0.0, 1.0],
@@ -880,6 +881,7 @@ def test_stop_mapping_agreement_counts_at_well_stops_only():
     assert agreement["arm_ok"] == pytest.approx(2 / 3)
     assert agreement["rew_ok"] == pytest.approx(1 / 2)
     assert agreement["rew_share"] == pytest.approx(2 / 3)
+    assert agreement["unmapped_days"] == []  # one stop of the day is unmapped
     assert agreement["entropy_cov"] == 1.0
 
 
@@ -899,6 +901,7 @@ _COMPLETE = {
     "arm_ok": 0.95,
     "rew_ok": 0.5,
     "rew_share": 0.8,
+    "unmapped_days": [],
     "entropy_cov": 0.95,
 }
 
@@ -920,3 +923,28 @@ def test_require_complete_mapping_accepts_the_thresholds_themselves():
 def test_require_complete_mapping_refuses_a_partial_animal(change):
     with pytest.raises(ValueError, match="qvals mapping failed for chimi"):
         require_complete_mapping("chimi", {**_COMPLETE, **change})
+
+
+def test_a_recording_day_with_no_mapped_stop_is_refused_by_name():
+    """Twelve days of 20 stops; the model lacks the first day. 220 of the 240
+    stops (92 %) are mapped, more than the coverage the animal needs."""
+    days = np.repeat(np.arange(20200101, 20200113), 20)
+    stops = pd.DataFrame(
+        {
+            "stop_id": np.arange(240),
+            "session_date": days,
+            "at_well": True,
+            "occupancy_well_arm": 0.0,
+            "is_rewarded_outcome": 1.0,
+        }
+    )
+    mapped = pd.DataFrame(
+        {"stop_id": np.arange(20, 240), "chosen_arm": 0.0, "trial_reward": 1.0}
+    )
+    mapped.attrs["entropy_cov"] = 1.0
+
+    agreement = stop_mapping_agreement(mapped, stops)
+
+    assert agreement["unmapped_days"] == [20200101]
+    with pytest.raises(ValueError, match=r"chimi: no stop of .*\[20200101\]"):
+        require_complete_mapping("chimi", agreement)

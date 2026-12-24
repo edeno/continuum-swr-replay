@@ -927,7 +927,8 @@ def stop_mapping_agreement(t: pd.DataFrame, st: pd.DataFrame) -> dict[str, Any]:
         ``n_mapped`` and ``n_stops`` (rows of ``t`` and ``st``), ``arm_ok``
         (at-well arm agreement), ``rew_ok`` (reward agreement where known; NaN
         when it is known nowhere), ``rew_share`` (that share of the at-well
-        stops) and ``entropy_cov`` (the model trials with a belief entropy).
+        stops), ``unmapped_days`` (the ``session_date`` of ``st`` with no row in
+        ``t``) and ``entropy_cov`` (the model trials with a belief entropy).
     """
     obs = st.set_index("stop_id")
     at_well = obs["at_well"].reindex(t["stop_id"]).eq(True).fillna(False).to_numpy()
@@ -941,12 +942,14 @@ def stop_mapping_agreement(t: pd.DataFrame, st: pd.DataFrame) -> dict[str, Any]:
         else float("nan")
     )
     rew_share = float(rew_known.sum()) / max(int(at_well.sum()), 1)
+    day_is_mapped = st["stop_id"].isin(t["stop_id"]).groupby(st["session_date"]).any()
     return {
         "n_mapped": len(t),
         "n_stops": len(st),
         "arm_ok": arm_ok,
         "rew_ok": rew_ok,
         "rew_share": rew_share,
+        "unmapped_days": day_is_mapped.index[~day_is_mapped].tolist(),
         "entropy_cov": t.attrs["entropy_cov"],
     }
 
@@ -956,7 +959,9 @@ def require_complete_mapping(animal: str, agreement: dict[str, Any]) -> None:
 
     ``beta_reward_entropy`` is computed in-process from ``betadist_α/β`` (the
     same MODEL_KEY pull as Q1..Q6), so its coverage should be ~100 %; anything
-    materially below flags a partial-fit or join regression.
+    materially below flags a partial-fit or join regression. A recording day
+    absent from the behavioral model leaves all its stops unmapped, which the
+    coverage over the whole animal need not show, so it is refused by name.
 
     Parameters
     ----------
@@ -968,10 +973,16 @@ def require_complete_mapping(animal: str, agreement: dict[str, Any]) -> None:
     Raises
     ------
     ValueError
-        If fewer than 90 % of the stops are mapped, the at-well arm agreement
-        is missing or below 95 %, or the belief-entropy coverage is missing or
-        below 95 %.
+        If a recording day has no mapped stop, fewer than 90 % of the stops are
+        mapped, the at-well arm agreement is missing or below 95 %, or the
+        belief-entropy coverage is missing or below 95 %.
     """
+    if agreement["unmapped_days"]:
+        raise ValueError(
+            f"qvals mapping failed for {animal}: no stop of recording day(s) "
+            f"{agreement['unmapped_days']} is mapped to a trial of the behavioral "
+            "model; refusing to publish a partial scientific covariate table"
+        )
     n_mapped, n_stops = agreement["n_mapped"], agreement["n_stops"]
     arm_ok = agreement["arm_ok"]
     entropy_cov = agreement["entropy_cov"]
