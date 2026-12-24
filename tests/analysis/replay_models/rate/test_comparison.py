@@ -1468,7 +1468,9 @@ def test_the_rival_and_group_gains_from_fits_of_drawn_sessions():
             rel=1e-9,
         )
     summary = rc.gain_summary(gains, n_draws=0, seed=0)
-    assert list(summary["reading"]) == ["rival", "group", "group", "group"]
+    # in the order of COMPARISONS; the last is the first visit's step against
+    # the joint model's curve
+    assert list(summary["reading"]) == ["rival", "group", "group", "group", "rival"]
 
 
 def test_the_reward_on_this_visit_is_one_comparison_of_two_base_steps():
