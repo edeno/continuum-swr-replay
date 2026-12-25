@@ -396,8 +396,9 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 #: ``joint:unc`` and ``joint:unc-visited`` against ``joint``; the other
 #: variants (``joint:value-smooth``, ``joint:evidence``, and since 2026-12-11
 #: ``joint:first-visit``, a rival of ``joint``, not nested, and
-#: ``joint:before-switch``) are at the end. A comparison the summary does not
-#: hold is left out (:func:`split_terms`).
+#: ``joint:before-switch``) are at the end, with the relative value of the
+#: next choice, alone and in its variant ``joint:relative-value``. A
+#: comparison the summary does not hold is left out (:func:`split_terms`).
 #: The uncertainty's entries' labels.
 UNCERTAINTY = "Uncertainty"
 UNCERTAINTY_VISITED = "Uncertainty, visited arms"
@@ -454,6 +455,13 @@ SPLIT_TERMS = (
     ("Evidence count", (("joint:evidence against joint", False),)),
     ("First visit, as a step", (("joint:first-visit against joint", False),)),
     ("Before a switch", (("joint:before-switch against joint", False),)),
+    (
+        "Relative value",
+        (
+            ("Q-relative-value against Q-value", True),
+            ("joint:relative-value against joint", False),
+        ),
+    ),
 )
 
 
@@ -486,7 +494,7 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         ax, gains, summary, split_terms(summary), planned_animals(gains),
         group_ends=SPLIT_GROUP_ENDS,
     )  # fmt: skip
-    # seventeen entries, slanted so that none runs into the next; each on one
+    # eighteen entries, slanted so that none runs into the next; each on one
     # line but those of SPLIT_TWO_LINE_LABELS
     ax.set_xticklabels(
         [

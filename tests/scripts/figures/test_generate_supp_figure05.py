@@ -278,6 +278,7 @@ VARIANT_ENTRIES = {
     "joint:evidence against joint": "Evidence count",
     "joint:first-visit against joint": "First visit, as a step",
     "joint:before-switch against joint": "Before a switch",
+    "joint:relative-value against joint": "Relative value",
 }
 
 
@@ -307,12 +308,14 @@ def test_panel_h_draws_each_variant_of_the_joint_model_filled(second_page):
 
 
 def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
-    """A run made before 2026-12-03 (no variant; its group's question the
-    group of three terms): the variants' entries keep their places and
-    labels with no dot; the uncertainty keeps its alone reading only."""
+    """A run made before 2026-12-03 (no variant and no relative value; its
+    group's question the group of three terms): the variants' entries keep
+    their places and labels with no dot; the uncertainty keeps its alone
+    reading only."""
+    absent = [*VARIANT_ENTRIES, "Q-relative-value against Q-value"]
     gains = summary_tables["heldout_gains"]
     summary = summary_tables["heldout_gain_summary"]
-    old = summary[~summary["comparison"].isin(VARIANT_ENTRIES)].copy()
+    old = summary[~summary["comparison"].isin(absent)].copy()
     group = old["comparison"] == panels.NOT_VISITED_RECENTLY[1]
     old.loc[group, "question"] = (
         "the recency curve, the uncertainty slope and the patch switch"
@@ -321,7 +324,7 @@ def test_a_run_without_the_variants_draws_their_entries_empty(summary_tables):
         fig = figure.generate_summary_figure(
             {
                 **summary_tables,
-                "heldout_gains": gains[~gains["comparison"].isin(VARIANT_ENTRIES)],
+                "heldout_gains": gains[~gains["comparison"].isin(absent)],
                 "heldout_gain_summary": old,
             }
         )
