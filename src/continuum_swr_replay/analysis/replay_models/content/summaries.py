@@ -6,7 +6,8 @@ table shapes (``rate.summaries``), so that the readings over units
 
 - each simple coefficient of a unit (:func:`unit_estimands`): a place level
   against a far well (``place_<place>``), ``rew:<place>``, the surprise
-  ``surprise:<place>``, the value and uncertainty slopes (and
+  ``surprise:<place>``, the relative value ``relative_value:<place>``, the
+  value and uncertainty slopes (and
   ``joint:unc-visited``'s uncertainty slope on the visited far wells,
   ``uncert_visited_arm``; ``joint:evidence``'s slope on the log evidence count
   there, ``evidence_visited_arm``), the levels after a patch switch (by place
@@ -192,6 +193,17 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
             content_models.SURPRISE[p],
             content_models.SURPRISE[p],
             content_models.SURPRISE_KEYS[p],
+        )
+        for p in _PLACES
+    },
+    # Q-relative-value and joint:relative-value only: the change of the
+    # place's log share ratio per unit of the relative value (per SD of its
+    # column over the unit's rows, or per raw unit)
+    **{
+        f"relative_value:{p}": (
+            content_models.RELATIVE_VALUE[p],
+            content_models.RELATIVE_VALUE[p],
+            content_models.RELATIVE_VALUE_KEYS[p],
         )
         for p in _PLACES
     },

@@ -78,6 +78,7 @@ def test_the_comparisons_mirror_the_rate_series_readings():
         "Q-history against Q-familiarity",
         "Q-value against C6",
         "Q-surprise against Q-value",
+        "Q-relative-value against Q-value",
         "Q-recency-and-switch against C6",
         "Q-first-visit against C6",
         "Q-drift against C6",
@@ -616,10 +617,10 @@ def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_mod
     )
 
     names = [m.name for m in csc.compared_models()]
-    # the 17 models of the table, 7 drop-one, 2 slow-curve groups, joint:prev
+    # the 18 models of the table, 7 drop-one, 2 slow-curve groups, joint:prev
     # and its 2 drops, the joint model without the switch curves, the 2
-    # reduced forms and the 6 variants
-    assert len(names) == len(set(names)) == 38
+    # reduced forms and the 7 variants
+    assert len(names) == len(set(names)) == 40
     assert {smaller.name, *content_models.VARIANTS} <= set(names)
 
 

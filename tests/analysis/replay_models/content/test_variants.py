@@ -119,9 +119,7 @@ def test_the_log_evidence_count_is_on_the_visited_far_well_rows(cohort):
     # the synthetic beliefs are Beta's: their counts are the visits plus the prior
     assert np.isfinite(expected).all() and (expected > 0).all()
     # joint:evidence reads its deviation within the event over those rows
-    zero = dict.fromkeys(
-        (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
-    )
+    zero = dict.fromkeys(content_design.CENTERS, 0.0)
     out = content_design.event_columns(rows, "joint:evidence", ANIMAL, centers=zero)
     np.testing.assert_allclose(
         out[content_models.EVIDENCE_VISITED],

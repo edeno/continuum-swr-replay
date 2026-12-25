@@ -52,6 +52,7 @@ def test_the_table_of_models_by_place():
         "Q-history",
         "Q-value",
         "Q-surprise",
+        "Q-relative-value",
         "Q-recency-and-switch",
         "Q-first-visit",
         "Q-drift",
@@ -70,6 +71,9 @@ def test_the_table_of_models_by_place():
     assert added["C5"] == [content_models.LEAVING_KEYS[p] for p in places]
     assert added["C6"] == [content_models.CURRENT_WELL_KEY]
     assert added["Q-surprise"] == list(content_models.SURPRISE_KEYS.values())
+    assert added["Q-relative-value"] == list(
+        content_models.RELATIVE_VALUE_KEYS.values()
+    )
     assert added["Q-recency-and-switch"] == [
         content_models.RECENCY_KEY,
         *content_models.PATCH_SWITCH_KEYS.values(),
@@ -81,6 +85,7 @@ def test_the_table_of_models_by_place():
         "Q-history": "Q-familiarity",
         "Q-value": "C6",
         "Q-surprise": "Q-value",
+        "Q-relative-value": "Q-value",
         "Q-recency-and-switch": "C6",
         "Q-first-visit": "C6",
         "Q-drift": "C6",
@@ -90,6 +95,7 @@ def test_the_table_of_models_by_place():
     joint = set(models["joint"].terms)
     assert content_models.UNCERTAINTY_KEY not in joint
     assert not joint & set(content_models.FIRST_VISIT_KEYS.values())
+    assert not joint & set(content_models.RELATIVE_VALUE_KEYS.values())
     for name in ("Q-history", "Q-surprise", "Q-recency-and-switch", "Q-rule-change"):
         assert set(models[name].terms) <= joint
     # no length-adjusted model, no previous-well term

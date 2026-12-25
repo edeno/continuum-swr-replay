@@ -42,9 +42,7 @@ from tests.support._content_series_tables import (
 KEY = ("a1", "20200101", "02_r1")
 #: Every centering constant of the unit step at 0 (the columns a test reads do
 #: not depend on them).
-ZERO = dict.fromkeys(
-    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
-)
+ZERO = dict.fromkeys(content_design.CENTERS, 0.0)
 
 
 # --- The covariates, by hand ------------------------------------------------------
@@ -218,6 +216,102 @@ def test_a_constant_added_to_an_events_leaf_values_changes_nothing(model, column
     )
 
 
+def _event(value: dict[int, float], current: int) -> pd.DataFrame:
+    """One event's nine rows at ``current``, the wells' values by arm."""
+    places = content_cohort.assign_places(np.arange(9), np.full(9, current))
+    rows = pd.DataFrame({content_cohort.ARM: np.arange(9), content_cohort.UNIT: "e"})
+    rows[content_cohort.VALUE_ARM] = [value.get(a, 0.0) for a in range(9)]
+    for place, column in content_cohort.PLACE_COLUMNS.items():
+        rows[column] = (np.asarray(places) == place).astype(float)
+    return rows
+
+
+def test_the_relative_value_by_hand():
+    """At well 2 the near well is 3; the other patches' means are 0.3 (wells
+    0, 1) and 0.55 (wells 4, 5). The best single well (4) is not the best
+    patch's value, and the current well's value is not read."""
+    value = {0: 0.2, 1: 0.4, 2: 0.9, 3: 0.35, 4: 0.8, 5: 0.3}
+    got = content_design.relative_value(_event(value, current=2))
+    np.testing.assert_allclose(got, np.full(9, 0.55 - 0.35))
+    np.testing.assert_array_equal(
+        content_design.relative_value(_event({**value, 2: 0.1}, current=2)), got
+    )
+    # at well 5: the near well is 4, the better other patch 2 (0.625)
+    np.testing.assert_allclose(
+        content_design.relative_value(_event(value, current=5)), 0.625 - 0.8
+    )
+    for missing in (3, 0, 5):  # the near well, a well of each other patch
+        gone = {**value, missing: np.nan}
+        assert np.isnan(content_design.relative_value(_event(gone, 2))).all()
+
+
+def test_the_relative_value_matches_a_loop_over_events_in_any_row_order():
+    (rows,) = _unit().values()
+    rows = rows.sample(frac=1.0, random_state=0).reset_index(drop=True)
+    got = content_design.relative_value(rows)
+    for _, event in rows.groupby(content_cohort.UNIT):
+        v = event.set_index(content_cohort.ARM)[content_cohort.VALUE_ARM]
+        (cur,) = event.loc[event[content_cohort.CUR] == 1, content_cohort.ARM]
+        pairs = [(0, 1), (2, 3), (4, 5)]
+        (own,) = [p for p in pairs if cur in p]
+        near = own[0] if cur == own[1] else own[1]
+        switch = max((v[a] + v[b]) / 2 for a, b in pairs if (a, b) != own)
+        np.testing.assert_allclose(got[event.index], switch - v[near])
+
+
+def test_the_relative_values_columns_are_centered_and_held_out_rows_read_the_center():
+    sessions = _unit()
+    settings = rate_models.VisitRateSettings()
+    own, record = content_design.unit_rows(sessions, "Q-relative-value", settings)
+    (given,), (rows,) = sessions.values(), own.values()
+    current = given[content_cohort.CUR].to_numpy() == 1
+    value = content_design.relative_value(given)
+    center = value[current].mean()
+    scale = record["covariate_scale"][content_design.RELATIVE_VALUE_CENTER]
+    np.testing.assert_allclose(scale["center"], center)
+    assert scale["n_events_known"] == current.sum()
+    for place, column in content_models.RELATIVE_VALUE.items():
+        on = given[content_cohort.PLACE_COLUMNS[place]].to_numpy() == 1
+        np.testing.assert_allclose(rows.loc[on, column], value[on] - center)
+        assert not rows.loc[~on, column].any()
+    # held-out rows read the training center, not their own
+    centers = content_design.unit_centers(record["covariate_scale"])
+    first = given[given[content_cohort.UNIT] == given[content_cohort.UNIT].iloc[0]]
+    out = content_design.event_columns(
+        first, "Q-relative-value", settings, centers=centers
+    )
+    on = first[content_cohort.CUR].to_numpy() == 1
+    np.testing.assert_allclose(
+        out.loc[on, content_models.RELATIVE_VALUE["current"]],
+        content_design.relative_value(first)[on] - center,
+    )
+    del centers[content_design.RELATIVE_VALUE_CENTER]
+    with pytest.raises(ValueError, match="relative value"):
+        content_design.event_columns(
+            first, "Q-relative-value", settings, centers=centers
+        )
+
+
+def test_an_event_without_a_relative_value_is_neutral_and_counted():
+    sessions = _unit()
+    ((key, rows),) = sessions.items()
+    event = rows[content_cohort.UNIT].iloc[0]
+    gone = (rows[content_cohort.UNIT] == event) & (rows[content_cohort.FAR_WELL] == 1)
+    rows = rows.assign(
+        **{content_cohort.VALUE_ARM: rows[content_cohort.VALUE_ARM].mask(gone)}
+    )
+    own, record = content_design.unit_rows(
+        {key: rows}, "Q-relative-value", rate_models.VisitRateSettings()
+    )
+    columns = list(content_models.RELATIVE_VALUE.values())
+    prepared = own[key]
+    assert not prepared.loc[prepared[content_cohort.UNIT] == event, columns].any().any()
+    assert record["neutral_filled"][content_design.RELATIVE_VALUE_CENTER] == {
+        "rows": 9,
+        "events": 1,
+    }
+
+
 @pytest.mark.parametrize(
     "model",
     [*content_models.ALL_MODELS, *content_models.REDUCED_FORMS],
@@ -266,6 +360,7 @@ def test_the_table_is_the_plans():
         "Q-history": ("s(log(k), by = R_arm:far)",),
         "Q-value": ("value_arm",),
         "Q-surprise": tuple(f"rew:value_cur:{p}" for p in places),
+        "Q-relative-value": tuple(f"rel_value:{p}" for p in places),
         "Q-recency-and-switch": (
             "s(log(since_visit), by = visited:far)",
             *(

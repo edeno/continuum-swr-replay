@@ -14,8 +14,8 @@ terms (the larger model's held-out log likelihood less the smaller's):
 - ``step``: each step of the base against the step before (C1 against C0,
   ..., C6 against C5; a step by place adds its four terms together);
 - ``alone``: each question's model against its parent (the base C6;
-  Q-history against Q-familiarity, Q-surprise against Q-value,
-  Q-uncertainty against Q-drift);
+  Q-history against Q-familiarity, Q-surprise and Q-relative-value against
+  Q-value, Q-uncertainty against Q-drift);
 - ``adjusted``: the joint model with the question's own terms against the
   joint model without them (:data:`DROP_ONE`, built by the rate series'
   rule). Q-recency-and-switch's is the reading of the arms not visited
@@ -49,8 +49,9 @@ terms (the larger model's held-out log likelihood less the smaller's):
   direct test of the uncertainty beyond the recency and familiarity curves),
   ``joint:value-smooth`` (the value as a smooth in place of its straight
   line), ``joint:evidence`` (the log evidence count on the visited far
-  wells) and ``joint:before-switch`` (the curve before a switch on the next
-  patch's wells; it reads the later visits), each against ``joint``.
+  wells), ``joint:relative-value`` (the relative value by place) and
+  ``joint:before-switch`` (the curve before a switch on the next patch's
+  wells; it reads the later visits), each against ``joint``.
   ``joint:value-smooth`` does not have ``joint``'s value slope, but
   ``joint`` is its limit: the smooth is centered with the second-order
   penalty, whose null space is the straight line, and a straight line on its
@@ -415,9 +416,7 @@ def event_folds(
 
 
 #: Every centering constant at 0 (:func:`_common`).
-_ZERO = dict.fromkeys(
-    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
-)
+_ZERO = dict.fromkeys(content_design.CENTERS, 0.0)
 
 
 def _common(
@@ -429,9 +428,9 @@ def _common(
     models' designs reads (after ``design.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
     event's lag is read only through whether it exists) and a share. The
-    centering of the surprise and of the levels by place is the training
-    unit's; it changes no value's being missing, so the columns are made here
-    at the center 0."""
+    centering of the surprise, of the relative value and of the levels by
+    place is the training unit's; it changes no value's being missing, so the
+    columns are made here at the center 0."""
     plain = settings.plain()
     ok = rows[content_cohort.RESPONSE].notna().to_numpy()
     for spec in specs:
