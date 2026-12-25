@@ -16,6 +16,7 @@ from continuum_swr_replay.analysis.event_definition.analysis_rules import (
 )
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
@@ -38,10 +39,11 @@ from tests.scripts.replay_models.rate.conftest import COMMIT, KEYS, write_regist
 from tests.support._content_series_tables import synthetic_sessions
 
 
-@pytest.fixture(scope="module")
-def tables() -> tuple[vt.ContentTables, Callable]:
+def _tables(n_visits: int) -> tuple[vt.ContentTables, Callable]:
+    """The content tables of simulated sessions of ``n_visits`` visits each,
+    and their rate bins."""
     table, experiences, visits = synthetic_sessions(
-        tuple(KEYS), n_visits=50, seed=8, no_overlap=True
+        tuple(KEYS), n_visits=n_visits, seed=8, no_overlap=True
     )
     event_arms = {
         tuple(str(v) for v in key): part
@@ -58,6 +60,19 @@ def tables() -> tuple[vt.ContentTables, Callable]:
         not_at_risk_of=partial(_not_at_risk, event_arms),
         inputs={},
     ), partial(_bins, event_arms, experiences)
+
+
+@pytest.fixture(scope="module")
+def tables() -> tuple[vt.ContentTables, Callable]:
+    return _tables(50)
+
+
+@pytest.fixture(scope="module")
+def longer_tables() -> tuple[vt.ContentTables, Callable]:
+    """Sessions long enough that half of one holds the joint model's fit of a
+    day: at 50 visits the fitter refuses three of the four day fits of two
+    folds, and makes the animal's penalty search again after each."""
+    return _tables(100)
 
 
 def _not_at_risk(event_arms, key, kind, cap=None, exclusions=None) -> pd.DataFrame:
@@ -182,8 +197,8 @@ def test_the_rate_designs_list_is_read_from_the_rate_tables():
         assert list(listed.columns) == ["event_start_s", "reason", "in_default_set"]
 
 
-@pytest.fixture
-def simulated(tables, monkeypatch, tmp_path_factory):
+def _simulate(tables, monkeypatch, tmp_path_factory) -> vt.ContentTables:
+    """Make the runner read ``tables`` in place of the stored ones."""
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
     tables, bins = tables
@@ -191,6 +206,16 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(content_family, "bins_source", lambda plan: bins)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     return tables
+
+
+@pytest.fixture
+def simulated(tables, monkeypatch, tmp_path_factory):
+    return _simulate(tables, monkeypatch, tmp_path_factory)
+
+
+@pytest.fixture
+def longer_simulated(longer_tables, monkeypatch, tmp_path_factory):
+    return _simulate(longer_tables, monkeypatch, tmp_path_factory)
 
 
 def _plan(tmp_path, *extra, response="simulated:nothing:3", models=("C1",)):
@@ -854,13 +879,13 @@ def test_a_run_of_joint_and_a_variant_goes_from_the_fits_to_the_checks(
 @pytest.mark.parametrize("fit_by", ["animal", "day"])
 @pytest.mark.parametrize("variant", content_models.VARIANTS)
 def test_a_run_of_joint_and_a_variant_has_a_held_out_gain(
-    simulated, tmp_path, variant, fit_by
+    longer_simulated, tmp_path, variant, fit_by
 ):
     """The held-out stages of a run with the joint model and a variant of it
-    end ok, with a gain for the variant. The folds choose their own penalties
-    and read no stored fit, so the run has no fit stage. One variant and one
-    unit of the fit a test, so that they can run at the same time; both units
-    in one summary are in
+    end ok, with every training fit made and a gain for the variant. The
+    folds choose their own penalties and read no stored fit, so the run has no
+    fit stage. One variant and one unit of the fit a test, so that they can
+    run at the same time; both units in one summary are in
     ``test_a_tiny_run_goes_from_the_plan_to_the_held_out_summary``."""
     run_dir = _variant_plan(tmp_path, variant, fit_by)
     _run(run_dir, fit_script, "cohort")
@@ -891,6 +916,8 @@ def test_a_run_of_joint_and_a_variant_has_a_held_out_gain(
     assert len(stages) == 2
     _assert_every_piece_ok(stages)
     (folder,) = (run_dir / "heldout").iterdir()
+    scores = pd.read_parquet(folder / "summary" / "scores.parquet")
+    assert sc.refused_fold_fits(scores) == {}
     gains = pd.read_parquet(folder / "summary" / "gains.parquet")
     assert set(gains["fit_by"]) == {fit_by}
     assert f"{variant} against joint" in set(gains["comparison"])
