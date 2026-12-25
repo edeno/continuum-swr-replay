@@ -49,6 +49,7 @@ from scripts.checks.compare_regression_to_mgcv import FIXTURE_DIR
 
 from .conftest import (
     draw_response,
+    jax_family,
     numeric_gradient,
     numeric_hessian,
     relative_error,
@@ -469,6 +470,80 @@ def test_derivatives_of_the_free_blocks_are_those_of_every_block(
             np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
         else:
             np.testing.assert_array_equal(got, want)
+
+
+@pytest.mark.parametrize("family", ["poisson", "bernoulli", "grouped_softmax"])
+def test_the_laplace_derivatives_equal_the_formula_pair_by_pair(family: str) -> None:
+    """The gradient and Hessian are those of the kernel's documented formula
+    with each matrix written out and each pair of penalties taken in turn,
+    the information's derivatives from the family's own methods."""
+    lik, data, blocks = _session(family, 3, seed=11)
+    rho = np.array([0.5, 2.0, -1.0])
+    at = _score(lik, data, blocks, rho)
+    p, b = data.X.shape[1], at.fit.beta
+    rows = lik.pad(data.X, data.y, data.aux)
+    fixed = (rows.X, rows.X @ b, rows.y, rows.aux, rows.weight)
+
+    def dinformation(*directions):
+        """The information's derivative in one direction, or in two."""
+        order = "dinformation" if len(directions) == 1 else "d2information"
+        with jax.enable_x64(True):
+            made = jax_family(lik, order, *fixed, *(rows.X @ d for d in directions))
+            return np.array(made)
+
+    S_j = reml.penalty_stack(blocks, rho, p)
+    inverse = np.linalg.inv(at.fit.A)
+    b_j = [-inverse @ S @ b for S in S_j]
+    A_j = [S + dinformation(d) for S, d in zip(S_j, b_j, strict=True)]
+    ranks = [block.rank for block in blocks]
+    gradient = [
+        0.5 * (b @ S_j[j] @ b - ranks[j] + np.trace(inverse @ A_j[j])) for j in range(3)
+    ]
+    hessian = np.zeros((3, 3))
+    for j in range(3):
+        for k in range(3):
+            same = float(j == k)
+            b_jk = -inverse @ (A_j[k] @ b_j[j] + S_j[j] @ b_j[k]) + same * b_j[j]
+            A_jk = dinformation(b_j[j], b_j[k]) + dinformation(b_jk) + same * S_j[j]
+            hessian[j, k] = 0.5 * (
+                same * b @ S_j[j] @ b
+                + 2.0 * b_j[k] @ S_j[j] @ b
+                - np.trace(inverse @ A_j[k] @ inverse @ A_j[j])
+                + np.trace(inverse @ A_jk)
+            )
+    np.testing.assert_allclose(at.gradient, gradient, rtol=1e-8)
+    np.testing.assert_allclose(at.hessian, hessian, rtol=1e-8, atol=1e-10)
+
+
+def test_the_laplace_derivatives_hold_no_matrix_per_pair_of_penalties() -> None:
+    """The compiled kernel's working memory stays below one ``(p, p)`` matrix
+    for each pair of penalties: with 54 penalties on 762 columns (the content
+    series' joint model) a stack over the 1,485 pairs is 6.9 GB."""
+    m, p, n = 24, 48, 64
+    X = np.ones((n, p))
+    pairs_stack = m * (m + 1) // 2 * p * p * 8
+    with jax.enable_x64(True):
+        rows = Poisson().pad(X, np.ones(n), np.zeros(n))
+        zero = np.float64(0.0)
+        lowered = reml._laplace_derivatives.lower(
+            Poisson(),
+            rows.X,
+            rows.y[None],
+            rows.aux,
+            rows.weight,
+            np.zeros((m, p, p)),
+            np.eye(p),
+            np.eye(p),
+            np.zeros(p),
+            np.zeros((m, p)),
+            zero,
+            zero,
+            zero,
+            np.ones(m),
+            np.arange(m),
+        )
+    working = lowered.compile().memory_analysis().temp_size_in_bytes
+    assert working < pairs_stack
 
 
 @pytest.mark.parametrize("family", ["poisson", "bernoulli", "grouped_softmax"])

@@ -44,18 +44,107 @@ jobs:
   test:
     runs-on: ubuntu-latest
     # A hung test ends the job here instead of at GitHub's six-hour limit.
-    timeout-minutes: 90
+    timeout-minutes: ${{ matrix.minutes || 90 }}
     strategy:
       fail-fast: false
       # Every push runs the whole suite: the fast tests on both Pythons, and
-      # the slow ones (Monte Carlo and end-to-end, `@pytest.mark.slow`) once,
-      # in parallel, since they take about half the time on the 2-CPU runner.
+      # the slow ones (Monte Carlo and end-to-end, `@pytest.mark.slow`) once.
+      # Each is split by folder into jobs that run at the same time, to stay
+      # under the time limit; the last job of a split takes everything the
+      # others leave out, so a new test folder is always in one of them.
       matrix:
         python-version: ["3.11", "3.12"]
         tests: ["not slow"]
+        part: ["replay models", "the rest"]
         include:
+          - part: "replay models"
+            paths: "tests/analysis/replay_models"
+          - part: "the rest"
+            paths: "tests --ignore=tests/analysis/replay_models"
           - python-version: "3.11"
             tests: "slow"
+            part: "rate series"
+            paths: "tests/analysis/replay_models/rate"
+          - python-version: "3.11"
+            tests: "slow"
+            part: "mPFC series"
+            paths: "tests/analysis/replay_models/mpfc"
+          # The long content tests fit the joint model and a variant of it. Each
+          # variant is a job; the last takes what the others do not name. A job
+          # runs two tests at a time, each on its half of the cores
+          # (tests/conftest.py): a test takes up to 4 GB of the machine's 16.
+          # -vv names each test in the log as it ends.
+          - python-version: "3.11"
+            tests: "slow"
+            part: "content, joint:unc-visited"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "joint:unc-visited"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
+            part: "content, joint:value-smooth"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "joint:value-smooth"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
+            part: "content, joint:evidence"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "joint:evidence"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
+            part: "content, joint:first-visit"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "joint:first-visit"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
+            part: "content, joint:before-switch"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "joint:before-switch"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
+            part: "content, the rest"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "not (joint:unc-visited or joint:value-smooth or joint:evidence or joint:first-visit or joint:before-switch)"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
+            part: "scripts and integration"
+            paths: >-
+              tests/scripts
+              tests/integration
+              --ignore=tests/scripts/replay_models/content/test_content_series_runner.py
+          - python-version: "3.11"
+            tests: "slow"
+            part: "the other slow tests"
+            paths: >-
+              tests
+              --ignore=tests/scripts
+              --ignore=tests/integration
+              --ignore=tests/analysis/replay_models/rate
+              --ignore=tests/analysis/replay_models/mpfc
+              --ignore=tests/analysis/replay_models/content/test_variants.py
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
@@ -75,9 +164,10 @@ jobs:
 
       # -rs lists each skipped test with its reason: the bit-for-bit fold-fit
       # tests are not run here, because one runner type does not repeat the
-      # library's computation and a job cannot choose its machine.
+      # library's computation and a job cannot choose its machine. --durations
+      # lists the slowest tests, to keep the split even.
       - name: Run tests
-        run: uv run --frozen --python ${{ matrix.python-version }} pytest -q -rs -m "${{ matrix.tests }}"
+        run: uv run --frozen --python ${{ matrix.python-version }} pytest -q -rs --durations=25 -m "${{ matrix.tests }}" ${{ matrix.paths }}
 
   manuscript:
     # Builds paper/main.pdf from the committed sources, figures and macros, as
