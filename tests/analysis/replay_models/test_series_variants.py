@@ -147,7 +147,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
             if spec.layer == "question"
             and spec.name not in ("Q-uncertainty",)
             and spec.name not in ("Q-uncertainty-drift", "Q-first-visit")
-            and spec.name != "Q-relative-value"
+            and spec.name != "Q-stay-switch"
             for t in spec.terms
         }
         assert others == set(models["joint"].terms), family
@@ -167,7 +167,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
     # the content series by place: the first visit after a switch is
     # supplemental there too (decisions of 2026-12-11)
     assert content_models.SUPPLEMENTAL == (
-        "Q-relative-value",
+        "Q-stay-switch",
         "Q-first-visit",
         "Q-uncertainty",
     )
@@ -195,7 +195,7 @@ def test_the_variants_of_each_family():
         "joint:value-smooth": (content_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (content_models.EVIDENCE_VISITED_KEY,),
         "joint:first-visit": tuple(content_models.FIRST_VISIT_KEYS.values()),
-        "joint:relative-value": tuple(content_models.RELATIVE_VALUE_KEYS.values()),
+        "joint:stay-switch": content_models.CHOICE_VALUE_TERMS,
         "joint:before-switch": (content_models.BEFORE_SWITCH_KEY,),
     }
     for variants, models, every, value in (

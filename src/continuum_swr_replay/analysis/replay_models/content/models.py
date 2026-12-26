@@ -184,14 +184,16 @@ event reads the training fit's), on the place's rows, so that ``rew:<place>``
 stays the reward effect at the unit's mean value. A missing current value is
 the unit's mean (the neutral value, counted).
 
-The relative value (``Q-relative-value``, ``joint:relative-value``):
-``rel_value:<place>``, on the place's rows, the value of leaving for the better
-of the other two patches less the value of staying, for the animal's NEXT
-choice: the larger of the other patches' mean values (each the mean of its
-two wells') less the near well's value (:func:`design.relative_value`), less
-the unit's mean of it over its events. It is Comrie et al.'s (2026) Switch
-value less Stay value, seen from the well the animal is at. An event with a
-missing leaf value has the unit's mean (the neutral value, counted).
+The values of the animal's NEXT choice (``Q-stay-switch``,
+``joint:stay-switch``): ``stay_value:<place>`` and ``switch_value:<place>``, on
+the place's rows, the value of staying (the near well's) and the value of
+leaving (the larger of the other two patches' mean values, each the mean of
+its two wells'; :func:`design.choice_values`), each less the unit's mean of it
+over its events. They are Comrie et al.'s (2026) Stay and Switch values, seen
+from the well the animal is at. They are two terms and not their difference:
+the value of staying varies several times as much as that of leaving, so the
+difference is nearly the value of staying with its sign turned. An event with
+a missing value has the unit's mean of it (the neutral value, counted).
 
 The unit step (:func:`design.unit_rows`): the clocks on the log axis, the value and
 the uncertainty as their deviation within the event (each leaf row less the
@@ -270,6 +272,10 @@ __all__ = [
     "BELIEF_SLOPES",
     "CENTERED",
     "CENTERED_LEVELS",
+    "CHOICES",
+    "CHOICE_VALUE",
+    "CHOICE_VALUE_KEYS",
+    "CHOICE_VALUE_TERMS",
     "CLOCK_CURVES",
     "COUNT_CURVES",
     "CURRENT_WELL_KEY",
@@ -294,10 +300,6 @@ __all__ = [
     "PREVIOUS_EVENT_ADJUSTED",
     "RECENCY_KEY",
     "REDUCED_FORMS",
-    "RELATIVE_VALUE",
-    "RELATIVE_VALUE_KEYS",
-    "RELATIVE_VALUE_MODEL",
-    "RELATIVE_VALUE_SUFFIX",
     "REWARD_EFFECT_KEYS",
     "REW_KEYS",
     "RULE_CHANGE_KEYS",
@@ -346,11 +348,16 @@ VALUE_WITHIN_EVENT = "value_arm_within_event"
 #: ``EFFECT_PLACES``, ``rew`` times the current well's value less the unit's
 #: mean of it over its events; 0 on every other row.
 SURPRISE: dict[str, str] = {p: f"rew_x_value_cur_x_{p}" for p in EFFECT_PLACES}
-#: The relative value's columns (the unit step makes them,
+#: The animal's next choice: the near well, or another patch.
+CHOICES: tuple[str, ...] = ("stay", "switch")
+#: Each choice's value's columns (the unit step makes them,
 #: :func:`design.event_columns`): on the rows of each place of
-#: ``EFFECT_PLACES``, the event's relative value (:func:`design.relative_value`)
-#: less the unit's mean of it over its events; 0 on every other row.
-RELATIVE_VALUE: dict[str, str] = {p: f"relative_value_x_{p}" for p in EFFECT_PLACES}
+#: ``EFFECT_PLACES``, the event's value of the choice
+#: (:func:`design.choice_values`) less the unit's mean of it over its events;
+#: 0 on every other row.
+CHOICE_VALUE: dict[str, dict[str, str]] = {
+    c: {p: f"{c}_value_x_{p}" for p in EFFECT_PLACES} for c in CHOICES
+}
 #: The event-level 0/1 variables that have a level by place, each centered on
 #: the unit's mean of it over its events (the lead's decision 13 of
 #: 2026-12-11; :func:`design.event_columns`, the constant recorded by
@@ -426,8 +433,14 @@ FAMILIARITY_KEY = "s(log(k), by = V_arm:far)"
 HISTORY_KEY = "s(log(k), by = R_arm:far)"
 VALUE_KEY = "value_arm"
 SURPRISE_KEYS = by_place("rew:value_cur:{place}")
-#: The relative value by place (``Q-relative-value``, ``joint:relative-value``).
-RELATIVE_VALUE_KEYS = by_place("rel_value:{place}")
+#: The values of staying and of leaving by place (``Q-stay-switch``,
+#: ``joint:stay-switch``).
+CHOICE_VALUE_KEYS: dict[str, dict[str, str]] = {
+    c: by_place(f"{c}_value:{{place}}") for c in CHOICES
+}
+CHOICE_VALUE_TERMS: tuple[str, ...] = tuple(
+    key for by in CHOICE_VALUE_KEYS.values() for key in by.values()
+)
 RECENCY_KEY = "s(log(since_visit), by = visited:far)"
 DRIFT_KEYS = by_place("s(trial, by = {place})")
 #: The one drift curve on the far wells of a reduced form (:data:`REDUCED_FORMS`).
@@ -575,16 +588,23 @@ def _place_terms() -> list[sf.TermDefinition]:
                     Slope(SURPRISE[p], s.weak_log_penalty, support=PLACE_COLUMNS[p])
                 ],
             ),
-            sf.TermDefinition(
-                RELATIVE_VALUE_KEYS[p],
-                "the better other patch's mean value less the near well's (less "
-                f"the unit's mean of it), on the {p} rows (the weak penalty; "
-                "Q-relative-value, joint:relative-value)",
-                reads=(VALUE_ARM, on),
-                # the default support rule: the median over every row is 0 (most
-                # rows are off the place), so it counts the events above and
-                # below the center
-                build=lambda s, p=p: [Slope(RELATIVE_VALUE[p], s.weak_log_penalty)],
+            *(
+                sf.TermDefinition(
+                    CHOICE_VALUE_KEYS[c][p],
+                    f"{what} (less the unit's mean of it), on the {p} rows (the "
+                    "weak penalty; Q-stay-switch, joint:stay-switch)",
+                    reads=(VALUE_ARM, on),
+                    # the default support rule: the median over every row is 0
+                    # (most rows are off the place), so it counts the events
+                    # above and below the center
+                    build=lambda s, c=c, p=p: [
+                        Slope(CHOICE_VALUE[c][p], s.weak_log_penalty)
+                    ],
+                )
+                for c, what in (
+                    ("stay", "the near well's value"),
+                    ("switch", "the better other patch's mean value"),
+                )
             ),
             sf.TermDefinition(
                 DRIFT_KEYS[p],
@@ -783,7 +803,7 @@ READ_SLOPES: tuple[str, ...] = (
     *CURRENT_WELL_COLUMNS.values(),
     VALUE_ARM,
     *SURPRISE.values(),
-    *RELATIVE_VALUE.values(),
+    *(c for by in CHOICE_VALUE.values() for c in by.values()),
     UNCERT_ARM,
     UNCERT_VISITED,
     EVIDENCE_VISITED,
@@ -810,7 +830,7 @@ OWN_COLUMNS: frozenset[str] = frozenset(
         FAR_VISITED,
         VALUE_CURRENT,
         *SURPRISE.values(),
-        *RELATIVE_VALUE.values(),
+        *(c for by in CHOICE_VALUE.values() for c in by.values()),
         *CENTERED.values(),
         *(applies for _, _, applies, _ in COUNT_CURVES),
         *FIRST_VISIT.values(),
@@ -917,10 +937,10 @@ _QUESTIONS = (
         "Q-value",
     ),
     (
-        "Q-relative-value",
-        (VALUE_KEY, *_keys(RELATIVE_VALUE_KEYS)),
-        "Does each place's share change when another patch is expected to pay "
-        "more than the other well of this patch, beyond each arm's own value?",
+        "Q-stay-switch",
+        (VALUE_KEY, *CHOICE_VALUE_TERMS),
+        "Does each place's share change with the value of staying in this patch "
+        "and with the value of leaving it, beyond each arm's own value?",
         "Q-value",
     ),
     (
@@ -965,11 +985,11 @@ _QUESTIONS = (
 #: the evidence count (the joint model with the uncertainty slope is
 #: ``joint:unc``); the first visit after a patch switch is a point of the
 #: curves over the visits since it (the joint model with the indicators in
-#: their place is ``joint:first-visit``); the relative value is made from the
-#: same beliefs as the arm's value and is nearly the near well's value with
-#: its sign turned (the joint model with it is ``joint:relative-value``).
+#: their place is ``joint:first-visit``); the values of staying and leaving
+#: are made from the same beliefs as the arm's value (the joint model with
+#: them is ``joint:stay-switch``).
 SUPPLEMENTAL: tuple[str, ...] = (
-    "Q-relative-value",
+    "Q-stay-switch",
     "Q-first-visit",
     "Q-uncertainty",
 )
@@ -1029,8 +1049,8 @@ UNCERT_VISITED_SUFFIX = ":unc-visited"
 #: series' ``rate.models.BEFORE_SWITCH_SUFFIX``, ``FIRST_VISIT_SUFFIX``).
 BEFORE_SWITCH_SUFFIX = ":before-switch"
 FIRST_VISIT_SUFFIX = ":first-visit"
-#: The suffix of the name of ``joint:relative-value``.
-RELATIVE_VALUE_SUFFIX = ":relative-value"
+#: The suffix of the name of ``joint:stay-switch``.
+STAY_SWITCH_SUFFIX = ":stay-switch"
 
 #: Each patch-switch curve's key -> the first-visit indicator's on its rows.
 _SWITCH_TO_FIRST_VISIT = {
@@ -1069,10 +1089,10 @@ _SWITCH_TO_FIRST_VISIT = {
 #:   the next patch switch on the leaf arms of the patch the animal moves to
 #:   next (:data:`BEFORE_SWITCH_KEY`). It reads the later visits, as the time
 #:   until leaving does: it describes.
-#: - ``joint:relative-value``: the joint model and the relative value by place
-#:   (:data:`RELATIVE_VALUE_KEYS`): whether the paths to the other patches are
-#:   represented more when leaving is worth more than staying, beyond each
-#:   arm's own value.
+#: - ``joint:stay-switch``: the joint model and the values of staying and of
+#:   leaving by place (:data:`CHOICE_VALUE_KEYS`): whether the paths to the
+#:   other patches are represented more when leaving is worth more, or staying
+#:   less, beyond each arm's own value.
 VARIANTS: dict[str, ContentModel] = {
     m.name: m
     for m in (
@@ -1083,7 +1103,7 @@ VARIANTS: dict[str, ContentModel] = {
             "other term in the model?",
             # every question's terms but the first visit's, in their order
             sf.joint_terms(
-                MODELS[BASE].terms, _QUESTIONS, ("Q-relative-value", "Q-first-visit")
+                MODELS[BASE].terms, _QUESTIONS, ("Q-stay-switch", "Q-first-visit")
             ),
         ),
         sf.variant(
@@ -1123,11 +1143,11 @@ VARIANTS: dict[str, ContentModel] = {
         ),
         sf.variant(
             MODELS["joint"],
-            RELATIVE_VALUE_SUFFIX,
-            "Does each place's share change when another patch is expected to pay "
-            "more than the other well of this patch, with every other term in the "
+            STAY_SWITCH_SUFFIX,
+            "Does each place's share change with the value of staying in this "
+            "patch and with the value of leaving it, with every other term in the "
             "model?",
-            (*MODELS["joint"].terms, *_keys(RELATIVE_VALUE_KEYS)),
+            (*MODELS["joint"].terms, *CHOICE_VALUE_TERMS),
         ),
     )
 }
@@ -1139,8 +1159,6 @@ UNCERTAINTY_VISITED: dict[str, ContentModel] = {
 #: The names of the two variants about the patch switch (:data:`VARIANTS`).
 BEFORE_SWITCH_MODEL = f"joint{BEFORE_SWITCH_SUFFIX}"
 FIRST_VISIT_MODEL = f"joint{FIRST_VISIT_SUFFIX}"
-#: The name of the variant with the relative value (:data:`VARIANTS`).
-RELATIVE_VALUE_MODEL = f"joint{RELATIVE_VALUE_SUFFIX}"
 #: The variants that are not nested with the joint model: their comparison
 #: with it is a ``rival`` (``series_comparison.variant_comparisons``).
 NOT_NESTED: tuple[str, ...] = (FIRST_VISIT_MODEL,)

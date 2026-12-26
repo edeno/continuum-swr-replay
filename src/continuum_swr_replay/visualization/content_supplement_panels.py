@@ -396,9 +396,9 @@ def draw_moved(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 #: ``joint:unc`` and ``joint:unc-visited`` against ``joint``; the other
 #: variants (``joint:value-smooth``, ``joint:evidence``, and since 2026-12-11
 #: ``joint:first-visit``, a rival of ``joint``, not nested, and
-#: ``joint:before-switch``) are at the end, with the relative value of the
-#: next choice, alone and in its variant ``joint:relative-value``. A
-#: comparison the summary does not hold is left out (:func:`split_terms`).
+#: ``joint:before-switch``) are at the end, with the values of staying
+#: and leaving, alone and in their variant ``joint:stay-switch``. A comparison
+#: the summary does not hold is left out (:func:`split_terms`).
 #: The uncertainty's entries' labels.
 UNCERTAINTY = "Uncertainty"
 UNCERTAINTY_VISITED = "Uncertainty, visited arms"
@@ -456,10 +456,10 @@ SPLIT_TERMS = (
     ("First visit, as a step", (("joint:first-visit against joint", False),)),
     ("Before a switch", (("joint:before-switch against joint", False),)),
     (
-        "Relative value",
+        "Stay and Switch values",
         (
-            ("Q-relative-value against Q-value", True),
-            ("joint:relative-value against joint", False),
+            ("Q-stay-switch against Q-value", True),
+            ("joint:stay-switch against joint", False),
         ),
     ),
 )

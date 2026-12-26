@@ -873,12 +873,16 @@ BY_PLACE = {
         tuple(f"surprise:{p}" for p in cc.EFFECT_PLACES),
         False,
     ),
-    "relative_value": (
-        tuple(content_models.RELATIVE_VALUE_KEYS.values()),
-        _small("relative_value", *content_models.RELATIVE_VALUE_KEYS.values()),
+    "choice_values": (
+        content_models.CHOICE_VALUE_TERMS,
+        _small("choice_values", *content_models.CHOICE_VALUE_TERMS),
         (
             *css.PLACE_LEVELS.values(),
-            *(f"relative_value:{p}" for p in cc.EFFECT_PLACES),
+            *(
+                f"{c}_value:{p}"
+                for c in content_models.CHOICES
+                for p in cc.EFFECT_PLACES
+            ),
         ),
         False,
     ),
@@ -933,7 +937,7 @@ def test_every_term_by_place_is_planted_in_a_recovery():
         content_models.FAMILIARITY_KEY,
         content_models.HISTORY_KEY,
         *content_models.SURPRISE_KEYS.values(),
-        *content_models.RELATIVE_VALUE_KEYS.values(),
+        *content_models.CHOICE_VALUE_TERMS,
         content_models.RECENCY_KEY,
         *content_models.PATCH_SWITCH_KEYS.values(),
         *content_models.FIRST_VISIT_KEYS.values(),

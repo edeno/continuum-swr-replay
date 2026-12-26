@@ -135,16 +135,18 @@ do not already carry them; the value and the uncertainty are slopes within the e
   missing current value is the center (the neutral value, counted). So `rew:<place>` stays the reward effect
   at the unit's mean value. A slope with a support column (`Slope(..., support=<0/1 column>)`) is the rule for
   a column that is 0 on most rows.
-- The relative value (`Q-relative-value`, `joint:relative-value`): `rel_value:<place>`, on the place's rows, the
-  value of leaving less the value of staying for the animal's next choice (`design.relative_value`): the larger
-  of the other two patches' mean values (each the mean of its two wells') less the near well's value, less the
-  unit's mean of it over its events (`design.RELATIVE_VALUE_CENTER`; a held-out event reads the training fit's;
-  an event with a missing leaf value is at the center, counted). It is Comrie et al.'s (2026) Switch value less
-  Stay value, seen from the well the animal is at; `relative_value_switch_minus_stay_preoutcome` of the trial table is
-  that of the choice that brought the animal to this well, so it is not read. A slope within the leaf arms
-  (`value_arm`) cannot test their effect, because much of the content on the paths to other patches is on the
-  trunks, which carry no value. The unvisited patches' beliefs return to 0.5 within a few trials, so the
-  relative value is nearly the near well's value with its sign turned.
+- The values of staying and of leaving (`Q-stay-switch`, `joint:stay-switch`): `stay_value:<place>` and
+  `switch_value:<place>`, on the place's rows, the two values of the animal's next choice
+  (`design.choice_values`): staying is the near well's value, leaving the larger of the other two patches' mean
+  values (each the mean of its two wells'). Each is less the unit's mean of it over its events
+  (`design.CHOICE_VALUE_CENTERS`; a held-out event reads the training fit's; an event with a missing value is at
+  the center, counted). They are Comrie et al.'s (2026) Stay and Switch values, seen from the well the animal is at;
+  the trial table's `relative_value_switch_minus_stay_preoutcome` is that of the choice that brought the animal to
+  this well, so it is not read. A slope within the leaf arms (`value_arm`) cannot test their effect, because much
+  of the content on the paths to other patches is on the trunks, which carry no value. The two are separate terms,
+  not one difference: the unvisited patches' beliefs return to 0.5 within a few trials, so the value of leaving
+  varies several times less than that of staying, and their difference is nearly the value of staying with its
+  sign turned.
 - The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
   centered on its event's leaf mean, and the trunk rows carry none.
 - The familiarity curve (`s(log(k), by = V_arm:far)`, `Q-familiarity`): a curve over "visits back" on whether
@@ -184,7 +186,7 @@ do not already carry them; the value and the uncertainty are slopes within the e
 | Q-history | Q-familiarity | `s(log(k), by = R_arm:far)` |
 | Q-value | C6 | `value_arm` |
 | Q-surprise | Q-value | `rew:value_cur:<p>` |
-| Q-relative-value (supplemental) | Q-value | `rel_value:<p>` |
+| Q-stay-switch (supplemental) | Q-value | `stay_value:<p>`, `switch_value:<p>` |
 | Q-recency-and-switch | C6 | `s(log(since_visit), by = visited:far)`, `s(since_patch_switch, by = <s>)` |
 | Q-first-visit (supplemental) | C6 | `first_visit:<s>` |
 | Q-drift | C6 | `s(trial, by = <p>)` |
@@ -208,7 +210,7 @@ on held-out data (`series_comparison.variant_comparisons`):
   curve's place in the table (not nested with `joint`: `content.models.NOT_NESTED`);
 - `joint:before-switch` adds `s(until_patch_switch, by = next_patch)`, a curve over the visits until the next
   patch switch on the leaf arms of the patch the animal moves to next. It reads the later visits: it describes.
-- `joint:relative-value` adds `rel_value:<p>`, the relative value of the next choice by place.
+- `joint:stay-switch` adds `stay_value:<p>` and `switch_value:<p>`, the values of staying and of leaving by place.
 
 One alternative full model, `joint:prev` (decision C8), adds the share that the previous event of the same
 kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
@@ -234,7 +236,7 @@ contract with the figures and the reported values:
 | `leaving_quarter_s_vs_2_s:<p>` | the leaving curve at 0.25 s against 2 s before leaving |
 | `current_well:<well>` (wells 0 to 5) | the current well's own level (per raw unit) |
 | `value_arm`, `surprise:<p>` | the value slope; the surprise per unit of the current well's value |
-| `relative_value:<p>` | the relative value of the next choice, per unit (`Q-relative-value`, `joint:relative-value`) |
+| `stay_value:<p>`, `switch_value:<p>` | the value of staying, and of leaving, per unit (`Q-stay-switch`, `joint:stay-switch`) |
 | `uncert_arm`, `uncert_visited_arm`, `evidence_visited_arm` | the variants' slopes |
 | `after_patch_switch:<s>`, `first_visit:<s>`, `after_rule_change:<p>`, `before_patch_switch` | the levels after (before) a change |
 | `prev_self_arm`, `prev_other_arm` | `joint:prev`'s coefficients |

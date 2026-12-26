@@ -78,7 +78,7 @@ def test_the_comparisons_mirror_the_rate_series_readings():
         "Q-history against Q-familiarity",
         "Q-value against C6",
         "Q-surprise against Q-value",
-        "Q-relative-value against Q-value",
+        "Q-stay-switch against Q-value",
         "Q-recency-and-switch against C6",
         "Q-first-visit against C6",
         "Q-drift against C6",

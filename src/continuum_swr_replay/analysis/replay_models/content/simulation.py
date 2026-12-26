@@ -50,9 +50,9 @@ shares are drawn about them by the calibrated noise
   ``size / SD * deviation``, as the model reads it; the uncertainty slope of
   ``joint:unc-visited`` the same over the visited far-well rows
   (``models.WITHIN_EVENT_SLOPES``).
-- The relative value on a place's rows is ``size * (relative value - c)``
-  (``design.relative_value``), ``c`` the animal's mean of it over its events (a
-  missing one at ``c``).
+- The value of staying, and of leaving, on a place's rows is
+  ``size * (value - c)`` (``design.choice_values``), ``c`` the animal's mean of it
+  over its events (a missing one at ``c``).
 - The surprise on a place's rows is ``size * rew * (value_current - c)``, ``c``
   the animal's mean of the current well's value over its events (a missing
   value at ``c``), as the model's column is made at the animal unit
@@ -132,7 +132,7 @@ __all__ = [
     "PLACE_LEVELS",
     "REWARD_CURVE_TAU_S",
     "SCENARIOS",
-    "RELATIVE_VALUE_SIZE",
+    "CHOICE_VALUE_SIZE",
     "SURPRISE_SIZE",
     "TRUTH_OF",
     "VISIT_SD",
@@ -211,10 +211,10 @@ MODERATE = 0.3
 #: current value 0.1 below the animal's mean.
 SURPRISE_SIZE = -1.5
 
-#: The relative value's size per unit (log share ratio, times the place's
-#: factor): a relative value 0.1 above the animal's mean moves a place's share
-#: by 0.15.
-RELATIVE_VALUE_SIZE = 1.5
+#: The size of the value of staying and of leaving per unit (log share ratio,
+#: times the place's factor): unequal and of opposite signs, so that a fit that
+#: takes one for the other, or reads only their difference, is seen.
+CHOICE_VALUE_SIZE: dict[str, float] = {"stay": -1.0, "switch": 3.0}
 
 #: The current well's own levels on the current arm's row, by well (summing to
 #: zero, as the model's effect coding).
@@ -313,7 +313,8 @@ EFFECTS: dict[str, object] = {
         for p in _PLACES
     },
     **{
-        content_models.RELATIVE_VALUE_KEYS[p]: RELATIVE_VALUE_SIZE * PLACE_FACTORS[p]
+        content_models.CHOICE_VALUE_KEYS[c][p]: size * PLACE_FACTORS[p]
+        for c, size in CHOICE_VALUE_SIZE.items()
         for p in _PLACES
     },
     content_models.RECENCY_KEY: _recency,
@@ -334,7 +335,12 @@ EFFECTS: dict[str, object] = {
 
 _REW = {content_models.REW_KEYS[p]: p for p in _PLACES}
 _SURPRISE = {content_models.SURPRISE_KEYS[p]: p for p in _PLACES}
-_RELATIVE_VALUE = {content_models.RELATIVE_VALUE_KEYS[p]: p for p in _PLACES}
+#: Each choice's value's key -> its choice and its place.
+_CHOICE_VALUE = {
+    content_models.CHOICE_VALUE_KEYS[c][p]: (c, p)
+    for c in content_models.CHOICES
+    for p in _PLACES
+}
 _FIRST_VISIT = {content_models.FIRST_VISIT_KEYS[p]: p for p in cc.SWITCH_PLACES}
 #: Each count curve: its key -> its count column, where it applies and its
 #: place (``models.COUNT_CURVES``).
@@ -433,10 +439,16 @@ SCENARIOS: dict[str, Scenario] = {
         "the reward on this visit and the surprise by place: is the surprise "
         "recovered place by place, and does the value slope take any of it?",
     ),
-    "relative_value_only": Scenario(
-        _keys(content_models.RELATIVE_VALUE_KEYS),
-        "the relative value by place alone: is it recovered place by place, and "
-        "does the value slope, made from the same beliefs, take any of it?",
+    "stay_switch_only": Scenario(
+        content_models.CHOICE_VALUE_TERMS,
+        "the values of staying and of leaving by place alone: is each recovered "
+        "place by place, and does the value slope, made from the same beliefs, "
+        "take any of them?",
+    ),
+    "stay_only": Scenario(
+        _keys(content_models.CHOICE_VALUE_KEYS["stay"]),
+        "the value of staying by place alone: does the value of leaving show an "
+        "effect that is not there?",
     ),
     "drift_only": Scenario(
         _keys(content_models.DRIFT_KEYS),
@@ -595,8 +607,8 @@ class AnimalContext:
     value_center : float
         The animal's mean of the current well's value over its events (the
         surprise's centering; 0 with no value).
-    relative_value_center : float
-        The animal's mean of the relative value over its events (0 with none).
+    choice_value_center : dict of str to float
+        The animal's mean of each choice's value over its events (0 with none).
     arrival_range_s : float
         The run's arrival range (s): the planted curves over the time since
         arrival are flat beyond it (:func:`_on_curve`).
@@ -609,7 +621,7 @@ class AnimalContext:
     slope_sd: dict
     curve_center: dict
     value_center: float
-    relative_value_center: float
+    choice_value_center: dict
     arrival_range_s: float
 
     def slope(self, key: str) -> float:
@@ -670,12 +682,15 @@ def _value_center(rows: pd.DataFrame) -> float:
     return float(known.mean()) if len(known) else 0.0
 
 
-def _relative_value_center(rows: pd.DataFrame) -> float:
-    """The mean of the relative value over the rows' events, as
+def _choice_value_center(rows: pd.DataFrame) -> dict[str, float]:
+    """The mean of each choice's value over the rows' events, as
     ``design.unit_rows`` centers it; 0 with none."""
-    known = content_design.relative_value(rows)[rows[cc.CUR].to_numpy() == 1]
-    known = known[np.isfinite(known)]
-    return float(known.mean()) if known.size else 0.0
+    out = {}
+    for choice, value in content_design.choice_values(rows).items():
+        known = value[rows[cc.CUR].to_numpy() == 1]
+        known = known[np.isfinite(known)]
+        out[choice] = float(known.mean()) if known.size else 0.0
+    return out
 
 
 def animal_context(
@@ -728,7 +743,7 @@ def animal_context(
         sd,
         curve_center,
         _value_center(pooled),
-        _relative_value_center(pooled),
+        _choice_value_center(pooled),
         float(arrival_range_s),
     )
 
@@ -806,10 +821,12 @@ def term_values(
                 * rows[column].to_numpy(dtype=float)
                 * _surprise_value(rows, context.value_center)
             )
-        elif name in _RELATIVE_VALUE:
-            on = rows[cc.PLACE_COLUMNS[_RELATIVE_VALUE[name]]].to_numpy(dtype=float)
-            value = content_design.relative_value(rows) - context.relative_value_center
-            out[name] = EFFECTS[name] * on * np.nan_to_num(value)
+        elif name in _CHOICE_VALUE:
+            choice, place = _CHOICE_VALUE[name]
+            on = rows[cc.PLACE_COLUMNS[place]].to_numpy(dtype=float)
+            value = content_design.choice_values(rows)[choice]
+            deviation = np.nan_to_num(value - context.choice_value_center[choice])
+            out[name] = EFFECTS[name] * on * deviation
         elif name == content_models.CURRENT_WELL_KEY:
             arm = rows[cc.ARM].to_numpy(dtype=int)
             current = rows[cc.CUR].to_numpy() == 1
@@ -1092,22 +1109,25 @@ def _unit_truth(
             "per_row_sd": size * float(column.std()),
             "per_raw_unit": size,
         }
-    # the relative value, per raw unit and per SD of its column over the unit's
-    # rows; the unit's centering against the draw's moves the place levels
-    # (the far trunks' to the near trunk's, as :func:`_mix`)
-    relative_center = _relative_value_center(rows)
-    relative = np.nan_to_num(content_design.relative_value(rows) - relative_center)
-    relative_level = {}
-    for place in _PLACES:
-        key = content_models.RELATIVE_VALUE_KEYS[place]
-        size = float(EFFECTS[key]) if key in planted else 0.0
-        column = rows[cc.PLACE_COLUMNS[place]].to_numpy(dtype=float) * relative
-        values[f"relative_value:{place}"] = {
-            "per_row_sd": size * float(column.std()),
-            "per_raw_unit": size,
-        }
-        relative_level[place] = size * (relative_center - context.relative_value_center)
-    relative_level["near_trunk"] -= relative_level["far_trunk"]
+    # the values of staying and leaving, per raw unit and per SD of their
+    # columns over the unit's rows; the unit's centering against the draw's
+    # moves the place levels (the far trunks' to the near trunk's, as
+    # :func:`_mix`)
+    choice_center = _choice_value_center(rows)
+    choice_level = dict.fromkeys(_PLACES, 0.0)
+    for choice, value in content_design.choice_values(rows).items():
+        deviation = np.nan_to_num(value - choice_center[choice])
+        moved = choice_center[choice] - context.choice_value_center[choice]
+        for place in _PLACES:
+            key = content_models.CHOICE_VALUE_KEYS[choice][place]
+            size = float(EFFECTS[key]) if key in planted else 0.0
+            column = rows[cc.PLACE_COLUMNS[place]].to_numpy(dtype=float) * deviation
+            values[f"{choice}_value:{place}"] = {
+                "per_row_sd": size * float(column.std()),
+                "per_raw_unit": size,
+            }
+            choice_level[place] += size * moved
+    choice_level["near_trunk"] -= choice_level["far_trunk"]
     # the value and the two uncertainty slopes; the leaf and the restricted
     # uncertainty slopes are two forms of one effect: with one planted, the
     # other's model is not the planted one, and its slope has no closed form
@@ -1170,7 +1190,7 @@ def _unit_truth(
                 content_models.DRIFT_KEYS[place],
             )
         )
-        on_place += _mix(values, centers, place) + relative_level[place]
+        on_place += _mix(values, centers, place) + choice_level[place]
         by_day = {
             d: PLACE_LEVELS[place] + context.day_deviation[d][place] + on_place
             for d in days

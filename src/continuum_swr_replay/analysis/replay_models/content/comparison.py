@@ -14,7 +14,7 @@ terms (the larger model's held-out log likelihood less the smaller's):
 - ``step``: each step of the base against the step before (C1 against C0,
   ..., C6 against C5; a step by place adds its four terms together);
 - ``alone``: each question's model against its parent (the base C6;
-  Q-history against Q-familiarity, Q-surprise and Q-relative-value against
+  Q-history against Q-familiarity, Q-surprise and Q-stay-switch against
   Q-value, Q-uncertainty against Q-drift);
 - ``adjusted``: the joint model with the question's own terms against the
   joint model without them (:data:`DROP_ONE`, built by the rate series'
@@ -49,7 +49,8 @@ terms (the larger model's held-out log likelihood less the smaller's):
   direct test of the uncertainty beyond the recency and familiarity curves),
   ``joint:value-smooth`` (the value as a smooth in place of its straight
   line), ``joint:evidence`` (the log evidence count on the visited far
-  wells), ``joint:relative-value`` (the relative value by place) and
+  wells), ``joint:stay-switch`` (the values of staying and of
+  leaving by place) and
   ``joint:before-switch`` (the curve before a switch on the next patch's
   wells; it reads the later visits), each against ``joint``.
   ``joint:value-smooth`` does not have ``joint``'s value slope, but
@@ -428,7 +429,7 @@ def _common(
     models' designs reads (after ``design.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
     event's lag is read only through whether it exists) and a share. The
-    centering of the surprise, of the relative value and of the levels by
+    centering of the surprise, of the choices' values and of the levels by
     place is the training unit's; it changes no value's being missing, so the
     columns are made here at the center 0."""
     plain = settings.plain()

@@ -79,6 +79,9 @@ from ..content_cohort import (
 from .models import (
     BASELINE,
     CENTERED_LEVELS,
+    CHOICE_VALUE,
+    CHOICE_VALUE_TERMS,
+    CHOICES,
     CLOCK_CURVES,
     COUNT_CURVES,
     DRIFT_CURVES,
@@ -94,8 +97,6 @@ from .models import (
     PREV_SELF_LAG,
     READ_SLOPES,
     RECENCY_KEY,
-    RELATIVE_VALUE,
-    RELATIVE_VALUE_KEYS,
     REWARD_EFFECT_KEYS,
     SURPRISE,
     SURPRISE_KEYS,
@@ -118,7 +119,7 @@ __all__ = [
     "axis_counts",
     "REWARD_AXIS",
     "CENTERS",
-    "RELATIVE_VALUE_CENTER",
+    "CHOICE_VALUE_CENTERS",
     "SURPRISE_CENTER",
     "LEVEL_CENTERS",
     "VALUE_AXIS",
@@ -132,9 +133,9 @@ __all__ = [
     "refuse_event_level_columns",
     "previous_event_shares",
     "event_columns",
-    "has_relative_value",
+    "has_choice_values",
     "has_surprise",
-    "relative_value",
+    "choice_values",
     "unit_rows",
     "with_previous_events",
     "value_within_event",
@@ -434,17 +435,19 @@ def value_within_event(rows: pd.DataFrame) -> np.ndarray:
 SURPRISE_CENTER = "surprise_value_center"
 
 
-#: The key of the unit step's record that holds the relative value's
-#: centering: the unit's mean of :func:`relative_value` over its events
+#: The keys of the unit step's record that hold the centering of each choice's
+#: value: the unit's mean of it (:func:`choice_values`) over its events
 #: (``center``) and the events with one (``n_events_known``).
-RELATIVE_VALUE_CENTER = "relative_value_center"
+CHOICE_VALUE_CENTERS: dict[str, str] = {c: f"{c}_value_center" for c in CHOICES}
 
 
-def relative_value(rows: pd.DataFrame) -> np.ndarray:
-    """Each event's relative value for the animal's next choice, on every row
-    of the event, shape ``(n_rows,)``: the larger of the other two patches'
-    mean values (each the mean of its two wells' :data:`VALUE_ARM`) less the
-    near well's value; NaN for an event with a missing leaf value among them.
+def choice_values(rows: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Each event's value of the animal's next choice, by choice
+    (:data:`models.CHOICES`), on every row of the event, each of shape
+    ``(n_rows,)``: ``stay``, the near well's :data:`VALUE_ARM`; ``switch``, the
+    larger of the other two patches' mean values, each the mean of its two
+    wells'. ``stay`` is NaN for an event whose near well has no value, and
+    ``switch`` for one with a missing value among the other patches' wells.
 
     The current well's value is not read: the animal cannot choose the well
     it is at.
@@ -453,11 +456,15 @@ def relative_value(rows: pd.DataFrame) -> np.ndarray:
     patch = rows[ARM].map(TRACK_SEGMENT_TO_PATCH).to_numpy()
     near = rows[VALUE_ARM].where(rows[PLACE_COLUMNS["near_well"]] == 1)
     far = rows[VALUE_ARM].where(rows[FAR_WELL] == 1)
-    stay = near.groupby(unit).transform("sum", min_count=1)
     patch_mean = far.groupby([unit, patch]).transform("sum", min_count=2) / 2
-    switch = patch_mean.groupby(unit).transform("max")
     known = far.groupby(unit).transform("count") == 4  # both wells of both patches
-    return (switch - stay).where(known).to_numpy(dtype=float)
+    return {
+        "stay": near.groupby(unit).transform("sum", min_count=1).to_numpy(dtype=float),
+        "switch": patch_mean.groupby(unit)
+        .transform("max")
+        .where(known)
+        .to_numpy(dtype=float),
+    }
 
 
 #: The keys of the unit step's record (``covariate_scale``) that hold the
@@ -472,7 +479,7 @@ LEVEL_CENTERS: dict[str, str] = {
 #: Every centering constant of the unit step's record.
 CENTERS: tuple[str, ...] = (
     SURPRISE_CENTER,
-    RELATIVE_VALUE_CENTER,
+    *CHOICE_VALUE_CENTERS.values(),
     *LEVEL_CENTERS.values(),
 )
 
@@ -482,9 +489,10 @@ def has_surprise(spec: ContentModel) -> bool:
     return any(key in spec.terms for key in SURPRISE_KEYS.values())
 
 
-def has_relative_value(spec: ContentModel) -> bool:
-    """Whether a model has the relative value (:data:`models.RELATIVE_VALUE_KEYS`)."""
-    return any(key in spec.terms for key in RELATIVE_VALUE_KEYS.values())
+def has_choice_values(spec: ContentModel) -> bool:
+    """Whether a model has the values of staying and leaving
+    (:data:`models.CHOICE_VALUE_KEYS`)."""
+    return any(key in spec.terms for key in CHOICE_VALUE_TERMS)
 
 
 def centered_families(spec: ContentModel) -> tuple[str, ...]:
@@ -529,9 +537,9 @@ def event_columns(
     for a model with the surprise, its columns (:data:`models.SURPRISE`, on
     each place's rows ``rew`` times the current well's value less the center
     ``centers[SURPRISE_CENTER]``; a missing value at the center, the neutral
-    value); for a model with the relative value, its columns
-    (:data:`models.RELATIVE_VALUE`, on each place's rows :func:`relative_value`
-    less ``centers[RELATIVE_VALUE_CENTER]``; a missing one at the center); for
+    value); for a model with the values of staying and leaving, their columns
+    (:data:`models.CHOICE_VALUE`, on each place's rows :func:`choice_values`
+    less ``centers[CHOICE_VALUE_CENTERS[choice]]``; a missing one at the center); for
     each family of :func:`centered_families`, its centered columns
     (:data:`models.CENTERED_LEVELS`: on the rows of place ``p`` the 0/1
     variable less ``centers[LEVEL_CENTERS[family]]``, 0 on every other row).
@@ -543,8 +551,8 @@ def event_columns(
     Raises
     ------
     ValueError
-        For a model with the surprise, the relative value or a centered
-        level without its center in ``centers``.
+        For a model with the surprise, the values of staying and leaving or
+        a centered level without its center in ``centers``.
     """
     spec = model_spec(model)
     out = rows.copy()
@@ -578,14 +586,15 @@ def event_columns(
             out[column] = out[REW_X_PLACE[p]].to_numpy(dtype=float) * (
                 value - value_center
             )
-    if has_relative_value(spec):
-        if RELATIVE_VALUE_CENTER not in centers:
-            raise ValueError(
-                f"{spec.name} has the relative value: its centering is needed"
-            )
-        deviation = np.nan_to_num(relative_value(rows) - centers[RELATIVE_VALUE_CENTER])
-        for p, column in RELATIVE_VALUE.items():
-            out[column] = out[PLACE_COLUMNS[p]].to_numpy(dtype=float) * deviation
+    if has_choice_values(spec):
+        for choice, value in choice_values(rows).items():
+            if CHOICE_VALUE_CENTERS[choice] not in centers:
+                raise ValueError(
+                    f"{spec.name} has the {choice} value: its centering is needed"
+                )
+            deviation = np.nan_to_num(value - centers[CHOICE_VALUE_CENTERS[choice]])
+            for p, column in CHOICE_VALUE[choice].items():
+                out[column] = out[PLACE_COLUMNS[p]].to_numpy(dtype=float) * deviation
     return out
 
 
@@ -609,8 +618,8 @@ def unit_rows(
     without a value counted); for a model with the surprise, its columns,
     centered on the unit's mean of the current well's value over its events
     (recorded as :data:`SURPRISE_CENTER`; a missing value at it, counted);
-    for a model with the relative value, its columns, centered the same way
-    (:data:`RELATIVE_VALUE_CENTER`);
+    for a model with the values of staying and leaving, their columns, each
+    centered the same way (:data:`CHOICE_VALUE_CENTERS`);
     for each family of :func:`centered_families`, its centered columns, the
     0/1 variable less its mean over the unit's events (each event once: the
     mean of its current-arm rows; recorded as :data:`LEVEL_CENTERS`).
@@ -665,23 +674,22 @@ def unit_rows(
             "rows": int(pooled[VALUE_CURRENT].isna().sum()),
             "events": int(current[VALUE_CURRENT].isna().sum()),
         }
-    if has_relative_value(spec):
+    if has_choice_values(spec):
         # an event's value is on each of its rows: each event once
-        relative = np.concatenate(
-            [relative_value(r)[r[CUR].to_numpy() == 1] for r in sessions.values()]
-        )
-        known = np.isfinite(relative)
-        if not known.any():
-            raise UnitNotFitted("no_known_value: no event has a relative value")
-        scale[RELATIVE_VALUE_CENTER] = {
-            "center": float(relative[known].mean()),
-            "n_events_known": int(known.sum()),
-        }
-        missing = int((~known).sum())
-        filled[RELATIVE_VALUE_CENTER] = {
-            "rows": missing * len(ALL_ARMS),
-            "events": missing,
-        }
+        by_session = [
+            (choice_values(r), r[CUR].to_numpy() == 1) for r in sessions.values()
+        ]
+        for choice, name in CHOICE_VALUE_CENTERS.items():
+            value = np.concatenate([v[choice][once] for v, once in by_session])
+            known = np.isfinite(value)
+            if not known.any():
+                raise UnitNotFitted(f"no_known_value: no event has a {choice} value")
+            scale[name] = {
+                "center": float(value[known].mean()),
+                "n_events_known": int(known.sum()),
+            }
+            missing = int((~known).sum())
+            filled[name] = {"rows": missing * len(ALL_ARMS), "events": missing}
     out = {
         key: event_columns(rows, spec, settings, centers=unit_centers(scale))
         for key, rows in sessions.items()
