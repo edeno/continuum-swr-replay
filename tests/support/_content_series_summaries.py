@@ -349,8 +349,8 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         },
         **_values(
             [
-                ("place_current", "per_raw_unit", "joint"),
-                ("place_near_well", "per_raw_unit", "joint"),
+                ("place_current_typical", "per_raw_unit", "joint"),
+                ("place_near_well_typical", "per_raw_unit", "joint"),
                 ("place_near_trunk", "per_raw_unit", "joint"),
                 ("rew_at_event_times:current", "per_raw_unit", "joint"),
                 (content_models.PREV_SELF, "per_raw_unit", "joint:prev"),

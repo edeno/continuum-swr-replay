@@ -160,9 +160,13 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     SWR to No SWR". Each place's own rows are drawn."""
     from tests.support._rate_series_summaries import assert_curve
 
-    assert figure.SUMMARY_CELLS == ("place_current", "leaving_curve")
-    assert figure.NEAR_CELLS == ("place_near_well", "place_near_trunk")
-    assert figure.RECENT_CELLS == ("place_near_well", "place_near_trunk", "recency")
+    assert figure.SUMMARY_CELLS == ("place_current_typical", "leaving_curve")
+    assert figure.NEAR_CELLS == ("place_near_well_typical", "place_near_trunk")
+    assert figure.RECENT_CELLS == (
+        "place_near_well_typical",
+        "place_near_trunk",
+        "recency",
+    )
     assert figure.REWARD_MODEL_CELL == "reward_level"
     assert figure.SUMMARY_CELLS in figure.CLOSE
     assert figure.NEAR_CELLS in figure.CLOSE
@@ -178,8 +182,8 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
         assert ax.yaxis.get_tick_params()["labelleft"]
     assert not near[1].yaxis.get_tick_params()["labelleft"]
     for name, estimand in (
-        ("place_current", "place_current"),
-        ("place_near_well", "place_near_well"),
+        ("place_current_typical", "place_current_typical"),
+        ("place_near_well_typical", "place_near_well_typical"),
         ("place_near_trunk", "place_near_trunk"),
         ("reward_level", "rew_at_event_times:current"),
     ):
@@ -449,9 +453,9 @@ def test_panel_c_draws_both_states_alike_for_each_class(drawn, tables):
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
     assert_values(
-        figure.panel_axes(drawn, "place_current"),
+        figure.panel_axes(drawn, "place_current_typical"),
         tables,
-        "place_current",
+        "place_current_typical",
         "per_raw_unit",
         "joint",
     )

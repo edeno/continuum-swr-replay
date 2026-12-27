@@ -25,6 +25,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
+from continuum_swr_replay.analysis.replay_models.content import simulation
 from continuum_swr_replay.analysis.replay_models.content import (
     summaries as css,
 )
@@ -995,6 +996,67 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     for place, column in content_cohort.PATCH_SWITCH_APPLIES.items():
         applies = rows[rows[column] == 1]
         assert switch.loc[switch["place"] == place, "rows"].sum() == len(applies)
+
+
+# --- The levels at a typical visit ------------------------------------------------
+
+
+@pytest.mark.parametrize("fit_by", ["animal", "day"])
+def test_the_level_at_a_typical_visit_is_the_rows_own_mean(fit_by):
+    """``place_<place>_typical`` by hand, from the design's rows: the mean over
+    the place's rows of its level, the recency curve and the never-visited
+    term, less the mean over the far wells' rows of the recency and the
+    familiarity curve. The clock curves of the place are about it."""
+    model = _small(
+        "typical",
+        *content_models.ARRIVAL_KEYS.values(),
+        content_models.FAMILIARITY_KEY,
+        content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
+    )
+    sessions = simulation.draw_response(
+        _unit(n_visits=80), "every_effect", seed=1, reference_log_duration=0.0
+    )
+    settings = rate_models.VisitRateSettings(fit_by=fit_by)
+    fit = content_fit.fit_content_series(
+        sessions, model=model, kind="No SWR", settings=settings, collinearity=False
+    )
+    (record,) = fit.records
+    design = fit.design_of(record)
+    own, _ = content_design.unit_rows(sessions, model, settings)
+    rows = pd.concat(list(own.values()), ignore_index=True)
+    X = design.build(rows).X
+    beta = np.nan_to_num(np.asarray(record.coef, dtype=float))
+    index = {n: j for j, n in enumerate(record.coef_names)}
+    keys = (content_models.RECENCY_KEY, content_models.FAMILIARITY_KEY)
+    names = [sr.curve_name(content_models.TERMS, key) for key in keys]
+    own_past = [
+        *(j for name in names for j in design.by_name[name].columns),
+        *(
+            design.coef_names.index(column)
+            for column in content_cohort.NEVER_VISITED.values()
+        ),
+    ]
+    past = X[:, own_past] @ beta[[index[design.coef_names[j]] for j in own_past]]
+    place = rows[content_cohort.PLACE].to_numpy()
+    far = place == content_cohort.REFERENCE_PLACE
+    for p, estimand in css.PLACE_TYPICAL.items():
+        (level,) = css.unit_estimands(fit, css.PLACE_LEVELS[p])["estimate"]
+        shift = past[place == p].mean() - past[far].mean()
+        assert abs(shift) > 1e-3  # the two levels differ
+        (row,) = css.unit_estimands(fit, estimand).itertuples()
+        assert row.estimate == pytest.approx(level + shift)
+        assert row.se > 0 and row.why_no_value == ""
+        clocks = css.place_clock_curves(fit, seed=0)
+        curve = css.clock_curves(fit, seed=0)
+        at = {
+            name: t[(t["place"] == p) & (t["axis"] == content_cohort.ARRIVAL)]
+            for name, t in (("level", clocks), ("curve", curve))
+        }
+        np.testing.assert_allclose(
+            at["level"]["estimate"].to_numpy() - at["curve"]["estimate"].to_numpy(),
+            level + shift,
+        )
 
 
 # --- The levels by place of the 0/1 variables, centered (decision 13) -------------------

@@ -52,6 +52,7 @@ TAGS = {
     "content_series_even": Tags(("3.22",), ("5b",)),
     "content_series_current": Tags(("3.22",), ("5c",)),
     "content_series_near": Tags(("3.23",), ("5d",)),
+    "content_series_equal_recency": Tags(("3.22", "3.23")),
     "content_series_recency": Tags(("3.23",), ("5d",)),
     "content_series_reward": Tags(("3.24",), ("5g",)),
     "content_series_first_visit": Tags(("3.27",), ("5f",)),

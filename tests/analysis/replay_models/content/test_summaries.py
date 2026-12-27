@@ -207,8 +207,10 @@ def test_the_truth_is_the_level_truth_plus_the_curve_truth(sessions):
     keys = ["animal", "session_date", "epoch", "fit_by", "place"]
     level = truth[truth["reading"] == "values"]
     level = level[level["scale"] == css.SCALES[0]]
-    level = level[level["name"].isin(css.PLACE_LEVELS.values())].assign(
-        place=lambda d: d["name"].map({v: k for k, v in css.PLACE_LEVELS.items()})
+    # the current patch's wells at a typical visit, the trunk at its level
+    levels = css.PLACE_LEVELS | css.PLACE_TYPICAL
+    level = level[level["name"].isin(levels.values())].assign(
+        place=lambda d: d["name"].map({v: k for k, v in levels.items()})
     )[[*keys, "truth"]]
     curve = truth[truth["reading"] == "clock_curves"]
     reading = truth[truth["reading"] == css.PLACE_CLOCK_CURVES]

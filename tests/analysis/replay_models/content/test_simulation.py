@@ -187,6 +187,7 @@ def _base(truth: pd.DataFrame) -> pd.Series:
     ) | truth["name"].isin(
         [
             *css.PLACE_LEVELS.values(),
+            *css.PLACE_TYPICAL.values(),
             *css.SHARES.values(),
             *(f"{css.LEAVING_CONTRAST}:{p}" for p in cc.EFFECT_PLACES),
         ]
@@ -916,7 +917,11 @@ BY_PLACE = {
             content_models.RECENCY_KEY,
             *content_models.NEVER_KEYS.values(),
         ),
-        (*css.PLACE_LEVELS.values(), *(f"never:{p}" for p in cc.NEVER_VISITED)),
+        (
+            *css.PLACE_LEVELS.values(),
+            *css.PLACE_TYPICAL.values(),
+            *(f"never:{p}" for p in cc.NEVER_VISITED),
+        ),
         False,
     ),
     "rule_change": (

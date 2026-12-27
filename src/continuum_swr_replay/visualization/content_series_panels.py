@@ -1010,8 +1010,8 @@ REWARD_SHARE_CELLS = tuple(
 #: the previous well's arm, which the models by place have no level of),
 #: then the recency curve (the lead, 2026-12-04: the suppression of the arms
 #: visited recently is one effect).
-SUMMARY_CELLS = ("place_current", "leaving_curve")
-NEAR_CELLS = ("place_near_well", "place_near_trunk")
+SUMMARY_CELLS = ("place_current_typical", "leaving_curve")
+NEAR_CELLS = ("place_near_well_typical", "place_near_trunk")
 RECENT_CELLS = (*NEAR_CELLS, "recency")
 #: Figure 5g's one cell, the reward effect on the current well's arm (the
 #: lead, 2026-12-04: reward its own letter).
@@ -1560,7 +1560,7 @@ def draw_places(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     ratio): the model's level of a place against a well arm of another patch
     (``content.summaries.PLACE_LEVELS``), the current well's arm in c and, in
     d, the two other places of the current patch, its other well's arm
-    (``place_near_well``) and its trunk arm (``place_near_trunk``), each on
+    (``place_near_well_typical``) and its trunk arm (``place_near_trunk``), each on
     the odds axis of c (:data:`SUMMARY_ODDS`). d's two cells are on one y
     axis without a label (the same quantity, labeled once, at c); the curve of
     the current arm by the time since arrival is the supplement's, S5k."""
@@ -1725,8 +1725,8 @@ def draw_recency_model(
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
 #: no reward yet (an omission, or a rewarded visit before its pump onset).
 SUMMARY_TITLES = {
-    "place_current": f"{CLASS_NAMES['current']}\nvs same arm, other patch",
-    "place_near_well": f"{CLASS_NAMES['near_well']}\nvs same arm, other patch",
+    "place_current_typical": f"{CLASS_NAMES['current']}\nvs same arm, other patch",
+    "place_near_well_typical": f"{CLASS_NAMES['near_well']}\nvs same arm, other patch",
     "place_near_trunk": f"{CLASS_NAMES['near_trunk']} vs\nsame arm, other patch",
     "leaving_curve": f"{CLASS_NAMES['current']},\nby time until leaving",
     "reward_level": f"{CLASS_NAMES['current']}:\nreward vs no reward",

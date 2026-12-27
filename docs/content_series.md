@@ -233,7 +233,8 @@ contract with the figures and the reported values:
 
 | Estimand id | What |
 | --- | --- |
-| `place_current`, `place_near_well`, `place_near_trunk` | each coded place's level against a far well (an animal's: the mean of its day copies) |
+| `place_current`, `place_near_well`, `place_near_trunk` | each coded place's level against a far well (an animal's: the mean of its day copies); in a model with the recency curve the levels of the current patch's two wells are with the terms about when each well was visited held equal |
+| `place_current_typical`, `place_near_well_typical` | the same two levels at a typical visit, in a model with the recency curve: the place's well visited as long ago as it was at the unit's events, against a far well visited as long ago and as often as the far wells were (`design.recency_mix`; the familiarity curve is not centered, so a level alone is against a far well with no earlier visit in it). The text and Figures 5c and 5d read these, and `place_clock_curves` is about them; the behavior summary has both |
 | `share_<place>` (the five places) | the place's fitted share over the unit's events, read from the cohort rows (the delta method) |
 | `rew:<p>` | the mean reward effect on the place |
 | `rew_at_event_times:<p>` | the reward effect averaged over the times since arrival at which the unit's events start |

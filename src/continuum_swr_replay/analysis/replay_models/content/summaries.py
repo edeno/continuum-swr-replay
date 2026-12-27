@@ -85,6 +85,7 @@ __all__ = [
     "LEAVING_CONTRAST_TIMES_S",
     "PLACE_CLOCK_CURVES",
     "PLACE_LEVELS",
+    "PLACE_TYPICAL",
     "REWARD_AT_EVENT_TIMES",
     "SCALES",
     "SHARES",
@@ -132,6 +133,14 @@ PLACE_LEVELS: dict[str, str] = {
     for p in content_cohort.PLACES
     if p != content_cohort.REFERENCE_PLACE and p not in content_cohort.UNCODED_PLACES
 }
+#: The levels of the current patch's wells at a typical visit, by place: the
+#: place's level with its well visited as long ago as it was at the unit's
+#: events, against a far well visited as long ago and as often as the far wells
+#: were (:func:`_typical_row`). The level itself (:data:`PLACE_LEVELS`) is with
+#: these terms held equal. Only in a model with the recency curve; elsewhere the level is both.
+PLACE_TYPICAL: dict[str, str] = {
+    p: f"place_{p}_typical" for p in content_cohort.NEVER_VISITED
+}
 #: The fitted shares' estimand ids (each place's fitted share averaged over
 #: the unit's events, :func:`_share_estimands`), by place.
 SHARES: dict[str, str] = {p: f"share_{p}" for p in content_cohort.PLACES}
@@ -154,6 +163,8 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
         estimand: (_place_level(p), "", content_models.PLACE_KEY)
         for p, estimand in PLACE_LEVELS.items()
     },
+    # the level at the recencies of the unit's events (:func:`_typical_places`)
+    **dict.fromkeys(PLACE_TYPICAL.values(), ("", "", content_models.RECENCY_KEY)),
     # read with the cohort rows (:func:`_share_estimands`): the same on both
     # scales
     **dict.fromkeys(SHARES.values(), ("", "", content_models.PLACE_KEY)),
@@ -369,6 +380,8 @@ def unit_estimands(
         return _event_time_estimands(fit, estimand, scale, cohort)
     if estimand.startswith(f"{LEAVING_CONTRAST}:"):
         return _leaving_contrast(fit, estimand, scale)
+    if estimand in PLACE_TYPICAL.values():
+        return _typical_places(fit, estimand, scale)
     if estimand in SHARES.values():
         return _share_estimands(fit, estimand, scale, cohort)
     weights = _CURRENT_WELL.get(estimand, {name: 1.0})
@@ -423,6 +436,90 @@ def unit_estimands(
                 variance,
                 why,
                 copies_left_out=len(left),
+            )
+        )
+    return pd.DataFrame(rows)
+
+
+def _typical_row(design: Design, record: FitRecord, place: str) -> np.ndarray:
+    """The row of the coefficient vector that turns the level of a well of the
+    current patch into its level at a typical visit of the unit, shape
+    ``(n_coef,)``: the mean over the place's rows of the terms about when its
+    well was visited (the recency curve, ``never:<place>``) less the mean over
+    the far wells' rows of theirs (the recency curve and, in a model with it,
+    the familiarity curve, which is not centered: a level alone is against a
+    far well with no earlier visit in it). From ``design.recency_mix``. A
+    never-visited term the fit left out adds nothing, as in the fit."""
+    mix = record.model_settings["covariate_scale"][content_design.RECENCY_MIX]
+    terms = content_models.TERMS
+    at = sr.curve_rows(design, sr.curve_name(terms, content_models.RECENCY_KEY), _probe)
+
+    def recency(p: str) -> np.ndarray:
+        if not mix[p]["weights"]:
+            return np.zeros(len(design.coef_names))
+        mean = np.asarray(mix[p]["weights"]) @ at(np.asarray(mix[p]["log_trials"]))
+        return (1.0 - mix[p]["never"]) * mean
+
+    far = content_cohort.REFERENCE_PLACE
+    row = recency(place) - recency(far)
+    column = content_cohort.NEVER_VISITED[place]
+    if column in design.coef_names and column not in record.left_out:
+        contrast = coefficient_contrast(design.coef_names, (column,))
+        row = row + mix[place]["never"] * contrast
+    familiarity = sr.curve_name(terms, content_models.FAMILIARITY_KEY)
+    if familiarity in design.by_name:
+        lags = sr.lag_curve_rows(
+            design, familiarity, content_cohort.ARM_VISIT_LAGS, _probe
+        )
+        row = row - np.asarray(mix[far]["visit_lags"]) @ lags
+    return row
+
+
+def _typical_places(
+    fit: content_fit.ContentSeriesFit, estimand: str, scale: str
+) -> pd.DataFrame:
+    """:func:`unit_estimands` of :data:`PLACE_TYPICAL`: in each unit, the
+    place's level plus :func:`_typical_row`, with the variance of the one
+    contrast; a log odds ratio, the same on both scales."""
+    (place,) = [p for p, e in PLACE_TYPICAL.items() if e == estimand]
+    level = _place_level(place)
+    term = sr.curve_name(content_models.TERMS, content_models.RECENCY_KEY)
+    rows = []
+    for record in fit.records:
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        left = 0
+        if design is None or not record.kept:
+            why = sf.fit_not_kept(record)
+        elif term not in design.by_name:
+            why = sf.term_left_out(record, content_models.RECENCY_KEY, term)
+        else:
+            copies = design.copies_of(level, record.coef_names)
+            left = sum(n in record.left_out for n in copies)
+            contrast = coefficient_contrast(design.coef_names, (level,))
+            value = evaluate_contrast(
+                design.contrast_on(
+                    contrast + _typical_row(design, record, place),
+                    record.coef_names,
+                    record.left_out,
+                ),
+                np.asarray(record.coef, dtype=float),
+                np.asarray(record.vcov, dtype=float),
+            )
+            estimate, variance = value.estimate, value.variance
+            why = ""
+            if not np.isfinite(estimate):
+                why = sf.coefficient_left_out(record, copies or [level])
+        rows.append(
+            sr.estimand_row(
+                fit,
+                record,
+                estimand,
+                scale,
+                estimate,
+                variance,
+                why,
+                copies_left_out=left,
             )
         )
     return pd.DataFrame(rows)
@@ -718,7 +815,11 @@ def place_clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.Da
     the rate series' clock grid (s). The coded places are those of
     :data:`PLACE_LEVELS` (the far trunks are uncoded: they have no level).
 
-    The reading at a time ``t`` of a clock is ``place_<place> + f(t)``: the
+    In a model with the recency curve the levels of the current patch's wells
+    are those at a typical visit (:data:`PLACE_TYPICAL`), so that the reading
+    is of the visits as they were.
+
+    The reading at a time ``t`` of a clock is the level plus ``f(t)``: the
     log odds ratio of the place's share against a far well's at ``t``, with
     every other term of the place's row at the value it has in the design's
     probe (``_probe``: every column 0, the place the reference): the centered
@@ -730,9 +831,12 @@ def place_clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.Da
     does, so at the unit's mix they add nothing on average); the other
     clock's curve, the drift and every other curve centered on the unit's
     rows at 0, which is their mean over the unit's rows of the place (each
-    curve sums to zero there); the current well's own level 0 (the mean over
-    the six wells); the previous event's shares of ``joint:prev`` 0. So the reading is the level plus the curve as each is read alone
-    (:func:`unit_estimands`' place level, :func:`clock_curves`), and its mean
+    curve sums to zero there; the recency curve sums to zero over the visited
+    wells of every place, hence the level at a typical visit); the current well's own level 0 (the mean over
+    the six wells); the previous event's shares of ``joint:prev`` 0. So
+    the reading is the level plus the curve as each is read alone
+    (:func:`unit_estimands`' place level, or its level at a typical visit, and
+    :func:`clock_curves`), and its mean
     over the unit's rows of the place is the level.
 
     Its variance is that of the one contrast of the level and the curve's
@@ -755,6 +859,16 @@ def place_clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.Da
     """
     if not _has(fit, content_models.PLACE_KEY):
         raise ValueError(f"model {fit.model} has no {content_models.PLACE_KEY}")
+    # each unit's design, by its identity: its record's recencies
+    record_of = {id(fit.design_of(r)): r for r in fit.records}
+    recency = sr.curve_name(content_models.TERMS, content_models.RECENCY_KEY)
+
+    def rows_of(design: Design, clock: str, place: str, grid: np.ndarray) -> np.ndarray:
+        rows = place_clock_rows(design, clock, place, grid, fit.settings)
+        if place in PLACE_TYPICAL and recency in design.by_name:
+            rows = rows + _typical_row(design, record_of[id(design)], place)
+        return rows
+
     tables = []
     for key, clock, place in content_models.CLOCK_CURVES:
         if not _has(fit, key) or place not in PLACE_LEVELS:
@@ -763,9 +877,7 @@ def place_clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.Da
         term = sr.curve_name(content_models.TERMS, key)
         table = sr.unit_curve_rows(
             fit,
-            lambda design, c=clock, p=place, g=grid: place_clock_rows(
-                design, c, p, g, fit.settings
-            ),
+            lambda design, c=clock, p=place, g=grid: rows_of(design, c, p, g),
             grid,
             "point",
             seed,

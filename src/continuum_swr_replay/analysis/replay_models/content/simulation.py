@@ -1195,6 +1195,32 @@ def _unit_truth(
         if len(days) > 1:
             for d, level in by_day.items():
                 add("day_levels", estimand, level, day=d)
+    # the levels at a typical visit: the planted recency on the place's rows
+    # (and the level of a well never visited) against the planted recency and
+    # familiarity on the far wells' rows; the curve's remainder cancels
+    typical_truth = dict(place_truth)
+    recency_key = content_models.RECENCY_KEY
+    planted_recency = np.zeros(len(rows))
+    if recency_key in planted:
+        planted_recency = _centered(recency_key, rows, context)
+    far = place_of == cc.REFERENCE_PLACE
+    familiar = np.zeros(len(rows))
+    if content_models.FAMILIARITY_KEY in planted:
+        familiar = rows[list(cc.ARM_VISIT_LAGS)].to_numpy(dtype=float) @ EFFECTS[
+            content_models.FAMILIARITY_KEY
+        ](np.asarray(sf.LAGS, dtype=float))
+    of_far = float((planted_recency + familiar)[far].mean()) if far.any() else 0.0
+    for place, column in cc.NEVER_VISITED.items():
+        key = content_models.NEVER_KEYS[place]
+        never = float(EFFECTS[key]) if key in planted else 0.0
+        own = planted_recency + never * rows[column].to_numpy(dtype=float)
+        typical_truth[place] = (
+            place_truth[place]
+            - remainder(recency_key)
+            + float(own[place_of == place].mean())
+            - of_far
+        )
+        same(css.PLACE_TYPICAL[place], typical_truth[place])
     for well in WELL_ARMS:
         level = (
             CURRENT_WELL_LEVELS[well]
@@ -1232,7 +1258,7 @@ def _unit_truth(
                 add(
                     css.PLACE_CLOCK_CURVES,
                     column,
-                    place_truth[place] + curve,
+                    typical_truth[place] + curve,
                     grid,
                     place=place,
                 )
@@ -1277,7 +1303,7 @@ def _unit_truth(
         if content_models.HISTORY_KEY in planted
         else np.zeros(lags.size)
     )
-    familiar = (
+    familiar_curve = (
         EFFECTS[content_models.FAMILIARITY_KEY](lags)
         if content_models.FAMILIARITY_KEY in planted
         else np.zeros(lags.size)
@@ -1286,11 +1312,11 @@ def _unit_truth(
     # wells the familiarity curve holds it at lag 1 (every visited arm has a
     # visit 1 back, a never-visited arm none), on the current and the near well
     # the place levels and ``never:<place>`` (above)
-    familiar = familiar + np.where(
+    familiar_curve = familiar_curve + np.where(
         lags == 1.0, remainder(content_models.RECENCY_KEY), 0.0
     )
     far = cc.REFERENCE_PLACE
-    add("familiarity_curves", "lag", familiar, lags, place=far)
+    add("familiarity_curves", "lag", familiar_curve, lags, place=far)
     add("lag_curves", "lag", history, lags, place=far)
     grid = np.asarray(content_design.RECENCY_GRID, dtype=float)
     recency = np.zeros(grid.size)
@@ -1363,7 +1389,8 @@ def truth_table(
       point trials): the planted curve less its mean over the unit's rows
       where it applies (each sums to zero there), each with its ``place``.
     - ``place_clock_curves`` (name the clock column, point s, a coded place):
-      the place level's truth plus the ``clock_curves`` truth at each point.
+      the place level's truth (of the current patch's wells, at a typical visit)
+      plus the ``clock_curves`` truth at each point.
     - ``reward_effect_curves`` (name ``ARRIVAL``, point s, by place): the
       reward level above plus the reward-effect curve centered over the
       animal's rows with ``rew:<place>`` 1.

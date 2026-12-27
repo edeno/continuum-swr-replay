@@ -59,9 +59,11 @@ from ..content_cohort import (
     KIND,
     LEAF,
     LEAVING,
+    NEVER_VISITED,
     NOT_IN_HISTORY_REASONS,
     PLACE,
     PLACE_COLUMNS,
+    REFERENCE_PLACE,
     RESPONSE,
     REW_X_PLACE,
     SINCE_VISIT,
@@ -118,6 +120,7 @@ __all__ = [
     "axis_counts",
     "REWARD_AXIS",
     "CENTERS",
+    "RECENCY_MIX",
     "RELATIVE_VALUE_CENTER",
     "SURPRISE_CENTER",
     "LEVEL_CENTERS",
@@ -134,6 +137,7 @@ __all__ = [
     "event_columns",
     "has_relative_value",
     "has_surprise",
+    "recency_mix",
     "relative_value",
     "unit_rows",
     "with_previous_events",
@@ -482,6 +486,45 @@ def has_surprise(spec: ContentModel) -> bool:
     return any(key in spec.terms for key in SURPRISE_KEYS.values())
 
 
+#: The key of the unit step's record that holds how long ago the wells were
+#: visited at the unit's events (:func:`recency_mix`).
+RECENCY_MIX = "recency_mix"
+
+
+def recency_mix(rows: pd.DataFrame) -> dict[str, dict]:
+    """How long ago and how often the wells of the current patch and the far
+    wells were visited, over a unit's rows: what a typical visit is, for the
+    place levels read at it (``summaries.PLACE_TYPICAL``).
+
+    Returns
+    -------
+    dict
+        Place (the current well, the near well, the far wells) ->
+        ``log_trials`` (the values of :data:`SINCE_VISIT` on its rows of
+        visited wells), ``weights`` (the share of those rows at each, summing
+        to 1; empty with no such row), ``never`` (the share of the place's
+        rows whose well was not visited before) and ``visit_lags`` (the mean
+        of each of :data:`ARM_VISIT_LAGS` over the place's rows: 0 but on the
+        far wells, where the familiarity curve acts).
+    """
+    out = {}
+    for place in (*NEVER_VISITED, REFERENCE_PLACE):
+        on = rows[rows[PLACE] == place]
+        visited = on[on[WELL_VISITED] == 1]
+        counts = visited[SINCE_VISIT].value_counts(normalize=True).sort_index()
+        out[place] = {
+            "log_trials": counts.index.to_numpy(dtype=float).tolist(),
+            "weights": counts.to_numpy(dtype=float).tolist(),
+            "never": 1.0 - len(visited) / len(on) if len(on) else 0.0,
+            "visit_lags": (
+                on[list(ARM_VISIT_LAGS)].mean().to_numpy(dtype=float).tolist()
+                if len(on)
+                else [0.0] * len(ARM_VISIT_LAGS)
+            ),
+        }
+    return out
+
+
 def has_relative_value(spec: ContentModel) -> bool:
     """Whether a model has the relative value (:data:`models.RELATIVE_VALUE_KEYS`)."""
     return any(key in spec.terms for key in RELATIVE_VALUE_KEYS.values())
@@ -653,6 +696,8 @@ def unit_rows(
             "center": float(current[raw].mean()) if len(current) else 0.0,
             "n_events": len(current),
         }
+    if RECENCY_KEY in spec.terms:
+        scale[RECENCY_MIX] = recency_mix(pooled)
     if has_surprise(spec):
         known = current[VALUE_CURRENT].dropna()
         if known.empty:

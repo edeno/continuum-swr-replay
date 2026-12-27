@@ -287,20 +287,41 @@ ESTIMANDS: tuple[Estimand, ...] = (
     Estimand(
         "current_arm",
         JOINT,
-        "place_current",
+        "place_current_typical",
         TAGS["content_series_current"],
         "the odds that content is on the arm of the current well against the same "
-        "arm when its well lies in another patch, for the unit's typical event "
-        "(place_current)",
+        "arm when its well lies in another patch, for the unit's typical event, "
+        "each well visited as long ago as it was at the events "
+        "(place_current_typical)",
+    ),
+    Estimand(
+        "current_arm_equal_recency",
+        JOINT,
+        "place_current",
+        TAGS["content_series_equal_recency"],
+        "the odds that content is on the arm of the current well against the same "
+        "arm when its well lies in another patch, for the unit's typical event, "
+        "with how recently and how often each was visited held equal (place_current)",
     ),
     Estimand(
         "near_well",
         JOINT,
-        "place_near_well",
+        "place_near_well_typical",
         TAGS["content_series_near"],
         "the odds that content is on the arm of the other well of the current "
         "patch against the same arm when its well lies in another patch, for the "
-        "unit's typical event (place_near_well)",
+        "unit's typical event, each well visited as long ago as it was at the "
+        "events (place_near_well_typical)",
+    ),
+    Estimand(
+        "near_well_equal_recency",
+        JOINT,
+        "place_near_well",
+        TAGS["content_series_equal_recency"],
+        "the odds that content is on the arm of the other well of the current "
+        "patch against the same arm when its well lies in another patch, for the "
+        "unit's typical event, with how recently and how often each was visited held equal "
+        "(place_near_well)",
     ),
     Estimand(
         "near_trunk",
