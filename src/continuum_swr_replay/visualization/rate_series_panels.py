@@ -957,7 +957,7 @@ def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Wells")
 
 
-#: The rotation of panel i's term labels (deg): three labels side by side do
+#: The rotation of panel i's term labels (deg): the labels side by side do
 #: not fit the cell's width, and at a steeper slant the longest label makes
 #: the page taller than the journal's limit.
 TERM_ROTATION = 20

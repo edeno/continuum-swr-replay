@@ -13,12 +13,13 @@ The series has three layers (:data:`MODELS`, the one table of its models):
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term but the uncertainty's
   and the first visit's (:data:`SUPPLEMENTAL`, the lead's decisions of
-  2026-12-03 and 2026-12-11).
+  2026-12-03 and 2026-12-11) and the relative value's.
 
 Beside the table, the variants of the joint model (:data:`VARIANTS`,
 ``series_form.variant``): ``joint:unc`` (with the uncertainty slope),
 ``joint:value-smooth`` (the value as a smooth),
 ``joint:evidence`` (with a slope on the log evidence count),
+``joint:relative-value`` (with the relative value of the next choice),
 ``joint:before-switch`` (with a curve over the visits until the next patch
 switch) and ``joint:first-visit`` (one indicator of the first visit after a
 patch switch in place of the curve); :data:`ALL_MODELS` holds both.
@@ -99,6 +100,11 @@ columns on the unit's rows):
   unit); ``readings.slope_readings`` gives each slope per that SD, per raw unit
   (probability, probability squared) and per SD of the unit's visits. Which
   is reported is not chosen here.
+- ``rel_value`` (``Q-relative-value``, ``joint:relative-value``; not in the
+  joint model): one slope with the weak penalty, as ``value``, on the value of
+  leaving the patch less the value of staying, for the animal's next choice
+  (``visit_covariates.RELATIVE_VALUE``): the larger of the other two patches'
+  mean beliefs less the belief about the other well of this patch.
 - ``rew:value``: ``rew`` times the value less the unit's mean value over its
   visits (:data:`REW_X_VALUE`; the constant is recorded), so that ``rew``
   stays the reward effect at the unit's mean value.
@@ -251,6 +257,7 @@ from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     BEFORE_PATCH_SWITCH,
+    RELATIVE_VALUE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     SINCE_WELL_VISIT,
@@ -330,6 +337,8 @@ __all__ = [
     "READ_SLOPES",
     "RECENCY_KEY",
     "RECENCY_TERM",
+    "RELATIVE_VALUE_KEY",
+    "RELATIVE_VALUE_MODEL",
     "RESPONSE",
     "REWARD",
     "REWARD_EFFECT_KEY",
@@ -411,12 +420,13 @@ LOG_SINCE_WELL_VISIT = f"log_{SINCE_WELL_VISIT}"
 #: 0 (:func:`recency_columns`): the column of ``never_visited``.
 NEVER_VISITED = "well_never_visited_before"
 #: The covariates a missing value of which is set to the neutral value at the
-#: unit (:func:`unit_rows`) in place of dropping the bin: value and
-#: uncertainty to the unit's mean over its visits, the rule-change count to
-#: no contribution of its curve.
+#: unit (:func:`unit_rows`) in place of dropping the bin: value,
+#: uncertainty and relative value to the unit's mean over its visits, the
+#: rule-change count to no contribution of its curve.
 NEUTRAL_FILLED: tuple[str, ...] = (
     VALUE,
     UNCERTAINTY,
+    RELATIVE_VALUE,
     SINCE_RULE_CHANGE,
     AFTER_RULE_CHANGE,
 )
@@ -446,6 +456,9 @@ HISTORY_OTHER_KEY = "s(lag, by = H_other)"
 REWARD_HISTORY_KEY = "s(log(lag), by = R_past)"
 VALUE_KEY = "value"
 REW_X_VALUE_KEY = "rew:value"
+#: The relative value of the next choice (``Q-relative-value``,
+#: ``joint:relative-value``): not a term of the joint model.
+RELATIVE_VALUE_KEY = "rel_value"
 DRIFT_KEY = "s(trial)"
 UNCERTAINTY_KEY = "uncert"
 #: The value as a smooth (``joint:value-smooth``) and the slope on the log
@@ -639,6 +652,16 @@ TERMS: dict[str, TermDefinition] = {
             build=lambda settings: [Slope(REW_X_VALUE, settings.weak_log_penalty)],
         ),
         TermDefinition(
+            RELATIVE_VALUE_KEY,
+            "the value of leaving the patch less the value of staying, for the "
+            "next choice: the better other patch's mean belief less the belief "
+            "about the other well of this patch, before the outcome "
+            "(probability; the weak penalty; Q-relative-value, "
+            "joint:relative-value)",
+            reads=(RELATIVE_VALUE,),
+            build=lambda settings: [Slope(RELATIVE_VALUE, settings.weak_log_penalty)],
+        ),
+        TermDefinition(
             DRIFT_KEY,
             "a drift over the session: a curve over the visit's place among the "
             "session's port experiences",
@@ -778,6 +801,13 @@ _QUESTIONS = (
         "Does a reward change the rate more when it was not expected?",
         BASE,
     ),
+    (
+        "Q-relative-value",
+        (VALUE_KEY, RELATIVE_VALUE_KEY),
+        "Are events more or less frequent when another patch is expected to pay "
+        "more than the other well of this patch, beyond this well's own value?",
+        "Q-value",
+    ),
     ("Q-drift", (DRIFT_KEY,), "Does the rate change slowly over the session?", BASE),
     (
         "Q-uncertainty",
@@ -828,11 +858,16 @@ _QUESTIONS = (
 #: The first visit after a patch switch is a point of the curve over the
 #: visits since it, which the joint model has (the lead, 2026-12-11): the
 #: joint model with the one indicator in the curve's place is
-#: ``joint:first-visit``.
+#: ``joint:first-visit``. The relative value of the next choice is made of the
+#: same beliefs as the value, and because the beliefs about the patches not
+#: visited return to 0.5 within a few trials it is nearly the other well's
+#: value with its sign turned: the joint model with it is
+#: ``joint:relative-value``.
 SUPPLEMENTAL: tuple[str, ...] = (
     "Q-uncertainty",
     "Q-uncertainty-drift",
     "Q-first-visit",
+    "Q-relative-value",
 )
 
 #: The models of the series, by name, in the order of the layers.
@@ -849,6 +884,9 @@ MODELS: dict[str, SeriesModel] = sf.series_models(
 #: series' own (:data:`VARIANTS`).
 BEFORE_SWITCH_SUFFIX = ":before-switch"
 FIRST_VISIT_SUFFIX = ":first-visit"
+#: The suffix of the variant with the relative value of the next choice (the
+#: content series' ``content.models.RELATIVE_VALUE_SUFFIX``).
+RELATIVE_VALUE_SUFFIX = ":relative-value"
 
 #: The variants of the joint model (``series_form.variant``), alternative
 #: models compared against it (``comparison``), not models of
@@ -864,6 +902,8 @@ FIRST_VISIT_SUFFIX = ":first-visit"
 #:   straight line (unpenalized there, where the slope has the weak penalty).
 #: - ``joint:evidence``: the joint model and a slope on the log evidence count
 #:   (:data:`EVIDENCE_KEY`).
+#: - ``joint:relative-value``: the joint model and the slope on the relative
+#:   value of the next choice (:data:`RELATIVE_VALUE_KEY`).
 #: - ``joint:before-switch``: the joint model and a curve over the visits
 #:   until the next patch switch (:data:`BEFORE_SWITCH_KEY`), beside the curve
 #:   over the visits since the last one: stays are short, so a visit just
@@ -881,8 +921,11 @@ VARIANTS: dict[str, SeriesModel] = {
             sf.UNCERTAINTY_SUFFIX,
             "Are events more frequent when the animal is unsure about this "
             "well, with every question's term in the model?",
-            # every question's terms but the first visit's, in their order
-            sf.joint_terms(MODELS[BASE].terms, _QUESTIONS, ("Q-first-visit",)),
+            # every question's terms but the first visit's and the relative
+            # value's, in their order
+            sf.joint_terms(
+                MODELS[BASE].terms, _QUESTIONS, ("Q-relative-value", "Q-first-visit")
+            ),
         ),
         sf.variant(
             MODELS["joint"],
@@ -898,6 +941,14 @@ VARIANTS: dict[str, SeriesModel] = {
             "Are events more or less frequent when the belief about this well "
             "rests on more outcomes, with every question's term in the model?",
             [*MODELS["joint"].terms, EVIDENCE_KEY],
+        ),
+        sf.variant(
+            MODELS["joint"],
+            RELATIVE_VALUE_SUFFIX,
+            "Are events more or less frequent when another patch is expected to "
+            "pay more than the other well of this patch, with every question's "
+            "term in the model?",
+            [*MODELS["joint"].terms, RELATIVE_VALUE_KEY],
         ),
         sf.variant(
             MODELS["joint"],
@@ -925,6 +976,8 @@ UNCERTAINTY_MODEL = f"joint{sf.UNCERTAINTY_SUFFIX}"
 #: The names of the two variants about the patch switch (:data:`VARIANTS`).
 BEFORE_SWITCH_MODEL = f"joint{BEFORE_SWITCH_SUFFIX}"
 FIRST_VISIT_MODEL = f"joint{FIRST_VISIT_SUFFIX}"
+#: The name of the variant with the relative value (:data:`VARIANTS`).
+RELATIVE_VALUE_MODEL = f"joint{RELATIVE_VALUE_SUFFIX}"
 
 #: The variants that are not nested with the joint model: their comparison
 #: with it is a ``rival`` (``series_comparison.variant_comparisons``).
@@ -1131,6 +1184,7 @@ READ_SLOPES: tuple[str, ...] = (
     VALUE,
     UNCERTAINTY,
     REW_X_VALUE,
+    RELATIVE_VALUE,
     EVIDENCE,
     FIRST_VISIT,
     NEVER_VISITED,

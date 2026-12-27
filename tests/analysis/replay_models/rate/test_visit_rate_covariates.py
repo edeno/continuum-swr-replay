@@ -42,6 +42,7 @@ from continuum_swr_replay.analysis.replay_models.rate.summaries import (
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
+    RELATIVE_VALUE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,
@@ -59,6 +60,7 @@ from tests.support._visit_rate_cohorts import (
 QUESTIONS = (
     "Q-value",
     "Q-surprise",
+    "Q-relative-value",
     "Q-drift",
     "Q-uncertainty",
     "Q-uncertainty-drift",
@@ -124,6 +126,7 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
     names = {
         "value": [VALUE],
         "rew:value": [rate_models.REW_X_VALUE],
+        "rel_value": [RELATIVE_VALUE],
         "uncert": [UNCERTAINTY],
         "s(trial)": [rate_models.DRIFT_TERM],
         "s(since_rule_change)": [

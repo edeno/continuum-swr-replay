@@ -102,6 +102,7 @@ from .. import series_form as sf
 from .. import series_readings
 from .. import visit_cohort as vc
 from ..visit_covariates import (
+    RELATIVE_VALUE,
     SINCE_WELL_VISIT,
     UNCERTAINTY,
     VALUE,
@@ -364,12 +365,21 @@ EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     rate_models.REWARD_HISTORY_KEY: _reward_history,
     rate_models.VALUE_KEY: MODERATE_LOG_RATIO,
     rate_models.REW_X_VALUE_KEY: MODERATE_LOG_RATIO,
+    rate_models.RELATIVE_VALUE_KEY: MODERATE_LOG_RATIO,
     rate_models.DRIFT_KEY: _drift,
     rate_models.UNCERTAINTY_KEY: MODERATE_LOG_RATIO,
     rate_models.RULE_CHANGE_KEY: _rule_change,
     rate_models.RECENCY_KEY: _recency,
     rate_models.NEVER_KEY: MODERATE_LOG_RATIO,
     rate_models.PATCH_SWITCH_KEY: _patch_switch,
+}
+
+#: Each planted slope's covariate, by its term key.
+_SLOPE_COLUMNS: dict[str, str] = {
+    rate_models.VALUE_KEY: VALUE,
+    rate_models.REW_X_VALUE_KEY: VALUE,
+    rate_models.RELATIVE_VALUE_KEY: RELATIVE_VALUE,
+    rate_models.UNCERTAINTY_KEY: UNCERTAINTY,
 }
 
 #: The noises: with the history and the visit term, with the history only,
@@ -417,6 +427,7 @@ EFFECT_NAMES: dict[str, str] = {
     rate_models.REWARD_HISTORY_KEY: "reward_history",
     rate_models.VALUE_KEY: "value",
     rate_models.REW_X_VALUE_KEY: "surprise",
+    rate_models.RELATIVE_VALUE_KEY: "relative_value",
     rate_models.DRIFT_KEY: "drift",
     rate_models.UNCERTAINTY_KEY: "uncertainty",
     rate_models.RULE_CHANGE_KEY: "rule_change",
@@ -428,16 +439,17 @@ EFFECT_NAMES: dict[str, str] = {
 #: The planted effects of the scenarios that plant every effect: the terms of
 #: the joint model (``models.MODELS["joint"]``), so not the uncertainty
 #: (the lead's decision of 2026-12-03: it is not in the joint model; its
-#: scenario ``alone_uncertainty`` stays, read by ``joint:unc``).
+#: scenario ``alone_uncertainty`` stays, read by ``joint:unc``) nor the
+#: relative value (``alone_relative_value``, read by ``joint:relative-value``).
 JOINT_EFFECTS: tuple[str, ...] = tuple(
     k for k in EFFECTS if k in rate_models.MODELS["joint"].terms
 )
 
 #: The scenarios by name: nothing planted, every term of the joint model
 #: planted (:data:`JOINT_EFFECTS`), each effect planted alone
-#: (``alone_<name>``, the rows of the confusion table; the uncertainty among
-#: them), the first two with the event rule's drop off (``*_no_event_rule``),
-#: every term of the joint model planted for SWR only (``kind_difference``:
+#: (``alone_<name>``, the rows of the confusion table; the uncertainty and
+#: the relative value among them), the first two with the event rule's drop
+#: off (``*_no_event_rule``), every term of the joint model planted for SWR only (``kind_difference``:
 #: the difference between the kinds and the kind model's terms have a truth),
 #: and the first two without history and visit term (``*_independent``; not
 #: in the core set: the lead keeps the visit variation). A later scenario is
@@ -469,13 +481,14 @@ SCENARIOS.update(
 
 @dataclass(frozen=True)
 class Scales:
-    """An animal's centers and SDs of value and uncertainty over its visits
-    (each visit once, those with a value), which set the planted slopes.
+    """An animal's centers and SDs of value, uncertainty and relative value
+    over its visits (each visit once, those with a value), which set the
+    planted slopes.
 
     Attributes
     ----------
     center, sd : dict of str to float
-        By column (``VALUE``, ``UNCERTAINTY``).
+        By column (``VALUE``, ``UNCERTAINTY``, ``RELATIVE_VALUE``).
     """
 
     center: dict
@@ -483,8 +496,7 @@ class Scales:
 
     def slope(self, key: str) -> float:
         """A planted slope per raw unit of its column."""
-        column = UNCERTAINTY if key == rate_models.UNCERTAINTY_KEY else VALUE
-        return float(EFFECTS[key]) / self.sd[column]
+        return float(EFFECTS[key]) / self.sd[_SLOPE_COLUMNS[key]]
 
 
 def _visits(rows: Mapping[tuple, pd.DataFrame]) -> pd.DataFrame:
@@ -505,7 +517,7 @@ def scales_of(rows: Mapping[tuple, pd.DataFrame]) -> Scales:
     it (4,359 of 2,047,020 bins of j16 have no value)."""
     visits = _visits(rows)
     center, sd = {}, {}
-    for column in (VALUE, UNCERTAINTY):
+    for column in (VALUE, UNCERTAINTY, RELATIVE_VALUE):
         known = visits[column].dropna() if column in visits else pd.Series(dtype=float)
         center[column] = float(known.mean()) if len(known) else np.nan
         sd[column] = float(known.std(ddof=0)) if len(known) > 1 else np.nan
@@ -556,7 +568,7 @@ def planted_log_ratio(
         elif key == rate_models.NEVER_KEY:
             out += effect * (1.0 - rows[VISITED_BEFORE].to_numpy(dtype=float))
         else:
-            column = UNCERTAINTY if key == rate_models.UNCERTAINTY_KEY else VALUE
+            column = _SLOPE_COLUMNS[key]
             x = rows[column].to_numpy(dtype=float) - scales.center[column]
             term = scales.slope(key) * np.nan_to_num(x, nan=0.0)
             if key == rate_models.REW_X_VALUE_KEY:
@@ -864,6 +876,7 @@ def _truth_rows(
     add("values", REWARD_AT_EVENT_TIMES, [np.nan], [rew])
     add("values", VALUE, [np.nan], [slope(rate_models.VALUE_KEY)])
     add("values", UNCERTAINTY, [np.nan], [slope(rate_models.UNCERTAINTY_KEY)])
+    add("values", RELATIVE_VALUE, [np.nan], [slope(rate_models.RELATIVE_VALUE_KEY)])
     # no scenario plants the evidence count (joint:evidence's slope); as for
     # every term, its truth is the same in every model that has it
     add("values", rate_models.EVIDENCE, [np.nan], [0.0])
@@ -1018,7 +1031,8 @@ def truth_table(
     scenarios without the rule measure it.
 
     - ``values``: the simple coefficients per raw unit of their column
-      (``rew``, value, uncertainty, ``rew:value``, the levels after a change)
+      (``rew``, value, uncertainty, ``rew:value``, the relative value, the
+      levels after a change)
       and the value slope in rewarded time (``summaries.
       VALUE_IN_REWARDED_TIME``: the planted value slope plus the planted
       ``rew:value`` slope, per raw unit of value; 0 where neither is

@@ -64,6 +64,7 @@ COVARIATES = (
     rate_models.BEFORE_PATCH_SWITCH,
     rate_models.SINCE_WELL_VISIT,
     rate_models.VISITED_BEFORE,
+    rate_models.RELATIVE_VALUE,
     "qvals_missing_reason",
     "true_value",
 )

@@ -67,6 +67,7 @@ from ..series_form import (
 from ..stored_designs import RebuiltUnit, rebuild_units
 from ..visit_cohort import EXPOSURE, RESPONSE, CohortRows, bins_and_events
 from ..visit_covariates import (
+    RELATIVE_VALUE,
     SINCE_WELL_VISIT,
     UNCERTAINTY,
     VALUE,
@@ -621,8 +622,9 @@ def unit_rows(
 
     For the terms of ``model``:
 
-    - ``value``, ``uncert``, the log evidence count (:data:`EVIDENCE`): a
-      visit with no value (or no uncertainty, or no evidence count) gets
+    - ``value``, ``uncert``, ``rel_value``, the log evidence count
+      (:data:`EVIDENCE`): a visit with no value (or no uncertainty, relative
+      value or evidence count) gets
       the neutral value, the unit's mean over its visits with one (each visit
       once), so the centered covariate is 0 there (the author's reading, by
       analogy, of the lead's rule that a count curve applies only after a
@@ -656,7 +658,8 @@ def unit_rows(
     sessions : dict
         The rows, with the columns above.
     record : dict
-        ``covariate_scale`` (for value and uncertainty: the mean and SD over
+        ``covariate_scale`` (for value, uncertainty, relative value and the
+        log evidence count: the mean and SD over
         the unit's visits, the visits with a value, and the centering constant
         of ``rew:value``; a slope per raw unit times the SD is the slope per
         SD of the unit's visits) and ``neutral_filled`` (per covariate, the
@@ -674,7 +677,7 @@ def unit_rows(
     record: dict = {"covariate_scale": {}, "neutral_filled": {}}
     reads = {c for key in terms for c in TERMS[key].reads}
     # The visit covariates set to the neutral value where missing.
-    filled_columns = [c for c in (VALUE, UNCERTAINTY) if c in reads]
+    filled_columns = [c for c in (VALUE, UNCERTAINTY, RELATIVE_VALUE) if c in reads]
     if EVIDENCE_KEY in terms:
         filled_columns.append(EVIDENCE)
     # The columns the unit step reads over the unit's rows (none for a model
@@ -718,10 +721,10 @@ def _fill_neutral(
     column: str,
     given: Mapping[str, float] | None,
 ) -> tuple[dict, dict]:
-    """Value, uncertainty or the log evidence count: each missing value of
-    ``column`` set to the
-    unit's mean over its visits (``given``'s, when another unit step's scale
-    is given), in place in ``out``.
+    """Value, uncertainty, relative value or the log evidence count: each
+    missing value of ``column`` set to the unit's mean over its visits
+    (``given``'s, when another unit step's scale is given), in place in
+    ``out``.
 
     Returns
     -------

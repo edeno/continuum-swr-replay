@@ -177,6 +177,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
         "Q-uncertainty",
         "Q-uncertainty-drift",
         "Q-first-visit",
+        "Q-relative-value",
     }
     # the content series by place: the first visit after a switch is
     # supplemental there too (decisions of 2026-12-11)
@@ -196,6 +197,7 @@ def test_the_variants_of_each_family():
         "joint:unc": (rate_models.UNCERTAINTY_KEY,),
         "joint:value-smooth": (rate_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (rate_models.EVIDENCE_KEY,),
+        "joint:relative-value": (rate_models.RELATIVE_VALUE_KEY,),
         "joint:before-switch": (rate_models.BEFORE_SWITCH_KEY,),
         "joint:first-visit": (rate_models.FIRST_VISIT_KEY,),
     }

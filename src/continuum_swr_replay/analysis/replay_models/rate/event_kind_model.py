@@ -346,6 +346,9 @@ _KIND_QUESTIONS = {
     "Q-value": "Is the share of SWR events different at a well the animal "
     "expects to pay?",
     "Q-surprise": "Does a reward change the share more when it was not expected?",
+    "Q-relative-value": "Is the share of SWR events different when another patch "
+    "is expected to pay more than the other well of this patch, beyond this "
+    "well's own value?",
     "Q-drift": "Does the share of SWR events change slowly over the session?",
     "Q-uncertainty": "Is the share of SWR events different when the animal is "
     "unsure about this well?",

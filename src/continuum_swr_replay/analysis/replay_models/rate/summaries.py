@@ -44,7 +44,8 @@ Every curve is read in the same four ways, in the same columns:
   number of days with a value, their mean, SD, smallest and largest.
 
 The simple coefficients that are read (``rew``, value, ``rew:value``,
-uncertainty, the log evidence count, the level of a well not visited before
+uncertainty, the log evidence count, the relative value of the next choice,
+the level of a well not visited before
 and the levels after a change;
 ``models.READ_SLOPES``), the
 value slope in rewarded time, the sum of the value's and ``rew:value``'s
@@ -128,7 +129,7 @@ from ..series_readings import (
     unit_curve_rows,
     value_curve_rows,
 )
-from ..visit_covariates import SINCE_WELL_VISIT
+from ..visit_covariates import RELATIVE_VALUE, SINCE_WELL_VISIT
 from . import event_history as eh
 from .fit import VisitRateFit, model_rows
 from .models import (
@@ -162,6 +163,7 @@ from .models import (
     NOT_IN_MODEL,
     RECENCY_KEY,
     RECENCY_TERM,
+    RELATIVE_VALUE_KEY,
     REW_X_VALUE,
     REW_X_VALUE_KEY,
     REWARD,
@@ -303,6 +305,7 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     VALUE: (VALUE, VALUE_KEY),
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
     EVIDENCE: (EVIDENCE, EVIDENCE_KEY),
+    RELATIVE_VALUE: (RELATIVE_VALUE, RELATIVE_VALUE_KEY),
     FIRST_VISIT: (FIRST_VISIT, FIRST_VISIT_KEY),
     # a visit to a well not visited before in the session against one to a well
     # visited before, at the recency curve's mean over the unit's rows

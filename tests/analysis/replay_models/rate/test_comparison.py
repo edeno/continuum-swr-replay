@@ -318,6 +318,7 @@ def test_each_question_leaves_out_its_own_terms_of_the_joint_model():
     assert "Q-uncertainty-drift" not in rc.LEFT_OUT
     # nor has the first visit, a point of the curve the joint model has
     assert "Q-first-visit" not in rc.LEFT_OUT
+    assert "Q-relative-value" not in rc.LEFT_OUT
     assert set(rc.DROP_ONE) == set(rc.LEFT_OUT)
     for question, spec in rc.DROP_ONE.items():
         assert spec.name not in rate_models.MODELS
@@ -413,6 +414,13 @@ PINNED_COMPARISONS = (
     ("Q-history against B7", "alone", "Q-history", "Q-history", "B7"),
     ("Q-value against B7", "alone", "Q-value", "Q-value", "B7"),
     ("Q-surprise against B7", "alone", "Q-surprise", "Q-surprise", "B7"),
+    (
+        "Q-relative-value against Q-value",
+        "alone",
+        "Q-relative-value",
+        "Q-relative-value",
+        "Q-value",
+    ),
     ("Q-drift against B7", "alone", "Q-drift", "Q-drift", "B7"),
     ("Q-uncertainty against B7", "alone", "Q-uncertainty", "Q-uncertainty", "B7"),
     (

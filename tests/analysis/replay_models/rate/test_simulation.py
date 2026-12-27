@@ -20,6 +20,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_history import (
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import KINDS
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
+    RELATIVE_VALUE,
     SINCE_RULE_CHANGE,
     SINCE_WELL_VISIT,
     UNCERTAINTY,
@@ -510,6 +511,7 @@ def _predictor(term, rows, truth, scales):
         return np.where(rows[VISITED_BEFORE].to_numpy() == 1, x, level)
     name, column = {
         rate_models.VALUE_KEY: (VALUE, VALUE),
+        rate_models.RELATIVE_VALUE_KEY: (RELATIVE_VALUE, RELATIVE_VALUE),
         rate_models.UNCERTAINTY_KEY: (UNCERTAINTY, UNCERTAINTY),
         rate_models.REW_X_VALUE_KEY: (rate_models.REW_X_VALUE, VALUE),
     }[term]

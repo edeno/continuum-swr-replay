@@ -489,7 +489,7 @@ def test_the_variants_gains_and_slope_are_read_from_their_own_rows(tmp_path):
 
 def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     """A run made before 2026-12-03 has no variant: the builder reads every
-    other value, and counts and names the uncertainty slope and the three
+    other value, and counts and names the uncertainty slope and the four
     variants' gains it cannot read."""
     found, gains = _without_variants(tables(), _gains())
     values = build(tmp_path, found=found, gains=gains)
@@ -500,7 +500,7 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
         rsc.PATCH_SWITCH_HELDOUT_TERMS
     )
     variants = values["rate_heldout_variants_not_stored"]
-    assert variants.value == 3
+    assert variants.value == len(rsc.SUPPLEMENT_HELDOUT_TERMS) == 4
     assert "Uncertainty (joint:unc against joint)" in variants.description
     assert values["rate_heldout_terms_not_stored"].value == 0
     assert not [k for k in values if k.startswith("rate_uncertainty_")]
