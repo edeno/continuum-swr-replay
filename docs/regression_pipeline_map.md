@@ -1478,6 +1478,12 @@ The common frame of the content maps: each analyzed event's content placed by th
 
 `WellRoles`, `track_roles`, `visits_since_well_visit`, `visit_history`, `arms_by_role`, `content_by_role`, `animal_in_well_frame`, `frame_animal_xy`, `epoch_frame`
 
+### `src/continuum_swr_replay/analysis/replay_models/content/map_outputs.py`
+
+The stored content maps read for a figure: the drawn values of ``scripts/replay_models/content/draw_content_maps.py`` (``drawn_*.npz``, ``map_values.drawn_values`` and ``map_values.drawn_marks``), each page's columns by their titles, after the folder's manifest is checked.
+
+`drawn_values_file`, `StoredMaps`, `content_maps_staleness`, `read_content_maps`
+
 ### `src/continuum_swr_replay/analysis/replay_models/content/map_readings.py`
 
 Readings of the content maps, animal by animal.
@@ -1488,7 +1494,7 @@ Readings of the content maps, animal by animal.
 
 The values of the content maps: where the events' content lies in the common frame (``map_frame``), for each kind, at each step of a page's comparison.
 
-`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`
+`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`, `animal_mark`, `drawn_marks`, `coarser_log`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/models.py`
 
@@ -1531,6 +1537,12 @@ The content series' values and curves, per unit of the fit and over units.
 The content series' cohort step: the rows of the non-local events, one per event and track arm, with the arms' roles and covariates, from the event-arm table, the port experiences and the rate series' visit table.
 
 `session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `assign_places`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `next_patch_of`, `first_visit`, `content_rows`
+
+### `src/continuum_swr_replay/analysis/replay_models/content_rates.py`
+
+The observed rate of content by place: how much content of each kind falls on each place per at-risk second.
+
+`observed_content_rates`, `observed_count_content_rates`, `count_rate_ratios`
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 

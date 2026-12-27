@@ -70,7 +70,6 @@ from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.series_figure_standards import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
-    ANIMAL_OFF_AXIS_MARKER_SIZE,
     HELDOUT_TITLES,
     JOINT,
     KINDS,
@@ -461,39 +460,14 @@ ALL_STYLE = {ALL_VISITS: "-"}
 VISIT_RATE_CELLS = ("arrival", "leaving")
 
 
-#: The key of the marks of an animal's line that leaves an observed panel's
-#: axis (``series_figure_standards.mark_lines_off_axis``), written once in a
-#: figure (:func:`off_axis_key`).
-OFF_AXIS_KEY = "an animal's line above the axis"
-
-
-def off_axis_key(ax: Axes, above_pt: float) -> None:
-    """The one-line key of the marks of an animal's line that leaves an
-    observed panel's axis (:data:`OFF_AXIS_KEY`, its triangle in the
-    reference gray), left aligned at ``ax``'s left edge, ``above_pt`` points
-    above its top."""
-    handle = Line2D(
-        [], [], ls="none", marker="^", ms=ANIMAL_OFF_AXIS_MARKER_SIZE + 0.8,
-        mew=0, color=REFERENCE_COLOR,
-    )  # fmt: skip
-    fig = ax.figure
-    above = mtransforms.ScaledTranslation(0, above_pt / 72, fig.dpi_scale_trans)
-    key = ax.legend(
-        [handle], [OFF_AXIS_KEY], loc="lower left", bbox_to_anchor=(0, 1),
-        bbox_transform=ax.transAxes + above, frameon=False, fontsize=SMALL_SIZE,
-        handlelength=0.8, handletextpad=0.4, borderaxespad=0.0, borderpad=0.0,
-    )  # fmt: skip
-    key.set_gid("off axis key")
-
-
 def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Figure 4a: each kind's observed events per second over every visit
     together, the two kinds overlaid, a thin line per animal and the mean
     thick, in two joined cells (:data:`VISIT_RATE_CELLS`): by the time since
     arrival, then by the time until leaving, on one linear y axis from 0 to
     just above the means of both (``observed_axis``: an animal's line that
-    leaves it marked), labeled once; the leaving cell has no y axis of its
-    own, as Figure 5a's pairs of clocks."""
+    leaves it is cut at its edge), labeled once; the leaving cell has no y axis of its
+    own, as S5r's pairs of clocks."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for ax, axis in zip(axes, VISIT_RATE_CELLS, strict=True):
@@ -570,7 +544,7 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     named in one row centered above the two cells' titles (the axis is the
     means' range: no corner of the cells is free of lines). Each state has a
     thin line per animal, the unrewarded ones dashed, as every state a panel
-    draws (the lead, 2026-12-05: "the standard of the project"), each marked
+    draws (the lead, 2026-12-05: "the standard of the project"), each cut
     where it leaves the axis."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
@@ -612,7 +586,7 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     the reported ``rate_reward_at_events_joint_animal_*`` values are read
     from): a dot per animal, the mean and its 95 % interval, for No SWR, SWR
     and SWR over No SWR, as a rate ratio on a log axis
-    (``series_figure_standards.draw_values``, as Figure 5c's level panels)."""
+    (``series_figure_standards.draw_values``, as S5u's level panels)."""
     draw_value_cell(
         ax, tables, REWARD_AT_EVENT_TIMES, JOINT, REWARD_RATE_RATIO, "rate",
         "Rewarded vs\nunrewarded visits",

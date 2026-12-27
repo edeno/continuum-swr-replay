@@ -692,6 +692,10 @@ reward-history model, not nested."""
 
 
 OBSERVED_TABLES = ("observed_rates", "observed_rates__over_animals__animal")
+
+OBSERVED_COUNT_RATES = "observed_count_rates"
+"""Each animal's observed rate at each value of a visit count: read with the
+content series' shares by ``reported.behavior.content_rates``."""
 """The ``rates`` stage's observed rates: each animal's cells and their summary
 over the animals (``plain_rates.observed_rates``,
 ``summarize_observed_rates``)."""
@@ -771,6 +775,7 @@ def table_names() -> list[str]:
         "units",
         "plain_rates",
         *OBSERVED_TABLES,
+        OBSERVED_COUNT_RATES,
         *CLOCK_UNIT_TABLES,
         "plain_rates__over_animals__animal",
         "plain_rates__over_animals__session",

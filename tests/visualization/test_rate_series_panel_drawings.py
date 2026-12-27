@@ -146,7 +146,7 @@ def test_the_reward_model_draws_the_reward_effect_at_the_events_times(drawn, tab
 def test_the_visit_rates_share_one_y_axis_labeled_once(drawn):
     """Figure 4a's two clocks: one y axis from 0 to the headroom over the
     means of both cells, labeled at the first; the leaving cell has no y axis
-    of its own (its spine and ticks hidden), as Figure 5a's pairs."""
+    of its own (its spine and ticks hidden), as S5r's pairs."""
     arrival, leaving = drawn["arrival_rates"], drawn["leaving_rates"]
     assert arrival.get_ylim() == leaving.get_ylim()
     low, high = arrival.get_ylim()
@@ -245,10 +245,11 @@ def _means(ax) -> float:
     )
 
 
-def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(tables):
+def test_an_observed_axis_follows_the_means_and_marks_no_excursion(tables):
     """Figure 4a and b: an animal's rate far above the means in one cell does not
-    raise the axis (the means' largest value times the headroom); its line is
-    kept and marked once where it leaves the axis (the lead, 2026-12-03)."""
+    raise the axis (the means' largest value times the headroom; the lead,
+    2026-12-03); its line is kept, cut by the axis, with no mark (the lead,
+    2026-12-20)."""
     rates = tables["observed_rates"].copy()
     where = (
         (rates["animal"] == "a2")
@@ -270,12 +271,10 @@ def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(table
             )
             top = max(_means(axes[p]) for p in cells)
             assert ax.get_ylim()[1] == pytest.approx(figure.RATE_HEADROOM * top)
-            marks = [
-                line.get_gid()
-                for line in ax.lines
-                if (line.get_gid() or "").endswith("|off axis")
-            ]
-            assert marks.count(f"SWR|{state}|a2|off axis") == 1, panel
+            gids = [line.get_gid() or "" for line in ax.lines]
+            assert not any(gid.endswith("|off axis") for gid in gids), panel
+            (line,) = (li for li in ax.lines if li.get_gid() == f"SWR|{state}|a2")
+            assert np.nanmax(line.get_ydata()) > ax.get_ylim()[1], panel
     finally:
         plt.close(fig)
 

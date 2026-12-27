@@ -346,6 +346,23 @@ The review of the restriction and held-out tetrode runs before the
   Fix a package, then remove its line from the overrides.
   *When:* as a separate cleanup, package by package.
 
+## Model series
+
+- [ ] **The value of an epoch's last visit: one route for both series.** The content rows take the
+  expected reward of the current well from the event's own stop (`covariates/history/value_block.py`,
+  `_merge_contingency_on_stop`); the rate bins take it from any stop of the visit at the visited well
+  (`visit_covariates._visit_trials`). On an epoch's last visit the behavior model's trial can lie on one stop
+  of the visit and not on another, so the two series disagree for the same event: in the run
+  `rebuild-20261212` 36 content events (all peanut, the last visit of 8 epochs) have no value while their
+  rate bins have one (the covariate review of 2026-12-20, counted twice, in no summary); the review also
+  reported 9 last visits with no rate value although the model holds their trial, on a stop that is on the
+  track or has no analyzed sample (counted once). Give the content rows the visit's value from `visit_covariates`, as the rate does, and decide
+  the 9 visits the same way for both. The same rebuild can drop the stored column `never_visited_x_oth`
+  (`content_cohort.NEVER_X_OTH`), which nothing reads since the observed recency shares read
+  `far_well_visited`; tell the mPFC series first (`tests/analysis/replay_models/mpfc/test_mpfc_rows.py`
+  checks the column).
+  *When:* at the next rebuild of the content cohort (it changes the content rows, so every content fit).
+
 ## Regression fitter
 
 Follow-ups of the 2026-11-21 cleanup of `analysis/regression/`. The timings are a

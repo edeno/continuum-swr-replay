@@ -302,7 +302,7 @@ COUNT_FLAG: dict[str, str] = {
 
 #: The counts of the visits beside a patch switch whose observed values are
 #: stored (the rate series' observed rates, Figure 4c, and the content series'
-#: observed shares, Figure 5e; the lead, 2026-12-13): the visits since the
+#: observed shares, Figure 5a and S5t; the lead, 2026-12-13): the visits since the
 #: switch into the present patch (0 the first visit after it) and until the
 #: switch out of it (0 the last visit before it), each over the visits its
 #: model curve is about (:func:`curve_applies`: after the session's first
@@ -1040,7 +1040,7 @@ def in_drawn_range(points: Sequence[float] | np.ndarray, end_s: float) -> np.nda
 
 #: The first second after arrival (s), as the cells it is made of: few events
 #: start there. The rate summary reads the plain rate over it and the content
-#: figures shade it (Figure 5b, S5o).
+#: figures shade it (Figure 5b, 5c, S5o).
 FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
 
 

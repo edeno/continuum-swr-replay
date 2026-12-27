@@ -191,7 +191,7 @@ def _content_rates() -> pd.DataFrame:
 
 
 def _recency() -> pd.DataFrame:
-    """Each animal's share on a visited other well arm by the trials since
+    """Each animal's share on a visited far well's arm by the trials since
     its last visit: animal ``i`` has ``0.05 + 0.01 (i + j)`` in cell ``j``,
     with 30 rows, but 5 in the first cell (no value)."""
     points, edges = ps.recency_cells()
@@ -317,8 +317,8 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     leaving = np.geomspace(0.01, 3, 8)
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
     counts = _count_shares()
-    # the first-visit steps of Figure 5f, by place, from their own model (made
-    # apart from the other values, so that they stay on 5f's odds axis)
+    # the first-visit steps of Figure 5a, by place, from their own model (made
+    # apart from the other values, so that they stay on 5a's odds axis)
     first_visit = _values(
         [
             (estimand, "per_raw_unit", content_models.FIRST_VISIT_MODEL)

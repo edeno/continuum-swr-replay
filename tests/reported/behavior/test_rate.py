@@ -775,10 +775,25 @@ def _event_rule_drop() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(**WHOLE)
 
 
+def _observed_count_rows() -> pd.DataFrame:
+    """Each animal's observed rates on the first three visits since a patch
+    switch (read with the content shares, ``test_content_rates.py``)."""
+    rows = [
+        {"animal": animal, "kind": kind, "count": "visits_since_patch_entry",
+         "n": float(n), "at_risk_s": 10.0, "visits": 5, "events": 2.0,
+         "rate": 0.2, "why_no_rate": ""}
+        for kind in ("SWR", "No SWR")
+        for animal in ("a1", "a2")
+        for n in range(3)
+    ]  # fmt: skip
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 def _with_observed(found: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     rows = _observed_rows()
     return {
         **found,
+        rate.OBSERVED_COUNT_RATES: _observed_count_rows(),
         "clock_curves": _unit_clock_curves(),
         "event_rule_drop": _event_rule_drop(),
         "observed_rates": rows,

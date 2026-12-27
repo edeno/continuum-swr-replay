@@ -28,8 +28,8 @@ from tests.support._covariate_rows import session_behavior, stretch
 
 
 @pytest.fixture(scope="module")
-def drawn():
-    """The figure drawn once in the paper style with DejaVu Sans;
+def drawn(summary_tables):
+    """The first page drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     the_stretch = stretch()
     behavior = session_behavior()
@@ -40,25 +40,83 @@ def drawn():
             content_rows(the_stretch),
             behavior,
             posterior(behavior, the_stretch),
+            summary_tables,
         )
         yield fig
     plt.close(fig)
 
 
-def test_one_panel_lettered_a_at_the_top_left_inside_the_limits(drawn):
-    letters = [
-        t
+def test_panels_a_and_r_lettered_at_one_left_edge_inside_the_limits(drawn):
+    letters = {
+        t.get_text(): t.get_position()
         for t in drawn.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
-    ]
-    assert [t.get_text() for t in letters] == ["a"]
-    x, y = letters[0].get_position()
-    assert x < 0.05 and y > 0.9
+    }
+    assert sorted(letters) == ["a", "r"]
+    assert letters["a"][0] < 0.05 and letters["a"][1] > 0.9
+    assert letters["r"][0] == pytest.approx(letters["a"][0])
+    assert letters["r"][1] < letters["a"][1]
     check_full_width(drawn)
+    assert drawn.get_figheight() * 2.54 <= 20.0
+
+
+def test_panel_a_keeps_its_place_from_the_top_and_r_lies_under_it(drawn):
+    """r is added under a: a's rows stand where they stood before, from the
+    page's top, and every cell of r lies below a's drawn extent."""
+    from continuum_swr_replay.visualization.panel_layout import drawn_extent
+
+    height = drawn.get_figheight()
+    rows = [ax for ax in drawn.axes if ax.get_label().count("|") == 1
+            and ax.get_label().startswith("a|")]  # fmt: skip
+    top = figure.TOP_IN
+    for ax, (_, _, h) in zip(rows, ccd.TRACKS, strict=True):
+        assert (1 - ax.get_position().y1) * height == pytest.approx(top)
+        top += h + figure.GAP_IN
+    cells = [ax for ax in drawn.axes if ax.get_label().startswith("r|")]
+    assert [ax.get_label() for ax in cells] == [
+        f"r|{name}" for name in figure.STACK_CELLS
+    ]
+    assert max(ax.get_position().y1 for ax in cells) < drawn_extent(drawn, rows).y0
+
+
+def test_panel_r_stacks_the_five_places_per_kind_and_clock(drawn, summary_tables):
+    """r draws ``draw_where``'s stack of the merged shares: in each cell the
+    five places in order, the stack's top at the places' summed shares (one
+    on real shares; the made-up ones need not sum to one)."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        plain_shares as ps,
+    )
+    from continuum_swr_replay.visualization.content_series_panels import (
+        ARM_CLASS_COLORS,
+        merged_share_tables,
+    )
+
+    stacked = ps.stacked_class_shares(
+        merged_share_tables(summary_tables)["observed_shares"]
+    )
+    for kind in ("No SWR", "SWR"):
+        for clock in ("arrival", "leaving"):
+            key = "no_swr" if kind == "No SWR" else "swr"
+            (ax,) = [a for a in drawn.axes if a.get_label() == f"r|stack_{key}_{clock}"]
+            gids = [c.get_gid() for c in ax.collections
+                    if (c.get_gid() or "").endswith("|stacked")]  # fmt: skip
+            assert gids == [f"{kind}|{c}|{clock}|stacked" for c in ARM_CLASS_COLORS]
+            rows = stacked[(stacked["kind"] == kind) & (stacked["state"] == "all")
+                           & (stacked["axis"] == clock)
+                           & stacked["point"].notna()]  # fmt: skip
+            total = rows[[f"share_{c}" for c in ARM_CLASS_COLORS]].sum(axis=1)
+            top = [c for c in ax.collections if c.get_gid() == gids[-1]][0]
+            highest = max(p.vertices[:, 1].max() for p in top.get_paths())
+            assert highest == pytest.approx(total.max())
+            assert ax.get_ylim() == (0, 1)
 
 
 def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
-    rows = [ax for ax in drawn.axes if ax.get_label().count("|") == 1]
+    rows = [
+        ax
+        for ax in drawn.axes
+        if ax.get_label().count("|") == 1 and ax.get_label().startswith("a|")
+    ]
     assert [ax.get_label() for ax in rows] == [f"a|{n}" for n, _, _ in ccd.TRACKS]
     tops = [ax.get_position().y1 for ax in rows]
     assert tops == sorted(tops, reverse=True)
@@ -70,15 +128,18 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
     assert not [t for t in texts if "Figure S4a" in t or "no rows" in t]
     bottom = drawn.axes[[ax.get_label() for ax in drawn.axes].index("a|left_patch")]
     label_bottom = bottom.xaxis.label.get_window_extent().y0
+    # panel a's texts end at its time label; r's are under it
+    stacked = [ax for ax in drawn.axes if ax.get_label().startswith("r|")]
     assert not [
         t for t in drawn.findobj(matplotlib.text.Text)
-        if t.get_text().strip() and t.get_visible()
+        if t.get_text().strip() and t.get_visible() and t.get_text() != "r"
         and t.get_window_extent().y1 < label_bottom
+        and not any(t in ax.findobj(matplotlib.text.Text) for ax in stacked)
     ]  # fmt: skip
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklmnopq"
+    assert FIGURES["S5"].panels == "abcdefghijklmnopqrstuv"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -429,7 +490,8 @@ def test_the_observed_axes_follow_the_means_and_mark_an_animals_excursion(
             for ax in axes:
                 assert ax.get_ylim() == (low, pytest.approx(headroom * top)), letter
         gids = [line.get_gid() or "" for line in _cell(fig, "length").lines]
-        assert gids.count("SWR|current|all|a2|off axis") == 1
+        assert not any(gid.endswith("|off axis") for gid in gids)
+        assert "SWR|current|all|a2" in gids
     finally:
         plt.close(fig)
 
@@ -516,9 +578,21 @@ def third_page(summary_tables):
     runs ``check_placement``."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_curves_figure(summary_tables)
+        fig = figure.generate_curves_figure(summary_tables, _recency_columns())
         yield fig
     plt.close(fig)
+
+
+def _recency_columns():
+    """Made-up stored recency maps (``content_map_panels.RECENCY_BLOCK``),
+    with no animal mark, as the stored page has none."""
+    from continuum_swr_replay.visualization.content_map_panels import RECENCY_BLOCK
+    from tests.support._content_map_events import strip_columns
+
+    columns = strip_columns(n_segments=10, blocks=(RECENCY_BLOCK,))
+    for _, marks in columns.values():
+        marks[:] = np.nan
+    return columns
 
 
 def _curve_cell(fig, name):
@@ -527,7 +601,7 @@ def _curve_cell(fig, name):
     return cell_axes(fig, figure.CURVES_LAYOUT, name)
 
 
-def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
+def test_the_third_page_is_lettered_k_to_q_and_s_inside_the_limits(third_page):
     """k to m in one row, n under k; o (reward, the data by class of arm)
     and p (the held-out gains), Figure 5c and h until the lead regrouped the
     figures (2026-12-04), appended under them, each a row of its own; q,
@@ -537,8 +611,11 @@ def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
         for t in third_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("klmnopq")
+    assert sorted(letters) == list("klmnopqs")
     assert len({letters[k][1] for k in "klm"}) == 1
+    # s, the recency maps, after q, at n's height
+    assert letters["s"][1] == letters["n"][1]
+    assert letters["s"][0] > letters["n"][0]
     tops = [letters[k][1] for k in "knopq"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     assert len({letters[k][0] for k in "knopq"}) == 1
@@ -637,7 +714,7 @@ def test_a_run_without_the_place_curves_or_the_difference_draws_notes(
         over["kind"] != "SWR minus No SWR"
     ]
     with matplotlib.rc_context():
-        fig = figure.generate_curves_figure(old)
+        fig = figure.generate_curves_figure(old, _recency_columns())
     try:
         for cell in (*panels.CURRENT_CELLS, *panels.LEAVING_CELLS, "reward_difference"):
             ax = _curve_cell(fig, cell)
@@ -760,3 +837,117 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
         assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.04)
     assert cells[0].get_ylabel() and not cells[1].get_ylabel()
     assert cells[0].get_ylim() == cells[1].get_ylim()
+
+
+def test_s_draws_the_recency_maps_right_of_n_in_its_row(third_page):
+    """s: the stored recency page's five columns, No SWR over SWR, right of
+    n's cells and within n's row (between the first row's cells and o's),
+    the dot at the current well in every map, the key and the color bar;
+    the page within the journal's height."""
+    from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+        FRAME_NODES,
+    )
+    from continuum_swr_replay.visualization.content_map_panels import RECENCY_BLOCK
+
+    maps = [ax for ax in third_page.axes if ax.get_label().startswith("recent_visits|")]
+    assert [ax.get_label() for ax in maps] == [
+        f"recent_visits|{stored}|{kind}"
+        for stored, _ in RECENCY_BLOCK.columns
+        for kind in ("No SWR", "SWR")
+    ]
+    n_right = _curve_cell(third_page, panels.RECENCY_CELLS[-1]).get_position().x1
+    first_row = _curve_cell(third_page, figure.CURVES_LAYOUT[0][0]).get_position()
+    o_top = _curve_cell(third_page, figure.CURVES_LAYOUT[2][0]).get_position().y1
+    for ax in maps:
+        box = ax.get_position()
+        assert box.x0 > n_right
+        assert o_top < box.y0 and box.y1 < first_row.y0
+        (dot,) = [line for line in ax.lines if line.get_gid() == "animal"]
+        assert dot.get_xydata()[0].tolist() == pytest.approx(
+            FRAME_NODES["well_current"].tolist()
+        )
+    labels = [ax.get_label() for ax in third_page.axes]
+    assert "key" in labels and "color bar" in labels
+    # what the page draws (it is saved cropped to it) stays within 20 cm
+    drawn = third_page.get_tightbbox(third_page.canvas.get_renderer())
+    assert drawn.height * 2.54 < 20.0
+
+
+# --- the fourth page: the panels that left Figure 5 when it became one panel
+# for each effect (the lead, 2026-12-19) ------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def fourth_page(summary_tables):
+    """The fourth page drawn once, as the others; ``generate_moved_figure``
+    runs ``check_placement``."""
+    with matplotlib.rc_context():
+        matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
+        fig = figure.generate_moved_figure(summary_tables)
+        yield fig
+    plt.close(fig)
+
+
+def test_the_fourth_page_draws_t_to_v_inside_the_limits(fourth_page, summary_tables):
+    """t, the shares around a patch switch, a row of its own: for each of
+    three classes the visits until the next switch (20 to 0) and since the
+    last one (0 to 20), each kind's mean at the stored values; under it u,
+    the levels of the three places of the current patch, value cells on one
+    odds axis labeled once, and v, the reward effect on the current well's
+    arm, on its own labeled axis; the value cells the standard width; the
+    kinds named above."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        PLACE_CELLS,
+        REWARD_MODEL_CELL,
+        SUMMARY_ODDS,
+        SWITCH_CELLS,
+    )
+    from continuum_swr_replay.visualization.series_figure_standards import (
+        VALUE_CELL_WIDTH_IN,
+        cell_axes,
+    )
+
+    def cell(name):
+        return cell_axes(fourth_page, figure.MOVED_LAYOUT, name)
+
+    letters = {
+        t.get_text(): t.get_position()
+        for t in fourth_page.texts
+        if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
+    }
+    assert sorted(letters) == list("tuv")
+    assert letters["t"][1] > letters["u"][1] == letters["v"][1]
+    assert letters["t"][0] == letters["u"][0] < letters["v"][0]
+
+    over = summary_tables["observed_count_shares__over_animals__animal"]
+    assert len(SWITCH_CELLS) == 6
+    for name in SWITCH_CELLS:
+        ax = cell(name)
+        until = "until" in name
+        assert ax.get_xlim() == ((20, 0) if until else (0, 20))
+        means = [line for line in ax.lines if (line.get_gid() or "").endswith("|mean")]
+        assert len(means) == 2
+        for line in means:
+            kind, klass, count, _ = line.get_gid().split("|")
+            rows = over[(over["kind"] == kind) & (over["count"] == count)]
+            np.testing.assert_allclose(
+                line.get_ydata(), rows.sort_values("n")[f"share_{klass}"]
+            )
+    places = [cell(name) for name in PLACE_CELLS]
+    reward = cell(REWARD_MODEL_CELL)
+    for ax in places:
+        assert ax.get_ylim() == SUMMARY_ODDS[:2]
+        for tested in ("No SWR", "SWR", "SWR minus No SWR"):
+            assert [c for c in ax.collections if c.get_gid() == f"{tested}|animals"]
+    assert places[0].get_ylabel() and reward.get_ylabel()
+    assert not places[1].get_ylabel() and not places[2].get_ylabel()
+    for ax in (*places, reward):
+        width = ax.get_position().width * fourth_page.get_figwidth()
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.04)
+        assert ax.get_position().y1 < cell(SWITCH_CELLS[0]).get_position().y0
+    (legend,) = fourth_page.legends
+    assert [t.get_text().split(" (")[0] for t in legend.get_texts()] == [
+        "No SWR",
+        "SWR",
+    ]
+    check_full_width(fourth_page)

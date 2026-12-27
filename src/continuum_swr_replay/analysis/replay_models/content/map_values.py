@@ -31,7 +31,7 @@ evenly over the frame's track. Against the same arm in another patch, on the
 pages by place (:func:`against_same_arm`): the mean over the animals of each
 animal's log2 ratio of the share of content on a physical arm in the events in
 which it has a role over its share in the events in which its patch is not the
-animal's (the comparison of Figure 5c and 5d's models), averaged over the
+animal's (the comparison of S5u's models), averaged over the
 arms. A contrast's third column is the difference of its first two (log2).
 """
 
@@ -79,12 +79,15 @@ __all__ = [
     "RecencyPage",
     "against_even",
     "against_same_arm",
+    "animal_mark",
     "animals_with_events",
     "check_reward_onset",
+    "coarser_log",
     "by_animal_values",
     "content_map_pages",
     "content_shares",
     "drawn_values",
+    "drawn_marks",
     "even_share",
     "frame_note",
     "frame_view",
@@ -584,8 +587,10 @@ class MapPage:
     corner : str, optional
         The page's own corner note (else the frame's).
     dots : list, optional
-        The page across a switch: each column's (role slots, shares) of each
-        kind, the share of the column's events at each well.
+        The page across a switch in the strict frame: each column's (role
+        slots, shares) of each kind, the share of the column's events at each
+        well (in the frame by history the animal's well is held in place, and
+        ``marks`` place the animal).
     upper_after : tuple of str, optional
         The page across a switch: ``upper`` after the move.
     """
@@ -799,17 +804,17 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
 
     # where content lies, over all visits (the measure of Figure 3e, f in the common frame)
     steps_page("all_visits", "All visits: where content lies", *ALL_VISITS)
-    # Figure 5a, b: the time within a visit
-    steps_page("since_arrival", "Figure 5a, b: time since arrival", *SINCE_ARRIVAL)
-    steps_page("until_leaving", "Figure 5a, b: time until leaving", *UNTIL_LEAVING)
-    # Figure 5c, d (left): each place against the same arm in another patch; 5c (right): by the time until leaving
+    # Figure 5c and 5b: the time within a visit
+    steps_page("since_arrival", "Figure 5c: time since arrival", *SINCE_ARRIVAL)
+    steps_page("until_leaving", "Figure 5b: time until leaving", *UNTIL_LEAVING)
+    # S5u (left): each place against the same arm in another patch; Figure 5b, c (right): by the time until leaving
     steps_page(
         "place",
-        "Figure 5c, d: each place against\nthe same arm in another patch",
+        "Figure S5u: each place against\nthe same arm in another patch",
         *ALL_VISITS,
         reference="same arm",
     )
-    heading = "Figure 5c: each place against the same arm in another patch,\nby the time until leaving"
+    heading = "Figure 5b: each place against the same arm in another patch,\nby the time until leaving"
     steps_page("place_until_leaving", heading, *UNTIL_LEAVING, reference="same arm")
     # the pages about history, once for each side the animal came from in the strict frame
     first = (events["visits_since_patch_switch"] == 0).to_numpy()
@@ -822,20 +827,20 @@ def content_map_pages(data: MapEvents, frame: str, weighting: str) -> list[Page]
             + tail
         )
         recency_page(f"recent_visits{tag}", heading, case, upper)
-        # Figure 5e: the visits until the next patch switch and since the last one
-        steps_page(f"until_patch_switch{tag}", "Figure 5e: visits until the next patch switch" + tail,
+        # Figure 5a and S5t: the visits until the next patch switch and since the last one
+        steps_page(f"until_patch_switch{tag}", "Figure S5t: visits until the next patch switch" + tail,
                    *UNTIL_SWITCH, values=coarse, case=case, upper=upper)  # fmt: skip
-        steps_page(f"since_patch_switch{tag}", "Figure 5e: visits since the last patch switch" + tail,
+        steps_page(f"since_patch_switch{tag}", "Figure 5a, S5t: visits since the last patch switch" + tail,
                    *SINCE_SWITCH, values=coarse, case=case, upper=upper)  # fmt: skip
-        # Figure 5f: the first visit in a new patch against the later visits there
-        contrast_page(f"first_visit{tag}", "Figure 5f: the first visit in a new patch" + tail,
+        # Figure 5a: the first visit in a new patch against the later visits there
+        contrast_page(f"first_visit{tag}", "Figure 5a: the first visit in a new patch" + tail,
                       first, FIRST_VISIT_TITLES, "first visit over\nlater visits", case, upper)  # fmt: skip
-    # Figure 5e: one page across the switch (in the frame by history the
+    # Figure 5a: one page across the switch (in the frame by history the
     # animal's patch at the bottom, in the strict frame the patch left)
     pages.append(_across_switch_page(data, frame, weighting, arm_of_role, coarse))
-    # Figure 5g: rewarded visits against unrewarded visits, with no account of the time within the visit
+    # S5v: rewarded visits against unrewarded visits, with no account of the time within the visit
     rewarded = events["after_reward"].to_numpy()
-    contrast_page("reward", "Figure 5g: rewarded visits against\nunrewarded visits", rewarded,
+    contrast_page("reward", "Figure S5v: rewarded visits against\nunrewarded visits", rewarded,
                   REWARD_TITLES, "rewarded over\nunrewarded visits")  # fmt: skip
     return pages
 
@@ -872,7 +877,7 @@ def _across_switch_page(
         where = "the animal's well held in place"
         upper = ("patch\nmoved to\nnext", "third\npatch")
         upper_after = ("patch\njust left", "third\npatch")
-        detail = "Magenta: the animal's well. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
+        detail = "Magenta: the animal over the column's events. Upper left: the other patch of the move, the one moved to (before) and the one left (after)"
         corner = "frame: the animal's patch at the bottom, the other patch of the move at the upper left"
     else:  # the well of the patch left that is next to the patch moved to at the bottom left
         before = (same, [0, 2, 1, 6, 7, 8, 3, 4, 5])
@@ -928,11 +933,12 @@ def _across_switch_page(
                         "the strict frame does not keep the track's neighbors: "
                         f"roles {roles.tolist()} on the {column} page"
                     )
-    heading = f"Figure 5e: across a patch switch, {where}\n{detail}"
+    heading = f"Figure 5a: across a patch switch, {where}\n{detail}"
     corner = f"{corner}\n{frame_note(frame, weighting).splitlines()[1]}"
     titles = [title for *_, title in ACROSS_SWITCH]
     columns: list[dict[bool, Cell]] = []
     dots: list[dict[bool, tuple[np.ndarray, np.ndarray]]] = []
+    marks: list[dict[bool, np.ndarray] | None] = []
     uppers: list[tuple[str, ...]] = []
     for column, low, high, _ in ACROSS_SWITCH:
         t = events[column].to_numpy()
@@ -952,11 +958,15 @@ def _across_switch_page(
             slots, n = np.unique(at[column][masks[swr]], return_counts=True)
             spots[swr] = (slots, n / n.sum())
         dots.append(spots)
+        # by history the animal's patch keeps its place: its position is the frame's
+        marks.append(
+            {swr: data.xy[masks[swr]] for swr in KINDS} if frame == "history" else None
+        )
         uppers.append(upper if column == "visits_until_patch_switch" else upper_after)
     return MapPage(
         "across_switch", heading, titles, columns, ["level"] * len(ACROSS_SWITCH), "across_switch", upper,
-        [None] * len(ACROSS_SWITCH), animal_heading=heading.splitlines()[0],
-        animal_uppers=uppers, corner=corner, dots=dots, upper_after=upper_after,
+        marks, animal_heading=heading.splitlines()[0], animal_uppers=uppers,
+        corner=corner, dots=dots if frame == "strict" else None, upper_after=upper_after,
     )  # fmt: skip
 
 
@@ -1022,3 +1032,59 @@ def by_animal_values(
         for page in pages
         if isinstance(page, MapPage)
     }
+
+
+def animal_mark(xy: np.ndarray) -> np.ndarray:
+    """The animal over a set of events, from its positions ``xy``, shape (n,
+    2) (cm, the drawn frame): its median position and the 2.5th and 97.5th
+    percentiles of its positions in x and in y, shape (3, 2), in that order;
+    NaN with no event."""
+    if not len(xy):
+        return np.full((3, 2), np.nan)
+    mark: np.ndarray = np.vstack(
+        [np.median(xy, axis=0), np.percentile(xy, [2.5, 97.5], axis=0)]
+    )
+    return mark
+
+
+def drawn_marks(pages: Sequence[Page]) -> dict[str, np.ndarray]:
+    """Each page's animal marks (:func:`animal_mark`), shape (n_columns, 2
+    kinds, 3, 2), NaN for a column that draws none (a contrast's change, the
+    recency pages, the page across a switch in the strict frame), in the
+    order of :func:`drawn_values`' maps."""
+    marks: dict[str, np.ndarray] = {}
+    for page in pages:
+        page_marks = (
+            page.marks if isinstance(page, MapPage) else [None] * len(page.titles)
+        )
+        marks[page.name] = np.array(
+            [
+                [
+                    animal_mark(np.empty((0, 2)) if of_kinds is None else of_kinds[swr])
+                    for swr in KINDS
+                ]
+                for of_kinds in page_marks
+            ]
+        )
+    return marks
+
+
+def coarser_log(log: np.ndarray, n_segments: int) -> np.ndarray:
+    """A map of fewer segments per arm, from log2 values against even (or
+    against any reference spread evenly along an arm), shape (..., 9,
+    n_stored): each coarser segment is the log2 of the mean of the ratios
+    (not of their logs) of the ``n_stored / n_segments`` equal segments it
+    joins, which is the ratio a map of ``n_segments`` would have.
+
+    Raises
+    ------
+    ValueError
+        If ``n_segments`` does not divide the stored segments.
+    """
+    n_stored = log.shape[-1]
+    if n_segments < 1 or n_stored % n_segments:
+        raise ValueError(
+            f"{n_segments} segments do not divide the map's {n_stored} segments"
+        )
+    joined = (2.0**log).reshape(*log.shape[:-1], n_segments, n_stored // n_segments)
+    return _log2(joined.mean(axis=-1))

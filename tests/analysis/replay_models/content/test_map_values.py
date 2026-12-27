@@ -17,9 +17,13 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
     RecencyPage,
     against_even,
     against_same_arm,
+    animal_mark,
     animals_with_events,
+    coarser_log,
     content_map_pages,
     content_shares,
+    drawn_marks,
+    drawn_values,
     even_share,
     map_events,
 )
@@ -355,3 +359,77 @@ def test_the_pages_are_all_visits_then_figure_5s_panels():
         finite = np.isfinite(cell.log)
         assert finite.sum() == 1 and finite[LEAF, 3] and cell.log[LEAF, 3] > 0
         assert cell.counts.tolist() == [2]
+
+
+def test_a_coarser_map_is_the_log_of_the_mean_ratio_of_the_segments_it_joins():
+    """Four stored segments, ratios 1, 3, 0.5 and 0 against even, in two:
+    log2((1 + 3) / 2) = 1 and log2((0.5 + 0) / 2) = -2 (the mean of the
+    ratios, not of their logs: a segment with no content counts 0)."""
+    log = np.full((9, 4), np.nan)
+    log[LEAF] = [0.0, np.log2(3.0), -1.0, -np.inf]
+    coarse = coarser_log(log, 2)
+    assert coarse.shape == (9, 2)
+    assert coarse[LEAF].tolist() == pytest.approx([1.0, -2.0])
+    assert np.isnan(coarse[0]).all()
+    with pytest.raises(ValueError, match="3 segments do not divide the map's 4"):
+        coarser_log(log, 3)
+
+
+def test_a_coarser_map_is_the_map_made_with_fewer_segments():
+    """Against even, coarsening the 20-segment map to 5 gives the map made
+    from the content summed into 5 segments an arm: the even share is equal
+    along an arm, so the mean of the joined ratios is the joined ratio."""
+    rng = np.random.default_rng(0)
+    events = _events(["a", "a", "a", "b", "b"], ["e1", "e1", "e2", "e3", "e3"])
+    content = rng.gamma(0.3, size=(5, 9, 20))
+    rows = np.ones(5, bool)
+    for weighting in ("epochs", "events"):
+        fine = against_even(events, content, rows, weighting, ["a", "b"])
+        made = against_even(
+            events, content.reshape(5, 9, 5, 4).sum(axis=3), rows, weighting, ["a", "b"]
+        )
+        np.testing.assert_allclose(coarser_log(fine.log, 5), made.log, rtol=1e-12)
+        np.testing.assert_allclose(
+            coarser_log(fine.by_animal, 5), made.by_animal, rtol=1e-12
+        )
+
+
+def test_the_animals_mark_is_its_median_and_middle_95_percent():
+    xy = np.column_stack([np.arange(101.0), -np.arange(101.0)])
+    mark = animal_mark(xy)
+    assert mark.shape == (3, 2)
+    assert mark[0].tolist() == [50.0, -50.0]
+    assert mark[1].tolist() == pytest.approx([2.5, -97.5])
+    assert mark[2].tolist() == pytest.approx([97.5, -2.5])
+    assert np.isnan(animal_mark(np.empty((0, 2)))).all()
+
+
+def test_the_marks_are_stored_beside_the_maps_column_by_column():
+    """Each page's marks follow its maps (``drawn_values``): the animal over
+    each column's events of each kind; NaN where a page draws none (the
+    contrast's change, the recency page). Across a switch in the frame by
+    history the animal's patch keeps its place, so its columns carry the
+    animal's mark and no dots; in the strict frame, dots and no mark."""
+    table = _six_events()
+    xy = np.column_stack([np.arange(6.0), 10 + np.arange(6.0)])
+    data = map_events(table, own_arm_content(6), xy)
+    pages = content_map_pages(data, "history", "epochs")
+    marks, values = drawn_marks(pages), drawn_values(pages)
+    assert set(marks) == set(values)
+    for name, (titles, _) in values.items():
+        assert marks[name].shape == (len(titles), 2, 3, 2)
+    # since arrival, under 2 s: event 1 (No SWR) and event 3 (SWR)
+    since = marks["since_arrival"]
+    assert since[0, 0, 0].tolist() == [0.0, 10.0]
+    assert since[0, 1, 0].tolist() == [2.0, 12.0]
+    # 3.5 to 5 s: no event
+    assert np.isnan(since[2]).all()
+    assert np.isnan(marks["first_visit"][2]).all()
+    assert np.isnan(marks["recent_visits"]).all()
+    across = next(p for p in pages if p.name == "across_switch")
+    assert isinstance(across, MapPage) and across.dots is None
+    last = across.titles.index("last visit\nbefore the move")
+    # the last visit before the move: events 1 (No SWR) and 3 (SWR)
+    assert marks["across_switch"][last, :, 0].tolist() == [[0.0, 10.0], [2.0, 12.0]]
+    strict = _across_switch(table, "strict")
+    assert strict.dots is not None and all(m is None for m in strict.marks)

@@ -1,14 +1,17 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S5, the supplement to Figure 5 (the content
-models), on two pages: panel a, what the content models' outcome and
+models), on four pages: panel a, what the content models' outcome and
 covariates are over a stretch of one session, fills the first
-(``supp_figure05``); panels b to j, read from the stored summaries of the
-content series run Figure 5 reads, are the second (``supp_figure05_page2``; the held-out gains, once its panel g, are Figure 5i since the lead's decision),
+(``supp_figure05``) with panel r under it; panels b to j, read from the stored summaries of the
+content series run Figure 5 reads, are the second (``supp_figure05_page2``),
 because panel a leaves no room for them within the page height; the
 model's curves by the visit clocks, k to m, moved from Figure 5 by the
 lead (2026-12-03, "lets move the time course plots to supplemental"), are
 a third page (``supp_figure05_page3``) with the recency curve, n, because
-the second is full. Nothing is fitted here.
+the second is full, and the recency maps, s, beside n; the panels that
+left Figure 5 when it became one panel for each effect (the lead,
+2026-12-19), t to v, are a fourth (``supp_figure05_page4``). Nothing is
+fitted here.
 
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated
@@ -93,8 +96,8 @@ coefficient), a thin line or a dot per animal.
         animal, the mean and its simultaneous band, on a log axis with the
         dashed line at 1, a mean that leaves it marked at its edge (a run
         without the table has the cell's axes, title and a note). Its level
-        is Figure 5d's; the data on the place over the visit are Figure 5b's
-        and, by reward, o's.
+        is u's; the data on the place over the visit are Figure 5b's and
+        5c's and, by reward, o's.
     f — calibration: each animal's observed share against the predicted
         share, in cells of the predicted share, from the run's checks summary
         (``checks/summary/calibration.parquet``, ``assess_content_series.py
@@ -114,8 +117,8 @@ coefficient), a thin line or a dot per animal.
         draft), model free, in cells of 25 ms to 0.4 s on a linear axis
         (``plain_shares.LENGTH_CELLS``; past 0.4 s an animal has a few events
         of a kind or none per cell): the content models have no length term.
-    i — the held-out gain of every term (the full split Figure 5i does not
-        show; ``content_supplement_panels.SPLIT_TERMS``): the base steps
+    i — the held-out gain of every term (the full split Figure 5's held-out
+        cells do not show; ``content_supplement_panels.SPLIT_TERMS``): the base steps
         against their parents (open) and each question alone, against its
         parent (open; ``reading`` "alone"), and with every other term in the
         model (filled; "adjusted"), the recency curve and the patch-switch
@@ -154,7 +157,8 @@ coefficient), a thin line or a dot per animal.
         its No SWR curve, the mean over the animals and its simultaneous
         band; a run summarized before it existed has the cell's axes, title
         and a note). Figure 5b's first two cells until the lead moved them
-        here; g's arrival cell is the clock's curve alone, without the
+        here (2026-12-03; the curves themselves, without the difference, are
+        Figure 5c's and 5b's model cells since 2026-12-19); g's arrival cell is the clock's curve alone, without the
         level.
     l — as k by the time until leaving, 3 s to 0 (the poke-out at the
         right): the place's level plus the leaving clock's curve, the arrival
@@ -168,8 +172,9 @@ coefficient), a thin line or a dot per animal.
         as k. Figure 5d's first two cells until the same move.
     n — under k: the data of Figure 5d's model curve (Figure 4g until the
         lead made 4g the model's recency curve, 2026-12-04): the observed
-        share of an event's content on one other leaf arm whose well was
-        visited before (decision C11), by the visits since that well's last
+        share of an event's content on one well arm of another patch whose
+        well was visited before (decision C11; the rows the recency curve
+        acts on), by the visits since that well's last
         visit (the model's count less 1, as Figure 5d,
         ``content.design.visits_since_last_visit``), in cells of 5
         (``plain_shares.observed_recency_shares``),
@@ -194,6 +199,68 @@ coefficient), a thin line or a dot per animal.
         ``content_series_value_*`` values (``reported/behavior/
         content_series.py``). Its own row at the third page's foot, the only
         page with room; the rate models' value is S4d.
+    r — under a, on the first page (the only page with room; the lead,
+        2026-12-18, "might want to move stacked into supplemental"): the
+        stacked shares by class of arm that Figure 5a drew until then
+        (``content_series_panels.draw_where``): for each kind a pair of
+        cells, the time since arrival (0 to 8 s) and the time until leaving
+        (3 s to 0, no y axis of its own), the five places stacked to one
+        (``plain_shares.stacked_class_shares``: the mean over the animals of
+        each animal's mean share of content on the place over the cell's
+        events, an event without the place counting 0; every event), the
+        ``rates`` stage's observed shares read in merged first cells as
+        Figure 5b's and 5c's (``content_series_panels.merged_share_tables``) and drawn
+        flat, in the places' colors (``palettes.ARM_CLASS_COLORS``), parted
+        by white lines, the kinds named over their pairs and the places in
+        one key at the right; no animal's line, no model. The text's
+        observed shares (``reported/behavior/content_series.py``,
+        ``observed_share_values``) are read from these shares. Panel a keeps
+        its place from the page's top; the page is lower than 20 cm.
+    s — beside n on the third page, in the room n's row left empty (the
+        lead, 2026-12-18: the recency effect is hard to illustrate in Figure
+        5's strip of maps, "or put it in supplemental"; Figure 5d draws the
+        same block since 2026-12-19): the stored content maps'
+        page of the visits since each other well was last visited
+        (``recent_visits`` of the frame by history, each epoch weighted the
+        same, ``drawn_means.npz``), read through
+        ``map_outputs.read_content_maps`` by its columns' titles as Figure 5
+        reads its columns (``--content-maps-dir``), never computed here, and
+        drawn as one strip with its key (``content_map_panels.draw_map_strip``
+        given ``RECENCY_BLOCK``): its five columns (1, 2 or 3, 4 to 7, 8 to
+        15, 16 or more visits since), No SWR over SWR named in the kinds'
+        colors, the frame's key and the color bar at the left. Each leaf arm
+        of another well is drawn over the events at which that arm's own
+        well was last visited the column's number of visits ago
+        (``map_values.RecencyPage``), so the arms of one map come from
+        different events; the trunk arms and the current well's arm have no
+        such count and are gray, as is an arm with no event. The page stores
+        no animal mark: the magenta dot is the frame's current well
+        (``map_frame.FRAME_NODES["well_current"]``), as on the lab's page.
+
+The fourth page holds what Figure 5 drew until the lead made it one panel
+for each effect (2026-12-19), drawn by the same functions:
+
+    t — after a patch switch, the data (Figure 5e until then; Figure 5a
+        keeps the visits since the switch): for three classes of arm a pair
+        of cells, the visits until the next patch switch (20 to 0) and the
+        visits since the last one (0 to 20), the observed share on the class
+        at each count (``plain_shares.observed_count_shares``), a thin line
+        per animal and the mean, the first visit after a switch a point on
+        each kind's mean, the even share dashed and named once
+        (``content_series_panels.draw_switch_shares``).
+    u — the levels of the three places of the current patch (Figure 5c's
+        first cell and 5d's first two until then): the odds of content on
+        the arm of the current well, on the other well's arm and on the
+        trunk arm of this patch, each against the same arm in another patch
+        (``place_current``, ``place_near_well``, ``place_near_trunk`` of
+        ``joint``, animal fits), value cells close on one odds axis
+        (``content_series_panels.draw_places``).
+    v — reward (Figure 5g until then): the reward effect on the current
+        arm's odds at the events' times (``rew_at_event_times:current``), a
+        value cell on its own odds axis
+        (``content_series_panels.draw_reward_model``).
+        Lettered after r, at n's height
+        (``series_figure_standards.letter_panels``' ``beside``).
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``, ``figure_utilities.figure_record``).
@@ -211,10 +278,17 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
+from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay.analysis.replay_models.content.map_outputs import (
+    StoredMaps,
+    drawn_values_file,
+    read_content_maps,
+)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     heldout_paths,
@@ -223,6 +297,12 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     series_run,
     summary_paths,
 )
+from continuum_swr_replay.paths import (
+    CONTENT_MAPS_DIR,
+    processed_data_dir,
+    replay_content_dir,
+    table_path,
+)
 from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
@@ -230,19 +310,34 @@ from continuum_swr_replay.visualization import (
 from continuum_swr_replay.visualization import (
     rate_covariate_diagram as diagram,
 )
+from continuum_swr_replay.visualization.content_map_panels import (
+    KEY_CM,
+    RECENCY_BLOCK,
+    draw_map_strip,
+    strip_size_cm,
+)
 from continuum_swr_replay.visualization.content_series_panels import (
     BY_SECOND,
     CONTENT_RATES,
+    COUNT_SHARES,
     FITTED_BY_SECOND,
     FITTED_RECENCY_TABLES,
     OBSERVED_SHARES,
+    PLACE_CELLS,
     PLACE_CURVES,
     RECENCY_CURVES,
     RECENCY_SHARES,
     REWARD_CURVES,
+    REWARD_MODEL_CELL,
     REWARD_SHARE_CELLS,
+    STACK_CELLS,
+    SWITCH_CELLS,
     draw_heldout_entries,
+    draw_places,
+    draw_reward_model,
     draw_reward_shares,
+    draw_switch_shares,
+    draw_where,
     events_in_fits,
     merged_share_tables,
     pairs,
@@ -303,12 +398,45 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 WIDTH = 6.5
 TOP_IN, LEFT_IN, ROWS_WIDTH_IN, BOTTOM_IN = 0.2, 1.3, 4.2, 0.8
 GAP_IN = 0.03
-HEIGHT = (
-    TOP_IN
-    + sum(h for _, _, h in ccd.TRACKS)
-    + GAP_IN * (len(ccd.TRACKS) - 1)
-    + BOTTOM_IN
+#: The bottom of panel a's rows, from the figure's top (in).
+A_ROWS_END_IN = (
+    TOP_IN + sum(h for _, _, h in ccd.TRACKS) + GAP_IN * (len(ccd.TRACKS) - 1)
 )
+#: Panel r under a (``content_series_panels.draw_where``), in inches: its
+#: cells' top below a's rows (room for a's time axis and its label, r's kind
+#: titles and its letter), their height, the room under them (the clocks'
+#: two-line labels), their left edge (room for the y label), the width of a
+#: cell since arrival and of one until leaving (8 s and 3 s), the gap within a pair and between the kinds' pairs. The classes'
+#: legend stands right of the last cell, inside a's drawn width.
+R_TOP_GAP_IN, R_AXES_HEIGHT_IN, R_BOTTOM_IN = 0.62, 0.72, 0.45
+R_LEFT_IN, R_ARRIVAL_IN, R_LEAVING_IN = 0.75, 0.9, 0.62
+R_PAIR_GAP_IN, R_KIND_GAP_IN = 0.14, 0.3
+HEIGHT = A_ROWS_END_IN + R_TOP_GAP_IN + R_AXES_HEIGHT_IN + R_BOTTOM_IN
+
+
+def stacked_axes(fig: Figure) -> dict[str, Axes]:
+    """Panel r's cells (``content_series_panels.STACK_CELLS``: a pair of
+    clocks per kind), placed in inches under panel a's rows; each labeled
+    ``r|<cell>``."""
+    width, height = fig.get_size_inches()
+    top = A_ROWS_END_IN + R_TOP_GAP_IN
+    axes: dict[str, Axes] = {}
+    x = R_LEFT_IN
+    for k, (arrival, leaving) in enumerate(pairs(STACK_CELLS)):
+        if k:
+            x += R_KIND_GAP_IN
+        for name, w in ((arrival, R_ARRIVAL_IN), (leaving, R_LEAVING_IN)):
+            axes[name] = fig.add_axes(
+                (
+                    x / width,
+                    (height - top - R_AXES_HEIGHT_IN) / height,
+                    w / width,
+                    R_AXES_HEIGHT_IN / height,
+                ),
+                label=f"r|{name}",
+            )
+            x += w + (R_PAIR_GAP_IN if name == arrival else 0.0)
+    return axes
 
 
 def generate_figure(
@@ -316,23 +444,31 @@ def generate_figure(
     rows: pd.DataFrame,
     behavior: diagram.Behavior,
     posterior: ccd.Posterior,
+    tables: Mapping[str, pd.DataFrame],
 ) -> Figure:
-    """Draw panel a, place its letter and check its placement.
+    """Draw panel a and, under it, panel r (the stacked shares of
+    ``tables``, :func:`read_summary_inputs`' tables read in merged first
+    cells, ``content_series_panels.merged_share_tables``), place their
+    letters and check their placement. Panel a keeps its place from the
+    figure's top.
 
     Raises
     ------
     ValueError
-        If a text runs into another (``check_placement``), or the rows cannot
-        be drawn (``content_covariate_diagram.draw_content_stretch``).
+        If a text runs into another (``check_placement``), the rows cannot
+        be drawn (``content_covariate_diagram.draw_content_stretch``), or the
+        shares lack a kind's cells (``content_series_panels.draw_where``).
     """
     fig = plt.figure(figsize=(WIDTH, HEIGHT), layout="none")
     axes = diagram.figure_axes(
         fig, TOP_IN, LEFT_IN, ROWS_WIDTH_IN, GAP_IN, tracks=ccd.TRACKS
     )
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
-    panels = {"a": list(axes.values())}
+    stacked = stacked_axes(fig)
+    draw_where(stacked, merged_share_tables(tables))
+    panels = {"a": list(axes.values()), "r": list(stacked.values())}
     fit_full_width(fig)
-    place_letters(fig, panels, ["a"], ["a"])
+    place_letters(fig, panels, ["a", "r"], ["ar"])
     check_placement(fig, panels)
     return fig
 
@@ -461,8 +597,10 @@ RATE_TABLES = (
     over_animals(BY_SECOND),
     RECENCY_SHARES,
     over_animals(RECENCY_SHARES),
+    COUNT_SHARES,
+    over_animals(COUNT_SHARES),
 )
-"""The ``rates`` stage's tables panels b, h, j, n and o read
+"""The ``rates`` stage's tables panels b, h, j, n, o and t read
 (``--rates-dir``)."""
 
 #: Panel o's fitted shares by the second, read when the run has them.
@@ -510,11 +648,58 @@ def read_summary_inputs(
     return tables | {CALIBRATION: calibration} | read_heldout(heldout)
 
 
-def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
-    """Draw the third page (panels k to p, :data:`CURVES_LAYOUT`) from
+#: Panel s, the recency maps (``content_map_panels.RECENCY_BLOCK``), in n's
+#: row right of n's cells, which leave it empty: the maps' top this far (in)
+#: below n's cells' top, the last map's right edge at the row's right edge,
+#: the key this far (in) left of the maps.
+S_MAPS_DROP_IN, S_KEY_GAP_IN = 0.15, 0.45
+
+
+def recency_columns(
+    maps: StoredMaps,
+) -> dict[tuple[str, str], tuple[np.ndarray, np.ndarray]]:
+    """The stored maps panel s draws, by (page, stored title)
+    (``content_map_panels.RECENCY_BLOCK``), read by name."""
+    return {
+        (RECENCY_BLOCK.page, stored): maps.column(RECENCY_BLOCK.page, stored)
+        for stored, _ in RECENCY_BLOCK.columns
+    }
+
+
+def draw_recency_maps(
+    fig: Figure,
+    axes: Mapping[str, Axes],
+    columns: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]],
+) -> list[Axes]:
+    """Panel s beside n (``content_map_panels.draw_map_strip`` of
+    ``RECENCY_BLOCK``): the maps' top :data:`S_MAPS_DROP_IN` below n's
+    cells' top, the last map's right edge at the right edge of the page's
+    first row, the key :data:`S_KEY_GAP_IN` left of the first map; its
+    axes."""
+    width, height = fig.get_size_inches()
+    top_in = (1 - axes[RECENCY_CELLS[0]].get_position().y1) * height
+    right_in = axes[REWARD_CELLS[-1]].get_position().x1 * width
+    strip_w = strip_size_cm((RECENCY_BLOCK,))[0] / 2.54
+    return draw_map_strip(
+        fig,
+        columns,
+        top_in=top_in + S_MAPS_DROP_IN,
+        right_in=right_in,
+        key_left_in=right_in - strip_w - S_KEY_GAP_IN - KEY_CM / 2.54,
+        blocks=(RECENCY_BLOCK,),
+    )
+
+
+def generate_curves_figure(
+    tables: Mapping[str, pd.DataFrame],
+    recency: Mapping[tuple[str, str], tuple[np.ndarray, np.ndarray]],
+) -> Figure:
+    """Draw the third page (panels k to q, :data:`CURVES_LAYOUT`) from
     :func:`read_summary_inputs`'s tables (o's shares read in merged first
-    cells, ``content_series_panels.merged_share_tables``), the kinds named
-    above, its letters placed from k and its placement checked."""
+    cells, ``content_series_panels.merged_share_tables``) and panel s, the
+    stored recency maps (:func:`recency_columns`) beside n, the kinds named
+    above, its letters placed from k (s after q, at n's height) and its
+    placement checked."""
     reward_pairs = pairs(REWARD_SHARE_CELLS)
     fig, axes = grid_figure(
         CURVES_LAYOUT,
@@ -541,8 +726,73 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_reward_shares(axes, merged_share_tables(tables))
     draw_heldout_entries(axes[HELDOUT_ENTRIES_CELL], tables)
     draw_value(axes, tables)
+    recency_maps = draw_recency_maps(fig, axes, recency)
     fit_full_width(fig)
-    letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
+    letter_panels(
+        fig,
+        axes,
+        CURVES_LAYOUT,
+        joined=CURVES_JOINED,
+        start="k",
+        beside=[("s", RECENCY_CELLS[0], recency_maps)],
+    )
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
+    return fig
+
+
+# --- The fourth page: panels t to v, Figure 5's until 2026-12-19 -------------
+
+MOVED_LAYOUT = (SWITCH_CELLS, (*PLACE_CELLS, REWARD_MODEL_CELL, None))
+"""The fourth page's rows: t, the shares around a patch switch (a pair of
+visit counts per class); u, the three places' levels, then v, reward (value
+cells), the row's rest empty."""
+MOVED_JOINED = (SWITCH_CELLS, PLACE_CELLS)
+#: The fourth page's spacing: its axes height (in); the gap (in) after t,
+#: its two-line count labels and u's two-line titles; in t, the gap between
+#: the classes and between a pair's two cells (shares of a cell's width, as
+#: Figure 5e had them); in the value cells' row (in), the gap between u's
+#: cells (one y axis) and from u to v (v's own y axis and label).
+MOVED_AXES_HEIGHT, MOVED_ROW_GAP = 0.72, 0.95
+SWITCH_CLASS_GAP, SWITCH_PAIR_GAP = 0.4, 0.22
+PLACE_INNER_GAP, PLACE_REWARD_GAP = 0.14, 0.75
+MOVED_VALUE_WIDTHS = (
+    *(VALUE_CELL_WIDTH_IN,) * 4,
+    ROW_WIDTH_IN - 4 * VALUE_CELL_WIDTH_IN - 3 * PLACE_INNER_GAP - PLACE_REWARD_GAP,
+)
+
+
+def generate_moved_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+    """Draw the fourth page (panels t to v, :data:`MOVED_LAYOUT`), the panels
+    that were Figure 5's until the lead gave Figure 5 one panel for each
+    effect (2026-12-19), from :func:`read_summary_inputs`'s tables: t, the
+    shares around a patch switch (``content_series_panels.draw_switch_shares``,
+    Figure 5e; Figure 5a keeps the visits since the switch); u, the levels
+    of the three places of the current patch (``draw_places``, Figure 5c's
+    first cell and 5d's first two); v, the reward effect on the current
+    well's arm (``draw_reward_model``, Figure 5g); the kinds named above, its
+    letters placed from t and its placement checked."""
+    fig, axes = grid_figure(
+        MOVED_LAYOUT,
+        above=KEY_ROOM,
+        axes_height=MOVED_AXES_HEIGHT,
+        row_gaps={0: MOVED_ROW_GAP},
+        column_gaps={0: SWITCH_CLASS_GAP},
+        cell_widths={1: MOVED_VALUE_WIDTHS},
+        pair_gaps={
+            **dict.fromkeys(pairs(SWITCH_CELLS), SWITCH_PAIR_GAP),
+            **dict.fromkeys(
+                zip(PLACE_CELLS[:-1], PLACE_CELLS[1:], strict=True), PLACE_INNER_GAP
+            ),
+            (PLACE_CELLS[-1], REWARD_MODEL_CELL): PLACE_REWARD_GAP,
+            (REWARD_MODEL_CELL, None): PLACE_INNER_GAP,
+        },
+        joined=(*pairs(SWITCH_CELLS), PLACE_CELLS),
+    )
+    draw_switch_shares(axes, tables)
+    draw_places(axes, tables)
+    draw_reward_model(axes, tables)
+    fit_full_width(fig)
+    letter_panels(fig, axes, MOVED_LAYOUT, joined=MOVED_JOINED, start="t")
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
@@ -623,6 +873,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         "(default: the run's own).",
     )
     parser.add_argument(
+        "--content-maps-dir",
+        type=Path,
+        default=None,
+        help="The content maps of panel s "
+        "(default: content_maps/ under the data root; "
+        "scripts/replay_models/content/draw_content_maps.py).",
+    )
+    parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure05")
     )
     args = parser.parse_args(argv)
@@ -632,8 +890,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     summary_tables = read_summary_inputs(content_run, rates_dir, heldout)
     summary = generate_summary_figure(summary_tables)
     check_full_width(summary)
-    curves = generate_curves_figure(summary_tables)
+    maps_dir = args.content_maps_dir or processed_data_dir() / CONTENT_MAPS_DIR
+    maps = read_content_maps(maps_dir, table_path("event_table", replay_content_dir()))
+    curves = generate_curves_figure(summary_tables, recency_columns(maps))
     check_full_width(curves)
+    moved = generate_moved_figure(summary_tables)
+    check_full_width(moved)
 
     stretch, rows, behavior, posterior, diagram_inputs, diagram_details = (
         read_content_diagram()
@@ -661,6 +923,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             content_run / "checks" / "summary" / f"{CALIBRATION}.parquet",
             *heldout_paths(heldout, ["gains", "gain_summary"]),
             *summary_paths(content_run, [n for n in page3_tables if n not in TABLES]),
+            maps_dir,
+            maps_dir / drawn_values_file("history", "epochs"),
         ],
         details={
             **diagram_details,
@@ -668,15 +932,18 @@ def main(argv: Sequence[str] | None = None) -> None:
             "rates": rel(rates_dir),
             "heldout": {"run": heldout.parents[1].name, "settings": heldout.name},
             "page3": {"tables": list(page3_tables)},
+            "content_maps": rel(maps_dir),
         },
     )
-    fig = generate_figure(stretch, rows, behavior, posterior)
+    fig = generate_figure(stretch, rows, behavior, posterior, summary_tables)
     save_checked(fig, "supp_figure05", args.output_dir, record)
     save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
     save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)
+    save_figure(moved, "supp_figure05_page4", base_dir=args.output_dir)
     plt.close(fig)
     plt.close(summary)
     plt.close(curves)
+    plt.close(moved)
 
 
 if __name__ == "__main__":

@@ -728,7 +728,11 @@ Each builder's statistics:
   (`series_readings.py`: `as_ratio`, `curve_peak`). The content series' values
   (`reported/behavior/content_series.py`) are read the same way from the content run, with the observed
   shares' statistics in `content/plain_shares.py` (`even_class_share`, `merge_drawn_first_cells`,
-  `class_share_in_cell`).
+  `class_share_in_cell`). The observed rate of content by place (`reported/behavior/content_rates.py`)
+  reads the observed tables of both runs together: the summed shares on a place of a cell's events per
+  at-risk second (`replay_models/content_rates.py`: `observed_content_rates`,
+  `observed_count_content_rates`), and each animal's rate in one cell, or at one value of a visit count,
+  over another (`cell_rate_ratios`, `count_rate_ratios`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
 already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions.

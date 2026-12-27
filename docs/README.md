@@ -198,7 +198,7 @@ Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 other, and the top-level modules (`series_form.py`, `series_readings.py`, `observed_cells.py`,
 `series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `series_io.py` (the
 store of the rate and content series' cohorts and fits, without pickles), `visit_design.py`, `visit_cohort.py` (the cohort step the three
-series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), `stored_designs.py` (a stored fit's designs built again and checked, for the rate and content series), the covariate and timing modules)
+series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), `content_rates.py` (the observed rate of content by place, from the rate and the content series' observed tables, which it is given), `stored_designs.py` (a stored fit's designs built again and checked, for the rate and content series), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
 series from `content/family.py`, the mPFC series from
@@ -272,7 +272,7 @@ Three tiers:
    | `replay_detection_comparison/carey/<run_id>/` | `carey_root()` | `scripts/detection/run_carey_detection.py` | the Carey detector's events |
    | `replay_detection_comparison/inventory/<run_id>/` | `inventory_comparison_root()` | `scripts/detector_comparison/run_inventory_comparison.py` | the detectors' inventories compared |
    | `replay_detection_comparison/event_features/<run_id>/` | `event_features_root()` | `scripts/detector_comparison/run_event_features.py` | per-event features for the comparison |
-   | `content_maps/` | `processed_data_dir()` (the script's `CONTENT_MAPS_DIR`) | `scripts/replay_models/content/draw_content_maps.py` | the content maps, working views for the lab: the pages, the events in the frame, the values drawn, the readings and a manifest ([content_series.md](content_series.md#the-content-maps)) |
+   | `content_maps/` | `processed_data_dir()` (`paths.CONTENT_MAPS_DIR`) | `scripts/replay_models/content/draw_content_maps.py` | the content maps, working views for the lab and the source of Figure 5 and S5s: the pages, the events in the frame, the values drawn, the readings and a manifest ([content_series.md](content_series.md#the-content-maps)) |
 
 2. **Results**: the reported values (`paper/reported/<summary>.json`, listed in
    `paper/reported/questions.md`).

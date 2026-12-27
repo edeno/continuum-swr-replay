@@ -277,12 +277,13 @@ coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 
 The recency curve (`recency_curves`, Figure 5d: `joint`, every visited well, against the curve's mean over
 the unit's rows of visited wells) is drawn from 0 to 20 visits since the arm's last visit (one count per well
-visit, as the visits around a patch switch of Figure 5e: the figures label both in visits, the lead, 2026-12-13)
+visit, as the visits around a patch switch of Figure 5a and S5t: the figures label both in visits, the lead, 2026-12-13)
 (`content.design.RECENCY_DRAWN_END`, which Figure 5d's axis and the behavior summary share). The model's
 count is 1 on the arm of the current well and 2 on the well visited just before, so the figures (5d, S5n and
 the strip of S5a) and the behavior summary draw and report it less 1, as the visits since the arm's last
 visit (`content.design.visits_since_last_visit`; the lead, 2026-12-13; the model is unchanged): 1 is the well
-visited just before the current one. Its stored band is over the whole grid (the model's count 2 to 200, 1 to
+visited just before the current one, which is a far well only on the first visit after a patch switch (the
+well just left; every row at the curve's first point is such a row). Its stored band is over the whole grid (the model's count 2 to 200, 1 to
 199 visits since). The behavior summary reads it with
 `series_readings.curve_at` and `points_band_excludes` (`reported/behavior/content_series.py`,
 `recency_values`; question 3.23, Figure 5d): at the grid's first point, 1 visit since, the odds ratio with its
@@ -301,7 +302,7 @@ pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No
 | The fit | `analysis/replay_models/content/fit.py` |
 | The read stage's tables of one fit | `analysis/replay_models/content/readings.py` |
 | Readings (levels, slopes, curves with simultaneous bands; over animals; spread over days) | `analysis/replay_models/content/summaries.py` |
-| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `observed_cells.py` (the observed cells of the visit clocks), `visit_covariates.py` |
+| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `observed_cells.py` (the observed cells of the visit clocks), `visit_covariates.py`, `content_rates.py` (the observed rate of content by place: the content series' observed shares times its events, over the rate series' at-risk seconds) |
 | The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/noise.py` |
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/checks.py` |
@@ -309,7 +310,7 @@ pointwise 95 % interval, the animals on its side of 1 and the point, for SWR, No
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
-| The content maps (below): the common frame, the values and readings of each page, the drawing | `analysis/replay_models/content/map_frame.py`, `map_values.py`, `map_readings.py`; `visualization/content_map_panels.py`; `scripts/replay_models/content/draw_content_maps.py` |
+| The content maps (below): the common frame, the values and readings of each page, the reader of the stored values, the drawing | `analysis/replay_models/content/map_frame.py`, `map_values.py`, `map_readings.py`, `map_outputs.py`; `visualization/content_map_panels.py`; `scripts/replay_models/content/draw_content_maps.py` |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
 (`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content.readings.fitted_share_tables`): the tables of the
@@ -320,8 +321,10 @@ so that Figure 5 and S5 draw the data and the model in the same cells (the lead,
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figures 5 and 6 and S5 draw with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
-for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
-since its last visit (`plain_shares.observed_recency_shares`), the overlap of an event's content with the
+for the comparison of rewarded and unrewarded visits), the share on a visited well arm of another patch by the trials
+since its last visit (`plain_shares.observed_recency_shares`: the rows the recency curve acts on,
+`far_well_visited`, so the well just left is among them on the first visit after a patch switch and the
+other well of the current patch is not; the lead, 2026-12-20), the overlap of an event's content with the
 previous event of each kind in the visit (`past_kind`), less chance (`content.checks.successive_overlap`: the
 previous event is the model's, the visit's most recent earlier event of that kind, whose share and lag the cohort
 rows store as `prev_self_arm`, `prev_other_arm` and their lags, which can be an event the cohort leaves out as not
@@ -332,7 +335,7 @@ the same kind, by start order, which pairs a few No SWR events otherwise than th
 class of arm by the visits until the next patch switch and since the last one
 (`plain_shares.observed_count_shares`, `observed_count_shares`: an event is counted at its visit's count only
 where the count applies, `series_form.curve_applies`, the rate series' rule, and the events where it does not are
-counted in `events_count_not_applied`; Figure 5e, as Figure 4c for the rate; the lead, 2026-12-13), and the
+counted in `events_count_not_applied`; Figure 5a and S5t, as Figure 4c for the rate; the lead, 2026-12-13), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
 summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read ("The run the figures read", below). Its `rates` stage
@@ -361,8 +364,9 @@ well is no class of its own here either (the rates stage stored its arm's share 
 2026-12-13; runs made before then still hold the table).
 Figure 5 draws the share on the class (`share_<class>`; the four well arms of the other patches together) against
 the class's even share, its mean number of arms over nine (`plain_shares.mean_class_arms`: 1/9 for one arm, 2/9
-for the far trunks, 4/9 for the far wells), and, in panel a, the five classes stacked to one
-(`stacked_class_shares`: an event without a class counts 0 for it there). In the figure the cells nearest the
+for the far trunks, 4/9 for the far wells); the stacked shares (`content_series_panels.draw_where`, Figure S5r
+since 2026-12-18) draw the five classes stacked to one (`stacked_class_shares`: an event without a class
+counts 0 for it there). In the figure the cells nearest the
 clock's zero are merged into one until that cell holds 5 % of the kind's events in the drawn range, summed over
 the animals (`first_cell_ends`, `merge_first_cells`, `FIRST_CELL_SHARE`): few events start in the first second
 after arrival. Nothing is left out: an animal's value in the merged cell is the mean over its events there, and
@@ -382,7 +386,7 @@ folder of the other family.
 
 ## The content maps
 
-Working views for the lab, not paper figures, with nothing fitted: where the content of the analyzed
+Working views for the lab, with nothing fitted, and the source of Figure 5 and S5s: where the content of the analyzed
 events (`cohort_selection.select_analyzed_events`) lies on the track, drawn on a common frame of the
 track: the page of all visits, then one page per comparison of Figure 5, in the order of its panels,
 with the page across a patch switch after the first-visit page. Each page has the kinds in rows (No SWR,
@@ -420,17 +424,43 @@ manifest counts them. The pages of `map_values.BY_ANIMAL` are also drawn animal 
 `scripts/replay_models/content/draw_content_maps.py` writes to `<data root>/content_maps/` (or
 `--output-dir`): each page as PNG and PDF, the combined PDFs, the events in the frame
 (`events.parquet`, `content.npy`), the values drawn (`drawn_*.npz`, `by_animal_*.npz`: NumPy archives with one array per page and field,
-`<page>.titles`, `<page>.log`, or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
+`<page>.titles`, `<page>.log` and `<page>.mark` (each column's animal: its median position and the 2.5th and
+97.5th percentiles of its positions over the column's events, `map_values.animal_mark`, `drawn_marks`; NaN
+where a page draws none), or `<page>.by_animal` and `<page>.counts` with the animals' names in `animals`;
 no pickle), the readings
 animal by animal, unrounded, one row per reading and animal (`readings_per_animal.csv`,
 `across_switch_per_animal.csv`), and their summaries over the animals with a finite value
 (`readings_summary.csv`, `across_switch_summary.csv`; `map_readings.summarize_readings`). The readings
 are the lab's working statements about the maps, not reported values. Last, a manifest with
 `figure_utilities.figure_record`'s keys (the commit read before anything is computed, the inputs with
-each epoch's decode frame), the record of the rules and the session-cache entries read, and every file
+each epoch's decode frame), the event table's sha256 (`event_table`) and that of the content-mass run's
+manifest (`content_mass_along_arms`), the record of the rules and the session-cache entries read, and every file
 written with its sha256; every page is computed and its data checked before a file is written. A
 content-mass run made from another event table is refused, as the figures refuse it; `--draft` draws
 marked pages from it.
+
+**Figure 5** draws blocks of these values, one in each of its panels (`generate_figure05.py`,
+`content_map_panels.draw_map_block`, the columns in `content_map_panels.STRIP_BLOCKS` and, for panel d,
+`RECENCY_BLOCK`; one strip above the panels, Figure 5a, until 2026-12-19): the frame by history with each epoch weighted the
+same (`drawn_means.npz`), the time since arrival (its first and last columns), the time until leaving (its first and last) and, of the page across a patch
+switch, the four columns after the move (the lead, 2026-12-18: the columns before it, where the upper left
+patch is the one moved to next, are on the lab's pages only), each column read by its stored title, coarsened to five segments an arm (`map_values.coarser_log`:
+the log2 of the mean of the joined segments' ratios, the map five segments would give), and the animal
+as a dot at its median position. It reads them through `map_outputs.read_content_maps`, which refuses a
+folder whose run did not finish (no manifest), a draft, one that does not hold the analyzed epochs, and a
+stale one (`map_outputs.content_maps_staleness`: made from another event table or under other rules,
+from other well visits, from another content-mass run or one made from another event table, or a values
+file that is not the one written); the decode frames the head positions came from are recorded but not
+hashed again. In the page across a switch (frame by history) the animal's patch keeps its place, so its
+columns carry the animal's mark like the other pages (the strict frame keeps the dots at the wells).
+
+**Figure S5s** draws the page of the visits since each other well was last visited (`recent_visits`, the
+same file, `generate_supp_figure05.py`, `content_map_panels.RECENCY_BLOCK`), its five columns by their stored
+titles, read through `map_outputs.read_content_maps` as Figure 5 reads its columns, as one strip with its key
+(`draw_map_strip` given that block); Figure 5d draws the same block. On this page each leaf arm of another well is drawn over the events at
+which that arm's own well was last visited the column's number of visits ago, so the arms of one map come
+from different events; the trunk arms and the current well's arm have no such count and are gray, as is an
+arm with no event. The page stores no animal mark; the dot is the frame's current well, as on the lab's page.
 
 ## The run the figures read
 
@@ -583,11 +613,11 @@ reference; in short:
   again from the stored scores, without refitting a fold.
 
 The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
-every entry, Figure 5h those its text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), and Figure 6g the previous event's two terms, each its adjusted reading (`PREVIOUS_EVENT_TERM_ENTRIES`: `joint:prev` against `joint:prev` without `prev_self_arm`, and without `prev_other_arm`; since 2026-12-17, the lead; before, the previous-event entry of `HELDOUT_ENTRIES`), and the behavior summary reports these two besides the entries, each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
+every entry, Figure 5's held-out cells (one in each panel) those its text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04, and the one panel 5h until 2026-12-19), and Figure 6g the previous event's two terms, each its adjusted reading (`PREVIOUS_EVENT_TERM_ENTRIES`: `joint:prev` against `joint:prev` without `prev_self_arm`, and without `prev_other_arm`; since 2026-12-17, the lead; before, the previous-event entry of `HELDOUT_ENTRIES`), and the behavior summary reports these two besides the entries, each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
 The first-visit step is read on its own as well (`content.comparison.FIRST_VISIT_STEP`: `joint:first-visit`
 against `joint` without the patch-switch curves, as the rate series' first-visit step): it is drawn in no
 held-out panel and reported as `content_series_heldout_first_visit_*` (question 3.27). The steps themselves,
-on each place, are drawn in Figure 5f and reported as `content_series_first_visit_<place>_swr`, `_no_swr` and
+on each place, are drawn in Figure 5a (Figure 5f until 2026-12-19) and reported as `content_series_first_visit_<place>_swr`, `_no_swr` and
 `_difference` (with `_low`, `_high`, `_animals_same_sign` and `_animals`; the place's `first_visit:<s>` of
 `joint:first-visit`, read as the place values of `joint` are).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,

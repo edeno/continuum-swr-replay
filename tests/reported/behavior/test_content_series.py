@@ -1,6 +1,6 @@
 """The behavior summary's content series values, read from a tiny made-up
 content series run: each odds ratio from its table, row and scale; each
-observed share in its cell, merged as Figure 5a merges it; a missing table or
+observed share in its cell, merged as Figure 5b and 5c merge it; a missing table or
 a partial run refuses; every value is pending as a draft."""
 
 from __future__ import annotations
@@ -249,9 +249,26 @@ def _successive() -> dict[str, pd.DataFrame]:
     return {c.SUCCESSIVE: animals, c.SUCCESSIVE_SUMMARY: summary}
 
 
+def _observed_count_shares() -> pd.DataFrame:
+    """Each animal's shares on the first three visits since a patch switch
+    (read with the rate series' count rates, ``test_content_rates.py``)."""
+    rows = []
+    for animal in ("a1", "a2"):
+        for kind in ("SWR", "No SWR"):
+            for n in range(3):
+                row = {"animal": animal, "kind": kind, "events": 2.0, "visits": 2,
+                       "count": "visits_since_patch_entry", "n": float(n)}  # fmt: skip
+                for klass in ps.ARM_CLASSES:
+                    row[f"share_{klass}"] = 1 / len(ps.ARM_CLASSES)
+                    row[f"events_with_{klass}"] = 2.0
+                rows.append(row)
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 def tables():
     return {
         c.OBSERVED_SHARES: _observed_shares(),
+        c.OBSERVED_COUNT_SHARES: _observed_count_shares(),
         c.RECENCY_TABLE: _recency_curves(),
         **_value_tables(),
         **_successive(),
@@ -277,13 +294,17 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
     assert values["content_series_previous_event_same_kind_swr"].figures == ("6f",)
-    # the levels of the current patch's other places: Figure 5d, the recency
-    # question
+    # the levels of the current patch's other places: S5u, the recency
+    # question; the current arm's level beside them, the visit's question
     for word in ("near_well", "near_trunk"):
         for kind in ("no_swr", "swr", "difference"):
             near = values[f"content_series_{word}_{kind}"]
-            assert near.figures == ("5d",) and near.questions == ("3.23",)
+            assert near.figures == ("S5u",) and near.questions == ("3.23",)
             assert f"content_series_{word}_{kind}_animals_same_sign" in values
+    level = values["content_series_current_arm_swr"]
+    assert level.figures == ("S5u",) and level.questions == ("3.22",)
+    assert values["content_series_leaving_swr"].figures == ("5b",)
+    assert values["content_series_reward_swr"].figures == ("S5v",)
 
 
 def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_path):
@@ -354,10 +375,16 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     assert "each animal's difference in held-out gain" in (
         values["content_series_heldout_place_difference"].description
     )
-    assert values["content_series_heldout_place_difference"].figures == (
-        "5h",
-        "S5p",
-    )
+    # Figure 5 draws one entry in each panel; place is in S5p only
+    assert values["content_series_heldout_place_difference"].figures == ("S5p",)
+    for word, panel in (
+        ("until_leaving", "5b"),
+        ("since_arrival", "5c"),
+        ("not_visited_recently", "5d"),
+    ):
+        entry = values[f"content_series_heldout_{word}_difference"]
+        assert entry.figures == (panel, "S5p"), word
+    assert values["content_series_heldout_first_visit_difference"].figures == ("5a",)
     # one word per entry, and no value of a comparison the builder does not read
     assert set(c.HELDOUT_WORDS) == {comp for _, comp in c.READ_ENTRIES}
     words = [k for k in got if k.startswith("content_series_heldout_")]
@@ -466,7 +493,7 @@ def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
 
 
 def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
-    """Figure 5f: the step on the first visit after a patch switch on each
+    """Figure 5a: the step on the first visit after a patch switch on each
     place, from joint:first-visit, as an odds ratio with its interval and its
     animals, for SWR, No SWR and SWR over No SWR (the lead, 2026-12-13)."""
     values = build(tmp_path)
@@ -479,7 +506,7 @@ def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
             assert values[f"{key}_high"].value == pytest.approx(np.exp(0.3))
             assert values[f"{key}_animals_same_sign"].value == 2
             assert values[f"{key}_animals"].value == 2
-            assert values[key].figures == ("5f",)
+            assert values[key].figures == ("5a",)
             assert values[key].questions == ("3.27",)
             assert f"first_visit:{place}" in values[key].description
             assert "joint:first-visit" in values[key].description
@@ -549,7 +576,8 @@ def test_the_previous_events_two_terms_are_read_with_their_differences(tmp_path)
 def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_path):
     """The held-out gain of the first-visit steps (joint:first-visit against
     the joint model without the patch-switch curves), its own row, with SWR
-    less No SWR; tagged with the content after a patch switch, no figure."""
+    less No SWR; tagged with the content after a patch switch, Figure 5a's
+    held-out cell."""
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
     i = [comp for _, comp in c.READ_ENTRIES].index(csc.FIRST_VISIT_STEP.name)
@@ -557,7 +585,7 @@ def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_pat
         key = f"content_series_heldout_first_visit_{word}"
         assert got[key] == pytest.approx(0.001 * (i + 1) + 0.0001 * k)
         assert values[key].questions == ("3.26", "3.27")
-        assert values[key].figures == ()
+        assert values[key].figures == ("5a",)
     assert "joint:first-visit against joint without the patch-switch curves" in (
         values["content_series_heldout_first_visit_swr"].description
     )
