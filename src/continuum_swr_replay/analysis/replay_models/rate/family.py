@@ -502,6 +502,7 @@ FAMILIES["rate"] = Family(
     if kind == "kind"
     else rate_models.ALL_MODELS,
     plan_models=lambda: rate_models.ALL_MODELS,
+    pins_model_terms=True,
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
     load_checked_fit=rate_io.load_checked_fit,

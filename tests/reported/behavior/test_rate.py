@@ -14,6 +14,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import ALL_MODELS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
@@ -43,6 +44,7 @@ PLAN = {
     },
     "kinds": ["swr", "no_swr", "kind"],
     "models": ["B7", "joint"],
+    "model_terms": {m: list(ALL_MODELS[m].terms) for m in ("B7", "joint")},
     "settings": {"weak_prior_sd": 2.0},
     "fit_bys": ["animal"],
     "response": "real",

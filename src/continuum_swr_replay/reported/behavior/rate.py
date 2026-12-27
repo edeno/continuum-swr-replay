@@ -74,6 +74,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
 from continuum_swr_replay.analysis.replay_models.rate.models import (
+    ALL_MODELS,
     BEFORE_SWITCH_MODEL,
     FIRST_VISIT,
     FIRST_VISIT_MODEL,
@@ -109,6 +110,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     SUMMARIES,
     check_complete,
     check_same_fits,
+    model_terms_staleness,
     read_summaries,
     series_run_staleness,
 )
@@ -833,9 +835,20 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     variants = [
         folder / f"{name}.parquet" for name in variant_table_names() if name in tables
     ]
+    # the models read that the run has (a variant is read when stored)
+    read = {"joint", *(c.model for c in COEFFICIENTS)}
+    models = {m: ALL_MODELS[m] for m in sorted(read & set(plan["models"]))}
+    notes = [
+        note
+        for note in (
+            series_run_staleness(run_dir),
+            model_terms_staleness(run_dir, models),
+        )
+        if note is not None
+    ]
     return RateRun(
         plan=plan,
-        run_note=series_run_staleness(run_dir),
+        run_note="; ".join(notes) or None,
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,
