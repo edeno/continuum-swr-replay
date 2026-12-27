@@ -51,6 +51,7 @@ TAGS = {
     "rate_clock_leaving": Tags(("3.14",), ("S4m",)),
     "content_rate_leaving": Tags(("3.14", "3.22")),
     "content_rate_first_visit": Tags(("3.17", "3.27")),
+    "content_rate_recency": Tags(("3.23",)),
     "content_series_where": Tags(("3.22",), ("5b", "5c", "S5r")),
     "content_series_even": Tags(("3.22",), ("5a", "5b", "5c")),
     "content_series_current": Tags(("3.22",), ("5b",)),

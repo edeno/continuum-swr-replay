@@ -777,6 +777,13 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
     assert set(rates["grouping"]) == {"two_way", "classes"}
     assert set(rates["kind"]) == {"SWR", "No SWR"}
     assert (rates["n_animals"] + rates["n_animals_without_rate"] == 2).all()
+    # how often a well is replayed by the visits since its last visit
+    for name in ("well_replay_rates", "well_replay_slopes"):
+        replay = pd.read_parquet(summaries / f"{name}__over_animals__animal.parquet")
+        assert set(replay["kind"]) == {"SWR", "No SWR", "SWR minus No SWR"}
+        assert not replay["partial"].any()
+        units = pd.read_parquet(summaries / f"{name}.parquet")
+        assert set(units["animal"]) == {"chimi", "j16"}
 
 
 def test_the_summarize_stage_needs_the_rates_stage(simulated, tmp_path):

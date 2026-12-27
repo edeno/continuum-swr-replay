@@ -26,8 +26,12 @@ from collections.abc import Mapping, Sequence
 from functools import partial
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.history import (
+    prepare_port_experiences,
+)
 from continuum_swr_replay.paths import content_series_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
@@ -57,6 +61,7 @@ from . import design as content_design
 from . import plain_shares as ps
 from . import readings as content_readings
 from . import simulation as sim
+from . import well_replay_rates as wrr
 from .readings import (
     CURVE_TABLES,
     RATES_FIT_BY,
@@ -346,6 +351,7 @@ def rate_tables(
     cohort: dict[tuple, pd.DataFrame],
     bins: dict[tuple, CohortRows],
     other: Mapping[tuple, pd.DataFrame],
+    ports: Mapping[tuple, np.ndarray],
 ) -> dict[str, pd.DataFrame]:
     """The ``rates`` stage's tables of one animal and kind (module docstring).
 
@@ -359,6 +365,8 @@ def rate_tables(
         The same animal's content rows of the other kind (empty when the run
         has not that kind): the past events of the other kind of
         ``successive_overlap``.
+    ports : mapping of (animal, session_date, epoch) to np.ndarray
+        The well of every visit of each session, in order.
 
     Returns
     -------
@@ -370,8 +378,10 @@ def rate_tables(
         ``successive_overlap`` (``checks.successive_overlap``: the overlap
         with the previous event of each kind) and
         ``observed_count_shares`` (``plain_shares.observed_count_shares``,
-        by each count of ``series_form.PATCH_COUNTS``: Figure 5a, S5t), with
-        ``fit_by`` ``"animal"``.
+        by each count of ``series_form.PATCH_COUNTS``: Figure 5a, S5t),
+        ``well_replay_rates`` and ``well_replay_slopes`` (how often a well of
+        another patch is replayed by the visits since its last visit,
+        ``content.well_replay_rates``), with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
     observed = share_tables(cohort, cc.RESPONSE)
@@ -393,6 +403,12 @@ def rate_tables(
             [ps.observed_count_shares(cohort, count) for count in ps.PATCH_COUNTS],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
+        "well_replay_rates": wrr.well_replay_rates(bins, cohort, ports).assign(
+            fit_by=RATES_FIT_BY
+        ),
+        "well_replay_slopes": wrr.well_replay_slopes(bins, cohort, ports).assign(
+            fit_by=RATES_FIT_BY
+        ),
     }
 
 
@@ -438,6 +454,13 @@ def bins_source(plan: rs.Plan):
     return lambda key, kind: session_bins(tables, key, kind, cap, exclusions)
 
 
+def session_ports(key: tuple) -> np.ndarray:
+    """The well of every visit of a session, in order, from the rate series'
+    tables (read once per process; :func:`bins_source` checks them)."""
+    experiences = prepare_port_experiences(vt.load_tables().experiences_of(key))
+    return experiences["port"].to_numpy(dtype=np.int64)
+
+
 def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """One animal's and kind's ``rates`` tables (:func:`rate_tables`), from
     the animal's stored cohort of the kind and of the run's other rate kind
@@ -455,8 +478,10 @@ def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pat
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
+    ports = {key: session_ports(key) for key in cohort}
     folder = Path(run_dir) / "readings" / piece.name
-    return rs.write_tables(plan, piece, folder, rate_tables(cohort, bins, other))
+    tables = rate_tables(cohort, bins, other, ports)
+    return rs.write_tables(plan, piece, folder, tables)
 
 
 #: The ``rates`` stage's tables and the function that reads each over the
@@ -471,6 +496,8 @@ RATE_SUMMARIES = {
     "content_weighted_rates": cwr.summarize_content_weighted_rates,
     "observed_recency_shares": ps.summarize_observed_recency_shares,
     "observed_count_shares": ps.summarize_observed_count_shares,
+    "well_replay_rates": wrr.summarize_well_replay_rates,
+    "well_replay_slopes": wrr.summarize_well_replay_slopes,
 }
 
 

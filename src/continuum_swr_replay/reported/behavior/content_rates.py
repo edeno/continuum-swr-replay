@@ -15,13 +15,20 @@ modeled.
   later visits of the stay in the patch; and the same ratio of the events
   themselves.
 
-Each ratio is given as the lowest and the highest animal, with the animals
-that have one and those below 1. :func:`content_rate_values` makes them all,
+Each ratio of these is given as the lowest and the highest animal, with the
+animals that have one and those below 1.
+
+- :func:`well_replay_values`: how often a well of another patch is replayed
+  by the visits since its last visit, against the well's own rate in the
+  session (``content.well_replay_rates``), over the animals with the interval.
+
+ :func:`content_rate_values` makes them all,
 pending for the staleness of either run.
 """
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
@@ -49,6 +56,8 @@ from continuum_swr_replay.reported.behavior.common import (
 from continuum_swr_replay.reported.behavior.content_series import (
     OBSERVED_COUNT_SHARES,
     OBSERVED_SHARES,
+    WELL_REPLAY_RATES,
+    WELL_REPLAY_SLOPES,
     ContentRun,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
@@ -58,6 +67,7 @@ from continuum_swr_replay.reported.behavior.rate import (
     OBSERVED_COUNT_RATES,
     RateRun,
 )
+from continuum_swr_replay.reported.series_values import one_row
 from continuum_swr_replay.reported.values import Value, pend, value_factory
 
 __all__ = [
@@ -66,6 +76,7 @@ __all__ = [
     "content_rate_first_visit_values",
     "content_rate_leaving_values",
     "content_rate_values",
+    "well_replay_values",
 ]
 
 OBSERVED_RATES = "observed_rates"
@@ -231,14 +242,96 @@ def content_rate_first_visit_values(
     return values
 
 
+#: The cells of the visits since a well's last visit that are reported (by
+#: their first count, ``well_replay_rates.CELLS``) -> the key's word and text.
+WELL_REPLAY_CELLS: dict[int, tuple[str, str]] = {
+    1: ("one_visit_since", "1 visit after its last visit (the visit just before)"),
+    21: ("21_to_40_visits_since", "21 to 40 visits after its last visit"),
+}
+
+_WELL_REPLAY_TEXT = (
+    "how often a well of another patch is replayed (the events' summed share on "
+    "its arm per at-risk second at the visits; the content series' events over "
+    "the rate series' at-risk seconds; nothing modeled)"
+)
+
+
+def well_replay_values(content_run: ContentRun) -> list[Value]:
+    """The replay of a well of another patch by the visits since its last
+    visit: over its own rate in the session at :data:`WELL_REPLAY_CELLS`, and
+    its change per doubling of the visits since; each the mean over the animals
+    (on the log scale) with its 95 % interval, for SWR, No SWR and SWR over
+    No SWR."""
+    make = value_factory(
+        well_replay_values, content_run.source, TAGS["content_rate_recency"]
+    )
+    cells = content_run.tables[WELL_REPLAY_RATES]
+    slopes = content_run.tables[WELL_REPLAY_SLOPES]
+    read = [
+        (
+            word,
+            cells[cells["first"] == first],
+            f"{_WELL_REPLAY_TEXT}, {text}, over the well's own rate in the session",
+        )
+        for first, (word, text) in WELL_REPLAY_CELLS.items()
+    ]
+    read.append(
+        (
+            "per_doubling",
+            slopes,
+            f"{_WELL_REPLAY_TEXT}: the change per doubling of the visits since its "
+            "last visit (a Poisson regression over the analyzed visits, each well "
+            "of each session with its own level)",
+        )
+    )
+    values = []
+    for word, table, text in read:
+        for kind_word, tested in TESTED.items():
+            row = one_row(table, WELL_REPLAY_RATES, kind=tested)
+            what = f"{TESTED_TEXT[kind_word]}: {text}"
+            key = f"content_rate_well_replay_{word}_{kind_word}"
+            for suffix, column, part in (
+                ("", "log_ratio", "the mean over the animals"),
+                ("_low", "log_ratio_low", "the low end of its 95 % interval"),
+                ("_high", "log_ratio_high", "the high end of its 95 % interval"),
+            ):
+                values.append(
+                    make(
+                        f"{key}{suffix}",
+                        float(np.exp(row[column])),
+                        "quantity",
+                        "sig2",
+                        f"{what}: {part}",
+                        "ratio",
+                    )
+                )
+            for suffix, column, part in (
+                ("_animals", "n_animals", "animals with a value"),
+                ("_animals_above_one", "n_animals_above_zero", "animals above 1"),
+            ):
+                values.append(
+                    make(
+                        f"{key}{suffix}",
+                        row[column],
+                        "count",
+                        "count",
+                        f"{what}: {part}",
+                    )
+                )
+    return values
+
+
 def content_rate_values(rate_run: RateRun, content_run: ContentRun) -> list[Value]:
     """Every value of the observed rate of content by place, pending for the
     staleness of the tables read and of either run."""
     values = [
         *content_rate_leaving_values(rate_run, content_run),
         *content_rate_first_visit_values(rate_run, content_run),
+        *well_replay_values(content_run),
     ]
     read = {
+        WELL_REPLAY_RATES,
+        WELL_REPLAY_SLOPES,
         OBSERVED_RATES,
         OBSERVED_COUNT_RATES,
         OBSERVED_SHARES,

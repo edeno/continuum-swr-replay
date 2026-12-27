@@ -45,7 +45,10 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   animal's cohort of the other kind too, Figure 6e); and
   ``observed_count_shares``, the shares by the visits since and until a
   patch switch, over the visits each count applies to
-  (``plain_shares.observed_count_shares``, Figure 5a, S5t). Every table carries
+  (``plain_shares.observed_count_shares``, Figure 5a, S5t); and
+  ``well_replay_rates`` and ``well_replay_slopes``, how often a well of another
+  patch is replayed per at-risk second by the visits since its last visit
+  (``content.well_replay_rates``). Every table carries
   ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
   (``series_readings.summaries``): every unit table of every piece in one

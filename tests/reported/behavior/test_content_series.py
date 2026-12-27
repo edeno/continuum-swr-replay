@@ -273,6 +273,9 @@ def tables():
     return {
         c.OBSERVED_SHARES: _observed_shares(),
         c.OBSERVED_COUNT_SHARES: _observed_count_shares(),
+        # read by the values of the content rates (test_content_rates)
+        c.WELL_REPLAY_RATES: pd.DataFrame([WHOLE]),
+        c.WELL_REPLAY_SLOPES: pd.DataFrame([WHOLE]),
         c.RECENCY_TABLE: _recency_curves(),
         **_value_tables(),
         **_successive(),

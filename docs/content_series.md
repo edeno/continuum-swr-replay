@@ -345,7 +345,11 @@ class of arm by the visits until the next patch switch and since the last one
 where the count applies, `series_form.curve_applies`, the rate series' rule, and the events where it does not are
 counted in `events_count_not_applied`; Figure 5a and S5t, as Figure 4c for the rate; the lead, 2026-12-13), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
-series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
+series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records), and how often a well of
+another patch is replayed by the visits since its last visit (`content/well_replay_rates.py`,
+`well_replay_rates` and `well_replay_slopes`: the events' summed share on its arm per at-risk second, against the
+well's own rate in the session, and the change per doubling of the visits since; the quantity of Gillespie et al.
+2021, there per trial; the lead, 2026-12-27); `summarize` adds their
 summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read ("The run the figures read", below). Its `rates` stage
 stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
 names another folder whose `summaries/` hold these tables, and by default it is the run's own.

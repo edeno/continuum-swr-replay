@@ -4,6 +4,7 @@ highest, by kind and place, and a run's note makes every value pending."""
 
 from __future__ import annotations
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -15,6 +16,8 @@ from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.behavior.content_series import (
     OBSERVED_COUNT_SHARES,
     OBSERVED_SHARES,
+    WELL_REPLAY_RATES,
+    WELL_REPLAY_SLOPES,
     ContentRun,
 )
 from continuum_swr_replay.reported.behavior.rate import (
@@ -86,6 +89,26 @@ def _count_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     return pd.DataFrame(rates), pd.DataFrame(shares)
 
 
+def _well_replay() -> dict[str, pd.DataFrame]:
+    """The replay by the visits since over the animals: the log ratio -1 at 1
+    visit since and 0.2 at 21 to 40 (0.5 at a cell that is not reported), 0.1
+    per doubling; the interval 0.1 below to 0.3 above."""
+    kinds = (*KINDS, "SWR minus No SWR")
+
+    def row(kind, value):
+        return {"kind": kind, "log_ratio": value, "log_ratio_low": value - 0.1,
+                "log_ratio_high": value + 0.3, "n_animals": 2,
+                "n_animals_above_zero": 1}  # fmt: skip
+
+    cells = {1.0: -1.0, 6.0: 0.5, 21.0: 0.2}
+    return {
+        WELL_REPLAY_RATES: pd.DataFrame(
+            [{**row(k, v), "first": n} for k in kinds for n, v in cells.items()]
+        ),
+        WELL_REPLAY_SLOPES: pd.DataFrame([row(k, 0.1) for k in kinds]),
+    }
+
+
 def _runs(rate_note=None, content_note=None) -> tuple[RateRun, ContentRun]:
     rates, shares = _clock_tables()
     count_rates, count_shares = _count_tables()
@@ -101,7 +124,11 @@ def _runs(rate_note=None, content_note=None) -> tuple[RateRun, ContentRun]:
     )
     content_run = ContentRun(
         plan={},
-        tables={OBSERVED_SHARES: shares, OBSERVED_COUNT_SHARES: count_shares},
+        tables={
+            OBSERVED_SHARES: shares,
+            OBSERVED_COUNT_SHARES: count_shares,
+            **_well_replay(),
+        },
         gains=pd.DataFrame(),
         gain_summary=pd.DataFrame(),
         heldout_note=None,
@@ -154,15 +181,34 @@ def test_the_first_visit_ratio_is_read_for_the_events_and_for_each_place():
 def test_every_kind_and_place_has_its_four_values_with_known_tags():
     got = _values()
     places = len(ARM_CLASSES)
-    assert len(got) == 4 * 2 * places + 4 * 2 * (places + 1)
+    replay = 5 * 3 * 3  # five values of three readings and three kinds
+    assert len(got) == 4 * 2 * places + 4 * 2 * (places + 1) + replay
     assert all(v.pending is None for v in got.values())
     functions = {v.function for v in got.values()}
     assert functions == {
         "content_rate_leaving_values",
         "content_rate_first_visit_values",
+        "well_replay_values",
     }
-    for name in ("content_rate_leaving", "content_rate_first_visit"):
+    names = ("content_rate_leaving", "content_rate_first_visit", "content_rate_recency")
+    for name in names:
         assert tag_problems(TAGS[name].questions, TAGS[name].figures) == []
+
+
+def test_the_replay_of_a_well_is_read_at_its_cells_and_per_doubling():
+    got = _values()
+    for word, log_ratio in (
+        ("one_visit_since", -1.0),
+        ("21_to_40_visits_since", 0.2),
+        ("per_doubling", 0.1),
+    ):
+        for kind in ("swr", "no_swr", "difference"):
+            key = f"content_rate_well_replay_{word}_{kind}"
+            assert got[key].value == pytest.approx(np.exp(log_ratio))
+            assert got[f"{key}_low"].value == pytest.approx(np.exp(log_ratio - 0.1))
+            assert got[f"{key}_high"].value == pytest.approx(np.exp(log_ratio + 0.3))
+            assert got[f"{key}_animals"].value == 2
+            assert got[f"{key}_animals_above_one"].value == 1
 
 
 def test_a_note_of_either_run_makes_every_value_pending():

@@ -137,6 +137,8 @@ from continuum_swr_replay.runs.io import rel
 
 OBSERVED_SHARES = "observed_shares"
 OBSERVED_COUNT_SHARES = "observed_count_shares"
+WELL_REPLAY_RATES = f"well_replay_rates__over_animals__{BY_ANIMAL}"
+WELL_REPLAY_SLOPES = f"well_replay_slopes__over_animals__{BY_ANIMAL}"
 PREVIOUS_EVENT = "joint:prev"
 FIRST_VISIT_ALONE = "Q-first-visit"
 """The model with the first-visit steps alone on the base: no recency curve."""
@@ -457,6 +459,8 @@ def content_table_names() -> list[str]:
     return [
         OBSERVED_SHARES,
         OBSERVED_COUNT_SHARES,
+        WELL_REPLAY_RATES,
+        WELL_REPLAY_SLOPES,
         *VALUE_TABLES.values(),
         RECENCY_TABLE,
         SUCCESSIVE,
