@@ -252,15 +252,17 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str) -> Path:
 #: the stored format of rebuild's ``mpfc_cohort_7`` meets the next run's day:
 #: the day holds the matched-count sets (``rows.MATCHED_EVENT_SETS``, drawn
 #: with the run's seed, the lead, 2026-12-03 16:40 PST) among its event sets
-#: and ``rec``'s center (``DayRows.recency_center``) in the header. 9 since
+#: and ``rec``'s center in the header. 9 since
 #: each non-local event carries the weights of ``rows.ARM_WEIGHTS`` by the
 #: content series' places (``current``, ``near_well``, ``near_trunk``,
 #: ``far_trunk``, ``rec`` over the visited far wells; the lead, 2026-12-12,
 #: "Follow content fully"), no longer by role (``cur``, ``prev``,
 #: ``trunk_cur``, ``trunk_oth``, ``rec`` over the visited other leaf arms,
-#: M44). A cohort of another format, or of the store of pickles, is refused
+#: M44). 10 since ``rec`` is over every visited well, with a center for each
+#: place (``DayRows.recency_centers``), as the content series' recency curve
+#: (the lead, 2026-12-27). A cohort of another format, or of the store of pickles, is refused
 #: (:func:`cohort_file`): the cohort stage is run again.
-COHORT_FORMAT = "mpfc_cohort_9"
+COHORT_FORMAT = "mpfc_cohort_10"
 
 #: The tables of a day (``rows.DayRows``) a stored cohort holds, each
 #: ``<stem>.<name>.parquet`` (``dropped_windows`` only when recorded).
@@ -376,7 +378,7 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
         },
         "left_out": _session_list(day.left_out),
         "event_counts": _session_list(day.event_counts),
-        "recency_center": float(day.recency_center),
+        "recency_centers": dict(day.recency_centers),
         "tables": tables,
         "event_sets": event_sets,
         "arrays": "arrays.nc",
@@ -434,7 +436,7 @@ def cohort_file(path: Path) -> dict:
         left_out={tuple(key): value for key, value in header["left_out"]},
         event_counts={tuple(key): value for key, value in header["event_counts"]},
         dropped_windows=tables.get("dropped_windows"),
-        recency_center=float(header["recency_center"]),
+        recency_centers=dict(header["recency_centers"]),
     )
     return {
         "format": COHORT_FORMAT,

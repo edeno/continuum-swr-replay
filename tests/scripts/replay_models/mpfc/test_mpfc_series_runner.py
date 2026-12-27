@@ -113,7 +113,7 @@ def synthetic_day(keys, settings) -> tuple[mr.DayRows, dict]:
         counts=day.counts,
         events=events,
         **mpfc_days.spikeless_lead_in(rows, N_CELLS),
-        recency_center=0.7,
+        recency_centers={"far_well": 2.7, "current": 1.1},
     )
     log_rates = np.log([0.002, 0.01, 0.03, 0.06])
     day = mpfc_days.with_counts(day, lambda b: log_rates[b], N_CELLS, seed + 10)
@@ -931,8 +931,8 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     pd.testing.assert_frame_equal(stored["day"].lead_in, day.lead_in)
     np.testing.assert_array_equal(stored["day"].lead_in_counts, day.lead_in_counts)
     assert stored["day"].lead_in_counts.sum() > 0
-    # rec's center is stored with the day (M44)
-    assert stored["day"].recency_center == 0.7
+    # rec's centers are stored with the day (M44)
+    assert stored["day"].recency_centers == {"far_well": 2.7, "current": 1.1}
     # the matched-count sets are drawn with the plan's seed; every other set
     # is the day's as read (the lead, 2026-12-03 16:40 PST)
     plan = rs.read_plan(run_dir)

@@ -138,7 +138,7 @@ def one_fit_seconds(
         events=drawn.day.events,
         lead_in=drawn.day.lead_in,
         lead_in_counts=drawn.day.lead_in_counts[:, :1],
-        recency_center=drawn.day.recency_center,
+        recency_centers=drawn.day.recency_centers,
     )
     clock = time.perf_counter()
     prepared = mpfc_design.prepare_day(one)

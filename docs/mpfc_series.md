@@ -180,29 +180,32 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   `trunk_cur`, `trunk_oth`, against the other leaf arms; cohort format `mpfc_cohort_8`). When the content
   series moved from those roles to the places (2026-12-11), the lead decided on 2026-12-12 that the mPFC
   series follows it fully: the four places replace the four classes, `far_well` replaces the other leaf
-  arms as the reference, and `rec` acts on the visited far wells. `rows.nonlocal_event_sets` reads the
+  arms as the reference, and `rec` acted on the visited far wells (since 2026-12-27 on every visited well, below). `rows.nonlocal_event_sets` reads the
   shares from the content rows' `place` (`content_cohort.PLACE`), not by recomputing the places;
   `tests/analysis/replay_models/mpfc/test_mpfc_rows.py` checks each against the content rows' shares
   summed by place, that `current` is the share on the row whose role is `current` (the place and the role
   agree on the current arm), and that the four and the far wells sum to 1. An event with no current row,
   or more than one, is refused.
 - `rec` (plan row M44), the content-weighted recency of what the event represents: over the event's rows
-  on the visited far wells (`content_cohort.FAR_VISITED`, `far_well_visited` 1, decision C11; not a far well never visited in the session), the sum of the share on
-  the arm times `r - c`. It acts within the reference place (the visited far wells). `r` is the content
-  model's own recency column, `log_trials_since_last_visit` (`content_cohort.SINCE_VISIT`: the log of the
-  TRIALS since the arm's well was last visited, clipped to 1 to 200: the content series counts recency in
-  trials, not in seconds). The content rows set `r` on the near and the current well's rows too, where the
-  content series' recency curve also acts since 2026-12-27; `rec` reads it only where `far_well_visited` is 1. `c` is the share-weighted mean of `r`
-  over those rows of the day's non-local events of both
-  kinds (`rows.recency_center`), computed once per day from the events (covariates only) and stored
-  with the day (`DayRows.recency_center`, in the cohort file), so every fit, fold and simulation reads the
-  same `rec`. An event with no such arm has `rec` 0 (no content on an arm with a recency), not NaN. Plain
-  label: "arms not visited recently". This form is the author's proposal, which the lead agreed to (13:31
-  PST): it is the linear form "response change = sum over arms of share times (place level + slope times
-  recency)", so an event with little content on those arms weighs little, and no threshold is needed. A
-  row the recency curve acts on with no finite recency is refused. `rec` is then centered again at the
-  event level by `centered_weights`, as every weight. `test_mpfc_rows.py` checks `rec` against the content
-  series' columns (`content_cohort.SINCE_VISIT`, `FAR_VISITED`) on the same rows.
+  where the content series' recency curve acts (`content_cohort.WELL_VISITED`, `well_visited` 1: the arms of
+  the wells visited before the present visit in the session, whatever their place; the lead, 2026-12-27, with
+  the content series; on the visited far wells only before), the sum of the share on the arm times `r - c`.
+  `r` is the content model's own recency column, `log_trials_since_last_visit` (`content_cohort.SINCE_VISIT`:
+  the log of the TRIALS since the arm's well was last visited, clipped to 1 to 200: the content series counts
+  recency in trials, not in seconds). `c` is the center of the arm's place: the share-weighted mean of `r`
+  over the place's visited rows of the day's non-local events of both kinds (`rows.recency_centers`). With a
+  center for each place, `rec` acts within the places, and the kernel of each share stays the difference
+  between that place and the far wells as they are represented, each at its own mean recency (one center for
+  every well would compare a far well with the current well at the same recency, which they rarely have).
+  The centers are computed once per day from the events (covariates only) and stored with the day
+  (`DayRows.recency_centers`, in the cohort file), so every fit, fold and simulation reads the same `rec`. An
+  event with no such arm has `rec` 0 (no content on an arm with a recency), not NaN; so a well never visited
+  is read at its place's mean. Plain label: "arms not visited recently". This form is the author's proposal,
+  which the lead agreed to (13:31 PST): it is the linear form "response change = sum over arms of share times
+  (place level + slope times recency)", so an event with little content on those arms weighs little, and no
+  threshold is needed. A row the recency curve acts on with no finite recency is refused. `rec` is then
+  centered again at the event level by `centered_weights`, as every weight. `test_mpfc_rows.py` checks `rec`
+  against the content series' columns (`content_cohort.SINCE_VISIT`, `WELL_VISITED`) on the same rows.
 - The share weights (`rows.ARM_SHARES`, `arm_0` to `arm_8`; the project lead, 2026-12-11): a non-local
   event's share on each of the nine arms, as the content series has them (the content rows' `candidate_arm`
   and `arm_fraction`): the summed `arm_fraction` of the event's rows on that arm, 0 (not NaN) when the event

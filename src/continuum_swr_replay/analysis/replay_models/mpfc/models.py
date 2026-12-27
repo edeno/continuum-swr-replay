@@ -242,7 +242,7 @@ _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
 #: event's content weights (``rows.ARM_WEIGHTS``: its shares on the content
 #: series' places, the current well's arm, the other well of the current
 #: patch, the current patch's trunk and the other patches' trunks, against
-#: the far wells; and the share-weighted recency of the visited far wells),
+#: the far wells; and the share-weighted recency of the visited wells),
 #: and reward on the visit.
 WEIGHTS: tuple[str, ...] = (*mr.ARM_WEIGHTS, "rew")
 #: The weights of the place-difference term's curves: the event's share on
