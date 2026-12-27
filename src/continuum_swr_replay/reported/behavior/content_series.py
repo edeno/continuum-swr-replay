@@ -26,10 +26,10 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   trunk, of another patch); and the step on the first visit after a patch
   switch on each place (Figure 5f), from the model with the steps in place of
   the patch-switch curves (``joint:first-visit``), and the step on the arms of
-  the patch just left from the model with the steps alone on the base
-  (``Q-first-visit``), which has no recency curve: the curve's first point
-  lies on the same rows as that step, so the joint model's step is what is
-  left beside the curve;
+  the patch just left, the current well and the other well of its patch from
+  the model with the steps alone on the base (``Q-first-visit``), which has
+  no recency curve: these wells' recency changes with the switch, so the
+  joint model's step is what is left beside the curve;
 - :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
   fits, by the visits since the arm's last visit (the model's count less 1,
   ``content.design.visits_since_last_visit``, as the figure draws it): its
@@ -250,6 +250,39 @@ def _first_visit_estimands() -> tuple[Estimand, ...]:
     )
 
 
+_FIRST_VISIT_ALONE_WHY = {
+    "current": "the current well has gone unvisited for a while on this visit, "
+    "which the recency curve of the model with every term holds",
+    "near_well": "the other well has gone unvisited for a while on this visit, "
+    "which the recency curve of the model with every term holds",
+    "left_patch": "the joint model's recency curve has its first point on the "
+    "well just left on this visit, the rows of this step",
+}
+"""The places whose step is read also from the model without the recency curve,
+and why the two differ."""
+
+
+def _first_visit_alone_estimands() -> tuple[Estimand, ...]:
+    """The whole first-visit step on the wells whose recency changes with the
+    switch: the model with the steps alone on the base (``Q-first-visit``),
+    which has no recency curve; :func:`_first_visit_estimands` has what is
+    left beside the curve."""
+    return tuple(
+        Estimand(
+            f"first_visit_{place}_alone",
+            FIRST_VISIT_ALONE,
+            FIRST_VISIT_KEYS[place],
+            TAGS["content_series_first_visit_alone"],
+            "the step on the first visit after a patch switch against every other "
+            f"visit in the odds that content is on {_FIRST_VISIT_PLACE_TEXT[place]}, "
+            "in the model with the first-visit steps alone on the base, which has no "
+            f"recency curve ({why}) "
+            f"({FIRST_VISIT_ALONE}; {FIRST_VISIT_KEYS[place]})",
+        )
+        for place, why in _FIRST_VISIT_ALONE_WHY.items()
+    )
+
+
 ESTIMANDS: tuple[Estimand, ...] = (
     Estimand(
         "current_arm",
@@ -350,18 +383,7 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "per_row_sd",
     ),
     *_first_visit_estimands(),
-    Estimand(
-        "first_visit_left_patch_alone",
-        FIRST_VISIT_ALONE,
-        FIRST_VISIT_KEYS["left_patch"],
-        TAGS["content_series_first_visit_alone"],
-        "the step on the first visit after a patch switch against every other "
-        f"visit in the odds that content is on {_FIRST_VISIT_PLACE_TEXT['left_patch']}, "
-        "in the model with the first-visit steps alone on the base, which has no "
-        "recency curve (the joint model's recency curve has its first point on the "
-        "well just left on this visit, the rows of this step) "
-        f"({FIRST_VISIT_ALONE}; {FIRST_VISIT_KEYS['left_patch']})",
-    ),
+    *_first_visit_alone_estimands(),
 )
 """The estimands read, of the animal fits, each at its scale."""
 
@@ -642,12 +664,12 @@ def model_values(run: ContentRun) -> list[Value]:
 
 
 _RECENCY_TEXT = (
-    "the joint model's recency curve on the visited well arms of the other "
-    "patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): "
+    "the joint model's recency curve, one curve on every visited well arm "
+    "(s(log_trials_since_last_visit), Figure 5d): "
     "the odds that content is on such an arm by the visits since its last "
     "visit (the model's count of port experiences less 1: 1 on the arm of the "
     "well visited just before the current one), against the curve's mean over "
-    "the unit's visited far-well rows"
+    "the unit's rows of visited wells"
 )
 
 

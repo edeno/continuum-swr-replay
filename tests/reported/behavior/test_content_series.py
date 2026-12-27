@@ -5,6 +5,7 @@ a partial run refuses; every value is pending as a draft."""
 
 from __future__ import annotations
 
+import itertools
 import json
 
 import numpy as np
@@ -487,25 +488,27 @@ def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
     )
 
 
-def test_the_left_patch_step_is_also_read_from_the_model_without_recency(tmp_path):
-    """The step on the patch just left, from the model with the steps alone
-    (Q-first-visit): its own table, not the joint model's, and no figure."""
+def test_the_wells_whose_recency_changes_are_also_read_without_the_curve(tmp_path):
+    """The whole step on the patch just left, the current well and the other
+    well of its patch, from the model with the steps alone (Q-first-visit):
+    its own table, not the joint model's, and no figure."""
     found = tables()
     alone = found[c.VALUE_TABLES["Q-first-visit"]]
-    assert set(alone["estimand_id"]) == {"first_visit:left_patch"}
+    places = ("current", "near_well", "left_patch")
+    assert set(alone["estimand_id"]) == {f"first_visit:{p}" for p in places}
     found[c.VALUE_TABLES["Q-first-visit"]] = alone.assign(
         estimate=-0.5, low=-0.75, high=-0.25
     )
     values = build(tmp_path, found)
-    for kind in ("swr", "no_swr", "difference"):
-        key = f"content_series_first_visit_left_patch_alone_{kind}"
+    for place, kind in itertools.product(places, ("swr", "no_swr", "difference")):
+        key = f"content_series_first_visit_{place}_alone_{kind}"
         assert values[key].value == pytest.approx(np.exp(-0.5))
         assert values[f"{key}_low"].value == pytest.approx(np.exp(-0.75))
         assert values[f"{key}_high"].value == pytest.approx(np.exp(-0.25))
         assert values[key].figures == () and values[key].questions == ("3.27",)
         assert "Q-first-visit" in values[key].description
         # the joint model's step keeps its own table's value
-        joint = values[f"content_series_first_visit_left_patch_{kind}"]
+        joint = values[f"content_series_first_visit_{place}_{kind}"]
         assert joint.value == pytest.approx(np.exp(0.1))
 
 
