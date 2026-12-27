@@ -1458,7 +1458,7 @@ Content-weighted rates: the observed event rate split by what the events represe
 
 The content series' rows and design: what turns the cohort rows into one unit's rows and columns and its design (the models are ``models``, the fit ``fit``).
 
-`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `has_surprise`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `visits_since_last_visit`, `recency_grid_cells`, `axis_name`, `axis_counts`
+`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `relative_value`, `has_surprise`, `has_relative_value`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `visits_since_last_visit`, `axis_name`, `axis_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/family.py`
 
@@ -1740,7 +1740,7 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`first_visit`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
+`first_visit`, `recency_columns`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
@@ -1764,7 +1764,7 @@ A simulated response for the rate series: events of both kinds drawn forward in 
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_shape_curves`, `count_effect_curves`
+`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `recency_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_shape_curves`, `count_effect_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/validation/measures.py`
 
@@ -1788,7 +1788,7 @@ The held-out comparison of a series' models: one harness for every family.
 
 The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.models``).
 
-`arrival_n_basis`, `curve_applies`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`arrival_n_basis`, `curve_applies`, `recency_grid_cells`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `recency_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_io.py`
 
@@ -1830,7 +1830,7 @@ The cohort step of the model series: one session's rows of one kind, the in-visi
 
 The visit covariates of the rate and content series: one row per analyzed well visit.
 
-`evidence_count`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_visit_covariates`
+`evidence_count`, `next_choice_relative_value`, `trials_since_previous_visit`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_visit_covariates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 
