@@ -117,9 +117,9 @@ any column that is not 0/1, so its weak penalty is per SD of the centered column
 
 Every event-level term acts BY PLACE: one curve (or level) for each of the four places of
 `content_cohort.EFFECT_PLACES` (`current`, `near_well`, `near_trunk`, `far_trunk`), against the far wells; each
-term's key names its place (`content.models.by_place`). The terms about a well's own past (familiarity, reward
-history, recency, evidence) act on the far wells only, where the near well's and the current well's own levels
-do not already carry them; the value and the uncertainty are slopes within the event's leaf arms.
+term's key names its place (`content.models.by_place`). The terms about a well's own past act on the far wells only (familiarity,
+reward history, evidence), where the near well's and the current well's own levels do not already carry them,
+but for the recency, which acts on every visited well (below); the value and the uncertainty are slopes within the event's leaf arms.
 
 - Reward on this visit enters as `rew:<place>` (its column centered, above) and as a curve over the time
   since arrival on the rewarded rows of the place (`s(t_arr, by = rew:<place>)`, the rate series' step B3;
@@ -151,9 +151,15 @@ do not already carry them; the value and the uncertainty are slopes within the e
   that earlier visit to the arm exists, on the far wells. The reward-history curve (`Q-history`, with the
   familiarity curve) then compares rewarded with unrewarded visits among visits that happened; an arm never
   visited has no earlier visit at any lag.
-- The recency curve acts on the visited far wells only (decision C11):
-  `s(log(since_visit), by = visited:far)`. An arm never visited in the session has no recency (the covariate
-  holds a stand-in there, which no model reads); its level is the familiarity curve's.
+- The recency curve acts on every visited well, whatever its place (the lead, 2026-12-27; on the visited far
+  wells only before): `s(log(since_visit), by = visited)`, one curve. The current well's count is from its visit
+  before the present one. While the animal stays in a patch the counts of its two wells hardly vary, so their
+  levels hold them, but on the first visits after a patch switch both wells have gone unvisited for a while
+  (the current well also on the second visit), and with the curve on the far wells alone the terms of the switch
+  took that effect. An arm never visited in the session has no recency (the covariate holds a stand-in there,
+  which no model reads): a far well's level is then the familiarity curve's, and the current and the near well
+  have a term each, `never:<place>` (1 where the well was not visited before the present visit), in every model
+  with the recency curve. So their place levels are those of a well visited before, at the curve's mean.
 - After a patch switch: a curve over the visits since the switch on each place, and one on the leaf arms of
   the patch just left (`s(since_patch_switch, by = <place>)`, `left_patch`; the analog of Gillespie et al.
   2021's previous goal). With the recency curve they are one question, `Q-recency-and-switch`: on the patch
@@ -185,12 +191,12 @@ do not already carry them; the value and the uncertainty are slopes within the e
 | Q-value | C6 | `value_arm` |
 | Q-surprise | Q-value | `rew:value_cur:<p>` |
 | Q-relative-value (supplemental) | Q-value | `rel_value:<p>` |
-| Q-recency-and-switch | C6 | `s(log(since_visit), by = visited:far)`, `s(since_patch_switch, by = <s>)` |
+| Q-recency-and-switch | C6 | `s(log(since_visit), by = visited)`, `never:current`, `never:near_well`, `s(since_patch_switch, by = <s>)` |
 | Q-first-visit (supplemental) | C6 | `first_visit:<s>` |
 | Q-drift | C6 | `s(trial, by = <p>)` |
 | Q-uncertainty (supplemental) | Q-drift | `uncert_arm` |
 | Q-rule-change | C6 | `s(since_rule_change, by = <p>)` |
-| joint | | the base and every question's terms but the supplemental ones (40 terms) |
+| joint | | the base and every question's terms but the supplemental ones (42 terms) |
 
 The variants of `joint` (`content.models.VARIANTS`, built by `series_form.variant`), each compared with `joint`
 on held-out data (`series_comparison.variant_comparisons`):
@@ -237,6 +243,7 @@ contract with the figures and the reported values:
 | `relative_value:<p>` | the relative value of the next choice, per unit (`Q-relative-value`, `joint:relative-value`) |
 | `uncert_arm`, `uncert_visited_arm`, `evidence_visited_arm` | the variants' slopes |
 | `after_patch_switch:<s>`, `first_visit:<s>`, `after_rule_change:<p>`, `before_patch_switch` | the levels after (before) a change |
+| `never:current`, `never:near_well` | the level of the place when its well was not visited before the present visit |
 | `prev_self_arm`, `prev_other_arm` | `joint:prev`'s coefficients |
 
 The curve tables of the `read` stage (`content.readings.CURVE_TABLES`; every one carries a `place` column,
@@ -267,8 +274,8 @@ over the animals carries the animals with an event row at or past it (`n_animals
 with day fits, the days (`n_days_reaching`; [rate_series.md](rate_series.md), "The readings of every curve and
 coefficient"). The leaving contrast (at 0.25 and 2 s) lies inside its range.
 
-The recency curve (`recency_curves`, Figure 5d: `joint`, the visited far wells, against the curve's mean over
-the unit's visited far-well rows) is drawn from 0 to 20 visits since the arm's last visit (one count per well
+The recency curve (`recency_curves`, Figure 5d: `joint`, every visited well, against the curve's mean over
+the unit's rows of visited wells) is drawn from 0 to 20 visits since the arm's last visit (one count per well
 visit, as the visits around a patch switch of Figure 5e: the figures label both in visits, the lead, 2026-12-13)
 (`content.design.RECENCY_DRAWN_END`, which Figure 5d's axis and the behavior summary share). The model's
 count is 1 on the arm of the current well and 2 on the well visited just before, so the figures (5d, S5n and

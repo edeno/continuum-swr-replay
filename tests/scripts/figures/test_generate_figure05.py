@@ -256,7 +256,7 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
         assert_curve(ax, supported, "recency_curves", "point", kind)
     assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
     assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
-    assert ax.get_title() == "Well arm, other patch,\nby visits since its last"
+    assert ax.get_title() == "Visited well arm,\nby visits since its last"
     assert ax.get_xlabel() == "Visits since the\narm's last visit"
     assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
 

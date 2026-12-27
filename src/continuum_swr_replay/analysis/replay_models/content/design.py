@@ -55,7 +55,6 @@ from ..content_cohort import (
     CUR,
     EVENT_END,
     EVENT_START,
-    FAR_VISITED,
     FAR_WELL,
     KIND,
     LEAF,
@@ -71,6 +70,7 @@ from ..content_cohort import (
     VALUE_ARM,
     VALUE_CURRENT,
     VISIT,
+    WELL_VISITED,
     ContentCohort,
     content_rows,
     leave_out_not_at_risk,
@@ -872,10 +872,9 @@ def build_content_design(
 
 #: The points of the recency curve (the model's count, the port experiences
 #: since the arm's last one; :func:`visits_since_last_visit` is what the
-#: figures draw): a visited far well is at least 2 since its last visit (the
-#: current arm is 1; the previous arm, 2, is a far well on the first visit
-#: after a patch switch), so the cell of 2 holds the previous arm's rows the
-#: curve acts on (decision C11).
+#: figures draw): the well visited just before the present visit is at 2, and
+#: the current well, counted from its visit before the present one, at 3 when
+#: the animal goes back and forth in its patch.
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 #: What the model's recency count less this is: the visits since the arm's
 #: last visit, as the figures draw it and the behavior summary reports it
@@ -1040,7 +1039,7 @@ def axis_counts(
     rows whose arm has a visit ``k`` back (``R_arm`` at ``k`` not 0, axis
     ``"lag"``; ``V_arm`` at ``k`` 1, axis ``"familiarity_lag"``); the recency
     grid's (:data:`RECENCY_GRID`, edges half way between points on the log
-    axis) on the visited far-well rows (:data:`FAR_VISITED`, the rows the
+    axis) on the visited wells' rows (:data:`WELL_VISITED`, the rows the
     recency curve acts on); a count's (``series_form.COUNT_GRID``) on the
     rows where each of its curves applies (the count column at the curve's
     place); for the value as a smooth (axis :data:`VALUE_AXIS`), the value's
@@ -1098,7 +1097,7 @@ def axis_counts(
         points, edges = recency_grid_cells()
         out["trials_since_last_visit"] = _cells(
             sessions,
-            FAR_VISITED,
+            WELL_VISITED,
             lambda r: np.exp(r[SINCE_VISIT].to_numpy(dtype=float)),
             points,
             edges,

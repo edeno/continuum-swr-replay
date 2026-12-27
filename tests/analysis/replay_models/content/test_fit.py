@@ -48,11 +48,12 @@ ZERO = dict.fromkeys(content_design.CENTERS, 0.0)
 # --- The covariates, by hand ------------------------------------------------------
 
 
-def test_the_recency_curve_acts_on_the_visited_far_well_rows_only():
-    """Decision C11, by place: an arm never visited has no trials since its
-    last visit (its row holds a stand-in); its level is the familiarity
-    curve's, and the recency curve is zero there and on every row that is not
-    a far well."""
+def test_the_recency_curve_acts_on_every_visited_well_and_no_other_row():
+    """One curve on the wells visited before, whatever their place (the lead,
+    2026-12-27): an arm never visited has no trials since its last visit (its
+    row holds a stand-in), and the curve is zero there and on the trunks; its
+    level is the familiarity curve's on a far well, and a term each on the
+    current and the near well."""
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
     far = (rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
@@ -79,9 +80,19 @@ def test_the_recency_curve_acts_on_the_visited_far_well_rows_only():
         if t.kind == "smooth" and t.covariate == content_cohort.SINCE_VISIT
     ]
     X = design.build(pooled).X[:, term.columns]
-    visited = pooled[content_cohort.FAR_VISITED].to_numpy() == 1
+    visited = pooled[content_cohort.WELL_VISITED].to_numpy() == 1
     assert not X[~visited].any()
-    assert np.abs(X[visited]).max() > 0
+    for place in (content_cohort.REFERENCE_PLACE, *content_cohort.NEVER_VISITED):
+        on = (pooled[content_cohort.PLACE] == place).to_numpy()
+        assert np.abs(X[visited & on]).max() > 0
+    np.testing.assert_allclose(X[visited].sum(axis=0), 0.0, atol=1e-8)
+    # the two wells' rows without the curve each have their own column
+    names = list(design.coef_names)
+    full = design.build(pooled).X
+    for place, column in content_cohort.NEVER_VISITED.items():
+        on = (pooled[content_cohort.PLACE] == place).to_numpy() & ~visited
+        assert on.any()
+        np.testing.assert_array_equal(full[:, names.index(column)], on.astype(float))
 
 
 # --- Missing covariates ----------------------------------------------------------
@@ -362,7 +373,9 @@ def test_the_table_is_the_plans():
         "Q-surprise": tuple(f"rew:value_cur:{p}" for p in places),
         "Q-relative-value": tuple(f"rel_value:{p}" for p in places),
         "Q-recency-and-switch": (
-            "s(log(since_visit), by = visited:far)",
+            "s(log(since_visit), by = visited)",
+            "never:current",
+            "never:near_well",
             *(
                 f"s(since_patch_switch, by = {p})"
                 for p in (*places, content_cohort.LEFT_PATCH)
@@ -379,7 +392,9 @@ def test_the_table_is_the_plans():
             "s(log(k), by = R_arm:far)",
             "value_arm",
             *(f"rew:value_cur:{p}" for p in places),
-            "s(log(since_visit), by = visited:far)",
+            "s(log(since_visit), by = visited)",
+            "never:current",
+            "never:near_well",
             *(
                 f"s(since_patch_switch, by = {p})"
                 for p in (*places, content_cohort.LEFT_PATCH)
@@ -974,7 +989,7 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
         )
     assert familiar["rows"].is_monotonic_decreasing
     recency = css.recency_curves(fit, seed=0)
-    visited = rows[rows[content_cohort.FAR_VISITED] == 1]
+    visited = rows[rows[content_cohort.WELL_VISITED] == 1]
     assert recency["rows"].sum() == len(visited)
     switch = css.count_effect_curves(fit, visit_covariates.SINCE_PATCH_SWITCH, seed=0)
     for place, column in content_cohort.PATCH_SWITCH_APPLIES.items():

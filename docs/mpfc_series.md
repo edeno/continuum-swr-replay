@@ -187,13 +187,12 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   agree on the current arm), and that the four and the far wells sum to 1. An event with no current row,
   or more than one, is refused.
 - `rec` (plan row M44), the content-weighted recency of what the event represents: over the event's rows
-  where the content series' recency curve acts (`content_cohort.FAR_VISITED`, `far_well_visited` 1: the
-  visited far wells, decision C11; not a far well never visited in the session), the sum of the share on
+  on the visited far wells (`content_cohort.FAR_VISITED`, `far_well_visited` 1, decision C11; not a far well never visited in the session), the sum of the share on
   the arm times `r - c`. It acts within the reference place (the visited far wells). `r` is the content
   model's own recency column, `log_trials_since_last_visit` (`content_cohort.SINCE_VISIT`: the log of the
   TRIALS since the arm's well was last visited, clipped to 1 to 200: the content series counts recency in
-  trials, not in seconds). The content rows set `r` on the near well's row too, where the recency curve
-  does not act; `rec` reads it only where `far_well_visited` is 1. `c` is the share-weighted mean of `r`
+  trials, not in seconds). The content rows set `r` on the near and the current well's rows too, where the
+  content series' recency curve also acts since 2026-12-27; `rec` reads it only where `far_well_visited` is 1. `c` is the share-weighted mean of `r`
   over those rows of the day's non-local events of both
   kinds (`rows.recency_center`), computed once per day from the events (covariates only) and stored
   with the day (`DayRows.recency_center`, in the cohort file), so every fit, fold and simulation reads the

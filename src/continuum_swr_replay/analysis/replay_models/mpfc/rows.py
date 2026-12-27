@@ -94,13 +94,14 @@ end and id:
   share sum to 1, so each share's kernel is the change in the response per
   unit of content moved from the far wells to its place. ``rec`` (plan row
   M44; its form is the author's proposal, agreed by the lead): over the
-  event's rows where the content series' recency curve acts
-  (``content_cohort.FAR_VISITED`` 1, the visited far wells: a far well's arm
-  visited before in the session, decision C11), the sum of the share times
+  event's rows on the visited far wells
+  (``content_cohort.FAR_VISITED`` 1: a far well's arm visited before in the
+  session, decision C11), the sum of the share times
   ``r - c``, ``r`` the content rows' recency (``content_cohort.SINCE_VISIT``,
   the log of the trials since the arm's well was last visited, clipped to 1
-  to 200, the column the content model reads; set on the near well's row
-  too, where the recency curve does not act) and ``c`` the day's center
+  to 200, the column the content model reads; set on the near and the
+  current well's rows too, where the content series' recency curve also acts
+  since 2026-12-27 and ``rec`` does not) and ``c`` the day's center
   (:func:`recency_center`: the share-weighted mean of ``r`` over those rows
   of the day's events of both kinds, :attr:`DayRows.recency_center`); 0 for
   an event with no such arm. It acts within the reference place (the
@@ -296,9 +297,9 @@ ARM_SHARES: tuple[str, ...] = tuple(f"arm_{a}" for a in ALL_ARMS)
 
 #: The content rows' recency of the arm (``content_cohort.SINCE_VISIT``: the
 #: log of the trials since the arm's well was last visited, clipped; set on
-#: every leaf row but the current arm's) and the rows the content series'
-#: recency curve acts on (``content_cohort.FAR_VISITED``: the far wells'
-#: arms visited before in the session, decision C11), which mask it.
+#: every leaf row) and the rows ``rec`` reads (``content_cohort.FAR_VISITED``:
+#: the far wells' arms visited before in the session, decision C11), which
+#: mask it.
 _RECENCY = cc.SINCE_VISIT
 _RECENCY_ACTS = cc.FAR_VISITED
 
@@ -738,7 +739,7 @@ def epoch_rows(
 
 
 def _recency_rows(content_rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """The rows the content series' recency curve acts on, and the recency.
+    """The rows ``rec`` reads (the visited far wells), and the recency.
 
     Raises
     ------
@@ -757,7 +758,7 @@ def _recency_rows(content_rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
 
 def recency_center(content_rows: pd.DataFrame) -> float:
     """The center ``c`` of ``rec``: the share-weighted mean of the content
-    series' recency over the rows its recency curve acts on (the visited far
+    series' recency over the rows ``rec`` reads (the visited far
     wells, decision C11), over every event of the rows given (a day's, of
     both kinds); NaN with no such row or no share on them.
 

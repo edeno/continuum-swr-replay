@@ -27,10 +27,10 @@ from the stretch's first poke-in:
   first strip is each arm's place (the model's five places, named and
   colored as in Figure 5, ``content_series_panels.CLASS_NAMES``,
   ``palettes.ARM_CLASS_COLORS``); the history strips (the reward on the
-  arm's last visit, familiarity, the visits since the last visit) are read
-  by the model on the far-well arms only (:data:`FAR_WELL_ONLY`; the models
-  by place, the lead, 2026-12-11), and their other leaf arms' cells are
-  hatched, not used.
+  arm's last visit, familiarity) are read by the model on the far-well arms
+  only (:data:`FAR_WELL_ONLY`; the models by place, the lead, 2026-12-11),
+  the visits since the last visit on every arm visited before, and the leaf
+  arms' cells the model does not read are hatched, not used.
 
 Nothing is computed but where to draw: every cell is one value of the rows.
 """
@@ -77,6 +77,7 @@ __all__ = [
     "pooling_window_s",
     "Posterior",
     "FAR_WELL_ONLY",
+    "PARTLY_USED",
     "STRIPS",
     "STRIP_COLUMNS",
     "TRACKS",
@@ -126,6 +127,7 @@ STRIP_COLUMNS: dict[str, str] = {
 _VISIT_COLUMNS: tuple[str, ...] = (
     cc.PLACE,
     cc.FAR_VISITED,
+    cc.WELL_VISITED,
     cc.ARM_REWARD_LAGS[0],
     *cc.ARM_VISIT_LAGS,
     cc.SINCE_VISIT,
@@ -139,9 +141,12 @@ _ROW_COLUMNS = (cc.UNIT, cc.KIND, cc.VISIT, cc.ARM, cc.RESPONSE, cc.ARRIVAL)
 #: well arms of the other patches, the reference place: the reward history,
 #: familiarity and recency terms act there since the models by place, the
 #: lead, 2026-12-11); the other leaf arms' cells are marked "not used". The
-#: recency is read on the far-well arms visited before
-#: (``content_cohort.FAR_VISITED``), the others on every far-well arm.
-FAR_WELL_ONLY = ("reward", "familiarity", "since_visit")
+#: recency is read on every arm visited before
+#: (``content_cohort.WELL_VISITED``), whatever its place: only a never-visited
+#: arm's cells are marked there.
+FAR_WELL_ONLY = ("reward", "familiarity")
+#: The strips with cells the model does not read.
+PARTLY_USED = (*FAR_WELL_ONLY, "since_visit")
 #: The place on which the history strips are read.
 FAR_WELL = cc.REFERENCE_PLACE
 #: The categories of the reward and the left-patch strips: (value, name,
@@ -668,7 +673,7 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
         value; the uncertainty; the left-patch flag) and
         ``used`` (False where the model does not read the cell: in the
         strips of :data:`FAR_WELL_ONLY`, a leaf arm that is not a far-well
-        arm, and for the recency a far-well arm not visited before).
+        arm, and for the recency a leaf arm not visited before).
     """
     values = visit_arm_values(rows)
     leaf = values[cc.ARM].isin(LEAF_ARMS).to_numpy()
@@ -682,7 +687,7 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
         keep, used = leaf, far
     elif strip == "since_visit":
         value = visits_since_last_visit(np.exp(values[cc.SINCE_VISIT]))
-        keep, used = leaf, values[cc.FAR_VISITED].to_numpy() == 1
+        keep, used = leaf, values[cc.WELL_VISITED].to_numpy() == 1
     elif strip == "reward":
         value = values[STRIP_COLUMNS[strip]]
         keep, used = leaf, far
@@ -877,7 +882,7 @@ def _strip_style(strip: str, cells: pd.DataFrame, top_uncertainty: float):
         colors = {value: face for value, _, face in states}
         faces = cells["value"].astype(float).map(colors)
         entries = [(name, {"facecolor": face}) for _, name, face in states]
-        if strip in FAR_WELL_ONLY:
+        if strip in PARTLY_USED:
             entries.append(("not used", NOT_USED_STYLE))
         return faces, lambda ax: _swatch_key(ax, entries)
     norm, ticks, names = {
@@ -892,7 +897,7 @@ def _strip_style(strip: str, cells: pd.DataFrame, top_uncertainty: float):
     }[strip]
     faces = cells["value"].astype(float).map(lambda v: GRAYS(norm(v)))
     return faces, lambda ax: _bar_key(
-        ax, GRAYS, norm, ticks, names, not_used=strip in FAR_WELL_ONLY
+        ax, GRAYS, norm, ticks, names, not_used=strip in PARTLY_USED
     )
 
 

@@ -722,8 +722,9 @@ mean/variance, RPE, relative value, entropy, and choice probability) are in
 - `is_candidate_arm_never_visited` — 1.0 where the animal has never visited that leaf arm by
   the event start, else 0.0; trunk arms 0.0. Carries the right-censored state
   that `visit_recency_trials`'s fill value can only approximate. The content
-  series reads both: its recency curve, `s(log(since_visit), by = visited:oth)`,
-  is over `visit_recency_trials` on the arms visited before (§C). Because a
+  series reads both: its recency curve, `s(log(since_visit), by = visited)`,
+  is over `visit_recency_trials` on the arms visited before (§C; the current
+  arm's count is from its visit before the present one, made by the series). Because a
   never-visited arm always holds the maximum recency, the two move together by
   construction.
 - `visit_recency_trials_patch` / `is_patch_never_visited` — per-patch aggregates,

@@ -238,8 +238,8 @@ def _familiarity(lag: np.ndarray) -> np.ndarray:
 
 
 def _recency(trials: np.ndarray) -> np.ndarray:
-    """Over the trials since a far well's last visit, on the visited far
-    wells only (decision C11): a rise to 0.3."""
+    """Over the trials since a well's last visit, on every visited well: a
+    rise to 0.3."""
     return MODERATE * (1.0 - np.exp(-(np.asarray(trials, dtype=float) - 1.0) / 10.0))
 
 
@@ -318,6 +318,10 @@ EFFECTS: dict[str, object] = {
     },
     content_models.RECENCY_KEY: _recency,
     **{
+        content_models.NEVER_KEYS[p]: MODERATE * PLACE_FACTORS[p]
+        for p in cc.NEVER_VISITED
+    },
+    **{
         content_models.PATCH_SWITCH_KEYS[p]: _by(_patch_switch, p)
         for p in cc.SWITCH_PLACES
     },
@@ -336,6 +340,7 @@ _REW = {content_models.REW_KEYS[p]: p for p in _PLACES}
 _SURPRISE = {content_models.SURPRISE_KEYS[p]: p for p in _PLACES}
 _RELATIVE_VALUE = {content_models.RELATIVE_VALUE_KEYS[p]: p for p in _PLACES}
 _FIRST_VISIT = {content_models.FIRST_VISIT_KEYS[p]: p for p in cc.SWITCH_PLACES}
+_NEVER = {content_models.NEVER_KEYS[p]: p for p in cc.NEVER_VISITED}
 #: Each count curve: its key -> its count column, where it applies and its
 #: place (``models.COUNT_CURVES``).
 _COUNTS = {
@@ -542,9 +547,9 @@ _CENTERED: dict[str, tuple[str, Callable[[pd.DataFrame], np.ndarray], Callable]]
         )
         for p in _PLACES
     },
-    # the visited far wells only (decision C11)
+    # every visited well
     content_models.RECENCY_KEY: (
-        cc.FAR_VISITED,
+        cc.WELL_VISITED,
         lambda r: np.exp(r[cc.SINCE_VISIT].to_numpy(dtype=float)),
         _curve_of(content_models.RECENCY_KEY),
     ),
@@ -798,6 +803,9 @@ def term_values(
             out[name] = EFFECTS[name] * rows[column].to_numpy(dtype=float)
         elif name in _FIRST_VISIT:
             column = cc.FIRST_VISIT[_FIRST_VISIT[name]]
+            out[name] = EFFECTS[name] * rows[column].to_numpy(dtype=float)
+        elif name in _NEVER:
+            column = cc.NEVER_VISITED[_NEVER[name]]
             out[name] = EFFECTS[name] * rows[column].to_numpy(dtype=float)
         elif name in _SURPRISE:
             column = cc.REW_X_PLACE[_SURPRISE[name]]
@@ -1145,6 +1153,11 @@ def _unit_truth(
     for place in cc.SWITCH_PLACES:
         key = content_models.FIRST_VISIT_KEYS[place]
         same(f"first_visit:{place}", float(EFFECTS[key]) if key in planted else 0.0)
+    # a well never visited has no recency curve, and the place's level holds
+    # the curve's remainder on the visited ones (below): it is taken off here
+    for place, key in content_models.NEVER_KEYS.items():
+        level = float(EFFECTS[key]) if key in planted else 0.0
+        same(f"never:{place}", level - remainder(content_models.RECENCY_KEY))
     centers = _level_centers(rows)
     # the coded place levels, each the mean over the days whose copy the fit
     # keeps (the support rule: MIN_UNITS events with a row of the place; all
@@ -1170,6 +1183,8 @@ def _unit_truth(
                 content_models.DRIFT_KEYS[place],
             )
         )
+        if place in cc.NEVER_VISITED:
+            on_place += remainder(content_models.RECENCY_KEY)
         on_place += _mix(values, centers, place) + relative_level[place]
         by_day = {
             d: PLACE_LEVELS[place] + context.day_deviation[d][place] + on_place
@@ -1267,9 +1282,10 @@ def _unit_truth(
         if content_models.FAMILIARITY_KEY in planted
         else np.zeros(lags.size)
     )
-    # the recency curve's remainder is a level of the visited far wells: the
-    # familiarity curve holds it at lag 1 (every visited arm has a visit 1
-    # back, a never-visited arm none), not the place levels
+    # the recency curve's remainder is a level of the visited wells: on the far
+    # wells the familiarity curve holds it at lag 1 (every visited arm has a
+    # visit 1 back, a never-visited arm none), on the current and the near well
+    # the place levels and ``never:<place>`` (above)
     familiar = familiar + np.where(
         lags == 1.0, remainder(content_models.RECENCY_KEY), 0.0
     )
@@ -1282,7 +1298,7 @@ def _unit_truth(
         curve = _curve_of(content_models.RECENCY_KEY)
         recency = curve(grid) - _mean_where(
             rows,
-            cc.FAR_VISITED,
+            cc.WELL_VISITED,
             curve(_CENTERED[content_models.RECENCY_KEY][1](rows)),
         )
     add("recency_curves", "trials_since_last_visit", recency, grid, place=far)
@@ -1360,10 +1376,11 @@ def truth_table(
       each lag, on a far well the step from no visit ``k`` back to one (not
       centered, as the model's lag curve is not); at lag 1 plus the unit's
       mean of the planted recency curve (centered over the animal's visited
-      far-well rows) over the unit's visited far-well rows, a level of the
-      visited arms that the model's recency curve, centered over the unit,
-      does not hold and the familiarity curve's lag 1 does (zero at the animal
-      unit; decision C11).
+      rows) over the unit's visited rows, a level of the visited arms that
+      the model's recency curve, centered over the unit, does not hold and,
+      on the far wells, the familiarity curve's lag 1 does (on the current
+      and the near well the place levels hold it, and ``never:<place>`` is
+      less by it; zero at the animal unit).
     - ``count_effect_curves`` (name the count column, by place): the level
       plus the curve, the planted curve itself, at each count.
     - ``day_levels`` (name the place level's estimand; ``session_date`` the

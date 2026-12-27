@@ -482,10 +482,14 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
     day = "20200101"
     rows = [r for k, r in sessions.items() if k[1] == day]
     parts = [sim.term_values(r, scenario, context) for r in rows]
-    visited = np.concatenate([r[cc.FAR_VISITED].to_numpy() == 1 for r in rows])
+    visited = np.concatenate([r[cc.WELL_VISITED].to_numpy() == 1 for r in rows])
 
     def joined(name):
         return np.concatenate([p[name] for p in parts])
+
+    # the recency curve's remainder: a level of every visited well
+    on_visited = joined(content_models.RECENCY_KEY)[visited].mean()
+    assert abs(on_visited) > 1e-4
 
     deviation = context.day_deviation[day]
     of_day = truth[(truth["fit_by"] == "day") & (truth["session_date"] == day)]
@@ -499,6 +503,8 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
                 content_models.DRIFT_KEYS[place],
             )
         )
+        if place in cc.NEVER_VISITED:
+            remainders += on_visited
         assert abs(remainders) > 1e-4  # the test can fail
         day_rows = pd.concat(rows, ignore_index=True)
         np.testing.assert_allclose(
@@ -508,11 +514,15 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
             + remainders
             + _mix_of(of_day, day_rows, place, fit_by="day"),
         )
-    on_visited = joined(content_models.RECENCY_KEY)[visited].mean()
-    assert abs(on_visited) > 1e-4
-    # the recency curve's remainder is a level of the visited far wells,
-    # which the familiarity curve holds at lag 1 (every visited arm has a
-    # visit 1 back, a never-visited arm none; decision C11)
+    # on the far wells the familiarity curve holds that level at lag 1 (every
+    # visited arm has a visit 1 back, a never-visited arm none); on the current
+    # and the near well the place level does, and a well never visited is
+    # less by it
+    for place, key in content_models.NEVER_KEYS.items():
+        np.testing.assert_allclose(
+            _value(of_day, f"never:{place}", fit_by="day"),
+            sim.EFFECTS[key] - on_visited,
+        )
     familiar = of_day[of_day["reading"] == "familiarity_curves"].set_index("point")
     planted = sim.EFFECTS[content_models.FAMILIARITY_KEY](familiar.index.to_numpy())
     np.testing.assert_allclose(
@@ -521,12 +531,12 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
     )
 
 
-def test_the_recency_curve_is_planted_on_the_visited_far_well_rows_only(cohort):
+def test_the_recency_curve_is_planted_on_every_visited_well_only(cohort):
     sessions = cohort.kind_rows("No SWR")
     scenario = sim.SCENARIOS["recency_only"]
     context = sim.animal_context(sessions, seed=0)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    visited = pooled[cc.FAR_VISITED].to_numpy() == 1
+    visited = pooled[cc.WELL_VISITED].to_numpy() == 1
     planted = np.concatenate(
         [
             sim.term_values(r, scenario, context)[content_models.RECENCY_KEY]
@@ -534,7 +544,9 @@ def test_the_recency_curve_is_planted_on_the_visited_far_well_rows_only(cohort):
         ]
     )
     assert not planted[~visited].any()
-    # centered over the animal's visited far-well rows
+    for place in (cc.REFERENCE_PLACE, *cc.NEVER_VISITED):
+        assert planted[visited & (pooled[cc.PLACE] == place).to_numpy()].any()
+    # centered over the animal's rows of visited wells
     np.testing.assert_allclose(planted[visited].mean(), 0.0, atol=1e-12)
     assert planted[visited].std() > 0.01
 
@@ -897,6 +909,16 @@ BY_PLACE = {
         (*css.PLACE_LEVELS.values(), *(f"first_visit:{p}" for p in cc.SWITCH_PLACES)),
         False,
     ),
+    "never_visited": (
+        (content_models.RECENCY_KEY, *content_models.NEVER_KEYS.values()),
+        _small(
+            "never_visited",
+            content_models.RECENCY_KEY,
+            *content_models.NEVER_KEYS.values(),
+        ),
+        (*css.PLACE_LEVELS.values(), *(f"never:{p}" for p in cc.NEVER_VISITED)),
+        False,
+    ),
     "rule_change": (
         tuple(content_models.RULE_CHANGE_KEYS.values()),
         _small("rule_change", *content_models.RULE_CHANGE_KEYS.values()),
@@ -935,6 +957,7 @@ def test_every_term_by_place_is_planted_in_a_recovery():
         *content_models.SURPRISE_KEYS.values(),
         *content_models.RELATIVE_VALUE_KEYS.values(),
         content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
         *content_models.PATCH_SWITCH_KEYS.values(),
         *content_models.FIRST_VISIT_KEYS.values(),
         *content_models.DRIFT_KEYS.values(),

@@ -76,6 +76,7 @@ def test_the_table_of_models_by_place():
     )
     assert added["Q-recency-and-switch"] == [
         content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
         *content_models.PATCH_SWITCH_KEYS.values(),
     ]
     assert set(content_models.PATCH_SWITCH_KEYS) == {*places, "left_patch"}

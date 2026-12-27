@@ -397,19 +397,50 @@ def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
     assert not first[list(cc.REW_X_PLACE.values())].to_numpy().any()
 
 
-def test_recency_is_on_the_leaf_rows_but_the_current_and_acts_on_far_wells():
+def test_the_trials_since_the_previous_visit_by_hand():
+    """The visits to wells 0, 1, 0, 3, 1, 0: each visit's count from the visit
+    to the same well before it, plus one (the well visited just before the
+    present one would be 2); with none, the experiences so far plus one."""
+    port = np.array([0, 1, 0, 3, 1, 0])
+    trials, never = cc.trials_since_previous_visit(
+        np.array([0, 1, 2, 3, 4, 5, 5]), port
+    )
+    np.testing.assert_array_equal(never, [True, True, False, True, False, False, False])
+    np.testing.assert_array_equal(trials, [2, 3, 3, 5, 4, 4, 4])
+
+
+def test_recency_is_on_every_leaf_row_and_acts_on_the_visited_wells():
     table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
     rows = cc.content_rows(
         table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
     ).rows
     other = rows[cc.ROLE] == "other_leaf"
-    leaf_not_current = (rows[cc.LEAF] == 1) & (rows[cc.CUR] == 0)
-    assert (rows.loc[~leaf_not_current, cc.SINCE_VISIT] == 0).all()
-    assert (rows.loc[leaf_not_current, cc.SINCE_VISIT] >= np.log(2)).all()
+    leaf = rows[cc.LEAF] == 1
+    assert (rows.loc[~leaf, cc.SINCE_VISIT] == 0).all()
+    assert (rows.loc[leaf, cc.SINCE_VISIT] >= np.log(2)).all()
     # the never-visited flag on the other-leaf rows (the plain shares read it)
     assert (rows.loc[~other, cc.NEVER_X_OTH] == 0).all()
     assert rows.loc[other, cc.NEVER_X_OTH].sum() > 0
-    # the recency curve's rows: the far wells visited before
+    # the recency curve's rows: every well with an earlier visit, counted
+    # from the port experiences by hand
+    (experiences,) = pe.values()
+    port = experiences["port"].to_numpy(dtype=int)
+    seen = np.zeros(len(rows), dtype=bool)
+    count = np.zeros(len(rows))
+    for i, (visit, arm) in enumerate(zip(rows[cc.VISIT], rows[cc.ARM], strict=True)):
+        earlier = np.flatnonzero(port[: int(visit)] == arm)
+        seen[i] = earlier.size > 0
+        count[i] = visit - (earlier[-1] if earlier.size else -1) + 1
+    np.testing.assert_array_equal(rows[cc.WELL_VISITED], (seen & leaf).astype(float))
+    np.testing.assert_allclose(
+        np.exp(rows.loc[leaf, cc.SINCE_VISIT]), np.clip(count[leaf], *cc.RECENCY_TRIALS)
+    )
+    # a term for the current and the near well not visited before
+    for place, column in cc.NEVER_VISITED.items():
+        on = (rows[cc.PLACE] == place) & ~seen
+        assert on.any()
+        np.testing.assert_array_equal(rows[column], on.astype(float))
+    assert not [c for c in rows.columns if c.startswith("_")]
     far = rows[cc.PLACE] == "far_well"
     assert (rows.loc[~far, cc.FAR_VISITED] == 0).all()
     assert rows.loc[far, cc.FAR_VISITED].between(0, 1).all()

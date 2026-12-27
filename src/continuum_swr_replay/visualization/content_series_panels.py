@@ -1628,14 +1628,13 @@ def draw_recency(
 
 
 #: The model's recency curve (``content.summaries.recency_curves``:
-#: the recency term of ``joint``, on the visited well arms of the other
-#: patches, the previous well's arm among them, decision C11 and the lead's
-#: decision 5 of 2026-12-11), summing to zero over the unit's visited
-#: far-well rows: its odds are against their mean.
+#: the recency term of ``joint``, one curve on every visited well arm, the
+#: lead, 2026-12-27), summing to zero over the unit's visited rows: its odds
+#: are against their mean.
 RECENCY_CURVES = "recency_curves"
 #: Its y label and title in Figure 5d.
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
-RECENCY_MODEL_TITLE = "Well arm, other patch,\nby visits since its last"
+RECENCY_MODEL_TITLE = "Visited well arm,\nby visits since its last"
 #: Figure 5d's axes (the lead, 2026-12-04: "only show it out to 20 trials,
 #: it's hard to see the effect"): the end in visits since the arm's last
 #: visit (``content.design.RECENCY_DRAWN_END``, which the text's readings

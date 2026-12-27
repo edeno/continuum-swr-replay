@@ -253,6 +253,13 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
         )
         for p in content_cohort.SWITCH_PLACES
     },
+    # the level of the current well (the near well) when it was not visited
+    # before the present visit, against the same place visited before at the
+    # recency curve's mean
+    **{
+        f"never:{p}": (column, column, content_models.NEVER_KEYS[p])
+        for p, column in content_cohort.NEVER_VISITED.items()
+    },
     # joint:before-switch only: the level of the curve before a switch on the
     # leaf arms of the next patch
     "before_patch_switch": (
@@ -1165,9 +1172,11 @@ def familiarity_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.Da
 
 def recency_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The curve over the trials since the arm's last visit in each unit, on
-    the far-well rows of the arms visited before (decision C11), at
-    ``design.RECENCY_GRID`` (trials; the curve is over their log), summing to
-    zero over the unit's visited far-well rows."""
+    the leaf rows of the arms visited before, at ``design.RECENCY_GRID``
+    (trials; the curve is over their log), summing to zero over those rows of
+    the unit. One curve for every visited well (``models.RECENCY_KEY``): its
+    ``place`` is the reference place, the wells of the other patches, where
+    the figures draw it beside the observed shares."""
     grid = np.asarray(content_design.RECENCY_GRID, dtype=float)
     axis = "trials_since_last_visit"
     return _curve_table(

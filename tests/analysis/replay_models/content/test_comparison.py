@@ -595,6 +595,7 @@ def test_the_arms_not_visited_recently_and_the_uncertainty_against_the_joint_mod
     assert group.reading == "adjusted" and group.model == "joint"
     assert csc.NOT_VISITED_RECENTLY_TERMS == (
         content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
         *content_models.PATCH_SWITCH_KEYS.values(),
     )
     smaller = csc.NOT_VISITED_RECENTLY_MODEL

@@ -530,20 +530,25 @@ def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
     assert with_term["standardized"].abs().max() < cc.sf.RESIDUAL_BAND + 1.0
 
 
-def test_the_recency_axis_is_on_the_visited_far_well_rows(unit_rows):
-    """Decision C11: the recency curve acts on the visited far wells only, so
-    its axis has their cells and no cell of a never-visited arm
-    (that arm's level is the familiarity curve's, read on the axis of the
-    earlier visits, whose cell 0 holds it)."""
-    axes = {
-        a.name: a
-        for a in cc.residual_axes(unit_rows, {content_models.RECENCY_KEY}, SETTINGS)
-    }
-    recency = axes["trials_since_last_visit"]
-    visited = unit_rows[content_cohort.FAR_VISITED].to_numpy() == 1
-    np.testing.assert_array_equal(recency.applies, visited)
-    assert recency.in_model and (recency.codes[visited] >= 0).all()
-    assert "never" not in [label for label, *_ in recency.labels]
+def test_the_recency_axes_are_on_the_visited_rows_of_each_place(unit_rows):
+    """The recency curve acts on every visited well, and each place whose arms
+    end in a well has its own axis, so that a misfit on the first visits after
+    a patch switch (the long counts of the current patch's wells) is not
+    pooled with the far wells'. No axis has a cell of a never-visited arm (a
+    far one's level is read on the axis of the earlier visits, whose cell 0
+    holds it)."""
+    every = cc.residual_axes(unit_rows, {content_models.RECENCY_KEY}, SETTINGS)
+    axes = {a.name: a for a in every}
+    recency = {a.rows: a for a in every if a.name == "trials_since_last_visit"}
+    assert set(recency) == {"far_well_visited", "near_well_visited", "current_visited"}
+    visited = unit_rows[content_cohort.WELL_VISITED].to_numpy() == 1
+    place = unit_rows[content_cohort.PLACE].to_numpy()
+    for where, axis in recency.items():
+        on = visited & (place == where.removesuffix("_visited"))
+        assert on.any()
+        np.testing.assert_array_equal(axis.applies, on)
+        assert axis.in_model and (axis.codes[on] >= 0).all()
+        assert "never" not in [label for label, *_ in axis.labels]
     earlier = axes["earlier_visits"]
     never = unit_rows[content_cohort.NEVER_X_OTH].to_numpy() == 1
     far = (unit_rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()

@@ -213,6 +213,7 @@ def test_the_comparisons_name_each_variant_against_the_joint_model():
     # curves, Q-recency-and-switch's adjusted reading
     assert csc.NOT_VISITED_RECENTLY_TERMS == (
         content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
         *content_models.PATCH_SWITCH_KEYS.values(),
     )
     group = csc.NOT_VISITED_RECENTLY_MODEL
