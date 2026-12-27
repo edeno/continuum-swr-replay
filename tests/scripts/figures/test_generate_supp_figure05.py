@@ -278,6 +278,7 @@ VARIANT_ENTRIES = {
     "joint:evidence against joint": "Evidence count",
     "joint:first-visit against joint": "First visit, as a step",
     "joint:before-switch against joint": "Before a switch",
+    "joint:relative-value against joint": "Relative value",
 }
 
 
