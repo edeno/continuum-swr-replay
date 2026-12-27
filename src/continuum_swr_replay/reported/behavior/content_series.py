@@ -87,6 +87,7 @@ from continuum_swr_replay.analysis.replay_models.content.design import (
     visits_since_last_visit,
 )
 from continuum_swr_replay.analysis.replay_models.content.models import (
+    ALL_MODELS,
     FIRST_VISIT_KEYS,
     FIRST_VISIT_MODEL,
 )
@@ -105,6 +106,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_SUMMARY,
     SUMMARIES,
     check_complete,
+    model_terms_staleness,
     read_heldout,
     read_summaries,
     series_run_staleness,
@@ -257,7 +259,7 @@ _FIRST_VISIT_ALONE_WHY = {
     "near_well": "the other well has gone unvisited for a while on this visit, "
     "which the recency curve of the model with every term holds",
     "left_patch": "the joint model's recency curve has its first point on the "
-    "well just left on this visit, the rows of this step",
+    "well just left on this visit, among the rows of this step",
 }
 """The places whose step is read also from the model without the recency curve,
 and why the two differ."""
@@ -266,8 +268,8 @@ and why the two differ."""
 def _first_visit_alone_estimands() -> tuple[Estimand, ...]:
     """The whole first-visit step on the wells whose recency changes with the
     switch: the model with the steps alone on the base (``Q-first-visit``),
-    which has no recency curve; :func:`_first_visit_estimands` has what is
-    left beside the curve."""
+    which has no recency curve (nor the other questions' terms);
+    :func:`_first_visit_estimands` has what is left beside the curve."""
     return tuple(
         Estimand(
             f"first_visit_{place}_alone",
@@ -434,8 +436,9 @@ class ContentRun:
         The held-out summary, for the values' sources.
     run_note : str or None
         Why the run's values are pending, or None: stale for the rules of
-        the visits, or its fits not verified
-        (``series_run_reader.series_run_staleness``).
+        the visits, its fits not verified
+        (``series_run_reader.series_run_staleness``), or a model read made
+        of other terms than the table's now (``model_terms_staleness``).
     """
 
     plan: dict[str, Any]
@@ -537,9 +540,17 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
     else:
         for name, table in (("gains", gains), ("gain_summary", summary)):
             check_complete(table, name)
+    notes = [
+        note
+        for note in (
+            series_run_staleness(run_dir),
+            model_terms_staleness(run_dir, {m: ALL_MODELS[m] for m in VALUE_TABLES}),
+        )
+        if note is not None
+    ]
     return ContentRun(
         plan=plan,
-        run_note=series_run_staleness(run_dir),
+        run_note="; ".join(notes) or None,
         tables=tables,
         gains=gains,
         gain_summary=summary,

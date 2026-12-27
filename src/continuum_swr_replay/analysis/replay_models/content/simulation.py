@@ -389,8 +389,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "every_effect": Scenario(
         tuple(k for k in EFFECTS if k in content_models.MODELS["joint"].terms),
-        "every term of the joint model (not the uncertainty and the first "
-        "visit: the lead's decisions of 2026-12-03 and 2026-12-11)",
+        "every term of the joint model (not the uncertainty, the first "
+        "visit and the relative value: the lead's decisions)",
     ),
     "places_only": Scenario(
         (

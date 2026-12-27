@@ -462,3 +462,27 @@ def test_a_run_of_another_family_is_read_by_its_record_of_the_rules(tmp_path):
     assert series_run_staleness(run) is None
     cohort.write_text(json.dumps({"format": "mpfc_cohort_6"}))
     assert "made before the rules were recorded" in series_run_staleness(run)
+
+
+def test_a_runs_models_are_compared_with_the_tables_now(tmp_path):
+    """``model_terms_staleness``: None when each model read has the terms the
+    plan recorded; the names of those that changed or were not in the run;
+    and a plan without the record."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models.content.models import MODELS
+    from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+        model_terms_staleness,
+    )
+
+    read = {m: MODELS[m] for m in ("C6", "joint")}
+    terms = {m: list(spec.terms) for m, spec in read.items()}
+
+    def note(plan):
+        (tmp_path / "run.json").write_text(json.dumps(plan))
+        return model_terms_staleness(tmp_path, read)
+
+    assert note({"model_terms": terms}) is None
+    assert "['joint']" in note({"model_terms": {**terms, "joint": terms["C6"]}})
+    assert "['C6']" in note({"model_terms": {"joint": terms["joint"]}})
+    assert "does not record its models' terms" in note({})

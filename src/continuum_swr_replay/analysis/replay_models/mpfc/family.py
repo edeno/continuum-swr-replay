@@ -50,6 +50,7 @@ import collections
 import dataclasses
 import functools
 import hashlib
+import json
 import sys
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -386,6 +387,23 @@ def save_cohort(path: Path, stored: Mapping) -> Path:
     }
     write_text_atomically(path, dumps_standard_json(header, indent=1) + "\n")
     return path
+
+
+def cohort_format_staleness(run_dir: Path) -> str | None:
+    """Why a run's values are pending because its stored days are of another
+    format than :data:`COHORT_FORMAT` (their columns have another meaning), or
+    None."""
+    formats = {
+        json.loads(path.read_text()).get("format")
+        for path in (Path(run_dir) / "cohorts").glob("*.cohort.json")
+    }
+    others = sorted(str(f) for f in formats - {COHORT_FORMAT})
+    if not others:
+        return None
+    return (
+        f"the run's days are stored as {', '.join(others)}, not {COHORT_FORMAT}; "
+        "run the series again"
+    )
 
 
 def cohort_file(path: Path) -> dict:

@@ -1458,7 +1458,7 @@ Content-weighted rates: the observed event rate split by what the events represe
 
 The content series' rows and design: what turns the cohort rows into one unit's rows and columns and its design (the models are ``models``, the fit ``fit``).
 
-`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `has_surprise`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `visits_since_last_visit`, `recency_grid_cells`, `axis_name`, `axis_counts`
+`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `relative_value`, `has_surprise`, `recency_mix`, `has_relative_value`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `visits_since_last_visit`, `recency_grid_cells`, `axis_name`, `axis_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/family.py`
 
@@ -1536,7 +1536,7 @@ The content series' values and curves, per unit of the fit and over units.
 
 The content series' cohort step: the rows of the non-local events, one per event and track arm, with the arms' roles and covariates, from the event-arm table, the port experiences and the rate series' visit table.
 
-`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `assign_places`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `next_patch_of`, `first_visit`, `content_rows`
+`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `assign_places`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `trials_since_previous_visit`, `left_patch_of`, `next_patch_of`, `first_visit`, `content_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content_rates.py`
 
@@ -1596,7 +1596,7 @@ Which mPFC cells Figure 7 shows, by a stated rule (the figure, ``scripts/figures
 
 The mPFC series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the stages that make its days and fits, which its scripts (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in ``stages``.
 
-`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `epoch_nonlocal_rows`, `real_day_rows`, `load_inputs`, `inputs`, `visit_settings`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
+`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_format_staleness`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `epoch_nonlocal_rows`, `real_day_rows`, `load_inputs`, `inputs`, `visit_settings`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/fit.py`
 
@@ -1632,7 +1632,7 @@ What is read from one fit of the mPFC series (a ``fit.DayFit``).
 
 The rows, the cells and the event sets of the mPFC series, for one recording day.
 
-`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `recency_center`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `matched_event_sets`, `with_matched_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
+`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `recency_centers`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `matched_event_sets`, `with_matched_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/run_reader.py`
 
@@ -1818,7 +1818,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `rules_staleness_of_run`, `stored_fit_files`, `verified_fits_staleness`, `series_run_staleness`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `rules_staleness_of_run`, `stored_fit_files`, `verified_fits_staleness`, `model_terms_staleness`, `series_run_staleness`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 

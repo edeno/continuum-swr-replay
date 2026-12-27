@@ -924,9 +924,9 @@ RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141
 #: What the model's recency count less this is: the visits since the arm's
 #: last visit, as the figures draw it and the behavior summary reports it
 #: (the lead, 2026-12-13; the model is unchanged). The model's count
-#: (``visit_recency.visit_recency_and_never_visited_all_events``, the port
-#: experiences since the arm's last one) is 1 on the arm of the well the
-#: animal is at and 2 on the well visited just before, which is 1 visit
+#: (the port experiences since the arm's last one; the current well's from its
+#: visit before the present one, ``content_cohort.trials_since_previous_visit``)
+#: is 2 on the well visited just before the present visit, which is 1 visit
 #: since its last visit.
 VISITS_SINCE_OFFSET = 1
 

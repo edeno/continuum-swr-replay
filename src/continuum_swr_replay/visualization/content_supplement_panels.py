@@ -573,8 +573,8 @@ def draw_recency_panel(
     (``content_series_panels.draw_recency``, Figure 4g until 2026-12-04), on
     a linear axis to 50 visits; then the model's recency curve of SWR over No
     SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
-    axis (the curve's odds are against its mean over the unit's visited
-    far-well rows, where it sums to zero), drawn from the first point with
+    axis (the curve's odds are against its mean over the unit's rows of
+    visited wells, where it sums to zero), drawn from the first point with
     rows (``content_series_panels.drawn_recency_curve``), the model's curve
     itself being Figure 5d."""
     data, difference = (axes[name] for name in RECENCY_CELLS)

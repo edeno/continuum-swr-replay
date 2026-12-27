@@ -38,11 +38,11 @@ fitted here.
         stand side by side spread sideways in time order by the least shift;
         and the arm covariates the content models read, one arm-by-visit
         strip each: the arm's place (the five places named and colored as
-        in Figure 5), and, on the far-well arms, where the model reads them
-        since the models by place (the other leaf arms hatched, not used),
-        the reward on its last visit, how many of its last ten earlier visits
-        exist and the visits since its last visit (the model's count less 1,
-        as Figure 5d; on the far-well arms visited before); then its well's
+        in Figure 5), and, where the model reads them (the other cells hatched, not used), on the
+        far-well arms the reward on its last visit and how many of its last
+        ten earlier visits exist, and on every arm visited before the visits
+        since its last visit (the model's count less 1, as Figure 5d; the
+        current arm's from its visit before the present one); then its well's
         value and uncertainty, and whether it is an arm of the patch just
         left. Every cell is a value of the content series' own
         rows for this session (``content_cohort.content_rows``, called on
@@ -173,8 +173,7 @@ coefficient), a thin line or a dot per animal.
     n — under k: the data of Figure 5d's model curve (Figure 4g until the
         lead made 4g the model's recency curve, 2026-12-04): the observed
         share of an event's content on one well arm of another patch whose
-        well was visited before (decision C11; the rows the recency curve
-        acts on), by the visits since that well's last
+        well was visited before (decision C11), by the visits since that well's last
         visit (the model's count less 1, as Figure 5d,
         ``content.design.visits_since_last_visit``), in cells of 5
         (``plain_shares.observed_recency_shares``),
@@ -182,10 +181,10 @@ coefficient), a thin line or a dot per animal.
         the model's fitted share thin in a darker shade of each kind
         (``fitted_recency_shares``) when the run has it; then the model's
         recency curve of SWR over No SWR (``recency_curves``, the recency
-        term of ``joint`` on the visited well arms of the other patches,
+        term of ``joint``, one curve on every visited well arm,
         animal fits; the stored difference, each animal's line, the mean and
         its simultaneous band), on its own odds axis: the curve sums to zero
-        over the unit's visited far-well rows, so its odds are against their
+        over the unit's rows of visited wells, so its odds are against their
         mean. Both on a linear axis to 50 visits (the reading's grid: 1 to
         199 visits since).
     q — value (the lead, 2026-12-04: value is of interest even where

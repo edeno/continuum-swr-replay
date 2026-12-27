@@ -317,7 +317,15 @@ def test_an_event_without_a_relative_value_is_neutral_and_counted():
     )
     columns = list(content_models.RELATIVE_VALUE.values())
     prepared = own[key]
-    assert not prepared.loc[prepared[content_cohort.UNIT] == event, columns].any().any()
+    is_event = prepared[content_cohort.UNIT] == event
+    np.testing.assert_array_equal(prepared.loc[is_event, columns], 0.0)
+    # the center is over the events that have one, and theirs are not neutral
+    current = rows[content_cohort.CUR].to_numpy() == 1
+    relative = content_design.relative_value(rows)[current]
+    assert np.isnan(relative).sum() == 1
+    scale = record["covariate_scale"][content_design.RELATIVE_VALUE_CENTER]
+    np.testing.assert_allclose(scale["center"], np.nanmean(relative))
+    assert prepared.loc[~is_event, columns].to_numpy().any()
     assert record["neutral_filled"][content_design.RELATIVE_VALUE_CENTER] == {
         "rows": 9,
         "events": 1,

@@ -17,6 +17,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.content.models import ALL_MODELS
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     only_heldout_dir,
 )
@@ -26,7 +27,10 @@ from continuum_swr_replay.reported.questions import tag_problems
 
 ANIMALS = "a1,a2"
 WHOLE = {"partial": False, "animals_planned": ANIMALS, "animals_read": ANIMALS}
-PLAN = {"sessions": {"a1": [["a1", "20200101", "02_r1"]]}}
+PLAN = {
+    "sessions": {"a1": [["a1", "20200101", "02_r1"]]},
+    "model_terms": {m: list(ALL_MODELS[m].terms) for m in c.VALUE_TABLES},
+}
 
 
 def _value_tables() -> dict[str, pd.DataFrame]:
@@ -279,6 +283,17 @@ def build(tmp_path, found=None, heldout=None):
     run_dir = write_run(tmp_path, tables() if found is None else found, heldout)
     run = c.read_content_run(run_dir, only_heldout_dir(run_dir))
     return {v.key: v for v in c.content_series_values(run)}
+
+
+def test_a_run_of_models_with_other_terms_is_pending(tmp_path, monkeypatch):
+    """A run made before a model's terms changed: every value is kept and says
+    why it is pending, so that it is not read as the new model's."""
+    plan = json.loads(json.dumps(PLAN))
+    plan["model_terms"]["joint"] = plan["model_terms"]["joint"][:-1]
+    monkeypatch.setitem(globals(), "PLAN", plan)
+    values = build(tmp_path)
+    note = values["content_series_current_arm_swr"].pending
+    assert "the run's models have other terms than now: ['joint']" in note
 
 
 def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):

@@ -1704,11 +1704,9 @@ def supported_curve(
     """``tables`` with the curve ``name`` and its summary over the animals cut
     to the points at which every animal fit of ``model`` has rows the curve
     acts on (the units' ``rows``): a model's curve is not drawn where it has
-    no row, since its value there is an extrapolation. The recency grid's
-    first point, the model's count 2 (1 visit since the arm's last visit),
-    holds only the previous well's arm on the first visit after a patch
-    switch (``content.design.RECENCY_GRID``), so an animal can have no row
-    there.
+    no row, since its value there is an extrapolation (the recency grid's
+    first point, in a run whose curve acts on the wells of the other patches
+    only).
 
     Raises
     ------
@@ -1747,12 +1745,12 @@ def draw_recency_model(
     """Figure 5d (S5n's first cell until 2026-12-04): the model's recency
     curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the visits
     since the arm's last visit (the model's count less 1,
-    :func:`drawn_recency_curve`), on the visited well arms of the other
-    patches, both kinds overlaid, each animal thin, the mean and its
+    :func:`drawn_recency_curve`), on every visited well arm, both kinds
+    overlaid, each animal thin, the mean and its
     simultaneous band (``draw_both_kinds``), on a linear axis (``axis``, 0 to
     20 visits) and a log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean
     curves lay within 0.5 to 1.3 in draft 5); the odds are against the
-    curve's mean over the unit's visited far-well rows, where it sums to
+    curve's mean over the unit's rows of visited wells, where it sums to
     zero. The curve is drawn from the first point with rows in every animal
     fit (:func:`supported_curve`; the stored grid runs from 2 to 200 of the
     model's count, 1 to 199 visits since)."""

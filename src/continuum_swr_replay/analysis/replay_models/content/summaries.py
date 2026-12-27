@@ -33,7 +33,7 @@ table shapes (``rate.summaries``), so that the readings over units
   arrival), :func:`drift_curves`, :func:`lag_curves` (the arm's reward history
   over lags 1 to 10, far-well rows), :func:`familiarity_curves` (whether the
   arm's visit k back exists, far-well rows), :func:`recency_curves` (trials
-  since the arm's last visit, visited far-well rows),
+  since the arm's last visit, the rows of every visited well),
   :func:`count_effect_curves` (the level after the change plus the curve, by
   place) and :func:`value_curves` (the value as a smooth,
   ``joint:value-smooth``, against value 0.5).
@@ -1288,8 +1288,7 @@ def recency_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFr
     the leaf rows of the arms visited before, at ``design.RECENCY_GRID``
     (trials; the curve is over their log), summing to zero over those rows of
     the unit. One curve for every visited well (``models.RECENCY_KEY``): its
-    ``place`` is the reference place, the wells of the other patches, where
-    the figures draw it beside the observed shares."""
+    ``place`` holds the reference place as a label only."""
     grid = np.asarray(content_design.RECENCY_GRID, dtype=float)
     axis = "trials_since_last_visit"
     return _curve_table(

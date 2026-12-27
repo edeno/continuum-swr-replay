@@ -19,9 +19,9 @@ terms (the larger model's held-out log likelihood less the smaller's):
 - ``adjusted``: the joint model with the question's own terms against the
   joint model without them (:data:`DROP_ONE`, built by the rate series'
   rule). Q-recency-and-switch's is the reading of the arms not visited
-  recently (:data:`NOT_VISITED_RECENTLY`, decision C12): the recency curve and
-  the patch-switch curves by place and on the patch just left, read as one
-  group;
+  recently (:data:`NOT_VISITED_RECENTLY`, decision C12): the recency
+  curve (with its two ``never:<place>`` terms) and the patch-switch curves by
+  place and on the patch just left, read as one group;
 - ``rival``: Q-value against Q-history (decision C2: the arm's value as the
   rival description of the reward history). Not nested: positive when the
   value predicts the held-out events better. Under ``"held"`` penalties it
@@ -240,8 +240,8 @@ _RIVAL_QUESTION = (
 )
 
 #: The reading of the arms not visited recently (decision C12): the recency
-#: curve and the patch-switch curves (by place and on the patch just left), the
-#: own terms of Q-recency-and-switch, read as one group: its adjusted reading,
+#: curve with its two ``never:<place>`` terms and the patch-switch curves (by
+#: place and on the patch just left), the own terms of Q-recency-and-switch, read as one group: its adjusted reading,
 #: the joint model against the joint model without them (the lead,
 #: 2026-12-11).
 NOT_VISITED_RECENTLY_TERMS: tuple[str, ...] = content_models.MODELS[

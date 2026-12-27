@@ -138,8 +138,8 @@ _VISIT_COLUMNS: tuple[str, ...] = (
 _ROW_COLUMNS = (cc.UNIT, cc.KIND, cc.VISIT, cc.ARM, cc.RESPONSE, cc.ARRIVAL)
 
 #: The history strips, which the model reads on the far-well arms only (the
-#: well arms of the other patches, the reference place: the reward history,
-#: familiarity and recency terms act there since the models by place, the
+#: well arms of the other patches, the reference place: the reward history
+#: and familiarity terms act there since the models by place, the
 #: lead, 2026-12-11); the other leaf arms' cells are marked "not used". The
 #: recency is read on every arm visited before
 #: (``content_cohort.WELL_VISITED``), whatever its place: only a never-visited

@@ -223,7 +223,7 @@ interaction when a within-stop content effect is tested.
 | `reward_belief_variance_chosen_arm_preoutcome` | `uncert` | — |
 | `reward_belief_mean_candidate_arm_preoutcome` | — | `value_arm`, `s(value_arm)` |
 | `reward_belief_variance_candidate_arm_preoutcome` | — | `uncert_arm`, `uncert_visited_arm` |
-| `visit_recency_trials`, `is_candidate_arm_never_visited` | — | `s(log(since_visit), by = visited:oth)` |
+| `visit_recency_trials`, `is_candidate_arm_never_visited` | — | `s(log(since_visit), by = visited)` |
 | `occupancy_well_arm`, `prev_arm` | — | `role` |
 | `trials_since_block_change` | `s(since_rule_change)` | `s(since_rule_change, by = cur)` |
 

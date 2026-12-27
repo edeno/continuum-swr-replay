@@ -92,14 +92,15 @@ held-out stage.
         different events; the trunk arms and the current well's arm have no
         such count and are gray. The data: the observed share of an event's
         content on one well arm of another patch whose well was visited
-        before (decision C11; the rows the recency curve acts on), by the visits since that well's last visit (one per
+        before (decision C11), by the visits since that well's last visit (one per
         well visit; the model's count less 1, so 1 is the well visited just
         before the current one, ``content.design.visits_since_last_visit``),
         in cells of 5 to 20 visits (``plain_shares.observed_recency_shares``).
         The model: the recency curve on the odds of content on a visited
         well arm of another patch (``recency_curves``, the recency term of
         ``joint``, animal fits), as odds against the curve's mean over the
-        unit's visited far-well rows (the curve sums to zero there), 0 to 20
+        unit's rows of visited wells (the curve sums to
+        zero there), 0 to 20
         visits, on its own log axis from 0.4 to 2.5 (a point with no row in
         an animal fit is not drawn). Held out: the recent visits and the
         patch switch together (one comparison, decision C12), so its gain

@@ -34,7 +34,11 @@ well's for the unit's typical event: the levels by place of the event-level
 0/1 variables (reward on this visit, after a patch switch, after a rule
 change, the first visit after a switch) are on columns centered on the unit's
 mean over its events (:data:`CENTERED_LEVELS`; the lead's decision 13 of
-2026-12-11), not at the rare corner where every one of them is 0. Every
+2026-12-11), not at the rare corner where every one of them is 0. In a model
+with the recency curve, which sums to zero over the visited wells of every
+place, the levels of the current patch's wells are with the terms about when
+each well was visited held equal (``summaries.PLACE_TYPICAL`` has them at the
+visits as they were). Every
 event-level term acts BY PLACE: one curve (or level) for each of
 the four places of ``content_cohort.EFFECT_PLACES``, against the far wells
 (each term's key names its place; :func:`by_place`).
@@ -45,7 +49,8 @@ The series has three layers (:data:`MODELS`, the one table of its models):
   terms of one effect (by place: one key per place);
 - one model for each question (``Q-...``): the base and that question's terms;
 - the joint model: the base and every question's terms but those of
-  :data:`SUPPLEMENTAL` (the uncertainty and the first visit after a switch).
+  :data:`SUPPLEMENTAL` (the uncertainty, the first visit after a switch and the
+  relative value).
 
 The variants of the joint model (:data:`VARIANTS`, ``series_form.variant``):
 ``joint:unc`` (with the uncertainty slope on every leaf row),
@@ -53,8 +58,9 @@ The variants of the joint model (:data:`VARIANTS`, ``series_form.variant``):
 ``joint:value-smooth`` (the value as a smooth), ``joint:evidence`` (with a
 slope on the log evidence count on the visited far wells),
 ``joint:first-visit`` (the indicators of the first visit after a patch switch
-in place of the patch-switch curves; not nested, :data:`NOT_NESTED`) and
-``joint:before-switch`` (with a curve over the visits until the next switch on
+in place of the patch-switch curves; not nested, :data:`NOT_NESTED`),
+``joint:relative-value`` (with the relative value of the next choice by place)
+and ``joint:before-switch`` (with a curve over the visits until the next switch on
 the leaf arms of the patch the animal moves to next; it reads the later
 visits: it describes). Two reduced forms of the joint model
 (:data:`REDUCED_FORMS`) are checks of the held-out stage only, not models of
@@ -148,8 +154,8 @@ The arm-level covariates:
 - ``V_arm`` at lag ``k`` (:data:`ARM_VISIT_LAGS`): 1 when the k-th most
   recent earlier visit to this arm's well in the session exists, else 0;
   on the far-well rows only: the familiarity curve's columns. An arm never
-  visited has 0 at every lag, so the curve carries it (there is no
-  never-visited term);
+  visited has 0 at every lag, so the curve carries it on a far
+  well (the current and the near well have ``never:<place>``, below);
 - ``since_visit``: the trials since the arm's well was last visited
   (``log``, clipped to 1 to 200 trials), on the leaf rows (the current arm's
   from the visit to its well before the present one); ``visited``
@@ -199,10 +205,10 @@ The relative value (``Q-relative-value``, ``joint:relative-value``):
 ``rel_value:<place>``, on the place's rows, the value of leaving for the better
 of the other two patches less the value of staying, for the animal's NEXT
 choice: the larger of the other patches' mean values (each the mean of its
-two wells') less the near well's value (:func:`design.relative_value`), less
-the unit's mean of it over its events. It is Comrie et al.'s (2026) Switch
-value less Stay value, seen from the well the animal is at. An event with a
-missing leaf value has the unit's mean (the neutral value, counted).
+two wells') less the near well's value (:func:`design.relative_value`), the
+beliefs before this visit's outcome, less the unit's mean of it over its
+events. It is Comrie et al.'s Switch value less Stay value, seen from the well
+the animal is at. An event with a missing value among the five other wells has the unit's mean (the neutral value, counted).
 
 The unit step (:func:`design.unit_rows`): the clocks on the log axis, the value and
 the uncertainty as their deviation within the event (each leaf row less the
@@ -1111,7 +1117,8 @@ VARIANTS: dict[str, ContentModel] = {
             sf.UNCERTAINTY_SUFFIX,
             "Is an arm the animal is unsure about represented more, with every "
             "other term in the model?",
-            # every question's terms but the first visit's, in their order
+            # every question's terms but the relative value's and the first
+            # visit's, in their order
             sf.joint_terms(
                 MODELS[BASE].terms, _QUESTIONS, ("Q-relative-value", "Q-first-visit")
             ),

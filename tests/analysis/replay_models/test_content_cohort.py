@@ -407,6 +407,32 @@ def test_the_trials_since_the_previous_visit_by_hand():
     )
     np.testing.assert_array_equal(never, [True, True, False, True, False, False, False])
     np.testing.assert_array_equal(trials, [2, 3, 3, 5, 4, 4, 4])
+    # the same well visited again and again: the visit just before
+    trials, never = cc.trials_since_previous_visit(np.arange(3), np.array([4, 4, 4]))
+    np.testing.assert_array_equal(trials, [2, 2, 2])
+    np.testing.assert_array_equal(never, [True, False, False])
+
+
+def test_the_recency_is_clipped_at_its_curves_range():
+    """The animal is back at its first well after 210 visits elsewhere: the
+    current well (212 trials) and the near well, never visited, are both at the
+    end of the curve's range."""
+    key = ("a1", "20200101", "02_r1")
+    wells = [0] + [2, 3] * 105 + [0]
+    rewarded = np.zeros(len(wells), dtype=bool)
+    pe = port_experiences(wells, rewarded)
+    start = float(pe["arrival_time"].iloc[-1]) + 2.0
+    table = event_arm_rows(
+        key, wells, rewarded, pe, [(len(wells) - 1, start, 0.05, False)]
+    )
+    rows = cc.content_rows(
+        table, {key: pe}, visit_table(key, pe), reference_log_duration=0.0
+    ).rows.set_index(cc.ARM)
+    np.testing.assert_allclose(
+        rows.loc[[0, 1], cc.SINCE_VISIT], np.log(cc.RECENCY_TRIALS[1])
+    )
+    assert rows.loc[0, cc.WELL_VISITED] == 1
+    assert rows.loc[1, cc.NEVER_VISITED["near_well"]] == 1
 
 
 def test_recency_is_on_every_leaf_row_and_acts_on_the_visited_wells():

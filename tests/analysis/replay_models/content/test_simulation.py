@@ -408,6 +408,73 @@ def test_the_value_slope_is_planted_within_the_event(cohort):
         np.testing.assert_allclose(sums, 0.0, atol=1e-12)
 
 
+def test_the_relative_value_and_the_never_visited_levels_are_planted_by_place(cohort):
+    """``rel_value:<place>``: the size on the place's rows, times the event's
+    relative value less the animal's mean; ``never:<place>``: the level on the
+    place's rows of a well not visited before, and nowhere else."""
+    sessions = cohort.kind_rows("No SWR")
+    keys = (
+        *content_models.RELATIVE_VALUE_KEYS.values(),
+        *content_models.NEVER_KEYS.values(),
+    )
+    scenario = sim.Scenario(keys, "the relative value and the never-visited levels")
+    context = sim.animal_context(sessions, seed=0)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    relative = content_design.relative_value(pooled)[pooled[cc.CUR].to_numpy() == 1]
+    np.testing.assert_allclose(context.relative_value_center, np.nanmean(relative))
+    planted_never = 0
+    for rows in sessions.values():
+        parts = sim.term_values(rows, scenario, context)
+        value = content_design.relative_value(rows) - context.relative_value_center
+        place = rows[cc.PLACE].to_numpy()
+        for p, key in content_models.RELATIVE_VALUE_KEYS.items():
+            np.testing.assert_allclose(
+                parts[key], sim.EFFECTS[key] * (place == p) * np.nan_to_num(value)
+            )
+        for p, key in content_models.NEVER_KEYS.items():
+            on = (place == p) & (rows[cc.WELL_VISITED].to_numpy() == 0)
+            np.testing.assert_allclose(parts[key], sim.EFFECTS[key] * on)
+            planted_never += on.sum()
+    assert planted_never
+
+
+def test_the_days_truths_of_the_relative_value(cohort):
+    """A day's place levels move by the size times the day's mean relative
+    value less the animal's (the near trunk's less the far trunks', which have
+    no level); the slope per SD is of the column at the day's own center."""
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0)
+    day = "20200101"
+
+    def of_day(scenario):
+        truth = sim.truth_table(
+            sessions, scenario, seed=0, settings=SETTINGS, fit_bys=("animal", "day")
+        )
+        return truth[(truth["fit_by"] == "day") & (truth["session_date"] == day)]
+
+    planted, nothing = of_day("relative_value_only"), of_day("nothing")
+    rows = pd.concat([r for k, r in sessions.items() if k[1] == day], ignore_index=True)
+    relative = content_design.relative_value(rows)
+    center = relative[rows[cc.CUR].to_numpy() == 1].mean()
+    shift = center - context.relative_value_center
+    assert abs(shift) > 1e-3  # the test can fail
+    size = {p: sim.EFFECTS[k] for p, k in content_models.RELATIVE_VALUE_KEYS.items()}
+    for place, estimand in css.PLACE_LEVELS.items():
+        of_place = size[place] - (size["far_trunk"] if place == "near_trunk" else 0.0)
+        np.testing.assert_allclose(
+            _value(planted, estimand, fit_by="day")
+            - _value(nothing, estimand, fit_by="day"),
+            of_place * shift,
+            atol=1e-12,
+        )
+    for p in cc.EFFECT_PLACES:
+        column = rows[cc.PLACE_COLUMNS[p]].to_numpy() * (relative - center)
+        np.testing.assert_allclose(
+            _value(planted, f"relative_value:{p}", fit_by="day"),
+            size[p] * column.std(),
+        )
+
+
 def test_the_surprise_is_planted_on_the_rewarded_place_rows_by_the_current_value(
     cohort,
 ):
@@ -775,7 +842,7 @@ def test_the_familiarity_curve_on_the_far_wells_is_recovered(
     )
 
 
-def test_the_recency_curve_on_the_visited_far_wells_is_recovered(
+def test_the_recency_curve_on_the_visited_wells_is_recovered(
     recovery_rows, monkeypatch
 ):
     def read(fit, truth):

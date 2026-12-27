@@ -94,7 +94,9 @@ The previous well is no longer a place of its own: it is the near well when the 
 a far well on the first visit after a patch switch (the patch just left, `left_patch`, has its own terms
 there). The place is one penalized category (`place`, the weak penalty, `uncoded=("far_trunk",)`), so the
 coded levels are those of `current`, `near_well` and `near_trunk`, each the log odds of the place's share
-against a far well's for the unit's typical event. Because `arm:session` gives each arm its own level, a
+against a far well's for the unit's typical event (in a model with the recency curve, those of `current` and
+`near_well` are with the terms about when each well was visited held equal, for a well visited before;
+`place_<p>_typical`, below, has the visits as they were). Because `arm:session` gives each arm its own level, a
 place's level compares an arm in that place with the same arm as a far well (a well arm) or a far trunk (a
 trunk arm): `place_near_trunk` is the current patch's trunk against the same trunk when it belongs to another
 patch, not against a well arm.
@@ -117,9 +119,10 @@ any column that is not 0/1, so its weak penalty is per SD of the centered column
 
 Every event-level term acts BY PLACE: one curve (or level) for each of the four places of
 `content_cohort.EFFECT_PLACES` (`current`, `near_well`, `near_trunk`, `far_trunk`), against the far wells; each
-term's key names its place (`content.models.by_place`). The terms about a well's own past act on the far wells only (familiarity,
-reward history, evidence), where the near well's and the current well's own levels do not already carry them,
-but for the recency, which acts on every visited well (below); the value and the uncertainty are slopes within the event's leaf arms.
+term's key names its place (`content.models.by_place`). Of the terms about a well's own
+past, the familiarity, the reward history and the evidence act on the far wells only, because the near well's
+and the current well's own levels carry them; the recency acts on every visited well (below). The value and
+the uncertainty are slopes within the event's leaf arms.
 
 - Reward on this visit enters as `rew:<place>` (its column centered, above) and as a curve over the time
   since arrival on the rewarded rows of the place (`s(t_arr, by = rew:<place>)`, the rate series' step B3;
@@ -137,14 +140,16 @@ but for the recency, which acts on every visited well (below); the value and the
   a column that is 0 on most rows.
 - The relative value (`Q-relative-value`, `joint:relative-value`): `rel_value:<place>`, on the place's rows, the
   value of leaving less the value of staying for the animal's next choice (`design.relative_value`): the larger
-  of the other two patches' mean values (each the mean of its two wells') less the near well's value, less the
+  of the other two patches' mean values (each the mean of its two wells') less the near well's value, all
+  beliefs before this visit's outcome, less the
   unit's mean of it over its events (`design.RELATIVE_VALUE_CENTER`; a held-out event reads the training fit's;
-  an event with a missing leaf value is at the center, counted). It is Comrie et al.'s (2026) Switch value less
+  an event with a missing value among the five other wells is at the center, counted). It is Comrie et al.'s Switch value less
   Stay value, seen from the well the animal is at; `relative_value_switch_minus_stay_preoutcome` of the trial table is
-  that of the choice that brought the animal to this well, so it is not read. A slope within the leaf arms
-  (`value_arm`) cannot test their effect, because much of the content on the paths to other patches is on the
-  trunks, which carry no value. The unvisited patches' beliefs return to 0.5 within a few trials, so the
-  relative value is nearly the near well's value with its sign turned.
+  that of the choice that brought the animal to this well, so it is not read (that of the next choice is nearly this one, updated by this visit's outcome). The value
+  slope within the leaf arms (`value_arm`) cannot show an effect of the relative value, because much of the content on the paths to other patches is on the
+  trunks, which carry no value. The beliefs about the unvisited patches move back toward 0.5 over some
+  ten to twenty trials, so the relative value is nearly the near well's value with its sign turned: on the near
+  well's rows the term cannot be told from a slope of that well's own value.
 - The value and the uncertainty of an arm's well are slopes within the event's leaf arms: each leaf row is
   centered on its event's leaf mean, and the trunk rows carry none.
 - The familiarity curve (`s(log(k), by = V_arm:far)`, `Q-familiarity`): a curve over "visits back" on whether
@@ -154,10 +159,10 @@ but for the recency, which acts on every visited well (below); the value and the
 - The recency curve acts on every visited well, whatever its place (the lead, 2026-12-27; on the visited far
   wells only before): `s(log(since_visit), by = visited)`, one curve. The current well's count is from its visit
   before the present one. While the animal stays in a patch the counts of its two wells hardly vary, so their
-  levels hold them, but on the first visits after a patch switch both wells have gone unvisited for a while
-  (the current well also on the second visit), and with the curve on the far wells alone the terms of the switch
-  took that effect. An arm never visited in the session has no recency (the covariate holds a stand-in there,
-  which no model reads): a far well's level is then the familiarity curve's, and the current and the near well
+  levels hold them, but on the first visit after a patch switch both wells have gone unvisited for a while, and on
+  the second the current well has (from the third on the model's counts are 2 and 3); with the curve on the far wells alone the terms of the
+  switch took that effect. An arm never visited in the session has no recency (the covariate holds a stand-in there,
+  which no model reads): a far well's level is then the familiarity curve's in a model with it, and the current and the near well
   have a term each, `never:<place>` (1 where the well was not visited before the present visit), in every model
   with the recency curve. So their place levels are those of a well visited before, at the curve's mean.
 - After a patch switch: a curve over the visits since the switch on each place, and one on the leaf arms of
@@ -249,7 +254,8 @@ contract with the figures and the reported values:
 
 The curve tables of the `read` stage (`content.readings.CURVE_TABLES`; every one carries a `place` column,
 `series_readings.CURVE_LABEL_COLUMNS`): `clock_curves`, `place_clock_curves`, `reward_effect_curves`,
-`drift_curves` (each by place); `lag_curves`, `familiarity_curves`, `recency_curves` (on the far wells),
+`drift_curves` (each by place); `lag_curves`, `familiarity_curves`, `recency_curves` (the
+first two on the far wells; the last one curve for every visited well, its `place` only a label),
 `value_curves`; `count_effect_curves_<count>` for the trials since the rule change, the visits since the
 patch switch and the visits until it (each by place, the last on `next_patch`). `day_levels` holds each
 day's copy of the place levels.
@@ -260,7 +266,8 @@ the place's level plus its curve over each clock (column `axis`), one contrast w
 of every curve; with the centered levels at the unit's mix (the typical event; the reward's addition at a time
 is `reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over
 the unit's rows of the place; in an animal's fit the level is the mean of its kept day copies, as
-`place_<p>`. Its mean over the unit's rows of the place is `place_<p>`: the place level is the place's level
+`place_<p>`. Its mean over the unit's rows of the place is `place_<p>` (of the current patch's
+wells, in a model with the recency curve, `place_<p>_typical`): the place level is the place's level
 averaged over the visit, not its value at a reference time.
 
 The clock readings (`clock_curves`, `place_clock_curves`, `reward_effect_curves`) are read and banded only
@@ -279,11 +286,12 @@ The recency curve (`recency_curves`, Figure 5d: `joint`, every visited well, aga
 the unit's rows of visited wells) is drawn from 0 to 20 visits since the arm's last visit (one count per well
 visit, as the visits around a patch switch of Figure 5a and S5t: the figures label both in visits, the lead, 2026-12-13)
 (`content.design.RECENCY_DRAWN_END`, which Figure 5d's axis and the behavior summary share). The model's
-count is 1 on the arm of the current well and 2 on the well visited just before, so the figures (5d, S5n and
+count is 2 on the well visited just before the present visit, and the current well's runs from its visit before
+the present one (3 when the animal goes back and forth in its patch), so the figures (5d, S5n and
 the strip of S5a) and the behavior summary draw and report it less 1, as the visits since the arm's last
 visit (`content.design.visits_since_last_visit`; the lead, 2026-12-13; the model is unchanged): 1 is the well
-visited just before the current one, which is a far well only on the first visit after a patch switch (the
-well just left; every row at the curve's first point is such a row). Its stored band is over the whole grid (the model's count 2 to 200, 1 to
+visited just before the present visit, which is the near well but on the first visit after a patch switch (then
+the well just left). Its stored band is over the whole grid (the model's count 2 to 200, 1 to
 199 visits since). The behavior summary reads it with
 `series_readings.curve_at` and `points_band_excludes` (`reported/behavior/content_series.py`,
 `recency_values`; question 3.23, Figure 5d): at the grid's first point, 1 visit since, the odds ratio with its
@@ -535,10 +543,10 @@ one visit share a visit-level deviation. Every term planted by place is the term
 times the place's factor (`PLACE_FACTORS`), so that a term attached to the wrong place shows.
 
 Scenarios: `nothing` (the baselines, the place levels and the clock curves by place), `every_effect` (the
-terms of `joint`: not the uncertainty and not the first visit), `places_only` (the reward on this visit and its
+terms of `joint`: not the uncertainty, the first visit or the relative value), `places_only` (the reward on this visit and its
 curves by place, the current well's levels), and one member of each overlapping group planted alone
 (`familiarity_only`, `recency_only`, `patch_switch_only`, `first_visit_only`, `history_only`, `value_only`,
-`surprise_only`, `drift_only`, `rule_change_only`, `reward_curve_only`, `before_switch_only`,
+`surprise_only`, `relative_value_only`, `drift_only`, `rule_change_only`, `reward_curve_only`, `before_switch_only`,
 `uncertainty_only`: the slope on the visited far wells, no recency curve). `content.simulation.truth_table`
 gives a truth for every estimand of `ESTIMANDS` and every curve, by place (a place level's truth is at the unit's
 mean mix of the centered 0/1 variables: the planted level plus each such level times its unit mean); a fitted
@@ -581,11 +589,11 @@ reference; in short:
   each reduced form (the one drift curve on the far wells read as nested: it is the joint model's four
   drift curves by place, all equal, `Comparison.replaced`). "Recent visits and patch switch" (decision C12;
   "Arms not visited recently" until 2026-12-13, when the lead had the label name the patch-switch curves too) is
-  `Q-recency-and-switch`'s adjusted reading: `joint` against `joint` without the recency curve and the
+  `Q-recency-and-switch`'s adjusted reading: `joint` against `joint` without the recency curve (with its two `never:<place>` terms) and the
   patch-switch curves (`NOT_VISITED_RECENTLY`, its entry `NOT_VISITED_RECENTLY_ENTRY`). Each variant of `joint` is read against `joint` (`joint:first-visit` as a rival,
   not nested), and `joint:first-visit` also against `joint` without the patch-switch curves
   (`FIRST_VISIT_STEP`: whether the step itself helps); `joint:unc-visited against joint` is the uncertainty
-  beyond recency. The models a gain reads are `content.comparison.compared_models()` (38); the drop-one and
+  beyond recency. The models a gain reads are `content.comparison.compared_models()` (40); the drop-one and
   group models and the reduced forms are fitted in the held-out stage only.
 - A unit whose training fit in a fold the fitter refuses (`UnitFitRefused`: a numerical failure, a design
   that is not identified, a column with too little data, no row of a reference level, a failed penalty
@@ -637,7 +645,7 @@ observed shares; every standard error treats visits as the independent units and
 
 - Observed against predicted share by covariate cell (`in_model` marks the axes the model has a term for;
   `content.checks.residual_axes`: the place, the arm and the current well; the clocks, the reward, the drift
-  and the count after a rule change on each place's rows; the history, familiarity and recency on the far
+  and the count after a rule change on each place's rows; the recency on the visited wells of each place that has them, one axis each; the history and familiarity on the far
   wells; the switch curves on the rows each applies to; the event's length on each place's rows, a check
   only), and in cells of the predicted share (calibration). A cell with few visits has a standard error that is too
   small; each cell carries its counts. The calibration's `n_cells` counts the cells with a standardized
