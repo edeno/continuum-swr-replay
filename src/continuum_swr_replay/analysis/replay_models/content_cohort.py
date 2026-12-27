@@ -62,6 +62,7 @@ from .visit_covariates import (
     UNTIL_PATCH_SWITCH,
     attach_visit_covariates,
     evidence_count,
+    trials_since_previous_visit,
 )
 from .visit_design import TIME_TOLERANCE_S
 
@@ -133,7 +134,6 @@ __all__ = [
     "next_patch_of",
     "reference_log_duration",
     "session_rows",
-    "trials_since_previous_visit",
 ]
 
 UNIT = "event_id"
@@ -235,10 +235,10 @@ EVIDENCE_ARM = "log1p_evidence_count_candidate_arm"
 #: The trials since the arm's well was last visited, on ``log``, clipped, on
 #: every leaf row (0 on the trunk rows); the current arm's is counted from the
 #: visit to the current well before the present one
-#: (:func:`trials_since_previous_visit`). An arm never visited so far carries
-#: the log of the censored count (the port experiences so far plus one), a
-#: stand-in the recency curve does not read (its ``by``, :data:`WELL_VISITED`,
-#: is 0 there).
+#: (``visit_covariates.trials_since_previous_visit``). An arm never visited so
+#: far carries the log of the censored count (the port experiences so far plus
+#: one), a stand-in the recency curve does not read (its ``by``,
+#: :data:`WELL_VISITED`, is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
 #: Never visited so far in the session, on the other-leaf rows (the plain
 #: shares read it; no model term does).
@@ -289,7 +289,7 @@ FIRST_VISIT: dict[str, str] = {p: f"first_visit_x_{p}" for p in SWITCH_PLACES}
 LOG_COUNT = sf.LOG_COUNT
 
 #: The recency's range in trials.
-RECENCY_TRIALS = (1.0, 200.0)
+RECENCY_TRIALS = sf.RECENCY_TRIALS
 
 
 def session_rows(rows: pd.DataFrame) -> dict[SessionKey, pd.DataFrame]:
@@ -659,39 +659,6 @@ def arm_visit_lags(visit: np.ndarray, arm: np.ndarray, port: np.ndarray) -> np.n
     """
     rewarded = np.zeros(np.asarray(port).size, dtype=bool)
     return (arm_reward_lags(visit, arm, port, rewarded) != 0).astype(float)
-
-
-def trials_since_previous_visit(
-    visit: np.ndarray, port: np.ndarray
-) -> tuple[np.ndarray, np.ndarray]:
-    """The trials since the visited well's visit before the present one.
-
-    Counted as the event-arm table's ``visit_recency_trials`` counts the other
-    arms' (the port experiences from that visit to the present one, plus one:
-    2 for the well visited just before the present visit).
-
-    Parameters
-    ----------
-    visit : np.ndarray of int, shape (n_rows,)
-        The row's event's visit (its ``experience_id``).
-    port : np.ndarray of int, shape (n_experiences,)
-        Each port experience's well, in ``experience_id`` order.
-
-    Returns
-    -------
-    trials : np.ndarray of float, shape (n_rows,)
-        With no earlier visit to the well, the censored count: the port
-        experiences so far plus one.
-    never : np.ndarray of bool, shape (n_rows,)
-        Whether the well has no earlier visit in the session.
-    """
-    port = pd.Series(np.asarray(port))
-    index = pd.Series(np.arange(port.size, dtype=float))
-    previous = index.groupby(port).shift(1).to_numpy()
-    never = np.isnan(previous)
-    trials = index.to_numpy() - np.where(never, -1.0, previous) + 1.0
-    visit = np.asarray(visit, dtype=np.int64)
-    return trials[visit], never[visit]
 
 
 def left_patch_of(patch: np.ndarray) -> np.ndarray:

@@ -227,6 +227,14 @@ interaction when a within-stop content effect is tested.
 | `occupancy_well_arm`, `prev_arm` | — | `role` |
 | `trials_since_block_change` | `s(since_rule_change)` | `s(since_rule_change, by = cur)` |
 
+Two per-visit covariates are made in `visit_covariates.py` and are in no table of this page:
+`trials_since_previous_visit_to_well` (with `well_visited_before`), the trials since the visited well's visit
+before the present one, counted as `visit_recency_trials` counts the other arms' (the content series' current
+arm has the same count, from the same function); and `relative_value_next_choice_preoutcome`, the larger of the
+other two patches' mean beliefs less the belief about the other well of the visited patch, for the animal's next
+choice. It is not `relative_value_switch_minus_stay_preoutcome`, which is that of the choice that brought the
+animal to the well.
+
 The series' other terms (the visit clocks, the visit's outcome, the reward and
 visit history of the last ten visits, the patch switch, the well) are made from
 the port experiences and the visit time bins (§F.5), in

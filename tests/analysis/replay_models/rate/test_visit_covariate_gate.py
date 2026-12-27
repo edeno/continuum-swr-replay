@@ -11,6 +11,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     swr_epoch_id_of_session,
 )
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_covariate_gate as gate,
@@ -25,6 +26,8 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate impor
     scale_reference,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    PORT_BELIEFS,
+    SINCE_WELL_VISIT,
     TRIAL,
     VALUE,
     VISIT_COVARIATES,
@@ -155,7 +158,12 @@ def test_the_curve_bases_are_the_models():
     on the visit index, each count's on log(1 + n), clamped and summing to
     zero over the rows."""
     bases = model_curve_bases()
-    assert set(bases) == {rate_models.TRIAL, *rate_models.COUNT_TERMS.values()}
+    assert set(bases) == {
+        rate_models.TRIAL,
+        *rate_models.COUNT_TERMS.values(),
+        SINCE_WELL_VISIT,
+    }
+    del bases[SINCE_WELL_VISIT]  # its count starts at 2: the test below
     x = np.arange(0.0, 150.0)
     for column, basis in bases.items():
         columns = basis(x)
@@ -195,6 +203,21 @@ def test_the_curve_bases_equal_the_model_terms_bases_by_hand():
             .design
         )
         np.testing.assert_allclose(bases[column](x), by_hand, rtol=0, atol=1e-12)
+
+
+def test_the_recency_basis_is_on_the_log_count_by_hand():
+    """The trials since the well's previous visit on their log, over 0 to
+    log 200 with 10 functions, clamped at 200."""
+    x = np.r_[np.arange(2.0, 150.0), 200.0, 400.0]
+    got = model_curve_bases()[SINCE_WELL_VISIT](x)
+    by_hand = (
+        PSplineBasis(0.0, np.log(200.0), 10)
+        .constrained(np.log(np.clip(x, 1.0, 200.0)))
+        .design
+    )
+    np.testing.assert_allclose(got, by_hand, rtol=0, atol=1e-12)
+    np.testing.assert_array_equal(got[-1], got[-2])
+    assert (sf.RECENCY_BASIS[1], sf.RECENCY_GRID[-1]) == (np.log(200.0), 200)
 
 
 def test_recording_day_index_counts_days_within_animal():
@@ -255,6 +278,7 @@ def test_the_gate_reads_every_covariate_of_the_series_once():
         "visit_index",
         "trials_since_block_change",
         "visits_since_patch_entry",
+        "trials_since_previous_visit_to_well",
     }
     assert gate.PRODUCTS["model"] == rate_models.REW_X_VALUE
 
@@ -276,6 +300,7 @@ def _hand_qvals() -> pd.DataFrame:
             VALUE: [0.4, 0.4, 0.4, 0.7],
             "reward_belief_variance_chosen_arm_preoutcome": [0.05] * 3 + [0.03],
             "trials_since_block_change": [0, 0, 0, 1],
+            **dict.fromkeys(PORT_BELIEFS, 0.5),
         }
     )
 

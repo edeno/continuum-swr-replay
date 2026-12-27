@@ -218,12 +218,9 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-import numpy as np
-
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Slope,
-    Smooth,
     Term,
 )
 from continuum_swr_replay.data_loaders.constants import (
@@ -253,7 +250,6 @@ from ..content_cohort import (
     PLACE,
     PLACE_COLUMNS,
     PLACES,
-    RECENCY_TRIALS,
     REFERENCE_PLACE,
     REW_X_PLACE,
     ROLE,
@@ -407,8 +403,6 @@ PREV_HAS: dict[str, str] = {
     PREV_SELF: "prev_self_exists",
     PREV_OTHER: "prev_other_exists",
 }
-
-_RECENCY_BASIS = (0.0, float(np.log(RECENCY_TRIALS[1])), 10)
 
 #: Every model's baseline: the arm category, copied for each session.
 BASELINE: tuple[str, ...] = (ARM,)
@@ -715,13 +709,7 @@ TERMS: dict[str, sf.TermDefinition] = {
             "the leaf rows of the arms visited before, whatever their place",
             reads=(SINCE_VISIT, WELL_VISITED),
             build=lambda settings: [
-                Smooth(
-                    SINCE_VISIT,
-                    *_RECENCY_BASIS,
-                    sf.START_LOG_PENALTY,
-                    by=_indicator(WELL_VISITED),
-                    levels=(1,),
-                )
+                sf.recency_smooth(SINCE_VISIT, by=_indicator(WELL_VISITED), levels=(1,))
             ],
         ),
         *(

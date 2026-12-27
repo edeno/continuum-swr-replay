@@ -397,18 +397,6 @@ def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
     assert not first[list(cc.REW_X_PLACE.values())].to_numpy().any()
 
 
-def test_the_trials_since_the_previous_visit_by_hand():
-    """The visits to wells 0, 1, 0, 3, 1, 0: each visit's count from the visit
-    to the same well before it, plus one (the well visited just before the
-    present one would be 2); with none, the experiences so far plus one."""
-    port = np.array([0, 1, 0, 3, 1, 0])
-    trials, never = cc.trials_since_previous_visit(
-        np.array([0, 1, 2, 3, 4, 5, 5]), port
-    )
-    np.testing.assert_array_equal(never, [True, True, False, True, False, False, False])
-    np.testing.assert_array_equal(trials, [2, 3, 3, 5, 4, 4, 4])
-
-
 def test_recency_is_on_every_leaf_row_and_acts_on_the_visited_wells():
     table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
     rows = cc.content_rows(

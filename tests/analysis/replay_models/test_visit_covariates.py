@@ -6,6 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
+from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
@@ -13,23 +15,32 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     BEFORE_PATCH_SWITCH,
+    PORT_BELIEFS,
+    RELATIVE_VALUE,
     SERIES_COLUMNS,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    SINCE_WELL_VISIT,
     TRIAL,
     UNCERTAINTY,
     UNTIL_PATCH_SWITCH,
     VALUE,
     VISIT_COVARIATES,
+    VISITED_BEFORE,
     attach_visit_covariates,
+    next_choice_relative_value,
+    trials_since_previous_visit,
     visit_covariates,
     visits_since_patch_entry,
     visits_until_patch_switch,
 )
+from tests.support._content_series_tables import synthetic_sessions
 
 SESSION = {"animal": "rat", "session_date": "20200101", "epoch": "02_r1"}
 #: Wells of the eight visits: patch 1, 1, 1, then 2, 2, 2, then 3, 3.
 PORTS = (0, 1, 0, 2, 3, 2, 4, 5)
+#: Each well's belief mean at trial k is this plus 0.01 k.
+BELIEFS = (0.2, 0.4, 0.9, 0.35, 0.8, 0.3)
 
 
 def _experiences(ports=PORTS) -> pd.DataFrame:
@@ -90,6 +101,7 @@ def _qvals() -> pd.DataFrame:
                 SINCE_RULE_CHANGE: k if k < 4 else k - 4,
                 "outcome_known_time": 10.0 * k + 1.0,
                 "rpe_postoutcome": 0.5,
+                **{c: b + 0.01 * k for c, b in zip(PORT_BELIEFS, BELIEFS, strict=True)},
                 "trial_reward": int(k % 2 == 0),
             }
         )
@@ -111,6 +123,101 @@ def test_visits_until_patch_switch_by_hand():
         visits_until_patch_switch(patch), [2, 1, 0, 2, 1, 0, 1, 0, 0]
     )
     assert visits_until_patch_switch(np.array([])).size == 0
+
+
+def test_the_trials_since_the_previous_visit_by_hand():
+    """The visits to wells 0, 1, 0, 3, 1, 0: each visit's count from the visit
+    to the same well before it, plus one; with none, the experiences so far
+    plus one."""
+    port = np.array([0, 1, 0, 3, 1, 0])
+    trials, never = trials_since_previous_visit(np.array([0, 1, 2, 3, 4, 5, 5]), port)
+    np.testing.assert_array_equal(never, [True, True, False, True, False, False, False])
+    np.testing.assert_array_equal(trials, [2, 3, 3, 5, 4, 4, 4])
+
+
+def test_the_same_well_twice_in_a_row_is_two_trials():
+    trials, never = trials_since_previous_visit(np.arange(4), np.array([4, 4, 4, 1]))
+    np.testing.assert_array_equal(never, [True, False, False, True])
+    np.testing.assert_array_equal(trials, [2, 2, 2, 5])
+
+
+def test_the_visits_count_every_port_experience_of_the_session():
+    """The wells 0 1 0 2 3 2 4 5, visit 6 with no analyzed bin: well 5 is
+    counted after it; each well's first visit has the flag 0."""
+    out = visit_covariates(_bins(), _experiences(), _qvals()).set_index("well_visit_id")
+    np.testing.assert_array_equal(out[VISITED_BEFORE], [0, 0, 1, 0, 0, 1, 0])
+    np.testing.assert_array_equal(out.loc[[2, 5], SINCE_WELL_VISIT], [3, 3])
+    # an earlier visit with no bin of its own counts: at well 4 again
+    ports = (0, 1, 0, 2, 3, 2, 4, 4)
+    out = visit_covariates(_bins(), _experiences(ports), _qvals()).set_index(
+        "well_visit_id"
+    )
+    assert out.loc[7, VISITED_BEFORE] == 1 and out.loc[7, SINCE_WELL_VISIT] == 2
+
+
+def test_the_relative_value_of_the_next_choice_by_hand():
+    """At well 2 the other well is 3 (0.35); the other patches' means are 0.3
+    and 0.55, so the best single well (4, 0.8) is not the value of leaving."""
+    beliefs = np.tile(BELIEFS, (3, 1))
+    got = next_choice_relative_value(beliefs, np.array([2, 5, 0]))
+    # at well 5 the other well is 4 and patch 2's mean 0.625; at 0, well 1
+    np.testing.assert_allclose(got, [0.55 - 0.35, 0.625 - 0.8, 0.625 - 0.4])
+    own = beliefs.copy()
+    own[0, 2] = np.nan  # the present well's belief is not read
+    np.testing.assert_allclose(
+        next_choice_relative_value(own, np.array([2, 5, 0])), got
+    )
+    for gone in (3, 0, 5):  # the other well, a well of each other patch
+        some = beliefs[:1].copy()
+        some[0, gone] = np.nan
+        assert np.isnan(next_choice_relative_value(some, np.array([2]))).all()
+
+
+def test_a_visits_relative_value_is_of_its_own_trial_and_missing_with_its_value():
+    out = visit_covariates(_bins(), _experiences(), _qvals()).set_index("well_visit_id")
+    # every belief rises by the same 0.01 per trial, so the difference stays
+    np.testing.assert_allclose(
+        out.loc[[0, 1, 2, 3, 4, 7], RELATIVE_VALUE],
+        [0.225, 0.425, 0.225, 0.2, -0.35, -0.175],
+    )
+    np.testing.assert_array_equal(out[RELATIVE_VALUE].isna(), out[VALUE].isna())
+    assert out.attrs["counts"]["missing_by_covariate"][RELATIVE_VALUE] == 1
+
+
+def test_the_relative_value_is_the_content_series_on_the_same_visits():
+    """One session through both paths: the events' leaf-arm beliefs in the
+    event-arm table (``content.design.relative_value``) and the same beliefs as
+    ``qvals_table``'s ports."""
+    table, experiences, visits = synthetic_sessions(n_visits=60, seed=4, stay=0.7)
+    ((key, ports),) = experiences.items()
+    rows = cc.content_rows(
+        table,
+        experiences,
+        visits,
+        reference_log_duration=cc.reference_log_duration(table),
+    ).rows
+    content = pd.Series(content_design.relative_value(rows)).groupby(
+        rows[cc.VISIT].astype(int)
+    )
+    assert (content.nunique() == 1).all() and len(content) > 40
+    leaf = rows[rows[cc.LEAF] == 1].drop_duplicates([cc.VISIT, cc.ARM])
+    beliefs = leaf.pivot(index=cc.VISIT, columns=cc.ARM, values=cc.VALUE_ARM)
+    visit = beliefs.index.to_numpy(dtype=int)
+    qvals = pd.DataFrame(beliefs.to_numpy(), columns=list(PORT_BELIEFS)).assign(
+        stop_id=visit,
+        trial_number_by_epoch=visit,
+        chosen_arm=ports["port"].to_numpy()[visit],
+        trial_reward=0,
+        **{VALUE: 0.5, UNCERTAINTY: 0.05, SINCE_RULE_CHANGE: 0},
+    )
+    bins = pd.DataFrame({"stop_id": visit, "well_visit_id": visit}).assign(
+        **dict(zip(("animal", "session_date", "epoch"), key, strict=True))
+    )
+    rate = visit_covariates(bins, ports, qvals).set_index("well_visit_id")
+    assert rate[RELATIVE_VALUE].std() > 0.05
+    np.testing.assert_allclose(
+        rate[RELATIVE_VALUE], content.first().loc[visit], rtol=0, atol=1e-12
+    )
 
 
 def test_one_row_per_analyzed_visit_and_none_dropped():
@@ -287,13 +394,23 @@ def test_series_names_map_to_the_columns():
         "since_rule_change": SINCE_RULE_CHANGE,
         "since_patch_switch": SINCE_PATCH_SWITCH,
         "until_patch_switch": UNTIL_PATCH_SWITCH,
+        "since_visit": SINCE_WELL_VISIT,
+        "rel_value": RELATIVE_VALUE,
     }
 
 
 def test_without_the_choice_gate_the_chosen_well_values_stay_refused():
     """Outside a visit the destination is not known yet: the default gate keeps
     refusing the values of the chosen well."""
-    for column in (VALUE, UNCERTAINTY, SINCE_PATCH_SWITCH):
+    for column in (
+        VALUE,
+        UNCERTAINTY,
+        SINCE_PATCH_SWITCH,
+        SINCE_WELL_VISIT,
+        VISITED_BEFORE,
+        RELATIVE_VALUE,
+    ):
+        assert_predictor_timing([column], in_visit_bin=True)
         with pytest.raises(ValueError, match="after the choice"):
             assert_predictor_timing([column])
     assert_predictor_timing([TRIAL, SINCE_RULE_CHANGE])

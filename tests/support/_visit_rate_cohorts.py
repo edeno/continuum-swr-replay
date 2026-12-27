@@ -28,11 +28,14 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     BEFORE_PATCH_SWITCH,
+    RELATIVE_VALUE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     UNTIL_PATCH_SWITCH,
     VALUE,
+    VISITED_BEFORE,
     _after_first_switch,
     _before_last_switch,
     visits_since_patch_entry,
@@ -303,7 +306,11 @@ def with_visit_covariates(
     length); a rule change every 40 visits (the first block before any
     change); a patch kept for a geometric number of visits (no switch before
     ``first_switch``; with ``first_switch`` given, the first switch is at
-    that visit). The visits of ``missing`` have no qvals row; their true
+    that visit). The first six visits are each at a well not visited before;
+    the trials since the well's previous visit are drawn for the others (2 to
+    60, even on the log axis: the synthetic wells are visited in turn, so
+    their own count is always 7), and the relative value of the next choice is
+    uniform. The visits of ``missing`` have no qvals row; their true
     value stays in ``true_value``.
 
     Parameters
@@ -345,9 +352,12 @@ def with_visit_covariates(
     patch = np.cumsum(entry)  # a new patch at each entry
     since_patch = visits_since_patch_entry(patch)
     after_patch = _after_first_switch(patch)
+    since_visit = np.floor(np.exp(rng.uniform(np.log(2.0), np.log(61.0), n)))
+    visited = (np.arange(n) >= 6).astype(float)
+    relative = rng.uniform(-0.4, 0.4, n)
     reason = np.full(n, None, dtype=object)
     for m in missing:
-        value[m] = uncert[m] = since_rule[m] = after_rule[m] = np.nan
+        value[m] = uncert[m] = since_rule[m] = after_rule[m] = relative[m] = np.nan
         reason[m] = "session_final_visit"
     return rows.assign(
         **{
@@ -359,6 +369,9 @@ def with_visit_covariates(
             AFTER_PATCH_SWITCH: after_patch[visit],
             UNTIL_PATCH_SWITCH: visits_until_patch_switch(patch)[visit],
             BEFORE_PATCH_SWITCH: _before_last_switch(patch)[visit],
+            SINCE_WELL_VISIT: since_visit[visit],
+            VISITED_BEFORE: visited[visit],
+            RELATIVE_VALUE: relative[visit],
             "qvals_missing_reason": reason[visit],
             "true_value": true_value[visit],
         }

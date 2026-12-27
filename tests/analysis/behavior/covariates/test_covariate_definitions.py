@@ -57,11 +57,14 @@ def test_timing_class_membership_is_pinned() -> None:
             "reward_belief_mean_update_l1_all_ports_postoutcome",
             "reward_belief_mean_update_l1_alternative_patches_postoutcome",
             "reward_belief_variance_chosen_arm_preoutcome",
+            "relative_value_next_choice_preoutcome",
             "reward_this_visit",
             "rpe_postoutcome",
             "task_reward_probability_chosen_arm",
+            "trials_since_previous_visit_to_well",
             "visit_well",
             "visits_since_patch_entry",
+            "well_visited_before",
         }
     )
     assert FUTURE_REFERENCING == frozenset(
