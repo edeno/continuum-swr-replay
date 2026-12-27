@@ -16,6 +16,7 @@ mean.
 from __future__ import annotations
 
 import functools
+from typing import Any
 
 import jax
 import jax.numpy as jnp
@@ -269,6 +270,43 @@ def test_softmax_traces_equal_the_generic_traces(response: str, k: int, m: int) 
             got, want, rtol=0, atol=SOFTMAX_TRACES_RTOL * np.max(np.abs(want))
         )
     np.testing.assert_array_equal(second, second.T)
+
+
+def _scatter_widths(jaxpr: Any) -> list[int]:
+    """The columns of every scatter's output, also inside mapped functions."""
+    widths = []
+    for equation in jaxpr.eqns:
+        if equation.primitive.name.startswith("scatter"):
+            shape = equation.outvars[0].aval.shape
+            widths.append(int(np.prod(shape[1:], dtype=int)))
+        for inner in jax.core.jaxprs_in_params(equation.params):
+            widths += _scatter_widths(inner)
+    return widths
+
+
+def test_softmax_traces_make_no_per_group_sum_as_wide_as_the_directions() -> None:
+    """The first traces have a direction for each pair of penalties (4,371
+    for 93 penalties), and XLA gives each GPU thread a stack that grows with
+    the columns of a per-group sum: a sum over every pair at once reserved
+    61 GB. So no per-group sum has a column for each direction of ``D``."""
+    rng = np.random.default_rng(5)
+    groups = np.repeat(np.arange(4), 3)
+    p, k, m = 3, 50, 4
+    lik = GroupedSoftmax()
+    rows = lik.pad(rng.normal(size=(12, p)), np.full(12, 1 / 3), groups)
+    n = rows.y.size
+    jaxpr = jax.make_jaxpr(lik._jax_information_traces)(
+        rows.X,
+        np.zeros(n),
+        rows.y,
+        rows.aux,
+        rows.weight,
+        np.eye(p),
+        rng.normal(size=(n, k)),
+        rng.normal(size=(n, m)),
+    )
+    widths = _scatter_widths(jaxpr.jaxpr)
+    assert widths and max(widths) <= max(p, m)
 
 
 def test_softmax_information_is_minus_the_hessian_of_loglik() -> None:
