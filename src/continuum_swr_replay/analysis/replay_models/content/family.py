@@ -455,9 +455,9 @@ def bins_source(plan: rs.Plan):
 
 
 def session_ports(key: tuple) -> np.ndarray:
-    """The well of every visit of a session, in order, from the rate series'
-    tables (read once per process; :func:`bins_source` checks them)."""
-    experiences = prepare_port_experiences(vt.load_tables().experiences_of(key))
+    """The well of every visit of a session, in order, from the content
+    series' tables (read once per process; :func:`bins_source` checks them)."""
+    experiences = prepare_port_experiences(vt.load_content_tables().experiences_of(key))
     return experiences["port"].to_numpy(dtype=np.int64)
 
 

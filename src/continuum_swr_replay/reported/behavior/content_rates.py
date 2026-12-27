@@ -246,7 +246,7 @@ def content_rate_first_visit_values(
 #: their first count, ``well_replay_rates.CELLS``) -> the key's word and text.
 WELL_REPLAY_CELLS: dict[int, tuple[str, str]] = {
     1: ("one_visit_since", "1 visit after its last visit (the visit just before)"),
-    21: ("21_to_40_visits_since", "21 to 40 visits after its last visit"),
+    21: ("twenty_one_to_forty_visits_since", "21 to 40 visits after its last visit"),
 }
 
 _WELL_REPLAY_TEXT = (

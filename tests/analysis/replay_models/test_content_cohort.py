@@ -12,6 +12,10 @@ from continuum_swr_replay.analysis.replay_models import covariate_timing
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    PORT_BELIEFS,
+    PORT_VARIANCES,
+)
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import (
     event_arm_rows,
@@ -424,13 +428,9 @@ def test_recency_is_on_every_leaf_row_and_acts_on_the_visited_wells():
     rows = cc.content_rows(
         table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
     ).rows
-    other = rows[cc.ROLE] == "other_leaf"
     leaf = rows[cc.LEAF] == 1
     assert (rows.loc[~leaf, cc.SINCE_VISIT] == 0).all()
     assert (rows.loc[leaf, cc.SINCE_VISIT] >= np.log(2)).all()
-    # the never-visited flag on the other-leaf rows (the plain shares read it)
-    assert (rows.loc[~other, cc.NEVER_X_OTH] == 0).all()
-    assert rows.loc[other, cc.NEVER_X_OTH].sum() > 0
     # the recency curve's rows: every well with an earlier visit, counted
     # from the port experiences by hand
     (experiences,) = pe.values()
@@ -522,19 +522,20 @@ def test_an_event_whose_visit_has_no_row_in_the_visit_table_is_refused():
 
 
 def _missing_session():
-    """Three events (two in visit 1, one in visit 2; all No SWR): the first
-    event's value missing on arm 0 and its uncertainty on arms 0 and 4, the
-    third event's value missing on every leaf arm; the rule change of visit 2
-    unknown."""
+    """Three events (all No SWR), the first in visit 1, the second in visit 0
+    and the third in visit 2: in visit 1 the value of well 0 is missing and the
+    uncertainty of wells 0 and 4, in visit 2 the value of every well and the
+    rule change."""
     table, pe, visits = _hand_session(
-        [(1, 12.0, 0.05, False), (1, 13.0, 0.05, False), (2, 22.0, 0.05, False)]
+        [(1, 12.0, 0.05, False), (0, 2.0, 0.05, False), (2, 22.0, 0.05, False)]
     )
-    first, third = table["event_id"] == 1, table["event_id"] == 3
-    leaf = table["candidate_arm"] < 6
-    table.loc[first & (table["candidate_arm"] == 0), cc.VALUE_ARM] = np.nan
-    table.loc[first & table["candidate_arm"].isin([0, 4]), cc.UNCERT_ARM] = np.nan
-    table.loc[third & leaf, cc.VALUE_ARM] = np.nan
-    visits.loc[visits["well_visit_id"] == 2, cc.SINCE_RULE_CHANGE] = np.nan
+    visits = visits.set_index("well_visit_id")
+    visits.loc[0, PORT_BELIEFS[1]] = 0.7  # else every value is still 0.5
+    visits.loc[1, PORT_BELIEFS[0]] = np.nan
+    visits.loc[1, [PORT_VARIANCES[0], PORT_VARIANCES[4]]] = np.nan
+    visits.loc[2, [*PORT_BELIEFS, cc.SINCE_RULE_CHANGE]] = np.nan
+    visits.loc[0, cc.AFTER_RULE_CHANGE] = 1.0
+    visits = visits.reset_index()
     return table, pe, visits
 
 
@@ -564,9 +565,28 @@ def test_missing_covariates_are_kept_on_the_rows_and_counted():
     assert second.loc[current, cc.RULE_CHANGE_APPLIES["current"]].item() == 1
 
 
+def test_the_values_are_the_visits_whatever_stop_the_event_is_in():
+    """Each leaf arm's value and uncertainty are its well's in the visit's row,
+    not the event-arm table's, which are of the event's own stop: at an epoch's
+    last visit that stop can lie after the behavior model's last trial."""
+    table, pe, visits = synthetic_sessions(n_visits=20, seed=2)
+    beliefs = [cc.VALUE_ARM, cc.UNCERT_ARM]
+    last = table["well_visit_id"] == table["well_visit_id"].max()
+    table.loc[last & (table["candidate_arm"] < 6), beliefs] = np.nan
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
+    leaf = rows[rows[cc.LEAF] == 1]
+    of = visits.set_index("well_visit_id").loc[leaf[cc.VISIT].astype(int)]
+    at = (np.arange(len(leaf)), leaf[cc.ARM].to_numpy(dtype=int))
+    for column, ports in zip(beliefs, (PORT_BELIEFS, PORT_VARIANCES), strict=True):
+        np.testing.assert_array_equal(leaf[column], of[list(ports)].to_numpy()[at])
+    assert leaf[beliefs].notna().all().all()
+
+
 def test_the_candidate_arm_columns_pass_the_timing_check() -> None:
-    """The columns the cohort reads from the event-arm table about each
-    candidate arm are known before the event (``covariate_timing``)."""
+    """The columns the cohort holds about each candidate arm are known before
+    the event (``covariate_timing``)."""
     assert_predictor_timing(cc.CANDIDATE_ARM_COLUMNS)
     assert {cc.VALUE_ARM, cc.UNCERT_ARM} <= set(cc.CANDIDATE_ARM_COLUMNS)
 

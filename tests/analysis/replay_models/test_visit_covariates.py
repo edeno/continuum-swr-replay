@@ -16,6 +16,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
     BEFORE_PATCH_SWITCH,
     PORT_BELIEFS,
+    PORT_VARIANCES,
     RELATIVE_VALUE,
     SERIES_COLUMNS,
     SINCE_PATCH_SWITCH,
@@ -27,6 +28,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     VALUE,
     VISIT_COVARIATES,
     VISITED_BEFORE,
+    attach_port_beliefs,
     attach_visit_covariates,
     next_choice_relative_value,
     trials_since_previous_visit,
@@ -102,6 +104,7 @@ def _qvals() -> pd.DataFrame:
                 "outcome_known_time": 10.0 * k + 1.0,
                 "rpe_postoutcome": 0.5,
                 **{c: b + 0.01 * k for c, b in zip(PORT_BELIEFS, BELIEFS, strict=True)},
+                **{c: 0.001 * (w + k) for w, c in enumerate(PORT_VARIANCES)},
                 "trial_reward": int(k % 2 == 0),
             }
         )
@@ -204,6 +207,7 @@ def test_the_relative_value_is_the_content_series_on_the_same_visits():
     beliefs = leaf.pivot(index=cc.VISIT, columns=cc.ARM, values=cc.VALUE_ARM)
     visit = beliefs.index.to_numpy(dtype=int)
     qvals = pd.DataFrame(beliefs.to_numpy(), columns=list(PORT_BELIEFS)).assign(
+        **dict.fromkeys(PORT_VARIANCES, 0.01),
         stop_id=visit,
         trial_number_by_epoch=visit,
         chosen_arm=ports["port"].to_numpy()[visit],
@@ -218,6 +222,25 @@ def test_the_relative_value_is_the_content_series_on_the_same_visits():
     np.testing.assert_allclose(
         rate[RELATIVE_VALUE], content.first().loc[visit], rtol=0, atol=1e-12
     )
+
+
+def test_every_wells_belief_is_that_of_the_visits_trial():
+    """Visit 3 has a stop in trial 4, at another well: its beliefs are trial
+    3's. A visit with no trial has none; a row reads its own well's."""
+    out = visit_covariates(_bins(), _experiences(), _qvals())
+    by_visit = out.set_index("well_visit_id")
+    np.testing.assert_allclose(
+        by_visit.loc[3, list(PORT_BELIEFS)].astype(float), np.array(BELIEFS) + 0.03
+    )
+    beliefs = [*PORT_BELIEFS, *PORT_VARIANCES]
+    assert by_visit.loc[5, beliefs].isna().all()
+    rows = out.iloc[[3, 0, 3]]
+    assert rows["well_visit_id"].tolist() == [3, 0, 3]
+    mean, variance = attach_port_beliefs(rows, np.array([5, 1, 0]), out)
+    np.testing.assert_allclose(mean, [BELIEFS[5] + 0.03, BELIEFS[1], BELIEFS[0] + 0.03])
+    np.testing.assert_allclose(variance, [0.008, 0.001, 0.003])
+    with pytest.raises(ValueError, match="no covariate row"):
+        attach_port_beliefs(rows, np.array([5, 1, 0]), out[out["well_visit_id"] > 0])
 
 
 def test_one_row_per_analyzed_visit_and_none_dropped():

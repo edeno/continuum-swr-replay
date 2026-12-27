@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate impor
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     PORT_BELIEFS,
+    PORT_VARIANCES,
     SINCE_WELL_VISIT,
     TRIAL,
     VALUE,
@@ -301,6 +302,7 @@ def _hand_qvals() -> pd.DataFrame:
             "reward_belief_variance_chosen_arm_preoutcome": [0.05] * 3 + [0.03],
             "trials_since_block_change": [0, 0, 0, 1],
             **dict.fromkeys(PORT_BELIEFS, 0.5),
+            **dict.fromkeys(PORT_VARIANCES, 0.05),
         }
     )
 

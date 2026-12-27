@@ -60,6 +60,7 @@ from .visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNTIL_PATCH_SWITCH,
+    attach_port_beliefs,
     attach_visit_covariates,
     evidence_count,
     trials_since_previous_visit,
@@ -91,7 +92,6 @@ __all__ = [
     "LEN",
     "LOG_COUNT",
     "NEVER_VISITED",
-    "NEVER_X_OTH",
     "NEXT_PATCH",
     "NOT_AT_RISK_LEFT_OUT",
     "NOT_IN_HISTORY_REASONS",
@@ -240,10 +240,6 @@ EVIDENCE_ARM = "log1p_evidence_count_candidate_arm"
 #: one), a stand-in the recency curve does not read (its ``by``,
 #: :data:`WELL_VISITED`, is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
-#: Never visited so far in the session, on the other-leaf rows (a stored
-#: column that nothing reads: no model term, and the plain shares read
-#: :data:`FAR_VISITED`).
-NEVER_X_OTH = "never_visited_x_oth"
 #: 1 on the leaf rows of an arm whose well was visited before the present visit
 #: in the session, whatever its place: the rows the recency curve acts on (the
 #: lead, 2026-12-27; on the far wells only before).
@@ -570,8 +566,8 @@ def check_candidates(table: pd.DataFrame) -> None:
         raise ValueError("an event's shares over its nine arms must sum to one")
 
 
-#: The columns about each candidate arm that the cohort reads from the
-#: event-arm table: each must be known before the event
+#: The columns about each candidate arm that the cohort holds, from the
+#: event-arm table or (the beliefs) the visit table: each must be known before the event
 #: (``covariate_timing.assert_predictor_timing``, the default rule; checked in
 #: :func:`content_rows`, as the rate series checks the columns of its terms).
 CANDIDATE_ARM_COLUMNS: tuple[str, ...] = (
@@ -598,8 +594,6 @@ _TABLE_COLUMNS = (
     RESPONSE,
     "visit_recency_trials",
     "is_candidate_arm_never_visited",
-    VALUE_ARM,
-    UNCERT_ARM,
 )
 
 
@@ -907,8 +901,18 @@ def content_rows(
         rows[column] = is_place[p].astype(float)
     for p, column in REW_X_PLACE.items():
         rows[column] = rows[REWARD] * rows[PLACE_COLUMNS[p]]
-    for column in BELIEF_COLUMNS:
-        rows[column] = np.where(leaf, table[column].to_numpy(dtype=float), 0.0)
+    # each leaf arm's well (well w's arm is arm w), from the visit's own row:
+    # the rate series' value of the same visit
+    beliefs = np.zeros((len(rows), len(BELIEF_COLUMNS)))
+    beliefs[leaf] = np.stack(
+        attach_port_beliefs(
+            rows.loc[leaf, [*SESSION_COLUMNS, VISIT]].astype({VISIT: np.int64}),
+            rows.loc[leaf, ARM].to_numpy(),
+            visits,
+        ),
+        axis=1,
+    )
+    rows[list(BELIEF_COLUMNS)] = beliefs
     # nine contiguous rows per event (sorted by session, event and arm), one
     # of them the current arm's
     n_arms = len(ALL_ARMS)
@@ -938,7 +942,6 @@ def content_rows(
     rows[WELL_VISITED] = (leaf & (never != 1)).astype(float)
     for p, column in NEVER_VISITED.items():
         rows[column] = (is_place[p] & (never == 1)).astype(float)
-    rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
     far = is_place[REFERENCE_PLACE]
     rows[FAR_VISITED] = (far & (never != 1)).astype(float)
     visited = rows[FAR_VISITED].to_numpy() == 1

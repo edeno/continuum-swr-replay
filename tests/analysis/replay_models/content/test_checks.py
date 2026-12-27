@@ -550,9 +550,9 @@ def test_the_recency_axes_are_on_the_visited_rows_of_each_place(unit_rows):
         assert axis.in_model and (axis.codes[on] >= 0).all()
         assert "never" not in [label for label, *_ in axis.labels]
     earlier = axes["earlier_visits"]
-    never = unit_rows[content_cohort.NEVER_X_OTH].to_numpy() == 1
     far = (unit_rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
-    assert (never & far).any() and (earlier.codes[never & far] == 0).all()
+    never = far & ~visited
+    assert never.any() and (earlier.codes[never] == 0).all()
     assert (earlier.applies == far).all()
 
 

@@ -199,7 +199,7 @@ def test_the_replay_of_a_well_is_read_at_its_cells_and_per_doubling():
     got = _values()
     for word, log_ratio in (
         ("one_visit_since", -1.0),
-        ("21_to_40_visits_since", 0.2),
+        ("twenty_one_to_forty_visits_since", 0.2),
         ("per_doubling", 0.1),
     ):
         for kind in ("swr", "no_swr", "difference"):

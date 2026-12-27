@@ -1848,7 +1848,7 @@ The cohort step of the model series: one session's rows of one kind, the in-visi
 
 The visit covariates of the rate and content series: one row per analyzed well visit.
 
-`evidence_count`, `next_choice_relative_value`, `trials_since_previous_visit`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_visit_covariates`
+`evidence_count`, `next_choice_relative_value`, `trials_since_previous_visit`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_port_beliefs`, `attach_visit_covariates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 

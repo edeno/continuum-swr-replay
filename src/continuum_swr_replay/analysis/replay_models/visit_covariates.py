@@ -123,6 +123,8 @@ __all__ = [
     "BEFORE_PATCH_SWITCH",
     "MISSING_REASONS",
     "PORT_BELIEFS",
+    "PORT_VARIANCES",
+    "attach_port_beliefs",
     "QVALS_COVARIATES",
     "QVALS_TRIAL",
     "RELATIVE_VALUE",
@@ -215,6 +217,8 @@ QVALS_COVARIATES: tuple[str, ...] = (VALUE, UNCERTAINTY, SINCE_RULE_CHANGE)
 #: Each well's belief mean before the visit's outcome, in well order
 #: (``qvals_table``): what :data:`RELATIVE_VALUE` is made of.
 PORT_BELIEFS: tuple[str, ...] = tuple(port_columns("reward_belief_mean"))
+#: Each well's belief variance, in the same order.
+PORT_VARIANCES: tuple[str, ...] = tuple(port_columns("reward_belief_variance"))
 
 #: Why a visit's qvals covariates are missing.
 MISSING_REASONS: tuple[str, ...] = (
@@ -231,6 +235,7 @@ _QVALS_COLUMNS = (
     "trial_reward",
     *QVALS_COVARIATES,
     *PORT_BELIEFS,
+    *PORT_VARIANCES,
 )
 _KEYS = [*SESSION_COLUMNS, "well_visit_id"]
 
@@ -430,7 +435,7 @@ def _visit_trials(
     at_well = joined[joined["at_the_well"]]
     # A trial's values are broadcast to its stops: they must agree.
     spread = at_well.groupby(["well_visit_id", QVALS_TRIAL])[
-        [*QVALS_COVARIATES, *PORT_BELIEFS, "trial_reward"]
+        [*QVALS_COVARIATES, *PORT_BELIEFS, *PORT_VARIANCES, "trial_reward"]
     ].nunique(dropna=False)
     if (spread > 1).any().any():
         raise ValueError(
@@ -457,15 +462,14 @@ def _visit_trials(
     for column, name in (
         (QVALS_TRIAL, QVALS_TRIAL),
         ("trial_reward", "qvals_trial_reward"),
-        *((c, c) for c in QVALS_COVARIATES),
+        *((c, c) for c in (*QVALS_COVARIATES, *PORT_BELIEFS, *PORT_VARIANCES)),
     ):
         values = visits["well_visit_id"].map(first[column]).to_numpy(dtype=float)
         values[~keep] = np.nan
         visits[name] = values
     visit = visits["well_visit_id"].to_numpy(dtype=np.int64)
-    beliefs = first[list(PORT_BELIEFS)].reindex(visit).to_numpy(dtype=float)
-    relative = next_choice_relative_value(beliefs, port[visit])
-    visits[RELATIVE_VALUE] = np.where(keep, relative, np.nan)
+    beliefs = visits[list(PORT_BELIEFS)].to_numpy(dtype=float)
+    visits[RELATIVE_VALUE] = next_choice_relative_value(beliefs, port[visit])
     return visits
 
 
@@ -486,7 +490,8 @@ def visit_covariates(
     qvals : pd.DataFrame
         ``qvals_table`` (rows of any session; unique ``stop_id``) with
         ``stop_id``, ``trial_number_by_epoch``, ``chosen_arm``,
-        ``trial_reward``, :data:`QVALS_COVARIATES` and :data:`PORT_BELIEFS`.
+        ``trial_reward``, :data:`QVALS_COVARIATES`, :data:`PORT_BELIEFS` and
+        :data:`PORT_VARIANCES`.
 
     Returns
     -------
@@ -497,7 +502,10 @@ def visit_covariates(
         :data:`UNTIL_PATCH_SWITCH`, :data:`BEFORE_PATCH_SWITCH`,
         :data:`VISITED_BEFORE`, :data:`QVALS_TRIAL`, ``qvals_trial_reward``,
         ``is_reward``, ``qvals_missing_reason``, ``n_qvals_trials`` (the distinct trials of
-        the visit's stops) and :data:`VISITS_TO_SESSION_END`.
+        the visit's stops), :data:`VISITS_TO_SESSION_END`, and each well's
+        belief before the visit's outcome (:data:`PORT_BELIEFS`,
+        :data:`PORT_VARIANCES`), which the content rows read
+        (:func:`attach_port_beliefs`).
         ``attrs["counts"]``: ``n_visits``, ``missing_by_covariate``,
         ``qvals_missing_by_reason``, ``n_visits_with_stops_of_two_trials``,
         ``n_reward_disagrees_with_qvals``.
@@ -561,6 +569,8 @@ def visit_covariates(
             "qvals_missing_reason",
             "n_qvals_trials",
             VISITS_TO_SESSION_END,
+            *PORT_BELIEFS,
+            *PORT_VARIANCES,
         ]
     ]
     reasons = out["qvals_missing_reason"].dropna().value_counts()
@@ -580,6 +590,49 @@ def visit_covariates(
         ),
     }
     return out
+
+
+def attach_port_beliefs(
+    visits_of_rows: pd.DataFrame, well: np.ndarray, covariates: pd.DataFrame
+) -> tuple[np.ndarray, np.ndarray]:
+    """The belief about one well for each row, from its visit's row: the one
+    source of a well's value and uncertainty, whichever stop of the visit an
+    event is in.
+
+    Parameters
+    ----------
+    visits_of_rows : pd.DataFrame, shape (n_rows, ...)
+        The session columns and ``well_visit_id`` of each row.
+    well : np.ndarray of int, shape (n_rows,)
+        The well read on each row.
+    covariates : pd.DataFrame
+        :func:`visit_covariates`' rows (of the same sessions).
+
+    Returns
+    -------
+    mean, variance : np.ndarray, shape (n_rows,)
+        The belief before the visit's outcome; NaN where the visit has none.
+
+    Raises
+    ------
+    ValueError
+        If ``covariates`` holds a visit twice, or a row's visit has no row.
+    """
+    require_columns(covariates, [*_KEYS, *PORT_BELIEFS, *PORT_VARIANCES], "covariates")
+    index = pd.MultiIndex.from_frame(covariates[_KEYS].astype(str))
+    if not index.is_unique:
+        raise ValueError("covariates must hold one row per visit")
+    at = index.get_indexer(pd.MultiIndex.from_frame(visits_of_rows[_KEYS].astype(str)))
+    if (at < 0).any():
+        raise ValueError(
+            f"{int((at < 0).sum())} row(s) have no covariate row for their visit"
+        )
+    well = np.asarray(well, dtype=np.int64)
+    mean, variance = (
+        covariates[list(columns)].to_numpy(dtype=float)[at, well]
+        for columns in (PORT_BELIEFS, PORT_VARIANCES)
+    )
+    return mean, variance
 
 
 def attach_visit_covariates(

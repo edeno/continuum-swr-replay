@@ -426,7 +426,8 @@ def test_the_recency_weight_is_the_share_weighted_recency_of_the_visited_arms():
     # it acts on the wells of every place, never on a never-visited one
     wells = {cc.REFERENCE_PLACE, "near_well", "current"}
     assert set(content.loc[acts, cc.PLACE]) == wells
-    assert (content.loc[acts, cc.NEVER_X_OTH] == 0).all()
+    far = content[cc.PLACE] == cc.REFERENCE_PLACE
+    assert (content.loc[acts & far, cc.ARM_VISIT_LAGS[0]] == 1).all()
     centers = {}
     for place in wells:
         on = acts & (content[cc.PLACE] == place)

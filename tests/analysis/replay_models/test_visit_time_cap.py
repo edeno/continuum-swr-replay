@@ -37,6 +37,7 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.content import design as cd
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     PORT_BELIEFS,
+    PORT_VARIANCES,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,
     VALUE,
@@ -136,6 +137,7 @@ def _qvals() -> pd.DataFrame:
             "rpe_postoutcome": 0.5,
             "trial_reward": [0, 0, 1, 1, 0],
             **dict.fromkeys(PORT_BELIEFS, 0.5),
+            **dict.fromkeys(PORT_VARIANCES, 0.05),
         }
     )
 

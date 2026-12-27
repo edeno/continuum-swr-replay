@@ -59,8 +59,8 @@ def test_the_recency_curve_acts_on_every_visited_well_and_no_other_row():
     (rows,) = sessions.values()
     far = (rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
     leaf = (rows[content_cohort.LEAF] == 1).to_numpy()
-    never = (rows[content_cohort.NEVER_X_OTH] == 1).to_numpy()
-    assert never.any() and (far & never).any()
+    never = far & (rows[content_cohort.WELL_VISITED] == 0).to_numpy()
+    assert never.any()
     visited = rows[content_cohort.FAR_VISITED].to_numpy() == 1
     assert not (visited & ~far).any() and not (visited & never).any()
     # a visited far well is one with a visit 1 back: the familiarity curve's
@@ -109,9 +109,7 @@ def test_the_deviation_of_an_event_with_one_missing_leaf_value_by_hand():
     ).rows
     deviation = content_design.within_event_deviation(rows, content_cohort.VALUE_ARM)
     first = (rows[content_cohort.UNIT] == 1).to_numpy()
-    raw = table.loc[
-        table["event_id"] == 1, content_cohort.VALUE_ARM
-    ].to_numpy()  # arms 0..8
+    raw = rows.loc[first, content_cohort.VALUE_ARM].to_numpy()  # arms 0..8
     known = raw[1:6]  # arms 1 to 5 (arm 0 missing)
     expected = np.r_[0.0, known - known.mean(), 0.0, 0.0, 0.0]
     np.testing.assert_allclose(deviation[first], expected, atol=1e-15)
