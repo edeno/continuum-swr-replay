@@ -63,6 +63,7 @@ QUESTIONS = (
     "Q-uncertainty",
     "Q-uncertainty-drift",
     "Q-rule-change",
+    "Q-recency",
     "Q-patch-switch",
 )
 
@@ -118,6 +119,7 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
     rows = rate_fit.unit_rows(
         {KEYS[0]: rows}, rate_models.on_b4("Q-surprise"), NEUTRAL
     )[0][KEYS[0]]
+    rows = rate_models.recency_columns(rows)
     b4 = list(rate_models.build_visit_rate_design("B4", rows, NEUTRAL).coef_names)
     names = {
         "value": [VALUE],
@@ -128,6 +130,8 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
             rate_models.APPLIES[SINCE_RULE_CHANGE],
             f"s({rate_models.LOG_COUNT[SINCE_RULE_CHANGE]}):{rate_models.APPLIES[SINCE_RULE_CHANGE]}=1",
         ],
+        "s(log(since_visit))": [rate_models.RECENCY_TERM],
+        "never_visited": [rate_models.NEVER_VISITED],
         "s(since_patch_switch)": [
             rate_models.APPLIES[SINCE_PATCH_SWITCH],
             f"s({rate_models.LOG_COUNT[SINCE_PATCH_SWITCH]}):{rate_models.APPLIES[SINCE_PATCH_SWITCH]}=1",

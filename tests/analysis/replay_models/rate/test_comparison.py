@@ -309,6 +309,7 @@ def test_each_question_leaves_out_its_own_terms_of_the_joint_model():
     assert rc.LEFT_OUT["Q-history"] == ("s(log(lag), by = R_past)",)
     assert rc.LEFT_OUT["Q-drift"] == ("s(trial)",)
     assert rc.LEFT_OUT["Q-rule-change"] == ("s(since_rule_change)",)
+    assert rc.LEFT_OUT["Q-recency"] == ("s(log(since_visit))", "never_visited")
     assert rc.LEFT_OUT["Q-patch-switch"] == ("s(since_patch_switch)",)
     # The uncertainty is not in the joint model (the lead's decision of
     # 2026-12-03): neither of its questions has an adjusted reading of this
@@ -422,6 +423,7 @@ PINNED_COMPARISONS = (
         "Q-drift",
     ),
     ("Q-rule-change against B7", "alone", "Q-rule-change", "Q-rule-change", "B7"),
+    ("Q-recency against B7", "alone", "Q-recency", "Q-recency", "B7"),
     ("Q-patch-switch against B7", "alone", "Q-patch-switch", "Q-patch-switch", "B7"),
     ("Q-first-visit against B7", "alone", "Q-first-visit", "Q-first-visit", "B7"),
     (
@@ -460,6 +462,13 @@ PINNED_COMPARISONS = (
         "joint without Q-rule-change",
     ),
     (
+        "joint against joint without Q-recency",
+        "adjusted",
+        "Q-recency",
+        "joint",
+        "joint without Q-recency",
+    ),
+    (
         "joint against joint without Q-patch-switch",
         "adjusted",
         "Q-patch-switch",
@@ -475,6 +484,7 @@ PINNED_DROPPED = {
     "joint without Q-surprise": ("rew:value",),
     "joint without Q-drift": ("s(trial)",),
     "joint without Q-rule-change": ("s(since_rule_change)",),
+    "joint without Q-recency": ("s(log(since_visit))", "never_visited"),
     "joint without Q-patch-switch": ("s(since_patch_switch)",),
 }
 
@@ -506,6 +516,8 @@ def test_the_comparisons_of_the_step_alone_and_adjusted_readings_are_unchanged()
         "rew:value",
         "s(trial)",
         "s(since_rule_change)",
+        "s(log(since_visit))",
+        "never_visited",
         "s(since_patch_switch)",
     )
 

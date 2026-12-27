@@ -102,8 +102,10 @@ from .. import series_form as sf
 from .. import series_readings
 from .. import visit_cohort as vc
 from ..visit_covariates import (
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     VALUE,
+    VISITED_BEFORE,
 )
 from ..visit_design import KIND_GIVEN_AN_EVENT, TIME_TOLERANCE_S
 from . import event_history as eh
@@ -348,8 +350,16 @@ def _patch_switch(n: np.ndarray) -> np.ndarray:
     return MODERATE_LOG_RATIO * np.exp(-np.asarray(n, dtype=float) / 3.0)
 
 
+def _recency(trials: np.ndarray) -> np.ndarray:
+    """Over the trials since the visited well's previous visit, on the wells
+    visited before: a rise to 1.25 (the content series' shape)."""
+    n = np.clip(np.asarray(trials, dtype=float), *sf.RECENCY_TRIALS)
+    return MODERATE_LOG_RATIO * (1.0 - np.exp(-(n - 1.0) / 10.0))
+
+
 #: Each question's planted effect, by its term key: a slope per SD of the
-#: animal's visits (the number is the log rate ratio per SD), or a curve.
+#: animal's visits (the number is the log rate ratio per SD), the level of the
+#: visits to a well not visited before, or a curve.
 EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     rate_models.REWARD_HISTORY_KEY: _reward_history,
     rate_models.VALUE_KEY: MODERATE_LOG_RATIO,
@@ -357,6 +367,8 @@ EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
     rate_models.DRIFT_KEY: _drift,
     rate_models.UNCERTAINTY_KEY: MODERATE_LOG_RATIO,
     rate_models.RULE_CHANGE_KEY: _rule_change,
+    rate_models.RECENCY_KEY: _recency,
+    rate_models.NEVER_KEY: MODERATE_LOG_RATIO,
     rate_models.PATCH_SWITCH_KEY: _patch_switch,
 }
 
@@ -408,6 +420,8 @@ EFFECT_NAMES: dict[str, str] = {
     rate_models.DRIFT_KEY: "drift",
     rate_models.UNCERTAINTY_KEY: "uncertainty",
     rate_models.RULE_CHANGE_KEY: "rule_change",
+    rate_models.RECENCY_KEY: "recency",
+    rate_models.NEVER_KEY: "never_visited",
     rate_models.PATCH_SWITCH_KEY: "patch_switch",
 }
 
@@ -508,7 +522,9 @@ def planted_log_ratio(
     A slope is ``size / SD * (x - center)`` (:class:`Scales`), 0 where the
     covariate is missing; ``rew:value`` is ``rew`` times that; a count curve
     is its curve where it applies (``models.APPLIES``: after the
-    session's first real change or switch, the count known), else 0.
+    session's first real change or switch, the count known), else 0; the
+    recency curve is its curve on the visits to a well visited before, and
+    ``never_visited`` its level on the others.
 
     Parameters
     ----------
@@ -534,6 +550,11 @@ def planted_log_ratio(
             applies = rate_models.curve_applies(rows, count)
             n = rows[count].fillna(0.0).to_numpy(dtype=float)
             out += np.where(applies, effect(n), 0.0)
+        elif key == rate_models.RECENCY_KEY:
+            visited = rows[VISITED_BEFORE].to_numpy(dtype=float)
+            out += visited * effect(rows[SINCE_WELL_VISIT].to_numpy(dtype=float))
+        elif key == rate_models.NEVER_KEY:
+            out += effect * (1.0 - rows[VISITED_BEFORE].to_numpy(dtype=float))
         else:
             column = UNCERTAINTY if key == rate_models.UNCERTAINTY_KEY else VALUE
             x = rows[column].to_numpy(dtype=float) - scales.center[column]
@@ -920,6 +941,19 @@ def _truth_rows(
         shape = effect(counts) - level
         add(series_readings.count_shape_table(count), count, counts, shape)
         add("values", rate_models.APPLIES[count], [np.nan], [level])
+    # the recency curve less its mean over the unit's rows of a well visited
+    # before, where the fitted curve sums to zero; the level of a well not
+    # visited before is against that mean
+    recency = np.asarray(sf.RECENCY_GRID, dtype=float)
+    curve, mean = np.zeros(recency.size), 0.0
+    if rate_models.RECENCY_KEY in planted:
+        recency_of = EFFECTS[rate_models.RECENCY_KEY]
+        visited = rows[VISITED_BEFORE].to_numpy(dtype=float) == 1
+        trials = rows.loc[visited, SINCE_WELL_VISIT].to_numpy(dtype=float)
+        curve, mean = recency_of(recency), float(recency_of(trials).mean())
+    add("recency_curves", rate_models.RECENCY_TERM, recency, curve - mean)
+    level = EFFECTS[rate_models.NEVER_KEY] if rate_models.NEVER_KEY in planted else 0.0
+    add("values", rate_models.NEVER_VISITED, [np.nan], [level - mean])
     lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
     for past_kind, which in (("same", "self"), ("other", "other")):
         values = np.zeros(lag_s.size)
@@ -1020,6 +1054,11 @@ def truth_table(
       applies, at each count.
     - ``count_shape_curves_<count>``: the same less its mean over the unit's
       bins where the curve applies (NaN for a unit without such a bin).
+    - ``recency_curves``: the planted curve over the trials since the well's
+      previous visit less its mean over the unit's bins at a well visited
+      before; the level of a well not visited before (the value
+      ``models.NEVER_VISITED``) is the planted level less that mean, so with
+      the curve planted alone it is not 0.
     - ``history_curves``: the planted kernel (:func:`history_kernel`) of one
       past event of the same kind and of the other kind at each lag (zero
       with the noise ``"independent"``); for the kind model, by the past

@@ -139,6 +139,7 @@ def test_the_table_has_the_three_layers() -> None:
         "Q-uncertainty": ("uncert",),
         "Q-uncertainty-drift": ("s(trial)", "uncert"),
         "Q-rule-change": ("s(since_rule_change)",),
+        "Q-recency": ("s(log(since_visit))", "never_visited"),
         "Q-patch-switch": ("s(since_patch_switch)",),
         "Q-first-visit": ("first_visit",),
     }

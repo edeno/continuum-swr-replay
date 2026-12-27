@@ -22,8 +22,9 @@ Every curve is read in the same four ways, in the same columns:
   session), :func:`count_effect_curves` (the level after the session's
   first real change plus the curve over the trials since the rule change or
   the visits since the patch switch), :func:`count_shape_curves` (that curve
-  without the level, against its own mean) and :func:`value_curves` (the value as
-  a smooth, ``joint:value-smooth``, against value 0.5). Every row carries
+  without the level, against its own mean), :func:`recency_curves` (the
+  trials since the visited well's previous visit) and :func:`value_curves`
+  (the value as a smooth, ``joint:value-smooth``, against value 0.5). Every row carries
   its unit's key, ``kind``, ``model`` and ``term``.
 - (b) The data counts along the axis, joined to each point: on a time,
   visit or count axis the ``visits_<state>``, ``bins_<state>`` and
@@ -43,7 +44,8 @@ Every curve is read in the same four ways, in the same columns:
   number of days with a value, their mean, SD, smallest and largest.
 
 The simple coefficients that are read (``rew``, value, ``rew:value``,
-uncertainty, the log evidence count and the levels after a change;
+uncertainty, the log evidence count, the level of a well not visited before
+and the levels after a change;
 ``models.READ_SLOPES``), the
 value slope in rewarded time, the sum of the value's and ``rew:value``'s
 (:data:`VALUE_IN_REWARDED_TIME`), each well's level (its deviation from the
@@ -126,6 +128,7 @@ from ..series_readings import (
     unit_curve_rows,
     value_curve_rows,
 )
+from ..visit_covariates import SINCE_WELL_VISIT
 from . import event_history as eh
 from .fit import VisitRateFit, model_rows
 from .models import (
@@ -153,8 +156,12 @@ from .models import (
     LEAVING_KEY,
     LEAVING_TERM,
     LOG_ARRIVAL,
+    NEVER_KEY,
+    NEVER_VISITED,
     NO_VISIT_SD,
     NOT_IN_MODEL,
+    RECENCY_KEY,
+    RECENCY_TERM,
     REW_X_VALUE,
     REW_X_VALUE_KEY,
     REWARD,
@@ -213,6 +220,7 @@ __all__ = [
     "drift_curves",
     "history_curves",
     "lag_curves",
+    "recency_curves",
     "reward_effect_curves",
     "settings_id",
     "spread_over_days",
@@ -296,6 +304,9 @@ ESTIMANDS: dict[str, tuple[str, str]] = {
     UNCERTAINTY: (UNCERTAINTY, UNCERTAINTY_KEY),
     EVIDENCE: (EVIDENCE, EVIDENCE_KEY),
     FIRST_VISIT: (FIRST_VISIT, FIRST_VISIT_KEY),
+    # a visit to a well not visited before in the session against one to a well
+    # visited before, at the recency curve's mean over the unit's rows
+    NEVER_VISITED: (NEVER_VISITED, NEVER_KEY),
     REW_X_VALUE: (REW_X_VALUE, REW_X_VALUE_KEY),
     **{APPLIES[count]: (APPLIES[count], key) for key, count in COUNT_TERMS.items()},
     VALUE_IN_REWARDED_TIME: (VALUE, REW_X_VALUE_KEY),
@@ -1000,6 +1011,52 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         seed,
         TRIAL,
         TRIAL,
+    )
+
+
+def recency_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
+    """The curve over the trials since the visited well's visit before the
+    present one, in each unit of the fit, with its bands and the counts along
+    its axis.
+
+    The curve is read at ``series_form.RECENCY_GRID`` (trials; the curve is
+    over their log). It sums to zero over the unit's rows of a well visited
+    before, so a point is the log rate ratio of a visit at that count against
+    the curve's mean over those rows; the level of a well not visited before,
+    against the same mean, is the estimand ``models.NEVER_VISITED``. Shown,
+    not tested.
+
+    Parameters
+    ----------
+    fit : VisitRateFit
+        A fit of one kind of a model with the recency curve.
+    seed : int
+        The bands' seed, the same in every unit.
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`clock_curves`, with ``axis``
+        ``visit_covariates.SINCE_WELL_VISIT`` and ``point`` the trials, and
+        the counts of the point's cell (``series_form.recency_grid_cells``)
+        over the rows of a well visited before, in each state.
+
+    Raises
+    ------
+    ValueError
+        For a model without the recency curve.
+    """
+    grid = np.asarray(sf.RECENCY_GRID, dtype=float)
+    return _curve_table(
+        fit,
+        RECENCY_KEY,
+        RECENCY_TERM,
+        lambda design: curve_rows(design, RECENCY_TERM, probe)(np.log(grid)),
+        grid,
+        "point",
+        seed,
+        SINCE_WELL_VISIT,
+        SINCE_WELL_VISIT,
     )
 
 

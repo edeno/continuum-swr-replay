@@ -103,6 +103,7 @@ CURVES: dict[str, str] = {
     "history_curves": "lag_s",
     "drift_curves": "point",
     "value_curves": "point",
+    "recency_curves": "point",
     count_effect_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
     count_effect_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
     count_shape_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
