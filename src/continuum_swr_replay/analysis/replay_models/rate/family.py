@@ -298,6 +298,7 @@ CURVE_TABLES = {
     ),
     "drift_curves": ((rate_models.DRIFT_KEY,), vst.drift_curves),
     "value_curves": ((rate_models.VALUE_SMOOTH_KEY,), vst.value_curves),
+    "recency_curves": ((rate_models.RECENCY_KEY,), vst.recency_curves),
     **{
         series_readings.count_effect_table(count): (
             (key,),

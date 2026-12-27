@@ -11,8 +11,9 @@ visit index (``series_form.outcome_columns`` at the visit's first bin, the
 model's own columns). Then ``visit_covariate_gate.collinearity_gate``
 reports, per animal and for all animals, on the set: value, uncertainty,
 this visit's outcome, outcome x value, the ten earlier outcomes, the
-recording day (linear), and the visit index, the trials since the rule
-change and the visits since the patch entry (curves, on the model's bases).
+relative value of the next choice, the recording day (linear), and the visit
+index, the trials since the rule change, the visits since the patch entry and
+the trials since the well's previous visit (curves, on the model's bases).
 
 Two parameterizations, each its own rows (``parameterization``): ``model``,
 the product of the outcome and the value centered on the animal's mean over

@@ -915,12 +915,11 @@ def build_content_design(
 
 # --- The counts along the curves' axes ---------------------------------------------
 
-#: The points of the recency curve (the model's count, the port experiences
-#: since the arm's last one; :func:`visits_since_last_visit` is what the
-#: figures draw): the well visited just before the present visit is at 2, and
-#: the current well, counted from its visit before the present one, at 3 when
-#: the animal goes back and forth in its patch.
-RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
+#: The points of the recency curve and their cells, those of both series (the
+#: model's count, the port experiences since the arm's last one;
+#: :func:`visits_since_last_visit` is what the figures draw).
+RECENCY_GRID = sf.RECENCY_GRID
+recency_grid_cells = sf.recency_grid_cells
 #: What the model's recency count less this is: the visits since the arm's
 #: last visit, as the figures draw it and the behavior summary reports it
 #: (the lead, 2026-12-13; the model is unchanged). The model's count
@@ -959,20 +958,6 @@ def visits_since_last_visit(count: ArrayLike) -> np.ndarray:
 #: count 21, so the grid points drawn are those drawn before the shift (2 to
 #: 16, 1 to 15 visits since).
 RECENCY_DRAWN_END = 20.0
-
-
-def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:
-    """The recency grid's points (:data:`RECENCY_GRID`, trials) and its cells'
-    edges: from 1, half way between the points on the log axis, to ``inf``.
-
-    Returns
-    -------
-    points : np.ndarray, shape (n_points,)
-    edges : np.ndarray, shape (n_points + 1,)
-    """
-    points = np.asarray(RECENCY_GRID, dtype=float)
-    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
-    return points, np.r_[1.0, middle, np.inf]
 
 
 AXIS_COUNTS = sf.AXIS_COUNTS

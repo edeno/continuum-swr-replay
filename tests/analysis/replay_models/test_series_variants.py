@@ -12,8 +12,9 @@ OLD joint model's, pinned before the change.
 
 The pinned fits (:data:`PINNED`) were made with the joint model as it was
 before the change (``python tests/analysis/replay_models/test_series_variants.py
-joint`` on the code before it); ``joint:unc`` must give the same
-coefficients. Every fitted number here is a simulation number.
+joint`` on the code before it); ``joint:unc`` less the recency's terms, which
+came later, must give the same coefficients (:func:`old_joint`). Every fitted
+number here is a simulation number.
 """
 
 from __future__ import annotations
@@ -76,9 +77,22 @@ def _content_sessions() -> dict:
     return cc.session_rows(drawn)
 
 
-def fitted(model: str, families=("rate", "content")) -> dict[str, dict]:
-    """The coefficients of ``model``'s fit at the animal in each of
-    ``families``, by family."""
+def old_joint() -> rate_models.SeriesModel:
+    """``joint:unc`` without the recency's terms: the joint model as it was
+    pinned, given whole."""
+    unc = rate_models.VARIANTS["joint:unc"]
+    recency = (rate_models.RECENCY_KEY, rate_models.NEVER_KEY)
+    return sf.variant(
+        rate_models.MODELS["joint"],
+        ":unc without the recency",
+        unc.question,
+        [t for t in unc.terms if t not in recency],
+    )
+
+
+def fitted(model, families=("rate", "content")) -> dict[str, dict]:
+    """The coefficients of the fit of ``model`` (a name, or a model given
+    whole) at the animal in each of ``families``, by family."""
     fits = {}
     if "rate" in families:
         fits["rate"] = rate_fit.fit_visit_rate(
@@ -163,6 +177,7 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
         "Q-uncertainty",
         "Q-uncertainty-drift",
         "Q-first-visit",
+        "Q-relative-value",
     }
     # the content series by place: the first visit after a switch is
     # supplemental there too (decisions of 2026-12-11)
@@ -182,6 +197,7 @@ def test_the_variants_of_each_family():
         "joint:unc": (rate_models.UNCERTAINTY_KEY,),
         "joint:value-smooth": (rate_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (rate_models.EVIDENCE_KEY,),
+        "joint:relative-value": (rate_models.RELATIVE_VALUE_KEY,),
         "joint:before-switch": (rate_models.BEFORE_SWITCH_KEY,),
         "joint:first-visit": (rate_models.FIRST_VISIT_KEY,),
     }
@@ -246,17 +262,22 @@ def test_the_value_smooth_is_a_curve_reml_chooses_in_both_families():
 
 
 def test_joint_unc_has_the_old_joint_models_terms_in_their_order():
-    """The rate series' (the content series by place, of 2026-12-11, has new
-    models: its old joint model is not one of them)."""
+    """The rate series', and the recency's two terms just before the patch
+    switch's (the content series by place, of 2026-12-11, has new models: its
+    old joint model is not one of them)."""
     stored = json.loads(PINNED.read_text())
-    assert list(rate_models.VARIANTS["joint:unc"].terms) == stored["rate"]["terms"]
+    assert list(old_joint().terms) == stored["rate"]["terms"]
+    assert set(rate_models.VARIANTS["joint:unc"].terms) - set(old_joint().terms) == {
+        rate_models.RECENCY_KEY,
+        rate_models.NEVER_KEY,
+    }
 
 
 @pytest.mark.slow
 def test_joint_unc_gives_the_old_joint_models_coefficients():
     """The rate series' (the content series by place has new models)."""
     stored = json.loads(PINNED.read_text())
-    now = fitted("joint:unc", families=("rate",))
+    now = fitted(old_joint(), families=("rate",))
     for family in ("rate",):
         assert now[family]["status"] == stored[family]["status"] == "converged"
         assert now[family]["coef_names"] == stored[family]["coef_names"]

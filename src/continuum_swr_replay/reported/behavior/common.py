@@ -40,6 +40,7 @@ TAGS = {
     "rate_heldout_uncertainty": Tags(("3.19", "3.21"), ("S4i",)),
     "rate_heldout_value_smooth": Tags(("3.18", "3.21"), ("S4i",)),
     "rate_heldout_evidence": Tags(("3.19", "3.21"), ("S4i",)),
+    "rate_heldout_relative_value": Tags(("3.18", "3.21"), ("S4i",)),
     "rate_heldout_patch_switch": Tags(("3.17", "3.21")),
     "rate_heldout_patch_switch_curve": Tags(("3.17", "3.21"), ("4f",)),
     "rate_heldout_variants": Tags(("3.21",), ("S4i",)),

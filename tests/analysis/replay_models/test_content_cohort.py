@@ -397,22 +397,6 @@ def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
     assert not first[list(cc.REW_X_PLACE.values())].to_numpy().any()
 
 
-def test_the_trials_since_the_previous_visit_by_hand():
-    """The visits to wells 0, 1, 0, 3, 1, 0: each visit's count from the visit
-    to the same well before it, plus one (the well visited just before the
-    present one would be 2); with none, the experiences so far plus one."""
-    port = np.array([0, 1, 0, 3, 1, 0])
-    trials, never = cc.trials_since_previous_visit(
-        np.array([0, 1, 2, 3, 4, 5, 5]), port
-    )
-    np.testing.assert_array_equal(never, [True, True, False, True, False, False, False])
-    np.testing.assert_array_equal(trials, [2, 3, 3, 5, 4, 4, 4])
-    # the same well visited again and again: the visit just before
-    trials, never = cc.trials_since_previous_visit(np.arange(3), np.array([4, 4, 4]))
-    np.testing.assert_array_equal(trials, [2, 2, 2])
-    np.testing.assert_array_equal(never, [True, False, False])
-
-
 def test_the_recency_is_clipped_at_its_curves_range():
     """The animal is back at its first well after 210 visits elsewhere: the
     current well (212 trials) and the near well, never visited, are both at the

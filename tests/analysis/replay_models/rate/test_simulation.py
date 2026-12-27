@@ -20,10 +20,13 @@ from continuum_swr_replay.analysis.replay_models.rate.event_history import (
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import KINDS
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
+    RELATIVE_VALUE,
     SINCE_RULE_CHANGE,
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     UNTIL_PATCH_SWITCH,
     VALUE,
+    VISITED_BEFORE,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
 from continuum_swr_replay.intervals import intersect
@@ -501,8 +504,14 @@ def _predictor(term, rows, truth, scales):
         n, value = _curve(truth, f"count_effect_curves_{count}")
         x = np.interp(rows[count].fillna(0.0).to_numpy(dtype=float), n, value)
         return np.where(rate_models.curve_applies(rows, count), x, 0.0)
+    if term in (rate_models.RECENCY_KEY, rate_models.NEVER_KEY):
+        n, value = _curve(truth, "recency_curves")
+        x = np.interp(rows[SINCE_WELL_VISIT].to_numpy(dtype=float), n, value)
+        level = _value(truth, rate_models.NEVER_VISITED)
+        return np.where(rows[VISITED_BEFORE].to_numpy() == 1, x, level)
     name, column = {
         rate_models.VALUE_KEY: (VALUE, VALUE),
+        rate_models.RELATIVE_VALUE_KEY: (RELATIVE_VALUE, RELATIVE_VALUE),
         rate_models.UNCERTAINTY_KEY: (UNCERTAINTY, UNCERTAINTY),
         rate_models.REW_X_VALUE_KEY: (rate_models.REW_X_VALUE, VALUE),
     }[term]

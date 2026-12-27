@@ -665,6 +665,10 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         TAGS["rate_heldout_value_smooth"],
     ),
     "joint:evidence against joint": ("evidence", TAGS["rate_heldout_evidence"]),
+    "joint:relative-value against joint": (
+        "relative_value",
+        TAGS["rate_heldout_relative_value"],
+    ),
     "joint against joint without Q-patch-switch": (
         "patch_switch",
         TAGS["rate_heldout_patch_switch_curve"],

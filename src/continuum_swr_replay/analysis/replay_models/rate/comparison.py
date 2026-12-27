@@ -13,7 +13,8 @@ ONE question's own term:
   B7 against B6);
 - ``alone``: each question's model against its parent (the base B7; the
   uncertainty beside the drift, Q-uncertainty-drift, against the drift's
-  model Q-drift);
+  model Q-drift; the relative value beside the value, Q-relative-value,
+  against Q-value);
 - ``adjusted``: the joint model with the question's own terms against the
   joint model without them (:func:`_adjusted`). For a term that another
   question's term needs (``value``, which ``rew:value`` reads), the larger
@@ -26,8 +27,9 @@ ONE question's own term:
 - ``adjusted``, each variant of the joint model against it
   (``models.VARIANTS``, ``series_comparison.variant_comparisons``):
   ``joint:unc`` (the uncertainty slope), ``joint:value-smooth`` (the value as
-  a smooth in place of its straight line) and ``joint:evidence`` (the slope
-  on the log evidence count), each against ``joint``. ``joint:value-smooth``
+  a smooth in place of its straight line), ``joint:evidence`` (the slope
+  on the log evidence count) and ``joint:relative-value`` (the relative value
+  of the next choice), each against ``joint``. ``joint:value-smooth``
   does not have ``joint``'s value slope, but ``joint`` is its limit: the
   smooth is centered with the second-order penalty, whose null space is the
   straight line, so with its penalty at infinity it is the value slope (not
@@ -358,6 +360,7 @@ SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Uncertainty", "joint:unc against joint"),
     ("Value as a smooth", "joint:value-smooth against joint"),
     ("Evidence count", "joint:evidence against joint"),
+    ("Relative value", "joint:relative-value against joint"),
 )
 """The supplement's held-out gains (the lead's decision of 2026-12-03):
 each variant about the value or the uncertainty (``models.VARIANTS``) against

@@ -129,17 +129,15 @@ def test_a_fit_of_an_unknown_family_is_refused(sessions, tmp_path):
         rate_io.load_fit(path, cohort)
 
 
-#: The family digests of the code now (2026-12-13). They changed once, for
-#: ``rate``, when the digest stopped reading the stored addresses of
-#: ``runs.stored_objects`` (the store without pickles): a function's module
-#: and name are now those of the code; and again for both families with the
-#: rebuild's models, refitted as the pinned run rebuild-20261212 (whose 230
-#: rate fits and 85 event-kind fits carry these digests, checked 2026-12-13).
-#: A digest that changes makes every stored fit of the family unreadable
-#: (``series_io.read_fit``); change a value here only on purpose, with a refit.
+#: The family digests of the code now. A digest that changes makes every stored
+#: fit of the family unreadable (``series_io.read_fit``); change a value here
+#: only on purpose, with a refit. These are of the models with the recency's
+#: terms and the relative value, which no stored run has: the fits of the
+#: pinned run rebuild-20261212 carry the digests before them, so this code
+#: reads its tables and refuses its fits until the series is fitted again.
 DIGESTS = {
-    "rate": "73a5082f582a82341748c7c1503cdd6bdc9607a2fd07a9ef42f6213c010e1ec6",
-    "event kind": "84cee31e7e0f92b3def2e785871d734d76abe0e49fb29317627a7c27c8c3dc04",
+    "rate": "c2a4fca92d3928fbeb430f2cb73dca445b310a161a7d868a243e5ca1cb7c8427",
+    "event kind": "a3b031c020f7062d5018a69fc9af480049b3c1b3ef3f2cca3e252a299a406291",
 }
 
 

@@ -59,12 +59,16 @@ def port_experiences(
 def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.DataFrame:
     """The rate series' visit table of every visit (the columns
     ``attach_visit_covariates`` joins): rule blocks of :data:`BLOCK` visits,
-    the visits since the patch entry (``visits_since_patch_entry``)."""
+    the visits since the patch entry (``visits_since_patch_entry``) and the
+    trials since the well's previous visit (``trials_since_previous_visit``)."""
     n = len(experiences)
     patch = experiences["patch"].to_numpy()
     since_rule = np.arange(n) % BLOCK
     since_patch = vc.visits_since_patch_entry(patch)
     switched = np.r_[False, patch[1:] != patch[:-1]]
+    since_visit, never = vc.trials_since_previous_visit(
+        np.arange(n), experiences["port"].to_numpy()
+    )
     return pd.DataFrame(
         {
             "animal": key[0],
@@ -79,6 +83,9 @@ def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.Data
             vc.AFTER_PATCH_SWITCH: np.maximum.accumulate(switched).astype(float),
             vc.UNTIL_PATCH_SWITCH: vc.visits_until_patch_switch(patch),
             vc.BEFORE_PATCH_SWITCH: vc._before_last_switch(patch),
+            vc.SINCE_WELL_VISIT: since_visit,
+            vc.VISITED_BEFORE: (~never).astype(float),
+            vc.RELATIVE_VALUE: 0.0,
             "qvals_missing_reason": None,
         }
     )

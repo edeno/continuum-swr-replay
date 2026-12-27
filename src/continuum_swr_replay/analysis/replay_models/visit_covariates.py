@@ -2,8 +2,8 @@
 well visit.
 
 :func:`visit_covariates` gives, for the analyzed visits of one session (the
-visits with an in-visit bin of ``visit_design.visit_timebins``), five
-covariates and three flags, each constant over the bins of its visit. The
+visits with an in-visit bin of ``visit_design.visit_timebins``), seven
+covariates and four flags, each constant over the bins of its visit. The
 series' names (:data:`SERIES_COLUMNS`) and the columns:
 
 - ``value``: :data:`VALUE`, the pre-outcome Beta belief mean of the visited
@@ -39,6 +39,22 @@ series' names (:data:`SERIES_COLUMNS`) and the columns:
   ends, 0 in the session's last patch. The one covariate here that reads
   later visits: as the time until leaving, it describes and does not predict
   (the term that reads it is ``descriptive``).
+- ``since_visit``: :data:`SINCE_WELL_VISIT`, the trials since the animal was
+  last at the visited well, counted from the well's visit before the present
+  one (:func:`trials_since_previous_visit`: 2 for the well visited just
+  before, 3 when the animal goes back and forth between two wells).
+  :data:`VISITED_BEFORE` is 1 where the session has such an earlier visit;
+  where it has none, 0, and the count holds a stand-in (the port experiences
+  so far plus one) that no model reads.
+- ``rel_value``: :data:`RELATIVE_VALUE`, the value of leaving the patch less
+  the value of staying, for the animal's NEXT choice
+  (:func:`next_choice_relative_value`): the larger of the other two patches'
+  mean beliefs less the belief about the other well of the visited patch, in
+  probability, every belief from before this visit's outcome. The content
+  series makes the same number from its event-arm rows
+  (``content.design.relative_value``). ``qvals_table``'s
+  ``relative_value_switch_minus_stay_preoutcome`` is that of the choice that
+  brought the animal to this well, so it is not read.
 
 How a model treats the visits before the first real change or switch (the
 curve applies only after it, or from the session start) is a setting of the
@@ -70,9 +86,10 @@ visits where it disagrees with the port experience's ``is_reward`` are
 counted (``n_reward_disagrees_with_qvals``).
 
 **Timing.** Each covariate is known when the visit starts. ``value``,
-``uncert`` and ``since_patch_switch`` are values of the visited well, known
-after the choice (``Availability.POST_CHOICE``); ``trial`` and
-``since_rule_change`` before it. On a bin inside the visit all of them may
+``uncert``, ``since_patch_switch``, ``since_visit`` and ``rel_value`` read
+which well the animal is at, known after the choice
+(``Availability.POST_CHOICE``); ``trial`` and ``since_rule_change`` before
+it. On a bin inside the visit all of them may
 enter (``rate.visit_covariate_gate.check_in_visit_timing``,
 ``assert_predictor_timing(..., in_visit_bin=True)``), and so may
 ``reward_this_visit:value``. A post-outcome column (``rpe_postoutcome``) is
@@ -91,7 +108,11 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.data_loaders.constants import WELL_ARMS
+from continuum_swr_replay.data_loaders.constants import (
+    WELL_ARMS,
+    WELL_PATCH_MAPPING,
+    port_columns,
+)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, one_session
 
 from ..behavior.covariates.history import prepare_port_experiences
@@ -101,20 +122,26 @@ __all__ = [
     "AFTER_RULE_CHANGE",
     "BEFORE_PATCH_SWITCH",
     "MISSING_REASONS",
+    "PORT_BELIEFS",
     "QVALS_COVARIATES",
     "QVALS_TRIAL",
+    "RELATIVE_VALUE",
     "SERIES_COLUMNS",
     "SINCE_PATCH_SWITCH",
     "SINCE_RULE_CHANGE",
+    "SINCE_WELL_VISIT",
     "TRIAL",
     "UNCERTAINTY",
     "UNTIL_PATCH_SWITCH",
     "VALUE",
+    "VISITED_BEFORE",
     "VISIT_COLUMNS",
     "VISIT_COVARIATES",
     "VISITS_TO_SESSION_END",
     "attach_visit_covariates",
     "evidence_count",
+    "next_choice_relative_value",
+    "trials_since_previous_visit",
     "visit_covariates",
     "visits_since_patch_entry",
     "visits_until_patch_switch",
@@ -140,6 +167,14 @@ AFTER_PATCH_SWITCH = "after_first_patch_switch"
 UNTIL_PATCH_SWITCH = "visits_until_patch_switch"
 #: 1 in a stay in a patch that a switch ends, 0 in the session's last patch.
 BEFORE_PATCH_SWITCH = "before_a_patch_switch"
+#: The trials since the visited well's visit before the present one
+#: (:func:`trials_since_previous_visit`).
+SINCE_WELL_VISIT = "trials_since_previous_visit_to_well"
+#: 1 where the visited well was visited before in the session, else 0.
+VISITED_BEFORE = "well_visited_before"
+#: The value of leaving the patch less that of staying, for the next choice
+#: (:func:`next_choice_relative_value`).
+RELATIVE_VALUE = "relative_value_next_choice_preoutcome"
 #: The behavioral model's trial (``qvals_table``), kept as a check.
 QVALS_TRIAL = "trial_number_by_epoch"
 #: The analyzed visits of the session after this one.
@@ -153,6 +188,8 @@ SERIES_COLUMNS: dict[str, str] = {
     "since_rule_change": SINCE_RULE_CHANGE,
     "since_patch_switch": SINCE_PATCH_SWITCH,
     "until_patch_switch": UNTIL_PATCH_SWITCH,
+    "since_visit": SINCE_WELL_VISIT,
+    "rel_value": RELATIVE_VALUE,
 }
 #: The covariates :func:`visit_covariates` gives.
 VISIT_COVARIATES: tuple[str, ...] = (
@@ -160,6 +197,8 @@ VISIT_COVARIATES: tuple[str, ...] = (
     UNCERTAINTY,
     SINCE_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
+    SINCE_WELL_VISIT,
+    RELATIVE_VALUE,
 )
 #: The columns :func:`attach_visit_covariates` adds to the bins.
 VISIT_COLUMNS: tuple[str, ...] = (
@@ -168,10 +207,14 @@ VISIT_COLUMNS: tuple[str, ...] = (
     AFTER_PATCH_SWITCH,
     UNTIL_PATCH_SWITCH,
     BEFORE_PATCH_SWITCH,
+    VISITED_BEFORE,
     "qvals_missing_reason",
 )
 #: The covariates read from ``qvals_table``.
 QVALS_COVARIATES: tuple[str, ...] = (VALUE, UNCERTAINTY, SINCE_RULE_CHANGE)
+#: Each well's belief mean before the visit's outcome, in well order
+#: (``qvals_table``): what :data:`RELATIVE_VALUE` is made of.
+PORT_BELIEFS: tuple[str, ...] = tuple(port_columns("reward_belief_mean"))
 
 #: Why a visit's qvals covariates are missing.
 MISSING_REASONS: tuple[str, ...] = (
@@ -187,6 +230,7 @@ _QVALS_COLUMNS = (
     "chosen_arm",
     "trial_reward",
     *QVALS_COVARIATES,
+    *PORT_BELIEFS,
 )
 _KEYS = [*SESSION_COLUMNS, "well_visit_id"]
 
@@ -224,6 +268,78 @@ def evidence_count(value: np.ndarray, variance: np.ndarray) -> np.ndarray:
             f"{int(bad_variance.sum())} with a variance not above 0"
         )
     return value * (1.0 - value) / variance - 1.0
+
+
+def next_choice_relative_value(beliefs: np.ndarray, well: np.ndarray) -> np.ndarray:
+    """The value of leaving the patch less the value of staying, for the
+    choice the animal makes next from ``well``.
+
+    The value of leaving is the larger of the other two patches' mean beliefs
+    (each the mean of its two wells'); the value of staying is the belief
+    about the other well of the present patch. The present well's belief is
+    not read: the animal cannot choose the well it is at.
+
+    Parameters
+    ----------
+    beliefs : np.ndarray, shape (n_visits, n_wells)
+        Each well's belief mean, in well order (``WELL_ARMS``).
+    well : np.ndarray of int, shape (n_visits,)
+        The well of each visit.
+
+    Returns
+    -------
+    np.ndarray, shape (n_visits,)
+        NaN where a belief it reads is missing.
+    """
+    beliefs = np.asarray(beliefs, dtype=float)
+    well = np.asarray(well, dtype=np.int64)
+    patch = np.array([WELL_PATCH_MAPPING[w] for w in WELL_ARMS])
+    present = patch[well]
+    other_well = (patch == present[:, None]) & (np.asarray(WELL_ARMS) != well[:, None])
+    stay = beliefs[other_well]  # one well in each row, in row order
+    means = np.stack(
+        [
+            np.where(present == p, -np.inf, beliefs[:, patch == p].mean(axis=1))
+            for p in np.unique(patch)
+        ],
+        axis=1,
+    )
+    return means.max(axis=1) - stay
+
+
+def trials_since_previous_visit(
+    visit: np.ndarray, port: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The trials since the visited well's visit before the present one.
+
+    The one count of both series: the rate's visits and the content rows'
+    current well read it. Counted as the event-arm table's
+    ``visit_recency_trials`` counts the other arms' (the port experiences from
+    that visit to the present one, plus one: 2 for the well visited just
+    before the present visit).
+
+    Parameters
+    ----------
+    visit : np.ndarray of int, shape (n_rows,)
+        Each row's visit (its ``experience_id``).
+    port : np.ndarray of int, shape (n_experiences,)
+        Each port experience's well, in ``experience_id`` order.
+
+    Returns
+    -------
+    trials : np.ndarray of float, shape (n_rows,)
+        With no earlier visit to the well, the censored count: the port
+        experiences so far plus one.
+    never : np.ndarray of bool, shape (n_rows,)
+        Whether the well has no earlier visit in the session.
+    """
+    port = pd.Series(np.asarray(port))
+    index = pd.Series(np.arange(port.size, dtype=float))
+    previous = index.groupby(port).shift(1).to_numpy()
+    never = np.isnan(previous)
+    trials = index.to_numpy() - np.where(never, -1.0, previous) + 1.0
+    visit = np.asarray(visit, dtype=np.int64)
+    return trials[visit], never[visit]
 
 
 def visits_since_patch_entry(patch: np.ndarray) -> np.ndarray:
@@ -297,7 +413,8 @@ def _visit_trials(
     -------
     pd.DataFrame
         One row per visit of ``pairs``, in visit order: ``well_visit_id``, the
-        qvals columns (NaN where missing), ``qvals_trial_reward``,
+        qvals columns and :data:`RELATIVE_VALUE` (NaN where missing),
+        ``qvals_trial_reward``,
         ``qvals_missing_reason`` (None where present) and ``n_trials`` (the
         distinct trials of the visit's stops).
     """
@@ -313,7 +430,7 @@ def _visit_trials(
     at_well = joined[joined["at_the_well"]]
     # A trial's values are broadcast to its stops: they must agree.
     spread = at_well.groupby(["well_visit_id", QVALS_TRIAL])[
-        [*QVALS_COVARIATES, "trial_reward"]
+        [*QVALS_COVARIATES, *PORT_BELIEFS, "trial_reward"]
     ].nunique(dropna=False)
     if (spread > 1).any().any():
         raise ValueError(
@@ -345,6 +462,10 @@ def _visit_trials(
         values = visits["well_visit_id"].map(first[column]).to_numpy(dtype=float)
         values[~keep] = np.nan
         visits[name] = values
+    visit = visits["well_visit_id"].to_numpy(dtype=np.int64)
+    beliefs = first[list(PORT_BELIEFS)].reindex(visit).to_numpy(dtype=float)
+    relative = next_choice_relative_value(beliefs, port[visit])
+    visits[RELATIVE_VALUE] = np.where(keep, relative, np.nan)
     return visits
 
 
@@ -365,7 +486,7 @@ def visit_covariates(
     qvals : pd.DataFrame
         ``qvals_table`` (rows of any session; unique ``stop_id``) with
         ``stop_id``, ``trial_number_by_epoch``, ``chosen_arm``,
-        ``trial_reward`` and :data:`QVALS_COVARIATES`.
+        ``trial_reward``, :data:`QVALS_COVARIATES` and :data:`PORT_BELIEFS`.
 
     Returns
     -------
@@ -374,8 +495,8 @@ def visit_covariates(
         ``well_visit_id``, ``port``, ``patch``, :data:`VISIT_COVARIATES`,
         :data:`AFTER_RULE_CHANGE`, :data:`AFTER_PATCH_SWITCH`,
         :data:`UNTIL_PATCH_SWITCH`, :data:`BEFORE_PATCH_SWITCH`,
-        :data:`QVALS_TRIAL`, ``qvals_trial_reward``, ``is_reward``,
-        ``qvals_missing_reason``, ``n_qvals_trials`` (the distinct trials of
+        :data:`VISITED_BEFORE`, :data:`QVALS_TRIAL`, ``qvals_trial_reward``,
+        ``is_reward``, ``qvals_missing_reason``, ``n_qvals_trials`` (the distinct trials of
         the visit's stops) and :data:`VISITS_TO_SESSION_END`.
         ``attrs["counts"]``: ``n_visits``, ``missing_by_covariate``,
         ``qvals_missing_by_reason``, ``n_visits_with_stops_of_two_trials``,
@@ -415,6 +536,8 @@ def visit_covariates(
     out[AFTER_PATCH_SWITCH] = _after_first_switch(patch)[visit]
     out[UNTIL_PATCH_SWITCH] = visits_until_patch_switch(patch)[visit]
     out[BEFORE_PATCH_SWITCH] = _before_last_switch(patch)[visit]
+    out[SINCE_WELL_VISIT], never = trials_since_previous_visit(visit, port)
+    out[VISITED_BEFORE] = (~never).astype(float)
     out["port"] = port[visit]
     out["patch"] = patch[visit]
     out["is_reward"] = experiences["is_reward"].to_numpy(dtype=bool)[visit]
@@ -431,6 +554,7 @@ def visit_covariates(
             AFTER_PATCH_SWITCH,
             UNTIL_PATCH_SWITCH,
             BEFORE_PATCH_SWITCH,
+            VISITED_BEFORE,
             QVALS_TRIAL,
             "qvals_trial_reward",
             "is_reward",
