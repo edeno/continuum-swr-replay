@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "57cb99d57c70",
+ "commit": "e188757a7fba",
  "code": {
-  "head": "57cb99d57c707e3dae04ddd9f44785214ceb53c2",
+  "head": "e188757a7fbafc1f87573767a4e9f358ac175ff7",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -43,8 +43,8 @@
     "code_sha256": "77fc554dd28817d77fd7f5065aca75cc6ae8867f759708e13972c3d1c4db65be"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "983b9fcab165d70d34deddd1707804ce2b984782d54eb2f7a55ea29912ee2c83",
-    "code_sha256": "7dcd0934619322af078ee9409a581b72bb9fe732f581506f9a767d3bce254c66"
+    "sha256": "efecfcb3118ded9f62f89b5e01f1059967d957c70f28e9281f3883f1a24e9dd2",
+    "code_sha256": "cb6ea27831b48170b436caaf0a1446028815e2c85486bd4a2f85077250a5e2d2"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "6ac43d52bc2996a4324383ef3bb29084fd9124a999184e494f18bd865f8c137a",
@@ -203,8 +203,8 @@
     "code_sha256": "d9864f88a68c9b5f758927eddb4e02fd6c792b3a3157e239d84ae2bab73385e1"
    },
    "src/continuum_swr_replay/analysis/regression/likelihoods.py": {
-    "sha256": "a615786fc53556d8b007d18954c691eb76e350f18a217613ab33ea7520f0e90e",
-    "code_sha256": "efe006c0165151eed0ec40c8f26c9db94dee414e18779e7da372e4969b46870c"
+    "sha256": "a5947482c56ead862c08ddad6bdd92c30a5478be767a4082eb6e9676ab75f501",
+    "code_sha256": "0984588a3807704db409a5b57fa7e6ba1fc81f26292f935d047804d211e0b149"
    },
    "src/continuum_swr_replay/analysis/regression/newton.py": {
     "sha256": "73a43e16340cf76ec016974d20a5baf9813f3ca6b2aadfaf6e7587155324ec37",
@@ -279,36 +279,36 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/checks.py": {
-    "sha256": "df4381c9c4720fcd185de41e219e2061d57af3d5f25be6c3ee5636cb3128e786",
-    "code_sha256": "d60ee4ad8eb7769accb28db8436575785d1dd812de8cd1a3fb9facc07a914c94"
+    "sha256": "8e12f8d91667a125bde082dbd0acaf3e4e45b0bd982e24b4a196934f5f4b194a",
+    "code_sha256": "1c9e51b3288505e65d5d56d278b57accdb88ed182adbde081e3d83afd2af4967"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/comparison.py": {
-    "sha256": "5b789be017291196059652879aac60d529f815e349e0861c7222503aae8970b9",
-    "code_sha256": "a58238811e3115aad03df2ceb8555556b38905361b915f3e9844e3d89c743de7"
+    "sha256": "fc467ce7ee23db53f2e5ea3da32c0696734b2b1b26210dbc8f31cf3e8d797741",
+    "code_sha256": "6e3052d0c55158645da0261532bbb34e3b7a38ea910fd8eb9a29d2421b16832a"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/design.py": {
-    "sha256": "7d7582f9e6c3ad822f4b1f2356275b12b7af21d970a35135eacc578950aae7d9",
-    "code_sha256": "5967aedab8cecd3f6db173827e339bc1f1a6226b943a80a1e3c5f2b34e5daccb"
+    "sha256": "bdf9b20f0f4bd1db44786813463656676751e6c489a27719d0afae66d6b6f013",
+    "code_sha256": "f3f01a4ee436eca51f9472d49aba30e147aa86f60693621571cc3ce67951e86a"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/fit.py": {
     "sha256": "904378241ea3102ecba6b2949c44b9cbccdd53d0b17455ab3790502abcf323e1",
     "code_sha256": "36838c15a91f87cf2f5afe69b325320ba8ef9414df11361a8cf5a4da8ba702ba"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/models.py": {
-    "sha256": "025783b1d7f9906a1ac7d1284b8004ec8dda692b8bd01c46ca265cf481b40e6c",
-    "code_sha256": "34668250a70692a2fba345ae5bdf3490735dca6b5c584e1e4b19915dc637164d"
+    "sha256": "9a8aa3e2ab253f29ae76b2f0b0f4ae051ea80f0a5954739a4e2ddd017b385830",
+    "code_sha256": "13c6203e0a8284c0b30e855cb983af20f99d4aee88af132b902e81f10533945d"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py": {
     "sha256": "43bffe6978dc0d411f61aec71d420b74aab88a3956fa4d0711312f38877eb75f",
     "code_sha256": "ddbcc4b65f47d51118ebfb6fe86b555e2a39ea8ec64e5a6620d9805df0c1a785"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/summaries.py": {
-    "sha256": "25454a3cae73c78b4eb63e7807df80e4ed6334760f600a4be7ec68da7e634a0c",
-    "code_sha256": "bd1077696fa178f8e56a179ae0f61dded1106d0ff96d270f455179f8572e8957"
+    "sha256": "49284e4c8ae963b68c58d560eb24f93f740cb13aaf0f3aca2fdc947be34f6103",
+    "code_sha256": "f03164b7692027627a9810cb25080d1372564575167d3668480ec7ddc68b1682"
    },
    "src/continuum_swr_replay/analysis/replay_models/content_cohort.py": {
-    "sha256": "1462076639448c7d6a6b4c40fc6082ee2c7b43fb3a2eb36cda0936eb47230aa2",
-    "code_sha256": "81580648723a7d0b5ed10a3765788c59a5fecba006d8ebc95968f6fac0ed9428"
+    "sha256": "d65f043d42c349015d342f6a83b8e4476a16f7a22f937a864a863e103fa8d656",
+    "code_sha256": "e1d815038ce1ebce543a4c4740dfc3ea78b90ac43dcc148f6df7ee35c5a1d802"
    },
    "src/continuum_swr_replay/analysis/replay_models/content_rates.py": {
     "sha256": "5b4a5326b83c0d2c93a3085fe206fd79a2277d93a9e35df74d11b80db7e2f53c",
@@ -338,6 +338,10 @@
     "sha256": "b7d15dda56be007cbc4bd4de73907deb57a8a53744e2a61854445276b1a91551",
     "code_sha256": "b9b184fce3fc3ba3b7abef128e32de55826cb091653ce26054fcda0f63773d71"
    },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/family.py": {
+    "sha256": "30213ca81787c0c68f42f94f9f99f76847d1d665994a1e28fb0f8fdb6c931448",
+    "code_sha256": "3b31ae20d2fab8887fbf2039bbfda162293a4f42e059b767bd63c49f9177e4c7"
+   },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/fit.py": {
     "sha256": "bb179703ebe2e11710f5fd880f575db6c38916a76694f13f9aabf4dd6cd9c9ce",
     "code_sha256": "caea783947b005322c42fa8956009837b892eec7550dea89f804cafe9155f356"
@@ -347,7 +351,7 @@
     "code_sha256": "0d7545095973bfc451556c6bcaf0c9e3288ca519e90571c57532503f02f25516"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/models.py": {
-    "sha256": "1ecc44a127e2abf0a677baa2ce7ce3d5cbc0a6753b54be9e2fc79a8293853810",
+    "sha256": "38f2ac7b09a8352930a93f59d7b1146f906bb8741a9710cde1a5755109e6ae15",
     "code_sha256": "887a5b122d058e87a6a4a5951d92712323d77052e481961609bdb40a3d2ad75d"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/readings.py": {
@@ -355,12 +359,16 @@
     "code_sha256": "5536b999a5a58071cd7e2fd27921f2ce51c41088343391ae4e4521d061554b3c"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/rows.py": {
-    "sha256": "769a703c7d6e3a32b877ca9289c682af2a837836b316a52f26601d3310fa81b8",
-    "code_sha256": "8e0ac9116ef14e325ab149ab8ea0555817ddd038c4fb54713cb594f7cf56da3e"
+    "sha256": "7a0a0cc88a5fe14628f844b54b8ca16d248025059c9e114923063eea12a16f1c",
+    "code_sha256": "89f69107e4aadeff1f7e4580f6bf9322290a77b5921b4d77457e719b11044407"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/run_reader.py": {
     "sha256": "b6a0cb0035de0d76c8fb4113dad3ee4cf8e69f4ed024f6bae0510729967330a5",
     "code_sha256": "bdba59a64301b8195f7833d73c7784cac388ba0cf12aa5a7547f1bef85c7e291"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/simulation.py": {
+    "sha256": "a0be02e415628f3887dc9967b890b790607b8efefffc6758d24b886795621a42",
+    "code_sha256": "8d967570f4c1b2e8024b409155ab29c0e57b2fa8fb87807849bde0c31e431f7f"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/summaries.py": {
     "sha256": "bb0ea26869a4e8aa270b79329876b5ce912e0a4bfdbba33e40597e933ab23f30",
@@ -375,8 +383,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/comparison.py": {
-    "sha256": "a2698e1cf593cc5152602bcd4b858760d1424845499ae9a40704f6a20c49a420",
-    "code_sha256": "6cf46206208f870a59ecac6d03db39eb1e472697443edfbaf2a638ca4dd880e9"
+    "sha256": "e5e225fc379a7ac475c25a1080f30df0d08a0bfe0a3759bae1be0d49a7445601",
+    "code_sha256": "1a1e9a40305de5c6da86ce8e57146a0fb6e491ee6fd9a11abd7dedcbd9de92da"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/event_history.py": {
     "sha256": "9a20cf7648efcd37fcf8360b227a99627eb20dda24b7c711d50e2ab07cf679cd",
@@ -387,12 +395,12 @@
     "code_sha256": "f87c9f1930fe26e6e52adc24c878f4cca3c05820cb2bac778d32083fddaf0fb3"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/fit.py": {
-    "sha256": "1e22e6f5835974df1e2711fb62ea9a7cdb6371164b5fe48cb8781e8e2ffe62e3",
-    "code_sha256": "415542489d1422f16223279c6e811a2d93a8afd6a582d310be070eaeea4f04c0"
+    "sha256": "6b28c8b74ddaf94bbd4f35d9700efe46fe3341d9a5254098046778b1f993f304",
+    "code_sha256": "86fcebbdc4be1671dd0709b6830e69f367f2e061e2342fc41571b914727a8fc0"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/models.py": {
-    "sha256": "36dfaed5a94a79e735ba01aa3d981985c0759afcce7c239841f1d67b2a56b1b8",
-    "code_sha256": "f37f35b6a987d213249f069122148490152237d8b3f4235a1dd72c00565f50c3"
+    "sha256": "e1e7528edda50c43d841433651518cc1bb07db38638029551164fe81a8650582",
+    "code_sha256": "81f82086128dfc635835e1fa53b710759994f9678f44656d00b958be931036a3"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
     "sha256": "199bd8ea623e4732e7b9e83b5af3d42ea6c9d83de1d5a4269341c1951e76e689",
@@ -403,8 +411,8 @@
     "code_sha256": "cd8bb5db46f1a5b6273ac4b3fa5159558645fb3c6b4ca4fd8d653ac749348df8"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_form.py": {
-    "sha256": "34f4da7647d6b30bcc9f796676028f2e5fd8a3cfae5d157162a7c37df2be757b",
-    "code_sha256": "c43b05cd0000c5463aa8c85f130c929759608aa6147172b277db543f49d0e5cf"
+    "sha256": "341a77a0321b8258bb05fe08c5a1d291189e4afef06674dd39ea4d4a232ca22b",
+    "code_sha256": "64ed9264857e3dff7baaab845b5b02d819870e8f0ab35db863615a1f8efc8ec4"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_io.py": {
     "sha256": "4589205d8b3209b4c02552bb608599cdc505a5e016937d555cc3211e81a1fcf7",
@@ -415,8 +423,12 @@
     "code_sha256": "d53203d5a8dd9a966801ea99accb5fb0a640baba3d56bfcfb2127b0a860547b0"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_run_reader.py": {
-    "sha256": "b5e3a2c18dec9a9e88f7c460c0bd932845ab515e55cf05172d5f207a953ce443",
-    "code_sha256": "05c4f8a13b00760e8123d187aa5e3ea259183de5eef4b9ced803799e23873575"
+    "sha256": "ff0fb849d15437f007543e28df4a5266b99969e76e934e6b7fba9428e06f39fc",
+    "code_sha256": "d490aa0cbd8b1c033430ae3d4708ae26a804020c8af754bfc23a1ea7c8a71dd1"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/series_runner.py": {
+    "sha256": "5327324c475422b2ee0cdc3b353ce6e4fcd6dd0ea5ec400a9b11c8f96d135c55",
+    "code_sha256": "6f0327b9f23bd3f3a48e6893b9f337826d1aec81804581074b237118634686df"
    },
    "src/continuum_swr_replay/analysis/replay_models/stored_designs.py": {
     "sha256": "2f2afa4d40f0891beca2e84030769419cd8f48906c3abf33ba2828b521b0eb21",
@@ -427,8 +439,8 @@
     "code_sha256": "091c49c53c2ba0775099117e6ed5c2ee62902058ebfa2212d54b49b6a0b430fb"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_covariates.py": {
-    "sha256": "8712ede9bf34704e68c91c05f85a3daaec7d28d66ae6e269935312548c460a50",
-    "code_sha256": "0312db197e8c156a18e8866c43ba0d05b5fb5040ea9219ef4780f08a04b93414"
+    "sha256": "adbebb9d3640fbd5d2b119f835901f06a3fedc8862ab1595511bee0b53d545c3",
+    "code_sha256": "31cf40ae422ee9c324c64e991723542ae306c4be7c047a8715f3e8e5b7f60f6e"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_design.py": {
     "sha256": "735cebef1ab4308dcc46e4a6b450509e514c22f09996153c53318a3920be8c16",
@@ -507,8 +519,8 @@
     "code_sha256": "bfd149f1845bab7950b0cc3c30d0856fe986cbf53b98e9ea00b2564400760561"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "a0a94f1e81c7272ff4b508917e2f25e3262de40012a21d881851bf2a9b864ccc",
-    "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
+    "sha256": "a7c7863d5144bb3b5c378a1d1c058bb71e1ed3732e242c413a6b4bedfa500073",
+    "code_sha256": "511e7490e40ae2d493a876d71af7a05d1e1834afe66cf302c669d231d91923d1"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
@@ -519,24 +531,24 @@
     "code_sha256": "d07a6d2a0bce64ae6afd0e243a6a22f9b1043d13f22dc1d8bc362384a8cd0ee7"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "7ade287befcfe6349f8824eccb07c127a5b4d6a8f440907b7ed2cd142840dbb6",
-    "code_sha256": "a096bb459c372c9ab91d45908f1e541a92b0a9daa863bc5f7f9acc464088044b"
+    "sha256": "381034935923f18414761c92b079668bf6602198ec2a8e6afa4013c16e021ab0",
+    "code_sha256": "b8d4a9fe549600c093e51b5d34090d25a3e06512c718b8f5965b1f2b5760ee49"
    },
    "src/continuum_swr_replay/reported/behavior/content_rates.py": {
-    "sha256": "c5a2c5ed31cf79de018e551ab1c35d76b9456e699500a1f76dd7d4246247d16f",
-    "code_sha256": "a919a9e3f4439b75e3ca61ff9d50f35a0158e44b04b75f4f3a32d7bbfd6cd619"
+    "sha256": "d43c9fa5382b6f17cb06fcc105eb880f7bce4113f632a03344ba326d92927799",
+    "code_sha256": "65055190d229133304739d2a0ad30f14bc656bb8c32d8a61d4b4afe05c195d69"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "323e455305bbe33fcd7798cc10562462d4c12748eac5babd4e5e04df91ce911c",
-    "code_sha256": "b22531502ce2b71ee4521757cfcb5f139b2831ae009aa61535e01c7a17f22b43"
+    "sha256": "70ba308482b07453534e70cc4404ecc9380d78f5ab3cd3203a373b945926b670",
+    "code_sha256": "b1f588a8b88e300a2c69f8b6fdffdec44ac4c14551baa091a359dc6538aa0fea"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "ab104a64e1357fd5d996f1e2d84f087cbce521deac6d180dac7d570fce330437",
     "code_sha256": "18cf1cb99f19e26496902a3335fc9a2b7b9f3d7dca72508476ba63aa8f25f2a7"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "08879fd2bee0802c889e08705bb719f0ed365ea9ae5d661846a260ed1e3b6592",
-    "code_sha256": "ed2d3d6cf19402f2deb281c4d555f313b95738624ad142b12931780ddaf66368"
+    "sha256": "67ce104a6972a048c608cf491bf178d7ad99ecce5d3c394d4d45620b799b962c",
+    "code_sha256": "976e0afa6ee1d40c2664273aa6e3111b7fac19becf0db66413356dbb050254cf"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "1c48e8d0d2f85a5bf1d9d466d980c984df375a46cfa34495a75e207010c2ccab",
@@ -555,8 +567,8 @@
     "code_sha256": "964b1b5deaecfd95d1e0e7b1e7149373c75e5207f6d737760eb6b350809662a4"
    },
    "src/continuum_swr_replay/reported/mpfc/series.py": {
-    "sha256": "0ac13b83f5dd2e6eb0efafd38298b2631e210ef4a99d78ba1c2835d2ff394d37",
-    "code_sha256": "e9df90f3cbb2c38d81a7ac32d9fbdc7c5c25e41faee84e899fcdc9f2792f3dfe"
+    "sha256": "b2c1c99d888700f0cada8dfea68aa1da312a7a126a3ff9f59c2814666ae58236",
+    "code_sha256": "bc9f7ec44079925836c820fcf960f0310322acbb9cc8f22ef1afd07d106f120f"
    },
    "src/continuum_swr_replay/reported/series_values.py": {
     "sha256": "4a2049ff9a73481ea0f07aeafbbb170d69bdcab57295b0784c92c224f96764d3",
@@ -642,36 +654,36 @@
  },
  "inputs": [
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/run.json",
-   "sha256": "e5c64ad03c17b2471c7cfdd41cd5375485ca3bbd7e470d13f47504a6be8427c1"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/run.json",
+   "sha256": "091c9f5897bfc480c7a3cc861a69f4a65deaa9409483bc9acc60e3f47a1ee2e8"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/run.json",
-   "sha256": "e5c64ad03c17b2471c7cfdd41cd5375485ca3bbd7e470d13f47504a6be8427c1"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/run.json",
+   "sha256": "091c9f5897bfc480c7a3cc861a69f4a65deaa9409483bc9acc60e3f47a1ee2e8"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries/kernel_curves.parquet",
-   "sha256": "30a03a2ca7a2136de75138384670094b44012d6190a7148312d32e91dc3d25ba"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries/kernel_curves.parquet",
+   "sha256": "21e5e3530aaf1f3c284405bd7eee843c791dff6f75822bd2812a0da043a48d74"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries/peak_times.parquet",
-   "sha256": "de1f453f19a7f041df4e0815ce19f65ea33e164fc84b5601cb19e5e9f2d10960"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries/peak_times.parquet",
+   "sha256": "fce49c328e9356e48957f5fe3b626cb944e709667402c0c143fe4d0a17eeb066"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries/responding_share__over_animals.parquet",
-   "sha256": "7195211f5a2467d148653dd7e39f20e383162a05c5317d47068439b58c7e35be"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries/responding_share__over_animals.parquet",
+   "sha256": "a9409e9be42317fb623c15dbd84f56b88c4effe1ac62ef2ab5b37a5612a924a2"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries/responding_share__spread_over_days.parquet",
-   "sha256": "56a399c1636106ac20b8fb9dc2d6e1a20a1f2a842b8bb546139423df15702924"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries/responding_share__spread_over_days.parquet",
+   "sha256": "115ffe87af53219608d7142b49a9d051ca7bf9c79caee5732affc99327b9a3a1"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet",
-   "sha256": "279d31558b40dccb77ed5e303555ab581d30e81d9456111541593298a214085a"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet",
+   "sha256": "f895b23da295127f9fbed6d5db702e3428f251c74ed89dbcab800bfe45bdc8a3"
   },
   {
-   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet",
-   "sha256": "00acfa317566c07cbd5f0059d680f7b9b4482e6260bbc31f5debc6909f7fafe0"
+   "path": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet",
+   "sha256": "37984c90e57345352778c6f901b13779950e72618022e7b73999bbf1bc15c777"
   }
  ],
  "values": {
@@ -687,7 +699,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -703,7 +715,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -719,12 +731,12 @@
    "figures": [
     "7b"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
   "series_depends_share_content_no_swr": {
-   "value": 0.21203359501755825,
+   "value": 0.21333469263284202,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
@@ -735,12 +747,12 @@
    "figures": [
     "7g"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
   "series_depends_share_content_swr": {
-   "value": 0.2107738177661152,
+   "value": 0.21808377998496084,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
@@ -751,12 +763,12 @@
    "figures": [
     "7g"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
   "series_depends_share_reward_no_swr": {
-   "value": 0.04455306789954437,
+   "value": 0.04430767492203782,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
@@ -767,12 +779,12 @@
    "figures": [
     "7g"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
   "series_depends_share_reward_swr": {
-   "value": 0.03766359333224916,
+   "value": 0.0414047095008374,
    "kind": "fraction",
    "style": "pct",
    "unit": "",
@@ -783,12 +795,12 @@
    "figures": [
     "7g"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
   "series_heldout_content_current_arm": {
-   "value": 0.0003033305464397068,
+   "value": 0.00026191468610413545,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -799,7 +811,7 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -815,7 +827,7 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -831,12 +843,12 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_content_current_arm_high": {
-   "value": 0.0007005641104936924,
+   "value": 0.0006419284173447123,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -847,12 +859,12 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_content_current_arm_low": {
-   "value": -9.39030176142789e-05,
+   "value": -0.0001180990451364415,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -863,7 +875,7 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -879,7 +891,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -895,7 +907,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -911,7 +923,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -927,7 +939,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -943,7 +955,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -959,7 +971,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -975,7 +987,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -991,7 +1003,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1007,7 +1019,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1023,7 +1035,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1039,7 +1051,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1055,7 +1067,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1071,7 +1083,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1087,7 +1099,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1103,12 +1115,12 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_reward": {
-   "value": -4.488341417955619e-05,
+   "value": -4.48834135186453e-05,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -1119,7 +1131,7 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1135,7 +1147,7 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1151,12 +1163,12 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_reward_high": {
-   "value": -1.0743506717185229e-05,
+   "value": -1.0743506523789047e-05,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -1167,12 +1179,12 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_reward_low": {
-   "value": -7.902332164192715e-05,
+   "value": -7.902332051350155e-05,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -1183,12 +1195,12 @@
    "figures": [
     "7h"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_swr_without_nonlocal": {
-   "value": 6.715812573068316e-05,
+   "value": 6.715812573063122e-05,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -1200,7 +1212,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1217,7 +1229,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1234,12 +1246,12 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_swr_without_nonlocal_high": {
-   "value": 0.0004049001522105376,
+   "value": 0.0004049001522103572,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -1251,12 +1263,12 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
   "series_heldout_swr_without_nonlocal_low": {
-   "value": -0.00027058390074917134,
+   "value": -0.0002705839007490948,
    "kind": "quantity",
    "style": "sig2s",
    "unit": "nats per held-out spike",
@@ -1268,7 +1280,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1284,7 +1296,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1300,7 +1312,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1316,7 +1328,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1332,7 +1344,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1348,7 +1360,7 @@
    "figures": [
     "7f"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
    "pending": null
   },
@@ -1364,7 +1376,7 @@
    "figures": [
     "7b"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1380,7 +1392,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1396,7 +1408,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1412,7 +1424,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1428,7 +1440,7 @@
    "figures": [
     "7d"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1444,7 +1456,7 @@
    "figures": [
     "7d"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1460,7 +1472,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1476,7 +1488,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1492,7 +1504,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1508,7 +1520,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1524,7 +1536,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1540,7 +1552,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1556,7 +1568,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1572,7 +1584,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1588,7 +1600,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1604,7 +1616,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1620,7 +1632,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1636,7 +1648,7 @@
    "figures": [
     "7e"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
    "pending": null
   },
@@ -1652,7 +1664,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1668,7 +1680,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1684,7 +1696,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   },
@@ -1700,7 +1712,7 @@
    "figures": [
     "7c"
    ],
-   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/summaries (the mPFC series run's summaries)",
+   "source": "Processed-Data/replay_content/models_mpfc_series/rebuild-20261227__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
    "pending": null
   }
