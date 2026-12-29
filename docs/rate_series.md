@@ -1265,48 +1265,43 @@ and the session's port experiences.
 
 ## The run the figures read
 
-`pinned_runs.RATE_SERIES_RUN` names it: `rebuild-20261212__response-real`, the folder
-`<data root>/replay_content/models_rate_series/rebuild-20261212__response-real/` (`paths.rate_series_run_dir()`), and its
-held-out stage is `heldout/folds5_block5_reml_models4c48258a/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
+`pinned_runs.RATE_SERIES_RUN` names it: `rebuild-20261227__response-real`, the folder
+`<data root>/replay_content/models_rate_series/rebuild-20261227__response-real/` (`paths.rate_series_run_dir()`), and its
+held-out stage is `heldout/folds5_block5_reml_models646743c7/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
 `paths.series_heldout_dir("rate")`). These read it: Figures 4 and 6 (`generate_figure04.py`,
 `generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
 and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is the run of
-the rebuild of 2026-12-12, on the rebuilt tables; its values are reported (the lead, 2026-12-13), each pending only
+2026-12-27, on the tables of the rebuild of 2026-12-12, with the visits since the last visit to the current well in
+the joint model; it replaced the run `rebuild-20261212`, which had no recency. Its values are reported, each pending only
 for its own reason (a stale table, a unit of the fit without a value), and `make release-check` fails if the
 manuscript cites a pending one. (The examples under
 "How to run" below are simulated runs, which show the stages on a small cohort; the commands here are those of the real
 run.)
 
 The run's plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr`,
-`no_swr` and `kind`, the 23 models the table and the variants had then (without the recency's terms and the relative
-value), fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--history-axis-constant-s` 0.015, `--seed` 0
-and `--n-draws` 2000; it was planned at commit 8467ec2e with a clean tree. The code now has other models, so it reads
-this run's tables and refuses its stored fits (`rate.io.family_digest`): the stages that read a fit need a new run.
+`no_swr` and `kind`, all 26 models of the table and the variants, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--history-axis-constant-s` 0.015, `--seed` 0
+and `--n-draws` 2000; it was planned at commit 68b19bdd3 with a clean tree, and every stage ran at that commit.
 The plan command itself is not stored, so it is written here from those settings and `fit_rate_series.py plan --help`.
 A plan of the real response needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand
 (`fit_rate_series.py --help` lists only `cohort` and `fit`).
 
 ```bash
 S=scripts/replay_models/rate
-python $S/fit_rate_series.py plan --run-id rebuild-20261212 --response real --allow-real-response
-R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real
+python $S/fit_rate_series.py plan --run-id rebuild-20261227 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261227__response-real
 python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
-    --stages cohort fit read rates summarize checks checks_summary \
-    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
-python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
-    --stages heldout heldout_summary \
-    --gpus <free cards> --workers-per-gpu 2 --cores-per-worker 2 --mem-fraction 0.45 --go
+    --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
+    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --go
 python scripts/replay_models/verify_series_fits.py --run-dir $R
 ```
 
-The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: two launches, the first up to
-`checks_summary` on one card with four workers of two cores and half of the card's memory, the second the held-out stages
-on eight cards with two workers each, and `--collinearity measure` for the fit (the default). The cards and the first
+The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: every stage on one card with
+four workers of two cores, and `--collinearity measure` for the fit (the default). The card and the first
 core are the host's. The stages' scripts are `fit_rate_series.py` (`cohort`, `fit`), `read_rate_series.py` (`read`,
 `rates`, `summarize`) and `assess_rate_series.py` (`heldout`, `heldout_summary`, `checks`, `checks_summary`); the
 launcher runs them. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold,
-every model a gain reads); that is what the settings folder's name `folds5_block5_reml_models4c48258a` records.
-`verify_series_fits.py` checked all 315 stored fits in full and recorded it in the run's `verified_fits.json`.
+every model a gain reads); that is what the settings folder's name `folds5_block5_reml_models646743c7` records.
+`verify_series_fits.py` checked all 355 stored fits in full and recorded it in the run's `verified_fits.json`.
 
 ## How to run
 

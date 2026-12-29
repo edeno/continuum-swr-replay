@@ -132,9 +132,8 @@ def test_a_fit_of_an_unknown_family_is_refused(sessions, tmp_path):
 #: The family digests of the code now. A digest that changes makes every stored
 #: fit of the family unreadable (``series_io.read_fit``); change a value here
 #: only on purpose, with a refit. These are of the models with the recency's
-#: terms and the relative value, which no stored run has: the fits of the
-#: pinned run rebuild-20261212 carry the digests before them, so this code
-#: reads its tables and refuses its fits until the series is fitted again.
+#: terms and the relative value, which the pinned run rebuild-20261227 was
+#: fitted with.
 DIGESTS = {
     "rate": "c2a4fca92d3928fbeb430f2cb73dca445b310a161a7d868a243e5ca1cb7c8427",
     "event kind": "a3b031c020f7062d5018a69fc9af480049b3c1b3ef3f2cca3e252a299a406291",

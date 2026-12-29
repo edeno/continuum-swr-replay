@@ -34,12 +34,11 @@ summaries is planned (see `TODO.md`).
 - Figures 4, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
   runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
-  stages in `src/continuum_swr_replay/pinned_runs.py`). The rate and content runs are
-  those of the rebuild of 2026-12-12 and the mPFC run that of 2026-12-13. None of
-  them is a draft (the lead's decisions of 2026-12-13 for the rate and content
-  runs and of 2026-12-14 for the mPFC run).
+  stages in `src/continuum_swr_replay/pinned_runs.py`). The three runs are
+  those of 2026-12-27, on the tables of the rebuild of 2026-12-12. None of
+  them is a draft.
 - The five summaries were rebuilt on the rebuild's tables and runs (2026-12-13 and
-  2026-12-14). The `make summaries` loop stops at the first summary that fails;
+  2026-12-14), and the behavior and mPFC summaries again on the runs of 2026-12-27. The `make summaries` loop stops at the first summary that fails;
   build each summary alone with `scripts/reported/summarize.py --summary <name>`
   (step 12).
 

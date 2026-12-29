@@ -55,8 +55,7 @@ so far are drafts, and no value from them is a reported number.
   previous event exists; the cells of `successive_overlap` read it) runs
   from the previous event's last sample to this event's first sample, the rate series' lag from an event's end
   (`lag_from_end_s`). Until 2026-12-06 the rows' end was the start plus the duration, one sample (2 ms) after
-  the last sample, so these times were 2 ms shorter than the rate series' for the same pair; the pinned run's
-  rows were made that way.
+  the last sample, so these times were 2 ms shorter than the rate series' for the same pair.
 - The plain shares' length cells (`plain_shares.observed_shares` on `length`) are left-closed, and a length
   within `visit_design.TIME_TOLERANCE_S` below a cell's lower edge is in the cell that starts there: lengths
   are whole samples made on epoch seconds, so a length on an edge (a multiple of 12.5 samples) can fall a float
@@ -476,19 +475,20 @@ arm with no event. The page stores no animal mark; the dot is the frame's curren
 
 ## The run the figures read
 
-`pinned_runs.CONTENT_SERIES_RUN` names it: `rebuild-20261212__response-real`, the folder
-`<data root>/replay_content/models_content_series/rebuild-20261212__response-real/` (`paths.content_series_run_dir()`), and its
-held-out stage is `heldout/folds5_block5_reml_models5ff84635/` in that folder (`pinned_runs.CONTENT_SERIES_HELDOUT`,
+`pinned_runs.CONTENT_SERIES_RUN` names it: `rebuild-20261227b__response-real`, the folder
+`<data root>/replay_content/models_content_series/rebuild-20261227b__response-real/` (`paths.content_series_run_dir()`), and its
+held-out stage is `heldout/folds5_block5_reml_modelsb1017acc/` in that folder (`pinned_runs.CONTENT_SERIES_HELDOUT`,
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
-(`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is the run of the rebuild of 2026-12-12, on the
-rebuilt tables and the table of models by place; its values are reported (the lead, 2026-12-13), each
+(`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is the run of 2026-12-27, on the
+tables of the rebuild of 2026-12-12, with the visits since last visit on every visited well; it replaced the run
+`rebuild-20261212`, whose recency was on the far wells only. Its values are reported, each
 pending only for its own reason (a stale table, a unit of the fit without a value), and `make release-check` fails if
 the manuscript cites a pending one.
 
 The plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr` and
-`no_swr`, all 24 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
-`--n-draws` 2000; it was planned at commit 8467ec2e with a clean tree, and no session is left out. The plan command is not
+`no_swr`, all 26 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
+`--n-draws` 2000; it was planned at commit a90abdd99 with a clean tree, and every stage ran at that commit, and no session is left out. The plan command is not
 stored, so it is written from these settings and `fit_content_series.py plan --help` (`plan` is its own subcommand;
 `--help` without it lists only `cohort` and `fit`). The launcher is the one of every series (`launch_series.py` launches
 the family its plan names). The stages, devices, resume rules and the examples with a simulated response are in
@@ -497,43 +497,21 @@ real run.
 
 ```bash
 S=scripts/replay_models
-python $S/content/fit_content_series.py plan --run-id rebuild-20261212 --response real --allow-real-response
-R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/rebuild-20261212__response-real
+python $S/content/fit_content_series.py plan --run-id rebuild-20261227b --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/rebuild-20261227b__response-real
 python $S/launch_series.py --run-dir $R --allow-real-response \
-    --stages cohort fit read rates summarize checks checks_summary \
+    --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
     --gpus <free cards> --workers-per-gpu 1 --cores-per-worker 4 --mem-fraction 0.9 --go
-python $S/launch_series.py --run-dir $R --allow-real-response \
-    --stages read rates summarize checks checks_summary heldout heldout_summary \
-    --gpus <free cards> --workers-per-gpu 1 --cores-per-worker 4 --mem-fraction 0.9 --go
-python $S/content/assess_content_series.py heldout_summary --run-dir $R --allow-real-response --device cpu
-python $S/content/fit_content_series.py manifest --run-dir $R
 python $S/verify_series_fits.py --run-dir $R
 ```
 
-On 2026-12-17 the `rates` stage (all ten pieces) and the `summarize` stage were run again at commit b6bf0637 (clean;
-the pieces' and the tables' records), so that the successive overlap (`summaries/successive_overlap.parquet` and its
-table over the animals) holds the four pairings of kinds that Figure 6e draws; `summarize --overwrite` rewrote every
-summary table, the others from the same fits. The cohorts, the fits, their readings and checks and the held-out stage
-were not remade, and the run's `manifest.json` (written on 2026-12-13) does not list that commit. The summarize
-command is the one its tables record; the rates pieces' records hold no command line, so its line is written from the
-script's options (`--overwrite` runs finished pieces again; the pieces' records list the outputs removed before
-they started):
-
-```bash
-python $S/content/read_content_series.py rates --run-dir $R --overwrite --allow-real-response
-python $S/content/read_content_series.py summarize --run-dir $R --overwrite --allow-real-response
-```
-
 The launcher flags are those of the stored launch scripts (`<run>/launch/*.sh`): one worker on each card, with four cores
-and nine tenths of the card's memory, because an animal's fit needs the card (two and four workers per card ran out of
-memory). The first launch ran on two cards; more fit-only workers (`fit_content_series.py fit --run-dir $R
---allow-real-response`, one per free card) joined it, and the second launch ran the later stages and the held-out stage
-on eight cards. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold, every
-model a gain reads), which the settings folder's name records. Its summary first stopped on the comparison of the
-reduced form with one drift curve on the far wells, which the check of nested models did not read as nested; after the
-fix (`Comparison.replaced`, `series_comparison.nesting_error`) it was run alone at commit 32072f30, as a stage that
-reads only stored scores may be (`series_pieces.STAGES_OF_STORED_OUTPUTS`), and the manifest written again. The check
-of every stored fit passed for all 240 fits (`verified_fits.json`).
+and nine tenths of the card's memory, because an animal's fit needs the card. More workers of the fit and held-out stages
+joined on free cards. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold,
+every model a gain reads), which the settings folder's name records. The check of every stored fit passed for all 260
+fits (`verified_fits.json`). A first run of the same plan, `rebuild-20261227` (commit 68b19bdd3), stopped when four fits of
+chimi's largest models ran out of the card's memory; the first trace of the smoothness search now takes one sum per
+group (commit a90abdd99), and that run is not complete and is read by nothing.
 
 ## The validation
 
