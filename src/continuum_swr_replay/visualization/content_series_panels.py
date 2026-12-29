@@ -1692,7 +1692,7 @@ RECENCY_DATA_TITLE = "Visited well arm,\nother patch"
 #: it's hard to see the effect"): the end in visits since the arm's last
 #: visit (``content.design.RECENCY_DRAWN_END``, which the text's readings
 #: share) and tick step, and the odds axis' limits and ticks. The mean curves
-#: rise from about 0.5 to about 1.2 within the first 20 visits (draft 5) and
+#: rise from about 0.7 to about 1.25 within the first 20 visits (rebuild-20261227b) and
 #: are flat after.
 RECENCY_MODEL_AXIS = (RECENCY_DRAWN_END, 5.0)
 RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
@@ -1749,7 +1749,7 @@ def draw_recency_model(
     overlaid, each animal thin, the mean and its
     simultaneous band (``draw_both_kinds``), on a linear axis (``axis``, 0 to
     20 visits) and a log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean
-    curves lay within 0.5 to 1.3 in draft 5); the odds are against the
+    curves lie within 0.7 to 1.3 in rebuild-20261227b); the odds are against the
     curve's mean over the unit's rows of visited wells, where it sums to
     zero. The curve is drawn from the first point with rows in every animal
     fit (:func:`supported_curve`; the stored grid runs from 2 to 200 of the

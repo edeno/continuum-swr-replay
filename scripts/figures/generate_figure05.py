@@ -97,7 +97,7 @@ held-out stage.
         before the current one, ``content.design.visits_since_last_visit``),
         in cells of 5 to 20 visits (``plain_shares.observed_recency_shares``).
         The model: the recency curve on the odds of content on a visited
-        well arm of another patch (``recency_curves``, the recency term of
+        well arm of any patch (``recency_curves``, the recency term of
         ``joint``, animal fits), as odds against the curve's mean over the
         unit's rows of visited wells (the curve sums to
         zero there), 0 to 20
