@@ -38,6 +38,19 @@
       Run \texttt{\detokenize{#3}}}}}%
 }
 
+% A figure whose caption is longer than the rest of its page: the figure starts a
+% page and its caption runs on to the next. A float cannot break, and \caption
+% sets its text in a box, so here the caption is an ordinary paragraph that looks
+% like the other captions.
+\newenvironment{longcaptionfigure}{%
+  \clearpage
+  \renewcommand{\caption}[1]{%
+    \par\vspace{\abovecaptionskip}%
+    \refstepcounter{figure}%
+    \noindent\figurename~\thefigure: ##1\par}%
+  \noindent\ignorespaces
+}{\clearpage}
+
 \title{continuum-swr-replay}
 % Tentative author order (TODO.md).
 \author[1,2]{Eric L. Denovellis}
@@ -864,8 +877,7 @@ The code for every analysis and figure is at
 
 % Main figures, made by scripts/figures/generate_all_figures.py.
 
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/figure01/figure01.pdf}{scripts/figures/generate_figure01.py}
   % Draft legend.
   \caption{\textbf{A switching state-space model identifies local and non-local representations from spiking.}
@@ -876,10 +888,9 @@ The code for every analysis and figure is at
   \textbf{(e)} Expanded views of five periods in d: (1) spiking at the animal's position during a pause, (2) a sequence that sweeps along the track, (3) spiking at scattered positions, (4) sustained spiking at a position far from the animal and (5) no spiking. Top, spikes; middle, the posterior probability of the decoded position, with the animal's position (magenta); bottom, the probability of each state. Time is relative to the start of the inserted pattern (2--5). Horizontal bars, the inserted patterns, in the color of the state expected to capture them; green shading, non-local events.
   Panels a--c are schematics and are not derived from a fit. The simulation uses sorted cells; the recordings use unsorted spikes and their waveform features.}
   \label{fig:figure01}
-\end{figure}
+\end{longcaptionfigure}
 
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/figure02/figure02.pdf}{scripts/figures/generate_figure02.py}
   % Draft legend.
   \caption{\textbf{Non-local events and SWRs only partly coincide.}
@@ -896,7 +907,7 @@ The code for every analysis and figure is at
   \textbf{(k)} Left, the restricted model, in which the representation is non-local during SWRs and local or silent at all other times, and the full model, in which the non-local states are available at any time. Right, the difference between the two models in the predictive log likelihood per spike of held-out trials (five folds), during all immobile time inside and outside SWRs (middle) and, outside SWRs, during no-SWR events identified from the held-out decode and during the remaining time (right; note the different scale). Positive values favor the full model.
   In c--e, bars are the mean across animals. In c--e, h, j and k, each point is one animal. In j and k, crosses show the mean across animals and its 95\% confidence interval (nested bootstrap over animals and epochs). n = \EventsAnimals{} animals, \EventsEpochs{} epochs, \EventsNonlocalEvents{} non-local events and \EventsKayEvents{} detected SWRs.}
   \label{fig:figure02}
-\end{figure}
+\end{longcaptionfigure}
 
 \begin{figure}[p]
   \centering
@@ -917,8 +928,7 @@ The code for every analysis and figure is at
   \label{fig:figure03}
 \end{figure}
 
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/figure04/figure04.pdf}{scripts/figures/generate_figure04.py}
   % Draft legend. The panels are drawn from the rebuild's run of the rate series
   % (pinned_runs.RATE_SERIES_RUN).
@@ -932,10 +942,9 @@ The code for every analysis and figure is at
   \textbf{(f)} Improvement in the prediction of held-out visits (five folds) from each term of the model of the rate: the time since arrival (the time course of a visit), the time until leaving and reward on the visit, each added in turn, and, added last to the model with every other term, the number of visits since the animal moved to the current patch (patch switch). The vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond.
   In a to c, thick lines are the mean across animals and thin lines individual animals. In d to f, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
   \label{fig:figure04}
-\end{figure}
+\end{longcaptionfigure}
 
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/figure05/figure05.pdf}{scripts/figures/generate_figure05.py}
   % Drawn from the pinned run of the content series (pinned_runs.CONTENT_SERIES_RUN).
   \caption{\textbf{The content of both kinds of event changes in similar ways over a visit and with recent experience.}
@@ -947,10 +956,9 @@ The code for every analysis and figure is at
   \textbf{(d)} Arms of wells visited recently. Maps, each arm of a well other than the current one, over the events at which that well was last visited the column's number of visits before, so the arms of one map come from different events; the arm of the current well and the trunk arms have no such count and are gray; magenta point, the current well. Data, the share of content on the arm of a visited well in another patch as a function of the number of visits since that well was last visited. Model, the odds of content on the arm of any visited well, in any patch, as a function of the same number (for the current well, counted from its visit before the present one), relative to the mean over the arms of all visited wells. Held out, the gain from recent visits and patch switches together.
   In the held-out cells, the improvement in the prediction of held-out events (five folds) is shown for no-SWR events, SWR events and, in gray, their difference (Diff., SWR minus no-SWR; each animal's difference in gain); the vertical axis is linear within 0.001 nats per event of zero and logarithmic beyond. In the data, thin lines are individual animals and thick lines the mean across animals. In the model curves of b to d, thin lines are individual animals, thick lines the mean across animals and shading its simultaneous 95\% confidence band. In the model of a and the held-out cells, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. Arms are the segments of the track and wells their end points. n = \EventsAnimals{} animals.}
   \label{fig:figure05}
-\end{figure}
+\end{longcaptionfigure}
 
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/figure06/figure06.pdf}{scripts/figures/generate_figure06.py}
   % Draft legend. Drawn from the pinned runs of the rate series and of the
   % content series (pinned_runs.RATE_SERIES_RUN, pinned_runs.CONTENT_SERIES_RUN).
@@ -966,10 +974,9 @@ The code for every analysis and figure is at
   \textbf{(g)} Improvement in the prediction of held-out events in the model of content from the arms the previous event of the same kind (same kind) and of the other kind (other kind) represented, each term with the other in the model; vertical axis as in d.
   In b and c, thin lines are individual animals, thick lines the mean across animals and shading its simultaneous 95\% confidence band. In e, thin lines are individual animals, thick lines the mean across animals and shading its 95\% confidence interval at each time (\textit{t} interval across animals). In d, f and g, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval. n = \EventsAnimals{} animals; in b, c and d, \BehaviorRateEventsSwr{} SWR events and \BehaviorRateEventsNoSwr{} no-SWR events in \BehaviorRateVisits{} visits.}
   \label{fig:figure06}
-\end{figure}
+\end{longcaptionfigure}
 
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/figure07/figure07.pdf}{scripts/figures/generate_figure07.py}
   % Drawn from the pinned run of the mPFC series (pinned_runs.MPFC_SERIES_RUN).
   \caption{\textbf{mPFC units respond to no-SWR events much as they respond to SWR events.}
@@ -984,7 +991,7 @@ The code for every analysis and figure is at
   \textbf{(h)} As in f, for a model in which the response depends on the content on the arm of the current well (top) or on reward (bottom), as compared with the model with separate responses to SWR and no-SWR events.
   In c (middle, right) and e--h, each point is one animal, and crosses show the mean across animals and its 95\% confidence interval (c, e and g, nested bootstrap over animals and recording days; f and h, \textit{t} interval across animals). The text in c (left) gives the mean across animals of the rank correlation and its range across animals. n = \MpfcSeriesUnits{} units, \MpfcSeriesDays{} recording days and \MpfcSeriesAnimals{} animals.}
   \label{fig:figure07}
-\end{figure}
+\end{longcaptionfigure}
 
 \setcounter{table}{0}
 \renewcommand{\thetable}{S\arabic{table}}
@@ -1032,8 +1039,7 @@ The code for every analysis and figure is at
 \end{figure}
 
 % Figure 5's supplement, the content models: not drawn yet.
-\begin{figure}[p]
-  \centering
+\begin{longcaptionfigure}
   \paperfigure{figures/supp_figure05/supp_figure05.pdf}{scripts/figures/generate_supp_figure05.py}
   \caption{To be written.
   \textbf{(r)} Share of content on the arms, grouped by their place relative to the animal (the places of Fig.~\ref{fig:figure05}) and stacked, as a function of the time since arrival (left of each pair) and of the time until leaving (right), for no-SWR events and SWR events. Mean across animals.
@@ -1042,7 +1048,7 @@ The code for every analysis and figure is at
   \textbf{(u)} The places of the current patch in the model of content: the odds of content on the arm of the current well and on the arm of the other well of the current patch, each relative to the same arm when its well lies in another patch, and on the trunk arm of the current patch, relative to the same arm when it is the trunk of another patch; for no-SWR events and SWR events, and the ratio of the two.
   \textbf{(v)} Effect of reward on content: the odds of content on the arm of the current well after reward was delivered relative to those without reward, averaged over the times at which events occurred. In u and v, each point is one animal, horizontal bars show the mean across animals and vertical lines its 95\% confidence interval.}
   \label{fig:supp_figure05}
-\end{figure}
+\end{longcaptionfigure}
 
 \begin{landscape}
 

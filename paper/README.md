@@ -74,6 +74,8 @@ in its supplementary material, each supplementary figure from
 graphics options, the text width by default; `[]` draws a small figure at the
 size its script made it. A figure that does not exist yet is drawn as a framed
 box naming the file and the script that makes it, so the PDF always builds.
+A figure whose caption does not fit under it on its page is set in
+`longcaptionfigure` in place of `figure`: its caption continues on the next page.
 `make figures` from the repository root regenerates the main figures (it needs
 the lab's processed data); `make figures-all` regenerates them and then Supplementary
 Figures S1 to S5, and each supplementary figure is also made by its own script.
