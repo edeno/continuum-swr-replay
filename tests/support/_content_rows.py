@@ -7,8 +7,7 @@ at 4 s after its poke-in, a No SWR event at 3 and at 6 s), each with nine
 rows, one per arm, in the columns of ``content_cohort.content_rows``: each
 arm's place (``content_cohort.assign_places``), and the history columns as
 the models by place have them, on the far-well rows only (0 elsewhere; the
-recency count, the visits since plus 1, on every leaf row but the current
-arm's). An event's content is on one arm (share 1), except the second SWR
+recency count, the visits since plus 1, on every leaf row). An event's content is on one arm (share 1), except the second SWR
 event of a visit, split 0.6 and 0.4 between two arms. The posterior puts its mass at the
 animal's position, and on the event's arm during each event.
 """
@@ -83,6 +82,7 @@ def content_rows(stretch) -> pd.DataFrame:
                     cc.ROLE: role,
                     cc.PLACE: place_of,
                     cc.FAR_VISITED: float(far and bool(earlier)),
+                    cc.WELL_VISITED: float(leaf and bool(earlier)),
                     cc.RESPONSE: share,
                     cc.ARRIVAL: offset,
                     cc.LEAVING: float(visit["duration_s"]) - offset,
@@ -99,7 +99,7 @@ def content_rows(stretch) -> pd.DataFrame:
                     cc.UNCERT_ARM: 0.01 * arm if leaf else 0.0,
                     cc.SINCE_VISIT: (
                         np.log(np.clip(i - earlier[-1] + 1 if earlier else 200, 1, 200))
-                        if leaf and place_of != "current"
+                        if leaf
                         else 0.0
                     ),
                 }

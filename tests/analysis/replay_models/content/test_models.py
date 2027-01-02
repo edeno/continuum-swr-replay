@@ -10,6 +10,7 @@ from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
+from continuum_swr_replay.analysis.replay_models.content import summaries as css
 
 
 @pytest.mark.parametrize(
@@ -52,6 +53,7 @@ def test_the_table_of_models_by_place():
         "Q-history",
         "Q-value",
         "Q-surprise",
+        "Q-relative-value",
         "Q-recency-and-switch",
         "Q-first-visit",
         "Q-drift",
@@ -70,8 +72,12 @@ def test_the_table_of_models_by_place():
     assert added["C5"] == [content_models.LEAVING_KEYS[p] for p in places]
     assert added["C6"] == [content_models.CURRENT_WELL_KEY]
     assert added["Q-surprise"] == list(content_models.SURPRISE_KEYS.values())
+    assert added["Q-relative-value"] == list(
+        content_models.RELATIVE_VALUE_KEYS.values()
+    )
     assert added["Q-recency-and-switch"] == [
         content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
         *content_models.PATCH_SWITCH_KEYS.values(),
     ]
     assert set(content_models.PATCH_SWITCH_KEYS) == {*places, "left_patch"}
@@ -81,6 +87,7 @@ def test_the_table_of_models_by_place():
         "Q-history": "Q-familiarity",
         "Q-value": "C6",
         "Q-surprise": "Q-value",
+        "Q-relative-value": "Q-value",
         "Q-recency-and-switch": "C6",
         "Q-first-visit": "C6",
         "Q-drift": "C6",
@@ -90,11 +97,19 @@ def test_the_table_of_models_by_place():
     joint = set(models["joint"].terms)
     assert content_models.UNCERTAINTY_KEY not in joint
     assert not joint & set(content_models.FIRST_VISIT_KEYS.values())
+    assert not joint & set(content_models.RELATIVE_VALUE_KEYS.values())
     for name in ("Q-history", "Q-surprise", "Q-recency-and-switch", "Q-rule-change"):
         assert set(models[name].terms) <= joint
     # no length-adjusted model, no previous-well term
     every = {t for m in content_models.ALL_MODELS.values() for t in m.terms}
     assert not any("len" in t or "prev_well" in t for t in every)
+
+
+def test_every_simple_coefficient_that_is_read_is_a_read_slope():
+    """The design requires a penalty of the columns of ``READ_SLOPES``: every
+    simple coefficient of the readings is among them."""
+    read = {column for _, column, _ in css.ESTIMANDS.values() if column}
+    assert read <= set(content_models.READ_SLOPES)
 
 
 def test_the_variants_and_reduced_forms():

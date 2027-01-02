@@ -56,6 +56,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc.family import (
+    cohort_format_staleness,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
     JOINT,
     KINDS_MODEL,
@@ -167,6 +170,11 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
         held-out stage's run has other fits than ``run_dir`` (days, models,
         settings, response or input tables).
     """
+    notes = [
+        note
+        for note in (series_run_staleness(run_dir), cohort_format_staleness(run_dir))
+        if note is not None
+    ]
     reading = mrr.read_run(
         run_dir,
         heldout_dir,
@@ -177,7 +185,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
     summary = reading.heldout_summary_dir
     return SeriesRun(
-        run_note=series_run_staleness(run_dir),
+        run_note="; ".join(notes) or None,
         tables=tables,
         heldout=reading.heldout,
         planned=planned.split(","),

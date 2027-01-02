@@ -1,73 +1,73 @@
 {
   "figure": "figure06",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "dd49476ae81e",
+  "git_commit": "7d20eb624b2b",
   "draft": false,
   "inputs": [
     {
-      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/plain_rates.parquet",
-      "sha256": "eae98c3240750989359831615706154eebbfe1b1e306347b64220dfe79fe6425",
-      "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261227__response-real/summaries/plain_rates.parquet",
+      "sha256": "6e4dad65d16a087948643975035867f18c5064cf3bbd9b0fd9a1320cbbc6665b",
+      "git_hash": "68b19bdd37b17acd63989cb4a305f18970ef2180"
     },
     {
-      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/history_curves.parquet",
-      "sha256": "9aa350ac627814c62d7853fd12084b13d4ba81050317a798faed05ff9dacb419",
-      "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261227__response-real/summaries/history_curves.parquet",
+      "sha256": "d7d5a3c7afc9948a73e32745b16203213fdc16c65f148937ba9ca35151c88ecd",
+      "git_hash": "68b19bdd37b17acd63989cb4a305f18970ef2180"
     },
     {
-      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/summaries/history_curves__over_animals__animal.parquet",
-      "sha256": "975bf1367a24473eccc56ac792685e09d4d0345084cd6371ff05f6791316bc41",
-      "git_hash": "ca1cdec39259f5b53db971bd3937fc265548be2b"
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261227__response-real/summaries/history_curves__over_animals__animal.parquet",
+      "sha256": "c84e0395b5761c0a22a36b2d914f9889678134c4ed67d282a15821e0baf64361",
+      "git_hash": "68b19bdd37b17acd63989cb4a305f18970ef2180"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/units.parquet",
-      "sha256": "eae8881d50ae16bc4d7894e0084e233356637de7316642a510ebc37f7ee1fe80",
-      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/summaries/units.parquet",
+      "sha256": "d6059bc4037c1731deb81ca993e4d2d99646dd4fe17cddde1e3d368ddbc94319",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values.parquet",
-      "sha256": "fc63d0211a943c5507c2c95271e1efd22eb4150449b1b58979d19df04880ed2d",
-      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/summaries/values.parquet",
+      "sha256": "6586dbd30e6384667afeb4a6d6aa92afd4076b2d6f9354e53535e3fe00526eff",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/values__over_animals__animal__joint:prev.parquet",
-      "sha256": "bc45be5fb1175d7c5a33b0125ac948b777cee7d46f931af4ae33c9e341d2392a",
-      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/summaries/values__over_animals__animal__joint:prev.parquet",
+      "sha256": "0db208e5735daae98730fb9b896a2268743ad77459da8ec30315b008b307823d",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/successive_overlap.parquet",
-      "sha256": "8ee2cadfe5df415b3a36cc870313b1410f5540077fc127ec1966c25a5d6b8cbb",
-      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/summaries/successive_overlap.parquet",
+      "sha256": "ab44e5d414c2be2c87cdb23f6414617801eaa6943ebd81bfb5e5d783415be643",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/summaries/successive_overlap__over_animals__animal.parquet",
-      "sha256": "afa2663225beb8d9b49257916350f7bf8a01c8a1e3d1fc6523f27579b80d9e08",
-      "git_hash": "b6bf0637bed098a5ae062bae921a980c64a6c1b4"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/summaries/successive_overlap__over_animals__animal.parquet",
+      "sha256": "550e02255270c7d10e30490553a75218f2ef217fca8bf8ff7ac4a969f5661cbb",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models4c48258a/summary/scores.parquet",
-      "sha256": "e29e59963d1b242019c38f896288abec7426f891fc50c0381bf66665b7315cef",
-      "git_hash": "0e07b1420023bbcfe6c74c79f809bc0d00b0b789"
+      "path": "Processed-Data/replay_content/models_rate_series/rebuild-20261227__response-real/heldout/folds5_block5_reml_models646743c7/summary/scores.parquet",
+      "sha256": "674a6ba2e3e26be130bab75e9d9b5bfe2e973e3bab1e4916aa454c5442d4c004",
+      "git_hash": "68b19bdd37b17acd63989cb4a305f18970ef2180"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gains.parquet",
-      "sha256": "79768c531029be1fde3be96059e07166628cf91482d5039cfdb5d3c5ebe54180",
-      "git_hash": "0e07b1420023bbcfe6c74c79f809bc0d00b0b789"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/heldout/folds5_block5_reml_modelsb1017acc/summary/gains.parquet",
+      "sha256": "91c3b39ee2b84711b80a6a68f1d9ae0c48bb76679960dd7abf3d021543adfb7e",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/heldout/folds5_block5_reml_models5ff84635/summary/gain_summary.parquet",
-      "sha256": "6723c4e3ffd58b62a76fee37ec4daa961c6e947497a1f91ff681b8e4d403e7cc",
-      "git_hash": "0e07b1420023bbcfe6c74c79f809bc0d00b0b789"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/heldout/folds5_block5_reml_modelsb1017acc/summary/gain_summary.parquet",
+      "sha256": "8b20a38e07d632130c74f6c888adb8f73a54f8b5c08c0ac4fef90602391bf353",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/chimi__swr.cohort.json",
-      "sha256": "759fe8d1059cfee86a27e2370751e82820083919115f4bedafe313fd9e1f2c44",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/cohorts/chimi__swr.cohort.json",
+      "sha256": "40bf122dfbecd4fe8ecdd813a54178bc1c0f39e19a8fb6bf36d14752833bc50f",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
-      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real/cohorts/chimi__no_swr.cohort.json",
-      "sha256": "333c867c1f3a72789f78cfa4c64a76c99d23b927a4a0378f0c3e3249382eea04",
-      "git_hash": "8467ec2e6b250f0aff2aaa70b28ab54f42083c4d"
+      "path": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real/cohorts/chimi__no_swr.cohort.json",
+      "sha256": "13d471df3e9373e73b3514e9e9373a47ba7d174646523818abbdd9f787abedd4",
+      "git_hash": "a90abdd990d3b87dfea75c3ea4d33ff8425b4ddc"
     },
     {
       "path": "Processed-Data/replay_content/event_table.parquet",
@@ -83,16 +83,16 @@
     }
   ],
   "details": {
-    "rate_series_run": "rebuild-20261212__response-real",
-    "content_series_run": "rebuild-20261212__response-real",
-    "content_rates": "Processed-Data/replay_content/models_content_series/rebuild-20261212__response-real",
+    "rate_series_run": "rebuild-20261227__response-real",
+    "content_series_run": "rebuild-20261227b__response-real",
+    "content_rates": "Processed-Data/replay_content/models_content_series/rebuild-20261227b__response-real",
     "heldout": {
-      "run": "rebuild-20261212__response-real",
-      "settings": "folds5_block5_reml_models4c48258a"
+      "run": "rebuild-20261227__response-real",
+      "settings": "folds5_block5_reml_models646743c7"
     },
     "content_heldout": {
-      "run": "rebuild-20261212__response-real",
-      "settings": "folds5_block5_reml_models5ff84635"
+      "run": "rebuild-20261227b__response-real",
+      "settings": "folds5_block5_reml_modelsb1017acc"
     },
     "example_visit": {
       "rule": [

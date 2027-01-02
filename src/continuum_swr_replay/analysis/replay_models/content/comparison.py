@@ -14,14 +14,14 @@ terms (the larger model's held-out log likelihood less the smaller's):
 - ``step``: each step of the base against the step before (C1 against C0,
   ..., C6 against C5; a step by place adds its four terms together);
 - ``alone``: each question's model against its parent (the base C6;
-  Q-history against Q-familiarity, Q-surprise against Q-value,
-  Q-uncertainty against Q-drift);
+  Q-history against Q-familiarity, Q-surprise and Q-relative-value against
+  Q-value, Q-uncertainty against Q-drift);
 - ``adjusted``: the joint model with the question's own terms against the
   joint model without them (:data:`DROP_ONE`, built by the rate series'
   rule). Q-recency-and-switch's is the reading of the arms not visited
-  recently (:data:`NOT_VISITED_RECENTLY`, decision C12): the recency curve and
-  the patch-switch curves by place and on the patch just left, read as one
-  group;
+  recently (:data:`NOT_VISITED_RECENTLY`, decision C12): the recency
+  curve (with its two ``never:<place>`` terms) and the patch-switch curves by
+  place and on the patch just left, read as one group;
 - ``rival``: Q-value against Q-history (decision C2: the arm's value as the
   rival description of the reward history). Not nested: positive when the
   value predicts the held-out events better. Under ``"held"`` penalties it
@@ -49,8 +49,9 @@ terms (the larger model's held-out log likelihood less the smaller's):
   direct test of the uncertainty beyond the recency and familiarity curves),
   ``joint:value-smooth`` (the value as a smooth in place of its straight
   line), ``joint:evidence`` (the log evidence count on the visited far
-  wells) and ``joint:before-switch`` (the curve before a switch on the next
-  patch's wells; it reads the later visits), each against ``joint``.
+  wells), ``joint:relative-value`` (the relative value by place) and
+  ``joint:before-switch`` (the curve before a switch on the next patch's
+  wells; it reads the later visits), each against ``joint``.
   ``joint:value-smooth`` does not have ``joint``'s value slope, but
   ``joint`` is its limit: the smooth is centered with the second-order
   penalty, whose null space is the straight line, and a straight line on its
@@ -141,6 +142,7 @@ __all__ = [
     "PATCH_SWITCH_DROP",
     "REDUCED_FORMS",
     "FIGURE5_HELDOUT_ENTRIES",
+    "FIRST_VISIT_ENTRY",
     "HELDOUT_ENTRIES",
     "NOT_VISITED_RECENTLY",
     "NOT_VISITED_RECENTLY_ENTRY",
@@ -238,8 +240,8 @@ _RIVAL_QUESTION = (
 )
 
 #: The reading of the arms not visited recently (decision C12): the recency
-#: curve and the patch-switch curves (by place and on the patch just left), the
-#: own terms of Q-recency-and-switch, read as one group: its adjusted reading,
+#: curve with its two ``never:<place>`` terms and the patch-switch curves (by
+#: place and on the patch just left), the own terms of Q-recency-and-switch, read as one group: its adjusted reading,
 #: the joint model against the joint model without them (the lead,
 #: 2026-12-11).
 NOT_VISITED_RECENTLY_TERMS: tuple[str, ...] = content_models.MODELS[
@@ -415,9 +417,7 @@ def event_folds(
 
 
 #: Every centering constant at 0 (:func:`_common`).
-_ZERO = dict.fromkeys(
-    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
-)
+_ZERO = dict.fromkeys(content_design.CENTERS, 0.0)
 
 
 def _common(
@@ -429,9 +429,9 @@ def _common(
     models' designs reads (after ``design.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
     event's lag is read only through whether it exists) and a share. The
-    centering of the surprise and of the levels by place is the training
-    unit's; it changes no value's being missing, so the columns are made here
-    at the center 0."""
+    centering of the surprise, of the relative value and of the levels by
+    place is the training unit's; it changes no value's being missing, so the
+    columns are made here at the center 0."""
     plain = settings.plain()
     ok = rows[content_cohort.RESPONSE].notna().to_numpy()
     for spec in specs:
@@ -715,19 +715,21 @@ HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
     PREVIOUS_EVENT_ENTRY,
 )
 
-FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
-    HELDOUT_ENTRIES,
-    (
-        "Place",
-        "Since arrival",
-        "Until leaving",
-        NOT_VISITED_RECENTLY_ENTRY[0],
-        "Reward on this visit",
-    ),
+#: The first-visit step's entry (:data:`FIRST_VISIT_STEP`): its label and
+#: comparison. It is not among :data:`HELDOUT_ENTRIES` (S5p's): Figure 5a
+#: draws it, and the behavior summary reports it.
+FIRST_VISIT_ENTRY = ("First visit in a new patch", FIRST_VISIT_STEP.name)
+
+FIGURE5_HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
+    FIRST_VISIT_ENTRY,
+    *sc.select_terms(HELDOUT_ENTRIES, ("Until leaving", "Since arrival")),
+    NOT_VISITED_RECENTLY_ENTRY,
 )
-"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5h
-draws, those its paragraphs test, in the order the text makes its claims
-(the lead, 2026-12-04). The supplement (S5p) draws the full list."""
+"""The entries whose held-out gains Figure 5 draws, one in each of its
+panels a to d (the lead, 2026-12-19: one panel for each effect): the
+first-visit step, the time until leaving, the time since arrival, and the
+recent visits with the patch switch. The supplement (S5p) draws the full list
+of :data:`HELDOUT_ENTRIES`."""
 
 PREVIOUS_EVENT_TERM_ENTRIES: tuple[tuple[str, str], ...] = tuple(
     (

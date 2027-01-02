@@ -20,14 +20,19 @@ from tests.analysis.replay_models.content.test_plain_shares import _hand_session
 
 def _with_recency(rows):
     """The hand session's rows with the recency columns the fit's rows
-    carry: every other leaf arm is another well arm (``oth`` 1), visited 3
-    trials before (``log`` of it), the arm 2 never."""
+    carry: every other leaf arm is a far well's (``far_well_arm`` 1),
+    visited 3 trials before (``log`` of it), the arm 2 never
+    (``far_well_visited`` 0)."""
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 
-    oth = (rows[cc.ROLE] == "other_leaf").to_numpy(dtype=float)
-    never = oth * (rows[cc.ARM] == 2).to_numpy(dtype=float)
+    far = (rows[cc.ROLE] == "other_leaf").to_numpy(dtype=float)
+    visited = far * (rows[cc.ARM] != 2).to_numpy(dtype=float)
     return rows.assign(
-        **{cc.OTH: oth, cc.NEVER_X_OTH: never, cc.SINCE_VISIT: oth * np.log(3.0)}
+        **{
+            cc.FAR_WELL: far,
+            cc.FAR_VISITED: visited,
+            cc.SINCE_VISIT: far * np.log(3.0),
+        }
     )
 
 

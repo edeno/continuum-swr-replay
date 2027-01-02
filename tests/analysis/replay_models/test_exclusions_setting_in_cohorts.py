@@ -21,6 +21,8 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    PORT_BELIEFS,
+    PORT_VARIANCES,
     QVALS_COVARIATES,
     QVALS_TRIAL,
     VISIT_COLUMNS,
@@ -40,6 +42,8 @@ QVALS_COLUMNS = (
     "chosen_arm",
     "trial_reward",
     *QVALS_COVARIATES,
+    *PORT_BELIEFS,
+    *PORT_VARIANCES,
 )
 KEY = ("chimi", "20200101", "02_r1")
 

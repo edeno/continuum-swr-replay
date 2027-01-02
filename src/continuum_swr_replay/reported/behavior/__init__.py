@@ -15,6 +15,9 @@ series run (``pinned_runs.CONTENT_SERIES_RUN``) and of its held-out stage
 (``pinned_runs.CONTENT_SERIES_HELDOUT``), by :mod:`.content_series`, under the same
 rule.
 
+The observed rate of content by place is read from the observed tables of both
+runs together, by :mod:`.content_rates`.
+
 The older behavior model families (the content ladders and contrasts, the
 choice suite, stay/leave, the ripple-power model and the stop statistics) and
 their values were retired on 2026-12-05
@@ -32,6 +35,7 @@ from pathlib import Path
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.behavior.common import TAGS
+from continuum_swr_replay.reported.behavior.content_rates import content_rate_values
 from continuum_swr_replay.reported.behavior.content_series import (
     content_series_values,
     read_content_run,
@@ -73,4 +77,5 @@ def summarize(inputs: BehaviorInputs, produced_by: str) -> Summary:
     )
     summary.add(*content_series_values(content_run))
     record(*content_run.paths)
+    summary.add(*content_rate_values(rate_run, content_run))
     return summary

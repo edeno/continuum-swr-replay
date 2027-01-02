@@ -591,3 +591,21 @@ def test_a_stored_fit_reads_back_with_its_own_settings(tmp_path, monkeypatch):
     assert (
         back.design.term_columns[arrival].size == fit.design.term_columns[arrival].size
     )
+
+
+def test_a_run_of_days_of_another_format_says_so(tmp_path):
+    """``cohort_format_staleness``: the days of a run stored in the format
+    now, or none stored, give no reason; one of another format gives it."""
+    import json
+
+    from continuum_swr_replay.analysis.replay_models.mpfc import family as msf
+
+    folder = tmp_path / "cohorts"
+    folder.mkdir()
+    assert msf.cohort_format_staleness(tmp_path) is None
+    day = folder / "a1__20200101.cohort.json"
+    day.write_text(json.dumps({"format": msf.COHORT_FORMAT}))
+    assert msf.cohort_format_staleness(tmp_path) is None
+    other = folder / "a1__20200102.cohort.json"
+    other.write_text(json.dumps({"format": "mpfc_cohort_1"}))
+    assert "mpfc_cohort_1" in msf.cohort_format_staleness(tmp_path)

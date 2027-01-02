@@ -14,6 +14,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import ALL_MODELS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
@@ -43,6 +44,7 @@ PLAN = {
     },
     "kinds": ["swr", "no_swr", "kind"],
     "models": ["B7", "joint"],
+    "model_terms": {m: list(ALL_MODELS[m].terms) for m in ("B7", "joint")},
     "settings": {"weak_prior_sd": 2.0},
     "fit_bys": ["animal"],
     "response": "real",
@@ -489,7 +491,7 @@ def test_the_variants_gains_and_slope_are_read_from_their_own_rows(tmp_path):
 
 def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
     """A run made before 2026-12-03 has no variant: the builder reads every
-    other value, and counts and names the uncertainty slope and the three
+    other value, and counts and names the uncertainty slope and the four
     variants' gains it cannot read."""
     found, gains = _without_variants(tables(), _gains())
     values = build(tmp_path, found=found, gains=gains)
@@ -500,7 +502,7 @@ def test_a_run_without_the_variants_counts_and_names_what_it_lacks(tmp_path):
         rsc.PATCH_SWITCH_HELDOUT_TERMS
     )
     variants = values["rate_heldout_variants_not_stored"]
-    assert variants.value == 3
+    assert variants.value == len(rsc.SUPPLEMENT_HELDOUT_TERMS) == 4
     assert "Uncertainty (joint:unc against joint)" in variants.description
     assert values["rate_heldout_terms_not_stored"].value == 0
     assert not [k for k in values if k.startswith("rate_uncertainty_")]
@@ -775,10 +777,25 @@ def _event_rule_drop() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(**WHOLE)
 
 
+def _observed_count_rows() -> pd.DataFrame:
+    """Each animal's observed rates on the first three visits since a patch
+    switch (read with the content shares, ``test_content_rates.py``)."""
+    rows = [
+        {"animal": animal, "kind": kind, "count": "visits_since_patch_entry",
+         "n": float(n), "at_risk_s": 10.0, "visits": 5, "events": 2.0,
+         "rate": 0.2, "why_no_rate": ""}
+        for kind in ("SWR", "No SWR")
+        for animal in ("a1", "a2")
+        for n in range(3)
+    ]  # fmt: skip
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 def _with_observed(found: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     rows = _observed_rows()
     return {
         **found,
+        rate.OBSERVED_COUNT_RATES: _observed_count_rows(),
         "clock_curves": _unit_clock_curves(),
         "event_rule_drop": _event_rule_drop(),
         "observed_rates": rows,

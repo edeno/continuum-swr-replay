@@ -26,6 +26,8 @@ from continuum_swr_replay.analysis.replay_models.mpfc import models as mm
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    PORT_BELIEFS,
+    PORT_VARIANCES,
     QVALS_COVARIATES,
     QVALS_TRIAL,
 )
@@ -290,6 +292,8 @@ def _real_day(tmp_path, monkeypatch, listed) -> mr.DayRows:
                 "chosen_arm",
                 "trial_reward",
                 *QVALS_COVARIATES,
+                *PORT_BELIEFS,
+                *PORT_VARIANCES,
             ],
             dtype=float,
         ),

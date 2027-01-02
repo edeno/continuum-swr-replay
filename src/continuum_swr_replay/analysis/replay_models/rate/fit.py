@@ -67,8 +67,11 @@ from ..series_form import (
 from ..stored_designs import RebuiltUnit, rebuild_units
 from ..visit_cohort import EXPOSURE, RESPONSE, CohortRows, bins_and_events
 from ..visit_covariates import (
+    RELATIVE_VALUE,
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     VALUE,
+    VISITED_BEFORE,
     evidence_count,
 )
 from ..visit_design import (
@@ -94,6 +97,7 @@ from .models import (
     LAG_TERM,
     LEAVING_KEY,
     NEUTRAL_FILLED,
+    RECENCY_KEY,
     REW_X_VALUE,
     REW_X_VALUE_KEY,
     REWARD_EFFECT_KEY,
@@ -107,6 +111,7 @@ from .models import (
     first_visit,
     model_spec,
     model_terms,
+    recency_columns,
     require_weak_penalty,
     terms_of,
     well_columns,
@@ -224,7 +229,9 @@ def axis_counts(
     rows of the other two states have data; where no omission visit has data
     the curve there is set by the penalty. For a count curve, on the cells of
     :data:`COUNT_GRID`, the same over the rows where the curve applies, and
-    ``bins_not_applied``. For the reward history, at each lag
+    ``bins_not_applied``; for the recency curve the same on the cells of
+    ``series_form.recency_grid_cells``, over the rows of a well visited
+    before. For the reward history, at each lag
     of :data:`LAGS`, the same measures for each state of the past outcome
     (:data:`PAST_STATES`: an omission, a reward, or unknown). For the well
     term, at each well of :data:`WELLS`, the same measures by state.
@@ -243,11 +250,11 @@ def axis_counts(
     Returns
     -------
     dict
-        Axis (a clock column, :data:`TRIAL`, :data:`LAG_TERM`, :data:`WELL`,
-        ``VALUE``, or a history curve's term) ->
-        ``{"grid": [...], "edges": [...] (not for the lags), "visits": {state:
-        [...]}, "bins": {...}, "at_risk_s": {...}}``, one entry per grid
-        point, JSON-ready.
+        Axis (a clock column, :data:`TRIAL`, a count column,
+        ``SINCE_WELL_VISIT``, :data:`LAG_TERM`, :data:`WELL`, ``VALUE``, or a
+        history curve's term) -> ``{"grid": [...], "edges": [...] (not for
+        the lags), "visits": {state: [...]}, "bins": {...}, "at_risk_s":
+        {...}}``, one entry per grid point, JSON-ready.
     """
     terms = set(model_spec(model).terms)
     if REWARD_EFFECT_KEY in terms:
@@ -260,7 +267,15 @@ def axis_counts(
         out[TRIAL] = _drift_counts(sessions)
     for key, count in COUNT_TERMS.items():
         if key in terms:
-            out[count] = _count_curve_counts(sessions, count)
+            edges = np.asarray(COUNT_GRID, dtype=float)
+            out[count] = _count_curve_counts(
+                sessions, count, APPLIES[count], edges[:-1], edges
+            )
+    if RECENCY_KEY in terms:
+        points, edges = sf.recency_grid_cells()
+        out[SINCE_WELL_VISIT] = _count_curve_counts(
+            sessions, SINCE_WELL_VISIT, VISITED_BEFORE, points, edges
+        )
     if REWARD_HISTORY_KEY in terms:
         out[LAG_TERM] = _lag_counts(sessions)
     if WELL_KEY in terms:
@@ -302,20 +317,24 @@ def _drift_counts(sessions: Sequence[pd.DataFrame]) -> dict:
     }
 
 
-def _count_curve_counts(sessions: Sequence[pd.DataFrame], count: str) -> dict:
-    """The counts along a count curve (:data:`COUNT_GRID`) over the rows
-    where it applies, by state, and ``bins_not_applied``."""
-    edges = np.asarray(COUNT_GRID, dtype=float)
-    applied = [rows[rows[APPLIES[count]] == 1] for rows in sessions]
+def _count_curve_counts(
+    sessions: Sequence[pd.DataFrame],
+    count: str,
+    applies: str,
+    points: np.ndarray,
+    edges: np.ndarray,
+) -> dict:
+    """The counts along the curve of the column ``count`` in the cells of
+    ``edges`` (grid ``points``) over the rows where it applies (the 0/1
+    column ``applies``), by state, and ``bins_not_applied``."""
+    applied = [rows[rows[applies] == 1] for rows in sessions]
     return {
-        "grid": edges[:-1].tolist(),
+        "grid": points.tolist(),
         "edges": edges.tolist(),
         "bins_not_applied": int(
-            sum(int((rows[APPLIES[count]] != 1).sum()) for rows in sessions)
+            sum(int((rows[applies] != 1).sum()) for rows in sessions)
         ),
-        **_counts_on(
-            applied, _cell_of(count, edges), state_index, STATES, edges.size - 1
-        ),
+        **_counts_on(applied, _cell_of(count, edges), state_index, STATES, points.size),
     }
 
 
@@ -476,7 +495,8 @@ def model_rows(
         its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
         with the well term, each well's 0/1 column, :data:`WELL_COLUMNS`;
         for a model with the evidence slope, :data:`EVIDENCE`, NaN where the
-        value or the uncertainty is missing; for a model with the indicator of
+        value or the uncertainty is missing; for a model with the recency's
+        terms, ``models.recency_columns``; for a model with the indicator of
         the first visit after a patch switch, :data:`FIRST_VISIT`).
     counts : dict
         ``bins_missing`` (each column's missing values), the bins and their
@@ -508,6 +528,8 @@ def model_rows(
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     if WELL in read:
         kept = well_columns(kept)
+    if RECENCY_KEY in model_spec(model).terms:
+        kept = recency_columns(kept)
     if EVIDENCE_KEY in model_spec(model).terms:
         kept[EVIDENCE] = np.log1p(
             evidence_count(
@@ -600,8 +622,9 @@ def unit_rows(
 
     For the terms of ``model``:
 
-    - ``value``, ``uncert``, the log evidence count (:data:`EVIDENCE`): a
-      visit with no value (or no uncertainty, or no evidence count) gets
+    - ``value``, ``uncert``, ``rel_value``, the log evidence count
+      (:data:`EVIDENCE`): a visit with no value (or no uncertainty, relative
+      value or evidence count) gets
       the neutral value, the unit's mean over its visits with one (each visit
       once), so the centered covariate is 0 there (the author's reading, by
       analogy, of the lead's rule that a count curve applies only after a
@@ -635,7 +658,8 @@ def unit_rows(
     sessions : dict
         The rows, with the columns above.
     record : dict
-        ``covariate_scale`` (for value and uncertainty: the mean and SD over
+        ``covariate_scale`` (for value, uncertainty, relative value and the
+        log evidence count: the mean and SD over
         the unit's visits, the visits with a value, and the centering constant
         of ``rew:value``; a slope per raw unit times the SD is the slope per
         SD of the unit's visits) and ``neutral_filled`` (per covariate, the
@@ -653,7 +677,7 @@ def unit_rows(
     record: dict = {"covariate_scale": {}, "neutral_filled": {}}
     reads = {c for key in terms for c in TERMS[key].reads}
     # The visit covariates set to the neutral value where missing.
-    filled_columns = [c for c in (VALUE, UNCERTAINTY) if c in reads]
+    filled_columns = [c for c in (VALUE, UNCERTAINTY, RELATIVE_VALUE) if c in reads]
     if EVIDENCE_KEY in terms:
         filled_columns.append(EVIDENCE)
     # The columns the unit step reads over the unit's rows (none for a model
@@ -697,10 +721,10 @@ def _fill_neutral(
     column: str,
     given: Mapping[str, float] | None,
 ) -> tuple[dict, dict]:
-    """Value, uncertainty or the log evidence count: each missing value of
-    ``column`` set to the
-    unit's mean over its visits (``given``'s, when another unit step's scale
-    is given), in place in ``out``.
+    """Value, uncertainty, relative value or the log evidence count: each
+    missing value of ``column`` set to the unit's mean over its visits
+    (``given``'s, when another unit step's scale is given), in place in
+    ``out``.
 
     Returns
     -------
@@ -891,13 +915,19 @@ def _fitted_rows(
 
 #: The rules by which a unit's design leaves a term out
 #: (``series_form.unit_keys``): the reward-effect curve leaves a unit with no
-#: row of ``rew`` 1, a count curve a unit with no row where it applies
-#: (neither can be centered on the unit's rows, and neither has data there).
+#: row of ``rew`` 1, a count curve a unit with no row where it applies, the
+#: recency curve a unit with no row of a well visited before (none can be
+#: centered on the unit's rows, and none has data there).
 _UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
     (REWARD_EFFECT_KEY, REWARD, "the unit has no row with rew 1"),
     *(
         (key, APPLIES[count], "the unit has no row where the curve applies")
         for key, count in COUNT_TERMS.items()
+    ),
+    (
+        RECENCY_KEY,
+        VISITED_BEFORE,
+        "the unit has no row of a well visited before",
     ),
 )
 

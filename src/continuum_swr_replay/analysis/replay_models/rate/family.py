@@ -298,6 +298,7 @@ CURVE_TABLES = {
     ),
     "drift_curves": ((rate_models.DRIFT_KEY,), vst.drift_curves),
     "value_curves": ((rate_models.VALUE_SMOOTH_KEY,), vst.value_curves),
+    "recency_curves": ((rate_models.RECENCY_KEY,), vst.recency_curves),
     **{
         series_readings.count_effect_table(count): (
             (key,),
@@ -501,6 +502,7 @@ FAMILIES["rate"] = Family(
     if kind == "kind"
     else rate_models.ALL_MODELS,
     plan_models=lambda: rate_models.ALL_MODELS,
+    pins_model_terms=True,
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
     load_checked_fit=rate_io.load_checked_fit,

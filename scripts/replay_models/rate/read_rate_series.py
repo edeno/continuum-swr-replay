@@ -21,7 +21,7 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   table the model has: ``clock_curves``, ``reward_effect_curves``,
   ``lag_curves``, ``history_curves``, ``drift_curves``,
   ``count_effect_curves_<count>``, ``count_shape_curves_<count>``,
-  ``value_curves`` (``joint:value-smooth``).
+  ``value_curves`` (``joint:value-smooth``), ``recency_curves``.
   Every table has ``why_no_value``; the kind
   model's tables are made the same way.
 - ``rates``: per animal and rate kind, from the stored cohort rows: the plain

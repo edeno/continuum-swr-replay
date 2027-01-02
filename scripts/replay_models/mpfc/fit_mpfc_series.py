@@ -47,7 +47,7 @@ Commands:
   the day's tables (``cells``, ``rows``, ``lead_in``, ``dropped_windows``)
   and each event set as parquet beside it (with the matched-count sets drawn
   with the plan's ``seed``, ``rows.with_matched_sets``), the counts on the
-  rows and the lead-in bins in ``arrays.nc``, and ``rec``'s center in the
+  rows and the lead-in bins in ``arrays.nc``, and ``rec``'s centers in the
   header.
 - ``fit``: per day and model, ``fit.fit_day`` over the day's cells,
   the search started from the parent model's stored fit of the same day when

@@ -25,6 +25,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
+from continuum_swr_replay.analysis.replay_models.content import simulation
 from continuum_swr_replay.analysis.replay_models.content import (
     summaries as css,
 )
@@ -42,25 +43,24 @@ from tests.support._content_series_tables import (
 KEY = ("a1", "20200101", "02_r1")
 #: Every centering constant of the unit step at 0 (the columns a test reads do
 #: not depend on them).
-ZERO = dict.fromkeys(
-    (content_design.SURPRISE_CENTER, *content_design.LEVEL_CENTERS.values()), 0.0
-)
+ZERO = dict.fromkeys(content_design.CENTERS, 0.0)
 
 
 # --- The covariates, by hand ------------------------------------------------------
 
 
-def test_the_recency_curve_acts_on_the_visited_far_well_rows_only():
-    """Decision C11, by place: an arm never visited has no trials since its
-    last visit (its row holds a stand-in); its level is the familiarity
-    curve's, and the recency curve is zero there and on every row that is not
-    a far well."""
+def test_the_recency_curve_acts_on_every_visited_well_and_no_other_row():
+    """One curve on the wells visited before, whatever their place (the lead,
+    2026-12-27): an arm never visited has no trials since its last visit (its
+    row holds a stand-in), and the curve is zero there and on the trunks; its
+    level is the familiarity curve's on a far well, and a term each on the
+    current and the near well."""
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
     far = (rows[content_cohort.PLACE] == content_cohort.REFERENCE_PLACE).to_numpy()
     leaf = (rows[content_cohort.LEAF] == 1).to_numpy()
-    never = (rows[content_cohort.NEVER_X_OTH] == 1).to_numpy()
-    assert never.any() and (far & never).any()
+    never = far & (rows[content_cohort.WELL_VISITED] == 0).to_numpy()
+    assert never.any()
     visited = rows[content_cohort.FAR_VISITED].to_numpy() == 1
     assert not (visited & ~far).any() and not (visited & never).any()
     # a visited far well is one with a visit 1 back: the familiarity curve's
@@ -81,9 +81,19 @@ def test_the_recency_curve_acts_on_the_visited_far_well_rows_only():
         if t.kind == "smooth" and t.covariate == content_cohort.SINCE_VISIT
     ]
     X = design.build(pooled).X[:, term.columns]
-    visited = pooled[content_cohort.FAR_VISITED].to_numpy() == 1
+    visited = pooled[content_cohort.WELL_VISITED].to_numpy() == 1
     assert not X[~visited].any()
-    assert np.abs(X[visited]).max() > 0
+    for place in (content_cohort.REFERENCE_PLACE, *content_cohort.NEVER_VISITED):
+        on = (pooled[content_cohort.PLACE] == place).to_numpy()
+        assert np.abs(X[visited & on]).max() > 0
+    np.testing.assert_allclose(X[visited].sum(axis=0), 0.0, atol=1e-8)
+    # the two wells' rows without the curve each have their own column
+    names = list(design.coef_names)
+    full = design.build(pooled).X
+    for place, column in content_cohort.NEVER_VISITED.items():
+        on = (pooled[content_cohort.PLACE] == place).to_numpy() & ~visited
+        assert on.any()
+        np.testing.assert_array_equal(full[:, names.index(column)], on.astype(float))
 
 
 # --- Missing covariates ----------------------------------------------------------
@@ -99,9 +109,7 @@ def test_the_deviation_of_an_event_with_one_missing_leaf_value_by_hand():
     ).rows
     deviation = content_design.within_event_deviation(rows, content_cohort.VALUE_ARM)
     first = (rows[content_cohort.UNIT] == 1).to_numpy()
-    raw = table.loc[
-        table["event_id"] == 1, content_cohort.VALUE_ARM
-    ].to_numpy()  # arms 0..8
+    raw = rows.loc[first, content_cohort.VALUE_ARM].to_numpy()  # arms 0..8
     known = raw[1:6]  # arms 1 to 5 (arm 0 missing)
     expected = np.r_[0.0, known - known.mean(), 0.0, 0.0, 0.0]
     np.testing.assert_allclose(deviation[first], expected, atol=1e-15)
@@ -218,6 +226,110 @@ def test_a_constant_added_to_an_events_leaf_values_changes_nothing(model, column
     )
 
 
+def _event(value: dict[int, float], current: int) -> pd.DataFrame:
+    """One event's nine rows at ``current``, the wells' values by arm."""
+    places = content_cohort.assign_places(np.arange(9), np.full(9, current))
+    rows = pd.DataFrame({content_cohort.ARM: np.arange(9), content_cohort.UNIT: "e"})
+    rows[content_cohort.VALUE_ARM] = [value.get(a, 0.0) for a in range(9)]
+    for place, column in content_cohort.PLACE_COLUMNS.items():
+        rows[column] = (np.asarray(places) == place).astype(float)
+    return rows
+
+
+def test_the_relative_value_by_hand():
+    """At well 2 the near well is 3; the other patches' means are 0.3 (wells
+    0, 1) and 0.55 (wells 4, 5). The best single well (4) is not the best
+    patch's value, and the current well's value is not read."""
+    value = {0: 0.2, 1: 0.4, 2: 0.9, 3: 0.35, 4: 0.8, 5: 0.3}
+    got = content_design.relative_value(_event(value, current=2))
+    np.testing.assert_allclose(got, np.full(9, 0.55 - 0.35))
+    np.testing.assert_array_equal(
+        content_design.relative_value(_event({**value, 2: 0.1}, current=2)), got
+    )
+    # at well 5: the near well is 4, the better other patch 2 (0.625)
+    np.testing.assert_allclose(
+        content_design.relative_value(_event(value, current=5)), 0.625 - 0.8
+    )
+    for missing in (3, 0, 5):  # the near well, a well of each other patch
+        gone = {**value, missing: np.nan}
+        assert np.isnan(content_design.relative_value(_event(gone, 2))).all()
+
+
+def test_the_relative_value_matches_a_loop_over_events_in_any_row_order():
+    (rows,) = _unit().values()
+    rows = rows.sample(frac=1.0, random_state=0).reset_index(drop=True)
+    got = content_design.relative_value(rows)
+    for _, event in rows.groupby(content_cohort.UNIT):
+        v = event.set_index(content_cohort.ARM)[content_cohort.VALUE_ARM]
+        (cur,) = event.loc[event[content_cohort.CUR] == 1, content_cohort.ARM]
+        pairs = [(0, 1), (2, 3), (4, 5)]
+        (own,) = [p for p in pairs if cur in p]
+        near = own[0] if cur == own[1] else own[1]
+        switch = max((v[a] + v[b]) / 2 for a, b in pairs if (a, b) != own)
+        np.testing.assert_allclose(got[event.index], switch - v[near])
+
+
+def test_the_relative_values_columns_are_centered_and_held_out_rows_read_the_center():
+    sessions = _unit()
+    settings = rate_models.VisitRateSettings()
+    own, record = content_design.unit_rows(sessions, "Q-relative-value", settings)
+    (given,), (rows,) = sessions.values(), own.values()
+    current = given[content_cohort.CUR].to_numpy() == 1
+    value = content_design.relative_value(given)
+    center = value[current].mean()
+    scale = record["covariate_scale"][content_design.RELATIVE_VALUE_CENTER]
+    np.testing.assert_allclose(scale["center"], center)
+    assert scale["n_events_known"] == current.sum()
+    for place, column in content_models.RELATIVE_VALUE.items():
+        on = given[content_cohort.PLACE_COLUMNS[place]].to_numpy() == 1
+        np.testing.assert_allclose(rows.loc[on, column], value[on] - center)
+        assert not rows.loc[~on, column].any()
+    # held-out rows read the training center, not their own
+    centers = content_design.unit_centers(record["covariate_scale"])
+    first = given[given[content_cohort.UNIT] == given[content_cohort.UNIT].iloc[0]]
+    out = content_design.event_columns(
+        first, "Q-relative-value", settings, centers=centers
+    )
+    on = first[content_cohort.CUR].to_numpy() == 1
+    np.testing.assert_allclose(
+        out.loc[on, content_models.RELATIVE_VALUE["current"]],
+        content_design.relative_value(first)[on] - center,
+    )
+    del centers[content_design.RELATIVE_VALUE_CENTER]
+    with pytest.raises(ValueError, match="relative value"):
+        content_design.event_columns(
+            first, "Q-relative-value", settings, centers=centers
+        )
+
+
+def test_an_event_without_a_relative_value_is_neutral_and_counted():
+    sessions = _unit()
+    ((key, rows),) = sessions.items()
+    event = rows[content_cohort.UNIT].iloc[0]
+    gone = (rows[content_cohort.UNIT] == event) & (rows[content_cohort.FAR_WELL] == 1)
+    rows = rows.assign(
+        **{content_cohort.VALUE_ARM: rows[content_cohort.VALUE_ARM].mask(gone)}
+    )
+    own, record = content_design.unit_rows(
+        {key: rows}, "Q-relative-value", rate_models.VisitRateSettings()
+    )
+    columns = list(content_models.RELATIVE_VALUE.values())
+    prepared = own[key]
+    is_event = prepared[content_cohort.UNIT] == event
+    np.testing.assert_array_equal(prepared.loc[is_event, columns], 0.0)
+    # the center is over the events that have one, and theirs are not neutral
+    current = rows[content_cohort.CUR].to_numpy() == 1
+    relative = content_design.relative_value(rows)[current]
+    assert np.isnan(relative).sum() == 1
+    scale = record["covariate_scale"][content_design.RELATIVE_VALUE_CENTER]
+    np.testing.assert_allclose(scale["center"], np.nanmean(relative))
+    assert prepared.loc[~is_event, columns].to_numpy().any()
+    assert record["neutral_filled"][content_design.RELATIVE_VALUE_CENTER] == {
+        "rows": 9,
+        "events": 1,
+    }
+
+
 @pytest.mark.parametrize(
     "model",
     [*content_models.ALL_MODELS, *content_models.REDUCED_FORMS],
@@ -266,8 +378,11 @@ def test_the_table_is_the_plans():
         "Q-history": ("s(log(k), by = R_arm:far)",),
         "Q-value": ("value_arm",),
         "Q-surprise": tuple(f"rew:value_cur:{p}" for p in places),
+        "Q-relative-value": tuple(f"rel_value:{p}" for p in places),
         "Q-recency-and-switch": (
-            "s(log(since_visit), by = visited:far)",
+            "s(log(since_visit), by = visited)",
+            "never:current",
+            "never:near_well",
             *(
                 f"s(since_patch_switch, by = {p})"
                 for p in (*places, content_cohort.LEFT_PATCH)
@@ -284,7 +399,9 @@ def test_the_table_is_the_plans():
             "s(log(k), by = R_arm:far)",
             "value_arm",
             *(f"rew:value_cur:{p}" for p in places),
-            "s(log(since_visit), by = visited:far)",
+            "s(log(since_visit), by = visited)",
+            "never:current",
+            "never:near_well",
             *(
                 f"s(since_patch_switch, by = {p})"
                 for p in (*places, content_cohort.LEFT_PATCH)
@@ -879,12 +996,73 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
         )
     assert familiar["rows"].is_monotonic_decreasing
     recency = css.recency_curves(fit, seed=0)
-    visited = rows[rows[content_cohort.FAR_VISITED] == 1]
+    visited = rows[rows[content_cohort.WELL_VISITED] == 1]
     assert recency["rows"].sum() == len(visited)
     switch = css.count_effect_curves(fit, visit_covariates.SINCE_PATCH_SWITCH, seed=0)
     for place, column in content_cohort.PATCH_SWITCH_APPLIES.items():
         applies = rows[rows[column] == 1]
         assert switch.loc[switch["place"] == place, "rows"].sum() == len(applies)
+
+
+# --- The levels at a typical visit ------------------------------------------------
+
+
+@pytest.mark.parametrize("fit_by", ["animal", "day"])
+def test_the_level_at_a_typical_visit_is_the_rows_own_mean(fit_by):
+    """``place_<place>_typical`` by hand, from the design's rows: the mean over
+    the place's rows of its level, the recency curve and the never-visited
+    term, less the mean over the far wells' rows of the recency and the
+    familiarity curve. The clock curves of the place are about it."""
+    model = _small(
+        "typical",
+        *content_models.ARRIVAL_KEYS.values(),
+        content_models.FAMILIARITY_KEY,
+        content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
+    )
+    sessions = simulation.draw_response(
+        _unit(n_visits=80), "every_effect", seed=1, reference_log_duration=0.0
+    )
+    settings = rate_models.VisitRateSettings(fit_by=fit_by)
+    fit = content_fit.fit_content_series(
+        sessions, model=model, kind="No SWR", settings=settings, collinearity=False
+    )
+    (record,) = fit.records
+    design = fit.design_of(record)
+    own, _ = content_design.unit_rows(sessions, model, settings)
+    rows = pd.concat(list(own.values()), ignore_index=True)
+    X = design.build(rows).X
+    beta = np.nan_to_num(np.asarray(record.coef, dtype=float))
+    index = {n: j for j, n in enumerate(record.coef_names)}
+    keys = (content_models.RECENCY_KEY, content_models.FAMILIARITY_KEY)
+    names = [sr.curve_name(content_models.TERMS, key) for key in keys]
+    own_past = [
+        *(j for name in names for j in design.by_name[name].columns),
+        *(
+            design.coef_names.index(column)
+            for column in content_cohort.NEVER_VISITED.values()
+        ),
+    ]
+    past = X[:, own_past] @ beta[[index[design.coef_names[j]] for j in own_past]]
+    place = rows[content_cohort.PLACE].to_numpy()
+    far = place == content_cohort.REFERENCE_PLACE
+    for p, estimand in css.PLACE_TYPICAL.items():
+        (level,) = css.unit_estimands(fit, css.PLACE_LEVELS[p])["estimate"]
+        shift = past[place == p].mean() - past[far].mean()
+        assert abs(shift) > 1e-3  # the two levels differ
+        (row,) = css.unit_estimands(fit, estimand).itertuples()
+        assert row.estimate == pytest.approx(level + shift)
+        assert row.se > 0 and row.why_no_value == ""
+        clocks = css.place_clock_curves(fit, seed=0)
+        curve = css.clock_curves(fit, seed=0)
+        at = {
+            name: t[(t["place"] == p) & (t["axis"] == content_cohort.ARRIVAL)]
+            for name, t in (("level", clocks), ("curve", curve))
+        }
+        np.testing.assert_allclose(
+            at["level"]["estimate"].to_numpy() - at["curve"]["estimate"].to_numpy(),
+            level + shift,
+        )
 
 
 # --- The levels by place of the 0/1 variables, centered (decision 13) -------------------

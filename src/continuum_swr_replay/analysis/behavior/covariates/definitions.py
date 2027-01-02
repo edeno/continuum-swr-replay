@@ -686,6 +686,53 @@ _DEFINITIONS.extend(
             missingness="none",
         ),
         _definition(
+            "trials_since_previous_visit_to_well",
+            "Trials since the visited well's visit before the present one: the "
+            "port experiences from that visit to this one, plus one (2 for the "
+            "well visited just before, 3 when the animal goes back and forth "
+            "between two wells). With no earlier visit to the well in the "
+            "session it holds a stand-in, the port experiences so far plus one, "
+            "which no model reads.",
+            grain=_VISIT,
+            units="trials",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="every well visit",
+            producer="replay_models.visit_covariates.trials_since_previous_visit",
+            window="the session's port experiences up to this one",
+            missingness="none",
+        ),
+        _definition(
+            "well_visited_before",
+            "1 when the visited well has an earlier visit in the session, 0 when "
+            "this visit is its first.",
+            grain=_VISIT,
+            units="binary indicator",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="every well visit",
+            producer="replay_models.visit_covariates.trials_since_previous_visit",
+            window="the session's port experiences up to this one",
+            missingness="none",
+        ),
+        _definition(
+            "relative_value_next_choice_preoutcome",
+            "The value of leaving the patch less the value of staying, for the "
+            "choice the animal makes next from the visited well: the larger of "
+            "the other two patches' mean pre-outcome reward beliefs less the "
+            "belief about the other well of the visited patch. Not "
+            "relative_value_switch_minus_stay_preoutcome, which is that of the "
+            "choice that brought the animal to this well.",
+            grain=_VISIT,
+            units="probability",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="qvals-mapped visits",
+            producer="replay_models.visit_covariates.next_choice_relative_value",
+            missingness="no qvals row for the visit",
+            qvals_row_gated=True,
+        ),
+        _definition(
             "visit_well",
             "The well of the visit: the port of its port experience (0 to 5). "
             "Which well it is reads the realized destination, so it is known "

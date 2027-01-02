@@ -50,6 +50,9 @@ shares are drawn about them by the calibrated noise
   ``size / SD * deviation``, as the model reads it; the uncertainty slope of
   ``joint:unc-visited`` the same over the visited far-well rows
   (``models.WITHIN_EVENT_SLOPES``).
+- The relative value on a place's rows is ``size * (relative value - c)``
+  (``design.relative_value``), ``c`` the animal's mean of it over its events (a
+  missing one at ``c``).
 - The surprise on a place's rows is ``size * rew * (value_current - c)``, ``c``
   the animal's mean of the current well's value over its events (a missing
   value at ``c``), as the model's column is made at the animal unit
@@ -129,6 +132,7 @@ __all__ = [
     "PLACE_LEVELS",
     "REWARD_CURVE_TAU_S",
     "SCENARIOS",
+    "RELATIVE_VALUE_SIZE",
     "SURPRISE_SIZE",
     "TRUTH_OF",
     "VISIT_SD",
@@ -207,6 +211,11 @@ MODERATE = 0.3
 #: current value 0.1 below the animal's mean.
 SURPRISE_SIZE = -1.5
 
+#: The relative value's size per unit (log share ratio, times the place's
+#: factor): a relative value 0.1 above the animal's mean moves a place's share
+#: by 0.15.
+RELATIVE_VALUE_SIZE = 1.5
+
 #: The current well's own levels on the current arm's row, by well (summing to
 #: zero, as the model's effect coding).
 CURRENT_WELL_LEVELS: dict[int, float] = dict(
@@ -229,8 +238,8 @@ def _familiarity(lag: np.ndarray) -> np.ndarray:
 
 
 def _recency(trials: np.ndarray) -> np.ndarray:
-    """Over the trials since a far well's last visit, on the visited far
-    wells only (decision C11): a rise to 0.3."""
+    """Over the trials since a well's last visit, on every visited well: a
+    rise to 0.3."""
     return MODERATE * (1.0 - np.exp(-(np.asarray(trials, dtype=float) - 1.0) / 10.0))
 
 
@@ -303,7 +312,15 @@ EFFECTS: dict[str, object] = {
         content_models.SURPRISE_KEYS[p]: SURPRISE_SIZE * PLACE_FACTORS[p]
         for p in _PLACES
     },
+    **{
+        content_models.RELATIVE_VALUE_KEYS[p]: RELATIVE_VALUE_SIZE * PLACE_FACTORS[p]
+        for p in _PLACES
+    },
     content_models.RECENCY_KEY: _recency,
+    **{
+        content_models.NEVER_KEYS[p]: MODERATE * PLACE_FACTORS[p]
+        for p in cc.NEVER_VISITED
+    },
     **{
         content_models.PATCH_SWITCH_KEYS[p]: _by(_patch_switch, p)
         for p in cc.SWITCH_PLACES
@@ -321,7 +338,9 @@ EFFECTS: dict[str, object] = {
 
 _REW = {content_models.REW_KEYS[p]: p for p in _PLACES}
 _SURPRISE = {content_models.SURPRISE_KEYS[p]: p for p in _PLACES}
+_RELATIVE_VALUE = {content_models.RELATIVE_VALUE_KEYS[p]: p for p in _PLACES}
 _FIRST_VISIT = {content_models.FIRST_VISIT_KEYS[p]: p for p in cc.SWITCH_PLACES}
+_NEVER = {content_models.NEVER_KEYS[p]: p for p in cc.NEVER_VISITED}
 #: Each count curve: its key -> its count column, where it applies and its
 #: place (``models.COUNT_CURVES``).
 _COUNTS = {
@@ -370,8 +389,8 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "every_effect": Scenario(
         tuple(k for k in EFFECTS if k in content_models.MODELS["joint"].terms),
-        "every term of the joint model (not the uncertainty and the first "
-        "visit: the lead's decisions of 2026-12-03 and 2026-12-11)",
+        "every term of the joint model (not the uncertainty, the first "
+        "visit and the relative value: the lead's decisions)",
     ),
     "places_only": Scenario(
         (
@@ -418,6 +437,11 @@ SCENARIOS: dict[str, Scenario] = {
         (*_keys(content_models.REW_KEYS), *_keys(content_models.SURPRISE_KEYS)),
         "the reward on this visit and the surprise by place: is the surprise "
         "recovered place by place, and does the value slope take any of it?",
+    ),
+    "relative_value_only": Scenario(
+        _keys(content_models.RELATIVE_VALUE_KEYS),
+        "the relative value by place alone: is it recovered place by place, and "
+        "does the value slope, made from the same beliefs, take any of it?",
     ),
     "drift_only": Scenario(
         _keys(content_models.DRIFT_KEYS),
@@ -523,9 +547,9 @@ _CENTERED: dict[str, tuple[str, Callable[[pd.DataFrame], np.ndarray], Callable]]
         )
         for p in _PLACES
     },
-    # the visited far wells only (decision C11)
+    # every visited well
     content_models.RECENCY_KEY: (
-        cc.FAR_VISITED,
+        cc.WELL_VISITED,
         lambda r: np.exp(r[cc.SINCE_VISIT].to_numpy(dtype=float)),
         _curve_of(content_models.RECENCY_KEY),
     ),
@@ -576,6 +600,8 @@ class AnimalContext:
     value_center : float
         The animal's mean of the current well's value over its events (the
         surprise's centering; 0 with no value).
+    relative_value_center : float
+        The animal's mean of the relative value over its events (0 with none).
     arrival_range_s : float
         The run's arrival range (s): the planted curves over the time since
         arrival are flat beyond it (:func:`_on_curve`).
@@ -588,6 +614,7 @@ class AnimalContext:
     slope_sd: dict
     curve_center: dict
     value_center: float
+    relative_value_center: float
     arrival_range_s: float
 
     def slope(self, key: str) -> float:
@@ -648,6 +675,14 @@ def _value_center(rows: pd.DataFrame) -> float:
     return float(known.mean()) if len(known) else 0.0
 
 
+def _relative_value_center(rows: pd.DataFrame) -> float:
+    """The mean of the relative value over the rows' events, as
+    ``design.unit_rows`` centers it; 0 with none."""
+    known = content_design.relative_value(rows)[rows[cc.CUR].to_numpy() == 1]
+    known = known[np.isfinite(known)]
+    return float(known.mean()) if known.size else 0.0
+
+
 def animal_context(
     sessions: Mapping[SessionKey, pd.DataFrame],
     *,
@@ -698,6 +733,7 @@ def animal_context(
         sd,
         curve_center,
         _value_center(pooled),
+        _relative_value_center(pooled),
         float(arrival_range_s),
     )
 
@@ -768,6 +804,9 @@ def term_values(
         elif name in _FIRST_VISIT:
             column = cc.FIRST_VISIT[_FIRST_VISIT[name]]
             out[name] = EFFECTS[name] * rows[column].to_numpy(dtype=float)
+        elif name in _NEVER:
+            column = cc.NEVER_VISITED[_NEVER[name]]
+            out[name] = EFFECTS[name] * rows[column].to_numpy(dtype=float)
         elif name in _SURPRISE:
             column = cc.REW_X_PLACE[_SURPRISE[name]]
             out[name] = (
@@ -775,6 +814,10 @@ def term_values(
                 * rows[column].to_numpy(dtype=float)
                 * _surprise_value(rows, context.value_center)
             )
+        elif name in _RELATIVE_VALUE:
+            on = rows[cc.PLACE_COLUMNS[_RELATIVE_VALUE[name]]].to_numpy(dtype=float)
+            value = content_design.relative_value(rows) - context.relative_value_center
+            out[name] = EFFECTS[name] * on * np.nan_to_num(value)
         elif name == content_models.CURRENT_WELL_KEY:
             arm = rows[cc.ARM].to_numpy(dtype=int)
             current = rows[cc.CUR].to_numpy() == 1
@@ -1057,6 +1100,22 @@ def _unit_truth(
             "per_row_sd": size * float(column.std()),
             "per_raw_unit": size,
         }
+    # the relative value, per raw unit and per SD of its column over the unit's
+    # rows; the unit's centering against the draw's moves the place levels
+    # (the far trunks' to the near trunk's, as :func:`_mix`)
+    relative_center = _relative_value_center(rows)
+    relative = np.nan_to_num(content_design.relative_value(rows) - relative_center)
+    relative_level = {}
+    for place in _PLACES:
+        key = content_models.RELATIVE_VALUE_KEYS[place]
+        size = float(EFFECTS[key]) if key in planted else 0.0
+        column = rows[cc.PLACE_COLUMNS[place]].to_numpy(dtype=float) * relative
+        values[f"relative_value:{place}"] = {
+            "per_row_sd": size * float(column.std()),
+            "per_raw_unit": size,
+        }
+        relative_level[place] = size * (relative_center - context.relative_value_center)
+    relative_level["near_trunk"] -= relative_level["far_trunk"]
     # the value and the two uncertainty slopes; the leaf and the restricted
     # uncertainty slopes are two forms of one effect: with one planted, the
     # other's model is not the planted one, and its slope has no closed form
@@ -1094,6 +1153,11 @@ def _unit_truth(
     for place in cc.SWITCH_PLACES:
         key = content_models.FIRST_VISIT_KEYS[place]
         same(f"first_visit:{place}", float(EFFECTS[key]) if key in planted else 0.0)
+    # a well never visited has no recency curve, and the place's level holds
+    # the curve's remainder on the visited ones (below): it is taken off here
+    for place, key in content_models.NEVER_KEYS.items():
+        level = float(EFFECTS[key]) if key in planted else 0.0
+        same(f"never:{place}", level - remainder(content_models.RECENCY_KEY))
     centers = _level_centers(rows)
     # the coded place levels, each the mean over the days whose copy the fit
     # keeps (the support rule: MIN_UNITS events with a row of the place; all
@@ -1119,7 +1183,9 @@ def _unit_truth(
                 content_models.DRIFT_KEYS[place],
             )
         )
-        on_place += _mix(values, centers, place)
+        if place in cc.NEVER_VISITED:
+            on_place += remainder(content_models.RECENCY_KEY)
+        on_place += _mix(values, centers, place) + relative_level[place]
         by_day = {
             d: PLACE_LEVELS[place] + context.day_deviation[d][place] + on_place
             for d in days
@@ -1129,6 +1195,32 @@ def _unit_truth(
         if len(days) > 1:
             for d, level in by_day.items():
                 add("day_levels", estimand, level, day=d)
+    # the levels at a typical visit: the planted recency on the place's rows
+    # (and the level of a well never visited) against the planted recency and
+    # familiarity on the far wells' rows; the curve's remainder cancels
+    typical_truth = dict(place_truth)
+    recency_key = content_models.RECENCY_KEY
+    planted_recency = np.zeros(len(rows))
+    if recency_key in planted:
+        planted_recency = _centered(recency_key, rows, context)
+    far = place_of == cc.REFERENCE_PLACE
+    familiar = np.zeros(len(rows))
+    if content_models.FAMILIARITY_KEY in planted:
+        familiar = rows[list(cc.ARM_VISIT_LAGS)].to_numpy(dtype=float) @ EFFECTS[
+            content_models.FAMILIARITY_KEY
+        ](np.asarray(sf.LAGS, dtype=float))
+    of_far = float((planted_recency + familiar)[far].mean()) if far.any() else 0.0
+    for place, column in cc.NEVER_VISITED.items():
+        key = content_models.NEVER_KEYS[place]
+        never = float(EFFECTS[key]) if key in planted else 0.0
+        own = planted_recency + never * rows[column].to_numpy(dtype=float)
+        typical_truth[place] = (
+            place_truth[place]
+            - remainder(recency_key)
+            + float(own[place_of == place].mean())
+            - of_far
+        )
+        same(css.PLACE_TYPICAL[place], typical_truth[place])
     for well in WELL_ARMS:
         level = (
             CURRENT_WELL_LEVELS[well]
@@ -1166,7 +1258,7 @@ def _unit_truth(
                 add(
                     css.PLACE_CLOCK_CURVES,
                     column,
-                    place_truth[place] + curve,
+                    typical_truth[place] + curve,
                     grid,
                     place=place,
                 )
@@ -1211,19 +1303,20 @@ def _unit_truth(
         if content_models.HISTORY_KEY in planted
         else np.zeros(lags.size)
     )
-    familiar = (
+    familiar_curve = (
         EFFECTS[content_models.FAMILIARITY_KEY](lags)
         if content_models.FAMILIARITY_KEY in planted
         else np.zeros(lags.size)
     )
-    # the recency curve's remainder is a level of the visited far wells: the
-    # familiarity curve holds it at lag 1 (every visited arm has a visit 1
-    # back, a never-visited arm none), not the place levels
-    familiar = familiar + np.where(
+    # the recency curve's remainder is a level of the visited wells: on the far
+    # wells the familiarity curve holds it at lag 1 (every visited arm has a
+    # visit 1 back, a never-visited arm none), on the current and the near well
+    # the place levels and ``never:<place>`` (above)
+    familiar_curve = familiar_curve + np.where(
         lags == 1.0, remainder(content_models.RECENCY_KEY), 0.0
     )
     far = cc.REFERENCE_PLACE
-    add("familiarity_curves", "lag", familiar, lags, place=far)
+    add("familiarity_curves", "lag", familiar_curve, lags, place=far)
     add("lag_curves", "lag", history, lags, place=far)
     grid = np.asarray(content_design.RECENCY_GRID, dtype=float)
     recency = np.zeros(grid.size)
@@ -1231,7 +1324,7 @@ def _unit_truth(
         curve = _curve_of(content_models.RECENCY_KEY)
         recency = curve(grid) - _mean_where(
             rows,
-            cc.FAR_VISITED,
+            cc.WELL_VISITED,
             curve(_CENTERED[content_models.RECENCY_KEY][1](rows)),
         )
     add("recency_curves", "trials_since_last_visit", recency, grid, place=far)
@@ -1296,7 +1389,8 @@ def truth_table(
       point trials): the planted curve less its mean over the unit's rows
       where it applies (each sums to zero there), each with its ``place``.
     - ``place_clock_curves`` (name the clock column, point s, a coded place):
-      the place level's truth plus the ``clock_curves`` truth at each point.
+      the place level's truth (of the current patch's wells, at a typical visit)
+      plus the ``clock_curves`` truth at each point.
     - ``reward_effect_curves`` (name ``ARRIVAL``, point s, by place): the
       reward level above plus the reward-effect curve centered over the
       animal's rows with ``rew:<place>`` 1.
@@ -1309,10 +1403,11 @@ def truth_table(
       each lag, on a far well the step from no visit ``k`` back to one (not
       centered, as the model's lag curve is not); at lag 1 plus the unit's
       mean of the planted recency curve (centered over the animal's visited
-      far-well rows) over the unit's visited far-well rows, a level of the
-      visited arms that the model's recency curve, centered over the unit,
-      does not hold and the familiarity curve's lag 1 does (zero at the animal
-      unit; decision C11).
+      rows) over the unit's visited rows, a level of the visited arms that
+      the model's recency curve, centered over the unit, does not hold and,
+      on the far wells, the familiarity curve's lag 1 does (on the current
+      and the near well the place levels hold it, and ``never:<place>`` is
+      less by it; zero at the animal unit).
     - ``count_effect_curves`` (name the count column, by place): the level
       plus the curve, the planted curve itself, at each count.
     - ``day_levels`` (name the place level's estimand; ``session_date`` the

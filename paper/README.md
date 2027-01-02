@@ -10,7 +10,9 @@ make manuscript
 
 This needs LaTeX with `latexmk` and BibTeX (TeX Live or MacTeX). It needs neither
 Python nor the lab's data: it uses the committed figures and
-`reported_values.tex`.
+`reported_values.tex`. Without LaTeX, download the PDF that CI built: each run of
+the `tests` workflow (pushes to master, pull requests) keeps it as the artifact
+`manuscript` (`gh run download <run id> -n manuscript`).
 
 All twelve figures the manuscript includes have committed renders. Figures 4, 5,
 6, 7, S4 and S5 are drawn from the pinned runs of the model series made in the

@@ -462,7 +462,7 @@ SCENARIOS: dict[str, Scenario] = {
         "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
         "the six weights (the five content weights: the shares on the current "
         "arm, the other well of the patch, the patch's trunk and the other "
-        "patches' trunks, and the recency of the visited far wells; and "
+        "patches' trunks, and the recency of the visited wells; and "
         "reward) on both kinds",
         "a kernel's band misses the truth for more cells than its level "
         "allows; the kernel difference is not recovered",
@@ -512,7 +512,7 @@ SCENARIOS: dict[str, Scenario] = {
         _both("near_well"),
     ),
     "recency_only": Scenario(
-        "the response changes with the recency of the visited far wells the "
+        "the response changes with the recency of the visited wells the "
         "event represents alone (``rec``; events with no such arm have rec 0): "
         "do the share weights take it?",
         "a current-arm, near-well or trunk weighted kernel "
@@ -1374,7 +1374,7 @@ def draw_response(
         left_out=day.left_out,
         event_counts=day.event_counts,
         dropped_windows=day.dropped_windows,
-        recency_center=day.recency_center,
+        recency_centers=day.recency_centers,
     )
     return SimulatedDay(drawn, planted, likelihood, at_max, own)
 

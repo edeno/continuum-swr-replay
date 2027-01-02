@@ -1458,13 +1458,13 @@ Content-weighted rates: the observed event rate split by what the events represe
 
 The content series' rows and design: what turns the cohort rows into one unit's rows and columns and its design (the models are ``models``, the fit ``fit``).
 
-`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `has_surprise`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `visits_since_last_visit`, `recency_grid_cells`, `axis_name`, `axis_counts`
+`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `relative_value`, `has_surprise`, `recency_mix`, `has_relative_value`, `centered_families`, `unit_centers`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `visits_since_last_visit`, `axis_name`, `axis_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/family.py`
 
 The content series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["content"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/content/``) run.
 
-`make_plan`, `cohort_piece`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `load_checked_content_fit`, `save_content_cohort`, `read_content_cohort`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`
+`make_plan`, `cohort_piece`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `load_checked_content_fit`, `save_content_cohort`, `read_content_cohort`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `session_ports`, `rates_piece`, `rate_summaries`, `summaries`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/fit.py`
 
@@ -1478,6 +1478,12 @@ The common frame of the content maps: each analyzed event's content placed by th
 
 `WellRoles`, `track_roles`, `visits_since_well_visit`, `visit_history`, `arms_by_role`, `content_by_role`, `animal_in_well_frame`, `frame_animal_xy`, `epoch_frame`
 
+### `src/continuum_swr_replay/analysis/replay_models/content/map_outputs.py`
+
+The stored content maps read for a figure: the drawn values of ``scripts/replay_models/content/draw_content_maps.py`` (``drawn_*.npz``, ``map_values.drawn_values`` and ``map_values.drawn_marks``), each page's columns by their titles, after the folder's manifest is checked.
+
+`drawn_values_file`, `StoredMaps`, `content_maps_staleness`, `read_content_maps`
+
 ### `src/continuum_swr_replay/analysis/replay_models/content/map_readings.py`
 
 Readings of the content maps, animal by animal.
@@ -1488,7 +1494,7 @@ Readings of the content maps, animal by animal.
 
 The values of the content maps: where the events' content lies in the common frame (``map_frame``), for each kind, at each step of a page's comparison.
 
-`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`
+`Cell`, `animals_with_events`, `even_share`, `content_shares`, `against_even`, `MapEvents`, `map_events`, `FrameView`, `strict_roles`, `frame_view`, `against_same_arm`, `MapPage`, `RecencyPage`, `frame_note`, `content_map_pages`, `check_reward_onset`, `drawn_values`, `by_animal_values`, `animal_mark`, `drawn_marks`, `coarser_log`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/models.py`
 
@@ -1526,11 +1532,23 @@ The content series' values and curves, per unit of the fit and over units.
 
 `unit_estimands`, `day_levels`, `clock_curves`, `place_clock_rows`, `place_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
 
+### `src/continuum_swr_replay/analysis/replay_models/content/well_replay_rates.py`
+
+How often each well is replayed, by the visits since the animal was last there.
+
+`well_visits`, `well_replay_rates`, `well_replay_slopes`, `summarize_well_replay_rates`, `summarize_well_replay_slopes`
+
 ### `src/continuum_swr_replay/analysis/replay_models/content_cohort.py`
 
 The content series' cohort step: the rows of the non-local events, one per event and track arm, with the arms' roles and covariates, from the event-arm table, the port experiences and the rate series' visit table.
 
 `session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `assign_places`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `next_patch_of`, `first_visit`, `content_rows`
+
+### `src/continuum_swr_replay/analysis/replay_models/content_rates.py`
+
+The observed rate of content by place: how much content of each kind falls on each place per at-risk second.
+
+`observed_content_rates`, `observed_count_content_rates`, `count_rate_ratios`
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 
@@ -1584,7 +1602,7 @@ Which mPFC cells Figure 7 shows, by a stated rule (the figure, ``scripts/figures
 
 The mPFC series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the stages that make its days and fits, which its scripts (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in ``stages``.
 
-`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `epoch_nonlocal_rows`, `real_day_rows`, `load_inputs`, `inputs`, `visit_settings`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
+`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `checks_dir`, `dropped_reach_of`, `save_cohort`, `cohort_format_staleness`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `read_cohort`, `Inputs`, `source_record`, `epoch_nonlocal_rows`, `real_day_rows`, `load_inputs`, `inputs`, `visit_settings`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/fit.py`
 
@@ -1620,7 +1638,7 @@ What is read from one fit of the mPFC series (a ``fit.DayFit``).
 
 The rows, the cells and the event sets of the mPFC series, for one recording day.
 
-`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `recency_center`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `matched_event_sets`, `with_matched_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
+`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `recency_centers`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `matched_event_sets`, `with_matched_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/run_reader.py`
 
@@ -1740,7 +1758,7 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`first_visit`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
+`first_visit`, `recency_columns`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
@@ -1764,7 +1782,7 @@ A simulated response for the rate series: events of both kinds drawn forward in 
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_shape_curves`, `count_effect_curves`
+`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `recency_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_shape_curves`, `count_effect_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/validation/measures.py`
 
@@ -1788,7 +1806,7 @@ The held-out comparison of a series' models: one harness for every family.
 
 The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.models``).
 
-`arrival_n_basis`, `curve_applies`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`arrival_n_basis`, `curve_applies`, `recency_grid_cells`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `recency_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `drawn_clock_end_s`, `in_drawn_range`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_io.py`
 
@@ -1806,7 +1824,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 4 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `rules_staleness_of_run`, `stored_fit_files`, `verified_fits_staleness`, `series_run_staleness`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `summary_paths`, `heldout_paths`, `read_heldout`, `only_heldout_dir`, `series_run`, `rules_staleness_of_run`, `stored_fit_files`, `verified_fits_staleness`, `model_terms_staleness`, `series_run_staleness`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 
@@ -1830,7 +1848,7 @@ The cohort step of the model series: one session's rows of one kind, the in-visi
 
 The visit covariates of the rate and content series: one row per analyzed well visit.
 
-`evidence_count`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_visit_covariates`
+`evidence_count`, `next_choice_relative_value`, `trials_since_previous_visit`, `visits_since_patch_entry`, `visits_until_patch_switch`, `visit_covariates`, `attach_port_beliefs`, `attach_visit_covariates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 

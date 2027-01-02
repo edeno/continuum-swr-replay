@@ -172,7 +172,8 @@ jobs:
   manuscript:
     # Builds paper/main.pdf from the committed sources, figures and macros, as
     # `make manuscript` does locally, and fails on an undefined citation or
-    # reference, which LaTeX itself reports only as a warning.
+    # reference, which LaTeX itself reports only as a warning. The PDF is kept as
+    # the run's artifact `manuscript`, for a machine without LaTeX.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0
@@ -194,3 +195,10 @@ jobs:
           if grep -E "(Citation|Reference) .* undefined" paper/main.log; then
             exit 1
           fi
+
+      - name: Keep the PDF
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: manuscript
+          path: paper/main.pdf
+          if-no-files-found: error

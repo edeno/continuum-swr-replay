@@ -47,9 +47,9 @@ the exposure cancels, and each true coefficient or curve of the kind model is
 the SWR rate's less the No SWR rate's: the session baselines, the clock
 curves (with the same centering, as they are, not only their shapes), ``rew``
 and the reward-effect curve, the slopes (per raw unit and per SD alike), the
-count curves' levels and curves, the reward-history curve and the history
-curves. The conditions: (1) the shared risk set
-(``visit_design.visit_timebins``); (2) both rate models have every term of
+count curves' levels and curves, the recency curve and the level of a well
+not visited before, the reward-history curve and the history curves. The
+conditions: (1) the shared risk set (``visit_design.visit_timebins``); (2) both rate models have every term of
 the kind model (from the history step on; see below); (3) the covariates of
 an event are those of its start bin, by the rate model's rules, and the
 design's constants are the bins'; (4) the two kinds' starts are
@@ -346,6 +346,9 @@ _KIND_QUESTIONS = {
     "Q-value": "Is the share of SWR events different at a well the animal "
     "expects to pay?",
     "Q-surprise": "Does a reward change the share more when it was not expected?",
+    "Q-relative-value": "Is the share of SWR events different when another patch "
+    "is expected to pay more than the other well of this patch, beyond this "
+    "well's own value?",
     "Q-drift": "Does the share of SWR events change slowly over the session?",
     "Q-uncertainty": "Is the share of SWR events different when the animal is "
     "unsure about this well?",
@@ -354,6 +357,8 @@ _KIND_QUESTIONS = {
     "model?",
     "Q-rule-change": "Does the share of SWR events change after the reward rule "
     "changes?",
+    "Q-recency": "Does the share of SWR events depend on how long ago the animal "
+    "was last at the well?",
     "Q-patch-switch": "Is the share of SWR events different just after the "
     "animal moves to a new patch?",
     "Q-first-visit": "Is the share of SWR events different on the first visit "

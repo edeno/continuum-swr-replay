@@ -127,17 +127,21 @@ terms is; the builder refuses the others and names what each missing term needs.
 | Q-history | question | B7 | `s(log(lag), by = R_past)` | yes | Does reward history beyond this visit's outcome matter? |
 | Q-value | question | B7 | `value` | yes | Are events more or less frequent at a well the animal expects to pay? |
 | Q-surprise | question | B7 | `value + rew:value` | yes | Does a reward change the rate more when it was not expected? |
+| Q-relative-value | question | Q-value | `rel_value` | yes | Are events more or less frequent when another patch is expected to pay more than the other well of this patch, beyond this well's own value? |
 | Q-drift | question | B7 | `s(trial)` | yes | Does the rate change slowly over the session? |
 | Q-uncertainty | question | B7 | `uncert` | yes | Are events more frequent when the animal is unsure about this well? |
 | Q-uncertainty-drift | question | Q-drift | `uncert` | yes | Are events more frequent when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | question | B7 | `s(since_rule_change)` | yes | Does the rate change after the reward rule changes? |
+| Q-recency | question | B7 | `s(log(since_visit)) + never_visited` | yes | Does the rate depend on how long ago the animal was last at the well? |
 | Q-patch-switch | question | B7 | `s(since_patch_switch)` | yes | Does the rate differ just after the animal moves to a new patch? |
 | Q-first-visit | question | B7 | `first_visit` | yes | Is the rate different on the first visit after the animal moves to a new patch? |
-| joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
+| joint | joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(log(since_visit)) + never_visited + s(since_patch_switch)` | yes | What is each question's effect with every other question's term in the model? |
 
 The three layers: the base (B0 to B7, a chain), one model for each question (the base and that
-question's term), and the joint model (the base and every question's term, less the uncertainty and
-`Q-first-visit`'s indicator, which is a point of the curve since the patch switch). The base model is B7.
+question's term), and the joint model (the base and every question's term, less the uncertainty,
+`Q-first-visit`'s indicator, which is a point of the curve since the patch switch, and the relative value). The
+base model is B7. The joint model has 16 terms; the table has 20 models, and with the variants below the series
+has 26.
 
 Uncertainty is not in the joint model (the lead, 2026-12-03, decision D53 of the plan, C14 of the content
 plan: one decision for both families). In the behavior model a well's uncertainty, the variance of its reward
@@ -145,16 +149,17 @@ belief, is exactly value (1 - value) / (n + 1), with n the belief's evidence cou
 for the visited well n follows the visits since the patch switch (which alone explain about 0.83 of the
 uncertainty within a session on the fifth draft's rows, a diagnostic count). `Q-uncertainty` and
 `Q-uncertainty-drift` stay as question models read alone (`rate.models.SUPPLEMENTAL` names them:
-`series_form.series_models` leaves the terms that only they add out of `joint`). Five variants of `joint`
+`series_form.series_models` leaves the terms that only they add out of `joint`). Six variants of `joint`
 (`rate.models.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
 compared with `joint` on held-out data (`series_comparison.variant_comparisons`,
 `rate.comparison.SUPPLEMENT_HELDOUT_TERMS` and `PATCH_SWITCH_HELDOUT_TERMS`):
 
 | Variant | Against `joint` | Question |
 | --- | --- | --- |
-| `joint:unc` | adds `uncert` (the joint model as it was until 2026-12-03) | Does the uncertainty of the visited well add prediction beyond value and the slow curves? |
+| `joint:unc` | adds `uncert` | Does the uncertainty of the visited well add prediction beyond value and the slow curves? |
 | `joint:value-smooth` | `s(value)` in place of `value` (a penalized curve whose limit is the straight line, so the gain is read as nested: `Comparison.replaced`) | Is the effect of value a straight line? |
 | `joint:evidence` | adds a slope on the standardized log(n + 1) (`visit_covariates.evidence_count`) | Does the evidence count, the one part of uncertainty that is not value, add prediction? |
+| `joint:relative-value` | adds `rel_value` | Does the value of the other patches against the other well of this one add prediction, with every question's term in the model? |
 | `joint:before-switch` | adds `s(until_patch_switch)`, a level and a curve over the visits until the next patch switch (0 the last visit in the patch), in the stays that a switch ends | Does the rate change over the last visits before the animal moves to another patch? |
 | `joint:first-visit` | `first_visit`, one indicator of the first visit after a patch switch, in place of `s(since_patch_switch)` | Is the effect of a move to a new patch a step on the first visit only? |
 
@@ -350,7 +355,9 @@ variability."), and no unit is left out for few data: a unit with few data stays
   `pointwise_low`, `pointwise_high`, `low`, `high`, `critical`), from one function for every curve:
   `clock_curves` (arrival, leaving), `reward_effect_curves`, `lag_curves` (reward history),
   `history_curves` (event history), `drift_curves`, `count_effect_curves` and `count_shape_curves` (since the
-  rule change, since the patch switch). Every row names its `term`.
+  rule change, since the patch switch), `recency_curves` (the trials since the well's previous visit, over the
+  rows of a well visited before; the level of a well not visited before is the estimand
+  `well_never_visited_before`). Every row names its `term`.
 - (b) The counts along the axis, joined to each point: the visits, bins and at-risk seconds of the point's
   cell in each state (`visits_<state>`, `bins_<state>`, `at_risk_s_<state>`; on the reward history's lag
   axis the state is the past outcome); the history curves carry the counts of their lag axis (pairs, bins,
@@ -591,15 +598,15 @@ in the repository.
 
 ## The visit covariates
 
-Value, uncertainty, the trials since the rule change and the visits since the patch entry are one value
-per well visit (`analysis/replay_models/visit_covariates.py`), joined to the bins one to one by the
-cohort step (`visit_cohort.cohort_rows(..., qvals=...)`); the visit index comes from
-`series_form.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
+Value, uncertainty, the trials since the rule change, the visits since the patch entry, the trials since the
+well's previous visit and the relative value of the next choice are one value per well visit
+(`analysis/replay_models/visit_covariates.py`), joined to the bins one to one by the cohort step
+(`visit_cohort.cohort_rows(..., qvals=...)`); the visit index comes from `series_form.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
 the visited well. On the bins inside a visit every one of them is known (`covariate_timing`,
-`in_visit_bin=True`): value, uncertainty and the visits since the patch entry after the choice, the
-others before it, and `rew` on the bin clock (0 until the pump onset); a post-outcome column such as
-`rpe_postoutcome` is refused, and at any other grain the default gate refuses `rew`. The design builder
-checks every term's timing when it builds it.
+`in_visit_bin=True`): value, uncertainty, the visits since the patch entry, the trials since the well's
+previous visit and the relative value after the choice, the others before it, and `rew` on the bin clock (0
+until the pump onset); a post-outcome column such as `rpe_postoutcome` is refused, and at any other grain the
+default gate refuses `rew`. The design builder checks every term's timing when it builds it.
 
 - `value`, `uncert`: one slope each, with the weak penalty. The shared fitter enters every continuous
   slope divided by its SD over the unit's bins (the convention's "per SD"), so the prior SD of 2 is in
@@ -609,6 +616,14 @@ checks every term's timing when it builds it.
   acts per SD over the unit's bins, its width in raw units differs between units: it is the prior SD over
   the covariate's SD (the visit SDs of the value per animal are design counts in the thirty-fifth round of
   `docs/design/2026-11-20-regression-convention-and-figure04.md`, in the git history before `38f03a702`).
+- `rel_value` (`Q-relative-value` beside the value, and `joint:relative-value`; supplemental): one slope with the
+  weak penalty on the value of leaving the patch less the value of staying, for the animal's NEXT choice: the
+  larger of the other two patches' mean beliefs (each the mean of its two wells') less the belief about the
+  other well of the visited patch, every belief from before this visit's outcome
+  (`visit_covariates.next_choice_relative_value`; the content series' `design.relative_value`). It is not the
+  table's `relative_value_switch_minus_stay_preoutcome`, which is that of the choice that brought the animal to
+  this well. The beliefs about the patches not visited return to 0.5 within a few trials, so it is nearly the
+  other well's value with its sign turned. It is missing where the value is, and then neutral, as the value.
 - `rew:value`: `rew` times the value less the unit's mean value over its visits, the constant recorded in
   each record (`model_settings["covariate_scale"]`): the standard form, the author's choice, so that
   `rew` stays the reward effect at the unit's mean value. It spans the same model as the raw product;
@@ -626,6 +641,17 @@ checks every term's timing when it builds it.
   with the trials since a rule change. The axis is the author's choice for now, the same idea as log time:
   most visits and any fast change are in the first few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
+- `s(log(since_visit))` and `never_visited` (`Q-recency`, and in the joint model and every variant of it; the
+  lead, 2026-12-27): how long ago the animal was last at the well it is at. The count is the trials since the
+  well's visit before the present one (`visit_covariates.trials_since_previous_visit`, the content series'
+  count: 2 for the well visited just before, 3 when the animal goes back and forth between the two wells of a
+  patch). One curve on its log, clipped to 1 to 200 trials, with the basis of the content series' recency curve
+  (`series_form.recency_smooth`) and the stiffness chosen by REML, acts on the visits to a well visited before in
+  the session and sums to zero over their rows; `never_visited` is a level, with the weak penalty, on the visits
+  to a well not visited before, against the curve's mean. While the animal stays in a patch the count hardly
+  varies, but on the first and the second visit after a patch switch the well has gone unvisited for a while, so
+  without these terms the curve since the switch (and `first_visit`) can take the recency's effect. The two are
+  read with the other in the model: `joint`, and on held-out data `joint` against `joint without Q-recency`.
 - The visits before the session's first real rule change and before its
   first patch switch (DECIDED, D32 of the plan, lead, 2026-11-29, 18:14: "neutral - the curve applies only
   after a real change."): they stay in the model, and neither the level nor the curve contributes there.
@@ -634,8 +660,8 @@ checks every term's timing when it builds it.
   rule-change count equals the visit index plus a constant in the session's first block, so in the joint
   model `s(since_rule_change)` and `s(trial)` would be the same curve there. The share of the visits
   before the first real rule change is a design count in the thirty-fifth round of the decision record.
-- The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change,
-  Q-patch-switch and Q-first-visit have the base B7 and build, as the joint model does (every model of the table builds on
+- The models: Q-value, Q-surprise, Q-relative-value, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change,
+  Q-recency, Q-patch-switch and Q-first-visit have the base B7 and build, as the joint model does (every model of the table builds on
   a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
   Their own terms are also fitted and tested on B4 (`rate.models.on_b4`, a test path for bins without event
   times, which cannot carry the history terms): on synthetic rows a planted
@@ -649,13 +675,13 @@ checks every term's timing when it builds it.
 
 ## Missing visit covariates
 
-A visit with no qvals row has no value, uncertainty or rule-change count. These visits are not random:
-most are the session's last analyzed visit (`session_final_visit`), and those are almost all omissions
+A visit with no qvals row has no value, uncertainty, relative value or rule-change count. These visits are not
+random: most are the session's last analyzed visit (`session_final_visit`), and those are almost all omissions
 (design counts in the thirty-fifth round of the decision record), so the missingness depends on the
 outcome. Leaving them out would leave out omissions. The author's
 reading of the lead's rule, by analogy with D29 ("an earlier outcome that does not exist counts as
-neutral"): such a visit stays in every model with the neutral value. Value and uncertainty get the unit's
-mean over its visits (so the centered covariate is 0 there); a missing rule-change count gives no
+neutral"): such a visit stays in every model with the neutral value. Value, uncertainty and relative value get the
+unit's mean over its visits (so the centered covariate is 0 there); a missing rule-change count gives no
 contribution of its curve. Each record counts these visits, bins and at-risk seconds, in all and by reason
 (`cohort_counts["neutral_filled"]`); the counts per animal and reason, with the rewarded share, are in the
 provenance of the collinearity gate's tables. The filling is not neutral in content: the filled visits are
@@ -695,12 +721,12 @@ question's own term:
 
 - `step`: each step of the base against the step before (B1 against B0, ..., B7 against B6).
 - `alone`: each question's model against its parent: the base B7, and for Q-uncertainty-drift the drift's
-  model Q-drift (the uncertainty with the drift in the model).
+  model Q-drift (the uncertainty with the drift in the model) and for Q-relative-value the value's model Q-value.
 - `adjusted`: the joint model with the question's own terms against the joint model without them
   (`DROP_ONE`). Value adjusted is the joint model without `rew:value` against the joint model without
   `value` and `rew:value` (no product without its main effect); surprise adjusted is the joint model
   against the joint model without `rew:value`. A question none of whose terms is in the joint model
-  (the uncertainty) has no adjusted reading; each variant of `joint` is read against `joint`
+  (the uncertainty, the relative value) has no adjusted reading; each variant of `joint` is read against `joint`
   (`joint:unc against joint`, and so on). The drop-one models are not models of the table above.
 - `rival`: Q-value against Q-history (the lead, 2026-12-01, D39: the arm's value and the reward history
   are two descriptions of the same rewards, compared as models on held-out data). The two models are not
@@ -951,13 +977,15 @@ gam(is_swr ~ <terms>, family = binomial)
 | Q-history | B7 | `s(log(lag), by = R_past)` | Does reward history beyond this visit's outcome change the share of SWR events? |
 | Q-value | B7 | `value` | Is the share of SWR events different at a well the animal expects to pay? |
 | Q-surprise | B7 | `value + rew:value` | Does a reward change the share more when it was not expected? |
+| Q-relative-value | Q-value | `rel_value` | Is the share of SWR events different when another patch is expected to pay more than the other well of this patch, beyond this well's own value? |
 | Q-drift | B7 | `s(trial)` | Does the share of SWR events change slowly over the session? |
 | Q-uncertainty | B7 | `uncert` | Is the share of SWR events different when the animal is unsure about this well? |
 | Q-uncertainty-drift | Q-drift | `uncert` | Is the share of SWR events different when the animal is unsure about this well, with the drift over the session in the model? |
 | Q-rule-change | B7 | `s(since_rule_change)` | Does the share of SWR events change after the reward rule changes? |
+| Q-recency | B7 | `s(log(since_visit)) + never_visited` | Does the share of SWR events depend on how long ago the animal was last at the well? |
 | Q-patch-switch | B7 | `s(since_patch_switch)` | Is the share of SWR events different just after the animal moves to a new patch? |
 | Q-first-visit | B7 | `first_visit` | Is the share of SWR events different on the first visit after the animal moves to a new patch? |
-| joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
+| joint | B7 | `s(log(lag), by = R_past) + value + rew:value + s(trial) + s(since_rule_change) + s(log(since_visit)) + never_visited + s(since_patch_switch)` | What is each question's effect on the share with every other question's term in the model? |
 
 ## Goodness of fit
 
@@ -1081,7 +1109,8 @@ residuals along the series' covariates (the two clocks, also split by the
 reward state; the reward state; the visit index, the axis of time in the
 session; the ten past outcomes; value and uncertainty, in deciles of the
 visits' values before any fill, the same for every model; the counts since
-the rule change and the patch switch; the lag of the most recent past event
+the rule change and the patch switch; the trials since the well's previous
+visit, with a cell for a well not visited before; the lag of the most recent past event
 of each kind and the number of past events; whether the bin holds the end of
 an event), each marked `in_model` when the model has a term on it, so that a
 term the model lacks is seen. The cells are the curve tables' cells where the
@@ -1236,46 +1265,43 @@ and the session's port experiences.
 
 ## The run the figures read
 
-`pinned_runs.RATE_SERIES_RUN` names it: `rebuild-20261212__response-real`, the folder
-`<data root>/replay_content/models_rate_series/rebuild-20261212__response-real/` (`paths.rate_series_run_dir()`), and its
-held-out stage is `heldout/folds5_block5_reml_models4c48258a/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
+`pinned_runs.RATE_SERIES_RUN` names it: `rebuild-20261227__response-real`, the folder
+`<data root>/replay_content/models_rate_series/rebuild-20261227__response-real/` (`paths.rate_series_run_dir()`), and its
+held-out stage is `heldout/folds5_block5_reml_models646743c7/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
 `paths.series_heldout_dir("rate")`). These read it: Figures 4 and 6 (`generate_figure04.py`,
 `generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
 and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is the run of
-the rebuild of 2026-12-12, on the rebuilt tables; its values are reported (the lead, 2026-12-13), each pending only
+2026-12-27, on the tables of the rebuild of 2026-12-12, with the visits since the last visit to the current well in
+the joint model; it replaced the run `rebuild-20261212`, which had no recency. Its values are reported, each pending only
 for its own reason (a stale table, a unit of the fit without a value), and `make release-check` fails if the
 manuscript cites a pending one. (The examples under
 "How to run" below are simulated runs, which show the stages on a small cohort; the commands here are those of the real
 run.)
 
 The run's plan (`run.json`) records these settings, every one the `plan` command's default: all animals, kinds `swr`,
-`no_swr` and `kind`, all 23 models of the table, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1,
-`--history-axis-constant-s` 0.015, `--seed` 0 and `--n-draws` 2000; it was planned at commit 8467ec2e with a clean tree.
+`no_swr` and `kind`, all 26 models of the table and the variants, fits by `animal`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--history-axis-constant-s` 0.015, `--seed` 0
+and `--n-draws` 2000; it was planned at commit 68b19bdd3 with a clean tree, and every stage ran at that commit.
 The plan command itself is not stored, so it is written here from those settings and `fit_rate_series.py plan --help`.
 A plan of the real response needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand
 (`fit_rate_series.py --help` lists only `cohort` and `fit`).
 
 ```bash
 S=scripts/replay_models/rate
-python $S/fit_rate_series.py plan --run-id rebuild-20261212 --response real --allow-real-response
-R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261212__response-real
+python $S/fit_rate_series.py plan --run-id rebuild-20261227 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/rebuild-20261227__response-real
 python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
-    --stages cohort fit read rates summarize checks checks_summary \
-    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
-python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
-    --stages heldout heldout_summary \
-    --gpus <free cards> --workers-per-gpu 2 --cores-per-worker 2 --mem-fraction 0.45 --go
+    --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
+    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --go
 python scripts/replay_models/verify_series_fits.py --run-dir $R
 ```
 
-The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: two launches, the first up to
-`checks_summary` on one card with four workers of two cores and half of the card's memory, the second the held-out stages
-on eight cards with two workers each, and `--collinearity measure` for the fit (the default). The cards and the first
+The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: every stage on one card with
+four workers of two cores, and `--collinearity measure` for the fit (the default). The card and the first
 core are the host's. The stages' scripts are `fit_rate_series.py` (`cohort`, `fit`), `read_rate_series.py` (`read`,
 `rates`, `summarize`) and `assess_rate_series.py` (`heldout`, `heldout_summary`, `checks`, `checks_summary`); the
 launcher runs them. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold,
-every model a gain reads); that is what the settings folder's name `folds5_block5_reml_models4c48258a` records.
-`verify_series_fits.py` checked all 315 stored fits in full and recorded it in the run's `verified_fits.json`.
+every model a gain reads); that is what the settings folder's name `folds5_block5_reml_models646743c7` records.
+`verify_series_fits.py` checked all 355 stored fits in full and recorded it in the run's `verified_fits.json`.
 
 ## How to run
 

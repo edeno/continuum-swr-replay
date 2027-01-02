@@ -1,10 +1,11 @@
 """The behavior summary's content series values, read from a tiny made-up
 content series run: each odds ratio from its table, row and scale; each
-observed share in its cell, merged as Figure 5a merges it; a missing table or
+observed share in its cell, merged as Figure 5b and 5c merge it; a missing table or
 a partial run refuses; every value is pending as a draft."""
 
 from __future__ import annotations
 
+import itertools
 import json
 
 import numpy as np
@@ -16,6 +17,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.content.models import ALL_MODELS
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     only_heldout_dir,
 )
@@ -25,7 +27,10 @@ from continuum_swr_replay.reported.questions import tag_problems
 
 ANIMALS = "a1,a2"
 WHOLE = {"partial": False, "animals_planned": ANIMALS, "animals_read": ANIMALS}
-PLAN = {"sessions": {"a1": [["a1", "20200101", "02_r1"]]}}
+PLAN = {
+    "sessions": {"a1": [["a1", "20200101", "02_r1"]]},
+    "model_terms": {m: list(ALL_MODELS[m].terms) for m in c.VALUE_TABLES},
+}
 
 
 def _value_tables() -> dict[str, pd.DataFrame]:
@@ -248,9 +253,29 @@ def _successive() -> dict[str, pd.DataFrame]:
     return {c.SUCCESSIVE: animals, c.SUCCESSIVE_SUMMARY: summary}
 
 
+def _observed_count_shares() -> pd.DataFrame:
+    """Each animal's shares on the first three visits since a patch switch
+    (read with the rate series' count rates, ``test_content_rates.py``)."""
+    rows = []
+    for animal in ("a1", "a2"):
+        for kind in ("SWR", "No SWR"):
+            for n in range(3):
+                row = {"animal": animal, "kind": kind, "events": 2.0, "visits": 2,
+                       "count": "visits_since_patch_entry", "n": float(n)}  # fmt: skip
+                for klass in ps.ARM_CLASSES:
+                    row[f"share_{klass}"] = 1 / len(ps.ARM_CLASSES)
+                    row[f"events_with_{klass}"] = 2.0
+                rows.append(row)
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 def tables():
     return {
         c.OBSERVED_SHARES: _observed_shares(),
+        c.OBSERVED_COUNT_SHARES: _observed_count_shares(),
+        # read by the values of the content rates (test_content_rates)
+        c.WELL_REPLAY_RATES: pd.DataFrame([WHOLE]),
+        c.WELL_REPLAY_SLOPES: pd.DataFrame([WHOLE]),
         c.RECENCY_TABLE: _recency_curves(),
         **_value_tables(),
         **_successive(),
@@ -261,6 +286,17 @@ def build(tmp_path, found=None, heldout=None):
     run_dir = write_run(tmp_path, tables() if found is None else found, heldout)
     run = c.read_content_run(run_dir, only_heldout_dir(run_dir))
     return {v.key: v for v in c.content_series_values(run)}
+
+
+def test_a_run_of_models_with_other_terms_is_pending(tmp_path, monkeypatch):
+    """A run made before a model's terms changed: every value is kept and says
+    why it is pending, so that it is not read as the new model's."""
+    plan = json.loads(json.dumps(PLAN))
+    plan["model_terms"]["joint"] = plan["model_terms"]["joint"][:-1]
+    monkeypatch.setitem(globals(), "PLAN", plan)
+    values = build(tmp_path)
+    note = values["content_series_current_arm_swr"].pending
+    assert "the run's models have other terms than now: ['joint']" in note
 
 
 def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
@@ -276,13 +312,17 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
     assert values["content_series_previous_event_same_kind_swr"].figures == ("6f",)
-    # the levels of the current patch's other places: Figure 5d, the recency
-    # question
+    # the levels of the current patch's other places: S5u, the recency
+    # question; the current arm's level beside them, the visit's question
     for word in ("near_well", "near_trunk"):
         for kind in ("no_swr", "swr", "difference"):
             near = values[f"content_series_{word}_{kind}"]
-            assert near.figures == ("5d",) and near.questions == ("3.23",)
+            assert near.figures == ("S5u",) and near.questions == ("3.23",)
             assert f"content_series_{word}_{kind}_animals_same_sign" in values
+    level = values["content_series_current_arm_swr"]
+    assert level.figures == ("S5u",) and level.questions == ("3.22",)
+    assert values["content_series_leaving_swr"].figures == ("5b",)
+    assert values["content_series_reward_swr"].figures == ("S5v",)
 
 
 def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_path):
@@ -353,10 +393,16 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     assert "each animal's difference in held-out gain" in (
         values["content_series_heldout_place_difference"].description
     )
-    assert values["content_series_heldout_place_difference"].figures == (
-        "5h",
-        "S5p",
-    )
+    # Figure 5 draws one entry in each panel; place is in S5p only
+    assert values["content_series_heldout_place_difference"].figures == ("S5p",)
+    for word, panel in (
+        ("until_leaving", "5b"),
+        ("since_arrival", "5c"),
+        ("not_visited_recently", "5d"),
+    ):
+        entry = values[f"content_series_heldout_{word}_difference"]
+        assert entry.figures == (panel, "S5p"), word
+    assert values["content_series_heldout_first_visit_difference"].figures == ("5a",)
     # one word per entry, and no value of a comparison the builder does not read
     assert set(c.HELDOUT_WORDS) == {comp for _, comp in c.READ_ENTRIES}
     words = [k for k in got if k.startswith("content_series_heldout_")]
@@ -465,7 +511,7 @@ def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
 
 
 def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
-    """Figure 5f: the step on the first visit after a patch switch on each
+    """Figure 5a: the step on the first visit after a patch switch on each
     place, from joint:first-visit, as an odds ratio with its interval and its
     animals, for SWR, No SWR and SWR over No SWR (the lead, 2026-12-13)."""
     values = build(tmp_path)
@@ -478,7 +524,7 @@ def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
             assert values[f"{key}_high"].value == pytest.approx(np.exp(0.3))
             assert values[f"{key}_animals_same_sign"].value == 2
             assert values[f"{key}_animals"].value == 2
-            assert values[key].figures == ("5f",)
+            assert values[key].figures == ("5a",)
             assert values[key].questions == ("3.27",)
             assert f"first_visit:{place}" in values[key].description
             assert "joint:first-visit" in values[key].description
@@ -487,25 +533,27 @@ def test_the_first_visit_steps_are_read_from_their_model_by_place(tmp_path):
     )
 
 
-def test_the_left_patch_step_is_also_read_from_the_model_without_recency(tmp_path):
-    """The step on the patch just left, from the model with the steps alone
-    (Q-first-visit): its own table, not the joint model's, and no figure."""
+def test_the_wells_whose_recency_changes_are_also_read_without_the_curve(tmp_path):
+    """The whole step on the patch just left, the current well and the other
+    well of its patch, from the model with the steps alone (Q-first-visit):
+    its own table, not the joint model's, and no figure."""
     found = tables()
     alone = found[c.VALUE_TABLES["Q-first-visit"]]
-    assert set(alone["estimand_id"]) == {"first_visit:left_patch"}
+    places = ("current", "near_well", "left_patch")
+    assert set(alone["estimand_id"]) == {f"first_visit:{p}" for p in places}
     found[c.VALUE_TABLES["Q-first-visit"]] = alone.assign(
         estimate=-0.5, low=-0.75, high=-0.25
     )
     values = build(tmp_path, found)
-    for kind in ("swr", "no_swr", "difference"):
-        key = f"content_series_first_visit_left_patch_alone_{kind}"
+    for place, kind in itertools.product(places, ("swr", "no_swr", "difference")):
+        key = f"content_series_first_visit_{place}_alone_{kind}"
         assert values[key].value == pytest.approx(np.exp(-0.5))
         assert values[f"{key}_low"].value == pytest.approx(np.exp(-0.75))
         assert values[f"{key}_high"].value == pytest.approx(np.exp(-0.25))
         assert values[key].figures == () and values[key].questions == ("3.27",)
         assert "Q-first-visit" in values[key].description
         # the joint model's step keeps its own table's value
-        joint = values[f"content_series_first_visit_left_patch_{kind}"]
+        joint = values[f"content_series_first_visit_{place}_{kind}"]
         assert joint.value == pytest.approx(np.exp(0.1))
 
 
@@ -546,7 +594,8 @@ def test_the_previous_events_two_terms_are_read_with_their_differences(tmp_path)
 def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_path):
     """The held-out gain of the first-visit steps (joint:first-visit against
     the joint model without the patch-switch curves), its own row, with SWR
-    less No SWR; tagged with the content after a patch switch, no figure."""
+    less No SWR; tagged with the content after a patch switch, Figure 5a's
+    held-out cell."""
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
     i = [comp for _, comp in c.READ_ENTRIES].index(csc.FIRST_VISIT_STEP.name)
@@ -554,7 +603,7 @@ def test_the_first_visit_steps_held_out_gain_is_read_with_its_difference(tmp_pat
         key = f"content_series_heldout_first_visit_{word}"
         assert got[key] == pytest.approx(0.001 * (i + 1) + 0.0001 * k)
         assert values[key].questions == ("3.26", "3.27")
-        assert values[key].figures == ()
+        assert values[key].figures == ("5a",)
     assert "joint:first-visit against joint without the patch-switch curves" in (
         values["content_series_heldout_first_visit_swr"].description
     )

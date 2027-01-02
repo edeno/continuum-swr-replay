@@ -240,7 +240,12 @@ def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
     ax = figure.panel_axes(drawn, "heldout")
     assert [c for _, c in VARIANTS] == [
         f"{name} against joint"
-        for name in ("joint:unc", "joint:value-smooth", "joint:evidence")
+        for name in (
+            "joint:unc",
+            "joint:value-smooth",
+            "joint:evidence",
+            "joint:relative-value",
+        )
     ]
     assert _held_out_labels(ax) == [label for label, _ in VARIANTS]
     gains = tables["heldout_gains"]

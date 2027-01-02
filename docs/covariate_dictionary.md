@@ -223,9 +223,17 @@ interaction when a within-stop content effect is tested.
 | `reward_belief_variance_chosen_arm_preoutcome` | `uncert` | — |
 | `reward_belief_mean_candidate_arm_preoutcome` | — | `value_arm`, `s(value_arm)` |
 | `reward_belief_variance_candidate_arm_preoutcome` | — | `uncert_arm`, `uncert_visited_arm` |
-| `visit_recency_trials`, `is_candidate_arm_never_visited` | — | `s(log(since_visit), by = visited:oth)` |
+| `visit_recency_trials`, `is_candidate_arm_never_visited` | — | `s(log(since_visit), by = visited)` |
 | `occupancy_well_arm`, `prev_arm` | — | `role` |
 | `trials_since_block_change` | `s(since_rule_change)` | `s(since_rule_change, by = cur)` |
+
+Two per-visit covariates are made in `visit_covariates.py` and are in no table of this page:
+`trials_since_previous_visit_to_well` (with `well_visited_before`), the trials since the visited well's visit
+before the present one, counted as `visit_recency_trials` counts the other arms' (the content series' current
+arm has the same count, from the same function); and `relative_value_next_choice_preoutcome`, the larger of the
+other two patches' mean beliefs less the belief about the other well of the visited patch, for the animal's next
+choice. It is not `relative_value_switch_minus_stay_preoutcome`, which is that of the choice that brought the
+animal to the well.
 
 The series' other terms (the visit clocks, the visit's outcome, the reward and
 visit history of the last ten visits, the patch switch, the well) are made from
@@ -722,8 +730,9 @@ mean/variance, RPE, relative value, entropy, and choice probability) are in
 - `is_candidate_arm_never_visited` — 1.0 where the animal has never visited that leaf arm by
   the event start, else 0.0; trunk arms 0.0. Carries the right-censored state
   that `visit_recency_trials`'s fill value can only approximate. The content
-  series reads both: its recency curve, `s(log(since_visit), by = visited:oth)`,
-  is over `visit_recency_trials` on the arms visited before (§C). Because a
+  series reads both: its recency curve, `s(log(since_visit), by = visited)`,
+  is over `visit_recency_trials` on the arms visited before (§C; the current
+  arm's count is from its visit before the present one, made by the series). Because a
   never-visited arm always holds the maximum recency, the two move together by
   construction.
 - `visit_recency_trials_patch` / `is_patch_never_visited` — per-patch aggregates,

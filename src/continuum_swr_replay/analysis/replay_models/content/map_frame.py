@@ -70,6 +70,7 @@ __all__ = [
     "FRAME_NODES",
     "JUNCTION_CM",
     "MASS_COLUMNS",
+    "NEIGHBOR_ROLES",
     "OTHER_LEAF_ROLES",
     "PATCH_OF_ARM",
     "ROLES",
@@ -152,6 +153,15 @@ ROLE_ENDS: dict[str, tuple[np.ndarray, np.ndarray]] = {
     "leaf_third_near": (FRAME_NODES["junction_third"], FRAME_NODES["well_third_near"]),
     "leaf_third_far": (FRAME_NODES["junction_third"], FRAME_NODES["well_third_far"]),
 }
+#: The leaf roles whose drawn wells are neighbors around the drawn ring of
+#: wells though in different patches: the current well and the near well of
+#: the patch just left, the two far wells, the third patch's near well and
+#: the other well of the current patch.
+NEIGHBOR_ROLES: tuple[tuple[str, str], ...] = (
+    ("leaf_current", "leaf_left_near"),
+    ("leaf_left_far", "leaf_third_far"),
+    ("leaf_third_near", "leaf_sibling"),
+)
 #: Each role's drawn arm length (cm), shape (9,), in :data:`ROLES` order.
 ROLE_ARM_CM: np.ndarray = np.array(
     [np.hypot(*(b - a)) for a, b in (ROLE_ENDS[r] for r in ROLES)]
@@ -216,7 +226,9 @@ def track_roles(
     ------
     ValueError
         If the wells are not ``LEAF_ARMS``, a leaf arm does not carry its
-        well's id, or the ring does not alternate patches as the track does.
+        well's id, a trunk arm is not the arm of its wells' patch
+        (``TRACK_SEGMENT_TO_PATCH``; naming how many and the first), or the
+        ring does not alternate patches as the track does.
     """
     pos = {n: np.asarray(graph.nodes[n]["pos"], float) for n in graph.nodes}
     wells = sorted(n for n in graph.nodes if graph.degree(n) == 1)
@@ -232,6 +244,19 @@ def track_roles(
         if edge[frozenset((w, junction[w]))] != w:
             raise ValueError(f"the leaf arm of well {w} does not carry its id")
     trunk = {w: edge[frozenset((junction[w], CENTER_NODE))] for w in wells}
+    # a trunk arm's patch (TRACK_SEGMENT_TO_PATCH) is its wells' patch
+    off = [
+        (w, sibling[w], trunk[w])
+        for w in wells
+        if w < sibling[w]
+        and TRACK_SEGMENT_TO_PATCH.get(trunk[w]) != TRACK_SEGMENT_TO_PATCH[w]
+    ]
+    if off:
+        a, b, arm = off[0]
+        raise ValueError(
+            f"{len(off)} trunk arms do not carry the id of their wells' patch; "
+            f"the first: arm {arm}, joining wells [{a}, {b}] to the center"
+        )
     angle = {w: np.arctan2(*(pos[w] - pos[CENTER_NODE])[::-1]) for w in wells}
     ring = sorted(wells, key=angle.__getitem__)
     out = {}
@@ -417,8 +442,10 @@ def content_by_role(
     ------
     ValueError
         If a row's arm is not one of the nine arms (a junction place bin is
-        no arm), an arm's rows disagree on its number of place bins, or the
-        rows do not cover exactly the events.
+        no arm), a row's place bin is outside 0 to ``n_place_bins`` - 1, its
+        weight is not finite or is negative (naming how many rows and the
+        first's event), an arm's rows disagree on its number of place bins, or
+        the rows do not cover exactly the events.
     """
     require_columns(mass, list(MASS_COLUMNS), "the content-mass rows")
     row = pd.Series(np.arange(len(event_ids)), index=np.asarray(event_ids))
@@ -438,6 +465,23 @@ def content_by_role(
             f"(the nine are {ALL_ARMS}); the first: event "
             f"{mass['event_id'].to_numpy()[np.argmax(off)]}"
         )
+    place_bin = mass["place_bin"].to_numpy()
+    weight = mass["weight"].to_numpy(float)
+    for bad, what in (
+        (
+            (place_bin < 0) | (place_bin >= mass["n_place_bins"].to_numpy()),
+            "a place bin outside 0 to n_place_bins - 1",
+        ),
+        (
+            ~np.isfinite(weight) | (weight < 0),
+            "a weight that is not finite or is negative",
+        ),
+    ):
+        if bad.any():
+            raise ValueError(
+                f"{int(bad.sum())} content-mass rows have {what}; the first: "
+                f"event {mass['event_id'].to_numpy()[np.argmax(bad)]}"
+            )
     by_arm = np.zeros((len(event_ids), len(ALL_ARMS), n_segments))
     edges = np.arange(n_segments + 1) / n_segments
     for arm, g in mass.groupby("arm"):
@@ -496,8 +540,7 @@ def animal_in_well_frame(
         patch junction) and ``v`` (cm across it, negative toward the other
         well of the patch): the mean over the event's samples, NaN ignored.
     """
-    i0 = np.searchsorted(times, starts, "left")
-    i1 = np.searchsorted(times, ends, "right")
+    i0, i1 = _event_samples(times, starts, ends)
     uv = np.full((len(starts), 2), np.nan)
     for i, (a, b, w) in enumerate(zip(i0, i1, well, strict=True)):
         # each coordinate's mean on its own: the same sum whatever the array's
@@ -509,6 +552,15 @@ def animal_in_well_frame(
         )
         uv[i] = (p - positions[int(w)]) @ u_hat, (p - positions[int(w)]) @ v_hat
     return uv
+
+
+def _event_samples(
+    times: np.ndarray, starts: np.ndarray, ends: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """Each event's decode samples, ``times[i0:i1]``: from its first sample
+    time to its last, both included. Returns ``i0``, ``i1``, each shape
+    (n_events,)."""
+    return np.searchsorted(times, starts, "left"), np.searchsorted(times, ends, "right")
 
 
 def _well_axes(
@@ -581,9 +633,11 @@ def epoch_frame(
     ValueError
         If an event is not inside a visit of its well, its visit id is not
         the visit's, another well's visits since its last visit is 0, its
-        outcome disagrees with the visit's reward, the head position over it
-        is not finite, or the inputs fail :func:`track_roles` or
-        :func:`content_by_role`; naming how many events and the first.
+        outcome disagrees with the visit's reward, its content is not one
+        time bin per decode sample from ``event_start_s`` to ``event_end_s``
+        (to a relative 1e-4), the head position over it is not finite, or
+        the inputs fail :func:`track_roles` or :func:`content_by_role`;
+        naming how many events and the first.
     """
     require_columns(
         events,
@@ -620,15 +674,16 @@ def epoch_frame(
     left = history["left_patch"].to_numpy()[k]
     arm_of_role, beside = arms_by_role(well, left, roles)
     content = content_by_role(mass, events["event_id"].to_numpy(), arm_of_role)
-    uv = animal_in_well_frame(
-        times,
-        head_xy,
-        starts,
-        events["event_end_s"].to_numpy(float),
-        well,
-        positions,
-        roles,
+    ends = events["event_end_s"].to_numpy(float)
+    i0, i1 = _event_samples(times, starts, ends)
+    # each decode sample's content is one time bin; the stored weights are
+    # float32 (a relative rounding of 6e-8 each), so an event's total is its
+    # number of samples to within far less than a relative 1e-4
+    refuse(
+        ~np.isclose(content.sum(axis=(1, 2), dtype=float), i1 - i0, rtol=1e-4, atol=0),
+        "have content of other than one time bin per decode sample",
     )
+    uv = animal_in_well_frame(times, head_xy, starts, ends, well, positions, roles)
     refuse(
         ~np.isfinite(uv).all(axis=1),
         "have no finite head position over them (no animal's mark)",

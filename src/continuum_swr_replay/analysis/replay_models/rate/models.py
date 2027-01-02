@@ -13,12 +13,13 @@ The series has three layers (:data:`MODELS`, the one table of its models):
 - one model for each question (``Q-...``): the base and that question's term;
 - the joint model: the base and every question's term but the uncertainty's
   and the first visit's (:data:`SUPPLEMENTAL`, the lead's decisions of
-  2026-12-03 and 2026-12-11).
+  2026-12-03 and 2026-12-11) and the relative value's.
 
 Beside the table, the variants of the joint model (:data:`VARIANTS`,
-``series_form.variant``): ``joint:unc`` (with the uncertainty slope, the joint
-model as it was), ``joint:value-smooth`` (the value as a smooth),
+``series_form.variant``): ``joint:unc`` (with the uncertainty slope),
+``joint:value-smooth`` (the value as a smooth),
 ``joint:evidence`` (with a slope on the log evidence count),
+``joint:relative-value`` (with the relative value of the next choice),
 ``joint:before-switch`` (with a curve over the visits until the next patch
 switch) and ``joint:first-visit`` (one indicator of the first visit after a
 patch switch in place of the curve); :data:`ALL_MODELS` holds both.
@@ -82,7 +83,8 @@ The cohort step (``visit_cohort.cohort_rows``): ``visit_timebins`` of a session 
 kind -> ``select_analyzed_events`` (the only filter of the bins) -> the outcome
 columns -> with ``qvals``, each bin's visit covariates
 (``visit_covariates``: value, uncertainty, the trials since the rule change,
-the visits since the patch entry and their flags, one to one). At the fit, a
+the visits since the patch entry, the trials since the well's previous visit
+and their flags, one to one). At the fit, a
 model's rows are the bins with every column it reads (``fit.model_rows``),
 counted; a missing visit covariate does not drop a bin
 (:data:`NEUTRAL_FILLED`): the unit step (``fit.unit_rows``) sets it to the
@@ -98,6 +100,11 @@ columns on the unit's rows):
   unit); ``readings.slope_readings`` gives each slope per that SD, per raw unit
   (probability, probability squared) and per SD of the unit's visits. Which
   is reported is not chosen here.
+- ``rel_value`` (``Q-relative-value``, ``joint:relative-value``; not in the
+  joint model): one slope with the weak penalty, as ``value``, on the value of
+  leaving the patch less the value of staying, for the animal's next choice
+  (``visit_covariates.RELATIVE_VALUE``): the larger of the other two patches'
+  mean beliefs less the belief about the other well of this patch.
 - ``rew:value``: ``rew`` times the value less the unit's mean value over its
   visits (:data:`REW_X_VALUE`; the constant is recorded), so that ``rew``
   stays the reward effect at the unit's mean value.
@@ -109,6 +116,17 @@ columns on the unit's rows):
   zero where it does not apply (:data:`APPLIES`: before the first change, or
   where the count is missing) and summing to zero over the rows where it
   does, as ``rew`` and the reward-effect curve.
+- ``s(log(since_visit))`` and ``never_visited`` (``Q-recency``; the lead,
+  2026-12-27): how long ago the animal was last at the well it is at. A curve
+  on the log of the trials since the well's visit before the present one
+  (``series_form.recency_smooth``, the content series' recency curve; the
+  count clipped to 1 to 200 trials, the penalty chosen by REML), on the
+  visits to a well visited before in the session, summing to zero over their
+  rows; and a level, with the weak penalty, on the visits to a well not
+  visited before. While the animal goes back and forth in a patch the count is
+  3, but on the first and the second visit after a patch switch the well has
+  gone unvisited for a while, and the curve over the visits since the switch
+  alone would take that.
 
 The well (B7, the last step of the base; lead, 2026-12-01, D46): one level
 for each well (:data:`WELLS`), the visit's well (:data:`WELL`, the port of
@@ -239,11 +257,14 @@ from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
     BEFORE_PATCH_SWITCH,
+    RELATIVE_VALUE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     UNTIL_PATCH_SWITCH,
     VALUE,
+    VISITED_BEFORE,
 )
 from . import event_history as eh
 
@@ -300,8 +321,11 @@ __all__ = [
     "LOG_ARRIVAL",
     "LOG_COUNT",
     "LOG_LEAVING",
+    "LOG_SINCE_WELL_VISIT",
     "MODELS",
     "NEUTRAL_FILLED",
+    "NEVER_KEY",
+    "NEVER_VISITED",
     "NOT_IN_MODEL",
     "NOT_NESTED",
     "NO_VALUE_REASONS",
@@ -311,6 +335,10 @@ __all__ = [
     "PAST_STATES",
     "PATCH_SWITCH_KEY",
     "READ_SLOPES",
+    "RECENCY_KEY",
+    "RECENCY_TERM",
+    "RELATIVE_VALUE_KEY",
+    "RELATIVE_VALUE_MODEL",
     "RESPONSE",
     "REWARD",
     "REWARD_EFFECT_KEY",
@@ -358,6 +386,7 @@ __all__ = [
     "no_value_reason",
     "on_b4",
     "outcome_columns",
+    "recency_columns",
     "state_index",
     "term_left_out",
     "terms_of",
@@ -381,13 +410,23 @@ EVIDENCE = "log1p_evidence_count_chosen_arm"
 #: 1 on the first visit after a patch switch, else 0 (:func:`first_visit`;
 #: :func:`model_rows` makes it): the column of ``joint:first-visit``'s slope.
 FIRST_VISIT = "first_visit_after_patch_switch"
+#: The log of the trials since the visited well's visit before the present one,
+#: clipped to ``series_form.RECENCY_TRIALS`` (:func:`recency_columns`): the
+#: axis of the recency curve. Where the well was not visited before it holds
+#: the stand-in's log, which the curve does not read (its ``by``,
+#: ``visit_covariates.VISITED_BEFORE``, is 0 there).
+LOG_SINCE_WELL_VISIT = f"log_{SINCE_WELL_VISIT}"
+#: 1 on the rows of a visit to a well not visited before in the session, else
+#: 0 (:func:`recency_columns`): the column of ``never_visited``.
+NEVER_VISITED = "well_never_visited_before"
 #: The covariates a missing value of which is set to the neutral value at the
-#: unit (:func:`unit_rows`) in place of dropping the bin: value and
-#: uncertainty to the unit's mean over its visits, the rule-change count to
-#: no contribution of its curve.
+#: unit (:func:`unit_rows`) in place of dropping the bin: value,
+#: uncertainty and relative value to the unit's mean over its visits, the
+#: rule-change count to no contribution of its curve.
 NEUTRAL_FILLED: tuple[str, ...] = (
     VALUE,
     UNCERTAINTY,
+    RELATIVE_VALUE,
     SINCE_RULE_CHANGE,
     AFTER_RULE_CHANGE,
 )
@@ -417,6 +456,9 @@ HISTORY_OTHER_KEY = "s(lag, by = H_other)"
 REWARD_HISTORY_KEY = "s(log(lag), by = R_past)"
 VALUE_KEY = "value"
 REW_X_VALUE_KEY = "rew:value"
+#: The relative value of the next choice (``Q-relative-value``,
+#: ``joint:relative-value``): not a term of the joint model.
+RELATIVE_VALUE_KEY = "rel_value"
 DRIFT_KEY = "s(trial)"
 UNCERTAINTY_KEY = "uncert"
 #: The value as a smooth (``joint:value-smooth``) and the slope on the log
@@ -424,6 +466,11 @@ UNCERTAINTY_KEY = "uncert"
 VALUE_SMOOTH_KEY = "s(value)"
 EVIDENCE_KEY = "evidence"
 RULE_CHANGE_KEY = "s(since_rule_change)"
+#: The curve over the trials since the visited well's visit before the present
+#: one, on the wells visited before, and the level of a visit to a well not
+#: visited before.
+RECENCY_KEY = "s(log(since_visit))"
+NEVER_KEY = "never_visited"
 PATCH_SWITCH_KEY = "s(since_patch_switch)"
 #: The curve over the visits until the next patch switch
 #: (``joint:before-switch``) and the indicator of the first visit after one
@@ -465,6 +512,19 @@ COUNT_TERMS: dict[str, str] = {
 }
 
 
+def recency_columns(rows: pd.DataFrame) -> pd.DataFrame:
+    """``rows`` with :data:`LOG_SINCE_WELL_VISIT` and :data:`NEVER_VISITED`,
+    from the visit's count and whether its well was visited before
+    (``visit_covariates.SINCE_WELL_VISIT``, ``VISITED_BEFORE``)."""
+    trials = np.clip(rows[SINCE_WELL_VISIT].to_numpy(dtype=float), *sf.RECENCY_TRIALS)
+    return rows.assign(
+        **{
+            LOG_SINCE_WELL_VISIT: np.log(trials),
+            NEVER_VISITED: 1.0 - rows[VISITED_BEFORE].to_numpy(dtype=float),
+        }
+    )
+
+
 def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
     """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
     :data:`WELL` is that well."""
@@ -488,6 +548,9 @@ class NotBuiltError(ValueError):
 #: ``rew`` as the ``by`` of the reward-effect curve (a category used only as
 #: a ``by``, so not a term: its penalty is not read).
 _REW = Category(REWARD, (0, 1), 0, "none")
+#: Whether the visited well was visited before, as the ``by`` of the recency
+#: curve.
+_VISITED = Category(VISITED_BEFORE, (0, 1), 0, "none")
 
 
 #: Every term of the series, by its key.
@@ -589,6 +652,16 @@ TERMS: dict[str, TermDefinition] = {
             build=lambda settings: [Slope(REW_X_VALUE, settings.weak_log_penalty)],
         ),
         TermDefinition(
+            RELATIVE_VALUE_KEY,
+            "the value of leaving the patch less the value of staying, for the "
+            "next choice: the better other patch's mean belief less the belief "
+            "about the other well of this patch, before the outcome "
+            "(probability; the weak penalty; Q-relative-value, "
+            "joint:relative-value)",
+            reads=(RELATIVE_VALUE,),
+            build=lambda settings: [Slope(RELATIVE_VALUE, settings.weak_log_penalty)],
+        ),
+        TermDefinition(
             DRIFT_KEY,
             "a drift over the session: a curve over the visit's place among the "
             "session's port experiences",
@@ -624,6 +697,22 @@ TERMS: dict[str, TermDefinition] = {
             build=lambda settings: sf.count_smooth(
                 SINCE_RULE_CHANGE, APPLIES[SINCE_RULE_CHANGE], settings
             ),
+        ),
+        TermDefinition(
+            RECENCY_KEY,
+            "a curve over log trials since the visited well's visit before the "
+            "present one, on the visits to a well visited before in the session",
+            reads=(SINCE_WELL_VISIT, VISITED_BEFORE),
+            build=lambda settings: [
+                sf.recency_smooth(LOG_SINCE_WELL_VISIT, by=_VISITED, levels=(1,))
+            ],
+        ),
+        TermDefinition(
+            NEVER_KEY,
+            "1 on a visit to a well not visited before in the session (the weak "
+            "penalty), against a well visited before at the recency curve's mean",
+            reads=(VISITED_BEFORE,),
+            build=lambda settings: [Slope(NEVER_VISITED, settings.weak_log_penalty)],
         ),
         TermDefinition(
             PATCH_SWITCH_KEY,
@@ -712,6 +801,13 @@ _QUESTIONS = (
         "Does a reward change the rate more when it was not expected?",
         BASE,
     ),
+    (
+        "Q-relative-value",
+        (VALUE_KEY, RELATIVE_VALUE_KEY),
+        "Are events more or less frequent when another patch is expected to pay "
+        "more than the other well of this patch, beyond this well's own value?",
+        "Q-value",
+    ),
     ("Q-drift", (DRIFT_KEY,), "Does the rate change slowly over the session?", BASE),
     (
         "Q-uncertainty",
@@ -730,6 +826,12 @@ _QUESTIONS = (
         "Q-rule-change",
         (RULE_CHANGE_KEY,),
         "Does the rate change after the reward rule changes?",
+        BASE,
+    ),
+    (
+        "Q-recency",
+        (RECENCY_KEY, NEVER_KEY),
+        "Does the rate depend on how long ago the animal was last at the well?",
         BASE,
     ),
     (
@@ -756,11 +858,16 @@ _QUESTIONS = (
 #: The first visit after a patch switch is a point of the curve over the
 #: visits since it, which the joint model has (the lead, 2026-12-11): the
 #: joint model with the one indicator in the curve's place is
-#: ``joint:first-visit``.
+#: ``joint:first-visit``. The relative value of the next choice is made of the
+#: same beliefs as the value, and because the beliefs about the patches not
+#: visited return to 0.5 within a few trials it is nearly the other well's
+#: value with its sign turned: the joint model with it is
+#: ``joint:relative-value``.
 SUPPLEMENTAL: tuple[str, ...] = (
     "Q-uncertainty",
     "Q-uncertainty-drift",
     "Q-first-visit",
+    "Q-relative-value",
 )
 
 #: The models of the series, by name, in the order of the layers.
@@ -777,6 +884,9 @@ MODELS: dict[str, SeriesModel] = sf.series_models(
 #: series' own (:data:`VARIANTS`).
 BEFORE_SWITCH_SUFFIX = ":before-switch"
 FIRST_VISIT_SUFFIX = ":first-visit"
+#: The suffix of the variant with the relative value of the next choice (the
+#: content series' ``content.models.RELATIVE_VALUE_SUFFIX``).
+RELATIVE_VALUE_SUFFIX = ":relative-value"
 
 #: The variants of the joint model (``series_form.variant``), alternative
 #: models compared against it (``comparison``), not models of
@@ -784,7 +894,7 @@ FIRST_VISIT_SUFFIX = ":first-visit"
 #:
 #: - ``joint:unc``: the joint model with the uncertainty slope, in its place
 #:   among the questions' terms: the joint model as it was before the lead's
-#:   decision of 2026-12-03, term for term.
+#:   decision of 2026-12-03, and the recency's terms.
 #: - ``joint:value-smooth``: the straight-line value slope replaced, in its
 #:   place, by a smooth of the value on the same rows
 #:   (:data:`VALUE_SMOOTH_KEY`); ``rew:value`` stays a straight line. The
@@ -792,6 +902,8 @@ FIRST_VISIT_SUFFIX = ":first-visit"
 #:   straight line (unpenalized there, where the slope has the weak penalty).
 #: - ``joint:evidence``: the joint model and a slope on the log evidence count
 #:   (:data:`EVIDENCE_KEY`).
+#: - ``joint:relative-value``: the joint model and the slope on the relative
+#:   value of the next choice (:data:`RELATIVE_VALUE_KEY`).
 #: - ``joint:before-switch``: the joint model and a curve over the visits
 #:   until the next patch switch (:data:`BEFORE_SWITCH_KEY`), beside the curve
 #:   over the visits since the last one: stays are short, so a visit just
@@ -809,9 +921,11 @@ VARIANTS: dict[str, SeriesModel] = {
             sf.UNCERTAINTY_SUFFIX,
             "Are events more frequent when the animal is unsure about this "
             "well, with every question's term in the model?",
-            # every question's terms but the first visit's: the joint model's
-            # terms before the decision, in their order
-            sf.joint_terms(MODELS[BASE].terms, _QUESTIONS, ("Q-first-visit",)),
+            # every question's terms but the first visit's and the relative
+            # value's, in their order
+            sf.joint_terms(
+                MODELS[BASE].terms, _QUESTIONS, ("Q-relative-value", "Q-first-visit")
+            ),
         ),
         sf.variant(
             MODELS["joint"],
@@ -827,6 +941,14 @@ VARIANTS: dict[str, SeriesModel] = {
             "Are events more or less frequent when the belief about this well "
             "rests on more outcomes, with every question's term in the model?",
             [*MODELS["joint"].terms, EVIDENCE_KEY],
+        ),
+        sf.variant(
+            MODELS["joint"],
+            RELATIVE_VALUE_SUFFIX,
+            "Are events more or less frequent when another patch is expected to "
+            "pay more than the other well of this patch, with every question's "
+            "term in the model?",
+            [*MODELS["joint"].terms, RELATIVE_VALUE_KEY],
         ),
         sf.variant(
             MODELS["joint"],
@@ -854,6 +976,8 @@ UNCERTAINTY_MODEL = f"joint{sf.UNCERTAINTY_SUFFIX}"
 #: The names of the two variants about the patch switch (:data:`VARIANTS`).
 BEFORE_SWITCH_MODEL = f"joint{BEFORE_SWITCH_SUFFIX}"
 FIRST_VISIT_MODEL = f"joint{FIRST_VISIT_SUFFIX}"
+#: The name of the variant with the relative value (:data:`VARIANTS`).
+RELATIVE_VALUE_MODEL = f"joint{RELATIVE_VALUE_SUFFIX}"
 
 #: The variants that are not nested with the joint model: their comparison
 #: with it is a ``rival`` (``series_comparison.variant_comparisons``).
@@ -932,6 +1056,7 @@ REWARD_EFFECT_TERM = sr.curve_name(TERMS, REWARD_EFFECT_KEY)
 LEAVING_TERM = sr.curve_name(TERMS, LEAVING_KEY)
 LAG_TERM = sr.curve_name(TERMS, REWARD_HISTORY_KEY)
 DRIFT_TERM = sr.curve_name(TERMS, DRIFT_KEY)
+RECENCY_TERM = sr.curve_name(TERMS, RECENCY_KEY)
 VALUE_SMOOTH_TERM = sr.curve_name(TERMS, VALUE_SMOOTH_KEY)
 #: The history curves' names (``terms.SmoothSum``): of the same kind, of the
 #: other kind.
@@ -959,6 +1084,8 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     APPLIES[UNTIL_PATCH_SWITCH]: (UNTIL_PATCH_SWITCH,),
     FIRST_VISIT: (SINCE_PATCH_SWITCH,),
+    LOG_SINCE_WELL_VISIT: (SINCE_WELL_VISIT,),
+    NEVER_VISITED: (VISITED_BEFORE,),
     eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
     eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
     **dict.fromkeys(WELL_COLUMNS.values(), (WELL,)),
@@ -1057,8 +1184,10 @@ READ_SLOPES: tuple[str, ...] = (
     VALUE,
     UNCERTAINTY,
     REW_X_VALUE,
+    RELATIVE_VALUE,
     EVIDENCE,
     FIRST_VISIT,
+    NEVER_VISITED,
     *APPLIES.values(),
     *WELL_COLUMNS.values(),
 )

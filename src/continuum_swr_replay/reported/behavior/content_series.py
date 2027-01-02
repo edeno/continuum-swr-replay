@@ -12,24 +12,24 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 ``class_share_in_cell``, ``even_class_share``) and ``series_readings``
 (``as_ratio``). This module selects rows and names the values.
 
-- :func:`observed_share_values`: Figure 5a's shares of content by class of
+- :func:`observed_share_values`: Figure 5b's and 5c's shares of content by class of
   arm (the model's places, ``plain_shares.ARM_CLASSES``) at the cells the
   text reads, every event, the first cells merged as the figure merges them;
-  the even share of the four well arms of the other patches (Figure 5b);
+  the even share of the four well arms of the other patches (Figure 5b and 5c);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
-  unit (the scale Figures 5c, 5d and 6f draw), for SWR, No SWR and SWR over
+  unit (the scale S5u and Figures 5d and 6f draw), for SWR, No SWR and SWR over
   No SWR; the models by place (the lead, 2026-12-11): the odds of the
-  current arm (5c), and of the other well's arm and the trunk arm of the
-  current patch (5d), each against the same arm when it lies in another
+  current arm, and of the other well's arm and the trunk arm of the
+  current patch (S5u), each against the same arm when it lies in another
   patch (the model gives each arm its own level, ``arm:session``, so a
   place's level compares an arm in that place with the arm as a well, or a
   trunk, of another patch); and the step on the first visit after a patch
-  switch on each place (Figure 5f), from the model with the steps in place of
+  switch on each place (Figure 5a), from the model with the steps in place of
   the patch-switch curves (``joint:first-visit``), and the step on the arms of
-  the patch just left from the model with the steps alone on the base
-  (``Q-first-visit``), which has no recency curve: the curve's first point
-  lies on the same rows as that step, so the joint model's step is what is
-  left beside the curve;
+  the patch just left, the current well and the other well of its patch from
+  the model with the steps alone on the base (``Q-first-visit``), which has
+  no recency curve: these wells' recency changes with the switch, so the
+  joint model's step is what is left beside the curve;
 - :func:`recency_values`: the joint model's recency curve (Figure 5d), animal
   fits, by the visits since the arm's last visit (the model's count less 1,
   ``content.design.visits_since_last_visit``, as the figure draws it): its
@@ -39,7 +39,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   RECENCY_DRAWN_END``) at which the simultaneous band excludes 1
   (``series_readings.points_band_excludes``);
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5h and 6g) and of the
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figure 5's held-out cells and 6g) and of the
   first-visit step (``content.comparison.FIRST_VISIT_STEP``), animal fits, read from the run's one held-out stage
   (``series_run_reader.only_heldout_dir``), for each kind and for SWR less No
   SWR.
@@ -87,6 +87,7 @@ from continuum_swr_replay.analysis.replay_models.content.design import (
     visits_since_last_visit,
 )
 from continuum_swr_replay.analysis.replay_models.content.models import (
+    ALL_MODELS,
     FIRST_VISIT_KEYS,
     FIRST_VISIT_MODEL,
 )
@@ -105,6 +106,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_SUMMARY,
     SUMMARIES,
     check_complete,
+    model_terms_staleness,
     read_heldout,
     read_summaries,
     series_run_staleness,
@@ -134,6 +136,9 @@ from continuum_swr_replay.reported.values import Tags, Value, pend, value_factor
 from continuum_swr_replay.runs.io import rel
 
 OBSERVED_SHARES = "observed_shares"
+OBSERVED_COUNT_SHARES = "observed_count_shares"
+WELL_REPLAY_RATES = f"well_replay_rates__over_animals__{BY_ANIMAL}"
+WELL_REPLAY_SLOPES = f"well_replay_slopes__over_animals__{BY_ANIMAL}"
 PREVIOUS_EVENT = "joint:prev"
 FIRST_VISIT_ALONE = "Q-first-visit"
 """The model with the first-visit steps alone on the base: no recency curve."""
@@ -155,7 +160,7 @@ SUCCESSIVE = "successive_overlap"
 animals (:data:`SUCCESSIVE_SUMMARY`)."""
 SUCCESSIVE_SUMMARY = f"{SUCCESSIVE}__over_animals__{BY_ANIMAL}"
 SCALE = "per_raw_unit"
-"""The scale Figures 5c and 6f draw (``draw_values(..., "per_raw_unit")``)."""
+"""The scale S5u and Figure 6f draw (``draw_values(..., "per_raw_unit")``)."""
 
 STATE = "all"
 """Every event, rewarded or not (``plain_shares.STATES``)."""
@@ -232,7 +237,7 @@ _FIRST_VISIT_PLACE_TEXT = {
 
 
 def _first_visit_estimands() -> tuple[Estimand, ...]:
-    """The first-visit step on each place (Figure 5f): the model with the
+    """The first-visit step on each place (Figure 5a): the model with the
     steps in place of the patch-switch curves (``joint:first-visit``)."""
     return tuple(
         Estimand(
@@ -250,24 +255,78 @@ def _first_visit_estimands() -> tuple[Estimand, ...]:
     )
 
 
+_FIRST_VISIT_ALONE_WHY = {
+    "current": "the current well has gone unvisited for a while on this visit, "
+    "which the recency curve of the model with every term holds",
+    "near_well": "the other well has gone unvisited for a while on this visit, "
+    "which the recency curve of the model with every term holds",
+    "left_patch": "the joint model's recency curve has its first point on the "
+    "well just left on this visit, among the rows of this step",
+}
+"""The places whose step is read also from the model without the recency curve,
+and why the two differ."""
+
+
+def _first_visit_alone_estimands() -> tuple[Estimand, ...]:
+    """The whole first-visit step on the wells whose recency changes with the
+    switch: the model with the steps alone on the base (``Q-first-visit``),
+    which has no recency curve (nor the other questions' terms);
+    :func:`_first_visit_estimands` has what is left beside the curve."""
+    return tuple(
+        Estimand(
+            f"first_visit_{place}_alone",
+            FIRST_VISIT_ALONE,
+            FIRST_VISIT_KEYS[place],
+            TAGS["content_series_first_visit_alone"],
+            "the step on the first visit after a patch switch against every other "
+            f"visit in the odds that content is on {_FIRST_VISIT_PLACE_TEXT[place]}, "
+            "in the model with the first-visit steps alone on the base, which has no "
+            f"recency curve ({why}) "
+            f"({FIRST_VISIT_ALONE}; {FIRST_VISIT_KEYS[place]})",
+        )
+        for place, why in _FIRST_VISIT_ALONE_WHY.items()
+    )
+
+
 ESTIMANDS: tuple[Estimand, ...] = (
     Estimand(
         "current_arm",
         JOINT,
-        "place_current",
-        TAGS["content_series_current"],
+        "place_current_typical",
+        TAGS["content_series_current_level"],
         "the odds that content is on the arm of the current well against the same "
-        "arm when its well lies in another patch, for the unit's typical event "
-        "(place_current)",
+        "arm when its well lies in another patch, for the unit's typical event, "
+        "each well visited as long ago as it was at the events "
+        "(place_current_typical)",
+    ),
+    Estimand(
+        "current_arm_equal_recency",
+        JOINT,
+        "place_current",
+        TAGS["content_series_equal_recency"],
+        "the odds that content is on the arm of the current well against the same "
+        "arm when its well lies in another patch, for the unit's typical event, "
+        "with how recently and how often each was visited held equal (place_current)",
     ),
     Estimand(
         "near_well",
         JOINT,
-        "place_near_well",
+        "place_near_well_typical",
         TAGS["content_series_near"],
         "the odds that content is on the arm of the other well of the current "
         "patch against the same arm when its well lies in another patch, for the "
-        "unit's typical event (place_near_well)",
+        "unit's typical event, each well visited as long ago as it was at the "
+        "events (place_near_well_typical)",
+    ),
+    Estimand(
+        "near_well_equal_recency",
+        JOINT,
+        "place_near_well",
+        TAGS["content_series_equal_recency"],
+        "the odds that content is on the arm of the other well of the current "
+        "patch against the same arm when its well lies in another patch, for the "
+        "unit's typical event, with how recently and how often each was visited held equal "
+        "(place_near_well)",
     ),
     Estimand(
         "near_trunk",
@@ -350,18 +409,7 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "per_row_sd",
     ),
     *_first_visit_estimands(),
-    Estimand(
-        "first_visit_left_patch_alone",
-        FIRST_VISIT_ALONE,
-        FIRST_VISIT_KEYS["left_patch"],
-        TAGS["content_series_first_visit_alone"],
-        "the step on the first visit after a patch switch against every other "
-        f"visit in the odds that content is on {_FIRST_VISIT_PLACE_TEXT['left_patch']}, "
-        "in the model with the first-visit steps alone on the base, which has no "
-        "recency curve (the joint model's recency curve has its first point on the "
-        "well just left on this visit, the rows of this step) "
-        f"({FIRST_VISIT_ALONE}; {FIRST_VISIT_KEYS['left_patch']})",
-    ),
+    *_first_visit_alone_estimands(),
 )
 """The estimands read, of the animal fits, each at its scale."""
 
@@ -390,8 +438,9 @@ class ContentRun:
         The held-out summary, for the values' sources.
     run_note : str or None
         Why the run's values are pending, or None: stale for the rules of
-        the visits, or its fits not verified
-        (``series_run_reader.series_run_staleness``).
+        the visits, its fits not verified
+        (``series_run_reader.series_run_staleness``), or a model read made
+        of other terms than the table's now (``model_terms_staleness``).
     """
 
     plan: dict[str, Any]
@@ -409,6 +458,9 @@ def content_table_names() -> list[str]:
     """Every summary table the builder reads."""
     return [
         OBSERVED_SHARES,
+        OBSERVED_COUNT_SHARES,
+        WELL_REPLAY_RATES,
+        WELL_REPLAY_SLOPES,
         *VALUE_TABLES.values(),
         RECENCY_TABLE,
         SUCCESSIVE,
@@ -492,9 +544,17 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
     else:
         for name, table in (("gains", gains), ("gain_summary", summary)):
             check_complete(table, name)
+    notes = [
+        note
+        for note in (
+            series_run_staleness(run_dir),
+            model_terms_staleness(run_dir, {m: ALL_MODELS[m] for m in VALUE_TABLES}),
+        )
+        if note is not None
+    ]
     return ContentRun(
         plan=plan,
-        run_note=series_run_staleness(run_dir),
+        run_note="; ".join(notes) or None,
         tables=tables,
         gains=gains,
         gain_summary=summary,
@@ -508,13 +568,17 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
 
 
 def observed_share_values(run: ContentRun) -> list[Value]:
-    """The observed shares the text reads off Figure 5a, every event: each
+    """The observed shares the text reads off Figure 5b and 5c, every event: each
     kind's share of content on the arms of wells in the other patches and on
     the arm of the current well in the cell :data:`EARLY_CELL`, and on the arm
     of the current well in :data:`LATER_CELL`, each read in the cell that
     holds it once the first cells are merged as the figure merges them (the
     cell read is a value too); and the even share of the four well arms of the
-    other patches (Figure 5b's dashed line)."""
+    other patches (Figure 5b's and 5c's dashed line). The shares are read as
+    ``plain_shares.stacked_class_shares`` (an event without the class counting
+    0); every event has the arm of a current well and the four well arms of
+    the other patches, so for these two classes they are the shares 5b and 5c draw
+    (``share_<class>``, the mean over the events that have the class)."""
     make = value_factory(
         observed_share_values, run.source, TAGS["content_series_where"]
     )
@@ -539,7 +603,7 @@ def observed_share_values(run: ContentRun) -> list[Value]:
                 f"{kind} events: the share of content on {_CLASS_TEXT[klass]} "
                 f"(the mean over the animals of each animal's mean share over the "
                 f"cell's events; every event) in the cell after arrival that holds "
-                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5a "
+                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5c "
                 f"merges them (until they hold "
                 f"{ps.FIRST_CELL_SHARE:.0%} of the events drawn)"
             )
@@ -642,12 +706,12 @@ def model_values(run: ContentRun) -> list[Value]:
 
 
 _RECENCY_TEXT = (
-    "the joint model's recency curve on the visited well arms of the other "
-    "patches (the place far_well; s(log_trials_since_last_visit), Figure 5d): "
+    "the joint model's recency curve, one curve on every visited well arm "
+    "(s(log_trials_since_last_visit), Figure 5d): "
     "the odds that content is on such an arm by the visits since its last "
     "visit (the model's count of port experiences less 1: 1 on the arm of the "
-    "well visited just before the current one), against the curve's mean over "
-    "the unit's visited far-well rows"
+    "well visited just before the present visit), against the curve's mean over "
+    "the unit's rows of visited wells"
 )
 
 
@@ -758,9 +822,9 @@ def recency_values(run: ContentRun) -> list[Value]:
 #: The held-out entries read: those of ``HELDOUT_ENTRIES`` (S5p), the
 #: first-visit step, the joint model with the steps against the joint model
 #: without the patch-switch curves (``content.comparison.FIRST_VISIT_STEP``,
-#: as the rate series'; no figure draws its gain, Figure 5f draws the step),
+#: as the rate series'; ``content.comparison.FIRST_VISIT_ENTRY``, Figure 5a),
 #: and the previous event's two terms (:data:`PREVIOUS_EVENT_TERMS`, 6g).
-FIRST_VISIT_ENTRY = ("First visit in a new patch", csc.FIRST_VISIT_STEP.name)
+FIRST_VISIT_ENTRY = csc.FIRST_VISIT_ENTRY
 #: The previous event's two terms that Figure 6g draws
 #: (``content.comparison.PREVIOUS_EVENT_TERM_ENTRIES``), each entry with its
 #: key word.
@@ -780,8 +844,8 @@ READ_ENTRIES: tuple[tuple[str, str], ...] = (
 #: comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "C1 against C0": ("place", TAGS["content_series_heldout_place"]),
-    "C2 against C1": ("since_arrival", TAGS["content_series_heldout_visit_time"]),
-    "C5 against C4": ("until_leaving", TAGS["content_series_heldout_visit_time"]),
+    "C2 against C1": ("since_arrival", TAGS["content_series_heldout_since_arrival"]),
+    "C5 against C4": ("until_leaving", TAGS["content_series_heldout_until_leaving"]),
     "C4 against C2": ("reward", TAGS["content_series_heldout_reward"]),
     csc.NOT_VISITED_RECENTLY: (
         "not_visited_recently",

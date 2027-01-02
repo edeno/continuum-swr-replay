@@ -673,7 +673,10 @@ class GroupedSoftmax(_Family):
 
         ``q`` as in :meth:`_jax_d2information` with ``d1 = e_j``, ``d2 = e_k``,
         ``V_j`` the per-group sums of ``weight v_j X`` and ``M V_k,g`` the
-        per-group sums of ``weight v_k (X M)``. One product ``X M`` in all;
+        per-group sums of ``weight v_k (X M)``. The first traces are read as
+        ``(G' c)' d``, one per-group sum for every column of ``D``: ``D`` has a
+        column for each pair of penalties, and a per-group sum over all of
+        them reserves tens of GB of stack on a GPU. One product ``X M`` in all;
         each direction costs ``O(n p)`` and each pair ``O(n + G p)``. The
         second traces are computed for ``j <= k`` and mirrored, so that they
         are exactly symmetric.
@@ -695,7 +698,8 @@ class GroupedSoftmax(_Family):
         def per_group(values):
             return self._per_group(weight * values, aux)[aux.index]
 
-        first = c @ g_times(D)
+        c_p = c * p
+        first = (c_p - weight * p * self._per_group(c_p, aux)[aux.index]) @ D
         VE = g_times(E)  # (n_rows, m)
         m = E.shape[1]
 

@@ -544,7 +544,7 @@ their animal once the models are settled. Its models are one table in three laye
 (`rate.models.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
 figures read the pinned run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`, the run of
-the rebuild of 2026-12-12), whose values the behavior summary reports.
+2026-12-27), whose values the behavior summary reports.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
 each curve's stiffness by REML (a day's fit, when run, holds its animal's). The bins and events
 later than 60 s after the visit's first poke-in are not analyzed (the cap above), and the
@@ -728,7 +728,11 @@ Each builder's statistics:
   (`series_readings.py`: `as_ratio`, `curve_peak`). The content series' values
   (`reported/behavior/content_series.py`) are read the same way from the content run, with the observed
   shares' statistics in `content/plain_shares.py` (`even_class_share`, `merge_drawn_first_cells`,
-  `class_share_in_cell`).
+  `class_share_in_cell`). The observed rate of content by place (`reported/behavior/content_rates.py`)
+  reads the observed tables of both runs together: the summed shares on a place of a cell's events per
+  at-risk second (`replay_models/content_rates.py`: `observed_content_rates`,
+  `observed_count_content_rates`), and each animal's rate in one cell, or at one value of a visit count,
+  over another (`cell_rate_ratios`, `count_rate_ratios`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
 already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions.

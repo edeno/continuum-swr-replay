@@ -393,7 +393,7 @@ def test_the_comparisons_name_each_variant_against_the_joint_model():
     assert "joint without Q-uncertainty" not in compared
     # the figure's list and the supplement's
     assert all(label != "Uncertainty" for label, _ in rc.HELDOUT_TERMS)
-    # the figure's list holds the first three; the two about the patch switch
+    # the figure's list holds the first four; the two about the patch switch
     # are reported and drawn in no figure
     variants = (*rc.SUPPLEMENT_HELDOUT_TERMS, *rc.PATCH_SWITCH_HELDOUT_TERMS)
     assert [c for _, c in variants if c.endswith("against joint")] == [
