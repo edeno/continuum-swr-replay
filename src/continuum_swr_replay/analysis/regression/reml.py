@@ -612,7 +612,9 @@ def _laplace_derivatives(
     the other blocks are not, and the caller drops them. Every other array
     keeps its ``m`` blocks, so the entries kept are computed by the same
     operations, to the bit, as with every block free. The Hessian is computed
-    for ``j <= k`` and mirrored. The last output is whether ``A`` and its
+    for ``j <= k`` and mirrored, its products over the pairs made without a
+    ``(p, p)`` matrix for each pair (6.9 GB at 54 penalties and 762 columns).
+    The last output is whether ``A`` and its
     factor are finite (:func:`_require_factored`).
     """
     factor, summary = laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)
@@ -637,9 +639,7 @@ def _laplace_derivatives(
     gradient = 0.5 * (b_S_b - ranks + jnp.trace(Ainv_A_j, axis1=1, axis2=2))
 
     j, k, diagonal = upper_pairs(m)
-    right = (A_j[k] @ b_j[j][:, :, None])[:, :, 0] + (S_j[j] @ b_j[k][:, :, None])[
-        :, :, 0
-    ]
+    right = (A_j @ b_j.T)[k, :, j] + (S_j @ b_j.T)[j, :, k]  # A_k b_j + S_j b_k
     b_jk = -jax.scipy.linalg.cho_solve(factor, right.T).T + jnp.where(
         diagonal[:, None], b_j[j], 0.0
     )
@@ -647,10 +647,12 @@ def _laplace_derivatives(
         X, eta, y, aux, weight, covariance, X @ b_jk.T, E
     )
     trace_S = jnp.sum(covariance * S_j, axis=(1, 2))  # tr(A^-1 S_j)
+    # tr(A^-1 A_k A^-1 A_j), every pair by one matrix product
+    trace_AA = Ainv_A_j.reshape(m, -1) @ jnp.swapaxes(Ainv_A_j, 1, 2).reshape(m, -1).T
     upper = 0.5 * (
         jnp.where(diagonal, b_S_b[j], 0.0)
         + 2.0 * jnp.sum(b_j[k] * S_j_b[j], axis=1)
-        - jnp.sum(Ainv_A_j[k] * jnp.swapaxes(Ainv_A_j[j], 1, 2), axis=(1, 2))
+        - trace_AA[k, j]
         + trace_second[j, k]
         + trace_first
         + jnp.where(diagonal, trace_S[j], 0.0)
