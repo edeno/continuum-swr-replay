@@ -1,6 +1,7 @@
 """The pages of the content maps drawn: each layout, in each frame, and pages
 animal by animal, on a tiny set of events, with the kinds in rows and the
-columns of its page."""
+columns of its page; and the diagram of the two frames, each arm at its
+role's place."""
 
 from __future__ import annotations
 
@@ -11,6 +12,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.replay_models.content.map_frame import (
+    FRAME_NODES,
+    ROLES,
+    track_roles,
+)
 from continuum_swr_replay.analysis.replay_models.content.map_values import (
     MapPage,
     RecencyPage,
@@ -19,14 +25,19 @@ from continuum_swr_replay.analysis.replay_models.content.map_values import (
 )
 from continuum_swr_replay.visualization import content_map_panels
 from continuum_swr_replay.visualization.content_map_panels import (
+    APART_COLOR,
     MAP_STYLE,
     X_CM,
     _count_text,
     animal_page_title,
     draw_animal_page,
+    draw_frame_diagram,
     draw_page,
+    draw_track,
+    frame_examples,
 )
 from tests.support._content_map_events import four_events, strip_columns
+from tests.support._figure03_tables import spider_track
 
 matplotlib.use("Agg")
 
@@ -157,6 +168,121 @@ def test_an_unknown_layout_is_refused(pages):
     ):
         draw_page(page, "", n_animals=1)
     plt.close("all")
+
+
+def test_a_roles_first_segment_is_drawn_at_the_arms_inner_end():
+    """Content only in segment 0 of 4 of each role: a trunk arm's colored
+    segment touches the center (0, 0) and reaches a quarter of the 54 cm to
+    its junction; a leaf arm's touches its patch junction (54 cm out) and
+    reaches a quarter of the way to its well (95 cm out)."""
+    values = np.full((9, 4), np.nan)
+    values[:, 0] = np.arange(9)  # each role's own value, to find its segment
+    fig, ax = plt.subplots()
+    try:
+        coll = draw_track(ax, values, plt.get_cmap("viridis"), 0.0, 8.0)
+        colored = {
+            int(value): segment
+            for segment, value in zip(
+                coll.get_segments(), coll.get_array(), strict=True
+            )
+            if np.isfinite(value)
+        }
+        assert sorted(colored) == list(range(9))
+        for r, role in enumerate(ROLES):
+            inner, outer = colored[r]
+            if role.startswith("trunk"):
+                np.testing.assert_allclose(inner, [0, 0], atol=1e-9)
+                assert np.hypot(*outer) == pytest.approx(54.0 / 4)
+            else:
+                assert np.hypot(*inner) == pytest.approx(54.0)
+                token = role.split("_")[1]  # current, sibling, left or third
+                patch = "current" if token == "sibling" else token
+                junction = FRAME_NODES[f"junction_{patch}"]
+                np.testing.assert_allclose(inner, junction)
+                well = FRAME_NODES[role.replace("leaf", "well")]
+                np.testing.assert_allclose(outer, junction + (well - junction) / 4)
+    finally:
+        plt.close(fig)
+
+
+def _well_drawn_at(ax, node: str) -> str:
+    """The id written nearest the frame's well ``node``."""
+    ids = [t for t in ax.texts if t.get_text().isdigit()]
+    return min(
+        ids, key=lambda t: np.hypot(*(np.array(t.get_position()) - FRAME_NODES[node]))
+    ).get_text()
+
+
+def _diagram(graph):
+    with plt.rc_context(MAP_STYLE):
+        fig = draw_frame_diagram(graph, "a track")
+    return fig, np.array(fig.axes).reshape(3, 3)
+
+
+def _notes(axes) -> list[list[str]]:
+    """The line under each frame, by row: the last text written on its axes."""
+    return [[ax.texts[-1].get_text() for ax in row[1:]] for row in axes]
+
+
+def test_the_diagrams_events_are_one_well_from_each_side_and_its_other_well():
+    # around the spider track the wells run 5, 0, 1, 2, 3, 4: patch 3 (wells
+    # 4, 5) is next to well 0, patch 2 (wells 2, 3) next to well 1
+    _, roles = track_roles(spider_track()[0])
+    assert frame_examples(roles) == [(0, 3), (0, 2), (1, 2)]
+
+
+def test_the_frame_diagram_places_each_arm_by_its_role():
+    fig, axes = _diagram(spider_track()[0])
+    try:
+        assert [ax.texts[-1].get_text() for ax in axes[:, 0]] == [
+            "Animal at well 0, just left patch 3\n(the patch next to its current well)",
+            "Animal at well 0, just left patch 2\n(the patch next to its other well)",
+            "Animal at well 1, just left patch 2\n(the patch next to its current well)",
+        ]
+        wells = ("well_current", "well_sibling", "well_left_near", "well_left_far",
+                 "well_third_near", "well_third_far")  # fmt: skip
+        drawn = [
+            ["".join(_well_drawn_at(ax, node) for node in wells) for ax in row[1:]]
+            for row in axes
+        ]
+        assert drawn == [
+            # patch 3 just left, next to well 0: both frames the same
+            ["015423", "015423"],
+            # patch 2 just left: at the upper left by history, its near well 2
+            # (next to well 1) there; in the strict frame at the upper right
+            ["012354", "015423"],
+            # at well 1 the other well is 0, patch 2 is next to well 1, and
+            # patch 3's near well is 5, next to well 0
+            ["102354", "102354"],
+        ]
+        image, mirror = "the track, rotated", "the track, rotated and mirrored"
+        assert _notes(axes) == [
+            [image, image],
+            ["not an image of the track:\nthe two other patches are exchanged", image],
+            [mirror, mirror],
+        ]
+        # only the frame by history of the second event draws neighbors apart:
+        # wells 5 and 0, and wells 1 and 2
+        apart = [
+            [sum(line.get_color() == APART_COLOR for line in ax.lines) for ax in row]
+            for row in axes
+        ]
+        assert apart == [[0, 0, 0], [0, 2, 0], [0, 0, 0]]
+    finally:
+        plt.close(fig)
+
+
+def test_a_mirrored_track_is_drawn_with_the_other_handedness():
+    graph = spider_track()[0].copy()
+    for node, (x, y) in graph.nodes(data="pos"):
+        graph.nodes[node]["pos"] = (-x, y)
+    fig, axes = _diagram(graph)
+    try:
+        image, mirror = "the track, rotated", "the track, rotated and mirrored"
+        assert _notes(axes)[0] == [mirror, mirror]
+        assert _notes(axes)[2] == [image, image]
+    finally:
+        plt.close(fig)
 
 
 def _small_map(values, animal, width_cm=content_map_panels.SMALL_MAP_CM):

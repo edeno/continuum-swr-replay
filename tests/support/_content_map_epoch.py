@@ -73,14 +73,22 @@ def epoch_events(on_track: bool = True) -> pd.DataFrame:
     return pd.concat([table, track], ignore_index=True)
 
 
+#: The decode samples of each event, 0.1 s from its first sample to its last
+#: on the 2 ms grid of the tests' decode frames (``np.arange(0.0, 50.0,
+#: 0.002)``): 0.1 / 0.002 + 1.
+SAMPLES_PER_EVENT = 51
+
+
 def epoch_mass(events: pd.DataFrame) -> pd.DataFrame:
-    """Each event's content: 1.0 in place bin 2 of 10 of its own arm and 0.5
-    in place bin 5 of 10 of arm 7."""
+    """Each event's content, one time bin per decode sample, two thirds of
+    each in place bin 2 of 10 of its own arm and one third in place bin 5 of
+    10 of arm 7: 34 and 17 of its :data:`SAMPLES_PER_EVENT` time bins."""
+    own, trunk = 2 * SAMPLES_PER_EVENT / 3, SAMPLES_PER_EVENT / 3
     rows = []
     for event_id, arm in zip(
         events["event_id"], events["occupancy_well_arm"], strict=True
     ):
-        rows += [(event_id, 1.0, arm, 2, 10), (event_id, 0.5, 7, 5, 10)]
+        rows += [(event_id, own, arm, 2, 10), (event_id, trunk, 7, 5, 10)]
     return pd.DataFrame(
         rows, columns=["event_id", "weight", "arm", "place_bin", "n_place_bins"]
     )

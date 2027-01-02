@@ -1,6 +1,7 @@
 """The content maps made end to end on one tiny synthetic epoch
-(``tests/support/_content_map_epoch.py``): the analyzed events only, a file
-for every page of both frames and both weightings, the tables drawn from and
+(``tests/support/_content_map_epoch.py``): the analyzed events only, the
+frames' diagram and a file for every page of both frames and both weightings
+(the diagram first in each combined PDF), the tables drawn from and
 a manifest, written last, with the rules, the session-cache record and every
 file written. The event table's reader, the epoch's visits, its session cache
 entry's track graph and the drawing of a page are stubbed; the frame and the
@@ -10,6 +11,7 @@ values are tested in ``tests/analysis/replay_models/content``, the pages in
 from __future__ import annotations
 
 import json
+import re
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -111,19 +113,19 @@ def test_the_maps_are_drawn_from_the_analyzed_events(inputs):
     assert table["visits_until_patch_switch"].tolist() == [0, 0, 1, 1, 0, 0, -1, -1]
     content = np.load(out / "content.npy")
     assert content.shape == (8, 9, 20)
-    # every event: 1.0 on its own arm, 0.5 on arm 7, which is its patch's
+    # every event: 34 time bins on its own arm, 17 on arm 7, which is its patch's
     # trunk at wells 2 and 3 (visits 2 and 3) and the trunk of the patch just
     # left at well 0 (visit 4); at well 1 (visit 1) no patch is left yet and
     # arm 7 is the trunk of the patch next to the well
     per_role = content.sum(axis=2)
-    np.testing.assert_allclose(per_role[:, ROLES.index("leaf_current")], 1.0, rtol=1e-6)
+    np.testing.assert_allclose(per_role[:, ROLES.index("leaf_current")], 34, rtol=1e-6)
     trunk = {
-        "trunk_current": [0, 0, 0.5, 0.5, 0.5, 0.5, 0, 0],
-        "trunk_left": [0.5, 0.5, 0, 0, 0, 0, 0.5, 0.5],
+        "trunk_current": [0, 0, 17, 17, 17, 17, 0, 0],
+        "trunk_left": [17, 17, 0, 0, 0, 0, 17, 17],
     }
     for role, expected in trunk.items():
-        np.testing.assert_allclose(per_role[:, ROLES.index(role)], expected, atol=1e-7)
-    assert per_role.sum() == pytest.approx(8 * 1.5)
+        np.testing.assert_allclose(per_role[:, ROLES.index(role)], expected, atol=1e-5)
+    assert per_role.sum() == pytest.approx(8 * 51)
     for prefix in ("means", "strict"):
         for suffix in ("", "_by_events"):
             assert (out / f"content_maps_{prefix}{suffix}.pdf").is_file()
@@ -147,6 +149,9 @@ def test_the_maps_are_drawn_from_the_analyzed_events(inputs):
                 )  # fmt: skip
             # the strict frame draws the four pages about history once per side
             assert len(names) == {"means": 11, "strict": 15}[prefix]
+            # the frames' diagram, then the pages
+            combined = (out / f"content_maps_{prefix}{suffix}.pdf").read_bytes()
+            assert len(re.findall(rb"/Type /Page\b", combined)) == 1 + len(names)
             for name in names:
                 assert (out / f"{prefix}_{name}{suffix}.png").is_file()
             with np.load(
@@ -159,6 +164,8 @@ def test_the_maps_are_drawn_from_the_analyzed_events(inputs):
                 assert animal["all_visits.counts"].sum(axis=0).tolist() == [[3], [3]]
                 assert not any(key.startswith("recent_visits") for key in animal)
     assert any((out / "by_animal").glob("means_all_visits_0*.png"))
+    for ext in ("png", "pdf"):
+        assert (out / f"frame_diagram.{ext}").stat().st_size > 0
     readings = pd.read_csv(out / "readings_per_animal.csv")
     assert set(readings["weighting"]) == {"epochs", "events"}
     assert set(readings["animal"]) == {"j16"}
