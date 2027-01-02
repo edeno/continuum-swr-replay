@@ -121,12 +121,21 @@ jobs:
             minutes: 120
           - python-version: "3.11"
             tests: "slow"
+            part: "content, joint:relative-value"
+            paths: >-
+              tests/analysis/replay_models/content/test_variants.py
+              tests/scripts/replay_models/content/test_content_series_runner.py
+              -n 2 --dist worksteal -vv
+              -k "joint:relative-value"
+            minutes: 120
+          - python-version: "3.11"
+            tests: "slow"
             part: "content, the rest"
             paths: >-
               tests/analysis/replay_models/content/test_variants.py
               tests/scripts/replay_models/content/test_content_series_runner.py
               -n 2 --dist worksteal -vv
-              -k "not (joint:unc-visited or joint:value-smooth or joint:evidence or joint:first-visit or joint:before-switch)"
+              -k "not (joint:unc-visited or joint:value-smooth or joint:evidence or joint:first-visit or joint:before-switch or joint:relative-value)"
             minutes: 120
           - python-version: "3.11"
             tests: "slow"
