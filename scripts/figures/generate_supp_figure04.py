@@ -81,7 +81,8 @@ The summary panels follow:
         each variant against ``joint`` (the uncertainty slope,
         ``joint:unc``; the value as a smooth in place of its straight line,
         ``joint:value-smooth``; the slope on the log evidence count,
-        ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
+        ``joint:evidence``; the relative value of the next choice,
+        ``joint:relative-value``), in nats per held-out event, No SWR then SWR, a
         dot per animal and the mean over the animals with its interval, on
         panel p's axis and from its held-out stage
         (``rate.comparison.heldout_tables``, ``draw_term_gains``); a variant the stage did not

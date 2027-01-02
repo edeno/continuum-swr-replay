@@ -133,7 +133,7 @@ date, unit id, spikes and events.
 Usage
 -----
     python scripts/figures/generate_figure07.py \\
-        --run-dir <data root>/replay_content/models_mpfc_series/rebuild-20261213__response-real
+        --run-dir <data root>/replay_content/models_mpfc_series/rebuild-20261227__response-real
 """
 
 from __future__ import annotations
@@ -230,7 +230,7 @@ HELDOUT_DEPENDENCE_ENTRIES = msc.HELDOUT_DEPENDENCE_ENTRIES
 
 #: Panel f's axis and panel h's: one linear axis for both (``linear`` beyond
 #: the limits), so that h's gains read against f's. Chosen from the pinned run
-#: (``rebuild-20261213``'s ``gain_summary`` and ``animal_gains``, on B6) so
+#: (``rebuild-20261227``'s ``gain_summary`` and ``animal_gains``, on B6) so
 #: that every animal's dot and every interval is inside it: the lowest is
 #: chimi's dot of ``Q-lfp-only`` (-0.0002, f) and content's interval
 #: (-0.0001, h), the highest ``Q-event``'s interval against B6 (0.0028, f).

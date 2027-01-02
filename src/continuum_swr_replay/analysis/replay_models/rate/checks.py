@@ -31,7 +31,9 @@ arrival clock, so the clock axes are also split by the three reward states,
 ``series_form.STATES``), the drift's (``series_form.drift_grid``), the count
 curves' (``series_form.COUNT_GRID``, on the visits after the session's first
 real change, with one cell for the visits before it and one for a missing
-count) and the history curves' lag cells (``event_history.history_cells``,
+count), the recency curve's (``series_form.recency_grid_cells``, on the visits
+to a well visited before, with one cell for a well not visited before) and the
+history curves' lag cells (``event_history.history_cells``,
 for the lag of the most recent past event of each kind, with one cell for
 none within 5 s, and the classes of the number of past events). Value and
 uncertainty have no grid: their cells are the deciles of the unit's visits
@@ -107,10 +109,13 @@ from ..series_form import (
     category_cells,
     grid_cells,
     quantile_cells,
+    recency_grid_cells,
 )
 from ..visit_covariates import (
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     VALUE,
+    VISITED_BEFORE,
 )
 from ..visit_design import TIME_TOLERANCE_S
 from . import event_history as eh
@@ -489,6 +494,21 @@ def residual_axes(
                 },
             )
             out.append(ResidualAxis(count, key in terms, codes, labels))
+    if SINCE_WELL_VISIT in rows and VISITED_BEFORE in rows:
+        visited = rows[VISITED_BEFORE].to_numpy(dtype=float) == 1
+        trials = rows[SINCE_WELL_VISIT].to_numpy(dtype=float)
+        points, edges = recency_grid_cells()
+        codes, labels = grid_cells(
+            np.where(visited, trials, np.nan),
+            edges,
+            points,
+            {"never_visited": ~visited},
+        )
+        out.append(
+            ResidualAxis(
+                SINCE_WELL_VISIT, rate_models.RECENCY_KEY in terms, codes, labels
+            )
+        )
     points, edges = eh.history_cells(settings.history_axis_constant_s)
     for column, key in (
         (eh.SAME_KIND_LAGS, rate_models.HISTORY_SELF_KEY),

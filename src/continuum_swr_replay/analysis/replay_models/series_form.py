@@ -136,6 +136,11 @@ __all__ = [
     "PAST_STATES",
     "pooled_units",
     "quantile_cells",
+    "RECENCY_BASIS",
+    "RECENCY_GRID",
+    "recency_grid_cells",
+    "recency_smooth",
+    "RECENCY_TRIALS",
     "resolve_animal_fit",
     "RESIDUAL_BAND",
     "REWARD",
@@ -302,7 +307,7 @@ COUNT_FLAG: dict[str, str] = {
 
 #: The counts of the visits beside a patch switch whose observed values are
 #: stored (the rate series' observed rates, Figure 4c, and the content series'
-#: observed shares, Figure 5e; the lead, 2026-12-13): the visits since the
+#: observed shares, Figure 5a and S5t; the lead, 2026-12-13): the visits since the
 #: switch into the present patch (0 the first visit after it) and until the
 #: switch out of it (0 the last visit before it), each over the visits its
 #: model curve is about (:func:`curve_applies`: after the session's first
@@ -317,6 +322,31 @@ def curve_applies(rows: pd.DataFrame, count: str) -> np.ndarray:
     return rows[count].notna().to_numpy() & (
         rows[COUNT_FLAG[count]].to_numpy(dtype=float) == 1
     )
+
+
+#: The recency's range in trials (a longer count is clipped to its end).
+RECENCY_TRIALS = (1.0, 200.0)
+#: The curve over the trials since a well's last visit, in both series: the
+#: range of its log axis (0 to ``log 200``) and its number of basis functions.
+RECENCY_BASIS: tuple[float, float, int] = (0.0, float(np.log(RECENCY_TRIALS[1])), 10)
+#: The points of the recency curve (trials since the well's last visit: 2 for
+#: the well visited just before the present visit, 3 for the present well when
+#: the animal goes back and forth in its patch).
+RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
+
+
+def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The recency grid's points (:data:`RECENCY_GRID`, trials) and its cells'
+    edges: from 1, half way between the points on the log axis, to ``inf``.
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+    edges : np.ndarray, shape (n_points + 1,)
+    """
+    points = np.asarray(RECENCY_GRID, dtype=float)
+    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+    return points, np.r_[1.0, middle, np.inf]
 
 
 #: The value as a smooth (``joint:value-smooth``, the lead's decision of
@@ -655,6 +685,14 @@ def drift_smooth(**by: Any) -> Smooth:
     :data:`START_LOG_PENALTY`; ``by`` (a ``by`` and its ``levels``) passed to
     ``terms.Smooth``."""
     return Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], START_LOG_PENALTY, **by)
+
+
+def recency_smooth(column: str, **by: Any) -> Smooth:
+    """The curve over the trials since a well's last visit: ``column`` their
+    log, clipped to :data:`RECENCY_TRIALS`, over :data:`RECENCY_BASIS`, at
+    :data:`START_LOG_PENALTY`; ``by`` (the wells visited before, and its
+    ``levels``) passed to ``terms.Smooth``."""
+    return Smooth(column, *RECENCY_BASIS, START_LOG_PENALTY, **by)
 
 
 def value_cells() -> tuple[np.ndarray, np.ndarray]:
@@ -1040,7 +1078,7 @@ def in_drawn_range(points: Sequence[float] | np.ndarray, end_s: float) -> np.nda
 
 #: The first second after arrival (s), as the cells it is made of: few events
 #: start there. The rate summary reads the plain rate over it and the content
-#: figures shade it (Figure 5b, S5o).
+#: figures shade it (Figure 5b, 5c, S5o).
 FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
 
 

@@ -74,6 +74,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
 from continuum_swr_replay.analysis.replay_models.rate.models import (
+    ALL_MODELS,
     BEFORE_SWITCH_MODEL,
     FIRST_VISIT,
     FIRST_VISIT_MODEL,
@@ -109,6 +110,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     SUMMARIES,
     check_complete,
     check_same_fits,
+    model_terms_staleness,
     read_summaries,
     series_run_staleness,
 )
@@ -665,6 +667,10 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
         TAGS["rate_heldout_value_smooth"],
     ),
     "joint:evidence against joint": ("evidence", TAGS["rate_heldout_evidence"]),
+    "joint:relative-value against joint": (
+        "relative_value",
+        TAGS["rate_heldout_relative_value"],
+    ),
     "joint against joint without Q-patch-switch": (
         "patch_switch",
         TAGS["rate_heldout_patch_switch_curve"],
@@ -692,6 +698,10 @@ reward-history model, not nested."""
 
 
 OBSERVED_TABLES = ("observed_rates", "observed_rates__over_animals__animal")
+
+OBSERVED_COUNT_RATES = "observed_count_rates"
+"""Each animal's observed rate at each value of a visit count: read with the
+content series' shares by ``reported.behavior.content_rates``."""
 """The ``rates`` stage's observed rates: each animal's cells and their summary
 over the animals (``plain_rates.observed_rates``,
 ``summarize_observed_rates``)."""
@@ -771,6 +781,7 @@ def table_names() -> list[str]:
         "units",
         "plain_rates",
         *OBSERVED_TABLES,
+        OBSERVED_COUNT_RATES,
         *CLOCK_UNIT_TABLES,
         "plain_rates__over_animals__animal",
         "plain_rates__over_animals__session",
@@ -824,9 +835,20 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     variants = [
         folder / f"{name}.parquet" for name in variant_table_names() if name in tables
     ]
+    # the models read that the run has (a variant is read when stored)
+    read = {"joint", *(c.model for c in COEFFICIENTS)}
+    models = {m: ALL_MODELS[m] for m in sorted(read & set(plan["models"]))}
+    notes = [
+        note
+        for note in (
+            series_run_staleness(run_dir),
+            model_terms_staleness(run_dir, models),
+        )
+        if note is not None
+    ]
     return RateRun(
         plan=plan,
-        run_note=series_run_staleness(run_dir),
+        run_note="; ".join(notes) or None,
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,

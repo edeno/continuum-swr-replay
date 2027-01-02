@@ -130,54 +130,46 @@ caption's stray-window note reads: the main cohort run of
 running-only encoding model, made in the rebuild of 2026-12-12 (238 epochs,
 all ``ok``). The detection summary (``reported/detection.py``) reads it."""
 
-RATE_SERIES_RUN = "rebuild-20261212__response-real"
+RATE_SERIES_RUN = "rebuild-20261227__response-real"
 """The rate series run, under :func:`rate_series_root`, that Figures 4 and 6,
 the supplements S4 and S5 (S5 reads only its stretch of a session) and the
 behavior summary's rate values read
 (``scripts/figures/generate_figure04.py``, ``generate_figure06.py``,
 ``generate_supp_figure04.py``, ``generate_supp_figure05.py``,
 ``reported/behavior/rate.py``): the folder of
-the run ``rebuild-20261212`` of ``scripts/replay_models/rate/fit_rate_series.py``
-on the real event starts (``<run id>__response-<response>``), made in the
-rebuild of 2026-12-12 at commit 8467ec2e (clean): 238 sessions of the five
-animals planned, none left out, 23 models (the joint model's variants
-``joint:unc``, ``joint:value-smooth``, ``joint:evidence``,
-``joint:before-switch`` and ``joint:first-visit`` among them), fits by animal
-only, every stage done (its ``manifest.json``), and all 315 fits fully checked
-(``verify_series_fits.py``, its ``verified_fits.json``). The figures and the
-builder read its ``summaries/`` tables (``read_rate_series.py summarize``; the
-``rates`` stage's observed rates among them). Its values are reported as
-final, not pending (the lead's decision of 2026-12-13)."""
+the run ``rebuild-20261227`` of ``scripts/replay_models/rate/fit_rate_series.py``
+on the real event starts (``<run id>__response-<response>``), made at commit
+68b19bdd3 (clean) on the tables of the rebuild of 2026-12-12: 238 sessions of
+the five animals planned, none left out, 26 models (with the visits since the
+last visit to the current well in the joint model, and the variants
+``Q-recency``, ``Q-relative-value`` and ``joint:relative-value``), fits by
+animal only, every stage done (its ``manifest.json``), and all 355 fits fully
+checked (``verify_series_fits.py``, its ``verified_fits.json``). The figures and
+the builder read its ``summaries/`` tables (``read_rate_series.py summarize``;
+the ``rates`` stage's observed rates among them). It replaced
+``rebuild-20261212``, whose joint model had no recency."""
 
-CONTENT_SERIES_RUN = "rebuild-20261212__response-real"
+CONTENT_SERIES_RUN = "rebuild-20261227b__response-real"
 """The content series run, under :func:`content_series_root`, that Figures 5
 and 6, the supplement S5 and the behavior summary's content series values read
 (``scripts/figures/generate_figure05.py``, ``generate_figure06.py``,
 ``generate_supp_figure05.py``, ``reported/behavior/content_series.py``): the
-folder of the run ``rebuild-20261212`` of
+folder of the run ``rebuild-20261227b`` of
 ``scripts/replay_models/content/fit_content_series.py`` on the real shares,
-made in the rebuild of 2026-12-12 at commit 8467ec2e (clean): 238 sessions of
-the five animals planned, none left out, 24 models (the table by place of
-2026-12-11, ``joint:prev`` and the joint model's variants among them), fits by
-animal only, every stage done (its ``manifest.json``), and all 240 fits fully
-checked (``verify_series_fits.py``, its ``verified_fits.json``). Its ``rates``
-stage made the tables the figures read beside the fits (the observed shares,
-the shares by the second, the successive overlap; it also made the previous
-arm's ratio, which no figure reads since 2026-12-13). Its values are reported
-as final, not pending (the lead's decision of 2026-12-13). On 2026-12-17 its
-``rates`` stage (all ten pieces) and its ``summarize`` stage were run again at
-commit b6bf0637 (clean; the records of the pieces, ``pieces/rates/``, and of
-the tables), so that the successive overlap
-(``summaries/successive_overlap.parquet`` and its table over the animals)
-holds the four pairings of kinds (its ``past_kind``) that Figure 6e draws;
-``summarize --overwrite`` rewrote every summary table, the others from the
-same fits. The cohorts, the fits, their readings and checks and the held-out
-stage were not remade; the run's ``manifest.json`` (written on 2026-12-13)
-does not list that commit."""
+made at commit a90abdd99 (clean) on the tables of the rebuild of 2026-12-12:
+238 sessions of the five animals planned, none left out, 26 models (the visits
+since last visit on every visited well, and the variants ``Q-relative-value``
+and ``joint:relative-value``), fits by animal only, every stage done (its
+``manifest.json``), and all 260 fits fully checked (``verify_series_fits.py``,
+its ``verified_fits.json``). Its ``rates`` stage made the tables the figures
+read beside the fits (the observed shares, the shares by the second, the
+successive overlap). It replaced ``rebuild-20261212``, whose recency was on the
+far wells only. The run ``rebuild-20261227`` (no ``b``) is not complete: four of
+its fits ran out of memory, which a90abdd99 fixed; it is never pinned."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
-    "rebuild-20261212__response-real",
-    "folds5_block5_reml_models4c48258a",
+    "rebuild-20261227__response-real",
+    "folds5_block5_reml_models646743c7",
 )
 """The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws, whose
 gains Figures 4 and 6 draw, and which the behavior summary reads: the run folder, under
@@ -188,37 +180,34 @@ heldout``), every piece of it done (50, the animal fits' folds; the run has no
 day fits) and its summary written. Not validated on simulated data."""
 
 CONTENT_SERIES_HELDOUT: tuple[str, str] = (
-    "rebuild-20261212__response-real",
-    "folds5_block5_reml_models5ff84635",
+    "rebuild-20261227b__response-real",
+    "folds5_block5_reml_modelsb1017acc",
 )
-"""The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5h
-and 6g and the supplement S5p draw and the behavior summary reads: the run
+"""The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figure 5's
+held-out cells and 6g and the supplement S5p draw and the behavior summary reads: the run
 folder, under :func:`content_series_root`, and its settings folder under
 ``heldout/`` (5 folds of blocks of 5 visits, the curves' penalties chosen by
 REML in each fold, every model a gain reads;
 ``scripts/replay_models/content/assess_content_series.py heldout``), every
 piece of it done (50, the animal fits' folds; the run has no day fits) and its
-summary written, at commit 32072f30 (the stage reads only stored scores; the
-pieces at 8467ec2e)."""
+summary written, all at the run's commit."""
 
-MPFC_SERIES_RUN = "rebuild-20261213__response-real"
+MPFC_SERIES_RUN = "rebuild-20261227__response-real"
 """The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the
 mpfc summary's series values read (``scripts/figures/generate_figure07.py``,
-``reported/mpfc/series.py``): the folder of the run ``rebuild-20261213`` of
+``reported/mpfc/series.py``): the folder of the run ``rebuild-20261227`` of
 ``scripts/replay_models/mpfc/fit_mpfc_series.py`` on the real spikes
-(``<run id>__response-<response>``), made in the rebuild at commit a152b829
-(clean): 11 recording days of the five animals (74 analyzed epochs, 2,648
-units), 31 models (the series, its variants on the session base B0 and
-Q-kinds on B5), fits by day, every stage done (its ``manifest.json``). The run
-was made in a folder outside the data root and copied here unchanged on
-2026-12-14 (the lead's decision; the pieces' records keep the folder it was
-made in). The figure and the builder read its ``summaries/`` tables
-(``read_mpfc_series.py summarize``). It is no longer a draft (the lead,
-2026-12-14): its values are pending only for their own reasons
-(``reported/mpfc/series.py``)."""
+(``<run id>__response-<response>``), made at commit 68b19bdd3 (clean) on the
+tables of the rebuild of 2026-12-12: 11 recording days of the five animals (74
+analyzed epochs, 2,648 units), 31 models (the series, its variants on the
+session base B0 and Q-kinds on B5), fits by day, every stage done (its
+``manifest.json``), and all 341 fits fully checked (``verify_series_fits.py``,
+its ``verified_fits.json``). The figure and the builder read its
+``summaries/`` tables (``read_mpfc_series.py summarize``). It replaced
+``rebuild-20261213``, whose recency content weight was on the far wells only."""
 
 MPFC_SERIES_HELDOUT: tuple[str, str] = (
-    "rebuild-20261213__response-real",
+    "rebuild-20261227__response-real",
     "folds5_block5_reml_models8e04ccca",
 )
 """The held-out stage of :data:`MPFC_SERIES_RUN` whose gains Figure 7 f and h
@@ -227,6 +216,6 @@ draw and the mpfc summary reads: the run folder, under
 of blocks of 5 visits, the penalties chosen by REML in each fold, every model
 a gain reads; ``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``),
 every piece of it done (55, the days' folds) and its summary at the animal
-unit written (``summary/gain_summary`` and ``animal_gains``), at commit
-a152b829. The figure and the summary both read the settings folder
+unit written (``summary/gain_summary`` and ``animal_gains``), all at the run's
+commit. The figure and the summary both read the settings folder
 (``io.heldout_summary``)."""

@@ -380,12 +380,26 @@ def test_the_arm_weights_are_the_content_series_places():
         assert (n_rows[place] == n).all()
 
 
-def _by_hand_recency(content: pd.DataFrame, center: float) -> pd.Series:
+def _with_a_return(content: pd.DataFrame) -> pd.DataFrame:
+    """The rows with the last visit's well visited before (the session's three
+    visits are to three wells): its events' current row has a recency of 5
+    trials, as ``content_cohort.content_rows`` marks a return."""
+    last = content[sf.UNIT] == content[sf.UNIT].max()
+    on = last & (content[cc.PLACE] == "current")
+    assert on.any() and (content.loc[on, cc.WELL_VISITED] == 0).all()
+    content = content.copy()
+    content.loc[on, [cc.WELL_VISITED, cc.SINCE_VISIT]] = [1.0, np.log(5.0)]
+    content.loc[on, cc.NEVER_VISITED["current"]] = 0.0
+    return content
+
+
+def _by_hand_recency(content: pd.DataFrame, centers: dict) -> pd.Series:
     """Each event's ``rec`` by hand from the content series' own columns: over
-    its rows where the recency curve acts (``content_cohort.FAR_VISITED``),
+    its rows where the recency curve acts (``content_cohort.WELL_VISITED``),
     the share times the recency (``content_cohort.SINCE_VISIT``) less the
-    center; 0 for an event with no such row."""
-    acts = content[cc.FAR_VISITED] == 1
+    center of the row's place; 0 for an event with no such row."""
+    acts = content[cc.WELL_VISITED] == 1
+    center = content[cc.PLACE].map(centers)
     term = (content[cc.SINCE_VISIT] - center) * content["arm_fraction"]
     return (
         term.where(acts, 0.0)
@@ -398,46 +412,65 @@ def _by_hand_recency(content: pd.DataFrame, center: float) -> pd.Series:
 
 def test_the_recency_weight_is_the_share_weighted_recency_of_the_visited_arms():
     """``rec``: over the event's rows where the content series' recency curve
-    acts (decision C11: the visited far wells), the share times the content
-    model's recency column, less the day's center: the share-weighted mean of
-    that column over those rows of every event of both kinds. An event with
-    no such arm has ``rec`` 0, not NaN (plan row M44). The recency column is
-    set on the near well's row too, where the curve does not act: ``rec``
-    does not read it there."""
+    acts (every well visited before, whatever its place; the lead,
+    2026-12-27), the share times the content model's recency column, less the
+    day's center for the place: the share-weighted mean of that column over
+    the place's rows of every event of both kinds. An event with no such arm
+    has ``rec`` 0, not NaN (plan row M44)."""
     _, _, content = _nonlocal_session()
-    content = _random_shares(content)
-    acts = content[cc.FAR_VISITED] == 1
-    # the test is not empty: some events have visited far wells, some none
+    content = _with_a_return(_random_shares(content))
+    acts = content[cc.WELL_VISITED] == 1
+    # the test is not empty: some events have visited wells, some none
     by_event = acts.groupby(content["event_id"]).any()
     assert by_event.any() and not by_event.all()
-    # the recency curve acts on far wells only, never on a never-visited one
-    assert set(content.loc[acts, cc.PLACE]) == {cc.REFERENCE_PLACE}
-    assert (content.loc[acts, cc.NEVER_X_OTH] == 0).all()
-    # the near well's row carries a recency that rec must not read
-    near = content[cc.PLACE] == "near_well"
-    assert (content.loc[near, cc.SINCE_VISIT] != 0).any()
-    share = content.loc[acts, "arm_fraction"]
-    center = float((share * content.loc[acts, cc.SINCE_VISIT]).sum() / share.sum())
-    assert mr.recency_center(content) == pytest.approx(center)
+    # it acts on the wells of every place, never on a never-visited one
+    wells = {cc.REFERENCE_PLACE, "near_well", "current"}
+    assert set(content.loc[acts, cc.PLACE]) == wells
+    far = content[cc.PLACE] == cc.REFERENCE_PLACE
+    assert (content.loc[acts & far, cc.ARM_VISIT_LAGS[0]] == 1).all()
+    centers = {}
+    for place in wells:
+        on = acts & (content[cc.PLACE] == place)
+        share = content.loc[on, "arm_fraction"]
+        centers[place] = float(
+            (share * content.loc[on, cc.SINCE_VISIT]).sum() / share.sum()
+        )
+    assert mr.recency_centers(content) == pytest.approx(centers)
+    assert len({round(c, 6) for c in centers.values()}) == 3
     ours = mr.nonlocal_event_sets(content)["E_nonlocal"].set_index("event_id")
-    expected = _by_hand_recency(content, center).loc[ours.index]
+    expected = _by_hand_recency(content, centers).loc[ours.index]
     np.testing.assert_allclose(ours["rec"], expected, atol=1e-12)
     assert ours["rec"].notna().all()
     assert (ours.loc[~by_event.loc[ours.index].to_numpy(), "rec"] == 0).all()
     # centered: the share-weighted sum over the day's events is zero
     assert ours["rec"].sum() == pytest.approx(0.0, abs=1e-12)
-    # a center given is the one read
-    given = mr.nonlocal_event_sets(content, center=1.5)["E_nonlocal"]
+    # the centers given are the ones read, and a place with content needs one
+    other = dict.fromkeys(wells, 1.5)
+    given = mr.nonlocal_event_sets(content, centers=other)["E_nonlocal"]
     np.testing.assert_allclose(
         given.set_index("event_id")["rec"],
-        _by_hand_recency(content, 1.5).loc[given["event_id"]],
+        _by_hand_recency(content, other).loc[given["event_id"]],
         atol=1e-12,
     )
+    del other["current"]
+    with pytest.raises(ValueError, match="no recency center.*current"):
+        mr.nonlocal_event_sets(content, centers=other)
+
+
+def test_a_place_with_no_content_on_a_visited_well_has_no_center():
+    """No event of the day has content on the near well: it has no center, and
+    ``rec`` is finite for every event."""
+    _, _, content = _nonlocal_session()
+    content = _with_a_return(_random_shares(content))
+    near = content[cc.PLACE] == "near_well"
+    content.loc[near, "arm_fraction"] = 0.0
+    assert set(mr.recency_centers(content)) == {cc.REFERENCE_PLACE, "current"}
+    assert np.isfinite(mr.nonlocal_event_sets(content)["E_nonlocal"]["rec"]).all()
 
 
 def test_a_visited_arm_without_a_recency_is_refused():
     _, _, content = _nonlocal_session()
-    acts = np.flatnonzero((content[cc.FAR_VISITED] == 1).to_numpy())
+    acts = np.flatnonzero((content[cc.WELL_VISITED] == 1).to_numpy())
     content.loc[content.index[acts[0]], cc.SINCE_VISIT] = np.nan
     with pytest.raises(ValueError, match="recency"):
         mr.nonlocal_event_sets(content)
@@ -583,8 +616,8 @@ def test_the_day_stacks_its_epochs_and_keeps_a_cell_silent_in_one():
 
 
 def test_the_recency_center_is_the_days_and_stored_with_it():
-    """``rec``'s center is computed once per day over the events of every
-    epoch of both kinds, kept on the day (``DayRows.recency_center``), and
+    """``rec``'s centers are computed once per day over the events of every
+    epoch of both kinds, kept on the day (``DayRows.recency_centers``), and
     every epoch's ``rec`` reads it."""
     time, speed, excluded = _axis()
     pe = _experiences()
@@ -627,14 +660,14 @@ def test_the_recency_center_is_the_days_and_stored_with_it():
         ],
     )
     both = pd.concat([content, content2], ignore_index=True)
-    center = mr.recency_center(both)
-    assert center != pytest.approx(mr.recency_center(content))
-    assert day.recency_center == pytest.approx(center)
+    centers = mr.recency_centers(both)
+    assert centers != pytest.approx(mr.recency_centers(content))
+    assert day.recency_centers == pytest.approx(centers)
     for name in ("E_swr", "E_noswr", "E_nonlocal"):
         events = day.events[name]
         for key, frame in ((KEY, content), (KEY2, content2)):
             of = events["epoch"] == key[2]
-            expected = _by_hand_recency(frame, center).loc[events.loc[of, "event_id"]]
+            expected = _by_hand_recency(frame, centers).loc[events.loc[of, "event_id"]]
             np.testing.assert_allclose(events.loc[of, "rec"], expected, atol=1e-12)
     # the share-weighted sum over the day's events is zero
     assert day.events["E_nonlocal"]["rec"].sum() == pytest.approx(0.0, abs=1e-12)

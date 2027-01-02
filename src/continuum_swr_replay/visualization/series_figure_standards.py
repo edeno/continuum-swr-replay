@@ -42,12 +42,13 @@ name added to a row of its layout; the panels are lettered by
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 
 import matplotlib.pyplot as plt
 import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
+from matplotlib.artist import Artist
 from matplotlib.axes import Axes
 from matplotlib.axis import Axis
 from matplotlib.figure import Figure
@@ -115,8 +116,6 @@ __all__ = [
     "linear_axis",
     "two_line_groups",
     "visit_time_axis",
-    "animal_lines",
-    "mark_lines_off_axis",
     "mark_off_axis",
     "observed_axis",
     "observed_means",
@@ -730,110 +729,50 @@ def decade_ratio_axis(
     return low, high
 
 
-def _mark_excursions(
-    ax: Axes,
-    lines: Sequence[Line2D],
-    size: float,
-    alpha: float | None,
-    name: Callable[[Line2D], str],
-    below: bool = True,
-) -> list[Line2D]:
-    """For each stretch of each of ``lines`` below (above) the y axis of
-    ``ax`` within its x limits, a triangle pointing down (up) on the axis'
-    edge at the stretch's lowest (highest) point, in the line's color, of
-    marker size ``size`` and opacity ``alpha``, not clipped; ``gid``
-    ``"<name(line)>|off axis"``. On a log axis a value of 0 or less is not
-    drawn, and not marked. Without ``below``, only the stretches above the
-    axis are marked."""
-    y_low, y_high = sorted(ax.get_ylim())
-    marks = []
-    for line in lines:
-        x, y = _in_x_range(ax, line)
-        if ax.get_yscale() == "log":
-            # a value of 0 or less is not drawn on a log axis: not an excursion
-            y = np.where(y > 0, y, np.nan)
-        sides = [(y_high, y > y_high, "^", np.argmax)]
-        if below:
-            sides.insert(0, (y_low, y < y_low, "v", np.argmin))
-        for edge, outside, marker, extreme in sides:
-            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
-            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
-            for start, end in zip(starts, ends, strict=True):
-                at = start + int(extreme(y[start:end]))
-                (mark,) = ax.plot(
-                    [x[at]], [edge], ls="none", marker=marker, ms=size, mew=0,
-                    color=line.get_color(), alpha=alpha, clip_on=False, zorder=4,
-                    gid=f"{name(line)}|off axis",
-                )  # fmt: skip
-                marks.append(mark)
-    return marks
-
-
 def mark_off_axis(ax: Axes) -> list[Line2D]:
     """Mark where a mean curve of ``ax`` (:data:`MEAN_CURVES`) leaves its y
     axis within its x limits: for each stretch of the curve below (above) the
     axis, a triangle pointing down (up) on the axis' edge, at the stretch's
-    lowest (highest) point, in the curve's color and not clipped. A band or
-    an animal's line is not marked (:func:`mark_lines_off_axis` marks an
-    observed panel's animals' lines).
+    lowest (highest) point, in the curve's color and not clipped. On a log
+    axis a value of 0 or less is not drawn, and not marked. A band or an
+    animal's line is not marked: an animal's line that leaves an observed
+    panel's axis is cut at its edge (:func:`observed_axis`; the lead,
+    2026-12-20).
 
     Returns
     -------
     list[Line2D]
         The marks, ``gid`` ``"<kind>|off axis"``.
     """
-    return _mark_excursions(
-        ax,
-        _mean_lines(ax),
-        OFF_AXIS_MARKER_SIZE,
-        None,
-        lambda line: line.get_gid().split("|")[0],
-    )
-
-
-#: The marker size of an animal's line where it leaves an observed panel's
-#: axis (:func:`mark_lines_off_axis`): smaller than a mean curve's.
-ANIMAL_OFF_AXIS_MARKER_SIZE = 2.2
+    y_low, y_high = sorted(ax.get_ylim())
+    marks = []
+    for line in _mean_lines(ax):
+        x, y = _in_x_range(ax, line)
+        if ax.get_yscale() == "log":
+            # a value of 0 or less is not drawn on a log axis: not an excursion
+            y = np.where(y > 0, y, np.nan)
+        for edge, outside, marker, extreme in (
+            (y_low, y < y_low, "v", np.argmin),
+            (y_high, y > y_high, "^", np.argmax),
+        ):
+            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
+            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
+            for start, end in zip(starts, ends, strict=True):
+                at = start + int(extreme(y[start:end]))
+                (mark,) = ax.plot(
+                    [x[at]], [edge], ls="none", marker=marker, mew=0,
+                    ms=OFF_AXIS_MARKER_SIZE, color=line.get_color(),
+                    clip_on=False, zorder=4,
+                    gid=f"{line.get_gid().split('|')[0]}|off axis",
+                )  # fmt: skip
+                marks.append(mark)
+    return marks
 
 
 def observed_means(ax: Axes) -> list[Line2D]:
     """An observed panel's mean lines over the animals (``gid`` ending in
     ``"|mean"``)."""
     return [line for line in ax.lines if (line.get_gid() or "").endswith("|mean")]
-
-
-def animal_lines(ax: Axes) -> list[Line2D]:
-    """An observed panel's thin lines, one per animal (drawn with
-    :data:`ANIMAL_LW` and :data:`ANIMAL_ALPHA`)."""
-    return [
-        line
-        for line in ax.lines
-        if line.get_linewidth() == ANIMAL_LW and line.get_alpha() == ANIMAL_ALPHA
-    ]
-
-
-def mark_lines_off_axis(ax: Axes) -> list[Line2D]:
-    """Mark where an animal's line of an observed panel (:func:`animal_lines`)
-    rises above the y axis within its x limits: one small triangle per
-    excursion on the axis' top edge, in the line's color and opacity (the
-    line itself is clipped by the axis). The axis' lower end is 0, or a log
-    axis' fixed floor below which a line was cut before
-    (:func:`observed_axis`), and is not marked. Call it after both axes'
-    limits are set.
-
-    Returns
-    -------
-    list[Line2D]
-        The marks, ``gid`` ``"<line's gid>|off axis"``.
-    """
-    return _mark_excursions(
-        ax,
-        animal_lines(ax),
-        ANIMAL_OFF_AXIS_MARKER_SIZE,
-        ANIMAL_ALPHA,
-        Line2D.get_gid,
-        below=False,
-    )
 
 
 def observed_axis(
@@ -843,9 +782,9 @@ def observed_axis(
     "set the y axis to the range of the mean lines"): from ``low`` (0, or a
     log axis' floor) to ``headroom`` times the largest value of the mean
     lines (:func:`observed_means`) within each cell's x limits, or to
-    ``at_least`` when that is higher; an animal's
-    line that leaves it is marked where it does (:func:`mark_lines_off_axis`).
-    Call it after the lines are drawn and the x limits are set.
+    ``at_least`` when that is higher; an animal's line that leaves it is cut
+    at its edge, with no mark (the lead, 2026-12-20). Call it after the lines
+    are drawn and the x limits are set.
 
     Returns
     -------
@@ -869,8 +808,6 @@ def observed_axis(
     high = max(headroom * max(values), at_least)
     for ax in cells:
         ax.set_ylim(low, high)
-    for ax in cells:
-        mark_lines_off_axis(ax)
     return low, high
 
 
@@ -930,7 +867,7 @@ def linear_axis(
 
 
 #: The cells of an observed panel by the visits around a patch switch
-#: (Figures 4c and 5e), in reading order: the visits until the switch out of a
+#: (Figures 4c, 5a and S5t), in reading order: the visits until the switch out of a
 #: patch (counting down to 0, the last visit before it, at the right), then
 #: the visits since the switch into the next (0 its first visit); each count
 #: -> its axis' label (the lead, 2026-12-13).
@@ -1010,7 +947,10 @@ KIND_LEGEND_GAP_PT = 6.0
 
 
 def draw_kind_legend(
-    fig: Figure, events: Mapping[str, int], colors: Mapping[str, str] | None = None
+    fig: Figure,
+    events: Mapping[str, int],
+    colors: Mapping[str, str] | None = None,
+    also: Sequence[tuple[Artist, str]] = (),
 ) -> Legend:
     """The kinds, No SWR then SWR, named once in one strip at the top of the
     figure with each kind's number of events (``"No SWR (n = 37,735
@@ -1031,6 +971,10 @@ def draw_kind_legend(
         The entries and their colors, in the order drawn, for a figure with
         other entries than the two kinds (Figure 7's SWRs without a non-local
         event); by default :data:`KINDS`.
+    also : sequence of (Artist, str), optional
+        More entries after the kinds, each its handle and its label as
+        written (Figure 5's "Diff.", the third column of its held-out
+        cells).
 
     Raises
     ------
@@ -1046,10 +990,12 @@ def draw_kind_legend(
     colors = KINDS if colors is None else colors
     handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in colors.values()]
     labels = [f"{kind} (n = {events[kind]:,} events)" for kind in colors]
+    handles += [handle for handle, _ in also]
+    labels += [label for _, label in also]
     legend = fig.legend(
         handles, labels, frameon=False, loc="lower center",
         bbox_to_anchor=(0.5, top + KIND_LEGEND_GAP_PT / 72 / fig.get_figheight()),
-        ncol=len(colors), handlelength=0.8, columnspacing=1.5, borderpad=0,
+        ncol=len(handles), handlelength=0.8, columnspacing=1.5, borderpad=0,
         borderaxespad=0,
     )  # fmt: skip
     fig.draw_without_rendering()
@@ -1195,6 +1141,8 @@ def letter_panels(
     first: Sequence[Sequence[Axes]] = (),
     joined: Sequence[Sequence[str]] = (),
     start: str = "a",
+    heights: Mapping[str, Sequence[Axes]] | None = None,
+    beside: Sequence[tuple[str, str, Sequence[Axes]]] = (),
 ) -> dict[str, list[Axes]]:
     """Letter the panels of ``layout`` in reading order, the letters of a row
     at one height and of the panels that share a left edge at one left edge
@@ -1205,7 +1153,13 @@ def letter_panels(
     letter, at its first cell's left edge; a group may also take cells of
     the rows under its first (a grid of cells), its letter in its first
     cell's row. The letters begin at ``start`` (a figure's second page
-    continues the first's).
+    continues the first's). ``heights`` names, by letter, the axes that set
+    its row's letter height in place of the panel's whole drawn extent
+    (``place_letters``' ``heights``). Each of ``beside``, (a letter, a layout
+    cell, the axes of a panel the figure placed itself in that cell's row),
+    is lettered so, at that row's height: a panel added to a page takes the
+    next free letter of the figure and leaves the others' letters as they
+    were.
 
     Returns
     -------
@@ -1236,7 +1190,11 @@ def letter_panels(
         rows.insert(0, "".join(panels))
     for panel in _panels(layout):
         panels.setdefault(letters[panel], []).append(axes[panel])
-    place_letters(fig, panels, rows, list(columns.values()))
+    for letter, cell, group in beside:
+        panels[letter] = list(group)
+        row = next(r for r in rows if letters[cell] in r)
+        rows[rows.index(row)] = row + letter
+    place_letters(fig, panels, rows, list(columns.values()), heights=heights)
     check_placement(fig, panels)
     return panels
 
@@ -1255,12 +1213,12 @@ def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 
 
-#: Every held-out panel's axis (Figures 4d, 5h, 6d, 6g, S4i, S4p, S5p; the lead,
+#: Every held-out panel's axis (Figures 4d, 5, 6d, 6g, S4i, S4p, S5p; the lead,
 #: 2026-12-04: one scale), as ``(linear part, limits, ticks)`` in nats per
 #: held-out event: linear within 0.001 of zero (the content gains near zero
 #: are not flattened onto the zero line), log beyond; the limits hold every
 #: gain and interval of both series (the rate series' lowest is about -0.016,
-#: its highest about 0.4) and Figure 5h's differences of SWR less No SWR
+#: its highest about 0.4) and the differences of SWR less No SWR (Figure 5's held-out cells)
 #: (the place's interval reaches about -0.04, 2026-12-13: the lower limit
 #: -0.1, was -0.04); the ticks at the linear range's edges and the decades.
 HELDOUT_AXIS = (0.001, (-0.1, 0.5), (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1))

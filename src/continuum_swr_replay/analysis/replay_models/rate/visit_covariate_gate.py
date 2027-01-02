@@ -32,8 +32,8 @@ visit lacks a covariate is skipped and counted.
 
 :func:`model_curve_bases` gives each curve covariate's basis as the model
 builds it (``models``: the drift's P-spline on the visit index, the
-count curves' on ``log(1 + n)``), with the sum-to-zero constraint on the
-scope's visits.
+count curves' on ``log(1 + n)``, the recency's on the log count), with the
+sum-to-zero constraint on the scope's visits.
 
 :func:`session_visits` gives the analyzed visits the gate reads, with the
 model's outcome columns at each visit's first bin; :func:`add_products` the
@@ -70,12 +70,15 @@ from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
+from .. import series_form as sf
 from ..covariate_timing import assert_predictor_timing
 from ..visit_cohort import cohort_rows
 from ..visit_covariates import (
     MISSING_REASONS,
+    RELATIVE_VALUE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
+    SINCE_WELL_VISIT,
     UNCERTAINTY,
     VALUE,
     VISIT_COVARIATES,
@@ -191,9 +194,11 @@ def model_curve_bases() -> dict[str, Callable[[np.ndarray], np.ndarray]]:
     The basis of the model's own ``Smooth`` (``models.TERMS``;
     ``design.smooth_basis``): the drift's on the visit index
     (:data:`series_form.TRIAL`), a count's (:data:`models.COUNT_TERMS`) on
-    ``log(1 + n)``. Each is clamped to its range and constrained to sum to
-    zero over the rows given. The count curves' ``by`` (where a curve
-    applies) is not read: the gate sees the count from the session's start.
+    ``log(1 + n)``, the trials since the well's previous visit's on their log
+    (``series_form.recency_smooth``). Each is clamped to its range and
+    constrained to sum to zero over the rows given. The count curves' ``by``
+    (where a curve applies) is not read: the gate sees the count from the session's start,
+    and at a well not visited before the stand-in of the recency.
     """
     drift = _model_smooth(rate_models.DRIFT_KEY)
 
@@ -203,6 +208,9 @@ def model_curve_bases() -> dict[str, Callable[[np.ndarray], np.ndarray]]:
 
     return {
         rate_models.TRIAL: partial(smooth_basis, drift),
+        SINCE_WELL_VISIT: lambda x: smooth_basis(
+            sf.recency_smooth(SINCE_WELL_VISIT), np.log(x)
+        ),
         **{column: count_basis(key) for key, column in rate_models.COUNT_TERMS.items()},
     }
 
@@ -427,10 +435,16 @@ LINEAR: tuple[str, ...] = (
     UNCERTAINTY,
     OUTCOME,
     *rate_models.PAST_OUTCOME_COLUMNS,
+    RELATIVE_VALUE,
     DAY,
 )
 #: The covariates of the curve terms.
-CURVES: tuple[str, ...] = (rate_models.TRIAL, SINCE_RULE_CHANGE, SINCE_PATCH_SWITCH)
+CURVES: tuple[str, ...] = (
+    rate_models.TRIAL,
+    SINCE_RULE_CHANGE,
+    SINCE_PATCH_SWITCH,
+    SINCE_WELL_VISIT,
+)
 
 _EVENT_COLUMNS = (
     "event_start_s",

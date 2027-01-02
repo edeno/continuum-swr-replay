@@ -60,8 +60,10 @@ from .visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNTIL_PATCH_SWITCH,
+    attach_port_beliefs,
     attach_visit_covariates,
     evidence_count,
+    trials_since_previous_visit,
 )
 from .visit_design import TIME_TOLERANCE_S
 
@@ -89,7 +91,7 @@ __all__ = [
     "LEFT_PATCH",
     "LEN",
     "LOG_COUNT",
-    "NEVER_X_OTH",
+    "NEVER_VISITED",
     "NEXT_PATCH",
     "NOT_AT_RISK_LEFT_OUT",
     "NOT_IN_HISTORY_REASONS",
@@ -118,6 +120,7 @@ __all__ = [
     "VALUE_CURRENT",
     "VISIT",
     "VISIT_REWARDED",
+    "WELL_VISITED",
     "ContentCohort",
     "arm_reward_lags",
     "arm_visit_lags",
@@ -230,17 +233,24 @@ BELIEF_COLUMNS: tuple[str, ...] = (VALUE_ARM, UNCERT_ARM)
 #: :func:`content_rows`.
 EVIDENCE_ARM = "log1p_evidence_count_candidate_arm"
 #: The trials since the arm's well was last visited, on ``log``, clipped, on
-#: every leaf row but the current arm's (0 there and on the trunk rows). An arm
-#: never visited so far carries the log of the censored count (the port
-#: experiences so far plus one), a stand-in the recency curve does not read
-#: (its ``by``, :data:`FAR_VISITED`, is 0 there).
+#: every leaf row (0 on the trunk rows); the current arm's is counted from the
+#: visit to the current well before the present one
+#: (``visit_covariates.trials_since_previous_visit``). An arm never visited so
+#: far carries the log of the censored count (the port experiences so far plus
+#: one), a stand-in the recency curve does not read (its ``by``,
+#: :data:`WELL_VISITED`, is 0 there).
 SINCE_VISIT = "log_trials_since_last_visit"
-#: Never visited so far in the session, on the other-leaf rows (the plain
-#: shares read it; no model term does).
-NEVER_X_OTH = "never_visited_x_oth"
-#: 1 on the far-well rows of an arm visited before in the session: the rows
-#: the recency curve acts on (decision C11, on the far wells since the lead's
-#: decision of 2026-12-11).
+#: 1 on the leaf rows of an arm whose well was visited before the present visit
+#: in the session, whatever its place: the rows the recency curve acts on (the
+#: lead, 2026-12-27; on the far wells only before).
+WELL_VISITED = "well_visited"
+#: 1 on the rows of the place where the well was not visited before the present
+#: visit in the session: the current well and the near well (a far well never
+#: visited has the familiarity curve's level).
+NEVER_VISITED: dict[str, str] = {
+    p: f"never_visited_x_{p}" for p in ("current", "near_well")
+}
+#: 1 on the far-well rows of an arm visited before in the session.
 FAR_VISITED = "far_well_visited"
 #: Each well but the last, effect coded on the current arm's row: 1 where the
 #: current well is that well, -1 where it is the last well, 0 elsewhere (and
@@ -276,7 +286,7 @@ FIRST_VISIT: dict[str, str] = {p: f"first_visit_x_{p}" for p in SWITCH_PLACES}
 LOG_COUNT = sf.LOG_COUNT
 
 #: The recency's range in trials.
-RECENCY_TRIALS = (1.0, 200.0)
+RECENCY_TRIALS = sf.RECENCY_TRIALS
 
 
 def session_rows(rows: pd.DataFrame) -> dict[SessionKey, pd.DataFrame]:
@@ -556,8 +566,8 @@ def check_candidates(table: pd.DataFrame) -> None:
         raise ValueError("an event's shares over its nine arms must sum to one")
 
 
-#: The columns about each candidate arm that the cohort reads from the
-#: event-arm table: each must be known before the event
+#: The columns about each candidate arm that the cohort holds, from the
+#: event-arm table or (the beliefs) the visit table: each must be known before the event
 #: (``covariate_timing.assert_predictor_timing``, the default rule; checked in
 #: :func:`content_rows`, as the rate series checks the columns of its terms).
 CANDIDATE_ARM_COLUMNS: tuple[str, ...] = (
@@ -584,8 +594,6 @@ _TABLE_COLUMNS = (
     RESPONSE,
     "visit_recency_trials",
     "is_candidate_arm_never_visited",
-    VALUE_ARM,
-    UNCERT_ARM,
 )
 
 
@@ -701,6 +709,12 @@ def next_patch_of(patch: np.ndarray) -> np.ndarray:
     return out
 
 
+#: The current well's recency and whether it was never visited before, on
+#: every row of the event: working columns of :func:`content_rows`, not kept.
+_CURRENT_TRIALS = "_current_well_trials"
+_CURRENT_NEVER = "_current_well_never"
+
+
 def first_visit(rows: pd.DataFrame) -> np.ndarray:
     """1.0 on the rows of an event in the first visit after a patch switch
     (the session's first visit, which no switch is before, is not one), else
@@ -774,6 +788,7 @@ def _session_covariates(
     arm_patch = patch_of_arm[arm]
     out[LEFT_PATCH] = (arm_patch == left_patch_of(patch)[visit]).astype(float)
     out[NEXT_PATCH] = (arm_patch == next_patch_of(patch)[visit]).astype(float)
+    out[_CURRENT_TRIALS], out[_CURRENT_NEVER] = trials_since_previous_visit(visit, port)
     return out
 
 
@@ -886,8 +901,18 @@ def content_rows(
         rows[column] = is_place[p].astype(float)
     for p, column in REW_X_PLACE.items():
         rows[column] = rows[REWARD] * rows[PLACE_COLUMNS[p]]
-    for column in BELIEF_COLUMNS:
-        rows[column] = np.where(leaf, table[column].to_numpy(dtype=float), 0.0)
+    # each leaf arm's well (well w's arm is arm w), from the visit's own row:
+    # the rate series' value of the same visit
+    beliefs = np.zeros((len(rows), len(BELIEF_COLUMNS)))
+    beliefs[leaf] = np.stack(
+        attach_port_beliefs(
+            rows.loc[leaf, [*SESSION_COLUMNS, VISIT]].astype({VISIT: np.int64}),
+            rows.loc[leaf, ARM].to_numpy(),
+            visits,
+        ),
+        axis=1,
+    )
+    rows[list(BELIEF_COLUMNS)] = beliefs
     # nine contiguous rows per event (sorted by session, event and arm), one
     # of them the current arm's
     n_arms = len(ALL_ARMS)
@@ -901,12 +926,22 @@ def content_rows(
         rows[column] = is_place["current"] * (
             (arm == w).astype(float) - (arm == WELL_ARMS[-1]).astype(float)
         )
-    recency = np.clip(
-        table["visit_recency_trials"].to_numpy(dtype=float), *RECENCY_TRIALS
+    # the table counts the current arm from the present visit: its recency is
+    # from the visit to that well before it
+    recency = np.where(
+        is_place["current"],
+        rows.pop(_CURRENT_TRIALS).to_numpy(dtype=float),
+        table["visit_recency_trials"].to_numpy(dtype=float),
     )
-    rows[SINCE_VISIT] = np.where(leaf & ~is_place["current"], np.log(recency), 0.0)
-    never = table["is_candidate_arm_never_visited"].to_numpy(dtype=float)
-    rows[NEVER_X_OTH] = np.where(is_role[REFERENCE_ROLE], never, 0.0)
+    never = np.where(
+        is_place["current"],
+        rows.pop(_CURRENT_NEVER).to_numpy(dtype=float),
+        table["is_candidate_arm_never_visited"].to_numpy(dtype=float),
+    )
+    rows[SINCE_VISIT] = np.where(leaf, np.log(np.clip(recency, *RECENCY_TRIALS)), 0.0)
+    rows[WELL_VISITED] = (leaf & (never != 1)).astype(float)
+    for p, column in NEVER_VISITED.items():
+        rows[column] = (is_place[p] & (never == 1)).astype(float)
     far = is_place[REFERENCE_PLACE]
     rows[FAR_VISITED] = (far & (never != 1)).astype(float)
     visited = rows[FAR_VISITED].to_numpy() == 1

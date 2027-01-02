@@ -1,10 +1,10 @@
 # The mPFC series
 
-> This doc describes the model of the rebuild's mPFC run, `rebuild-20261213`: five content weights per
+> This doc describes the model of the pinned mPFC run, `rebuild-20261227`: five content weights per
 > non-local event by the content series' places (`current`, `near_well`, `near_trunk`, `far_trunk`,
 > `rec`; the lead, 2026-12-12), no event length, no "joint without one term" models, the matched-count
 > control, the two place models (Q-place and Q-place-content, the lead's decisions of 2026-12-11), cohort
-> format `mpfc_cohort_9` (plan rows M36, M39, M40, M44). The run is pinned, and Figure 7 and the mPFC
+> format `mpfc_cohort_10` (plan rows M36, M39, M40, M44). The run is pinned, and Figure 7 and the mPFC
 > reported values are made from it. The earlier draft runs were made with the earlier model (`cur`,
 > `len`, `rew`; cohort format `mpfc_cohort_2`), whose cohort files this code refuses.
 
@@ -13,7 +13,7 @@ and recording day of the cell's spikes in each 2 ms row of the day's well visits
 series' form ([rate_series.md](rate_series.md)): a base built in steps, one model for each question, and one
 model with every term. The lead's decisions, the notation and the comparisons are in the plan,
 `.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`, in the git history before `cd4095d45` (its decisions table is in [history/2026-12-06-series-decision-records.md](history/2026-12-06-series-decision-records.md)); `models.MODELS` is the table the
-code runs. The series has been fitted to the real spikes in the rebuild (run `rebuild-20261213`): Figure 7 is
+code runs. The series has been fitted to the real spikes (run `rebuild-20261227`): Figure 7 is
 drawn from that pinned run, and the mPFC reported values are read from it ("The run the figures read",
 below). It is no longer a draft (the lead, 2026-12-14).
 
@@ -180,30 +180,32 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   `trunk_cur`, `trunk_oth`, against the other leaf arms; cohort format `mpfc_cohort_8`). When the content
   series moved from those roles to the places (2026-12-11), the lead decided on 2026-12-12 that the mPFC
   series follows it fully: the four places replace the four classes, `far_well` replaces the other leaf
-  arms as the reference, and `rec` acts on the visited far wells. `rows.nonlocal_event_sets` reads the
+  arms as the reference, and `rec` acted on the visited far wells (since 2026-12-27 on every visited well, below). `rows.nonlocal_event_sets` reads the
   shares from the content rows' `place` (`content_cohort.PLACE`), not by recomputing the places;
   `tests/analysis/replay_models/mpfc/test_mpfc_rows.py` checks each against the content rows' shares
   summed by place, that `current` is the share on the row whose role is `current` (the place and the role
   agree on the current arm), and that the four and the far wells sum to 1. An event with no current row,
   or more than one, is refused.
 - `rec` (plan row M44), the content-weighted recency of what the event represents: over the event's rows
-  where the content series' recency curve acts (`content_cohort.FAR_VISITED`, `far_well_visited` 1: the
-  visited far wells, decision C11; not a far well never visited in the session), the sum of the share on
-  the arm times `r - c`. It acts within the reference place (the visited far wells). `r` is the content
-  model's own recency column, `log_trials_since_last_visit` (`content_cohort.SINCE_VISIT`: the log of the
-  TRIALS since the arm's well was last visited, clipped to 1 to 200: the content series counts recency in
-  trials, not in seconds). The content rows set `r` on the near well's row too, where the recency curve
-  does not act; `rec` reads it only where `far_well_visited` is 1. `c` is the share-weighted mean of `r`
-  over those rows of the day's non-local events of both
-  kinds (`rows.recency_center`), computed once per day from the events (covariates only) and stored
-  with the day (`DayRows.recency_center`, in the cohort file), so every fit, fold and simulation reads the
-  same `rec`. An event with no such arm has `rec` 0 (no content on an arm with a recency), not NaN. Plain
-  label: "arms not visited recently". This form is the author's proposal, which the lead agreed to (13:31
-  PST): it is the linear form "response change = sum over arms of share times (place level + slope times
-  recency)", so an event with little content on those arms weighs little, and no threshold is needed. A
-  row the recency curve acts on with no finite recency is refused. `rec` is then centered again at the
-  event level by `centered_weights`, as every weight. `test_mpfc_rows.py` checks `rec` against the content
-  series' columns (`content_cohort.SINCE_VISIT`, `FAR_VISITED`) on the same rows.
+  where the content series' recency curve acts (`content_cohort.WELL_VISITED`, `well_visited` 1: the arms of
+  the wells visited before the present visit in the session, whatever their place; the lead, 2026-12-27, with
+  the content series; on the visited far wells only before), the sum of the share on the arm times `r - c`.
+  `r` is the content model's own recency column, `log_trials_since_last_visit` (`content_cohort.SINCE_VISIT`:
+  the log of the TRIALS since the arm's well was last visited, clipped to 1 to 200: the content series counts
+  recency in trials, not in seconds). `c` is the center of the arm's place: the share-weighted mean of `r`
+  over the place's visited rows of the day's non-local events of both kinds (`rows.recency_centers`). With a
+  center for each place, `rec` acts within the places, and the kernel of each share stays the difference
+  between that place and the far wells as they are represented, each at its own mean recency (one center for
+  every well would compare a far well with the current well at the same recency, which they rarely have).
+  The centers are computed once per day from the events (covariates only) and stored with the day
+  (`DayRows.recency_centers`, in the cohort file), so every fit, fold and simulation reads the same `rec`. An
+  event with no such arm has `rec` 0 (no content on an arm with a recency), not NaN; so a well never visited
+  is read at its place's mean. Plain label: "arms not visited recently". This form is the author's proposal,
+  which the lead agreed to (13:31 PST): it is the linear form "response change = sum over arms of share times
+  (place level + slope times recency)", so an event with little content on those arms weighs little, and no
+  threshold is needed. A row the recency curve acts on with no finite recency is refused. `rec` is then
+  centered again at the event level by `centered_weights`, as every weight. `test_mpfc_rows.py` checks `rec`
+  against the content series' columns (`content_cohort.SINCE_VISIT`, `WELL_VISITED`) on the same rows.
 - The share weights (`rows.ARM_SHARES`, `arm_0` to `arm_8`; the project lead, 2026-12-11): a non-local
   event's share on each of the nine arms, as the content series has them (the content rows' `candidate_arm`
   and `arm_fraction`): the summed `arm_fraction` of the event's rows on that arm, 0 (not NaN) when the event
@@ -1119,22 +1121,20 @@ day's rows), with which a curve's rotation fixes the basis (the columns are `B Z
 `regression.design.build_design` as its `stored_basis`, which takes each constraint and refuses a
 missing or unknown one. The fits of the draft run `draft1` were stored before the kernel and own constraints
 were recorded, and its cohorts and fits are pickles, which this code refuses: the rebuild's run
-(`rebuild-20261213`) replaced the draft runs as the pinned run.
+(`rebuild-20261213`) replaced the draft runs, and `rebuild-20261227` replaced it.
 
 ## The run the figures read
 
 One run folder under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) is
-pinned in `pinned_runs.py`, as the run and as its held-out stage: the run of the rebuild,
-`rebuild-20261213`, on the real spikes, no longer a draft (the lead, 2026-12-14): a value read from it is
-pending only for its own reason (a stale table or run record, a unit without a value). It was made in a folder outside the data root
-(`/cumulus/edeno/mpfc_series_runs/`) and copied here unchanged on 2026-12-14, so the pieces' records
-(`pieces/`) name the folder it was made in; the figure and the summary read the copy's tables by their
-place in the run folder.
+pinned in `pinned_runs.py`, as the run and as its held-out stage: `rebuild-20261227`, on the real spikes
+and the tables of the rebuild of 2026-12-12, with `rec` on every visited well. It replaced
+`rebuild-20261213`, whose `rec` was on the far wells only. A value read from it is
+pending only for its own reason (a stale table or run record, a unit without a value).
 
 | Pinned as | Folder | Holds | Read by |
 | --- | --- | --- | --- |
-| `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `rebuild-20261213__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
-| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
+| `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `rebuild-20261227__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
+| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
 
 Both are read through one reader, `analysis/replay_models/mpfc/run_reader.py`: `pinned_folders` gives the two
 folders, `read_run` the tables each caller asks for by name, refusing a missing file (every one named), a table
@@ -1146,7 +1146,7 @@ units, 11 days of the five animals, 74 analyzed epochs (chimi 4, j16 27, peanut 
 four more epochs of those days are not analyzed by the epoch register, one `FIRST_EXPOSURE` and three
 `SUSTAINED_NOISE`); all 31 models; every unit of each day; seed 0 and 2,000 draws; each unit's own
 smoothness (`--choice per_response`) by the interleaved search without the exact finish. Those are the
-plan command's defaults. The run was made at commit `a152b829` from a clean tree; the plan also records
+plan command's defaults. The run was made at commit `68b19bdd3` from a clean tree; the plan also records
 the hashes of the four input tables (the event, event-arm, stop and q-value tables), the session-cache
 entries it read and the analysis rules (`rules`).
 
@@ -1158,11 +1158,9 @@ worker counts change nothing in the result; each stage's launches are recorded i
 ```bash
 M=scripts/replay_models/mpfc
 L=scripts/replay_models/launch_series.py
-O=/cumulus/edeno/mpfc_series_runs
 
-python $M/fit_mpfc_series.py plan --run-id rebuild-20261213 --response real --allow-real-response \
-    --output-root $O
-R=$O/rebuild-20261213__response-real
+python $M/fit_mpfc_series.py plan --run-id rebuild-20261227 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_mpfc_series/rebuild-20261227__response-real
 # the stages in this order, on each machine's free cards (<cards>) and cores (launch/*.sh records each launch)
 python $L --run-dir $R --stages cohort <workers> --allow-real-response --go
 python $L --run-dir $R --stages plain fit read --gpus <cards> --workers-per-gpu 1 --mem-fraction 0.9 \
@@ -1171,8 +1169,7 @@ python $L --run-dir $R --stages summarize checks checks_summary <workers> --allo
 python $L --run-dir $R --stages heldout --gpus <cards> --workers-per-gpu 1 --mem-fraction 0.9 \
     --allow-real-response --go
 python $M/assess_mpfc_series.py heldout_summary --run-dir $R --allow-real-response
-# then copied unchanged under the data root:
-rsync -a $R/ Processed-Data/replay_content/models_mpfc_series/rebuild-20261213__response-real/
+python scripts/replay_models/verify_series_fits.py --run-dir $R
 ```
 
 The launcher passes `--allow-real-response` on to each stage's workers, and runs the fit stage with its
@@ -1184,7 +1181,7 @@ folder records another commit): to draw Figure 7 and build the summary from a ne
 ## Figure 7
 
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
-the pinned run, `rebuild-20261213__response-real`, whose values the text cites, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
+the pinned run, `rebuild-20261227__response-real`, whose values the text cites, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
 gallery of candidate example units and the examples table are written only when `--gallery-dir` names a
 folder for them (an aid for choosing the examples, not committed). It reads the summaries and the held-out
 summary through the mPFC run reader (`analysis/replay_models/mpfc/run_reader.py`, `read_run`), as the mPFC
@@ -1213,7 +1210,7 @@ tables `example_table`, `ripple_table`, `strong_table`, their candidates, the si
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
 | d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `summaries.peak_time_histogram`) |
 | e (with f, the fourth row) | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`): each kind, their difference, the SWRs without a non-local event |
-| f | the held-out summary of the cross-validation run (`--heldout-dir`, by default the pinned settings folder `rebuild-20261213__response-real/heldout/folds5_block5_reml_models8e04ccca`): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal (its pooled gain, `animal_gains`) and the mean over the animals with the plain t interval over them (`heldout_gain_panels.draw_animal_gain`, on its side), on a linear axis (-0.001 to 0.0035, chosen from the pinned run so that every dot and interval is inside it; h shares it); a labeled placeholder when the run has no summary |
+| f | the held-out summary of the cross-validation run (`--heldout-dir`, by default the pinned settings folder `rebuild-20261227__response-real/heldout/folds5_block5_reml_models8e04ccca`): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal (its pooled gain, `animal_gains`) and the mean over the animals with the plain t interval over them (`heldout_gain_panels.draw_animal_gain`, on its side), on a linear axis (-0.001 to 0.0035, chosen from the pinned run so that every dot and interval is inside it; h shares it); a labeled placeholder when the run has no summary |
 | g (with h, the fifth row: the content and reward effects on their own; the lead, 2026-12-04) | `responding_share__over_animals` and `__spread_over_days` of `joint`'s weighted kernels on the current arm's content and on reward, per kind (`DEPENDENCE_PAIRS`) |
 | h | the held-out summary as f, for `HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm (Q-content) and reward on this visit (Q-reward), each against Q-kinds; drawn as f, on f's x axis, so that the two panels' gains read on one scale |
 

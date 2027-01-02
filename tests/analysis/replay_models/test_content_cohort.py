@@ -12,6 +12,10 @@ from continuum_swr_replay.analysis.replay_models import covariate_timing
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
 )
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    PORT_BELIEFS,
+    PORT_VARIANCES,
+)
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import (
     event_arm_rows,
@@ -397,19 +401,56 @@ def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
     assert not first[list(cc.REW_X_PLACE.values())].to_numpy().any()
 
 
-def test_recency_is_on_the_leaf_rows_but_the_current_and_acts_on_far_wells():
+def test_the_recency_is_clipped_at_its_curves_range():
+    """The animal is back at its first well after 210 visits elsewhere: the
+    current well (212 trials) and the near well, never visited, are both at the
+    end of the curve's range."""
+    key = ("a1", "20200101", "02_r1")
+    wells = [0] + [2, 3] * 105 + [0]
+    rewarded = np.zeros(len(wells), dtype=bool)
+    pe = port_experiences(wells, rewarded)
+    start = float(pe["arrival_time"].iloc[-1]) + 2.0
+    table = event_arm_rows(
+        key, wells, rewarded, pe, [(len(wells) - 1, start, 0.05, False)]
+    )
+    rows = cc.content_rows(
+        table, {key: pe}, visit_table(key, pe), reference_log_duration=0.0
+    ).rows.set_index(cc.ARM)
+    np.testing.assert_allclose(
+        rows.loc[[0, 1], cc.SINCE_VISIT], np.log(cc.RECENCY_TRIALS[1])
+    )
+    assert rows.loc[0, cc.WELL_VISITED] == 1
+    assert rows.loc[1, cc.NEVER_VISITED["near_well"]] == 1
+
+
+def test_recency_is_on_every_leaf_row_and_acts_on_the_visited_wells():
     table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
     rows = cc.content_rows(
         table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
     ).rows
-    other = rows[cc.ROLE] == "other_leaf"
-    leaf_not_current = (rows[cc.LEAF] == 1) & (rows[cc.CUR] == 0)
-    assert (rows.loc[~leaf_not_current, cc.SINCE_VISIT] == 0).all()
-    assert (rows.loc[leaf_not_current, cc.SINCE_VISIT] >= np.log(2)).all()
-    # the never-visited flag on the other-leaf rows (the plain shares read it)
-    assert (rows.loc[~other, cc.NEVER_X_OTH] == 0).all()
-    assert rows.loc[other, cc.NEVER_X_OTH].sum() > 0
-    # the recency curve's rows: the far wells visited before
+    leaf = rows[cc.LEAF] == 1
+    assert (rows.loc[~leaf, cc.SINCE_VISIT] == 0).all()
+    assert (rows.loc[leaf, cc.SINCE_VISIT] >= np.log(2)).all()
+    # the recency curve's rows: every well with an earlier visit, counted
+    # from the port experiences by hand
+    (experiences,) = pe.values()
+    port = experiences["port"].to_numpy(dtype=int)
+    seen = np.zeros(len(rows), dtype=bool)
+    count = np.zeros(len(rows))
+    for i, (visit, arm) in enumerate(zip(rows[cc.VISIT], rows[cc.ARM], strict=True)):
+        earlier = np.flatnonzero(port[: int(visit)] == arm)
+        seen[i] = earlier.size > 0
+        count[i] = visit - (earlier[-1] if earlier.size else -1) + 1
+    np.testing.assert_array_equal(rows[cc.WELL_VISITED], (seen & leaf).astype(float))
+    np.testing.assert_allclose(
+        np.exp(rows.loc[leaf, cc.SINCE_VISIT]), np.clip(count[leaf], *cc.RECENCY_TRIALS)
+    )
+    # a term for the current and the near well not visited before
+    for place, column in cc.NEVER_VISITED.items():
+        on = (rows[cc.PLACE] == place) & ~seen
+        assert on.any()
+        np.testing.assert_array_equal(rows[column], on.astype(float))
+    assert not [c for c in rows.columns if c.startswith("_")]
     far = rows[cc.PLACE] == "far_well"
     assert (rows.loc[~far, cc.FAR_VISITED] == 0).all()
     assert rows.loc[far, cc.FAR_VISITED].between(0, 1).all()
@@ -481,19 +522,20 @@ def test_an_event_whose_visit_has_no_row_in_the_visit_table_is_refused():
 
 
 def _missing_session():
-    """Three events (two in visit 1, one in visit 2; all No SWR): the first
-    event's value missing on arm 0 and its uncertainty on arms 0 and 4, the
-    third event's value missing on every leaf arm; the rule change of visit 2
-    unknown."""
+    """Three events (all No SWR), the first in visit 1, the second in visit 0
+    and the third in visit 2: in visit 1 the value of well 0 is missing and the
+    uncertainty of wells 0 and 4, in visit 2 the value of every well and the
+    rule change."""
     table, pe, visits = _hand_session(
-        [(1, 12.0, 0.05, False), (1, 13.0, 0.05, False), (2, 22.0, 0.05, False)]
+        [(1, 12.0, 0.05, False), (0, 2.0, 0.05, False), (2, 22.0, 0.05, False)]
     )
-    first, third = table["event_id"] == 1, table["event_id"] == 3
-    leaf = table["candidate_arm"] < 6
-    table.loc[first & (table["candidate_arm"] == 0), cc.VALUE_ARM] = np.nan
-    table.loc[first & table["candidate_arm"].isin([0, 4]), cc.UNCERT_ARM] = np.nan
-    table.loc[third & leaf, cc.VALUE_ARM] = np.nan
-    visits.loc[visits["well_visit_id"] == 2, cc.SINCE_RULE_CHANGE] = np.nan
+    visits = visits.set_index("well_visit_id")
+    visits.loc[0, PORT_BELIEFS[1]] = 0.7  # else every value is still 0.5
+    visits.loc[1, PORT_BELIEFS[0]] = np.nan
+    visits.loc[1, [PORT_VARIANCES[0], PORT_VARIANCES[4]]] = np.nan
+    visits.loc[2, [*PORT_BELIEFS, cc.SINCE_RULE_CHANGE]] = np.nan
+    visits.loc[0, cc.AFTER_RULE_CHANGE] = 1.0
+    visits = visits.reset_index()
     return table, pe, visits
 
 
@@ -523,9 +565,28 @@ def test_missing_covariates_are_kept_on_the_rows_and_counted():
     assert second.loc[current, cc.RULE_CHANGE_APPLIES["current"]].item() == 1
 
 
+def test_the_values_are_the_visits_whatever_stop_the_event_is_in():
+    """Each leaf arm's value and uncertainty are its well's in the visit's row,
+    not the event-arm table's, which are of the event's own stop: at an epoch's
+    last visit that stop can lie after the behavior model's last trial."""
+    table, pe, visits = synthetic_sessions(n_visits=20, seed=2)
+    beliefs = [cc.VALUE_ARM, cc.UNCERT_ARM]
+    last = table["well_visit_id"] == table["well_visit_id"].max()
+    table.loc[last & (table["candidate_arm"] < 6), beliefs] = np.nan
+    rows = cc.content_rows(
+        table, pe, visits, reference_log_duration=cc.reference_log_duration(table)
+    ).rows
+    leaf = rows[rows[cc.LEAF] == 1]
+    of = visits.set_index("well_visit_id").loc[leaf[cc.VISIT].astype(int)]
+    at = (np.arange(len(leaf)), leaf[cc.ARM].to_numpy(dtype=int))
+    for column, ports in zip(beliefs, (PORT_BELIEFS, PORT_VARIANCES), strict=True):
+        np.testing.assert_array_equal(leaf[column], of[list(ports)].to_numpy()[at])
+    assert leaf[beliefs].notna().all().all()
+
+
 def test_the_candidate_arm_columns_pass_the_timing_check() -> None:
-    """The columns the cohort reads from the event-arm table about each
-    candidate arm are known before the event (``covariate_timing``)."""
+    """The columns the cohort holds about each candidate arm are known before
+    the event (``covariate_timing``)."""
     assert_predictor_timing(cc.CANDIDATE_ARM_COLUMNS)
     assert {cc.VALUE_ARM, cc.UNCERT_ARM} <= set(cc.CANDIDATE_ARM_COLUMNS)
 

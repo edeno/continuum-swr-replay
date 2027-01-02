@@ -135,10 +135,12 @@ def test_the_table_has_the_three_layers() -> None:
         "Q-history": ("s(log(lag), by = R_past)",),
         "Q-value": ("value",),
         "Q-surprise": ("value", "rew:value"),
+        "Q-relative-value": ("value", "rel_value"),
         "Q-drift": ("s(trial)",),
         "Q-uncertainty": ("uncert",),
         "Q-uncertainty-drift": ("s(trial)", "uncert"),
         "Q-rule-change": ("s(since_rule_change)",),
+        "Q-recency": ("s(log(since_visit))", "never_visited"),
         "Q-patch-switch": ("s(since_patch_switch)",),
         "Q-first-visit": ("first_visit",),
     }
@@ -150,10 +152,11 @@ def test_the_table_has_the_three_layers() -> None:
     assert rate_models.MODELS["Q-uncertainty-drift"].added(rate_models.MODELS) == (
         "uncert",
     )
+    assert rate_models.MODELS["Q-relative-value"].parent == "Q-value"
     assert all(
         rate_models.MODELS[n].parent == rate_models.BASE
         for n in questions
-        if n != "Q-uncertainty-drift"
+        if n not in ("Q-uncertainty-drift", "Q-relative-value")
     )
     joint = rate_models.MODELS["joint"]
     # every question's term but the uncertainty's (the lead's decision of

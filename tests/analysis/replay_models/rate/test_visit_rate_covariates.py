@@ -42,6 +42,7 @@ from continuum_swr_replay.analysis.replay_models.rate.summaries import (
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
+    RELATIVE_VALUE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     UNCERTAINTY,
@@ -59,10 +60,12 @@ from tests.support._visit_rate_cohorts import (
 QUESTIONS = (
     "Q-value",
     "Q-surprise",
+    "Q-relative-value",
     "Q-drift",
     "Q-uncertainty",
     "Q-uncertainty-drift",
     "Q-rule-change",
+    "Q-recency",
     "Q-patch-switch",
 )
 
@@ -118,16 +121,20 @@ def test_each_question_term_builds_on_b4_and_adds_its_columns():
     rows = rate_fit.unit_rows(
         {KEYS[0]: rows}, rate_models.on_b4("Q-surprise"), NEUTRAL
     )[0][KEYS[0]]
+    rows = rate_models.recency_columns(rows)
     b4 = list(rate_models.build_visit_rate_design("B4", rows, NEUTRAL).coef_names)
     names = {
         "value": [VALUE],
         "rew:value": [rate_models.REW_X_VALUE],
+        "rel_value": [RELATIVE_VALUE],
         "uncert": [UNCERTAINTY],
         "s(trial)": [rate_models.DRIFT_TERM],
         "s(since_rule_change)": [
             rate_models.APPLIES[SINCE_RULE_CHANGE],
             f"s({rate_models.LOG_COUNT[SINCE_RULE_CHANGE]}):{rate_models.APPLIES[SINCE_RULE_CHANGE]}=1",
         ],
+        "s(log(since_visit))": [rate_models.RECENCY_TERM],
+        "never_visited": [rate_models.NEVER_VISITED],
         "s(since_patch_switch)": [
             rate_models.APPLIES[SINCE_PATCH_SWITCH],
             f"s({rate_models.LOG_COUNT[SINCE_PATCH_SWITCH]}):{rate_models.APPLIES[SINCE_PATCH_SWITCH]}=1",

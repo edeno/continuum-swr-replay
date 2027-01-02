@@ -25,8 +25,9 @@ are :func:`summary_paths` and :func:`heldout_paths`. Nothing here draws: the fig
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -63,6 +64,7 @@ __all__ = [
     "read_summaries",
     "series_run",
     "rules_staleness_of_run",
+    "model_terms_staleness",
     "series_run_staleness",
     "stored_fit_files",
     "summary_paths",
@@ -453,6 +455,35 @@ def verified_fits_staleness(run_dir: Path) -> str | None:
     for name in changed:
         notes.append(f"the run's fits were verified before fit {name} changed")
     return f"{'; '.join(notes)}; {_VERIFY}" if notes else None
+
+
+def model_terms_staleness(run_dir: Path, models: Mapping[str, Any]) -> str | None:
+    """Why a run's values are pending because its models are not the table's
+    now, or None: a value read from a model whose terms have changed would be
+    described as the new model's.
+
+    Parameters
+    ----------
+    run_dir : Path
+        The run's folder, whose plan holds each model's term keys
+        (``series_runner.Plan.model_terms``).
+    models : mapping of str to BaseSeriesModel
+        The models read, by name, as the series' table has them now.
+    """
+    plan = json.loads((Path(run_dir) / "run.json").read_text())
+    stored = plan.get("model_terms") or {}
+    if not stored:
+        return "the run does not record its models' terms; run the series again"
+    changed = [
+        name
+        for name, spec in models.items()
+        if list(stored.get(name, [])) != list(spec.terms)
+    ]
+    if not changed:
+        return None
+    return (
+        f"the run's models have other terms than now: {changed}; run the series again"
+    )
 
 
 def series_run_staleness(run_dir: Path) -> str | None:

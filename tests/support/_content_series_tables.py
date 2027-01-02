@@ -56,15 +56,46 @@ def port_experiences(
     )
 
 
+def belief(rewarded: np.ndarray, wells: list[int], v: int, well: int) -> tuple:
+    """The made-up belief (mean, variance) about ``well`` before the outcome of
+    visit ``v``: a Beta of its last ten outcomes, discounted by the trials
+    since its last visit."""
+    visits = [i for i, w in enumerate(wells[: v + 1]) if w == well]
+    outcomes = rewarded[[i for i in visits if i < v]][-10:]
+    recency = (v + 1) - visits[-1] if visits else v + 2
+    a = 1 + outcomes.sum() * 0.9 ** (recency - 1)
+    b = 1 + (len(outcomes) - outcomes.sum()) * 0.9 ** (recency - 1)
+    return a / (a + b), a * b / ((a + b) ** 2 * (a + b + 1))
+
+
+def _port_beliefs(experiences: pd.DataFrame) -> dict[str, np.ndarray]:
+    """Each visit's belief about every well (:func:`belief`)."""
+    wells = experiences["port"].astype(int).tolist()
+    rewarded = experiences["is_reward"].to_numpy(dtype=bool)
+    n = len(wells)
+    of = np.array(
+        [[belief(rewarded, wells, v, w) for w in range(6)] for v in range(n)]
+    ).reshape(n, 6, 2)
+    return {
+        column: of[:, w, k]
+        for k, columns in enumerate((vc.PORT_BELIEFS, vc.PORT_VARIANCES))
+        for w, column in enumerate(columns)
+    }
+
+
 def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.DataFrame:
     """The rate series' visit table of every visit (the columns
     ``attach_visit_covariates`` joins): rule blocks of :data:`BLOCK` visits,
-    the visits since the patch entry (``visits_since_patch_entry``)."""
+    the visits since the patch entry (``visits_since_patch_entry``) and the
+    trials since the well's previous visit (``trials_since_previous_visit``)."""
     n = len(experiences)
     patch = experiences["patch"].to_numpy()
     since_rule = np.arange(n) % BLOCK
     since_patch = vc.visits_since_patch_entry(patch)
     switched = np.r_[False, patch[1:] != patch[:-1]]
+    since_visit, never = vc.trials_since_previous_visit(
+        np.arange(n), experiences["port"].to_numpy()
+    )
     return pd.DataFrame(
         {
             "animal": key[0],
@@ -73,12 +104,16 @@ def visit_table(key: tuple[str, str, str], experiences: pd.DataFrame) -> pd.Data
             "well_visit_id": np.arange(n),
             vc.VALUE: 0.5,
             vc.UNCERTAINTY: 0.05,
+            **_port_beliefs(experiences),
             vc.SINCE_RULE_CHANGE: since_rule.astype(float),
             vc.SINCE_PATCH_SWITCH: since_patch,
             vc.AFTER_RULE_CHANGE: (np.arange(n) >= BLOCK).astype(float),
             vc.AFTER_PATCH_SWITCH: np.maximum.accumulate(switched).astype(float),
             vc.UNTIL_PATCH_SWITCH: vc.visits_until_patch_switch(patch),
             vc.BEFORE_PATCH_SWITCH: vc._before_last_switch(patch),
+            vc.SINCE_WELL_VISIT: since_visit,
+            vc.VISITED_BEFORE: (~never).astype(float),
+            vc.RELATIVE_VALUE: 0.0,
             "qvals_missing_reason": None,
         }
     )
@@ -156,16 +191,13 @@ def event_arm_rows(
                 }
             else:
                 visits = [i for i, w in enumerate(wells[: v + 1]) if w == arm]
-                known = [i for i in visits if i < v]
-                outcomes = rewarded[known][-10:]
                 recency = (v + 1) - visits[-1] if visits else v + 2
-                a = 1 + outcomes.sum() * 0.9 ** (recency - 1)
-                b = 1 + (len(outcomes) - outcomes.sum()) * 0.9 ** (recency - 1)
+                mean, variance = belief(rewarded, wells, v, arm)
                 row |= {
                     "visit_recency_trials": float(recency),
                     "is_candidate_arm_never_visited": float(not visits),
-                    content_cohort.VALUE_ARM: a / (a + b),
-                    content_cohort.UNCERT_ARM: a * b / ((a + b) ** 2 * (a + b + 1)),
+                    content_cohort.VALUE_ARM: mean,
+                    content_cohort.UNCERT_ARM: variance,
                 }
             rows.append(row)
     table = pd.DataFrame(rows)

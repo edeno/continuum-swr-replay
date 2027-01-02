@@ -415,16 +415,25 @@ class CellAxis(NamedTuple):
     labels: list
 
 
+#: The places whose arms end in a well, each with its own axis of the trials
+#: since the arm's last visit.
+RECENCY_PLACES: tuple[str, ...] = (cc.REFERENCE_PLACE, "near_well", "current")
+
+
 def _row_sets(rows: pd.DataFrame) -> dict[str, np.ndarray]:
     """The row sets an axis applies to: every row, each place's rows, the
-    leaf rows, the visited far wells, each place's rows with ``rew`` 1
+    leaf rows, the visited wells of each place that has them
+    (``<place>_visited``), each place's rows with ``rew`` 1
     (``rewarded_<place>``) and the rows each patch-switch curve applies to
     (``patch_switch_<place>``)."""
     place = rows[cc.PLACE].to_numpy()
     return {
         "all": np.ones(len(rows), dtype=bool),
         **{p: place == p for p in cc.PLACES},
-        "far_visited": rows[cc.FAR_VISITED].to_numpy() == 1,
+        **{
+            f"{p}_visited": (place == p) & (rows[cc.WELL_VISITED].to_numpy() == 1)
+            for p in RECENCY_PLACES
+        },
         "leaf": rows[cc.LEAF].to_numpy() == 1,
         **{
             f"rewarded_{p}": rows[cc.REW_X_PLACE[p]].to_numpy() == 1
@@ -471,9 +480,11 @@ def residual_axes(
       uncertainty as each leaf row's deviation within its event (what the
       model reads, ``design.within_event_deviation``) in deciles over the
       unit's leaf rows with a value, and a cell for a missing value;
-    - on the visited far-well rows (``content_cohort.FAR_VISITED``, the rows
-      the recency curve acts on, decision C11): the trials since the arm's
-      last visit (``design.RECENCY_GRID``'s cells);
+    - on the visited rows of each place of :data:`RECENCY_PLACES`
+      (``content_cohort.WELL_VISITED``, the rows the recency curve acts on):
+      the trials since the arm's last visit (``design.RECENCY_GRID``'s cells);
+      on the current patch's wells the long counts are the first visits after
+      a patch switch;
     - on the rows each patch-switch curve applies to (by place and on the
       leaf arms of the patch just left): the visits since the patch switch
       (``COUNT_GRID``);
@@ -597,19 +608,23 @@ def residual_axes(
             )
         )
     recency_points, recency_edges = content_design.recency_grid_cells()
-    visited = on["far_visited"]
     trials = np.exp(rows[cc.SINCE_VISIT].to_numpy(dtype=float))
-    out.append(
-        _axis(
-            on,
-            "trials_since_last_visit",
-            "far_visited",
-            content_models.RECENCY_KEY in terms,
-            sf.grid_cells(
-                np.where(visited, trials, np.nan), recency_edges, recency_points, {}
-            ),
+    for place in RECENCY_PLACES:
+        visited = on[f"{place}_visited"]
+        out.append(
+            _axis(
+                on,
+                "trials_since_last_visit",
+                f"{place}_visited",
+                content_models.RECENCY_KEY in terms,
+                sf.grid_cells(
+                    np.where(visited, trials, np.nan),
+                    recency_edges,
+                    recency_points,
+                    {},
+                ),
+            )
         )
-    )
     visits = rows[list(cc.ARM_VISIT_LAGS)].to_numpy(dtype=float).sum(axis=1)
     out.append(
         _axis(

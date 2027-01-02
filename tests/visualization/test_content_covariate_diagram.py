@@ -136,20 +136,23 @@ def test_the_place_strip_draws_each_place_in_its_figure_5_color(made_up):
     assert not [t for t in texts if "previous" in t.lower() or "role" in t.lower()]
 
 
-def test_the_history_strips_are_used_on_the_far_well_arms_only(made_up):
+def test_the_history_strips_hatch_the_cells_the_model_does_not_read(made_up):
     """Reward and familiarity: every leaf arm that is not a far-well arm (the
-    current and the near well's) hatched; recency: also a far-well arm not
-    visited before."""
+    current and the near well's) hatched; recency: a leaf arm not visited
+    before, whatever its place."""
     _, rows, _, _ = made_up
     fig, axes = draw(made_up)
     first = rows.drop_duplicates([cc.VISIT, cc.ARM])
     leaf = first[~first[cc.ARM].isin([6, 7, 8])]
-    for strip in ccd.FAR_WELL_ONLY:
+    assert {"current", "near_well"} <= set(
+        leaf.loc[leaf[cc.WELL_VISITED] == 1, cc.PLACE]
+    )
+    for strip in ccd.PARTLY_USED:
         hatched = {
             p.get_gid() for p in axes[strip].patches if p.get_gid() and p.get_hatch()
         }
         read = (
-            leaf[cc.FAR_VISITED] == 1
+            leaf[cc.WELL_VISITED] == 1
             if strip == "since_visit"
             else leaf[cc.PLACE] == ccd.FAR_WELL
         )
@@ -448,7 +451,8 @@ def _hand_visit_rows(far_visited=(1, 1, 1, 1)) -> pd.DataFrame:
         {
             "animal": "aa", "session_date": "20200101", "epoch": "02_r1",
             cc.UNIT: 1, cc.KIND: "SWR", cc.VISIT: 5.0, cc.ARM: arms,
-            cc.PLACE: place, cc.FAR_VISITED: 0.0, cc.SINCE_VISIT: 0.0,
+            cc.PLACE: place, cc.FAR_VISITED: 0.0, cc.WELL_VISITED: 0.0,
+            cc.SINCE_VISIT: 0.0,
             cc.LEFT_PATCH: 0.0, cc.VALUE_ARM: 0.5, cc.UNCERT_ARM: 0.1,
             **dict.fromkeys((*cc.ARM_REWARD_LAGS[:1], *cc.ARM_VISIT_LAGS), 0.0),
         }
@@ -459,7 +463,7 @@ def _hand_visit_rows(far_visited=(1, 1, 1, 1)) -> pd.DataFrame:
         far, far_visited, (1, 3, 5, 10), (2, 4, 11, 30), strict=True
     ):
         if visited:
-            rows.loc[arm, cc.FAR_VISITED] = 1.0
+            rows.loc[arm, [cc.FAR_VISITED, cc.WELL_VISITED]] = 1.0
             rows.loc[arm, list(cc.ARM_VISIT_LAGS[:lags])] = 1.0
             rows.loc[arm, cc.ARM_REWARD_LAGS[0]] = 0.5
         rows.loc[arm, cc.SINCE_VISIT] = np.log(count if visited else 200)

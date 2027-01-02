@@ -187,6 +187,7 @@ def _base(truth: pd.DataFrame) -> pd.Series:
     ) | truth["name"].isin(
         [
             *css.PLACE_LEVELS.values(),
+            *css.PLACE_TYPICAL.values(),
             *css.SHARES.values(),
             *(f"{css.LEAVING_CONTRAST}:{p}" for p in cc.EFFECT_PLACES),
         ]
@@ -407,6 +408,73 @@ def test_the_value_slope_is_planted_within_the_event(cohort):
         np.testing.assert_allclose(sums, 0.0, atol=1e-12)
 
 
+def test_the_relative_value_and_the_never_visited_levels_are_planted_by_place(cohort):
+    """``rel_value:<place>``: the size on the place's rows, times the event's
+    relative value less the animal's mean; ``never:<place>``: the level on the
+    place's rows of a well not visited before, and nowhere else."""
+    sessions = cohort.kind_rows("No SWR")
+    keys = (
+        *content_models.RELATIVE_VALUE_KEYS.values(),
+        *content_models.NEVER_KEYS.values(),
+    )
+    scenario = sim.Scenario(keys, "the relative value and the never-visited levels")
+    context = sim.animal_context(sessions, seed=0)
+    pooled = pd.concat(list(sessions.values()), ignore_index=True)
+    relative = content_design.relative_value(pooled)[pooled[cc.CUR].to_numpy() == 1]
+    np.testing.assert_allclose(context.relative_value_center, np.nanmean(relative))
+    planted_never = 0
+    for rows in sessions.values():
+        parts = sim.term_values(rows, scenario, context)
+        value = content_design.relative_value(rows) - context.relative_value_center
+        place = rows[cc.PLACE].to_numpy()
+        for p, key in content_models.RELATIVE_VALUE_KEYS.items():
+            np.testing.assert_allclose(
+                parts[key], sim.EFFECTS[key] * (place == p) * np.nan_to_num(value)
+            )
+        for p, key in content_models.NEVER_KEYS.items():
+            on = (place == p) & (rows[cc.WELL_VISITED].to_numpy() == 0)
+            np.testing.assert_allclose(parts[key], sim.EFFECTS[key] * on)
+            planted_never += on.sum()
+    assert planted_never
+
+
+def test_the_days_truths_of_the_relative_value(cohort):
+    """A day's place levels move by the size times the day's mean relative
+    value less the animal's (the near trunk's less the far trunks', which have
+    no level); the slope per SD is of the column at the day's own center."""
+    sessions = cohort.kind_rows("No SWR")
+    context = sim.animal_context(sessions, seed=0)
+    day = "20200101"
+
+    def of_day(scenario):
+        truth = sim.truth_table(
+            sessions, scenario, seed=0, settings=SETTINGS, fit_bys=("animal", "day")
+        )
+        return truth[(truth["fit_by"] == "day") & (truth["session_date"] == day)]
+
+    planted, nothing = of_day("relative_value_only"), of_day("nothing")
+    rows = pd.concat([r for k, r in sessions.items() if k[1] == day], ignore_index=True)
+    relative = content_design.relative_value(rows)
+    center = relative[rows[cc.CUR].to_numpy() == 1].mean()
+    shift = center - context.relative_value_center
+    assert abs(shift) > 1e-3  # the test can fail
+    size = {p: sim.EFFECTS[k] for p, k in content_models.RELATIVE_VALUE_KEYS.items()}
+    for place, estimand in css.PLACE_LEVELS.items():
+        of_place = size[place] - (size["far_trunk"] if place == "near_trunk" else 0.0)
+        np.testing.assert_allclose(
+            _value(planted, estimand, fit_by="day")
+            - _value(nothing, estimand, fit_by="day"),
+            of_place * shift,
+            atol=1e-12,
+        )
+    for p in cc.EFFECT_PLACES:
+        column = rows[cc.PLACE_COLUMNS[p]].to_numpy() * (relative - center)
+        np.testing.assert_allclose(
+            _value(planted, f"relative_value:{p}", fit_by="day"),
+            size[p] * column.std(),
+        )
+
+
 def test_the_surprise_is_planted_on_the_rewarded_place_rows_by_the_current_value(
     cohort,
 ):
@@ -482,10 +550,14 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
     day = "20200101"
     rows = [r for k, r in sessions.items() if k[1] == day]
     parts = [sim.term_values(r, scenario, context) for r in rows]
-    visited = np.concatenate([r[cc.FAR_VISITED].to_numpy() == 1 for r in rows])
+    visited = np.concatenate([r[cc.WELL_VISITED].to_numpy() == 1 for r in rows])
 
     def joined(name):
         return np.concatenate([p[name] for p in parts])
+
+    # the recency curve's remainder: a level of every visited well
+    on_visited = joined(content_models.RECENCY_KEY)[visited].mean()
+    assert abs(on_visited) > 1e-4
 
     deviation = context.day_deviation[day]
     of_day = truth[(truth["fit_by"] == "day") & (truth["session_date"] == day)]
@@ -499,6 +571,8 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
                 content_models.DRIFT_KEYS[place],
             )
         )
+        if place in cc.NEVER_VISITED:
+            remainders += on_visited
         assert abs(remainders) > 1e-4  # the test can fail
         day_rows = pd.concat(rows, ignore_index=True)
         np.testing.assert_allclose(
@@ -508,11 +582,15 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
             + remainders
             + _mix_of(of_day, day_rows, place, fit_by="day"),
         )
-    on_visited = joined(content_models.RECENCY_KEY)[visited].mean()
-    assert abs(on_visited) > 1e-4
-    # the recency curve's remainder is a level of the visited far wells,
-    # which the familiarity curve holds at lag 1 (every visited arm has a
-    # visit 1 back, a never-visited arm none; decision C11)
+    # on the far wells the familiarity curve holds that level at lag 1 (every
+    # visited arm has a visit 1 back, a never-visited arm none); on the current
+    # and the near well the place level does, and a well never visited is
+    # less by it
+    for place, key in content_models.NEVER_KEYS.items():
+        np.testing.assert_allclose(
+            _value(of_day, f"never:{place}", fit_by="day"),
+            sim.EFFECTS[key] - on_visited,
+        )
     familiar = of_day[of_day["reading"] == "familiarity_curves"].set_index("point")
     planted = sim.EFFECTS[content_models.FAMILIARITY_KEY](familiar.index.to_numpy())
     np.testing.assert_allclose(
@@ -521,12 +599,12 @@ def test_a_days_place_level_holds_its_deviation_and_its_curves_remainders(cohort
     )
 
 
-def test_the_recency_curve_is_planted_on_the_visited_far_well_rows_only(cohort):
+def test_the_recency_curve_is_planted_on_every_visited_well_only(cohort):
     sessions = cohort.kind_rows("No SWR")
     scenario = sim.SCENARIOS["recency_only"]
     context = sim.animal_context(sessions, seed=0)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    visited = pooled[cc.FAR_VISITED].to_numpy() == 1
+    visited = pooled[cc.WELL_VISITED].to_numpy() == 1
     planted = np.concatenate(
         [
             sim.term_values(r, scenario, context)[content_models.RECENCY_KEY]
@@ -534,7 +612,9 @@ def test_the_recency_curve_is_planted_on_the_visited_far_well_rows_only(cohort):
         ]
     )
     assert not planted[~visited].any()
-    # centered over the animal's visited far-well rows
+    for place in (cc.REFERENCE_PLACE, *cc.NEVER_VISITED):
+        assert planted[visited & (pooled[cc.PLACE] == place).to_numpy()].any()
+    # centered over the animal's rows of visited wells
     np.testing.assert_allclose(planted[visited].mean(), 0.0, atol=1e-12)
     assert planted[visited].std() > 0.01
 
@@ -762,7 +842,7 @@ def test_the_familiarity_curve_on_the_far_wells_is_recovered(
     )
 
 
-def test_the_recency_curve_on_the_visited_far_wells_is_recovered(
+def test_the_recency_curve_on_the_visited_wells_is_recovered(
     recovery_rows, monkeypatch
 ):
     def read(fit, truth):
@@ -873,6 +953,15 @@ BY_PLACE = {
         tuple(f"surprise:{p}" for p in cc.EFFECT_PLACES),
         False,
     ),
+    "relative_value": (
+        tuple(content_models.RELATIVE_VALUE_KEYS.values()),
+        _small("relative_value", *content_models.RELATIVE_VALUE_KEYS.values()),
+        (
+            *css.PLACE_LEVELS.values(),
+            *(f"relative_value:{p}" for p in cc.EFFECT_PLACES),
+        ),
+        False,
+    ),
     "patch_switch": (
         tuple(content_models.PATCH_SWITCH_KEYS.values()),
         _small("patch_switch", *content_models.PATCH_SWITCH_KEYS.values()),
@@ -886,6 +975,20 @@ BY_PLACE = {
         tuple(content_models.FIRST_VISIT_KEYS.values()),
         _small("first_visit", *content_models.FIRST_VISIT_KEYS.values()),
         (*css.PLACE_LEVELS.values(), *(f"first_visit:{p}" for p in cc.SWITCH_PLACES)),
+        False,
+    ),
+    "never_visited": (
+        (content_models.RECENCY_KEY, *content_models.NEVER_KEYS.values()),
+        _small(
+            "never_visited",
+            content_models.RECENCY_KEY,
+            *content_models.NEVER_KEYS.values(),
+        ),
+        (
+            *css.PLACE_LEVELS.values(),
+            *css.PLACE_TYPICAL.values(),
+            *(f"never:{p}" for p in cc.NEVER_VISITED),
+        ),
         False,
     ),
     "rule_change": (
@@ -924,7 +1027,9 @@ def test_every_term_by_place_is_planted_in_a_recovery():
         content_models.FAMILIARITY_KEY,
         content_models.HISTORY_KEY,
         *content_models.SURPRISE_KEYS.values(),
+        *content_models.RELATIVE_VALUE_KEYS.values(),
         content_models.RECENCY_KEY,
+        *content_models.NEVER_KEYS.values(),
         *content_models.PATCH_SWITCH_KEYS.values(),
         *content_models.FIRST_VISIT_KEYS.values(),
         *content_models.DRIFT_KEYS.values(),

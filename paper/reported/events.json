@@ -3,9 +3,9 @@
  "summary": "events",
  "title": "the events: their overlap with SWRs and the other detectors, their spike support, and their properties",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "47259554769d",
+ "commit": "e188757a7fba",
  "code": {
-  "head": "47259554769d8933fdb56eec5453aac156785b5b",
+  "head": "e188757a7fbafc1f87573767a4e9f358ac175ff7",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -43,8 +43,8 @@
     "code_sha256": "77fc554dd28817d77fd7f5065aca75cc6ae8867f759708e13972c3d1c4db65be"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "983b9fcab165d70d34deddd1707804ce2b984782d54eb2f7a55ea29912ee2c83",
-    "code_sha256": "7dcd0934619322af078ee9409a581b72bb9fe732f581506f9a767d3bce254c66"
+    "sha256": "efecfcb3118ded9f62f89b5e01f1059967d957c70f28e9281f3883f1a24e9dd2",
+    "code_sha256": "cb6ea27831b48170b436caaf0a1446028815e2c85486bd4a2f85077250a5e2d2"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "6ac43d52bc2996a4324383ef3bb29084fd9124a999184e494f18bd865f8c137a",
@@ -511,12 +511,12 @@
     "code_sha256": "4b1b97cf08443bab22cb501a7f79ac7f7c9d155cc7ec1aee8ab7795826975669"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "2dfd969a723e90981c7a2cc8072e1e5b9155482a6447d5e07bf5859f5ce85d04",
-    "code_sha256": "484d44dbc4f907c6cc8e599c4cb7440a78465c2a17c6e0466e22ce10352c55a0"
+    "sha256": "7b118c5cff76b8b744f5b1667e3e55ab5fd0e6b4df634d9c5badad0ef7680993",
+    "code_sha256": "bfd149f1845bab7950b0cc3c30d0856fe986cbf53b98e9ea00b2564400760561"
    },
    "src/continuum_swr_replay/pinned_runs.py": {
-    "sha256": "de63ad042bb63461dce168c1f87b3991bf5091227389551b9ee575b20a905f2a",
-    "code_sha256": "bde4213e5ff17de565eaa4e06e7881c5f56b5b71cac0816957a4100721e0a3bd"
+    "sha256": "a7c7863d5144bb3b5c378a1d1c058bb71e1ed3732e242c413a6b4bedfa500073",
+    "code_sha256": "511e7490e40ae2d493a876d71af7a05d1e1834afe66cf302c669d231d91923d1"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
